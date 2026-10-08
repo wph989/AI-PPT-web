@@ -1,0 +1,67 @@
+import { publicValidator } from '@aippt/protocol/validate'
+
+export class ApiError extends Error {
+  constructor(
+    readonly status: number,
+    readonly code: string,
+    message: string,
+    readonly requestId: string | null
+  ) {
+    super(message)
+    this.name = 'ApiError'
+  }
+}
+export interface ApiOptions {
+  method?: 'GET' | 'POST' | 'PATCH' | 'PUT' | 'DELETE'
+  body?: unknown
+  etag?: string
+  idempotencyKey?: string
+  workspaceId?: string
+  schema?: string
+}
+export class ApiClient {
+  csrfToken = ''
+  async request<T>(
+    path: string,
+    options: ApiOptions = {}
+  ): Promise<{ data: T; etag: string | null }> {
+    if (!path.startsWith('/') || path.startsWith('//')) throw new Error('API必须使用本站相对路径')
+    const method = options.method ?? 'GET'
+    const headers = new Headers({ accept: 'application/json' })
+    if (options.body !== undefined) headers.set('content-type', 'application/json')
+    if (method !== 'GET' && this.csrfToken) headers.set('x-csrf-token', this.csrfToken)
+    if (options.etag) headers.set('if-match', options.etag)
+    if (options.idempotencyKey) headers.set('idempotency-key', options.idempotencyKey)
+    if (options.workspaceId) headers.set('x-workspace-id', options.workspaceId)
+    // 写入网络失败不自动重试，调用方保留请求键/操作ID后先读取回执。
+    const response = await fetch(`/api/v1${path}`, {
+      method,
+      credentials: 'same-origin',
+      headers,
+      ...(options.body !== undefined ? { body: JSON.stringify(options.body) } : {}),
+    })
+    if (!response.ok) {
+      const error = (await response.json().catch(() => null)) as {
+        code?: string
+        message?: string
+        requestId?: string
+      } | null
+      throw new ApiError(
+        response.status,
+        error?.code ?? 'HTTP_ERROR',
+        error?.message ?? '服务暂时无法处理请求',
+        error?.requestId ?? response.headers.get('x-request-id')
+      )
+    }
+    const data = response.status === 204 ? undefined : await response.json()
+    if (options.schema && publicValidator.check(options.schema, data).length)
+      throw new ApiError(
+        502,
+        'RESPONSE_INVALID',
+        '服务器响应不符合协议，请保留当前内容后重试',
+        response.headers.get('x-request-id')
+      )
+    return { data: data as T, etag: response.headers.get('etag') }
+  }
+}
+export const api = new ApiClient()
