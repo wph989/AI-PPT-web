@@ -1,0 +1,239 @@
+import { expect, test } from '@playwright/test'
+
+const id = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`
+test('权限设置按允许动作展示，团队成员表在移动端保持页面宽度', async ({ page }, testInfo) => {
+  const session = {
+    createdAt: '2026-10-07T00:00:00Z',
+    idleExpiresAt: '2026-10-08T00:00:00Z',
+    absoluteExpiresAt: '2026-10-08T00:00:00Z',
+    authorizationRevision: 1,
+    identityCheckedAt: '2026-10-07T00:00:00Z',
+  }
+  const team = {
+    id: id(2),
+    name: '产品团队',
+    revision: 1,
+    actions: ['workspace.read', 'workspace.members.manage', 'workspace.roles.assign'],
+  }
+  const platformActions = [
+    'platform.identity.read',
+    'platform.identity.manage',
+    'platform.roles.manage',
+  ]
+  const role = {
+    id: id(3),
+    code: 'team-reader',
+    name: '团队阅读者',
+    scope: 'business',
+    system: false,
+    revision: 1,
+    permissionIds: [id(4)],
+  }
+  const now = '2026-10-07T00:00:00Z'
+  const list = (items: unknown[]) => ({
+    items,
+    nextCursor: null,
+    totalCount: null,
+    snapshotAt: now,
+  })
+  // 契约夹具只核验UI状态，真实权限和事务由后端数据库/HTTP测试覆盖。
+  await page.route('**/api/v1/**', async (route) => {
+    const path = new URL(route.request().url()).pathname.replace('/api/v1', '')
+    const bodies: Record<string, unknown> = {
+      '/me': {
+        user: { id: id(1), displayName: '测试管理员' },
+        csrfToken: 'test-csrf',
+        platformActions,
+        personalActions: ['workspace.create'],
+        session,
+      },
+      '/workspaces': list([team]),
+      '/platform/users': list([
+        {
+          id: id(1),
+          displayName: '测试管理员',
+          status: 'active',
+          revision: 1,
+          authorizationRevision: 1,
+          roleIds: [id(3)],
+          platformActions,
+        },
+      ]),
+      '/roles': { items: [role], nextCursor: null },
+      '/permissions': {
+        items: [
+          {
+            id: id(4),
+            code: 'workspace.read',
+            name: '读取团队',
+            scope: 'business',
+            description: '读取当前团队的授权资源',
+          },
+        ],
+        nextCursor: null,
+      },
+      [`/workspaces/${id(2)}/assignable-roles`]: { items: [role], nextCursor: null },
+      [`/workspaces/${id(2)}/members`]: list([
+        { userId: id(1), workspaceId: id(2), status: 'active', revision: 1, roleIds: [id(3)] },
+      ]),
+    }
+    await route.fulfill({
+      status: bodies[path] ? 200 : 404,
+      contentType: 'application/json',
+      body: JSON.stringify(bodies[path] ?? { code: 'NOT_FOUND', message: '未登记夹具' }),
+    })
+  })
+  await page.goto('/')
+  await expect(page.getByRole('heading', { name: '管理设置' })).toBeVisible()
+  await expect(page.getByRole('heading', { name: '系统账号' })).toBeVisible()
+  await expect(page.getByRole('heading', { name: '角色与权限' })).toBeVisible()
+  await page.getByRole('button', { name: '产品团队 查看成员 →' }).click()
+  await expect(page.getByRole('heading', { name: '产品团队 · 成员' })).toBeVisible()
+  const memberTable = page.getByRole('region', { name: '团队成员，可横向滚动查看' })
+  await memberTable.focus()
+  await expect(memberTable).toBeFocused()
+  if (testInfo.project.name === 'mobile') {
+    await memberTable.evaluate((node) => {
+      node.scrollLeft = node.scrollWidth
+    })
+    await expect(page.getByRole('button', { name: '移除', exact: true })).toBeVisible()
+  }
+  await page.getByRole('heading', { name: '角色与权限' }).scrollIntoViewIfNeeded()
+  await expect(page.getByRole('heading', { name: '角色与权限' })).toBeInViewport()
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(
+    true
+  )
+  await page.screenshot({ path: testInfo.outputPath('identity-settings.png'), fullPage: true })
+})
+
+test('团队乱序响应不能串组，加载期间不可添加或移除成员', async ({ page }, testInfo) => {
+  const now = '2026-10-08T00:00:00Z'
+  const actions = ['workspace.read', 'workspace.members.manage', 'workspace.roles.assign']
+  const teamA = { id: id(12), name: '团队A', revision: 1, actions }
+  const teamB = { id: id(13), name: '团队B', revision: 1, actions }
+  const roleA = {
+    id: id(14),
+    code: 'reader-a',
+    name: 'A阅读者',
+    scope: 'business',
+    system: false,
+    revision: 1,
+    permissionIds: [],
+  }
+  const roleB = { ...roleA, id: id(15), code: 'reader-b', name: 'B阅读者' }
+  const memberA = {
+    userId: id(16),
+    workspaceId: teamA.id,
+    status: 'active',
+    revision: 1,
+    roleIds: [roleA.id],
+  }
+  const memberB = { ...memberA, userId: id(17), workspaceId: teamB.id, roleIds: [roleB.id] }
+  const list = (items: unknown[]) => ({
+    items,
+    nextCursor: null,
+    totalCount: null,
+    snapshotAt: now,
+  })
+  let releaseA!: () => void, releaseB!: () => void
+  const gateA = new Promise<void>((resolve) => {
+    releaseA = resolve
+  })
+  const gateB = new Promise<void>((resolve) => {
+    releaseB = resolve
+  })
+  let delayA = false,
+    writes = 0
+  let sawA!: () => void, sawB!: () => void, finishedA!: () => void
+  const requestedA = new Promise<void>((resolve) => {
+    sawA = resolve
+  })
+  const requestedB = new Promise<void>((resolve) => {
+    sawB = resolve
+  })
+  const returnedA = new Promise<void>((resolve) => {
+    finishedA = resolve
+  })
+  await page.route('**/api/v1/**', async (route) => {
+    const request = route.request()
+    const path = new URL(request.url()).pathname.replace('/api/v1', '')
+    if (request.method() !== 'GET') writes += 1
+    if (path === `/workspaces/${teamA.id}/members` && delayA) {
+      sawA()
+      await gateA
+    }
+    if (path === `/workspaces/${teamB.id}/members`) {
+      sawB()
+      await gateB
+    }
+    const bodies: Record<string, unknown> = {
+      '/me': {
+        user: { id: id(11), displayName: '切换测试' },
+        csrfToken: 'test-csrf',
+        platformActions: [],
+        personalActions: [],
+        session: {
+          createdAt: now,
+          idleExpiresAt: now,
+          absoluteExpiresAt: now,
+          authorizationRevision: 1,
+          identityCheckedAt: now,
+        },
+      },
+      '/workspaces': list([teamA, teamB]),
+      [`/workspaces/${teamA.id}/members`]: list([memberA]),
+      [`/workspaces/${teamB.id}/members`]: list([memberB]),
+      [`/workspaces/${teamA.id}/assignable-roles`]: { items: [roleA], nextCursor: null },
+      [`/workspaces/${teamB.id}/assignable-roles`]: { items: [roleB], nextCursor: null },
+    }
+    await route.fulfill({
+      status: bodies[path] ? 200 : 404,
+      contentType: 'application/json',
+      body: JSON.stringify(bodies[path] ?? {}),
+    })
+    if (path === `/workspaces/${teamA.id}/members` && delayA) finishedA()
+  })
+  try {
+    await page.goto('/')
+    await page.getByRole('button', { name: '团队A 查看成员 →' }).click()
+    await expect(page.getByRole('button', { name: '添加成员', exact: true })).toBeEnabled()
+    await page.getByRole('checkbox', { name: 'A阅读者' }).check()
+    await page.getByRole('textbox', { name: '已有账号的用户 ID' }).fill(id(18))
+    delayA = true
+    await page.getByRole('button', { name: '团队A 查看成员 →' }).click()
+    await requestedA
+    await expect(page.getByRole('checkbox', { name: 'A阅读者' })).toHaveCount(0)
+    await expect(page.getByRole('textbox', { name: '已有账号的用户 ID' })).toHaveValue('')
+    await expect(page.getByRole('button', { name: '添加成员', exact: true })).toBeDisabled()
+    await expect(page.getByRole('button', { name: '移除', exact: true })).toHaveCount(0)
+    await page.getByRole('button', { name: '团队B 查看成员 →' }).click()
+    await requestedB
+    await expect(page.getByRole('heading', { name: '团队B · 成员' })).toBeVisible()
+    await expect(page.getByRole('button', { name: '添加成员', exact: true })).toBeDisabled()
+    releaseB()
+    await expect(page.getByRole('cell', { name: memberB.userId, exact: true })).toBeVisible()
+    await expect(page.getByRole('checkbox', { name: 'B阅读者' })).not.toBeChecked()
+    const oldResponse = page.waitForResponse((response) =>
+      response.url().endsWith(`/workspaces/${teamA.id}/members`)
+    )
+    releaseA()
+    await oldResponse
+    await returnedA
+    // 等待浏览器处理晚到fetch及Vue更新后，再核对当前团队和可操作的成员。
+    await page.evaluate(
+      () =>
+        new Promise<void>((resolve) =>
+          requestAnimationFrame(() => requestAnimationFrame(() => resolve()))
+        )
+    )
+    await expect(page.getByRole('cell', { name: memberA.userId, exact: true })).toHaveCount(0)
+    await expect(page.getByRole('cell', { name: memberB.userId, exact: true })).toBeVisible()
+    await expect(page.getByRole('checkbox', { name: 'A阅读者' })).toHaveCount(0)
+    await expect(page.getByRole('button', { name: '添加成员', exact: true })).toBeEnabled()
+    expect(writes).toBe(0)
+    await page.screenshot({ path: testInfo.outputPath('team-switch.png'), fullPage: true })
+  } finally {
+    releaseA()
+    releaseB()
+  }
+})
