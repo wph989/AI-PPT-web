@@ -38,7 +38,8 @@
           >
           <span class="task-state">{{ states[task.state] }}</span>
           <span class="task-count"
-            >{{ task.progress.completedUnits }} / {{ task.progress.totalUnits ?? '—' }} 步骤</span
+            >{{ task.progress.completedUnits }} /
+            {{ task.progress.totalUnits ?? '—' }} 执行记录</span
           >
         </button>
         <button v-if="nextCursor" @click="more" :disabled="loading">加载更多任务</button>
@@ -52,13 +53,27 @@
         <progress
           :value="selected.progress.completedUnits"
           :max="selected.progress.totalUnits || 1"
-          aria-label="已完成步骤"
+          aria-label="已完成执行记录"
         ></progress>
         <p role="status">
           已完成 {{ selected.progress.completedUnits }} /
-          {{ selected.progress.totalUnits ?? '待确定' }} 个步骤
+          {{ selected.progress.totalUnits ?? '待确定' }} 个执行记录
         </p>
         <p v-if="selected.waitReason" class="task-notice">{{ waits[selected.waitReason] }}</p>
+        <div v-if="selected.waitEpisode" class="task-notice" role="status">
+          <p v-if="selected.waitEpisode.clockState === 'suspended'">
+            等待计时已暂停，恢复后继续使用剩余时间。
+          </p>
+          <p v-else-if="selected.waitEpisode.clockState === 'expired'">人工等待已到期。</p>
+          <p
+            v-else-if="
+              selected.waitEpisode.clockState === 'counting' && selected.waitEpisode.expiryDueAt
+            "
+          >
+            等待截止：{{ date(selected.waitEpisode.expiryDueAt) }}
+          </p>
+          <p v-if="selected.waitEpisode.warningAt">等待已达到告警时间，请处理所需条件。</p>
+        </div>
         <p v-if="selected.error" class="error">{{ selected.error.message }}</p>
         <p v-if="pending" class="task-notice">
           上次控制结果待确认。先核对回执，再继续操作。<button
@@ -89,18 +104,18 @@
           class="cancel-confirm"
         >
           <h3 id="cancel-heading">取消这个任务？</h3>
-          <p>已保存的内容会保留，尚未完成的步骤将停止。</p>
+          <p>已保存的内容会保留，尚未完成的执行将停止。</p>
           <button @click="control('cancel')" :disabled="controlling">确认取消</button
           ><button @click="dismissCancel">返回</button>
         </div>
         <ol class="step-list">
           <li v-for="(step, index) in steps" :key="step.id">
-            <span>步骤 {{ index + 1 }}</span
-            ><span>{{ step.state === 'invalidated' ? '已被新计划替代' : states[step.state] }}</span
+            <span>执行记录 {{ index + 1 }}</span
+            ><span>{{ step.state === 'invalidated' ? '执行资格已失效' : states[step.state] }}</span
             ><small v-if="step.error">{{ step.error.message }}</small>
           </li>
         </ol>
-        <button v-if="stepsCursor" @click="moreSteps" :disabled="loading">加载更多步骤</button>
+        <button v-if="stepsCursor" @click="moreSteps" :disabled="loading">加载更多执行记录</button>
       </section>
       <aside v-else class="task-detail empty">选择一个任务，查看进度和可用操作。</aside>
     </div>
@@ -137,7 +152,7 @@ const actions: Record<TaskAction, string> = {
   pause: '暂停任务',
   resume: '恢复任务',
   cancel: '取消任务',
-  retry: '重试失败步骤',
+  retry: '重试任务',
 }
 const waits = {
   user_decision: '等待确认，请回到对应文稿处理。',

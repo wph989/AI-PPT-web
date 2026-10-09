@@ -30,20 +30,50 @@
       </aside>
     </main>
     <main v-else class="workspace">
-      <nav
-        v-if="session.me.personalActions.includes('task.read')"
-        class="workspace-nav"
-        aria-label="工作台导航"
-      >
+      <nav class="workspace-nav" aria-label="工作台导航">
         <button @click="view = 'settings'" :aria-current="view === 'settings' ? 'page' : undefined">
           管理设置
         </button>
-        <button @click="view = 'tasks'" :aria-current="view === 'tasks' ? 'page' : undefined">
+        <button
+          v-if="session.me.personalActions.includes('task.read')"
+          @click="view = 'tasks'"
+          :aria-current="view === 'tasks' ? 'page' : undefined"
+        >
           我的任务
+        </button>
+        <button
+          v-if="session.me.personalActions.includes('schedule.read')"
+          @click="view = 'schedules'"
+          :aria-current="view === 'schedules' ? 'page' : undefined"
+        >
+          定时任务
+        </button>
+        <button
+          v-if="session.me.platformActions.includes('runtime.read')"
+          @click="view = 'runtime'"
+          :aria-current="view === 'runtime' ? 'page' : undefined"
+        >
+          运行设置
+        </button>
+        <button
+          v-if="
+            session.me.personalActions.includes('ai.read') ||
+            session.me.platformActions.includes('platform.ai.read')
+          "
+          @click="view = 'ai-policies'"
+          :aria-current="view === 'ai-policies' ? 'page' : undefined"
+        >
+          模型运行策略
         </button>
       </nav>
       <IdentitySettings v-if="view === 'settings'" />
-      <TaskCenter v-else />
+      <TaskCenter v-else-if="view === 'tasks'" />
+      <AiPolicySettings v-else-if="view === 'ai-policies'" />
+      <RuntimeSettings v-else-if="view === 'runtime'" />
+      <!-- 导航切换保留定时页的在途命令和未知回执；退出会话仍销毁缓存，避免跨账号复用。 -->
+      <KeepAlive>
+        <ScheduleCenter v-if="view === 'schedules'" />
+      </KeepAlive>
     </main>
   </div>
 </template>
@@ -52,8 +82,11 @@ import { onMounted, ref } from 'vue'
 import { useSession } from './modules/identity/session'
 import IdentitySettings from './modules/identity/IdentitySettings.vue'
 import TaskCenter from './modules/tasks/TaskCenter.vue'
+import RuntimeSettings from './modules/settings/RuntimeSettings.vue'
+import ScheduleCenter from './modules/tasks/ScheduleCenter.vue'
+import AiPolicySettings from './modules/settings/AiPolicySettings.vue'
 const session = useSession()
-const view = ref<'settings' | 'tasks'>('settings')
+const view = ref<'settings' | 'tasks' | 'runtime' | 'schedules' | 'ai-policies'>('settings')
 onMounted(session.restore)
 </script>
 <style>
@@ -73,6 +106,7 @@ body:has(.product-app) {
   padding: 16px 32px 0;
   display: flex;
   gap: 8px;
+  flex-wrap: wrap;
   margin-bottom: 24px;
 }
 .workspace-nav button {

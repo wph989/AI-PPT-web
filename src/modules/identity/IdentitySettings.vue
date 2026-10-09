@@ -5,9 +5,22 @@
         <p class="eyebrow">账号与权限</p>
         <h1 id="identity-title">管理设置</h1>
       </div>
-      <button @click="load" :disabled="busy">刷新</button>
+      <button @click="load" :disabled="busy || memberUnknown">刷新</button>
     </header>
     <p v-if="error" class="error-banner" role="alert">{{ error }}</p>
+    <p v-if="session.error" class="error-banner" role="alert">{{ session.error }}</p>
+    <div v-if="pendingCreate" class="error-banner" role="alert">
+      <p>创建结果尚未确认，已保留原请求。重试使用相同内容和幂等键。</p>
+      <button :disabled="busy" @click="retryCreate">重试原创建请求</button>
+    </div>
+    <div v-if="unknownMutation" class="error-banner" role="alert">
+      <p>
+        尚未确认{{
+          unknownMutation.kind === 'user' ? '账号状态变更' : '成员移除'
+        }}结果，请读取当前状态后再操作。
+      </p>
+      <button :disabled="busy" @click="verifyMutation">核对当前状态</button>
+    </div>
     <p class="status" role="status">{{ busy ? '正在同步当前权限…' : notice }}</p>
     <div class="settings-grid">
       <section class="panel" aria-labelledby="teams-title">
@@ -19,7 +32,7 @@
           <label for="team-name">团队名称</label>
           <div class="form-row">
             <input id="team-name" v-model="teamName" maxlength="120" required /><button
-              :disabled="busy || !teamName.trim()"
+              :disabled="busy || !!pendingCreate || !teamName.trim()"
               class="primary"
             >
               创建团队
@@ -31,7 +44,7 @@
             <button
               class="team-choice"
               :aria-pressed="selectedTeam?.id === team.id"
-              :disabled="busy"
+              :disabled="busy || memberUnknown || !!pendingCreate"
               @click="selectTeam(team)"
             >
               <span>{{ team.name }}</span
@@ -40,14 +53,20 @@
           </li>
         </ul>
         <p v-if="!session.workspaces.length" class="empty">你还没有可访问的团队。</p>
+        <button v-if="session.workspaceCursor" :disabled="busy" @click="session.moreWorkspaces">
+          加载更多团队
+        </button>
       </section>
       <section v-if="selectedTeam" class="panel" aria-labelledby="members-title">
         <h2 id="members-title">{{ selectedTeam.name }} · 成员</h2>
+        <form v-if="selectedTeam.actions.includes('workspace.manage')" @submit.prevent="renameTeam">
+          <label>团队名称修改<input v-model="teamDraftName" maxlength="120" required /></label>
+          <button :disabled="busy || !!unknownMutation || !teamDraftName.trim()">
+            保存团队名称
+          </button>
+        </form>
         <p v-if="teamLoading" role="status">正在读取团队成员…</p>
-        <form
-          v-if="selectedTeam.actions.includes('workspace.members.manage')"
-          @submit.prevent="addMember"
-        >
+        <form v-if="canManageMembers" @submit.prevent="addMember">
           <label for="member-id">已有账号的用户 ID</label
           ><input id="member-id" v-model="memberId" required placeholder="输入用户 UUID" />
           <fieldset>
@@ -58,7 +77,9 @@
               }}</label
             >
           </fieldset>
-          <button :disabled="busy || !teamReady" class="primary">添加成员</button>
+          <button :disabled="busy || !teamReady || !!pendingCreate" class="primary">
+            添加成员
+          </button>
         </form>
         <div class="table-scroll" tabindex="0" role="region" aria-label="团队成员，可横向滚动查看">
           <table>
@@ -77,7 +98,14 @@
                 <td>{{ member.roleIds.map(roleName).join('、') || '无角色' }}</td>
                 <td>
                   <button
-                    v-if="selectedTeam.actions.includes('workspace.members.manage')"
+                    v-if="canManageMembers"
+                    @click="editMember(member)"
+                    :disabled="busy || !teamReady || !!unknownMutation"
+                  >
+                    编辑成员
+                  </button>
+                  <button
+                    v-if="canManageMembers"
                     @click="removeMember(member)"
                     :disabled="busy || !teamReady"
                   >
@@ -88,6 +116,44 @@
             </tbody>
           </table>
         </div>
+        <button v-if="memberCursor" :disabled="busy || teamLoading" @click="moreMembers">
+          加载更多成员
+        </button>
+        <section v-if="memberDraft" class="member-edit" aria-labelledby="member-edit-title">
+          <h3 id="member-edit-title" ref="memberHeading" tabindex="-1">
+            编辑成员 · {{ memberDraft.userId }}
+          </h3>
+          <p v-if="memberNotice" role="status">{{ memberNotice }}</p>
+          <form @submit.prevent="saveMember">
+            <fieldset :disabled="busy || memberUnknown">
+              <legend>成员状态与角色</legend>
+              <label
+                >成员状态<select v-model="memberDraft.status">
+                  <option value="active">已启用</option>
+                  <option value="disabled">已停用</option>
+                </select></label
+              >
+              <label v-for="role in assignableRoles" :key="role.id" class="checkbox"
+                ><input
+                  v-model="memberDraft.roleIds"
+                  type="checkbox"
+                  :value="role.id"
+                  :disabled="memberDraft.status === 'disabled'"
+                />{{ role.name }}</label
+              >
+            </fieldset>
+            <p class="muted">停用会清除该团队角色；重新启用时请明确选择角色。</p>
+            <button class="primary" :disabled="busy || memberUnknown || !memberEtag">
+              保存成员
+            </button>
+          </form>
+          <button :disabled="busy" @click="readMemberDraft(false)">
+            {{ memberUnknown ? '核对成员结果' : '读取当前成员并保留草稿' }}
+          </button>
+          <button :disabled="busy || memberUnknown" @click="memberDraft = null">
+            关闭成员编辑
+          </button>
+        </section>
       </section>
       <section v-if="canReadUsers" class="panel wide" aria-labelledby="users-title">
         <h2 id="users-title">系统账号</h2>
@@ -110,14 +176,33 @@
                 <td>{{ user.status === 'active' ? '已启用' : '已停用' }}</td>
                 <td>{{ user.platformActions.join('、') || '无' }}</td>
                 <td>
-                  <button v-if="canManageUsers" @click="toggleUser(user)" :disabled="busy">
+                  <button
+                    v-if="canManageUsers"
+                    @click="toggleUser(user)"
+                    :disabled="busy || !!unknownMutation"
+                  >
                     {{ user.status === 'active' ? '停用' : '启用' }}
+                  </button>
+                  <button
+                    v-if="canAssignUsers && canManageRoles"
+                    @click="editingUser = user.id"
+                    :disabled="busy || !!editingUser"
+                  >
+                    分配角色
                   </button>
                 </td>
               </tr>
             </tbody>
           </table>
         </div>
+        <button v-if="userCursor" :disabled="busy" @click="moreUsers">加载更多账号</button>
+        <UserRoleEditor
+          v-if="editingUser && canAssignUsers && canManageRoles"
+          :key="editingUser"
+          :user-id="editingUser"
+          @close="editingUser = null"
+          @changed="load"
+        />
       </section>
       <section v-if="canManageRoles" class="panel wide" aria-labelledby="roles-title">
         <h2 id="roles-title">角色与权限</h2>
@@ -131,8 +216,19 @@
             <ul>
               <li v-for="id in role.permissionIds" :key="id">{{ permissionName(id) }}</li>
             </ul>
+            <button :disabled="busy || !!editingRole" @click="editingRole = role.id">
+              编辑角色
+            </button>
           </article>
         </div>
+        <button v-if="roleCursor" :disabled="busy" @click="moreRoles">加载更多角色</button>
+        <RoleEditor
+          v-if="editingRole"
+          :key="editingRole"
+          :role-id="editingRole"
+          @close="editingRole = null"
+          @changed="load"
+        />
         <details class="role-create">
           <summary>创建自定义角色</summary>
           <form @submit.prevent="createRole">
@@ -157,7 +253,9 @@
                 }}<small>{{ permission.code }}</small></label
               >
             </fieldset>
-            <button :disabled="busy" class="primary">创建角色</button>
+            <button :disabled="busy || !!pendingCreate || !permissionsReady" class="primary">
+              创建角色
+            </button>
           </form>
         </details>
       </section>
@@ -165,7 +263,7 @@
   </section>
 </template>
 <script setup lang="ts">
-import { computed, onMounted, onUnmounted, reactive, ref } from 'vue'
+import { computed, nextTick, onMounted, onUnmounted, reactive, ref } from 'vue'
 import type {
   Membership,
   MembershipList,
@@ -178,8 +276,10 @@ import type {
   RoleList,
   Workspace,
 } from '@aippt/protocol/types'
-import { api } from '../shared/api'
+import { api, ApiError } from '../shared/api'
 import { useSession } from './session'
+import RoleEditor from './RoleEditor.vue'
+import UserRoleEditor from './UserRoleEditor.vue'
 
 const session = useSession()
 const teamLoading = ref(false),
@@ -190,6 +290,7 @@ const busy = ref(false),
   notice = ref(''),
   teamName = ref(''),
   memberId = ref('')
+const teamDraftName = ref('')
 const selectedTeam = ref<Workspace | null>(null),
   members = ref<Membership[]>([]),
   assignableRoles = ref<Role[]>([]),
@@ -198,16 +299,48 @@ const users = ref<PlatformUserStatus[]>([]),
   roles = ref<Role[]>([]),
   permissions = ref<Permission[]>([])
 const newRole = reactive<RoleInput>({ code: '', name: '', scope: 'business', permissionIds: [] })
+const permissionsReady = ref(false)
+const unknownMutation = ref<{
+  kind: 'user' | 'member'
+  path: string
+  workspaceId?: string
+  status?: 'active' | 'disabled'
+} | null>(null)
+const pendingCreate = ref<{
+  kind: 'team' | 'member' | 'role'
+  path: string
+  body: unknown
+  key: string
+  workspaceId?: string
+} | null>(null)
+const editingRole = ref<string | null>(null),
+  editingUser = ref<string | null>(null)
+const userCursor = ref<string | null>(null),
+  roleCursor = ref<string | null>(null),
+  memberCursor = ref<string | null>(null)
+const memberDraft = ref<Membership | null>(null),
+  memberEtag = ref<string | null>(null),
+  memberUnknown = ref(false),
+  memberNotice = ref(''),
+  memberHeading = ref<HTMLElement>()
+let memberSent: { status: 'active' | 'disabled'; roleIds?: string[] } | null = null
 const canReadUsers = computed(() => session.me?.platformActions.includes('platform.identity.read'))
 const canManageUsers = computed(() =>
   session.me?.platformActions.includes('platform.identity.manage')
 )
 const canManageRoles = computed(() => session.me?.platformActions.includes('platform.roles.manage'))
+const canAssignUsers = computed(() => session.me?.platformActions.includes('platform.users.manage'))
+const canManageMembers = computed(
+  () =>
+    selectedTeam.value?.actions.includes('workspace.members.manage') &&
+    selectedTeam.value?.actions.includes('workspace.roles.assign')
+)
 const roleName = (id: string) =>
   [...roles.value, ...assignableRoles.value].find((role) => role.id === id)?.name ?? id
 const permissionName = (id: string) =>
   permissions.value.find((permission) => permission.id === id)?.name ?? id
 async function run(action: () => Promise<void>) {
+  if (busy.value) return
   busy.value = true
   error.value = ''
   notice.value = ''
@@ -220,42 +353,127 @@ async function run(action: () => Promise<void>) {
   }
 }
 async function load() {
+  if (memberUnknown.value) return
   await run(async () => {
     await session.restore()
-    if (canReadUsers.value)
-      users.value = (
+    // 刷新后重新读取当前团队，撤权后不保留旧允许动作或旧成员。
+    if (selectedTeam.value) {
+      try {
+        const team = (
+          await api.request<Workspace>(`/workspaces/${selectedTeam.value.id}`, {
+            workspaceId: selectedTeam.value.id,
+            schema: 'Workspace',
+          })
+        ).data
+        await readTeam(team)
+      } catch {
+        teamRequestEpoch += 1
+        selectedTeam.value = null
+        members.value = []
+        teamReady.value = false
+        teamLoading.value = false
+        memberDraft.value = null
+      }
+    }
+    users.value = []
+    userCursor.value = null
+    roles.value = []
+    roleCursor.value = null
+    permissions.value = []
+    permissionsReady.value = false
+    if (canReadUsers.value) {
+      const result = (
         await api.request<PlatformUserStatusList>('/platform/users', {
           schema: 'PlatformUserStatusList',
         })
-      ).data.items
+      ).data
+      users.value = result.items
+      userCursor.value = result.nextCursor
+    }
     if (canManageRoles.value) {
-      roles.value = (await api.request<RoleList>('/roles', { schema: 'RoleList' })).data.items
-      permissions.value = (
-        await api.request<PermissionList>('/permissions', { schema: 'PermissionList' })
-      ).data.items
+      const result = (await api.request<RoleList>('/roles', { schema: 'RoleList' })).data
+      roles.value = result.items
+      roleCursor.value = result.nextCursor
+      let cursor: string | null = null
+      do {
+        const page: { data: PermissionList } = await api.request<PermissionList>(
+          `/permissions${cursor ? `?cursor=${encodeURIComponent(cursor)}` : ''}`,
+          { schema: 'PermissionList' }
+        )
+        permissions.value.push(...page.data.items)
+        cursor = page.data.nextCursor
+      } while (cursor)
+      permissionsReady.value = true
     }
     notice.value = '已按当前权限更新'
   })
 }
 async function createTeam() {
+  if (busy.value || pendingCreate.value) return
+  pendingCreate.value = {
+    kind: 'team',
+    path: '/workspaces',
+    body: { name: teamName.value.trim() },
+    key: crypto.randomUUID(),
+  }
+  await retryCreate()
+}
+async function retryCreate() {
+  if (!pendingCreate.value || busy.value) return
   await run(async () => {
-    const team = (
-      await api.request<Workspace>('/workspaces', {
-        method: 'POST',
-        body: { name: teamName.value.trim() },
-        idempotencyKey: crypto.randomUUID(),
-        schema: 'Workspace',
-      })
-    ).data
-    teamName.value = ''
-    await session.restore()
-    await readTeam(team)
-    notice.value = '团队已创建'
+    const command = pendingCreate.value!
+    let data: unknown
+    try {
+      data = (
+        await api.request(command.path, {
+          method: 'POST',
+          body: command.body,
+          idempotencyKey: command.key,
+          workspaceId: command.workspaceId,
+          schema:
+            command.kind === 'team'
+              ? 'Workspace'
+              : command.kind === 'member'
+                ? 'Membership'
+                : 'Role',
+        })
+      ).data
+    } catch (failure) {
+      // 已确认的拒绝可修改后重新提交；网络/服务端失败必须保留同一命令，防止重复创建。
+      if (failure instanceof ApiError && failure.status < 500 && failure.status !== 408)
+        pendingCreate.value = null
+      throw failure
+    }
+    pendingCreate.value = null
+    if (command.kind === 'team') {
+      teamName.value = ''
+      await session.restore()
+      await readTeam(data as Workspace)
+      notice.value = '团队已创建'
+    } else if (command.kind === 'member') {
+      const team = selectedTeam.value
+      if (team && team.id === command.workspaceId) await readTeam(team)
+      notice.value = '成员已添加'
+    } else {
+      const page = (await api.request<RoleList>('/roles', { schema: 'RoleList' })).data
+      roles.value = page.items
+      roleCursor.value = page.nextCursor
+      newRole.code = ''
+      newRole.name = ''
+      newRole.permissionIds = []
+      notice.value = '自定义角色已创建'
+    }
   })
 }
 async function readTeam(team: Workspace) {
   const epoch = ++teamRequestEpoch
   selectedTeam.value = team
+  teamDraftName.value = team.name
+  memberDraft.value = null
+  memberEtag.value = null
+  memberUnknown.value = false
+  memberNotice.value = ''
+  memberCursor.value = null
   members.value = []
   assignableRoles.value = []
   selectedRoleIds.value = []
@@ -272,14 +490,12 @@ async function readTeam(team: Workspace) {
         schema: 'MembershipList',
       }),
       team.actions.includes('workspace.roles.assign')
-        ? api.request<RoleList>(`/workspaces/${team.id}/assignable-roles`, {
-            ...options,
-            schema: 'RoleList',
-          })
+        ? readAssignableRoles(team.id)
         : Promise.resolve({ data: { items: [] } }),
     ])
     if (epoch !== teamRequestEpoch) return
     members.value = memberList.data.items
+    memberCursor.value = memberList.data.nextCursor
     assignableRoles.value = roleList.data.items
     teamReady.value = true
   } catch (failure) {
@@ -289,29 +505,189 @@ async function readTeam(team: Workspace) {
     if (epoch === teamRequestEpoch) teamLoading.value = false
   }
 }
+async function readAssignableRoles(workspaceId: string) {
+  const items: Role[] = []
+  let cursor: string | null = null
+  do {
+    const page: { data: RoleList } = await api.request<RoleList>(
+      `/workspaces/${workspaceId}/assignable-roles${cursor ? `?cursor=${encodeURIComponent(cursor)}` : ''}`,
+      { workspaceId, schema: 'RoleList' }
+    )
+    items.push(...page.data.items)
+    cursor = page.data.nextCursor
+  } while (cursor)
+  return { data: { items } }
+}
 async function selectTeam(team: Workspace) {
-  if (busy.value) return
+  if (busy.value || memberUnknown.value || pendingCreate.value) return
   await readTeam(team)
 }
-async function addMember() {
-  if (busy.value || !teamReady.value || !selectedTeam.value) return
+async function renameTeam() {
+  if (!selectedTeam.value || !teamDraftName.value.trim() || busy.value) return
   await run(async () => {
     const team = selectedTeam.value!
-    await api.request(`/workspaces/${team.id}/members`, {
-      method: 'POST',
+    const current = await api.request<Workspace>(`/workspaces/${team.id}`, {
       workspaceId: team.id,
-      body: { userId: memberId.value.trim(), roleIds: selectedRoleIds.value },
-      idempotencyKey: crypto.randomUUID(),
-      schema: 'Membership',
+      schema: 'Workspace',
     })
-    memberId.value = ''
-    selectedRoleIds.value = []
-    await readTeam(team)
-    notice.value = '成员已添加'
+    const updated = await api.request<Workspace>(`/workspaces/${team.id}`, {
+      method: 'PATCH',
+      workspaceId: team.id,
+      etag: current.etag!,
+      body: { name: teamDraftName.value.trim() },
+      schema: 'Workspace',
+    })
+    session.workspaces = session.workspaces.map((item) =>
+      item.id === updated.data.id ? updated.data : item
+    )
+    await readTeam(updated.data)
+    notice.value = '团队名称已保存'
   })
 }
+async function moreUsers() {
+  await run(async () => {
+    const page = (
+      await api.request<PlatformUserStatusList>(
+        `/platform/users?cursor=${encodeURIComponent(userCursor.value!)}`,
+        { schema: 'PlatformUserStatusList' }
+      )
+    ).data
+    users.value.push(...page.items)
+    userCursor.value = page.nextCursor
+  })
+}
+async function moreRoles() {
+  await run(async () => {
+    const page = (
+      await api.request<RoleList>(`/roles?cursor=${encodeURIComponent(roleCursor.value!)}`, {
+        schema: 'RoleList',
+      })
+    ).data
+    roles.value.push(...page.items)
+    roleCursor.value = page.nextCursor
+  })
+}
+async function moreMembers() {
+  if (!selectedTeam.value || !memberCursor.value) return
+  const team = selectedTeam.value,
+    epoch = teamRequestEpoch,
+    cursor = memberCursor.value
+  await run(async () => {
+    const page = (
+      await api.request<MembershipList>(
+        `/workspaces/${team.id}/members?cursor=${encodeURIComponent(cursor)}`,
+        { workspaceId: team.id, schema: 'MembershipList' }
+      )
+    ).data
+    if (epoch !== teamRequestEpoch) return
+    members.value.push(...page.items)
+    memberCursor.value = page.nextCursor
+  })
+}
+async function editMember(member: Membership) {
+  if (busy.value || !teamReady.value || !canManageMembers.value || memberUnknown.value) return
+  memberDraft.value = { ...member, roleIds: [...member.roleIds] }
+  memberNotice.value = ''
+  memberEtag.value = null
+  await readMemberDraft(true)
+  await nextTick()
+  memberHeading.value?.focus()
+}
+async function readMemberDraft(reset: boolean) {
+  if (!memberDraft.value || !selectedTeam.value) return
+  await run(async () => {
+    const current = await api.request<Membership>(
+      `/workspaces/${selectedTeam.value!.id}/members/${memberDraft.value!.userId}`,
+      { workspaceId: selectedTeam.value!.id, schema: 'Membership' }
+    )
+    if (reset) memberDraft.value = { ...current.data, roleIds: [...current.data.roleIds] }
+    else {
+      const expected = memberSent
+      const confirmed =
+        memberUnknown.value &&
+        expected &&
+        expected.status === current.data.status &&
+        (expected.status === 'disabled'
+          ? current.data.roleIds.length === 0
+          : [...expected.roleIds!].sort().join(',') === [...current.data.roleIds].sort().join(','))
+      memberNotice.value = confirmed
+        ? '已核对：当前成员与发送内容一致。'
+        : `当前状态：${current.data.status === 'active' ? '已启用' : '已停用'}；当前角色：${current.data.roleIds.map(roleName).join('、') || '无'}。草稿已保留。`
+    }
+    memberEtag.value = current.etag
+    memberUnknown.value = false
+    memberSent = null
+  })
+}
+async function saveMember() {
+  if (
+    !memberDraft.value ||
+    !selectedTeam.value ||
+    !memberEtag.value ||
+    memberUnknown.value ||
+    !canManageMembers.value
+  )
+    return
+  await run(async () => {
+    const draft = memberDraft.value!
+    const body =
+      draft.status === 'disabled'
+        ? { status: draft.status }
+        : { status: draft.status, roleIds: [...draft.roleIds] }
+    memberSent = body
+    try {
+      const result = await api.request<Membership>(
+        `/workspaces/${selectedTeam.value!.id}/members/${draft.userId}`,
+        {
+          method: 'PATCH',
+          workspaceId: selectedTeam.value!.id,
+          body,
+          etag: memberEtag.value!,
+          schema: 'Membership',
+        }
+      )
+      memberDraft.value = { ...result.data, roleIds: [...result.data.roleIds] }
+      memberEtag.value = result.etag
+      members.value = members.value.map((m) => (m.userId === result.data.userId ? result.data : m))
+      memberSent = null
+      memberNotice.value = '成员已保存。'
+    } catch (failure) {
+      if (!(failure instanceof ApiError) || failure.status >= 500) {
+        memberUnknown.value = true
+        throw new Error('尚未确认成员变更，请核对当前成员。')
+      }
+      if (failure.status === 412 || failure.status === 403) memberEtag.value = null
+      throw failure
+    }
+  })
+}
+async function addMember() {
+  if (
+    busy.value ||
+    pendingCreate.value ||
+    !teamReady.value ||
+    !selectedTeam.value ||
+    !canManageMembers.value
+  )
+    return
+  const team = selectedTeam.value
+  pendingCreate.value = {
+    kind: 'member',
+    path: `/workspaces/${team.id}/members`,
+    workspaceId: team.id,
+    body: { userId: memberId.value.trim(), roleIds: [...selectedRoleIds.value] },
+    key: crypto.randomUUID(),
+  }
+  await retryCreate()
+}
 async function removeMember(member: Membership) {
-  if (busy.value || !teamReady.value || member.workspaceId !== selectedTeam.value?.id) return
+  if (
+    busy.value ||
+    unknownMutation.value ||
+    !teamReady.value ||
+    member.workspaceId !== selectedTeam.value?.id
+  )
+    return
   await run(async () => {
     const team = selectedTeam.value!,
       path = `/workspaces/${team.id}/members/${member.userId}`
@@ -319,43 +695,85 @@ async function removeMember(member: Membership) {
       workspaceId: team.id,
       schema: 'Membership',
     })
-    await api.request(path, { method: 'DELETE', workspaceId: team.id, etag: current.etag! })
+    try {
+      await api.request(path, { method: 'DELETE', workspaceId: team.id, etag: current.etag! })
+    } catch (failure) {
+      if (!(failure instanceof ApiError) || failure.status >= 500 || failure.status === 408)
+        unknownMutation.value = { kind: 'member', path, workspaceId: team.id }
+      throw failure
+    }
     await readTeam(team)
     notice.value = '成员已移除，团队资源继续保留'
   })
 }
 async function toggleUser(user: PlatformUserStatus) {
+  if (unknownMutation.value) return
   await run(async () => {
     const path = `/platform/users/${user.id}`
     const current = await api.request<PlatformUserStatus>(path, { schema: 'PlatformUserStatus' })
-    await api.request(path, {
-      method: 'PATCH',
-      body: { status: user.status === 'active' ? 'disabled' : 'active' },
-      etag: current.etag!,
-      schema: 'PlatformUserStatus',
-    })
-    users.value = (
-      await api.request<PlatformUserStatusList>('/platform/users', {
-        schema: 'PlatformUserStatusList',
+    // 列表状态变化时让用户重新确认目标，不能把新ETag与过期列表的反向动作拼接提交。
+    if (current.data.status !== user.status) {
+      users.value = users.value.map((item) => (item.id === user.id ? current.data : item))
+      throw new Error('账号状态已变化，已更新当前状态，请重新选择操作。')
+    }
+    const status = user.status === 'active' ? 'disabled' : 'active'
+    let updated: { data: PlatformUserStatus }
+    try {
+      updated = await api.request<PlatformUserStatus>(path, {
+        method: 'PATCH',
+        body: { status },
+        etag: current.etag!,
+        schema: 'PlatformUserStatus',
       })
-    ).data.items
+    } catch (failure) {
+      if (!(failure instanceof ApiError) || failure.status >= 500 || failure.status === 408)
+        unknownMutation.value = { kind: 'user', path, status }
+      throw failure
+    }
+    users.value = users.value.map((item) => (item.id === updated.data.id ? updated.data : item))
     notice.value = '账号状态已更新'
   })
 }
-async function createRole() {
+async function verifyMutation() {
+  if (!unknownMutation.value) return
   await run(async () => {
-    await api.request('/roles', {
-      method: 'POST',
-      body: newRole,
-      idempotencyKey: crypto.randomUUID(),
-      schema: 'Role',
-    })
-    roles.value = (await api.request<RoleList>('/roles', { schema: 'RoleList' })).data.items
-    newRole.code = ''
-    newRole.name = ''
-    newRole.permissionIds = []
-    notice.value = '自定义角色已创建'
+    const command = unknownMutation.value!
+    if (command.kind === 'user') {
+      const current = (
+        await api.request<PlatformUserStatus>(command.path, { schema: 'PlatformUserStatus' })
+      ).data
+      users.value = users.value.map((item) => (item.id === current.id ? current : item))
+      notice.value =
+        current.status === command.status
+          ? '已核对：当前账号状态与发送目标一致。'
+          : '当前账号状态与发送目标不同，请重新选择操作。'
+    } else {
+      try {
+        await api.request<Membership>(command.path, {
+          workspaceId: command.workspaceId,
+          schema: 'Membership',
+        })
+        notice.value = '当前成员仍存在，请重新选择操作。'
+      } catch (failure) {
+        if (!(failure instanceof ApiError) || failure.status !== 404) throw failure
+        members.value = members.value.filter(
+          (item) => `/workspaces/${item.workspaceId}/members/${item.userId}` !== command.path
+        )
+        notice.value = '已核对：成员已不存在或不可访问。'
+      }
+    }
+    unknownMutation.value = null
   })
+}
+async function createRole() {
+  if (busy.value || pendingCreate.value || !permissionsReady.value) return
+  pendingCreate.value = {
+    kind: 'role',
+    path: '/roles',
+    body: { ...newRole, permissionIds: [...newRole.permissionIds] },
+    key: crypto.randomUUID(),
+  }
+  await retryCreate()
 }
 onMounted(load)
 onUnmounted(() => {

@@ -9,21 +9,45 @@ export const useSession = defineStore('product-session', () => {
     busy = ref(false),
     error = ref('')
   const workspaces = ref<WorkspaceList['items']>([])
+  const workspaceCursor = ref<string | null>(null)
+  let logoutKey: string | null = null
   async function restore() {
     error.value = ''
     try {
       me.value = (await api.request<Me>('/me', { schema: 'Me' })).data
       api.csrfToken = me.value.csrfToken
-      workspaces.value = (
+      const available = (
         await api.request<WorkspaceList>('/workspaces', { schema: 'WorkspaceList' })
-      ).data.items
+      ).data
+      workspaces.value = available.items
+      workspaceCursor.value = available.nextCursor
     } catch (failure) {
       if (!(failure instanceof ApiError) || failure.status !== 401)
         error.value = failure instanceof Error ? failure.message : '会话读取失败'
       me.value = null
+      workspaces.value = []
+      workspaceCursor.value = null
       api.csrfToken = ''
     } finally {
       ready.value = true
+    }
+  }
+  async function moreWorkspaces() {
+    if (!workspaceCursor.value || busy.value) return
+    busy.value = true
+    try {
+      const page = (
+        await api.request<WorkspaceList>(
+          `/workspaces?cursor=${encodeURIComponent(workspaceCursor.value)}`,
+          { schema: 'WorkspaceList' }
+        )
+      ).data
+      workspaces.value.push(...page.items)
+      workspaceCursor.value = page.nextCursor
+    } catch (failure) {
+      error.value = failure instanceof Error ? failure.message : '团队列表读取失败'
+    } finally {
+      busy.value = false
     }
   }
   async function login() {
@@ -47,24 +71,44 @@ export const useSession = defineStore('product-session', () => {
     }
   }
   async function logout() {
+    if (busy.value) return
     busy.value = true
+    error.value = ''
+    logoutKey ??= crypto.randomUUID()
     try {
       const result = (
         await api.request<{ endSessionUrl: string | null }>('/auth/logout', {
           method: 'POST',
-          idempotencyKey: crypto.randomUUID(),
+          idempotencyKey: logoutKey,
           schema: 'LogoutResult',
         })
       ).data
       me.value = null
       workspaces.value = []
+      workspaceCursor.value = null
+      logoutKey = null
       api.csrfToken = ''
       if (result.endSessionUrl) window.location.assign(result.endSessionUrl)
     } catch (failure) {
+      if (failure instanceof ApiError && failure.status === 401) {
+        await restore()
+        return
+      }
       error.value = failure instanceof Error ? failure.message : '退出失败'
     } finally {
       busy.value = false
     }
   }
-  return { me, ready, busy, error, workspaces, restore, login, logout }
+  return {
+    me,
+    ready,
+    busy,
+    error,
+    workspaces,
+    workspaceCursor,
+    moreWorkspaces,
+    restore,
+    login,
+    logout,
+  }
 })

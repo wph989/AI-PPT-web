@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test'
+import type { TaskWaitEpisode } from '@aippt/protocol/types'
 
 test('任务通知读取快照，控制响应丢失后查回执且不重复写入', async ({ page }, testInfo) => {
   const id = '70000000-0000-4000-8000-000000000001'
@@ -17,8 +18,8 @@ test('任务通知读取快照，控制响应丢失后查回执且不重复写�
     attemptNumber: 1,
     progress: {
       phase: 'checking',
-      completedUnits: 1,
-      totalUnits: 3,
+      completedUnits: 0,
+      totalUnits: 1,
       message: '正在检查',
       pageProgress: null,
     },
@@ -34,7 +35,7 @@ test('任务通知读取快照，控制响应丢失后查回执且不重复写�
     runtimeEpoch: 0,
     handlerVersion: 'fixture.v1',
     inputSchemaVersion: 1,
-    waitEpisode: null,
+    waitEpisode: null as TaskWaitEpisode | null,
     stepsUrl: `/api/v1/tasks/${id}/steps`,
     scope: 'personal',
     result: null,
@@ -105,7 +106,7 @@ test('任务通知读取快照，控制响应丢失后查回执且不重复写�
           stepGeneration: 1,
           handlerVersion: 'fixture.v1',
           inputHash: 'a'.repeat(64),
-          state: 'running',
+          state: task.waitEpisode ? 'waiting' : 'running',
           waitReason: null,
           executionEpoch: 1,
           nextAttemptAt: null,
@@ -131,7 +132,7 @@ test('任务通知读取快照，控制响应丢失后查回执且不重复写�
   await page.getByRole('button', { name: /内容检查.*运行中/ }).click()
   await expect(page.getByRole('heading', { name: '内容检查' })).toBeVisible()
   // 使用当前后端单处理器协议，非空执行记录必须通过校验。
-  await expect(page.getByText('步骤 1', { exact: true })).toBeVisible()
+  await expect(page.getByText('执行记录 1', { exact: true })).toBeVisible()
   await page.getByRole('button', { name: '暂停任务', exact: true }).click()
   await expect(page.getByRole('button', { name: '恢复任务', exact: true })).toBeVisible()
   await expect(page.getByRole('status').filter({ hasText: '已确认上次控制回执' })).toBeVisible()
@@ -143,6 +144,43 @@ test('任务通知读取快照，控制响应丢失后查回执且不重复写�
   await expect(page.getByRole('button', { name: '取消任务', exact: true })).toBeFocused()
   expect(writes).toBe(1)
   expect(snapshotReads).toBeGreaterThan(1)
+  Object.assign(task, {
+    state: 'waiting',
+    waitReason: 'frontend_conversion',
+    waitEpisode: {
+      id: '70000000-0000-4000-8000-000000000004',
+      reason: 'frontend_conversion',
+      policyRevision: 1,
+      startedAt: now,
+      accumulatedSeconds: 0,
+      segmentStartedAt: now,
+      clockState: 'counting',
+      warnAfterSeconds: 86400,
+      expiresAfterSeconds: 172800,
+      warningDueAt: null,
+      expiryDueAt: '2026-10-09T00:00:00Z',
+      warningAt: '2026-10-08T00:00:00Z',
+      terminalReceiptId: null,
+      decisionId: null,
+    },
+  })
+  await page.getByRole('button', { name: '刷新', exact: true }).click()
+  await page.getByRole('button', { name: /内容检查.*等待条件/ }).click()
+  await expect(page.getByText('等待已达到告警时间，请处理所需条件。')).toBeVisible()
+  await expect(page.getByText(/等待截止：/)).toBeVisible()
+  Object.assign(task, {
+    state: 'paused',
+    waitEpisode: {
+      ...task.waitEpisode!,
+      clockState: 'suspended',
+      segmentStartedAt: null,
+      expiryDueAt: null,
+    },
+  })
+  await page.getByRole('button', { name: '刷新', exact: true }).click()
+  await page.getByRole('button', { name: /内容检查.*已暂停/ }).click()
+  await expect(page.getByText('等待计时已暂停，恢复后继续使用剩余时间。')).toBeVisible()
+  await expect(page.getByText(/等待截止：/)).toHaveCount(0)
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(
     true
   )

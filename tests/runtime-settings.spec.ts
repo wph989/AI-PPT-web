@@ -1,0 +1,171 @@
+import { expect, test } from '@playwright/test'
+
+const now = '2026-10-08T00:00:00Z'
+const runtime = {
+  revision: 1,
+  updatedAt: now,
+  scanIntervalMs: 1000,
+  scanBatchSize: 100,
+  scanTimeBudgetMs: 200,
+  stepLeaseSeconds: 60,
+  heartbeatSeconds: 10,
+  dispatchLeaseSeconds: 30,
+  dispatchRetryBaseMs: 1000,
+  dispatchRetryMaxMs: 30000,
+  dispatchRecheckSeconds: 30,
+  admissionWakeMs: 1000,
+  configurationVerifySeconds: 5,
+  scheduleScanSeconds: 1,
+  misfireGraceSeconds: 60,
+  occurrenceExpandLimit: 100,
+  scheduleCandidatesPerBatch: 1000,
+}
+const me = (manage = true) => ({
+  user: { id: '00000000-0000-4000-8000-000000000010', displayName: '运行管理员' },
+  csrfToken: 'runtime-csrf',
+  platformActions: manage ? ['runtime.read', 'runtime.manage'] : ['runtime.read'],
+  personalActions: [],
+  session: {
+    createdAt: now,
+    idleExpiresAt: now,
+    absoluteExpiresAt: now,
+    authorizationRevision: 1,
+    identityCheckedAt: now,
+  },
+})
+
+test('运行设置保存未知先核对，修订冲突保留草稿，桌面与手机可键盘访问', async ({
+  page,
+}, testInfo) => {
+  let waiting = {
+    revision: 1,
+    updatedAt: now,
+    warnAfterSeconds: 86400,
+    expiresAfterSeconds: 172800,
+  }
+  let patches = 0
+  // 夹具只证明浏览器交互；策略权限、CAS和等待计时另有真实PG/HTTP回归。
+  await page.route('**/api/v1/**', async (route) => {
+    const path = new URL(route.request().url()).pathname.replace('/api/v1', '')
+    if (path === '/task-policies/waiting' && route.request().method() === 'PATCH') {
+      patches += 1
+      expect(route.request().headers()['x-csrf-token']).toBe('runtime-csrf')
+      expect(route.request().headers()['if-match']).toBe(`"${waiting.revision}"`)
+      const body = route.request().postDataJSON() as {
+        warnAfterSeconds: number
+        expiresAfterSeconds: number
+      }
+      if (patches === 1) {
+        waiting = { ...waiting, ...body, revision: waiting.revision + 1 }
+        await route.abort('failed')
+      } else if (patches === 2) {
+        waiting = { ...waiting, warnAfterSeconds: 180, revision: waiting.revision + 1 }
+        await route.fulfill({
+          status: 412,
+          json: { code: 'PRECONDITION_FAILED', message: '设置已更新' },
+        })
+      } else {
+        waiting = { ...waiting, ...body, revision: waiting.revision + 1 }
+        await route.fulfill({
+          status: 200,
+          json: waiting,
+          headers: { etag: `"${waiting.revision}"` },
+        })
+      }
+      return
+    }
+    const body =
+      path === '/me'
+        ? me()
+        : path === '/task-policies/runtime'
+          ? runtime
+          : path === '/task-policies/waiting'
+            ? waiting
+            : { items: [], nextCursor: null, totalCount: null, snapshotAt: now }
+    await route.fulfill({
+      status: 200,
+      json: body,
+      headers: 'revision' in body ? { etag: `"${body.revision}"` } : {},
+    })
+  })
+  await page.goto('/')
+  await page.getByRole('button', { name: '运行设置', exact: true }).click()
+  const waitingPanel = page
+    .getByRole('article')
+    .filter({ has: page.getByRole('heading', { name: '人工等待期限' }) })
+  const warning = waitingPanel.getByLabel('等待告警时间 秒')
+  await expect(warning).toHaveValue('86400')
+  await warning.focus()
+  await expect(warning).toBeFocused()
+  await warning.fill('120')
+  await waitingPanel.getByRole('button', { name: '保存设置' }).click()
+  await expect(waitingPanel.getByRole('alert')).toContainText('尚未确认保存结果')
+  await expect(waitingPanel.getByRole('button', { name: '保存设置' })).toBeDisabled()
+  await waitingPanel.getByRole('button', { name: '核对保存结果' }).click()
+  await expect(waitingPanel.getByRole('status')).toContainText('当前设置与发送内容一致')
+  expect(patches).toBe(1)
+  await warning.fill('150')
+  await waitingPanel.getByRole('button', { name: '保存设置' }).click()
+  await expect(waitingPanel.getByRole('alert')).toContainText('草稿已保留')
+  await waitingPanel.getByRole('button', { name: '读取当前设置' }).click()
+  await expect(warning).toHaveValue('150')
+  await expect(waitingPanel.getByText('当前保存值：180')).toBeVisible()
+  await waitingPanel.getByRole('button', { name: '保存设置' }).click()
+  await expect(waitingPanel.getByRole('status')).toHaveText('设置已保存。')
+  const execution = page
+    .getByRole('article')
+    .filter({ has: page.getByRole('heading', { name: '执行与扫描' }) })
+  await execution.getByLabel('执行心跳间隔 秒').fill('21')
+  await execution.getByRole('button', { name: '保存设置' }).click()
+  await expect(execution.getByRole('alert')).toContainText('至少容纳三次心跳')
+  await execution.getByLabel('执行心跳间隔 秒').fill('10')
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(
+    true
+  )
+  await page.screenshot({ path: testInfo.outputPath('runtime-settings.png'), fullPage: true })
+})
+
+test('运行只读权限隐藏保存动作', async ({ page }) => {
+  await page.route('**/api/v1/**', async (route) => {
+    const path = new URL(route.request().url()).pathname.replace('/api/v1', '')
+    const body =
+      path === '/me'
+        ? me(false)
+        : path === '/runtime-configs'
+          ? {
+              items: [
+                {
+                  id: '00000000-0000-4000-8000-000000000070',
+                  key: 'tasks.concurrency.platform',
+                  revision: 1,
+                  schemaVersion: 1,
+                  value: { maxConcurrency: 8 },
+                  scope: 'platform',
+                  resourceKey: null,
+                  occupancy: 2,
+                },
+              ],
+              nextCursor: null,
+              totalCount: null,
+              snapshotAt: now,
+            }
+          : path === '/task-policies/runtime'
+            ? runtime
+            : path === '/task-policies/waiting'
+              ? {
+                  revision: 1,
+                  updatedAt: now,
+                  warnAfterSeconds: 86400,
+                  expiresAfterSeconds: 172800,
+                }
+              : { items: [], nextCursor: null, totalCount: null, snapshotAt: now }
+    await route.fulfill({ status: 200, json: body, headers: { etag: '"1"' } })
+  })
+  await page.goto('/')
+  await page.getByRole('button', { name: '运行设置', exact: true }).click()
+  await expect(page.getByLabel('等待告警时间 秒')).toHaveValue('86400')
+  await expect(page.getByLabel('等待告警时间 秒')).toBeDisabled()
+  await expect(page.getByRole('button', { name: '保存设置' })).toHaveCount(0)
+  await expect(page.getByLabel('最大并发')).toBeDisabled()
+  await expect(page.getByRole('button', { name: '保存并发' })).toHaveCount(0)
+})
