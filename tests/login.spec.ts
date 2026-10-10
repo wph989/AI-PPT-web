@@ -1,4 +1,25 @@
 import { expect, test } from '@playwright/test'
+
+test('开发入口在读取登录Cookie前统一来源，并保留路径和查询', async ({ request, baseURL }) => {
+  const alias = baseURL!.replace('127.0.0.1', 'localhost')
+  const response = await request.get(`${alias}/?from=login`, {
+    headers: { accept: 'text/html' },
+    maxRedirects: 0,
+  })
+  expect(response.status()).toBe(307)
+  expect(response.headers().location).toBe(`${baseURL}/?from=login`)
+  const canonical = await request.get(`${baseURL}/?from=login`, {
+    headers: { accept: 'text/html' },
+    maxRedirects: 0,
+  })
+  expect(canonical.status()).toBe(200)
+  // 不允许通过页面来源归一化隐式转换写请求。
+  const write = await request.post(`${alias}/`, {
+    headers: { accept: 'text/html' },
+    maxRedirects: 0,
+  })
+  expect(write.status()).not.toBe(307)
+})
 test('桌面登录页可键盘操作且没有水平溢出', async ({ page }, testInfo) => {
   await page.route('**/api/v1/me', (route) =>
     route.fulfill({

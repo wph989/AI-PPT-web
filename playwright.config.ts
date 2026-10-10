@@ -22,6 +22,7 @@ export default defineConfig({
   ],
   webServer: {
     command: `pnpm dev --port ${port}`,
+    env: { VITE_APP_ORIGIN: baseURL },
     url: baseURL,
     reuseExistingServer: !process.env.CI,
   },

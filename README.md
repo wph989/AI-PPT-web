@@ -4,6 +4,8 @@
 
 使用Node 24、pnpm 11.5.2。命令：`pnpm install --frozen-lockfile`、`pnpm dev`、`pnpm check`、`pnpm build`、`pnpm test`、`pnpm test:e2e`。本地API代理固定到127.0.0.1:18080；生产需同源反向代理。浏览器支持Chrome/Edge最近两个稳定大版本；移动端属于后续范围，本轮按用户要求只实现桌面，不声明已有移动支持。Firefox/Safari暂不列为正式支持。
 
+默认开发入口为`http://localhost:5173/`。开发服务将其他Host的页面访问重定向到配置来源，避免`127.0.0.1`与`localhost`混用导致登录来源校验和Cookie失败；API及写请求不重定向，代理保留真实Origin。可在前端自身环境文件设置`VITE_APP_ORIGIN`（见`.env.example`），必须与API的`APP_ORIGIN`和身份服务回调保持一致。端口占用时不自动改用其他端口；改端口须同步配置并重启服务。
+
 当前工程正在实施，真实端到端业务、PPTist语义适配、导出及Office/WPS兼容尚未全部验收。上游演示远端API不作为产品提供方。
 
 本轮审查修复与桌面/移动核验证据见[2026-10-08审查修复](docs/checks/2026-10-08-审查修复.md)。当前公开协议依赖为本仓库vendor产物0.3.0，任务执行记录不再包含DAG字段。

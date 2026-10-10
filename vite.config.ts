@@ -1,5 +1,5 @@
 import { fileURLToPath, URL } from 'node:url'
-import { defineConfig } from 'vite'
+import { defineConfig, loadEnv } from 'vite'
 import vue from '@vitejs/plugin-vue'
 import Icons from 'unplugin-icons/vite'
 import { FileSystemIconLoader } from 'unplugin-icons/loaders'
@@ -7,52 +7,83 @@ import IconsResolver from 'unplugin-icons/resolver'
 import Components from 'unplugin-vue-components/vite'
 
 // https://vitejs.dev/config/
-export default defineConfig({
-  base: '',
-  plugins: [
-    vue(),
-    Components({
-      dirs: [],
-      resolvers: [
-        IconsResolver({
-          prefix: 'i',
-          customCollections: ['custom'],
-        }),
-      ],
-    }),
-    Icons({
-      compiler: 'vue3',
-      autoInstall: false,
-      customCollections: {
-        custom: FileSystemIconLoader('src/assets/icons'),
+export default defineConfig(({ mode }) => {
+  const appOrigin = new URL(
+    loadEnv(mode, process.cwd(), 'VITE_').VITE_APP_ORIGIN ?? 'http://localhost:5173'
+  )
+  return {
+    base: '',
+    plugins: [
+      {
+        name: 'canonical-development-origin',
+        apply: 'serve',
+        configureServer(server) {
+          server.middlewares.use((request, response, next) => {
+            // localhost与127.0.0.1的Cookie和Origin不同，页面需在创建登录上下文前统一来源。
+            // API及写请求不能重定向或改写Origin，否则会掩盖CSRF拒绝或破坏OIDC回调。
+            if (
+              !['GET', 'HEAD'].includes(request.method ?? '') ||
+              !request.headers.accept?.includes('text/html') ||
+              request.url?.startsWith('/api/') ||
+              request.headers.host === appOrigin.host
+            ) {
+              next()
+              return
+            }
+            response.writeHead(307, {
+              Location: appOrigin.origin + (request.url ?? '/'),
+              'Cache-Control': 'no-store',
+            })
+            response.end()
+          })
+        },
       },
-      scale: 1,
-      defaultClass: 'i-icon',
-    }),
-  ],
-  server: {
-    host: '127.0.0.1',
-    port: 5173,
-    proxy: {
-      '/api': {
-        target: 'http://127.0.0.1:18080',
-        changeOrigin: false,
+      vue(),
+      Components({
+        dirs: [],
+        resolvers: [
+          IconsResolver({
+            prefix: 'i',
+            customCollections: ['custom'],
+          }),
+        ],
+      }),
+      Icons({
+        compiler: 'vue3',
+        autoInstall: false,
+        customCollections: {
+          custom: FileSystemIconLoader('src/assets/icons'),
+        },
+        scale: 1,
+        defaultClass: 'i-icon',
+      }),
+    ],
+    server: {
+      host: '127.0.0.1',
+      port: Number(appOrigin.port || (appOrigin.protocol === 'https:' ? 443 : 80)),
+      // 自动换端口会与已注册的来源和精确登录回调不一致，必须明确配置后再启动。
+      strictPort: true,
+      proxy: {
+        '/api': {
+          target: 'http://127.0.0.1:18080',
+          changeOrigin: false,
+        },
       },
     },
-  },
-  css: {
-    preprocessorOptions: {
-      scss: {
-        additionalData: `
+    css: {
+      preprocessorOptions: {
+        scss: {
+          additionalData: `
           @import '@/assets/styles/variable.scss';
           @import '@/assets/styles/mixin.scss';
         `,
+        },
       },
     },
-  },
-  resolve: {
-    alias: {
-      '@': fileURLToPath(new URL('./src', import.meta.url)),
+    resolve: {
+      alias: {
+        '@': fileURLToPath(new URL('./src', import.meta.url)),
+      },
     },
-  },
+  }
 })
