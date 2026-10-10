@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test'
-test('匿名登录页可键盘操作且移动端没有水平溢出', async ({ page }, testInfo) => {
+test('桌面登录页可键盘操作且没有水平溢出', async ({ page }, testInfo) => {
   await page.route('**/api/v1/me', (route) =>
     route.fulfill({
       status: 401,
@@ -15,6 +15,7 @@ test('匿名登录页可键盘操作且移动端没有水平溢出', async ({ pa
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(
     true
   )
+  await page.evaluate(() => window.scrollTo(0, 0))
   await page.screenshot({ path: testInfo.outputPath('login.png'), fullPage: true })
   await testInfo.attach('browser-version', {
     body: page.context().browser()!.version(),

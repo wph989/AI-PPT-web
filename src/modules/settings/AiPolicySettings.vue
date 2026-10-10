@@ -1,7 +1,6 @@
 <template>
   <section class="ai-policies" aria-labelledby="ai-policy-title">
-    <p class="eyebrow">平台设置 · 模型运行</p>
-    <h1 id="ai-policy-title">模型运行策略</h1>
+    <h2 id="ai-policy-title">模型运行策略</h2>
     <p>调整新调用的默认期限和新测试证明的有效期，已有记录保留原策略。</p>
     <p v-if="!canRead" role="status">当前账号没有读取模型策略的权限。</p>
     <article
@@ -187,43 +186,42 @@ onMounted(() => {
 })
 </script>
 <style scoped>
-.ai-policies {
-  max-width: 1280px;
-  margin: auto;
-  padding: 28px 32px 48px;
+.ai-policies > p {
+  color: #52647d;
+  font-size: 15px;
 }
-.eyebrow {
-  color: #5b6f91;
-  font-size: 12px;
-  font-weight: 700;
-  letter-spacing: 2px;
-  margin: 0 0 10px;
-}
-h1 {
-  font-size: 28px;
-  font-weight: 700;
-  margin: 0 0 12px;
-}
-h2 {
-  font-size: 18px;
-  font-weight: 700;
-  margin: 0 0 12px;
-}
-p {
-  line-height: 1.6;
-  margin: 0 0 12px;
-}
-article {
+.ai-policies article {
   background: white;
-  border: 1px solid #dce4f2;
-  border-radius: 10px;
-  padding: 24px;
-  margin-top: 24px;
+  border: 1px solid #e1e7ef;
+  border-radius: 12px;
+  padding: 20px;
+  margin: 16px 0;
 }
-fieldset {
-  border: 0;
-  padding: 0;
-  margin: 0;
+.ai-policies article > p {
+  color: #52647d;
+  font-size: 15px;
+}
+.policy-fields {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 14px;
+}
+.policy-fields label {
+  display: grid;
+  gap: 7px;
+}
+.policy-fields small {
+  font-size: 15px;
+}
+.policy-actions {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-top: 20px;
+}
+.policy-actions span {
+  color: #52647d;
+  font-size: 15px;
 }
 legend {
   position: absolute;
@@ -231,69 +229,5 @@ legend {
   height: 1px;
   overflow: hidden;
   clip-path: inset(50%);
-}
-.policy-fields {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 20px;
-}
-label {
-  display: grid;
-  gap: 8px;
-  line-height: 1.6;
-}
-input {
-  width: 100%;
-  min-width: 0;
-  padding: 10px 12px;
-  color: #172949;
-  border: 1px solid #c5d2e8;
-  border-radius: 5px;
-}
-small {
-  color: #5b6f91;
-}
-.policy-actions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 12px;
-  align-items: center;
-  margin-top: 24px;
-}
-button {
-  padding: 10px 16px;
-  border: 1px solid #c5d2e8;
-  border-radius: 5px;
-  background: white;
-  color: #172949;
-  cursor: pointer;
-}
-button.primary {
-  background: #3157d5;
-  border-color: #3157d5;
-  color: white;
-}
-button:disabled {
-  cursor: default;
-  opacity: 0.65;
-}
-input:focus-visible,
-button:focus-visible {
-  outline: 3px solid #8da4f0;
-  outline-offset: 3px;
-}
-.error {
-  color: #a22736;
-}
-@media (max-width: 700px) {
-  .ai-policies {
-    padding: 20px 18px 36px;
-  }
-  article {
-    padding: 18px;
-  }
-  .policy-fields {
-    grid-template-columns: 1fr;
-  }
 }
 </style>

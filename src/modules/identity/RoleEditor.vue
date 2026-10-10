@@ -1,5 +1,14 @@
 <template>
-  <section class="role-editor" aria-labelledby="role-editor-title" :aria-busy="busy">
+  <section
+    class="role-editor management-editor"
+    aria-labelledby="role-editor-title"
+    :aria-busy="busy"
+    @keydown.esc.stop="closeOnEscape"
+  >
+    <div class="editor-topline">
+      <p class="editor-eyebrow">账号与权限 / 角色编辑</p>
+      <button :disabled="busy || unknown" @click="emit('close')">关闭角色编辑</button>
+    </div>
     <h3 id="role-editor-title" ref="heading" tabindex="-1">
       编辑角色 · {{ current?.name ?? roleId }}
     </h3>
@@ -14,21 +23,28 @@
             required
             maxlength="120"
             :disabled="busy || unknown" /></label
-        ><button :disabled="busy || unknown || !etag">保存名称</button>
+        ><button class="primary" :disabled="busy || unknown || !etag">保存名称</button>
       </form>
       <form @submit.prevent="save('permissions')">
+        <label
+          >筛选角色权限<input
+            v-model="permissionSearch"
+            :disabled="busy || unknown"
+            placeholder="按权限名称或代码查找"
+        /></label>
+        <p class="muted">已选择 {{ draftPermissions.length }} 项权限。筛选不会改变选择。</p>
         <fieldset :disabled="busy || unknown">
           <legend>角色权限</legend>
-          <label
-            v-for="permission in catalog.filter((item) => item.scope === current!.scope)"
-            :key="permission.id"
+          <label v-for="permission in visiblePermissions" :key="permission.id"
             ><input v-model="draftPermissions" type="checkbox" :value="permission.id" />{{
               permission.name
             }}
             <small>{{ permission.code }}</small></label
           >
         </fieldset>
-        <button :disabled="busy || unknown || !etag || !catalogReady">保存权限</button>
+        <button class="primary" :disabled="busy || unknown || !etag || !catalogReady">
+          保存权限
+        </button>
       </form>
       <p v-if="current.system">系统角色不可删除，内置管理员的最小权限由服务器保护。</p>
       <template v-else
@@ -45,13 +61,13 @@
     </template>
     <div class="editor-actions">
       <button :disabled="busy" @click="reload(false)">
-        {{ unknown ? '核对变更结果' : '读取当前角色并保留草稿' }}</button
-      ><button :disabled="busy || unknown" @click="emit('close')">关闭角色编辑</button>
+        {{ unknown ? '核对变更结果' : '读取当前角色并保留草稿' }}
+      </button>
     </div>
   </section>
 </template>
 <script setup lang="ts">
-import { nextTick, onMounted, ref } from 'vue'
+import { computed, nextTick, onMounted, ref } from 'vue'
 import type { Role, Permission, PermissionList } from '@aippt/protocol/types'
 import { api, ApiError } from '../shared/api'
 const props = defineProps<{ roleId: string }>()
@@ -60,6 +76,16 @@ const heading = ref<HTMLElement>(),
   current = ref<Role | null>(null),
   catalog = ref<Permission[]>([]),
   catalogReady = ref(false)
+const permissionSearch = ref('')
+const visiblePermissions = computed(() =>
+  catalog.value.filter(
+    (item) =>
+      item.scope === current.value?.scope &&
+      (item.name + ' ' + item.code)
+        .toLocaleLowerCase()
+        .includes(permissionSearch.value.trim().toLocaleLowerCase())
+  )
+)
 const draftName = ref(''),
   draftPermissions = ref<string[]>([]),
   etag = ref<string | null>(null),
@@ -68,6 +94,11 @@ const draftName = ref(''),
   confirmDelete = ref(false),
   error = ref(''),
   notice = ref('')
+function closeOnEscape() {
+  if (busy.value || unknown.value) return
+  if (confirmDelete.value) confirmDelete.value = false
+  else emit('close')
+}
 let sent: {
   kind: 'name' | 'permissions' | 'delete'
   name: string
@@ -147,6 +178,7 @@ function failed(failure: unknown) {
 async function remove() {
   if (busy.value || unknown.value || !etag.value) return
   busy.value = true
+  notice.value = ''
   error.value = ''
   sent = { kind: 'delete', name: '', permissionIds: [] }
   try {
@@ -190,80 +222,3 @@ onMounted(async () => {
   await loadCatalog()
 })
 </script>
-<style scoped>
-.role-editor {
-  padding: 20px;
-  margin-top: 20px;
-  background: #f6f8fc;
-  border: 1px solid #ccd5e3;
-  border-radius: 6px;
-}
-h3 {
-  font-size: 17px;
-}
-p {
-  font-size: 13px;
-  line-height: 1.8;
-}
-[role='alert'] {
-  color: #9b2c26;
-}
-[role='status'] {
-  color: #244e8c;
-}
-form {
-  margin-bottom: 20px;
-}
-fieldset {
-  border: 0;
-  padding: 12px 0;
-}
-label {
-  display: block;
-  font-size: 13px;
-  margin-bottom: 10px;
-}
-input:not([type='checkbox']) {
-  width: 100%;
-  padding: 10px;
-  border: 1px solid #ccd5e3;
-  border-radius: 5px;
-}
-input[type='checkbox'] {
-  margin-right: 8px;
-}
-small {
-  color: #586881;
-  overflow-wrap: anywhere;
-}
-button {
-  padding: 9px 14px;
-  border: 1px solid #ccd5e3;
-  border-radius: 5px;
-  background: white;
-  color: #172949;
-  cursor: pointer;
-}
-button:disabled {
-  opacity: 0.6;
-  cursor: default;
-}
-button:focus-visible,
-input:focus-visible,
-h3:focus-visible {
-  outline: 3px solid #8da4f0;
-  outline-offset: 3px;
-}
-.editor-actions {
-  display: flex;
-  gap: 12px;
-  flex-wrap: wrap;
-  margin-top: 20px;
-}
-[role='alertdialog'] {
-  padding: 16px;
-  margin-top: 12px;
-  background: white;
-  border: 1px solid #ccd5e3;
-}
-</style>

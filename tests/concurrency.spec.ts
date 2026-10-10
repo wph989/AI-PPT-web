@@ -1,3 +1,4 @@
+import { navigate } from './navigation'
 import { expect, test } from '@playwright/test'
 
 test('动态并发显示占用、丢响应先核对、冲突保留草稿', async ({ page }, testInfo) => {
@@ -72,7 +73,7 @@ test('动态并发显示占用、丢响应先核对、冲突保留草稿', async
     })
   })
   await page.goto('/')
-  await page.getByRole('button', { name: '运行设置', exact: true }).click()
+  await navigate(page, '运行设置')
   const panel = page.getByRole('region', { name: '平台任务' })
   await expect(panel.getByText('当前占用 2 · 保存上限 8 · 版本 1')).toBeVisible()
   // 其他管理员更新后，未编辑输入必须同步；已有草稿则阻止直接使用新修订覆盖。
@@ -110,5 +111,6 @@ test('动态并发显示占用、丢响应先核对、冲突保留草稿', async
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(
     true
   )
+  await page.evaluate(() => window.scrollTo(0, 0))
   await page.screenshot({ path: testInfo.outputPath('concurrency-settings.png'), fullPage: true })
 })

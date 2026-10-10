@@ -1,55 +1,138 @@
 <template>
   <section class="task-center" aria-labelledby="tasks-heading">
-    <header class="task-heading">
-      <div>
-        <p class="eyebrow">后台工作</p>
-        <h1 id="tasks-heading">我的任务</h1>
-      </div>
-      <button @click="reload" :disabled="loading">刷新</button>
-    </header>
     <p v-if="error" role="alert" class="error">{{ error }}</p>
     <p v-if="notice" role="status" class="task-notice">{{ notice }}</p>
-    <form class="task-filters" @submit.prevent="reload">
-      <label>搜索任务<input v-model="search" placeholder="按任务功能搜索" maxlength="200" /></label>
-      <label
-        >状态<select v-model="state">
-          <option value="">全部状态</option>
-          <option v-for="(name, value) in states" :key="value" :value="value">{{ name }}</option>
-        </select></label
-      >
-      <button :disabled="loading">查询</button>
-    </form>
-    <div class="task-layout">
-      <section class="task-list" aria-label="任务列表" :aria-busy="loading">
-        <p v-if="!loading && !items.length" class="empty">
-          暂无符合条件的任务。创作和内容检查任务会显示在这里。
-        </p>
-        <button
-          v-for="task in items"
-          :key="task.id"
-          class="task-row"
-          :class="{ selected: selected?.id === task.id }"
-          :aria-pressed="selected?.id === task.id"
-          @click="selectTask(task.id)"
+    <section class="design-card task-list" aria-label="任务列表" :aria-busy="loading">
+      <header class="design-heading">
+        <div>
+          <h2 id="tasks-heading">我的任务</h2>
+          <p class="muted">从列表暂停、恢复或重试，详情保留执行记录、检查点和控制记录。</p>
+        </div>
+        <div class="view-toggle">
+          <button @click="layout = 'cards'" :aria-pressed="layout === 'cards'">卡片</button
+          ><button @click="layout = 'list'" :aria-pressed="layout === 'list'">列表</button
+          ><button @click="reload" :disabled="loading">刷新</button>
+        </div>
+      </header>
+      <form class="resource-toolbar task-filters" @submit.prevent="reload">
+        <label class="search-field"
+          >搜索任务<input v-model="search" placeholder="任务身份、能力或工作单元" maxlength="200"
+        /></label>
+        <label
+          >状态<select v-model="state">
+            <option value="">全部状态</option>
+            <option v-for="(name, value) in states" :key="value" :value="value">{{ name }}</option>
+          </select></label
         >
-          <span
-            ><strong>{{ capability(task.capability) }}</strong
-            ><small>{{ date(task.createdAt) }}</small></span
-          >
-          <span class="task-state">{{ states[task.state] }}</span>
-          <span class="task-count"
-            >{{ task.progress.completedUnits }} /
-            {{ task.progress.totalUnits ?? '—' }} 执行记录</span
-          >
-        </button>
-        <button v-if="nextCursor" @click="more" :disabled="loading">加载更多任务</button>
-      </section>
-      <section v-if="selected" class="task-detail" aria-labelledby="detail-heading">
+        <label
+          >能力<select v-model="capabilityFilter">
+            <option value="">全部能力</option>
+            <option value="ppt.author">演示文稿生成</option>
+            <option value="quality.check">内容检查</option>
+          </select></label
+        >
+        <label>队列<input v-model="queueFilter" placeholder="全部队列" /></label>
+        <label>起始日期<input type="date" v-model="fromDate" /></label
+        ><label>结束日期<input type="date" v-model="toDate" /></label>
+        <button :disabled="loading">查询</button>
+      </form>
+      <p class="muted">时间范围包含起止日期，按 UTC+08:00 筛选；只检索获授权记录。</p>
+      <p v-if="loading" role="status">正在读取任务…</p>
+      <table
+        v-else-if="items.length"
+        class="design-table task-table"
+        :class="{ 'as-cards': layout === 'cards' }"
+      >
+        <thead>
+          <tr>
+            <th>任务 / 能力</th>
+            <th>状态</th>
+            <th>阶段 / 执行记录</th>
+            <th>创建时间</th>
+            <th>操作</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr v-for="task in items" :key="task.id" :data-selected="selected?.id === task.id">
+            <td>
+              <strong class="task-id">{{ task.id }}</strong
+              ><span>{{ capability(task.capability) }}</span>
+            </td>
+            <td>
+              <span class="design-pill" :class="{ failed: task.state === 'failed' }">{{
+                states[task.state]
+              }}</span>
+            </td>
+            <td>
+              {{ task.waitReason ? waits[task.waitReason] : states[task.state]
+              }}<small
+                >已完成 {{ task.progress.completedUnits }} /
+                {{ task.progress.totalUnits ?? '待确定' }} 执行记录</small
+              >
+            </td>
+            <td>{{ date(task.createdAt) }}</td>
+            <td>
+              <div class="row-actions">
+                <button
+                  @click="selectTask(task.id)"
+                  :aria-label="capability(task.capability) + ' ' + states[task.state] + ' 详情'"
+                >
+                  详情</button
+                ><button
+                  v-for="action in task.allowedActions"
+                  :key="action"
+                  :disabled="controlling || !!pending"
+                  @click="rowControl(task.id, action, $event)"
+                >
+                  {{ shortActions[action] }}
+                </button>
+              </div>
+            </td>
+          </tr>
+        </tbody>
+      </table>
+      <p v-else class="design-empty">暂无符合条件的任务。创作和内容检查任务会显示在这里。</p>
+      <div class="design-pager">
+        <span>{{ totalCount === null ? '总数待统计' : '共 ' + totalCount + ' 条' }}</span
+        ><label
+          >每页<select v-model.number="pageSize" @change="reload">
+            <option :value="10">10</option>
+            <option :value="20">20</option>
+            <option :value="50">50</option></select
+          >条</label
+        >
+        <div class="row-actions">
+          <button :disabled="loading || !pageHistory.length" @click="previousPage">上一页</button
+          ><button :disabled="loading || !nextCursor" @click="nextPage">下一页</button>
+        </div>
+      </div>
+    </section>
+    <div class="task-layout">
+      <section v-if="selected" class="design-card task-detail" aria-labelledby="detail-heading">
         <header>
           <h2 id="detail-heading">{{ capability(selected.capability) }}</h2>
           <span class="task-state">{{ states[selected.state] }}</span>
         </header>
         <p class="task-meta">{{ date(selected.createdAt) }} 创建</p>
+        <div class="checkpoint-grid">
+          <div class="task-notice">
+            检查点：{{
+              selected.checkpoint
+                ? selected.checkpoint.valid
+                  ? '已保存，可恢复'
+                  : '执行资格已失效'
+                : '尚无检查点'
+            }}<br />输入快照版本 {{ selected.planVersion }} · 当前任务尝试
+            {{ selected.attemptNumber
+            }}<small v-if="selected.checkpoint"
+              >检查点保存：{{ date(selected.checkpoint.createdAt) }}</small
+            >
+          </div>
+          <div class="task-notice">
+            处理器：{{ selected.handlerVersion
+            }}<br />任务身份在重连后保持；状态向服务端重新读取。<br />控制请求已受理不代表暂停或取消已经完成。
+          </div>
+        </div>
         <progress
           :value="selected.progress.completedUnits"
           :max="selected.progress.totalUnits || 1"
@@ -87,7 +170,7 @@
           <button
             v-for="action in selected.allowedActions"
             :key="action"
-            @click="requestControl(action, $event)"
+            @click="requestControl(action, $event.currentTarget)"
             :disabled="controlling"
           >
             {{ actions[action] }}
@@ -117,7 +200,7 @@
         </ol>
         <button v-if="stepsCursor" @click="moreSteps" :disabled="loading">加载更多执行记录</button>
       </section>
-      <aside v-else class="task-detail empty">选择一个任务，查看进度和可用操作。</aside>
+      <aside v-else class="design-card design-empty">选择一个任务，查看进度和可用操作。</aside>
     </div>
   </section>
 </template>
@@ -147,6 +230,12 @@ const states: Record<TaskState, string> = {
   succeeded: '已完成',
   failed: '失败',
   skipped: '已跳过',
+}
+const shortActions: Record<TaskAction, string> = {
+  pause: '暂停',
+  resume: '恢复',
+  cancel: '取消',
+  retry: '重试',
 }
 const actions: Record<TaskAction, string> = {
   pause: '暂停任务',
@@ -179,6 +268,16 @@ const error = ref(''),
   notice = ref(''),
   search = ref(''),
   state = ref('')
+const layout = ref<'list' | 'cards'>('list')
+const capabilityFilter = ref(''),
+  queueFilter = ref(''),
+  fromDate = ref(''),
+  toDate = ref('')
+const pageSize = ref(10),
+  totalCount = ref<number | null>(null),
+  currentCursor = ref<string | null>(null)
+const pageHistory = ref<(string | null)[]>([])
+let appliedFilters = new URLSearchParams()
 const pending = ref<TaskControlInput | null>(null)
 const cancelDialog = ref<HTMLElement | null>(null)
 let lastControlButton: HTMLElement | null = null
@@ -188,9 +287,8 @@ let stopped = false,
   selectionEpoch = 0
 
 function filters(cursor?: string) {
-  const query = new URLSearchParams()
-  if (search.value.trim()) query.set('query', search.value.trim())
-  if (state.value) query.set('state', state.value)
+  const query = new URLSearchParams(appliedFilters)
+  query.set('limit', String(pageSize.value))
   if (cursor) query.set('cursor', cursor)
   return query.toString() ? `?${query}` : ''
 }
@@ -201,7 +299,8 @@ async function loadList(cursor?: string) {
     const result = (await api.request<TaskList>(`/tasks${filters(cursor)}`, { schema: 'TaskList' }))
       .data
     if (stopped) return
-    items.value = cursor ? [...items.value, ...result.items] : result.items
+    items.value = result.items
+    totalCount.value = result.totalCount
     nextCursor.value = result.nextCursor
   } catch (failure) {
     error.value = failure instanceof Error ? failure.message : '任务列表读取失败，请刷新重试。'
@@ -209,8 +308,43 @@ async function loadList(cursor?: string) {
     loading.value = false
   }
 }
-const reload = () => loadList()
-const more = () => (nextCursor.value ? loadList(nextCursor.value) : undefined)
+async function reload() {
+  if (loading.value) return
+  if (fromDate.value && toDate.value && fromDate.value > toDate.value) {
+    error.value = '起始日期不能晚于结束日期'
+    return
+  }
+  appliedFilters = new URLSearchParams()
+  if (search.value.trim()) appliedFilters.set('query', search.value.trim())
+  if (state.value) appliedFilters.set('state', state.value)
+  if (capabilityFilter.value) appliedFilters.set('capability', capabilityFilter.value)
+  if (queueFilter.value.trim()) appliedFilters.set('queueId', queueFilter.value.trim())
+  if (fromDate.value)
+    appliedFilters.set('from', new Date(fromDate.value + 'T00:00:00+08:00').toISOString())
+  if (toDate.value)
+    appliedFilters.set('to', new Date(toDate.value + 'T23:59:59.999+08:00').toISOString())
+  currentCursor.value = null
+  pageHistory.value = []
+  await loadList()
+}
+async function nextPage() {
+  if (!nextCursor.value || loading.value) return
+  pageHistory.value.push(currentCursor.value)
+  currentCursor.value = nextCursor.value
+  await loadList(currentCursor.value)
+}
+async function previousPage() {
+  if (!pageHistory.value.length || loading.value) return
+  currentCursor.value = pageHistory.value.pop() ?? null
+  await loadList(currentCursor.value ?? undefined)
+}
+async function rowControl(id: string, action: TaskAction, event: Event) {
+  // 事件派发结束后currentTarget会被清空，必须在读取任务快照前保存触发元素。
+  const trigger = event.currentTarget
+  await selectTask(id)
+  if (selected.value?.id === id && !pending.value && selected.value.allowedActions.includes(action))
+    requestControl(action, trigger)
+}
 
 async function refreshSelected(includeSteps = true) {
   if (!selected.value || refreshing) return
@@ -295,8 +429,8 @@ async function moreSteps() {
       error.value = failure instanceof Error ? failure.message : '步骤读取失败，请重试。'
   }
 }
-function requestControl(action: TaskAction, event: Event) {
-  lastControlButton = event.currentTarget as HTMLElement
+function requestControl(action: TaskAction, trigger: EventTarget | null) {
+  lastControlButton = trigger instanceof HTMLElement ? trigger : null
   if (action === 'cancel') {
     confirmCancel.value = true
     void nextTick(() => cancelDialog.value?.focus())
@@ -355,174 +489,127 @@ onUnmounted(() => {
 </script>
 
 <style scoped>
-.task-center {
-  max-width: 1320px;
-  margin: auto;
-  padding: 32px;
+.task-detail {
+  border-left: 3px solid #3157d5;
 }
-.task-heading,
+.checkpoint-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 14px;
+}
+.checkpoint-grid small {
+  display: block;
+  font-size: 15px;
+}
 .task-detail header {
   display: flex;
-  align-items: center;
   justify-content: space-between;
+  align-items: flex-start;
   gap: 16px;
 }
-h1 {
-  margin: 8px 0 24px;
-  font-size: 28px;
-}
-h2 {
-  font-size: 20px;
-  margin: 0;
-}
-button,
-input,
-select {
-  border: 1px solid #d5deed;
-  border-radius: 5px;
-  background: white;
-  padding: 10px 14px;
-  color: #172949;
-}
-button {
-  cursor: pointer;
-}
-button:disabled {
-  opacity: 0.55;
-  cursor: default;
-}
-button:focus-visible,
-input:focus-visible,
-select:focus-visible {
-  outline: 3px solid #8da4f0;
-  outline-offset: 3px;
-}
-.task-filters {
-  display: flex;
-  gap: 16px;
-  align-items: flex-end;
-  margin: 20px 0;
-}
-label {
-  display: grid;
-  gap: 8px;
-  font-size: 13px;
-}
-input {
-  min-width: 260px;
-}
-.task-layout {
-  display: grid;
-  grid-template-columns: minmax(280px, 1fr) minmax(0, 1.4fr);
-  gap: 20px;
-}
-.task-list,
-.task-detail {
-  border: 1px solid #e2e7f0;
-  background: white;
-  border-radius: 8px;
-  padding: 20px;
-  min-width: 0;
-}
-.task-row {
-  display: grid;
-  grid-template-columns: 1fr auto;
-  gap: 10px;
-  width: 100%;
-  text-align: left;
-  margin-bottom: 12px;
-  padding: 16px;
-}
-.task-row.selected {
-  border-color: #3157d5;
-  background: #eef2ff;
-}
-.task-row strong,
-.task-row small {
-  display: block;
-}
-.task-row small,
-.task-count,
 .task-meta {
-  color: #6b7890;
-  font-size: 12px;
-  margin-top: 6px;
-}
-.task-count {
-  grid-column: 1 / -1;
-}
-.task-state {
-  font-size: 13px;
-  color: #3157d5;
-}
-.task-detail progress {
-  width: 100%;
-  height: 10px;
-  margin-top: 18px;
-  accent-color: #3157d5;
+  color: #52647d;
+  font-size: 15px;
 }
 .task-notice {
-  padding: 12px;
-  background: #eef2ff;
+  padding: 12px 16px;
+  background: #eef4ff;
+  border: 1px solid #d4e1f6;
+  border-radius: 8px;
   line-height: 1.7;
-  border-radius: 5px;
+  margin: 12px 0;
+  font-size: 15px;
 }
 .task-actions {
   display: flex;
-  flex-wrap: wrap;
   gap: 10px;
   margin: 18px 0;
 }
-.cancel-confirm {
-  padding: 16px;
-  background: #fff7ef;
-  border: 1px solid #e8c5a5;
+.task-id {
+  display: block;
+  max-width: 200px;
+  overflow-wrap: anywhere;
+  font-size: 15px;
 }
-.cancel-confirm button {
-  margin-right: 10px;
+.task-table td:first-child {
+  width: 22%;
+}
+.task-table td:last-child {
+  width: 22%;
+}
+.task-table .row-actions {
+  flex-wrap: wrap;
+}
+.task-filters input,
+.task-filters select {
+  padding: 9px 8px;
+  font-size: 15px;
+}
+.task-filters label {
+  font-size: 15px;
+  flex: 1 1 132px;
+  max-width: 180px;
+}
+.task-filters .search-field {
+  flex: 2 1 260px;
+  max-width: 360px;
+}
+.task-filters > button {
+  padding: 9px;
+}
+.task-filters {
+  flex-wrap: wrap;
+  gap: 14px 12px;
+}
+.task-detail progress {
+  width: 100%;
+  height: 8px;
+  accent-color: #3157d5;
+  margin: 12px 0;
 }
 .step-list {
   list-style: none;
   padding: 0;
-  margin: 24px 0 0;
+  margin: 20px 0 0;
 }
 .step-list li {
   display: flex;
-  flex-wrap: wrap;
   justify-content: space-between;
-  gap: 10px;
-  border-top: 1px solid #e2e7f0;
-  padding: 14px 0;
+  border-top: 1px solid #e5e9f1;
+  padding: 12px 0;
+  font-size: 15px;
 }
-.step-list small {
-  width: 100%;
-  color: #6b7890;
+.cancel-confirm {
+  padding: 18px;
+  background: #fff8e9;
+  border: 1px solid #f2dca4;
+  border-radius: 8px;
 }
-.empty {
-  color: #6b7890;
-  line-height: 1.8;
+.cancel-confirm button {
+  margin-right: 8px;
 }
-@media (max-width: 700px) {
-  .task-center {
-    padding: 24px 16px;
-  }
-  .task-layout {
-    grid-template-columns: 1fr;
-  }
-  .task-filters {
-    flex-wrap: wrap;
-  }
-  .task-filters label {
-    flex: 1;
-    min-width: 0;
-  }
-  input {
-    min-width: 0;
-    width: 100%;
-  }
-  .task-list,
-  .task-detail {
-    padding: 16px;
-  }
+.as-cards thead {
+  display: none;
+}
+.as-cards tbody {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px;
+}
+.as-cards tr {
+  display: grid;
+  gap: 8px;
+  padding: 18px;
+  border: 1px solid #e1e7ef;
+  border-radius: 10px;
+}
+.as-cards td {
+  display: block;
+  border: 0;
+  padding: 0;
+  width: auto !important;
+}
+.as-cards .task-id {
+  max-width: none;
 }
 </style>

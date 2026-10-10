@@ -1,0 +1,398 @@
+﻿<template>
+  <div class="deck-overview" :class="{ 'recent-overview': recent }">
+    <nav v-if="!recent" class="deck-status-tabs" aria-label="文稿状态">
+      <button @click="selectStatus('')" :aria-current="status === '' ? 'page' : undefined">
+        全部</button
+      ><button
+        v-for="(name, key) in statuses"
+        :key="key"
+        :disabled="!availableStatuses.includes(key)"
+        :title="availableStatuses.includes(key) ? undefined : `${name}筛选尚未开放`"
+        @click="selectStatus(key)"
+        :aria-current="status === key ? 'page' : undefined"
+      >
+        {{ name }}
+      </button>
+    </nav>
+    <p v-if="!recent" class="muted">回收站、待处理与已完成筛选尚未开放。</p>
+    <form class="deck-search" @submit.prevent="search">
+      <label for="deck-search">搜索文稿</label>
+      <div class="search-line">
+        <input id="deck-search" v-model="draft" maxlength="200" placeholder="按标题搜索" /><button
+          :disabled="busy"
+        >
+          搜索</button
+        ><button type="button" @click="refresh" :disabled="busy || !canRead">刷新文稿</button>
+      </div>
+    </form>
+    <p v-if="!canRead" role="status" class="design-notice">当前账号没有个人文稿读取权限。</p>
+    <p v-else-if="busy" role="status" class="design-notice">正在读取文稿…</p>
+    <p v-else-if="error" role="alert" class="error">{{ error }}，请刷新重试。</p>
+    <template v-else>
+      <div class="list-summary">
+        <span
+          >{{ total === null ? '授权资源' : `符合条件 ${total} 条` }} · 本页
+          {{ items.length }} 条</span
+        >
+        <div v-if="!recent" class="view-toggle">
+          <span>显示方式</span
+          ><button @click="layout = 'cards'" :aria-pressed="layout === 'cards'">卡片</button
+          ><button @click="layout = 'list'" :aria-pressed="layout === 'list'">列表</button>
+        </div>
+      </div>
+      <div
+        v-if="items.length"
+        class="deck-grid"
+        :class="{ 'as-list': layout === 'list', 'recent-grid': recent }"
+      >
+        <article v-for="item in items" :key="item.id" class="deck-card">
+          <div v-if="recent" class="recent-cover"><span>封面预览尚未接通</span></div>
+          <div class="deck-info">
+            <h3>{{ item.title }}</h3>
+            <p>{{ statuses[item.status] }}</p>
+            <div class="row-actions">
+              <button disabled title="创作会话尚未接通">打开会话</button>
+              <details class="deck-menu">
+                <summary>文稿操作</summary>
+                <div class="deck-menu-items">
+                  <button
+                    v-for="action in ['重命名', '收藏', '复制', '归档', '移入回收站', '恢复']"
+                    :key="action"
+                    disabled
+                    :title="`${action}入口尚未接通`"
+                  >
+                    {{ action }}
+                  </button>
+                </div>
+              </details>
+            </div>
+            <div class="deck-metadata">
+              <span class="cover-placeholder" aria-label="封面未加载">—</span
+              ><span
+                >个人空间 · {{ session.me?.user.displayName
+                }}<small
+                  >更新：{{
+                    new Date(item.updatedAt).toLocaleString('zh-CN', { hour12: false })
+                  }}</small
+                ></span
+              >
+            </div>
+            <p v-if="!recent" class="retention-note">
+              历史版本与正式导出长期保留；归档不清理，主动清理前需核对受保护引用。
+            </p>
+          </div>
+        </article>
+      </div>
+      <div v-else class="design-card design-empty">
+        <strong>{{ query ? '没有匹配的演示文稿' : '还没有演示文稿' }}</strong>
+        <p>
+          {{
+            query ? '试试其他名称，或清空搜索。' : '创建后的文稿将在这里显示。创作入口尚未开放。'
+          }}
+        </p>
+      </div>
+      <div v-if="!recent" class="design-pager">
+        <span>{{ total === null ? '总数待统计' : `共 ${total} 份` }}</span
+        ><label
+          >每页<select v-model.number="limit" @change="refresh">
+            <option :value="10">10</option>
+            <option :value="20">20</option>
+            <option :value="50">50</option></select
+          >份</label
+        >
+        <div class="row-actions">
+          <button :disabled="busy || !history.length" @click="previous">上一页</button
+          ><button :disabled="busy || !nextCursor" @click="next">下一页</button>
+        </div>
+      </div>
+      <button v-if="!recent" class="import-button" disabled>导入已有 PPT / Office 修改版本</button>
+    </template>
+  </div>
+</template>
+<script setup lang="ts">
+import { computed, onMounted, ref } from 'vue'
+import type { DeckList } from '@aippt/protocol/types'
+import { api } from '../shared/api'
+import { useSession } from '../identity/session'
+const props = defineProps<{ recent?: boolean }>()
+const session = useSession()
+const canRead = computed(() => session.me?.personalActions.includes('deck.read'))
+const items = ref<DeckList['items']>([])
+const busy = ref(false),
+  error = ref(''),
+  draft = ref(''),
+  query = ref(''),
+  status = ref('')
+const layout = ref<'cards' | 'list'>('cards')
+const limit = ref(10),
+  total = ref<number | null>(null)
+const cursor = ref<string | null>(null),
+  nextCursor = ref<string | null>(null),
+  history = ref<(string | null)[]>([])
+const statuses = {
+  draft: '草稿',
+  generating: '生成中',
+  archived: '已归档',
+  trashed: '回收站',
+  needs_attention: '待处理',
+  completed: '已完成',
+}
+// 状态名称可用于展示，但只有已接通的查询条件允许提交，不能把未开放误报为空。
+const availableStatuses: string[] = ['draft', 'generating', 'archived']
+async function load() {
+  if (!canRead.value || busy.value) return
+  busy.value = true
+  error.value = ''
+  items.value = []
+  try {
+    // 服务端决定授权和总数；封面未接通时不能以原型示例冒充实际文稿画面。
+    const params = new URLSearchParams({ limit: String(props.recent ? 3 : limit.value) })
+    if (cursor.value) params.set('cursor', cursor.value)
+    if (query.value) params.set('q', query.value)
+    if (status.value) params.set('status', status.value)
+    const { data } = await api.request<DeckList>(`/decks?${params}`, { schema: 'DeckList' })
+    items.value = data.items
+    nextCursor.value = data.nextCursor
+    total.value = data.totalCount
+  } catch (failure) {
+    error.value = failure instanceof Error ? failure.message : '文稿读取失败'
+  } finally {
+    busy.value = false
+  }
+}
+function refresh() {
+  if (busy.value) return
+  cursor.value = null
+  history.value = []
+  void load()
+}
+function search() {
+  if (busy.value) return
+  query.value = draft.value.trim()
+  refresh()
+}
+function selectStatus(value: string) {
+  if (busy.value) return
+  status.value = value
+  refresh()
+}
+function next() {
+  if (!nextCursor.value || busy.value) return
+  history.value.push(cursor.value)
+  cursor.value = nextCursor.value
+  void load()
+}
+function previous() {
+  if (busy.value || !history.value.length) return
+  cursor.value = history.value.pop() ?? null
+  void load()
+}
+onMounted(load)
+</script>
+<style scoped>
+.deck-status-tabs {
+  display: flex;
+  gap: 24px;
+  margin: 20px 0 16px;
+}
+.deck-status-tabs button {
+  border: 0;
+  border-bottom: 2px solid transparent;
+  padding: 8px 0;
+  background: transparent;
+  border-radius: 0;
+  min-height: 32px;
+  color: #52647d;
+}
+.deck-status-tabs button[aria-current='page'] {
+  color: #3157d5;
+  border-bottom-color: #3157d5;
+}
+.deck-search {
+  margin: 14px 0 10px;
+}
+.deck-search label {
+  display: block;
+  margin-bottom: 6px;
+  font-size: 15px;
+}
+.search-line {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.search-line input {
+  max-width: 420px;
+}
+.list-summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  color: #52647d;
+  font-size: 15px;
+  margin: 12px 0 20px;
+}
+.list-summary .view-toggle {
+  align-items: center;
+}
+.deck-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 20px;
+}
+.deck-card {
+  border: 1px solid #e1e7ef;
+  border-radius: 10px;
+  background: white;
+  overflow: visible;
+}
+.deck-info {
+  padding: 20px;
+}
+.deck-info h3 {
+  font-size: 16px;
+  margin-bottom: 12px;
+  overflow-wrap: anywhere;
+}
+.deck-info > p {
+  color: #52647d;
+  font-size: 15px;
+}
+.deck-info .row-actions {
+  margin: 12px 0;
+}
+.deck-info .row-actions > button {
+  min-height: 34px;
+  padding: 6px 10px;
+  font-size: 15px;
+}
+.deck-menu {
+  position: relative;
+}
+.deck-menu summary {
+  font-size: 15px;
+  color: #3157d5;
+  cursor: pointer;
+}
+.deck-menu-items {
+  position: absolute;
+  z-index: 3;
+  width: 140px;
+  top: 28px;
+  background: white;
+  padding: 8px;
+  border: 1px solid #dbe3f1;
+  border-radius: 8px;
+  box-shadow: 0 8px 24px #17294918;
+}
+.deck-menu-items button {
+  display: flex;
+  border: 0;
+  width: 100%;
+  justify-content: flex-start;
+  font-size: 15px;
+}
+.deck-metadata {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin: 12px 0;
+  font-size: 15px;
+  color: #52647d;
+}
+.deck-metadata small {
+  display: block;
+  font-size: 15px;
+}
+.cover-placeholder {
+  width: 76px;
+  height: 43px;
+  background: #f1f5ff;
+  border: 1px solid #e0e7f4;
+  color: #52647d;
+  display: grid;
+  place-items: center;
+}
+.deck-info .retention-note {
+  margin: 0;
+  font-size: 15px;
+  color: #7b8ba4;
+}
+.as-list {
+  display: block;
+}
+.as-list .deck-card {
+  margin-bottom: 12px;
+}
+.as-list .deck-info {
+  display: grid;
+  grid-template-columns: 1.5fr 0.6fr 1.5fr 1.6fr;
+  align-items: center;
+  gap: 16px;
+}
+.as-list .retention-note {
+  grid-column: 1/-1;
+}
+.as-list .deck-info h3,
+.as-list .deck-info p {
+  margin: 0;
+}
+.recent-grid {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+.recent-cover {
+  aspect-ratio: 16/9;
+  display: grid;
+  place-items: center;
+  color: #7b8ba4;
+  font-size: 15px;
+  background: #eef2f8;
+  margin: 12px;
+  border: 1px solid #dfe6f2;
+}
+.recent-overview .deck-search {
+  position: absolute;
+  top: -12px;
+  right: 110px;
+  width: 250px;
+  margin: 0;
+}
+.recent-overview .deck-search label {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+.recent-overview .search-line > button {
+  display: none;
+}
+.recent-overview .search-line input {
+  height: 35px;
+  font-size: 15px;
+}
+.recent-overview .deck-grid {
+  margin-top: 20px;
+}
+.recent-overview .list-summary {
+  display: none;
+}
+.recent-overview .deck-info {
+  padding: 8px 16px 14px;
+}
+.recent-overview .deck-info h3 {
+  font-size: 15px;
+}
+.recent-overview .deck-metadata {
+  margin-bottom: 0;
+}
+.recent-overview .cover-placeholder {
+  display: none;
+}
+.recent-overview .row-actions {
+  display: none;
+}
+.import-button {
+  margin-top: 28px;
+}
+</style>

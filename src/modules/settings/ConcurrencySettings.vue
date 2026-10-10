@@ -1,8 +1,8 @@
 <template>
-  <article class="concurrency-panel" aria-labelledby="concurrency-heading">
+  <article class="concurrency-panel design-card" aria-labelledby="concurrency-heading">
     <header>
       <div>
-        <h2 id="concurrency-heading">任务并发</h2>
+        <h2 id="concurrency-heading">平台队列与并发</h2>
         <p>调整立即约束新的任务执行。调低限额会等待当前任务释放占用，已运行任务继续执行。</p>
       </div>
       <button :disabled="loading" @click="load()">刷新占用</button>
@@ -10,9 +10,37 @@
     <p v-if="error" role="alert" class="failure">{{ error }}</p>
     <p v-if="loading" role="status">正在读取并发配置…</p>
     <p v-else-if="!rows.length">当前没有可用的任务并发配置。</p>
+    <table v-if="rows.length" class="design-table config-table">
+      <thead>
+        <tr>
+          <th>作用域</th>
+          <th>保存上限</th>
+          <th>当前占用</th>
+          <th>配置版本</th>
+          <th>操作</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr
+          v-for="row in rows"
+          :key="row.config.id"
+          :data-selected="(selectedConfig ?? rows[0]?.config.id) === row.config.id"
+        >
+          <td>{{ name(row.config) }}</td>
+          <td>{{ row.config.value.maxConcurrency }}</td>
+          <td>{{ row.config.occupancy }}</td>
+          <td>v{{ row.config.revision }}</td>
+          <td><button @click="selectedConfig = row.config.id">编辑配置</button></td>
+        </tr>
+      </tbody>
+    </table>
+    <p class="muted">
+      队列取件状态与工作单元查询尚未接通；此处显示已保存的执行限额与当前占用，不推断队列健康。
+    </p>
     <section
       v-for="row in rows"
       :key="row.config.id"
+      v-show="row.config.id === (selectedConfig ?? rows[0]?.config.id)"
       class="concurrency-row"
       :aria-label="name(row.config)"
     >
@@ -73,6 +101,7 @@ type Row = {
 }
 const session = useSession()
 const canManage = computed(() => session.me?.platformActions.includes('runtime.manage'))
+const selectedConfig = ref<string | null>(null)
 const rows = ref<Row[]>([]),
   cursor = ref<string | null>(null),
   loading = ref(false),
@@ -203,108 +232,49 @@ async function save(row: Row) {
 onMounted(() => load())
 </script>
 <style scoped>
-.concurrency-panel {
-  padding: 24px;
-  margin-bottom: 20px;
-  border: 1px solid #e2e7f0;
-  border-radius: 8px;
-  background: white;
-}
 header {
   display: flex;
-  align-items: start;
   justify-content: space-between;
-  gap: 16px;
-}
-h2 {
-  font-size: 18px;
-  margin: 0;
-}
-h3 {
-  font-size: 15px;
-  margin: 0;
+  align-items: start;
+  gap: 20px;
 }
 p {
-  color: #586881;
-  font-size: 13px;
-  line-height: 1.8;
+  color: #52647d;
+  font-size: 15px;
+  line-height: 1.7;
+}
+.config-table {
+  margin: 18px 0;
 }
 .concurrency-row {
-  padding: 20px 0;
-  border-top: 1px solid #e2e7f0;
+  padding-top: 20px;
+  margin-top: 20px;
+  border-top: 1px solid #e1e7ef;
 }
 form {
   display: flex;
   align-items: end;
-  flex-wrap: wrap;
-  gap: 16px;
+  gap: 14px;
 }
 label {
   display: grid;
-  gap: 8px;
-  font-size: 13px;
+  gap: 7px;
   flex: 1;
-  min-width: 140px;
-}
-input {
-  min-width: 0;
-  width: 100%;
-  padding: 10px;
-  border: 1px solid #b5c2d7;
-  border-radius: 5px;
-  color: #172949;
 }
 .row-actions {
   display: flex;
-  gap: 10px;
-  flex-wrap: wrap;
+  gap: 8px;
 }
-button {
-  border: 1px solid #b5c2d7;
-  border-radius: 5px;
-  padding: 10px 16px;
-  background: white;
-  color: #172949;
-  cursor: pointer;
-  white-space: nowrap;
-}
-button.primary {
-  background: #3157d5;
-  border-color: #3157d5;
-  color: white;
-}
-button:disabled {
-  opacity: 0.6;
-  cursor: default;
-}
-button:focus-visible,
-input:focus-visible {
-  outline: 3px solid #8da4f0;
-  outline-offset: 3px;
-}
-.failure,
-.notice {
-  padding: 12px;
-  border-radius: 5px;
+.notice,
+.failure {
+  padding: 12px 16px;
+  border-radius: 8px;
+  margin-top: 14px;
+  font-size: 15px;
+  background: #eef4ff;
 }
 .failure {
-  background: #fff1ef;
   color: #9b2c26;
-}
-.notice {
-  background: #edf5ff;
-  color: #244e8c;
-}
-@media (max-width: 700px) {
-  .concurrency-panel {
-    padding: 18px;
-  }
-  header {
-    flex-wrap: wrap;
-  }
-  form {
-    align-items: stretch;
-    flex-direction: column;
-  }
+  background: #fff1ef;
 }
 </style>

@@ -1,3 +1,4 @@
+import { navigate } from './navigation'
 import { expect, test, type Page, type Route } from '@playwright/test'
 const now = '2026-10-09T00:00:00Z'
 const id = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`
@@ -82,11 +83,11 @@ async function fixture(
     })
   })
   await page.goto('/')
-  await page.getByRole('button', { name: '定时任务', exact: true }).click()
+  await navigate(page, '定时任务')
   await expect(page.getByRole('heading', { name: '定时任务', exact: true })).toBeVisible()
 }
 
-test('定时创建响应丢失重放原命令，历史分页与DST诊断在手机可读', async ({ page }, testInfo) => {
+test('定时创建响应丢失重放原命令，桌面历史表格分页与DST诊断', async ({ page }, testInfo) => {
   const requests: { key: string | undefined; body: unknown }[] = []
   const occurrence = {
     id: id(10),
@@ -143,9 +144,9 @@ test('定时创建响应丢失重放原命令，历史分页与DST诊断在手�
   await page.getByRole('button', { name: '刷新', exact: true }).click()
   await expect(page.getByLabel('任务名称', { exact: true })).toBeDisabled()
   // 页面切换不能丢失未知创建的原命令，否则返回后会换键重复受理。
-  await page.getByRole('button', { name: '管理设置', exact: true }).click()
+  await navigate(page, '管理设置')
   await expect(page.getByRole('heading', { name: '管理设置', exact: true })).toBeVisible()
-  await page.getByRole('button', { name: '定时任务', exact: true }).click()
+  await navigate(page, '定时任务')
   await expect(page.getByRole('button', { name: '重试原创建请求' })).toBeVisible()
   await expect(page.getByRole('button', { name: '创建定时任务', exact: true })).toBeDisabled()
   await expect(page.getByLabel('任务名称', { exact: true })).toHaveValue('每日检查')
@@ -155,14 +156,18 @@ test('定时创建响应丢失重放原命令，历史分页与DST诊断在手�
   expect(requests).toHaveLength(2)
   expect(requests[1]).toEqual(requests[0])
   expect(requests[0].key).toBeTruthy()
-  await expect(page.getByText('已跳过 · 夏令时缺失时刻', { exact: true })).toBeVisible()
+  const skippedRows = page.locator('.history tbody tr').filter({ hasText: '夏令时缺失时刻' })
+  await expect(skippedRows).toHaveCount(1)
+  await expect(skippedRows.first()).toContainText('已跳过')
   await page.getByRole('button', { name: '加载更多触发记录' }).click()
-  await expect(page.getByText('已跳过 · 夏令时缺失时刻', { exact: true })).toHaveCount(2)
+  await expect(skippedRows).toHaveCount(2)
+  await expect(skippedRows.last()).toContainText('已跳过')
   await page.getByLabel('任务名称', { exact: true }).focus()
   await expect(page.getByLabel('任务名称', { exact: true })).toBeFocused()
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(
     true
   )
+  await page.evaluate(() => window.scrollTo(0, 0))
   await page.screenshot({ path: testInfo.outputPath('schedule-center.png'), fullPage: true })
 })
 

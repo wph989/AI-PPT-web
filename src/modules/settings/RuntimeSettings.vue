@@ -2,8 +2,7 @@
   <section class="runtime-settings" aria-labelledby="runtime-heading">
     <header class="settings-heading">
       <div>
-        <p class="eyebrow">平台设置</p>
-        <h1 id="runtime-heading">任务运行设置</h1>
+        <h2 id="runtime-heading">任务运行设置</h2>
         <p>配置任务执行与人工等待期限。暂停的等待任务保留剩余时间。</p>
       </div>
     </header>
@@ -261,116 +260,70 @@ onMounted(async () => {
 })
 </script>
 <style scoped>
-.runtime-settings {
-  max-width: 1320px;
-  margin: auto;
-  padding: 0 32px 40px;
-}
 .settings-heading {
-  margin-bottom: 24px;
+  margin-bottom: 20px;
 }
-.settings-heading h1 {
-  margin: 8px 0;
-  font-size: 26px;
-}
-.settings-heading p,
-.panel-heading p {
-  color: #586881;
-  font-size: 13px;
-  line-height: 1.8;
+.settings-heading p {
+  color: #52647d;
+  font-size: 15px;
 }
 .policy-panel {
+  padding: 20px;
+  border: 1px solid #e1e7ef;
+  border-radius: 12px;
   background: white;
-  border: 1px solid #e2e7f0;
-  border-radius: 8px;
-  padding: 24px;
-  margin-bottom: 20px;
+  margin-bottom: 16px;
 }
 .panel-heading {
   display: flex;
+  align-items: start;
   justify-content: space-between;
-  gap: 16px;
+  gap: 20px;
+  margin-bottom: 16px;
 }
-.panel-heading h2 {
-  font-size: 18px;
-  margin: 0;
+.panel-heading p {
+  color: #52647d;
+  font-size: 15px;
 }
 .revision {
+  display: inline-block;
+  background: #eef3ff;
+  color: #3157d5;
+  padding: 3px 8px;
+  border-radius: 5px;
+  font-size: 15px;
   white-space: nowrap;
-  font-size: 12px;
-  color: #586881;
-}
-fieldset {
-  border: 0;
-  margin: 16px 0 0;
-  padding: 0;
-  min-width: 0;
 }
 .policy-fields {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 20px;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 14px;
 }
-label {
+.policy-fields label {
   display: grid;
-  gap: 8px;
-  font-size: 13px;
+  gap: 7px;
 }
-label small {
-  color: #586881;
-  margin-left: 4px;
-}
-input {
-  width: 100%;
-  min-width: 0;
-  border: 1px solid #b5c2d7;
-  border-radius: 5px;
-  padding: 10px;
-  color: #172949;
+.policy-fields small {
+  font-size: 15px;
+  color: #52647d;
 }
 .panel-actions {
   display: flex;
-  flex-wrap: wrap;
-  gap: 12px;
   align-items: center;
-  margin-top: 24px;
+  gap: 10px;
+  margin-top: 20px;
 }
 .panel-actions span {
-  color: #586881;
-  font-size: 13px;
-}
-button {
-  border: 1px solid #b5c2d7;
-  border-radius: 5px;
-  padding: 10px 16px;
-  background: white;
-  color: #172949;
-  cursor: pointer;
-}
-button.primary {
-  background: #3157d5;
-  color: white;
-  border-color: #3157d5;
-}
-button:disabled {
-  opacity: 0.6;
-  cursor: default;
-}
-button:focus-visible,
-input:focus-visible {
-  outline: 3px solid #8da4f0;
-  outline-offset: 3px;
+  color: #52647d;
+  font-size: 15px;
 }
 .notice,
 .failure {
-  padding: 12px;
-  border-radius: 5px;
-  font-size: 13px;
-  line-height: 1.8;
-}
-.notice {
-  background: #edf5ff;
-  color: #244e8c;
+  padding: 12px 16px;
+  border-radius: 8px;
+  font-size: 15px;
+  margin: 12px 0;
+  background: #eef4ff;
 }
 .failure {
   background: #fff1ef;
@@ -382,17 +335,5 @@ input:focus-visible {
   height: 1px;
   overflow: hidden;
   clip-path: inset(50%);
-}
-@media (max-width: 700px) {
-  .runtime-settings {
-    padding: 0 18px 24px;
-  }
-  .policy-panel {
-    padding: 18px;
-  }
-  .policy-fields {
-    grid-template-columns: 1fr;
-    gap: 16px;
-  }
 }
 </style>

@@ -1,6 +1,18 @@
 <template>
-  <section class="binding-editor" aria-labelledby="bindings-title" :aria-busy="busy">
-    <h3 ref="heading" id="bindings-title" tabindex="-1">分配角色 · {{ userId }}</h3>
+  <section
+    class="binding-editor management-editor"
+    aria-labelledby="bindings-title"
+    :aria-busy="busy"
+    @keydown.esc.stop="!busy && !unknown && emit('close')"
+  >
+    <div class="editor-topline">
+      <p class="editor-eyebrow">账号与权限 / 角色分配</p>
+      <button :disabled="busy || unknown" @click="emit('close')">关闭角色分配</button>
+    </div>
+    <h3 ref="heading" id="bindings-title" tabindex="-1">分配角色</h3>
+    <p class="editor-resource">
+      用户 ID <span>{{ userId }}</span>
+    </p>
     <p v-if="error" role="alert">{{ error }}</p>
     <p v-if="notice" role="status">{{ notice }}</p>
     <button v-if="!catalogReady" :disabled="busy" @click="loadCatalog">重试读取角色目录</button>
@@ -23,11 +35,13 @@
         >
       </fieldset>
       <p>保存会完整替换当前范围的绑定。个人与平台范围分别保存。</p>
-      <button :disabled="busy || unknown || !etag || !catalogReady">保存角色绑定</button>
+      <button class="primary" :disabled="busy || unknown || !etag || !catalogReady">
+        保存角色绑定
+      </button>
     </form>
     <button :disabled="busy" @click="load(false)">
-      {{ unknown ? '核对绑定结果' : '读取当前绑定并保留草稿' }}</button
-    ><button :disabled="busy || unknown" @click="emit('close')">关闭角色分配</button>
+      {{ unknown ? '核对绑定结果' : '读取当前绑定并保留草稿' }}
+    </button>
   </section>
 </template>
 <script setup lang="ts">
@@ -137,63 +151,3 @@ onMounted(async () => {
   await loadCatalog()
 })
 </script>
-<style scoped>
-.binding-editor {
-  padding: 20px;
-  margin-top: 20px;
-  background: #f6f8fc;
-  border: 1px solid #ccd5e3;
-  border-radius: 6px;
-  overflow-wrap: anywhere;
-}
-h3 {
-  font-size: 17px;
-}
-p,
-label,
-legend {
-  font-size: 13px;
-  line-height: 1.8;
-}
-[role='alert'] {
-  color: #9b2c26;
-}
-[role='status'] {
-  color: #244e8c;
-}
-label {
-  display: block;
-  margin: 10px 0;
-}
-fieldset {
-  padding: 12px 0;
-  border: 0;
-}
-select {
-  padding: 8px;
-  margin-left: 8px;
-  border: 1px solid #ccd5e3;
-}
-input {
-  margin-right: 8px;
-}
-button {
-  padding: 9px 14px;
-  border: 1px solid #ccd5e3;
-  border-radius: 5px;
-  background: white;
-  color: #172949;
-  margin: 8px 8px 0 0;
-  cursor: pointer;
-}
-button:disabled {
-  opacity: 0.6;
-}
-button:focus-visible,
-input:focus-visible,
-select:focus-visible,
-h3:focus-visible {
-  outline: 3px solid #8da4f0;
-  outline-offset: 3px;
-}
-</style>

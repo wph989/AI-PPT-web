@@ -1,3 +1,4 @@
+import { navigate } from './navigation'
 import { expect, test } from '@playwright/test'
 
 const now = '2026-10-08T00:00:00Z'
@@ -34,9 +35,7 @@ const me = (manage = true) => ({
   },
 })
 
-test('运行设置保存未知先核对，修订冲突保留草稿，桌面与手机可键盘访问', async ({
-  page,
-}, testInfo) => {
+test('运行设置保存未知先核对，修订冲突保留草稿，桌面可键盘访问', async ({ page }, testInfo) => {
   let waiting = {
     revision: 1,
     updatedAt: now,
@@ -89,7 +88,7 @@ test('运行设置保存未知先核对，修订冲突保留草稿，桌面与�
     })
   })
   await page.goto('/')
-  await page.getByRole('button', { name: '运行设置', exact: true }).click()
+  await navigate(page, '运行设置')
   const waitingPanel = page
     .getByRole('article')
     .filter({ has: page.getByRole('heading', { name: '人工等待期限' }) })
@@ -122,6 +121,7 @@ test('运行设置保存未知先核对，修订冲突保留草稿，桌面与�
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(
     true
   )
+  await page.evaluate(() => window.scrollTo(0, 0))
   await page.screenshot({ path: testInfo.outputPath('runtime-settings.png'), fullPage: true })
 })
 
@@ -162,7 +162,7 @@ test('运行只读权限隐藏保存动作', async ({ page }) => {
     await route.fulfill({ status: 200, json: body, headers: { etag: '"1"' } })
   })
   await page.goto('/')
-  await page.getByRole('button', { name: '运行设置', exact: true }).click()
+  await navigate(page, '运行设置')
   await expect(page.getByLabel('等待告警时间 秒')).toHaveValue('86400')
   await expect(page.getByLabel('等待告警时间 秒')).toBeDisabled()
   await expect(page.getByRole('button', { name: '保存设置' })).toHaveCount(0)

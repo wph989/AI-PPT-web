@@ -1,3 +1,4 @@
+import { navigate } from './navigation'
 import { expect, test, type Page, type Route } from '@playwright/test'
 
 const id = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`
@@ -109,6 +110,7 @@ async function fixture(page: Page, handle: (route: Route, path: string) => Promi
     )
   })
   await page.goto('/')
+  await navigate(page, '管理设置')
   await expect(page.getByRole('heading', { name: '管理设置' })).toBeVisible()
 }
 
@@ -124,6 +126,7 @@ test('创建响应丢失后使用原内容和幂等键，禁止另建或切换�
     else await reply(route, { ...team, name: '新团队' }, 201)
     return true
   })
+  await page.getByText('新建团队', { exact: true }).click()
   await page.getByRole('textbox', { name: '团队名称' }).fill('新团队')
   await page.getByRole('button', { name: '创建团队', exact: true }).click()
   await expect(page.getByRole('button', { name: '重试原创建请求' })).toBeVisible()
@@ -158,15 +161,23 @@ test('角色冲突保留草稿，读取新ETag后保存；已绑定角色禁止�
     return true
   })
   await page
-    .getByRole('article')
+    .getByRole('navigation', { name: '身份管理分区' })
+    .getByRole('button', { name: '角色与权限', exact: true })
+    .click()
+  await page
+    .getByRole('row')
     .filter({ hasText: 'reader' })
     .getByRole('button', { name: '编辑角色' })
     .click()
   const editor = page.getByRole('region', { name: /编辑角色/ })
+  await editor.getByLabel('筛选角色权限').fill('不存在的权限')
+  await expect(editor.getByRole('checkbox')).toHaveCount(0)
+  await editor.getByLabel('筛选角色权限').fill('workspace.read')
+  await expect(editor.getByRole('checkbox')).toBeChecked()
   await editor.getByRole('textbox', { name: '角色名称' }).fill('我的名称')
   await editor.getByRole('button', { name: '保存名称' }).click()
   await expect(editor.getByRole('alert')).toContainText('草稿已保留')
-  await expect(editor.getByRole('textbox')).toHaveValue('我的名称')
+  await expect(editor.getByRole('textbox', { name: '角色名称' })).toHaveValue('我的名称')
   await editor.getByRole('button', { name: '读取当前角色并保留草稿' }).click()
   await expect(editor.getByRole('status')).toContainText('另一窗口的名称')
   await editor.getByRole('button', { name: '保存名称' }).click()
@@ -177,10 +188,20 @@ test('角色冲突保留草稿，读取新ETag后保存；已绑定角色禁止�
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(
     true
   )
+  await page.evaluate(() => window.scrollTo(0, 0))
   await page.screenshot({ path: testInfo.outputPath('identity-role-editor.png'), fullPage: true })
+  await editor.getByRole('button', { name: '返回', exact: true }).click()
+  await editor.getByRole('button', { name: '关闭角色编辑', exact: true }).click()
+  await expect(editor).toHaveCount(0)
+  await expect(
+    page
+      .getByRole('row')
+      .filter({ hasText: 'reader' })
+      .getByRole('button', { name: '编辑角色', exact: true })
+  ).toBeFocused()
 })
 
-test('个人和平台绑定分别保存，响应未知时禁止关闭并先核对', async ({ page }) => {
+test('个人和平台绑定分别保存，响应未知时禁止关闭并先核对', async ({ page }, testInfo) => {
   const assignments: Record<string, string[]> = { personal: [], platform: [] }
   let revision = 1,
     lost = false
@@ -210,12 +231,19 @@ test('个人和平台绑定分别保存，响应未知时禁止关闭并先核�
     )
     return true
   })
+  await page
+    .getByRole('navigation', { name: '身份管理分区' })
+    .getByRole('button', { name: '系统账号', exact: true })
+    .click()
   await page.getByRole('button', { name: '分配角色', exact: true }).click()
   const editor = page.getByRole('region', { name: /分配角色/ })
   await editor.getByRole('checkbox', { name: /阅读者/ }).check()
   await editor.getByRole('button', { name: '保存角色绑定' }).click()
   await expect(editor.getByRole('button', { name: '关闭角色分配' })).toBeDisabled()
   await expect(editor.getByRole('combobox', { name: '绑定范围' })).toBeDisabled()
+  await editor.getByRole('heading').focus()
+  await page.keyboard.press('Escape')
+  await expect(editor).toBeVisible()
   await editor.getByRole('button', { name: '核对绑定结果' }).click()
   await expect(editor.getByRole('status')).toContainText('当前绑定与发送内容一致')
   await editor.getByRole('combobox', { name: '绑定范围' }).selectOption('platform')
@@ -223,6 +251,14 @@ test('个人和平台绑定分别保存，响应未知时禁止关闭并先核�
   await editor.getByRole('button', { name: '保存角色绑定' }).click()
   await expect(editor.getByRole('status')).toContainText('角色绑定已保存')
   expect(assignments).toEqual({ personal: [role.id], platform: [platformRole.id] })
+  await page.screenshot({
+    path: testInfo.outputPath('identity-binding-editor.png'),
+    fullPage: true,
+  })
+  await editor.getByRole('heading').focus()
+  await page.keyboard.press('Escape')
+  await expect(editor).toHaveCount(0)
+  await expect(page.getByRole('button', { name: '分配角色', exact: true })).toBeFocused()
 })
 
 test('停用成员只提交状态并清空角色，最后管理员拒绝时保留草稿', async ({ page }, testInfo) => {
@@ -255,5 +291,6 @@ test('停用成员只提交状态并清空角色，最后管理员拒绝时保�
   await expect(page.getByRole('alert')).toContainText('最后一名管理员')
   await expect(editor.getByRole('combobox')).toHaveValue('active')
   await expect(editor.getByRole('checkbox')).toBeChecked()
+  await page.evaluate(() => window.scrollTo(0, 0))
   await page.screenshot({ path: testInfo.outputPath('identity-member-editor.png'), fullPage: true })
 })

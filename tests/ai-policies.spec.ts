@@ -1,3 +1,4 @@
+import { navigate } from './navigation'
 import { expect, test } from '@playwright/test'
 const now = '2026-10-09T00:00:00Z'
 const execution = {
@@ -63,7 +64,21 @@ test('模型策略丢响应先核对，冲突保留草稿及只对新记录生�
     })
   })
   await page.goto('/')
-  await page.getByRole('button', { name: '模型运行策略', exact: true }).click()
+  await navigate(page, 'AI 管理')
+  await expect(page.getByRole('heading', { name: '让每个功能，用对模型。' })).toBeVisible()
+  for (const name of ['供应商', '模型', '功能绑定', '调用记录']) {
+    await page
+      .getByRole('navigation', { name: 'AI 管理模块' })
+      .getByRole('button', { name, exact: true })
+      .click()
+    await expect(page.getByRole('status')).toContainText(name + '服务尚未接通')
+    await expect(
+      page.getByRole('columnheader', { name: name === '调用记录' ? '详情' : '操作', exact: true })
+    ).toBeVisible()
+  }
+  await page.getByRole('button', { name: '供应商', exact: true }).click()
+  await page.screenshot({ path: info.outputPath('ai-management.png'), fullPage: true })
+  await navigate(page, '模型运行策略')
   await expect(page.getByRole('heading', { name: '模型运行策略' })).toBeVisible()
   const panel = page
     .getByRole('article')
@@ -83,6 +98,7 @@ test('模型策略丢响应先核对，冲突保留草稿及只对新记录生�
   await input.focus()
   await expect(input).toBeFocused()
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
+  await page.evaluate(() => window.scrollTo(0, 0))
   await page.screenshot({ path: info.outputPath('ai-policies.png'), fullPage: true })
   await panel.getByRole('button', { name: '保存策略' }).click()
   await expect(panel.getByRole('status')).toContainText('策略已保存')
@@ -119,7 +135,7 @@ test('个人读取权限可看模型策略，不能修改平台配置', async ({
     })
   })
   await page.goto('/')
-  await page.getByRole('button', { name: '模型运行策略' }).click()
+  await navigate(page, '模型运行策略')
   await expect(page.getByLabel('测试证明有效期限（秒）')).toBeDisabled()
   await expect(page.getByRole('button', { name: '保存策略' })).toHaveCount(0)
   expect(writes).toBe(0)

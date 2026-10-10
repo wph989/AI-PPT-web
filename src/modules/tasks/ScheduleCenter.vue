@@ -2,8 +2,8 @@
   <section class="schedule-center" aria-labelledby="schedule-title">
     <header class="page-heading">
       <div>
-        <p class="eyebrow">后台工作 · 按时执行</p>
-        <h1 id="schedule-title">定时任务</h1>
+        <p class="muted">停用只阻止后续触发，已经受理的任务继续执行。</p>
+        <h2 id="schedule-title">定时任务</h2>
       </div>
       <button :disabled="busy" @click="refresh">刷新</button>
     </header>
@@ -21,27 +21,42 @@
         <p v-if="!items.length && !busy" class="muted">
           暂无定时任务。选择文稿，安排定期生成或内容检查。
         </p>
-        <button
-          v-for="item in items"
-          :key="item.id"
-          class="schedule-row"
-          :aria-pressed="selectedId === item.id"
-          :disabled="busy || unknown"
-          @click="select(item.id)"
-        >
-          <strong>{{ item.name }}</strong
-          ><span
-            >{{ item.enabled ? '已启用' : '已停用' }} ·
-            {{ item.kind === 'cron' ? '周期执行' : '执行一次' }}</span
-          >
-          <small>{{
-            item.nextPlannedAt
-              ? `下次：${date(item.nextPlannedAt)}`
-              : item.calculation.nextLocalTime
-                ? `待记录：${item.calculation.nextLocalTime}（本地时刻）`
-                : '无未来触发'
-          }}</small>
-        </button>
+        <table v-if="items.length" class="design-table">
+          <thead>
+            <tr>
+              <th>定时定义</th>
+              <th>规则 / 时区</th>
+              <th>下一计划</th>
+              <th>状态</th>
+              <th>操作</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr v-for="item in items" :key="item.id" :data-selected="selectedId === item.id">
+              <td>
+                <strong>{{ item.name }}</strong
+                ><small>修订 {{ item.revision }}</small>
+              </td>
+              <td>
+                {{ item.kind === 'cron' ? item.cron : date(item.runAt!)
+                }}<small>{{ item.timezone }}</small>
+              </td>
+              <td>{{ item.nextPlannedAt ? date(item.nextPlannedAt) : '无未来触发' }}</td>
+              <td>
+                <span class="design-pill">{{ item.enabled ? '已启用' : '已停用' }}</span>
+              </td>
+              <td>
+                <button
+                  :disabled="busy || unknown"
+                  @click="select(item.id)"
+                  :aria-label="item.name + ' ' + (item.enabled ? '已启用' : '已停用')"
+                >
+                  详情 / 编辑
+                </button>
+              </td>
+            </tr>
+          </tbody>
+        </table>
         <button v-if="cursor" :disabled="busy" @click="more">加载更多定时任务</button>
       </section>
       <section class="panel" aria-labelledby="schedule-edit-title">
@@ -181,17 +196,38 @@
           <button :disabled="busy" @click="readHistory">刷新触发记录</button>
         </header>
         <p v-if="!occurrences.length" class="muted">尚无触发记录。</p>
-        <ol class="occurrences">
-          <li v-for="item in occurrences" :key="item.id">
-            <strong>{{ item.localPlannedAt }} · {{ item.timezone }}</strong
-            ><span>{{ states[item.status] }} · {{ decisions[item.decision] }}</span
-            ><small>任务：{{ item.taskId }}</small
-            ><small v-if="item.mergedIntoId">合并至：{{ item.mergedIntoId }}</small
-            ><small v-if="item.coveredFrom"
-              >覆盖：{{ date(item.coveredFrom) }} — {{ date(item.coveredTo) }}</small
-            >
-          </li>
-        </ol>
+        <table v-if="occurrences.length" class="design-table">
+          <thead>
+            <tr>
+              <th>实例 / 任务</th>
+              <th>计划触发</th>
+              <th>实际投递</th>
+              <th>开始执行</th>
+              <th>状态</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr v-for="item in occurrences" :key="item.id">
+              <td>
+                <strong class="record-id">{{ item.id }}</strong
+                ><small>任务：{{ item.taskId }}</small>
+              </td>
+              <td>
+                {{ item.localPlannedAt }}<small>{{ item.timezone }}</small
+                ><small v-if="item.coveredFrom"
+                  >覆盖：{{ date(item.coveredFrom) }} — {{ date(item.coveredTo) }}</small
+                >
+              </td>
+              <td>{{ item.dispatchedAt ? date(item.dispatchedAt) : '尚未投递' }}</td>
+              <td>{{ item.startedAt ? date(item.startedAt) : '尚未执行' }}</td>
+              <td>
+                <span class="design-pill">{{ states[item.status] }}</span
+                ><small>{{ decisions[item.decision] }}</small
+                ><small v-if="item.mergedIntoId">合并至：{{ item.mergedIntoId }}</small>
+              </td>
+            </tr>
+          </tbody>
+        </table>
         <button v-if="historyCursor" :disabled="busy" @click="moreHistory">加载更多触发记录</button>
       </section>
     </div>
@@ -491,184 +527,87 @@ async function save() {
 onMounted(refresh)
 </script>
 <style scoped>
-.schedule-center {
-  max-width: 1320px;
-  margin: auto;
-  padding: 24px 32px 40px;
-  color: #172949;
-}
 .page-heading {
   display: flex;
-  align-items: center;
+  align-items: flex-start;
   justify-content: space-between;
   gap: 16px;
-  margin-bottom: 20px;
-}
-h1 {
-  font-size: 28px;
-  margin: 4px 0;
-}
-h2 {
-  font-size: 18px;
-  margin: 0 0 18px;
-}
-.eyebrow,
-.muted,
-small {
-  color: #586881;
-  font-size: 13px;
-  line-height: 1.7;
-}
-.eyebrow {
-  margin: 0;
-}
-.schedule-layout {
-  display: grid;
-  grid-template-columns: minmax(240px, 1fr) minmax(0, 2fr);
-  gap: 20px;
-}
-.panel {
-  background: #fff;
-  border: 1px solid #e2e7f0;
-  border-radius: 10px;
-  padding: 24px;
-  min-width: 0;
-}
-.history {
-  grid-column: 1/-1;
-}
-button {
-  border: 1px solid #ccd5e3;
-  background: #fff;
-  border-radius: 6px;
-  color: #172949;
-  padding: 10px 14px;
-  cursor: pointer;
-}
-button:disabled {
-  opacity: 0.55;
-  cursor: default;
-}
-.primary {
-  background: #3157d5;
-  color: #fff;
-  border-color: #3157d5;
-}
-.schedule-row {
-  display: block;
-  width: 100%;
-  text-align: left;
-  margin-top: 12px;
-  padding: 16px;
-}
-.schedule-row[aria-pressed='true'] {
-  background: #eef2ff;
-  border-color: #3157d5;
-}
-.schedule-row span,
-.schedule-row small {
-  display: block;
-  margin-top: 6px;
-}
-.schedule-row strong {
-  overflow-wrap: anywhere;
-}
-label {
-  display: block;
-  font-size: 13px;
   margin-bottom: 16px;
 }
-input,
-select,
-textarea {
-  display: block;
-  width: 100%;
-  border: 1px solid #ccd5e3;
-  background: #fff;
-  color: #172949;
-  border-radius: 5px;
-  padding: 10px;
-  margin-top: 6px;
-  min-width: 0;
+.panel {
+  border: 1px solid #e1e7ef;
+  background: white;
+  border-radius: 12px;
+  padding: 20px;
+  margin-bottom: 16px;
 }
-textarea {
-  resize: vertical;
+.panel > form:first-child {
+  display: flex;
+  gap: 12px;
+  align-items: end;
+  margin-bottom: 16px;
 }
-small {
-  display: block;
-  margin-top: 5px;
+.panel > form:first-child > label {
+  flex: 1;
 }
-.form-grid {
+.panel > .primary {
+  margin-bottom: 18px;
+}
+label {
+  display: grid;
+  gap: 7px;
+}
+.panel fieldset {
   display: grid;
   grid-template-columns: 1fr 1fr;
-  gap: 0 16px;
+  gap: 16px;
+  margin: 18px 0;
 }
-fieldset {
-  padding: 0;
-  border: 0;
-  min-width: 0;
+.panel fieldset > .form-grid {
+  display: contents;
+}
+.panel fieldset > label:has(textarea),
+.panel fieldset > p {
+  grid-column: 1/-1;
 }
 .checkbox {
   display: flex;
+  flex-direction: row;
   align-items: center;
-  gap: 10px;
 }
-.checkbox input {
-  width: auto;
-  margin: 0;
+.panel small {
+  font-size: 15px;
+  color: #52647d;
+}
+.panel input,
+.panel select {
+  height: 44px;
 }
 .actions {
   display: flex;
   gap: 10px;
-  flex-wrap: wrap;
-}
-.error,
-.notice {
-  line-height: 1.7;
-  font-size: 13px;
-}
-.error {
-  color: #9b2c26;
-  background: #fff1ef;
-  padding: 12px;
-  border-radius: 6px;
-}
-.notice {
-  color: #244e8c;
-  min-height: 20px;
-}
-.calculation {
-  background: #f6f8fc;
-  padding: 12px 16px;
   margin-top: 20px;
-  font-size: 13px;
+}
+.calculation,
+.notice {
+  background: #eef4ff;
+  padding: 12px 16px;
+  border-radius: 8px;
+  font-size: 15px;
+  margin: 12px 0;
+}
+.notice:empty {
+  display: none;
+}
+.record-id {
   overflow-wrap: anywhere;
+  font-size: 15px;
 }
-.occurrences {
-  list-style: none;
-  padding: 0;
-  margin: 0;
+.design-table td:first-child {
+  max-width: 230px;
 }
-.occurrences li {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: space-between;
-  gap: 8px;
-  padding: 16px 0;
-  border-top: 1px solid #e2e7f0;
-  font-size: 13px;
-}
-.occurrences small {
-  width: 100%;
-  overflow-wrap: anywhere;
-}
-button:focus-visible,
-input:focus-visible,
-select:focus-visible,
-textarea:focus-visible,
-h2:focus-visible {
-  outline: 3px solid #8da4f0;
-  outline-offset: 3px;
+.history {
+  border-left: 3px solid #3157d5;
 }
 .sr-only {
   position: absolute;
@@ -676,23 +615,5 @@ h2:focus-visible {
   height: 1px;
   overflow: hidden;
   clip-path: inset(50%);
-}
-@media (max-width: 700px) {
-  .schedule-center {
-    padding: 20px 14px;
-  }
-  .schedule-layout,
-  .form-grid {
-    grid-template-columns: 1fr;
-  }
-  .panel {
-    padding: 18px;
-  }
-  .history {
-    grid-column: auto;
-  }
-  .page-heading {
-    align-items: flex-start;
-  }
 }
 </style>
