@@ -71,7 +71,9 @@ test('模型策略丢响应先核对，冲突保留草稿及只对新记录生�
       .getByRole('navigation', { name: 'AI 管理模块' })
       .getByRole('button', { name, exact: true })
       .click()
-    await expect(page.getByRole('status')).toContainText(name + '服务尚未接通')
+    await expect(page.getByRole('status')).toContainText(
+      name === '调用记录' ? '当前范围没有读取调用记录的权限。' : `当前范围没有读取${name}的权限`
+    )
     await expect(
       page.getByRole('columnheader', { name: name === '调用记录' ? '详情' : '操作', exact: true })
     ).toBeVisible()

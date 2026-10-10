@@ -1,0 +1,355 @@
+import { expect, test, type Page } from '@playwright/test'
+import type { AiProvider } from '@aippt/protocol/types'
+import { navigate } from './navigation'
+
+const now = '2026-10-10T00:00:00Z'
+const owner = '00000000-0000-4000-8000-000000000001'
+const team = '00000000-0000-4000-8000-000000000003'
+const providerId = '00000000-0000-4000-8000-000000000004'
+const teamActions = [
+  'workspace.read',
+  'workspace.manage',
+  'workspace.members.manage',
+  'workspace.roles.assign',
+  'ai.use',
+  'ai.manage',
+]
+const provider = (): AiProvider => ({
+  id: providerId,
+  revision: 1,
+  name: '中文模型服务',
+  ownerId: owner,
+  scope: 'personal',
+  workspaceId: null,
+  visibility: 'private',
+  protocol: 'openai_compatible',
+  baseUrl: 'https://api.example.com/v1',
+  authMode: 'api_key',
+  enabled: true,
+  credentialState: 'configured',
+  credentialRevision: 1,
+  apiKeyHint: '…1234',
+  apiKeyUpdatedAt: now,
+  lastTest: null,
+  deletedAt: null,
+  createdAt: now,
+  updatedAt: now,
+  deletionImpact: {
+    bindingCount: 0,
+    indexCount: 0,
+    references: [],
+    referencesTruncated: false,
+    evaluatedAt: now,
+  },
+})
+function me(actions: string[], userId = owner) {
+  return {
+    user: { id: userId, displayName: '供应商管理用户' },
+    csrfToken: 'providers-csrf',
+    personalActions: actions,
+    platformActions: [],
+    session: {
+      createdAt: now,
+      idleExpiresAt: now,
+      absoluteExpiresAt: now,
+      authorizationRevision: 1,
+      identityCheckedAt: now,
+    },
+  }
+}
+const list = (items: AiProvider[]) => ({
+  items: items.map((item) => ({ ...item, deletionImpact: null })),
+  nextCursor: null,
+  totalCount: null,
+  snapshotAt: now,
+})
+async function enter(page: Page) {
+  await page.goto('/')
+  await navigate(page, 'AI 管理')
+  await expect(page.getByRole('heading', { name: '供应商', exact: true })).toBeVisible()
+}
+
+test('供应商首次读取失败后重试初始化字段，后续读取保留草稿', async ({ page }) => {
+  const resource = provider()
+  let reads = 0
+  await page.route('**/api/v1/**', async (route) => {
+    const path = new URL(route.request().url()).pathname.replace('/api/v1', '')
+    if (path === `/ai/providers/${providerId}` && ++reads === 1) {
+      await route.fulfill({ status: 503, json: { code: 'TEMPORARY', message: '首次读取失败' } })
+      return
+    }
+    await route.fulfill({
+      json:
+        path === '/me'
+          ? me(['ai.use', 'ai.manage'])
+          : path === `/ai/providers/${providerId}`
+            ? resource
+            : path === '/ai/providers'
+              ? list([resource])
+              : list([]),
+      headers: { etag: '"1"' },
+    })
+  })
+  await enter(page)
+  await page.getByRole('button', { name: '编辑配置', exact: true }).click()
+  await expect(page.getByRole('alert')).toContainText('首次读取失败')
+  await page.getByRole('button', { name: '读取当前供应商并保留草稿' }).click()
+  await expect(page.getByLabel('供应商名称', { exact: true })).toHaveValue(resource.name)
+  await expect(page.getByLabel('API 根地址', { exact: true })).toHaveValue(resource.baseUrl)
+  await expect(page.getByLabel('替换 API 密钥（留空保留）')).toHaveValue('')
+  await page.getByLabel('供应商名称', { exact: true }).fill('保留我的草稿')
+  await page.getByRole('button', { name: '读取当前供应商并保留草稿' }).click()
+  await expect(page.getByLabel('供应商名称', { exact: true })).toHaveValue('保留我的草稿')
+})
+
+test('供应商创建丢响应复用原键和正文，按现有P35布局恢复焦点及宽屏截图', async ({ page }, info) => {
+  let resource: AiProvider | null = null
+  const creates: { key: string; body: unknown }[] = []
+  await page.route('**/api/v1/**', async (route) => {
+    const path = new URL(route.request().url()).pathname.replace('/api/v1', '')
+    if (path === '/ai/providers' && route.request().method() === 'POST') {
+      creates.push({
+        key: route.request().headers()['idempotency-key'],
+        body: route.request().postDataJSON(),
+      })
+      expect(route.request().headers()['x-csrf-token']).toBe('providers-csrf')
+      resource = { ...provider(), name: route.request().postDataJSON().name }
+      if (creates.length === 1) await route.abort('failed')
+      else if (creates.length === 2)
+        await route.fulfill({
+          status: 403,
+          json: { code: 'PERMISSION_DENIED', message: '当前权限已撤销' },
+        })
+      else await route.fulfill({ status: 201, json: resource, headers: { etag: '"1"' } })
+      return
+    }
+    const json =
+      path === '/me'
+        ? me(['ai.use', 'ai.manage'])
+        : path === `/ai/providers/${providerId}`
+          ? resource
+          : path === '/workspaces'
+            ? list([])
+            : list(resource ? [resource] : [])
+    await route.fulfill({ json, headers: { etag: '"1"' } })
+  })
+  await enter(page)
+  await page.getByRole('button', { name: '＋ 新增供应商' }).click()
+  await page.getByLabel('供应商名称', { exact: true }).fill('真实配置测试')
+  await page.getByLabel('API 根地址', { exact: true }).fill('https://api.example.com/v1')
+  await page.getByLabel('API 密钥（可稍后配置）', { exact: true }).fill('private-test-key-1234')
+  await page.getByRole('button', { name: '创建供应商', exact: true }).click()
+  await expect(page.getByRole('button', { name: '关闭供应商编辑' })).toBeDisabled()
+  await expect(page.getByLabel('管理范围')).toBeDisabled()
+  await expect(
+    page
+      .getByRole('navigation', { name: 'AI 管理模块' })
+      .getByRole('button', { name: '模型', exact: true })
+  ).toBeDisabled()
+  await navigate(page, '创作工作台')
+  await navigate(page, 'AI 管理')
+  await page.getByRole('button', { name: '核对创建结果' }).click()
+  await expect(page.getByRole('alert')).toContainText('原创建结果仍未知')
+  await expect(page.getByRole('button', { name: '关闭供应商编辑' })).toBeDisabled()
+  await page.getByRole('button', { name: '核对创建结果' }).click()
+  await expect(page.getByRole('button', { name: '关闭供应商编辑' })).toHaveCount(0)
+  await expect(page.getByRole('button', { name: '＋ 新增供应商' })).toBeFocused()
+  expect(creates).toHaveLength(3)
+  expect(creates[0]).toEqual(creates[1])
+  expect(creates[0]).toEqual(creates[2])
+  await expect(page.getByText('真实配置测试', { exact: true })).toBeVisible()
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
+  await page.screenshot({ path: info.outputPath('providers-1440.png'), fullPage: true })
+  await page.getByRole('button', { name: '编辑配置', exact: true }).click()
+  await expect(page.getByRole('heading', { name: '真实配置测试', exact: true })).toBeFocused()
+  await expect(page.getByLabel('替换 API 密钥（留空保留）')).toHaveValue('')
+  await page.screenshot({ path: info.outputPath('provider-editor-1440.png'), fullPage: true })
+  await page.keyboard.press('Escape')
+  await expect(page.getByRole('button', { name: '编辑配置', exact: true })).toBeFocused()
+  for (const width of [1920, 2560]) {
+    await page.setViewportSize({ width, height: 1000 })
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
+    await page.screenshot({ path: info.outputPath(`providers-${width}.png`), fullPage: true })
+  }
+})
+
+test('供应商修改先核对未知结果，CAS冲突保留草稿，显式清除凭证和删除', async ({ page }) => {
+  let resource = provider(),
+    patches = 0,
+    deletes = 0
+  await page.route('**/api/v1/**', async (route) => {
+    const path = new URL(route.request().url()).pathname.replace('/api/v1', '')
+    if (path === `/ai/providers/${providerId}` && route.request().method() === 'PATCH') {
+      patches++
+      const body = route.request().postDataJSON()
+      if (patches === 1) {
+        resource = { ...resource, ...body, revision: 2 }
+        await route.abort('failed')
+      } else if (patches === 2) {
+        resource = { ...resource, name: '另一窗口的修改', revision: 3 }
+        await route.fulfill({
+          status: 412,
+          json: { code: 'PRECONDITION_FAILED', message: '配置已更新' },
+        })
+      } else {
+        expect(route.request().headers()['if-match']).toBe('"3"')
+        expect(body.clearApiKey).toBe(true)
+        expect(body.apiKey).toBeUndefined()
+        resource = {
+          ...resource,
+          name: body.name,
+          revision: 4,
+          credentialRevision: 2,
+          credentialState: 'not_configured',
+          apiKeyHint: null,
+          apiKeyUpdatedAt: now,
+        }
+        await route.fulfill({ json: resource, headers: { etag: '"4"' } })
+      }
+      return
+    }
+    if (route.request().method() === 'DELETE') {
+      deletes++
+      expect(route.request().headers()['if-match']).toBe('"4"')
+      resource = { ...resource, deletedAt: now }
+      await route.fulfill({ json: { id: providerId, deletedAt: now } })
+      return
+    }
+    await route.fulfill({
+      json:
+        path === '/me'
+          ? me(['ai.use', 'ai.manage'])
+          : path === `/ai/providers/${providerId}`
+            ? resource
+            : path === '/workspaces'
+              ? list([])
+              : list(resource.deletedAt ? [] : [resource]),
+      headers: { etag: `"${resource.revision}"` },
+    })
+  })
+  await enter(page)
+  await page.getByRole('button', { name: '编辑配置', exact: true }).click()
+  await page.getByLabel('供应商名称', { exact: true }).fill('第一个修改')
+  await page.getByRole('button', { name: '保存供应商', exact: true }).click()
+  await expect(page.getByRole('button', { name: '保存供应商', exact: true })).toBeDisabled()
+  await page.getByRole('button', { name: '核对变更结果' }).click()
+  await expect(page.getByLabel('供应商名称', { exact: true })).toHaveValue('第一个修改')
+  await page.getByLabel('供应商名称', { exact: true }).fill('保留我的草稿')
+  await page.getByRole('button', { name: '保存供应商', exact: true }).click()
+  await page.getByRole('button', { name: '读取当前供应商并保留草稿' }).click()
+  await expect(page.getByLabel('供应商名称', { exact: true })).toHaveValue('保留我的草稿')
+  await page.getByText('比较当前保存配置', { exact: true }).click()
+  await expect(page.getByText('名称：另一窗口的修改', { exact: false })).toBeVisible()
+  await page.getByLabel('清除当前密钥', { exact: true }).check()
+  await page.getByRole('button', { name: '保存供应商', exact: true }).click()
+  await expect(page.getByRole('status')).toContainText('供应商已保存')
+  await page.getByRole('button', { name: '删除供应商', exact: true }).click()
+  await page.getByRole('button', { name: '确认删除供应商', exact: true }).click()
+  await expect(page.getByRole('button', { name: '关闭供应商编辑' })).toHaveCount(0)
+  expect(patches).toBe(3)
+  expect(deletes).toBe(1)
+})
+
+test('团队范围重新读权限，普通成员能使用但不能管理其他创建者的供应商', async ({ page }) => {
+  const resource = {
+    ...provider(),
+    scope: 'workspace' as const,
+    visibility: 'workspace' as const,
+    workspaceId: team,
+    apiKeyHint: null,
+    apiKeyUpdatedAt: null,
+    deletionImpact: null,
+  }
+  const actions = ['workspace.read', 'ai.use', 'ai.manage']
+  let teamReads = 0
+  let finishList!: () => void
+  const listGate = new Promise<void>((resolve) => {
+    finishList = resolve
+  })
+  await page.route('**/api/v1/**', async (route) => {
+    const path = new URL(route.request().url()).pathname.replace('/api/v1', '')
+    if (path === `/workspaces/${team}`) {
+      teamReads++
+      expect(route.request().headers()['x-workspace-id']).toBe(team)
+    }
+    if (path.startsWith('/ai/providers'))
+      expect(route.request().headers()['x-workspace-id']).toBe(team)
+    if (path === '/ai/providers') await listGate
+    await route.fulfill({
+      headers: { etag: '"1"' },
+      json:
+        path === '/me'
+          ? me([], '00000000-0000-4000-8000-000000000002')
+          : path === '/workspaces'
+            ? { ...list([]), items: [{ id: team, name: '设计团队', revision: 1, actions }] }
+            : path === `/workspaces/${team}`
+              ? { id: team, name: '设计团队', revision: 1, actions }
+              : path === `/ai/providers/${providerId}`
+                ? resource
+                : list([resource]),
+    })
+  })
+  await enter(page)
+  await page.getByLabel('管理范围').selectOption(team)
+  await expect(page.getByLabel('管理范围')).toBeDisabled()
+  finishList()
+  await expect(page.getByRole('button', { name: '查看配置', exact: true })).toBeVisible()
+  await page.getByRole('button', { name: '查看配置', exact: true }).click()
+  await expect(page.getByLabel('供应商名称', { exact: true })).toBeDisabled()
+  await expect(page.getByRole('button', { name: '保存供应商', exact: true })).toHaveCount(0)
+  await expect(page.getByText('当前密钥：', { exact: false })).toHaveCount(0)
+  await expect(page.getByRole('button', { name: '删除供应商', exact: true })).toHaveCount(0)
+  expect(teamReads).toBe(1)
+})
+
+test('共享变更丢响应按目标范围核对，不把原范围404当作失败', async ({ page }) => {
+  let resource = provider(),
+    reads = 0
+  await page.route('**/api/v1/**', async (route) => {
+    const path = new URL(route.request().url()).pathname.replace('/api/v1', '')
+    if (path === `/ai/providers/${providerId}` && route.request().method() === 'PATCH') {
+      const body = route.request().postDataJSON()
+      expect(body.workspaceId).toBe(team)
+      resource = {
+        ...resource,
+        workspaceId: team,
+        visibility: 'workspace',
+        scope: 'workspace',
+        revision: 2,
+      }
+      await route.abort('failed')
+      return
+    }
+    if (path === `/ai/providers/${providerId}`) {
+      reads++
+      if (resource.workspaceId && !route.request().headers()['x-workspace-id']) {
+        await route.fulfill({
+          status: 404,
+          json: { code: 'RESOURCE_NOT_FOUND', message: '不可访问' },
+        })
+        return
+      }
+    }
+    await route.fulfill({
+      headers: { etag: `"${resource.revision}"` },
+      json:
+        path === '/me'
+          ? me(['ai.use', 'ai.manage'])
+          : path === '/workspaces'
+            ? {
+                ...list([]),
+                items: [{ id: team, name: '设计团队', revision: 1, actions: teamActions }],
+              }
+            : path === `/ai/providers/${providerId}`
+              ? resource
+              : list(resource.workspaceId ? [] : [resource]),
+    })
+  })
+  await enter(page)
+  await page.getByRole('button', { name: '编辑配置', exact: true }).click()
+  await page.getByLabel('共享范围').selectOption(team)
+  await page.getByRole('button', { name: '保存供应商', exact: true }).click()
+  await page.getByRole('button', { name: '核对变更结果' }).click()
+  await expect(page.getByRole('button', { name: '关闭供应商编辑' })).toHaveCount(0)
+  expect(reads).toBe(3)
+})

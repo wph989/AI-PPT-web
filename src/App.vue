@@ -132,11 +132,12 @@
             <!-- 未知创建命令在分区切换后保留；退出会话销毁缓存，避免跨主体复用。 -->
             <KeepAlive><ScheduleCenter v-if="view === 'schedules'" /></KeepAlive>
           </section>
-          <AiManagement
-            v-if="aiViews.includes(view)"
-            :view="view === 'ai-policies' ? 'policies' : 'providers'"
-          />
-          <IdentitySettings v-else-if="view === 'settings'" />
+          <KeepAlive
+            ><AiManagement
+              v-if="aiViews.includes(view)"
+              :view="view === 'ai-policies' ? 'policies' : 'providers'"
+          /></KeepAlive>
+          <IdentitySettings v-if="view === 'settings'" />
           <WorkbenchHome v-else-if="view === 'home'" @navigate="navigate" />
           <section v-else-if="view === 'library'" class="design-page">
             <p class="eyebrow">PAGECRAFT / 我的创作空间</p>
@@ -193,7 +194,12 @@ const canRuntime = computed(() => session.me?.platformActions.includes('runtime.
 const canAi = computed(
   () =>
     session.me?.personalActions.includes('ai.read') ||
-    session.me?.platformActions.includes('platform.ai.read')
+    session.me?.personalActions.includes('ai.use') ||
+    session.me?.personalActions.includes('ai.manage') ||
+    session.me?.platformActions.includes('platform.ai.read') ||
+    session.workspaces.some(
+      (team) => team.actions.includes('ai.use') || team.actions.includes('ai.manage')
+    )
 )
 const navigation = computed(() => [
   {
