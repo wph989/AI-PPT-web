@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test'
-import type { AiModel, AiProvider } from '@aippt/protocol/types'
+import type { AiModel, AiProvider, Task, AiTest } from '@aippt/protocol/types'
 import { navigate } from './navigation'
 
 const now = '2026-10-10T00:00:00Z'
@@ -115,6 +115,157 @@ const modelList = (items: AiModel[]) => ({
   nextCursor: null,
   totalCount: null,
   snapshotAt: now,
+})
+
+test('能力测试丢响应核对原键、读取专用修订、保留编辑草稿和宽屏布局', async ({ page }, info) => {
+  const taskId = '00000000-0000-4000-8000-000000000008'
+  const validity: AiTest['validity'] = {
+    configFingerprint: 'a'.repeat(64),
+    adapterVersion: 'openai_compatible-chat_completions-test-v1',
+    policyRevision: 1,
+    validForSeconds: 604800,
+    state: 'valid',
+    validFrom: now,
+    expiresAt: '2026-10-17T00:00:00Z',
+    invalidatedAt: null,
+    reasons: [],
+  }
+  const testResult: AiTest = {
+    id: taskId,
+    scope: 'personal',
+    workspaceId: null,
+    providerId,
+    modelId,
+    capability: 'text',
+    status: 'succeeded',
+    configRevision: 1,
+    credentialRevision: 1,
+    stale: false,
+    callLogId: null,
+    previewAssetId: null,
+    error: null,
+    createdAt: now,
+    finishedAt: now,
+    statusUrl: `/api/v1/tasks/${taskId}`,
+    validity,
+  }
+  const task: Task = {
+    id: taskId,
+    workspaceId: null,
+    deckId: null,
+    ownerId: owner,
+    scope: 'personal',
+    capability: 'ai.model.test',
+    state: 'succeeded',
+    revision: 3,
+    planVersion: 1,
+    attemptNumber: 1,
+    progress: {
+      phase: 'succeeded',
+      completedUnits: 1,
+      totalUnits: 1,
+      message: '测试已完成',
+      pageProgress: null,
+    },
+    waitReason: null,
+    checkpoint: null,
+    allowedActions: [],
+    resultResourceUrl: null,
+    eventCursor: 'complete',
+    error: null,
+    createdAt: now,
+    updatedAt: now,
+    controlEpoch: 1,
+    runtimeEpoch: 1,
+    handlerVersion: 'ai-test-v1',
+    inputSchemaVersion: 1,
+    waitEpisode: null,
+    stepsUrl: `/api/v1/tasks/${taskId}/steps`,
+    result: testResult,
+    controlReceipts: [],
+  }
+  const commands: { key: string; etag: string; body: unknown }[] = []
+  await page.route('**/api/v1/**', async (route) => {
+    const path = new URL(route.request().url()).pathname.replace('/api/v1', '')
+    if (path === `/ai/models/${modelId}/tests`) {
+      commands.push({
+        key: route.request().headers()['idempotency-key'],
+        etag: route.request().headers()['if-match'],
+        body: route.request().postDataJSON(),
+      })
+      expect(route.request().headers()['x-csrf-token']).toBe('providers-csrf')
+      if (commands.length === 1) await route.abort('failed')
+      else
+        await route.fulfill({
+          status: 202,
+          json: {
+            requestId: taskId,
+            resourceId: taskId,
+            taskId,
+            statusUrl: `/api/v1/tasks/${taskId}`,
+            resourceUrl: `/api/v1/tasks/${taskId}`,
+          },
+        })
+      return
+    }
+    await route.fulfill({
+      json:
+        path === '/me'
+          ? me(['ai.use', 'ai.manage', 'ai.test'])
+          : path === `/ai/models/${modelId}`
+            ? model()
+            : path === '/ai/models'
+              ? modelList([model()])
+              : path === `/tasks/${taskId}`
+                ? task
+                : list([]),
+      headers: { etag: path === `/ai/models/${modelId}` ? '"1"' : '"99"' },
+    })
+  })
+  await enter(page)
+  await page.getByRole('button', { name: '编辑配置', exact: true }).click()
+  await page.getByLabel('展示名称', { exact: true }).fill('保留未保存草稿')
+  await page.getByRole('button', { name: '测试已保存模型' }).click()
+  await expect(page.getByRole('button', { name: '关闭模型编辑' })).toBeDisabled()
+  await expect(page.getByRole('button', { name: '测试已保存模型' })).toBeDisabled()
+  await page.getByRole('button', { name: '核对测试受理结果' }).click()
+  await expect(page.getByRole('status')).toContainText('测试通过')
+  expect(commands).toHaveLength(2)
+  expect(commands[1]).toEqual(commands[0])
+  expect(commands[0].etag).toBe('"1"')
+  expect(commands[0].body).toEqual({ capability: 'text' })
+  await expect(page.getByLabel('展示名称', { exact: true })).toHaveValue('保留未保存草稿')
+  await expect(page.getByRole('button', { name: '关闭模型编辑' })).toBeEnabled()
+  for (const width of [1440, 1920, 2560]) {
+    await page.setViewportSize({ width, height: 1000 })
+    await page.getByRole('region', { name: '连接与能力测试' }).scrollIntoViewIfNeeded()
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
+    await page.screenshot({ path: info.outputPath(`formal-ai-tests-${width}.png`) })
+  }
+})
+
+test('无ai.test权限不发起收费测试', async ({ page }) => {
+  let writes = 0
+  await page.route('**/api/v1/**', async (route) => {
+    const path = new URL(route.request().url()).pathname.replace('/api/v1', '')
+    if (route.request().method() === 'POST') writes++
+    await route.fulfill({
+      json:
+        path === '/me'
+          ? me(['ai.use'])
+          : path === `/ai/models/${modelId}`
+            ? model()
+            : path === '/ai/models'
+              ? modelList([model()])
+              : list([]),
+      headers: { etag: '"1"' },
+    })
+  })
+  await enter(page)
+  await page.getByRole('button', { name: '查看配置', exact: true }).click()
+  await expect(page.getByText('当前没有模型测试权限。')).toBeVisible()
+  await expect(page.getByRole('button', { name: '测试已保存模型' })).toHaveCount(0)
+  expect(writes).toBe(0)
 })
 
 test('模型首次读取失败后重试初始化字段，后续读取保留草稿', async ({ page }) => {

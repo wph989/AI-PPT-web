@@ -6,6 +6,7 @@
         <p>配置任务执行与人工等待期限。暂停的等待任务保留剩余时间。</p>
       </div>
     </header>
+    <QueueOverview v-if="canReadQueues" />
     <p v-if="!canRead" role="status">当前账号没有读取运行设置的权限。</p>
     <template v-else>
       <ConcurrencySettings />
@@ -75,6 +76,7 @@ import { computed, onMounted, reactive } from 'vue'
 import { useSession } from '../identity/session'
 import { api, ApiError } from '../shared/api'
 import ConcurrencySettings from './ConcurrencySettings.vue'
+import QueueOverview from './QueueOverview.vue'
 type Field = { key: string; label: string; unit: string; min: number; max: number }
 type Panel = {
   kind: 'runtime' | 'waiting'
@@ -94,6 +96,7 @@ type Panel = {
 }
 const session = useSession()
 const canRead = computed(() => session.me?.platformActions.includes('runtime.read'))
+const canReadQueues = computed(() => session.me?.platformActions.includes('queue.read'))
 const canManage = computed(() => session.me?.platformActions.includes('runtime.manage'))
 const field = (key: string, label: string, unit: string, min: number, max: number): Field => ({
   key,

@@ -97,7 +97,7 @@
       ><button :disabled="busy || !nextCursor" @click="next">下一页</button>
     </div>
     <p class="design-notice">
-      保存配置不会发起收费请求。能力声明不等于测试证明；模型测试尚未开放；目录导入已在供应商编辑面板开放。
+      保存配置不会发起收费请求。能力声明不等于测试证明；可在配置面板单独发起能力测试，生图及联合向量测试待接入。
     </p>
     <AiModelEditor
       v-if="editorOpen"

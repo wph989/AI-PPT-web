@@ -2,12 +2,12 @@
   <section
     class="ai-provider-editor"
     aria-labelledby="model-editor-title"
-    :aria-busy="busy"
+    :aria-busy="busy || testPending"
     @keydown.esc.stop="close"
   >
     <div class="editor-topline">
       <p class="eyebrow">AI 管理 / 模型配置</p>
-      <button :disabled="busy || unknown" @click="close">关闭模型编辑</button>
+      <button :disabled="busy || unknown || testPending" @click="close">关闭模型编辑</button>
     </div>
     <h2 id="model-editor-title" ref="heading" tabindex="-1">
       {{ current?.displayName ?? (modelId ? '读取模型' : '新增模型') }}
@@ -24,7 +24,7 @@
     </details>
     <template v-if="!modelId || current">
       <form @submit.prevent="save">
-        <fieldset :disabled="busy || unknown || !!current?.deletedAt || !canManage">
+        <fieldset :disabled="busy || unknown || testPending || !!current?.deletedAt || !canManage">
           <label
             >供应商<select v-model="draft.providerId" required :disabled="!!current">
               <option value="" disabled>选择当前范围可管理的供应商</option>
@@ -143,6 +143,7 @@
             :disabled="
               busy ||
               unknown ||
+              testPending ||
               !!current?.deletedAt ||
               (!!modelId && !etag) ||
               (!modelId && (!draft.providerId || providerBusy))
@@ -152,6 +153,16 @@
           ><span v-else class="muted">当前仅可查看配置。</span>
         </div>
       </form>
+      <AiResourceTest
+        v-if="current && !current.deletedAt"
+        :resource="current"
+        :model="current"
+        :workspace-id="workspaceId"
+        :actions="actions"
+        :blocked="busy || unknown"
+        @pending="testPending = $event"
+        @finished="emit('changed')"
+      />
       <div v-if="current && canManage && !current.deletedAt" class="delete-section">
         <h3>删除模型</h3>
         <p class="muted">保留历史调用；功能绑定及索引引用会阻止删除。</p>
@@ -166,17 +177,21 @@
             {{ reference.label }}
           </li>
         </ul>
-        <button :disabled="busy || unknown || !etag" @click="confirmDelete = true">删除模型</button>
+        <button :disabled="busy || unknown || testPending || !etag" @click="confirmDelete = true">
+          删除模型
+        </button>
         <div v-if="confirmDelete" class="delete-confirm" role="group" aria-label="确认删除模型">
           <h3>确认删除 {{ current.displayName }}？</h3>
           <p>未展示的其他范围引用也可能阻止删除。</p>
-          <button :disabled="busy || unknown" @click="remove">确认删除模型</button
-          ><button :disabled="busy || unknown" @click="confirmDelete = false">返回编辑</button>
+          <button :disabled="busy || unknown || testPending" @click="remove">确认删除模型</button
+          ><button :disabled="busy || unknown || testPending" @click="confirmDelete = false">
+            返回编辑
+          </button>
         </div>
       </div>
     </template>
     <div class="editor-actions">
-      <button v-if="modelId || unknown" :disabled="busy" @click="recover">
+      <button v-if="modelId || unknown" :disabled="busy || testPending" @click="recover">
         {{
           unknown
             ? sent?.kind === 'create'
@@ -190,6 +205,7 @@
 </template>
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
+import AiResourceTest from './AiResourceTest.vue'
 import type {
   AiModel,
   AiModelInput,
@@ -217,6 +233,7 @@ const busy = ref(false),
   error = ref(''),
   notice = ref(''),
   confirmDelete = ref(false)
+const testPending = ref(false)
 const providers = ref<AiProvider[]>([]),
   providerCursor = ref<string | null>(null),
   providerBusy = ref(false),
@@ -264,11 +281,11 @@ let sent:
   | { kind: 'patch' }
   | { kind: 'delete' }
   | null = null
-watch([busy, unknown, providerBusy], () =>
-  emit('pending', busy.value || unknown.value || providerBusy.value)
+watch([busy, unknown, providerBusy, testPending], () =>
+  emit('pending', busy.value || unknown.value || providerBusy.value || testPending.value)
 )
 function close() {
-  if (!busy.value && !unknown.value && !providerBusy.value) emit('close')
+  if (!busy.value && !unknown.value && !providerBusy.value && !testPending.value) emit('close')
 }
 function assign(value: AiModel) {
   Object.assign(draft, {
@@ -406,7 +423,7 @@ async function recover() {
   else await load(false)
 }
 async function save() {
-  if (busy.value || unknown.value || !canManage.value) return
+  if (busy.value || unknown.value || testPending.value || !canManage.value) return
   let parameters: AiModelParameters
   try {
     parameters = JSON.parse(draft.parameters) as AiModelParameters
@@ -469,7 +486,7 @@ async function save() {
   }
 }
 async function remove() {
-  if (busy.value || unknown.value || !etag.value || !canManage.value) return
+  if (busy.value || unknown.value || testPending.value || !etag.value || !canManage.value) return
   busy.value = true
   error.value = ''
   sent = { kind: 'delete' }
@@ -490,7 +507,7 @@ async function remove() {
   }
 }
 function beforeUnload(event: BeforeUnloadEvent) {
-  if (busy.value || unknown.value) {
+  if (busy.value || unknown.value || testPending.value) {
     event.preventDefault()
     event.returnValue = ''
   }

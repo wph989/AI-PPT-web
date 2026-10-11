@@ -115,11 +115,11 @@
       <form @submit.prevent="saveBudget">
         <h3>调用上限</h3>
         <p class="muted">
-          分别保存上限和候选顺序。调用网关接通后，新逻辑调用取上限快照，在途调用不会增加预算。
+          分别保存上限和候选顺序。新文本调用固定上限，重试和未知请求计入总数；在途调用不会增加预算。
         </p>
         <fieldset :disabled="busy || unknown || !canManage">
           <label
-            >最多尝试候选模型数<input
+            >候选切换次数上限<input
               v-model.number="budget.failoverLimit"
               type="number"
               min="1"

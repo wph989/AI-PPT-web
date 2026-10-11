@@ -1,0 +1,140 @@
+import { test, expect } from '@playwright/test'
+import { navigate } from './navigation'
+
+const now = '2026-10-11T00:00:00Z'
+const values = {
+  contextMaxInputTokens: 24000,
+  reservedOutputTokens: 4000,
+  taskMaxModelRequests: 120,
+  taskMaxToolCalls: 200,
+  taskMaxSearchItems: 100,
+  taskDeadlineSeconds: 7200,
+  qualityRepairLimit: 1,
+  maxParallelPageSteps: 2,
+  summaryAfterMessageCount: 20,
+  summaryMaxTokens: 2000,
+  minimumIntentConfidence: 0.8,
+}
+test('Agent预算未知保存核对、CAS冲突保留草稿及桌面布局', async ({ page }, info) => {
+  let saved = { revision: 1, effectiveVersion: 1, values: { ...values }, updatedAt: now },
+    writes = 0
+  await page.route('**/api/v1/**', async (route) => {
+    const path = new URL(route.request().url()).pathname.replace('/api/v1', '')
+    if (path === '/agent/policy' && route.request().method() === 'PATCH') {
+      writes++
+      expect(route.request().headers()['x-csrf-token']).toBe('budget-csrf')
+      expect(route.request().headers()['if-match']).toBe(`"${saved.revision}"`)
+      if (writes === 2) {
+        saved = {
+          ...saved,
+          revision: 3,
+          effectiveVersion: 3,
+          values: { ...saved.values, taskMaxModelRequests: 60 },
+        }
+        await route.fulfill({
+          status: 412,
+          json: { code: 'PRECONDITION_FAILED', message: '预算已更新' },
+        })
+        return
+      }
+      saved = {
+        ...saved,
+        revision: saved.revision + 1,
+        effectiveVersion: saved.revision + 1,
+        values: route.request().postDataJSON(),
+      }
+      if (writes === 1) {
+        await route.abort('failed')
+        return
+      }
+      await route.fulfill({ json: saved, headers: { etag: `"${saved.revision}"` } })
+      return
+    }
+    const body =
+      path === '/me'
+        ? {
+            user: { id: '00000000-0000-4000-8000-000000000001', displayName: '预算管理员' },
+            csrfToken: 'budget-csrf',
+            personalActions: [],
+            platformActions: ['platform.manage'],
+            session: {
+              createdAt: now,
+              idleExpiresAt: now,
+              absoluteExpiresAt: now,
+              authorizationRevision: 1,
+              identityCheckedAt: now,
+            },
+          }
+        : path === '/agent/policy'
+          ? saved
+          : { items: [], nextCursor: null, totalCount: null, snapshotAt: now }
+    await route.fulfill({
+      json: body,
+      headers: path === '/agent/policy' ? { etag: `"${saved.revision}"` } : {},
+    })
+  })
+  await page.goto('/')
+  await navigate(page, 'AI 管理')
+  await page.getByRole('button', { name: 'Agent 预算', exact: true }).click()
+  const panel = page.getByRole('region', { name: 'Agent 预算' })
+  const limit = panel.getByLabel('任务模型请求上限（次）')
+  await expect(limit).toHaveValue('120')
+  await limit.focus()
+  await expect(limit).toBeFocused()
+  await page.getByRole('heading', { name: '让每个功能，用对模型。' }).click()
+  await page.evaluate(() => window.scrollTo(0, 0))
+  for (const width of [1440, 1920, 2560]) {
+    await page.setViewportSize({ width, height: 1000 })
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
+    await page.screenshot({
+      path: info.outputPath(`formal-agent-budget-${width}.png`),
+      fullPage: true,
+    })
+  }
+  await limit.fill('40')
+  await panel.getByRole('button', { name: '保存 Agent 预算', exact: true }).click()
+  await expect(panel.getByRole('alert')).toContainText('尚未确认')
+  await expect(panel.getByRole('button', { name: '保存 Agent 预算', exact: true })).toBeDisabled()
+  await panel.getByRole('button', { name: '核对预算保存结果' }).click()
+  await expect(panel.getByRole('status')).toContainText('已核对')
+  expect(writes).toBe(1)
+  await limit.fill('50')
+  await panel.getByRole('button', { name: '保存 Agent 预算', exact: true }).click()
+  await panel.getByRole('button', { name: '读取当前预算' }).click()
+  await expect(limit).toHaveValue('50')
+  await expect(panel.getByText('当前保存值：60')).toBeVisible()
+  await panel.getByRole('button', { name: '保存 Agent 预算', exact: true }).click()
+  await expect(panel.getByRole('status')).toContainText('预算已保存')
+  await panel.getByLabel('保留输出预算（token）').fill('24000')
+  await panel.getByRole('button', { name: '保存 Agent 预算', exact: true }).click()
+  await expect(panel.getByRole('alert')).toContainText('容纳')
+  expect(writes).toBe(3)
+})
+test('普通模型用户不能读取平台Agent预算', async ({ page }) => {
+  let reads = 0
+  await page.route('**/api/v1/**', async (route) => {
+    const path = new URL(route.request().url()).pathname
+    if (path.endsWith('/agent/policy')) reads++
+    await route.fulfill({
+      json: path.endsWith('/me')
+        ? {
+            user: { id: '00000000-0000-4000-8000-000000000001', displayName: '模型用户' },
+            csrfToken: 'test',
+            personalActions: ['ai.read'],
+            platformActions: [],
+            session: {
+              createdAt: now,
+              idleExpiresAt: now,
+              absoluteExpiresAt: now,
+              authorizationRevision: 1,
+              identityCheckedAt: now,
+            },
+          }
+        : { items: [], nextCursor: null, totalCount: null, snapshotAt: now },
+    })
+  })
+  await page.goto('/')
+  await navigate(page, 'AI 管理')
+  await expect(page.getByRole('button', { name: 'Agent 预算', exact: true })).toHaveCount(0)
+  expect(reads).toBe(0)
+})

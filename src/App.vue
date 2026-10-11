@@ -147,10 +147,9 @@
             </div>
             <DeckOverview />
           </section>
-          <ResourceCatalog
-            v-else-if="view === 'templates' || view === 'knowledge'"
-            :kind="view === 'templates' ? 'templates' : 'knowledge'"
-          />
+          <!-- 保留模板未知写入身份，避免分区切换后用新键重复创建。 -->
+          <KeepAlive><TemplateCatalog v-if="view === 'templates'" /></KeepAlive>
+          <KeepAlive><KnowledgeCatalog v-if="view === 'knowledge'" /></KeepAlive>
         </main>
       </div>
     </div>
@@ -166,7 +165,8 @@ import ScheduleCenter from './modules/tasks/ScheduleCenter.vue'
 import AiManagement from './modules/settings/AiManagement.vue'
 import WorkbenchHome from './modules/workbench/WorkbenchHome.vue'
 import DeckOverview from './modules/workbench/DeckOverview.vue'
-import ResourceCatalog from './modules/workbench/ResourceCatalog.vue'
+import TemplateCatalog from './modules/templates/TemplateCatalog.vue'
+import KnowledgeCatalog from './modules/knowledge/KnowledgeCatalog.vue'
 import './modules/shared/desktop-ui.css'
 const session = useSession()
 type View =
@@ -190,13 +190,18 @@ const management = computed(
 )
 const canTasks = computed(() => session.me?.personalActions.includes('task.read'))
 const canSchedules = computed(() => session.me?.personalActions.includes('schedule.read'))
-const canRuntime = computed(() => session.me?.platformActions.includes('runtime.read'))
+const canRuntime = computed(
+  () =>
+    session.me?.platformActions.includes('runtime.read') ||
+    session.me?.platformActions.includes('queue.read')
+)
 const canAi = computed(
   () =>
     session.me?.personalActions.includes('ai.read') ||
     session.me?.personalActions.includes('ai.use') ||
     session.me?.personalActions.includes('ai.manage') ||
     session.me?.platformActions.includes('platform.ai.read') ||
+    session.me?.platformActions.includes('platform.manage') ||
     session.workspaces.some(
       (team) => team.actions.includes('ai.use') || team.actions.includes('ai.manage')
     )

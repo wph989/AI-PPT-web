@@ -7,8 +7,8 @@
         <p class="muted">连接供应商，安排模型顺序，追踪每次请求。</p>
       </div>
       <label class="scope-field"
-        >管理范围<select v-if="tab === 'policies'" disabled>
-          <option>{{ platform ? '平台策略' : '公共策略' }}</option></select
+        >管理范围<select v-if="tab === 'policies' || tab === 'budgets'" disabled>
+          <option>{{ tab === 'budgets' || platform ? '平台策略' : '公共策略' }}</option></select
         ><select
           v-else
           v-model="scope"
@@ -24,8 +24,16 @@
     </header>
     <div class="design-notice access-bar">
       <span
-        >{{ tab === 'policies' ? (platform ? '平台策略' : '公共策略') : scopeName }} ·
-        {{ canManage ? '可管理已开放配置' : '当前为只读权限' }}</span
+        >{{
+          tab === 'budgets'
+            ? '平台策略'
+            : tab === 'policies'
+              ? platform
+                ? '平台策略'
+                : '公共策略'
+              : scopeName
+        }}
+        · {{ canManage ? '可管理已开放配置' : '当前为只读权限' }}</span
       ><span>资源仍按当前授权隔离</span>
     </div>
     <nav class="line-tabs" aria-label="AI 管理模块">
@@ -48,6 +56,7 @@
       读取更多团队
     </button>
     <KeepAlive><AiPolicySettings v-if="tab === 'policies'" /></KeepAlive>
+    <KeepAlive><AgentBudgetSettings v-if="tab === 'budgets'" /></KeepAlive>
     <KeepAlive
       ><AiProviders
         v-if="tab === 'providers' && !scopeBusy"
@@ -95,8 +104,9 @@ import AiProviders from './AiProviders.vue'
 import AiModels from './AiModels.vue'
 import AiFeatures from './AiFeatures.vue'
 import AiCallLogs from './AiCallLogs.vue'
+import AgentBudgetSettings from './AgentBudgetSettings.vue'
 const props = defineProps<{ view: 'providers' | 'policies' }>()
-type Tab = 'providers' | 'models' | 'features' | 'logs' | 'policies'
+type Tab = 'providers' | 'models' | 'features' | 'logs' | 'policies' | 'budgets'
 const tab = ref<Tab>(props.view)
 watch(
   () => props.view,
@@ -140,17 +150,22 @@ async function changeScope() {
 }
 const platform = computed(() => session.me?.platformActions.includes('platform.ai.read'))
 const canManage = computed(() =>
-  tab.value === 'policies'
-    ? session.me?.platformActions.includes('platform.ai.manage')
-    : scopeActions.value.includes('ai.manage')
+  tab.value === 'budgets'
+    ? session.me?.platformActions.includes('platform.manage')
+    : tab.value === 'policies'
+      ? session.me?.platformActions.includes('platform.ai.manage')
+      : scopeActions.value.includes('ai.manage')
 )
-const tabs: { key: Tab; label: string }[] = [
+const tabs = computed<{ key: Tab; label: string }[]>(() => [
   { key: 'providers', label: '供应商' },
   { key: 'models', label: '模型' },
   { key: 'features', label: '功能绑定' },
   { key: 'logs', label: '调用记录' },
   { key: 'policies', label: '模型运行策略' },
-]
+  ...(session.me?.platformActions.includes('platform.manage')
+    ? [{ key: 'budgets' as const, label: 'Agent 预算' }]
+    : []),
+])
 </script>
 <style scoped>
 .scope-field {

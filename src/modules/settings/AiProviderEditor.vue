@@ -2,12 +2,14 @@
   <section
     class="ai-provider-editor"
     aria-labelledby="provider-editor-title"
-    :aria-busy="busy || catalogPending"
+    :aria-busy="busy || catalogPending || testPending"
     @keydown.esc.stop="close"
   >
     <div class="editor-topline">
       <p class="eyebrow">AI 管理 / 供应商配置</p>
-      <button :disabled="busy || unknown || catalogPending" @click="close">关闭供应商编辑</button>
+      <button :disabled="busy || unknown || catalogPending || testPending" @click="close">
+        关闭供应商编辑
+      </button>
     </div>
     <h2 id="provider-editor-title" ref="heading" tabindex="-1">
       {{ current ? current.name : providerId ? '读取供应商' : '新增供应商' }}
@@ -32,7 +34,9 @@
     <template v-if="!providerId || current">
       <form @submit.prevent="save">
         <fieldset
-          :disabled="busy || unknown || catalogPending || !!current?.deletedAt || !canManage"
+          :disabled="
+            busy || unknown || catalogPending || testPending || !!current?.deletedAt || !canManage
+          "
         >
           <label
             >供应商名称<input v-model="draft.name" required maxlength="100" autocomplete="off"
@@ -106,20 +110,34 @@
             v-if="canManage"
             class="primary"
             :disabled="
-              busy || unknown || catalogPending || !!current?.deletedAt || (!!providerId && !etag)
+              busy ||
+              unknown ||
+              catalogPending ||
+              testPending ||
+              !!current?.deletedAt ||
+              (!!providerId && !etag)
             "
           >
             {{ current ? '保存供应商' : '创建供应商' }}</button
           ><span v-else class="muted">当前仅可查看配置。</span>
         </div>
       </form>
+      <AiResourceTest
+        v-if="current && !current.deletedAt"
+        :resource="current"
+        :workspace-id="workspaceId"
+        :actions="actions"
+        :blocked="busy || unknown || catalogPending"
+        @pending="testPending = $event"
+        @finished="emit('changed')"
+      />
       <AiCatalogImport
         v-if="current && !current.deletedAt"
         :provider="current"
         :etag="etag"
         :workspace-id="workspaceId"
         :can-manage="canManage"
-        :blocked="busy || unknown"
+        :blocked="busy || unknown || testPending"
         @pending="catalogPending = $event"
         @imported="emit('changed')"
         @refreshed="
@@ -144,7 +162,7 @@
           </li>
         </ul>
         <button
-          :disabled="busy || unknown || catalogPending || !etag"
+          :disabled="busy || unknown || catalogPending || testPending || !etag"
           @click="confirmDelete = true"
         >
           删除供应商
@@ -157,16 +175,23 @@
         >
           <h3 id="provider-delete-title">确认删除 {{ current.name }}？</h3>
           <p>未展示的其他授权范围引用也可能阻止删除。</p>
-          <button :disabled="busy || unknown || catalogPending" @click="remove">
+          <button :disabled="busy || unknown || catalogPending || testPending" @click="remove">
             确认删除供应商</button
-          ><button :disabled="busy || unknown || catalogPending" @click="confirmDelete = false">
+          ><button
+            :disabled="busy || unknown || catalogPending || testPending"
+            @click="confirmDelete = false"
+          >
             返回编辑
           </button>
         </div>
       </div>
     </template>
     <div class="editor-actions">
-      <button v-if="providerId || unknown" :disabled="busy || catalogPending" @click="recover">
+      <button
+        v-if="providerId || unknown"
+        :disabled="busy || catalogPending || testPending"
+        @click="recover"
+      >
         {{
           unknown
             ? sent?.kind === 'create'
@@ -180,6 +205,7 @@
 </template>
 <script setup lang="ts">
 import AiCatalogImport from './AiCatalogImport.vue'
+import AiResourceTest from './AiResourceTest.vue'
 import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
 import type {
   AiProvider,
@@ -201,6 +227,7 @@ const current = ref<AiProvider | null>(null),
   etag = ref<string | null>(null),
   heading = ref<HTMLElement>()
 const catalogPending = ref(false)
+const testPending = ref(false)
 const busy = ref(false),
   unknown = ref(false),
   error = ref(''),
@@ -241,11 +268,11 @@ let sent:
   | { kind: 'patch'; body: AiProviderPatch }
   | { kind: 'delete' }
   | null = null
-watch([busy, unknown, catalogPending], () =>
-  emit('pending', busy.value || unknown.value || catalogPending.value)
+watch([busy, unknown, catalogPending, testPending], () =>
+  emit('pending', busy.value || unknown.value || catalogPending.value || testPending.value)
 )
 function close() {
-  if (!busy.value && !unknown.value && !catalogPending.value) emit('close')
+  if (!busy.value && !unknown.value && !catalogPending.value && !testPending.value) emit('close')
 }
 function assign(value: AiProvider) {
   Object.assign(draft, {
@@ -354,7 +381,8 @@ async function sendCreate(command: Extract<NonNullable<typeof sent>, { kind: 'cr
   }
 }
 async function save() {
-  if (busy.value || unknown.value || catalogPending.value || !canManage.value) return
+  if (busy.value || unknown.value || catalogPending.value || testPending.value || !canManage.value)
+    return
   const key = draft.apiKey || undefined
   if (!current.value) {
     sent = {
@@ -447,7 +475,7 @@ async function remove() {
   }
 }
 function beforeUnload(event: BeforeUnloadEvent) {
-  if (busy.value || unknown.value || catalogPending.value) {
+  if (busy.value || unknown.value || catalogPending.value || testPending.value) {
     event.preventDefault()
     event.returnValue = ''
   }

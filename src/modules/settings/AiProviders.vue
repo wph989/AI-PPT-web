@@ -101,7 +101,7 @@
       ><button :disabled="busy || !nextCursor" @click="next">下一页</button>
     </div>
     <p class="design-notice">
-      保存连接不会发起收费请求。可在供应商面板读取目录并导入停用模型；模型能力测试尚未开放。
+      保存连接不会发起收费请求。可在供应商面板测试目录连接、读取目录并导入停用模型；能力测试在模型面板单独发起。
     </p>
     <AiProviderEditor
       v-if="editorOpen"

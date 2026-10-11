@@ -1,4 +1,4 @@
-﻿import { expect, test, type Page } from '@playwright/test'
+import { expect, test, type Page } from '@playwright/test'
 import type { AiFeature, AiModel } from '@aippt/protocol/types'
 import { navigate } from './navigation'
 const now = '2026-10-10T00:00:00Z'
@@ -157,14 +157,14 @@ test('功能首次读取失败后重试初始化绑定和预算，后续读取�
   await expect(page.getByRole('alert')).toContainText('首次读取失败')
   await page.getByRole('button', { name: '读取当前功能并保留草稿' }).click()
   await expect(panel(page).getByRole('button', { name: '移除 主模型' })).toBeVisible()
-  await expect(panel(page).getByLabel('最多尝试候选模型数')).toHaveValue('2')
+  await expect(panel(page).getByLabel('候选切换次数上限')).toHaveValue('2')
   await expect(panel(page).getByLabel('逻辑调用请求总上限')).toHaveValue('4')
   await panel(page).getByRole('button', { name: '保存完整绑定顺序' }).click()
   await expect(panel(page).getByRole('status')).toContainText('完整绑定顺序已保存')
-  await panel(page).getByLabel('最多尝试候选模型数').fill('5')
+  await panel(page).getByLabel('候选切换次数上限').fill('5')
   await panel(page).getByRole('button', { name: '移除 主模型' }).click()
   await page.getByRole('button', { name: '读取当前功能并保留草稿' }).click()
-  await expect(panel(page).getByLabel('最多尝试候选模型数')).toHaveValue('5')
+  await expect(panel(page).getByLabel('候选切换次数上限')).toHaveValue('5')
   await expect(panel(page).getByText('当前草稿没有候选模型。')).toBeVisible()
 })
 

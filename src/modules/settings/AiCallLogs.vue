@@ -104,7 +104,7 @@
       ><button :disabled="busy || !cursor" @click="next">下一页</button>
     </div>
     <p class="design-notice">
-      当前已接入目录外呼记录。模型调用网关与能力测试尚未开放；目录读取不代表模型能力测试通过。
+      目录、能力测试和文本执行调用分别记录；未知用量不显示为零。完整页面创作入口仍在接续开发。
     </p>
     <section
       v-if="detailId"
