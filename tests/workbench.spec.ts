@@ -71,11 +71,18 @@ test('P01桌面工作台默认入口、真实摘要与P10设计层级', async ({
   await navigate(page, '我的演示文稿')
   await expect(page.getByLabel('搜索文稿')).toBeVisible()
   await expect(page.getByRole('navigation', { name: '文稿状态' })).toBeVisible()
-  for (const name of ['回收站', '待处理', '已完成'])
+  for (const name of ['回收站', '待处理'])
     await expect(
       page.getByRole('navigation', { name: '文稿状态' }).getByRole('button', { name, exact: true })
-    ).toBeDisabled()
-  await expect(page.getByText('回收站、待处理与已完成筛选尚未开放。')).toBeVisible()
+    ).toBeEnabled()
+  await expect(
+    page
+      .getByRole('navigation', { name: '文稿状态' })
+      .getByRole('button', { name: '已完成', exact: true })
+  ).toBeDisabled()
+  await expect(
+    page.getByText('回收站保留正文、历史版本和正式导出；已完成筛选尚未开放。')
+  ).toBeVisible()
   await expect(page.getByRole('heading', { name: '文稿筛选与管理' })).toBeVisible()
   await page.getByRole('button', { name: '列表', exact: true }).click()
   await expect(page.locator('.deck-grid')).toHaveClass(/as-list/)
@@ -87,7 +94,7 @@ test('P01桌面工作台默认入口、真实摘要与P10设计层级', async ({
     fullPage: true,
   })
   await navigate(page, '模板与布局')
-  await expect(page.getByRole('heading', { name: '模板管理尚未开放' })).toBeVisible()
+  await expect(page.getByRole('heading', { name: '模板与布局', exact: true })).toBeVisible()
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
 })
 for (const mode of ['empty', 'denied', 'failure'] as const) {

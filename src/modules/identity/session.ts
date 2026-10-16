@@ -2,6 +2,8 @@ import { defineStore } from 'pinia'
 import { ref } from 'vue'
 import type { LoginContext, LoginRedirect, Me, WorkspaceList } from '@aippt/protocol/types'
 import { api, ApiError } from '../shared/api'
+import { clearDeckCreateRecovery } from '../workbench/deck-create-recovery'
+import { clearDeckLifecycleRecovery } from '../workbench/deck-lifecycle-recovery'
 
 export const useSession = defineStore('product-session', () => {
   const me = ref<Me | null>(null),
@@ -75,6 +77,7 @@ export const useSession = defineStore('product-session', () => {
     busy.value = true
     error.value = ''
     logoutKey ??= crypto.randomUUID()
+    const ownerId = me.value?.user.id
     try {
       const result = (
         await api.request<{ endSessionUrl: string | null }>('/auth/logout', {
@@ -88,15 +91,35 @@ export const useSession = defineStore('product-session', () => {
       workspaceCursor.value = null
       logoutKey = null
       api.csrfToken = ''
+      await clearPrivatePreview(ownerId)
       if (result.endSessionUrl) window.location.assign(result.endSessionUrl)
     } catch (failure) {
       if (failure instanceof ApiError && failure.status === 401) {
         await restore()
+        // 会话已经过期的退出也需清理；重新核对出另一主体时仅清理原账号。
+        if (me.value?.user.id !== ownerId) await clearPrivatePreview(ownerId)
         return
       }
       error.value = failure instanceof Error ? failure.message : '退出失败'
     } finally {
       busy.value = false
+    }
+  }
+  async function clearPrivatePreview(ownerId?: string) {
+    if (!ownerId) return
+    try {
+      // 身份先撤掉，页面同步失去写入资格，再清理账号隔离的私密预览和原请求。
+      const results = await Promise.allSettled([
+        Promise.resolve().then(() => clearDeckCreateRecovery(ownerId)),
+        Promise.resolve().then(() => clearDeckLifecycleRecovery(ownerId)),
+        import('../authoring/preview-recovery').then(({ clearPreviewRecovery }) =>
+          clearPreviewRecovery(ownerId)
+        ),
+      ])
+      if (results.some((result) => result.status === 'rejected'))
+        throw new Error('本地缓存清理失败')
+    } catch {
+      error.value = '已退出登录，但本地页面预览缓存未能完全清理，请检查浏览器存储。'
     }
   }
   return {

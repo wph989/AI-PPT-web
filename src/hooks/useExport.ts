@@ -5,7 +5,7 @@ import pptxgen from 'pptxgenjs'
 import tinycolor from 'tinycolor2'
 import { toPng, toJpeg } from 'html-to-image'
 import { useSlidesStore } from '@/store'
-import type { PPTElementOutline, PPTElementShadow, PPTElementLink, Slide } from '@/types/slides'
+import type { PPTElementOutline, PPTElementShadow, PPTElementLink, Slide, SlideTheme } from '@/types/slides'
 import { getElementRange, getLineElementPath, getTableSubThemeColor } from '@/utils/element'
 import { type AST, toAST } from '@/utils/htmlParser'
 import { type SvgPoints, toPoints } from '@/utils/svgPathParser'
@@ -22,22 +22,45 @@ interface ExportImageConfig {
   fontEmbedCSS?: string
 }
 
-export default () => {
+export interface FrozenExportContext {
+  slides: Slide[]
+  theme: SlideTheme
+  title: string
+  viewportSize: number
+  pageSizePt: { width: number; height: number }
+  sourceSha256: string
+}
+
+export default (saved?: FrozenExportContext) => {
   const slidesStore = useSlidesStore()
-  const { slides, theme, viewportRatio, title, viewportSize } = storeToRefs(slidesStore)
+  const current = storeToRefs(slidesStore)
+  // 历史导出使用独立副本，所有辅助函数都消费同一主题、尺寸和页序，手改活动store不影响文件。
+  const frozen = saved ? JSON.parse(JSON.stringify(saved)) as FrozenExportContext : null
+  const slides = frozen ? ref(frozen.slides) : current.slides
+  const theme = frozen ? ref(frozen.theme) : current.theme
+  const title = frozen ? ref(frozen.title) : current.title
+  const viewportSize = frozen ? ref(frozen.viewportSize) : current.viewportSize
+  const viewportRatio = frozen ? ref(frozen.pageSizePt.height / frozen.pageSizePt.width) : current.viewportRatio
 
   const defaultFontSize = 16
 
   const ratioPx2Inch = computed(() => {
+    if (frozen) return frozen.viewportSize * 72 / frozen.pageSizePt.width
     return 96 * (viewportSize.value / 960)
   })
   const ratioPx2Pt = computed(() => {
+    if (frozen) return frozen.viewportSize / frozen.pageSizePt.width
     return 96 / 72 * (viewportSize.value / 960)
   })
 
   const exporting = ref(false)
 
   const setPPTXLayout = (pptx: pptxgen) => {
+    if (frozen) {
+      pptx.defineLayout({ name: 'AIPPT_SAVED_LAYOUT', width: frozen.pageSizePt.width / 72, height: frozen.pageSizePt.height / 72 })
+      pptx.layout = 'AIPPT_SAVED_LAYOUT'
+      return
+    }
     if (viewportRatio.value === 0.625) pptx.layout = 'LAYOUT_16x10'
     else if (viewportRatio.value === 0.75) pptx.layout = 'LAYOUT_4x3'
     else {
@@ -485,6 +508,10 @@ export default () => {
     exporting.value = true
     const pptx = new pptxgen()
     setPPTXLayout(pptx)
+    if (frozen) {
+      pptx.title = frozen.title
+      pptx.theme = { headFontFace: frozen.theme.fontName, bodyFontFace: frozen.theme.fontName }
+    }
 
     if (masterOverwrite) {
       const { color: bgColor, alpha: bgAlpha } = formatColor(theme.value.backgroundColor)
@@ -494,8 +521,19 @@ export default () => {
       })
     }
 
-    for (const slide of _slides) {
+    // 冻结调用不接受活动页集合，避免用户导出期间切页或删页改变原保存版本。
+    const exportSlides = frozen ? frozen.slides : _slides
+    for (const slide of exportSlides) {
       const pptxSlide = pptx.addSlide()
+      if (frozen) {
+        // 固定PptxGenJS版本将_name写入cSld；后台核对真实页面顺序与保存摘要，不能仅信上传回执。
+        const boundSlide = pptxSlide as unknown as { _name: string }
+        boundSlide._name = `aippt:${frozen.sourceSha256}:${slide.id}`
+        if (!slide.background) {
+          const background = formatColor(frozen.theme.backgroundColor)
+          pptxSlide.background = { color: background.color, transparency: (1 - background.alpha) * 100 }
+        }
+      }
 
       if (slide.background) {
         const background = slide.background
@@ -570,6 +608,15 @@ export default () => {
           }
           if (el.defaultColor) options.color = formatColor(el.defaultColor).color
           if (el.defaultFontName) options.fontFace = el.defaultFontName
+          if (el.link) {
+            const linkOption = getLinkOption(el.link)
+            // PptxGenJS富文本只为run创建超链接关系，文本框options不足以保留页面链接。
+            if (linkOption) {
+              for (const run of textProps) {
+                run.options = { ...run.options, hyperlink: run.options?.hyperlink || linkOption }
+              }
+            }
+          }
           if (el.shadow) options.shadow = getShadowOption(el.shadow)
           if (el.outline?.width) options.line = getOutlineOption(el.outline)
           if (el.opacity !== undefined) options.transparency = (1 - el.opacity) * 100
@@ -990,6 +1037,16 @@ export default () => {
       }
     }
 
+    if (frozen) {
+      return pptx.write({ outputType: 'blob' }).then(value => {
+        exporting.value = false
+        if (!(value instanceof Blob)) throw new Error('导出器没有返回实际PPTX文件')
+        return value
+      }).catch(error => {
+        exporting.value = false
+        throw error
+      })
+    }
     setTimeout(() => {
       pptx.writeFile({ fileName: `${title.value}.pptx` }).then(() => exporting.value = false).catch(() => {
         exporting.value = false

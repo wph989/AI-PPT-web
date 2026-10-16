@@ -31,7 +31,7 @@
             >我的创作空间<small>{{ management ? '工作区设置' : '个人工作区' }}</small></span
           >
         </div>
-        <button class="primary new-presentation" disabled title="创作会话尚未接通">
+        <button class="primary new-presentation" :disabled="!canCreateDeck" @click="openCreateDeck">
           ＋ 新建演示文稿
         </button>
         <nav class="workspace-nav" aria-label="工作台导航">
@@ -143,15 +143,31 @@
             <p class="eyebrow">PAGECRAFT / 我的创作空间</p>
             <h1>文稿筛选与管理</h1>
             <div class="page-actions">
-              <button class="primary" disabled>新建文稿</button><button disabled>下载记录</button>
+              <button class="primary" :disabled="!canCreateDeck" @click="openCreateDeck">
+                新建文稿</button
+              ><button disabled>下载记录</button>
             </div>
-            <DeckOverview />
+            <DeckOverview :key="libraryRevision" @open="openConversation" />
           </section>
+          <KeepAlive
+            ><ConversationWorkspace
+              v-if="view === 'authoring' && conversationDeckId"
+              :key="conversationDeckId"
+              :deck-id="conversationDeckId"
+              @close="navigate('library')"
+          /></KeepAlive>
           <!-- 保留模板未知写入身份，避免分区切换后用新键重复创建。 -->
           <KeepAlive><TemplateCatalog v-if="view === 'templates'" /></KeepAlive>
           <KeepAlive><KnowledgeCatalog v-if="view === 'knowledge'" /></KeepAlive>
         </main>
       </div>
+      <DeckCreateDialog
+        v-if="createDeckOpen"
+        :key="session.me.user.id"
+        :trigger="createDeckTrigger"
+        @close="createDeckOpen = false"
+        @created="deckCreated"
+      />
     </div>
   </div>
 </template>
@@ -165,8 +181,11 @@ import ScheduleCenter from './modules/tasks/ScheduleCenter.vue'
 import AiManagement from './modules/settings/AiManagement.vue'
 import WorkbenchHome from './modules/workbench/WorkbenchHome.vue'
 import DeckOverview from './modules/workbench/DeckOverview.vue'
+import DeckCreateDialog from './modules/workbench/DeckCreateDialog.vue'
+import type { Deck } from '@aippt/protocol/types'
 import TemplateCatalog from './modules/templates/TemplateCatalog.vue'
 import KnowledgeCatalog from './modules/knowledge/KnowledgeCatalog.vue'
+import ConversationWorkspace from './modules/authoring/ConversationWorkspace.vue'
 import './modules/shared/desktop-ui.css'
 const session = useSession()
 type View =
@@ -181,8 +200,25 @@ type View =
   | 'task-records'
   | 'ai'
   | 'ai-policies'
+  | 'authoring'
 const view = ref<View>('home')
+const conversationDeckId = ref<string | null>(null)
 const content = ref<HTMLElement>()
+const createDeckOpen = ref(false),
+  createDeckTrigger = ref<HTMLElement | null>(null)
+const libraryRevision = ref(0)
+const canCreateDeck = computed(() => session.me?.personalActions.includes('deck.create'))
+function openCreateDeck(event: Event) {
+  if (!canCreateDeck.value) return
+  createDeckTrigger.value = event.currentTarget as HTMLElement
+  createDeckOpen.value = true
+}
+function deckCreated(deck: Deck) {
+  libraryRevision.value++
+  // 创建入口不冒充AI生成；有会话权限才打开创作，否则回到真实文稿列表。
+  if (session.me?.personalActions.includes('authoring.read')) openConversation(deck.id)
+  else void navigate('library')
+}
 const taskViews: View[] = ['tasks', 'runtime', 'schedules', 'task-records']
 const aiViews: View[] = ['ai', 'ai-policies']
 const management = computed(
@@ -193,7 +229,8 @@ const canSchedules = computed(() => session.me?.personalActions.includes('schedu
 const canRuntime = computed(
   () =>
     session.me?.platformActions.includes('runtime.read') ||
-    session.me?.platformActions.includes('queue.read')
+    session.me?.platformActions.includes('queue.read') ||
+    session.me?.platformActions.includes('platform.manage')
 )
 const canAi = computed(
   () =>
@@ -257,6 +294,7 @@ const currentTitle = computed(() =>
             templates: '模板与布局',
             knowledge: '我的知识库',
             settings: '管理设置',
+            authoring: '文稿会话',
           } as Record<string, string>
         )[view.value]
 )
@@ -265,10 +303,16 @@ async function navigate(target: View) {
   await nextTick()
   content.value?.focus()
 }
+function openConversation(deckId: string) {
+  conversationDeckId.value = deckId
+  void navigate('authoring')
+}
 watch(
   () => session.me?.user.id,
   () => {
     view.value = 'home'
+    conversationDeckId.value = null
+    createDeckOpen.value = false
   }
 )
 onMounted(session.restore)

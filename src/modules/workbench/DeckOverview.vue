@@ -14,7 +14,7 @@
         {{ name }}
       </button>
     </nav>
-    <p v-if="!recent" class="muted">回收站、待处理与已完成筛选尚未开放。</p>
+    <p v-if="!recent" class="muted">回收站保留正文、历史版本和正式导出；已完成筛选尚未开放。</p>
     <form class="deck-search" @submit.prevent="search">
       <label for="deck-search">搜索文稿</label>
       <div class="search-line">
@@ -25,6 +25,7 @@
         ><button type="button" @click="refresh" :disabled="busy || !canRead">刷新文稿</button>
       </div>
     </form>
+    <p v-if="notice" role="status">{{ notice }}</p>
     <p v-if="!canRead" role="status" class="design-notice">当前账号没有个人文稿读取权限。</p>
     <p v-else-if="busy" role="status" class="design-notice">正在读取文稿…</p>
     <p v-else-if="error" role="alert" class="error">{{ error }}，请刷新重试。</p>
@@ -49,19 +50,50 @@
           <div v-if="recent" class="recent-cover"><span>封面预览尚未接通</span></div>
           <div class="deck-info">
             <h3>{{ item.title }}</h3>
+            <span v-if="item.favorite" class="favorite-mark">★ 已收藏</span>
             <p>{{ statuses[item.status] }}</p>
+            <p v-if="item.status === 'trashed' && item.purgeAfter" class="muted">
+              预计清理：{{ new Date(item.purgeAfter).toLocaleString('zh-CN', { hour12: false }) }}
+            </p>
             <div class="row-actions">
-              <button disabled title="创作会话尚未接通">打开会话</button>
+              <button
+                :disabled="
+                  !canAuthoring || item.status === 'trashed' || item.status === 'needs_attention'
+                "
+                :title="canAuthoring ? undefined : '当前账号没有会话读取权限'"
+                @click="emit('open', item.id)"
+              >
+                打开会话
+              </button>
+              <button
+                :disabled="!canExportRead || item.status === 'trashed'"
+                :title="canExportRead ? undefined : '当前账号没有导出历史读取权限'"
+                @click="openExports(item, $event)"
+              >
+                导出历史
+              </button>
               <details class="deck-menu">
                 <summary>文稿操作</summary>
                 <div class="deck-menu-items">
                   <button
-                    v-for="action in ['重命名', '收藏', '复制', '归档', '移入回收站', '恢复']"
-                    :key="action"
-                    disabled
-                    :title="`${action}入口尚未接通`"
+                    v-for="action in item.status === 'trashed' ? [] : metadataActions(item)"
+                    :key="action.key"
+                    :disabled="
+                      !canManage ||
+                      item.status === 'needs_attention' ||
+                      item.ownerId !== session.me?.user.id
+                    "
+                    @click="openMetadata(item, action.key, $event)"
                   >
-                    {{ action }}
+                    {{ action.label }}
+                  </button>
+                  <button
+                    v-for="action in lifecycleActions(item)"
+                    :key="action.key"
+                    :disabled="!canLifecycle(item, action.key)"
+                    @click="openLifecycle(item, action.key, $event)"
+                  >
+                    {{ action.label }}
                   </button>
                 </div>
               </details>
@@ -87,7 +119,9 @@
         <strong>{{ query ? '没有匹配的演示文稿' : '还没有演示文稿' }}</strong>
         <p>
           {{
-            query ? '试试其他名称，或清空搜索。' : '创建后的文稿将在这里显示。创作入口尚未开放。'
+            query
+              ? '试试其他名称，或清空搜索。'
+              : '创建后的文稿将在这里显示。可从左侧新建空白文稿。'
           }}
         </p>
       </div>
@@ -107,16 +141,136 @@
       </div>
       <button v-if="!recent" class="import-button" disabled>导入已有 PPT / Office 修改版本</button>
     </template>
+    <ExportHistory
+      v-if="exportDeck"
+      :key="exportDeck.id"
+      :deck="exportDeck"
+      :trigger="exportTrigger"
+      @close="exportDeck = null"
+    />
+    <DeckMetadataDialog
+      v-if="metadataDeck"
+      :key="metadataDeck.id + metadataAction"
+      :deck="metadataDeck"
+      :action="metadataAction"
+      :trigger="metadataTrigger"
+      @close="metadataDeck = null"
+      @changed="metadataChanged"
+    />
+    <DeckLifecycleDialog
+      v-if="lifecycleDeck"
+      :key="lifecycleDeck.id + lifecycleAction"
+      :deck="lifecycleDeck"
+      :action="lifecycleAction"
+      :trigger="lifecycleTrigger"
+      @close="lifecycleDeck = null"
+      @changed="lifecycleChanged"
+    />
   </div>
 </template>
 <script setup lang="ts">
-import { computed, onMounted, ref } from 'vue'
-import type { DeckList } from '@aippt/protocol/types'
+import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
+import type { Deck, DeckList } from '@aippt/protocol/types'
+import ExportHistory from '../exports/ExportHistory.vue'
+import DeckMetadataDialog from './DeckMetadataDialog.vue'
+import DeckLifecycleDialog from './DeckLifecycleDialog.vue'
+import { deckLifecycleRecoveryKey } from './deck-lifecycle-recovery'
 import { api } from '../shared/api'
 import { useSession } from '../identity/session'
 const props = defineProps<{ recent?: boolean }>()
+const emit = defineEmits<{ open: [deckId: string] }>()
 const session = useSession()
 const canRead = computed(() => session.me?.personalActions.includes('deck.read'))
+const canManage = computed(
+  () => canRead.value && session.me?.personalActions.includes('deck.manage')
+)
+type MetadataAction = 'rename' | 'favorite' | 'archive'
+const metadataDeck = ref<Deck | null>(null),
+  metadataAction = ref<MetadataAction>('rename'),
+  metadataTrigger = ref<HTMLElement | null>(null),
+  notice = ref('')
+function metadataActions(deck: Deck): { key: MetadataAction; label: string }[] {
+  return [
+    { key: 'rename', label: '重命名' },
+    { key: 'favorite', label: deck.favorite ? '取消收藏' : '收藏' },
+    { key: 'archive', label: deck.status === 'archived' ? '取消归档' : '归档' },
+  ]
+}
+function openMetadata(deck: Deck, action: MetadataAction, event: Event) {
+  if (!canManage.value || deck.ownerId !== session.me?.user.id) return
+  metadataDeck.value = deck
+  metadataAction.value = action
+  const details = (event.currentTarget as HTMLElement).closest('details')
+  metadataTrigger.value = details?.querySelector('summary') ?? (event.currentTarget as HTMLElement)
+  details?.removeAttribute('open')
+}
+function metadataChanged(_deck: Deck, message: string) {
+  notice.value = message
+  refresh()
+}
+type LifecycleAction = 'copy' | 'trash' | 'restore'
+const lifecycleDeck = ref<Deck | null>(null),
+  lifecycleAction = ref<LifecycleAction>('copy'),
+  lifecycleTrigger = ref<HTMLElement | null>(null)
+function lifecycleActions(deck: Deck): { key: LifecycleAction; label: string }[] {
+  const actions: { key: LifecycleAction; label: string }[] =
+    deck.status === 'trashed'
+      ? [{ key: 'restore', label: '恢复' }]
+      : [
+          { key: 'copy', label: '复制' },
+          { key: 'trash', label: '移入回收站' },
+        ]
+  for (const key of ['copy', 'trash', 'restore'] as const) {
+    // 已执行的回收/恢复会改变列表位置，仍须保留核对原请求的入口。
+    try {
+      if (
+        !actions.some((action) => action.key === key) &&
+        sessionStorage.getItem(deckLifecycleRecoveryKey(session.me!.user.id, deck.id, key))
+      )
+        actions.push({
+          key,
+          label: { copy: '核对复制', trash: '核对移入回收站', restore: '核对恢复' }[key],
+        })
+    } catch {
+      /* 存储不可读时，由面板明确阻止新请求。 */
+    }
+  }
+  return actions
+}
+function canLifecycle(deck: Deck, action: LifecycleAction) {
+  return (
+    canRead.value &&
+    deck.ownerId === session.me?.user.id &&
+    session.me.personalActions.includes(
+      { copy: 'deck.copy', trash: 'deck.delete', restore: 'deck.manage' }[action]
+    ) &&
+    (action === 'restore' || session.me.personalActions.includes('task.read'))
+  )
+}
+function openLifecycle(deck: Deck, action: LifecycleAction, event: Event) {
+  if (!canLifecycle(deck, action)) return
+  lifecycleDeck.value = deck
+  lifecycleAction.value = action
+  const details = (event.currentTarget as HTMLElement).closest('details')
+  lifecycleTrigger.value = details?.querySelector('summary') ?? (event.currentTarget as HTMLElement)
+  details?.removeAttribute('open')
+}
+function lifecycleChanged(message: string) {
+  notice.value = message
+  refresh()
+}
+const canAuthoring = computed(
+  () => canRead.value && session.me?.personalActions.includes('authoring.read')
+)
+const canExportRead = computed(
+  () => canRead.value && session.me?.personalActions.includes('export.read')
+)
+const exportDeck = ref<Deck | null>(null),
+  exportTrigger = ref<HTMLElement | null>(null)
+function openExports(deck: Deck, event: Event) {
+  exportTrigger.value = event.currentTarget as HTMLElement
+  exportDeck.value = deck
+}
 const items = ref<DeckList['items']>([])
 const busy = ref(false),
   error = ref(''),
@@ -138,12 +292,20 @@ const statuses = {
   completed: '已完成',
 }
 // 状态名称可用于展示，但只有已接通的查询条件允许提交，不能把未开放误报为空。
-const availableStatuses: string[] = ['draft', 'generating', 'archived']
+const availableStatuses: string[] = [
+  'draft',
+  'generating',
+  'archived',
+  'trashed',
+  'needs_attention',
+]
+let active = true
 async function load() {
   if (!canRead.value || busy.value) return
   busy.value = true
   error.value = ''
   items.value = []
+  const ownerId = session.me?.user.id
   try {
     // 服务端决定授权和总数；封面未接通时不能以原型示例冒充实际文稿画面。
     const params = new URLSearchParams({ limit: String(props.recent ? 3 : limit.value) })
@@ -151,11 +313,13 @@ async function load() {
     if (query.value) params.set('q', query.value)
     if (status.value) params.set('status', status.value)
     const { data } = await api.request<DeckList>(`/decks?${params}`, { schema: 'DeckList' })
+    if (!active || session.me?.user.id !== ownerId || !canRead.value) return
     items.value = data.items
     nextCursor.value = data.nextCursor
     total.value = data.totalCount
   } catch (failure) {
-    error.value = failure instanceof Error ? failure.message : '文稿读取失败'
+    if (active && session.me?.user.id === ownerId)
+      error.value = failure instanceof Error ? failure.message : '文稿读取失败'
   } finally {
     busy.value = false
   }
@@ -188,6 +352,9 @@ function previous() {
   void load()
 }
 onMounted(load)
+onBeforeUnmount(() => {
+  active = false
+})
 </script>
 <style scoped>
 .deck-status-tabs {
@@ -253,6 +420,10 @@ onMounted(load)
   font-size: 16px;
   margin-bottom: 12px;
   overflow-wrap: anywhere;
+}
+.favorite-mark {
+  color: #3157d5;
+  font-size: 14px;
 }
 .deck-info > p {
   color: #52647d;

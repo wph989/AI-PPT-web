@@ -1,7 +1,16 @@
 import { navigate } from './navigation'
 import { expect, test } from '@playwright/test'
+import { publicValidator } from '@aippt/protocol/validate'
 
 const now = '2026-10-08T00:00:00Z'
+const searchCredential = {
+  provider: 'brave',
+  enabled: false,
+  configured: false,
+  hint: null,
+  revision: 1,
+  updatedAt: now,
+}
 const runtime = {
   revision: 1,
   updatedAt: now,
@@ -76,11 +85,13 @@ test('运行设置保存未知先核对，修订冲突保留草稿，桌面可�
     const body =
       path === '/me'
         ? me()
-        : path === '/task-policies/runtime'
-          ? runtime
-          : path === '/task-policies/waiting'
-            ? waiting
-            : { items: [], nextCursor: null, totalCount: null, snapshotAt: now }
+        : path === '/search/providers/brave'
+          ? searchCredential
+          : path === '/task-policies/runtime'
+            ? runtime
+            : path === '/task-policies/waiting'
+              ? waiting
+              : { items: [], nextCursor: null, totalCount: null, snapshotAt: now }
     await route.fulfill({
       status: 200,
       json: body,
@@ -131,24 +142,94 @@ test('运行只读权限隐藏保存动作', async ({ page }) => {
     const body =
       path === '/me'
         ? me(false)
-        : path === '/runtime-configs'
-          ? {
-              items: [
-                {
-                  id: '00000000-0000-4000-8000-000000000070',
-                  key: 'tasks.concurrency.platform',
-                  revision: 1,
-                  schemaVersion: 1,
-                  value: { maxConcurrency: 8 },
-                  scope: 'platform',
-                  resourceKey: null,
-                  occupancy: 2,
-                },
-              ],
-              nextCursor: null,
-              totalCount: null,
-              snapshotAt: now,
-            }
+        : path === '/search/providers/brave'
+          ? searchCredential
+          : path === '/runtime-configs'
+            ? {
+                items: [
+                  {
+                    id: '00000000-0000-4000-8000-000000000070',
+                    key: 'tasks.concurrency.platform',
+                    revision: 1,
+                    schemaVersion: 1,
+                    value: { maxConcurrency: 8 },
+                    scope: 'platform',
+                    resourceKey: null,
+                    occupancy: 2,
+                  },
+                ],
+                nextCursor: null,
+                totalCount: null,
+                snapshotAt: now,
+              }
+            : path === '/task-policies/runtime'
+              ? runtime
+              : path === '/task-policies/waiting'
+                ? {
+                    revision: 1,
+                    updatedAt: now,
+                    warnAfterSeconds: 86400,
+                    expiresAfterSeconds: 172800,
+                  }
+                : { items: [], nextCursor: null, totalCount: null, snapshotAt: now }
+    await route.fulfill({ status: 200, json: body, headers: { etag: '"1"' } })
+  })
+  await page.goto('/')
+  await navigate(page, '运行设置')
+  await expect(page.getByLabel('等待告警时间 秒')).toHaveValue('86400')
+  await expect(page.getByLabel('等待告警时间 秒')).toBeDisabled()
+  await expect(page.getByRole('button', { name: '保存设置' })).toHaveCount(0)
+  await expect(page.getByLabel('最大并发')).toBeDisabled()
+  await expect(page.getByRole('button', { name: '保存并发' })).toHaveCount(0)
+  await expect(page.getByRole('button', { name: '保存搜索配置' })).toHaveCount(0)
+  await expect(page.getByLabel('替换 API 密钥')).toBeDisabled()
+})
+
+test('搜索凭证替换、保留、清除，未知不重发且修订冲突先核对', async ({ page }, info) => {
+  let state = { ...searchCredential, hint: null as string | null },
+    mode: 'success' | 'unknown' | 'conflict' | 'denied' = 'success'
+  const patches: Record<string, unknown>[] = []
+  await page.route('**/api/v1/**', async (route) => {
+    const req = route.request(),
+      path = new URL(req.url()).pathname.replace('/api/v1', '')
+    if (path === '/search/providers/brave' && req.method() === 'PATCH') {
+      const body = req.postDataJSON()
+      expect(publicValidator.check('SearchCredentialPatch', body)).toEqual([])
+      patches.push(body)
+      expect(req.headers()['if-match']).toBe(`"${state.revision}"`)
+      expect(req.headers()['x-csrf-token']).toBe('runtime-csrf')
+      if (mode === 'denied') {
+        await route.fulfill({ status: 403, json: { code: 'FORBIDDEN', message: '已撤销配置权限' } })
+        return
+      }
+      if (mode === 'conflict') {
+        state = { ...state, revision: state.revision + 1 }
+        await route.fulfill({
+          status: 412,
+          json: { code: 'PRECONDITION_FAILED', message: '配置已更新' },
+        })
+        return
+      }
+      state = {
+        ...state,
+        enabled: body.enabled,
+        revision: state.revision + 1,
+        ...(body.apiKey === null
+          ? { configured: false, hint: null }
+          : typeof body.apiKey === 'string'
+            ? { configured: true, hint: '…1234' }
+            : {}),
+      }
+      if (mode === 'unknown') {
+        await route.abort()
+        return
+      }
+    }
+    const data =
+      path === '/me'
+        ? me()
+        : path === '/search/providers/brave'
+          ? state
           : path === '/task-policies/runtime'
             ? runtime
             : path === '/task-policies/waiting'
@@ -159,13 +240,65 @@ test('运行只读权限隐藏保存动作', async ({ page }) => {
                   expiresAfterSeconds: 172800,
                 }
               : { items: [], nextCursor: null, totalCount: null, snapshotAt: now }
-    await route.fulfill({ status: 200, json: body, headers: { etag: '"1"' } })
+    await route.fulfill({
+      json: data,
+      headers: 'revision' in data ? { etag: `"${data.revision}"` } : {},
+    })
   })
   await page.goto('/')
   await navigate(page, '运行设置')
-  await expect(page.getByLabel('等待告警时间 秒')).toHaveValue('86400')
-  await expect(page.getByLabel('等待告警时间 秒')).toBeDisabled()
-  await expect(page.getByRole('button', { name: '保存设置' })).toHaveCount(0)
-  await expect(page.getByLabel('最大并发')).toBeDisabled()
-  await expect(page.getByRole('button', { name: '保存并发' })).toHaveCount(0)
+  const panel = page
+      .getByRole('article')
+      .filter({ has: page.getByRole('heading', { name: '联网搜索', exact: true }) }),
+    key = panel.getByLabel('替换 API 密钥'),
+    save = panel.getByRole('button', { name: '保存搜索配置' }),
+    read = panel.getByRole('button', { name: '读取搜索配置' })
+  await expect(key).toHaveValue('')
+  await key.focus()
+  await expect(key).toBeFocused()
+  await key.fill('test-only-1234')
+  await panel.getByLabel('启用 Brave 搜索').check()
+  await save.click()
+  await expect(panel.getByText('搜索配置已保存。', { exact: true })).toBeVisible()
+  await expect(key).toHaveValue('')
+  await expect(panel.getByText(/凭证：已配置/)).toBeVisible()
+  await save.click()
+  await expect.poll(() => patches.length).toBe(2)
+  expect(patches[1]).toEqual({ enabled: true })
+  await expect(save).toBeEnabled()
+  await panel.getByLabel('清除现有凭证').check()
+  await save.click()
+  await expect.poll(() => state.configured).toBe(false)
+  expect(patches[2]).toEqual({ enabled: true, apiKey: null })
+  await expect(save).toBeEnabled()
+  mode = 'unknown'
+  await key.fill('test-unknown-1234')
+  await save.click()
+  await expect(panel.getByRole('alert')).toContainText('保存结果尚未确认')
+  await expect(save).toBeDisabled()
+  await expect(key).toHaveValue('')
+  await panel.getByRole('button', { name: '核对搜索配置' }).click()
+  await expect(panel.getByRole('status')).toContainText('无法据此确认上次替换是否成功')
+  expect(patches).toHaveLength(4)
+  mode = 'conflict'
+  await key.fill('test-conflict-1234')
+  await save.click()
+  await expect(panel.getByRole('alert')).toContainText('搜索配置已更新')
+  await expect(save).toBeDisabled()
+  await expect(key).toHaveValue('')
+  await read.click()
+  await expect(save).toBeEnabled()
+  for (const width of [1440, 1920, 2560]) {
+    await page.setViewportSize({ width, height: 1000 })
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
+    await panel.screenshot({ path: info.outputPath(`search-credentials-${width}.png`) })
+  }
+  expect(
+    await page.evaluate(() => JSON.stringify({ ...localStorage, ...sessionStorage }))
+  ).not.toContain('test-')
+  mode = 'denied'
+  await key.fill('test-denied-1234')
+  await save.click()
+  await expect(panel.getByRole('alert')).toContainText('没有修改搜索配置的权限')
+  await expect(key).toHaveCount(0)
 })

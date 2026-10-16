@@ -1,0 +1,325 @@
+import { expect, test, type Page } from '@playwright/test'
+import { navigate } from './navigation'
+const owner = '10000000-0000-4000-8000-000000000001',
+  deckId = '10000000-0000-4000-8000-000000000002',
+  versionId = '10000000-0000-4000-8000-000000000003',
+  taskId = '10000000-0000-4000-8000-000000000004',
+  copyId = '10000000-0000-4000-8000-000000000005',
+  now = '2026-10-15T00:00:00Z'
+async function fixture(
+  page: Page,
+  options: {
+    unknown?: 'copy' | 'trash' | 'restore'
+    invalid?: boolean
+    initialTrashed?: boolean
+    noVersion?: boolean
+    denied?: boolean
+    waiting?: boolean
+    conflict?: boolean
+  } = {}
+) {
+  let deck = {
+    id: deckId,
+    ownerId: owner,
+    workspaceId: null,
+    title: '经营汇报',
+    revision: 3,
+    status: options.initialTrashed ? 'trashed' : 'draft',
+    currentVersionId: options.noVersion ? null : versionId,
+    templateVersionId: null,
+    favorite: false,
+    updatedAt: now,
+    trashedAt: options.initialTrashed ? now : null,
+    purgeAfter: options.initialTrashed ? '2026-11-14T00:00:00Z' : null,
+  }
+  const calls: { action: string; key: string; etag: string | undefined; body: unknown }[] = []
+  let copied = false,
+    taskState = options.waiting ? 'waiting' : 'succeeded',
+    taskAction = 'copy'
+  const list = (items: unknown[]) => ({
+    items,
+    nextCursor: null,
+    totalCount: items.length,
+    snapshotAt: now,
+  })
+  await page.route('**/api/v1/**', async (route) => {
+    const request = route.request(),
+      url = new URL(request.url()),
+      path = url.pathname.replace('/api/v1', '')
+    let status = 200,
+      data: unknown
+    if (path === '/me')
+      data = {
+        user: { id: owner, displayName: '文稿用户' },
+        csrfToken: 'test-csrf',
+        personalActions: options.denied
+          ? ['deck.read']
+          : ['deck.read', 'deck.copy', 'deck.delete', 'deck.manage', 'task.read'],
+        platformActions: [],
+        session: {
+          createdAt: now,
+          idleExpiresAt: now,
+          absoluteExpiresAt: now,
+          authorizationRevision: 1,
+          identityCheckedAt: now,
+        },
+      }
+    else if (path === '/workspaces') data = list([])
+    else if (path === '/auth/logout') data = { localSessionRevoked: true, endSessionUrl: null }
+    else if (path === '/decks') {
+      const items = [
+        deck,
+        ...(copied
+          ? [
+              {
+                ...deck,
+                id: copyId,
+                title: '指定版本副本',
+                status: 'draft',
+                trashedAt: null,
+                purgeAfter: null,
+              },
+            ]
+          : []),
+      ]
+      const filter = url.searchParams.get('status')
+      data = list(
+        items.filter((item) => (filter ? item.status === filter : item.status !== 'trashed'))
+      )
+    } else if (path === `/decks/${deckId}`) data = deck
+    else if (
+      [`/decks/${deckId}/copies`, `/decks/${deckId}/trash`, `/decks/${deckId}/restore`].includes(
+        path
+      )
+    ) {
+      const action = path.endsWith('/copies')
+        ? 'copy'
+        : path.endsWith('/trash')
+          ? 'trash'
+          : 'restore'
+      calls.push({
+        action,
+        key: request.headers()['idempotency-key'],
+        etag: request.headers()['if-match'],
+        body: request.postDataJSON(),
+      })
+      const first = calls.filter((call) => call.action === action).length === 1
+      taskAction = action
+      if (action === 'copy') copied = true
+      if (action === 'trash')
+        deck = {
+          ...deck,
+          status: options.waiting ? 'needs_attention' : 'trashed',
+          trashedAt: options.waiting ? null : now,
+          purgeAfter: '2026-11-14T00:00:00Z',
+          revision: deck.revision + 1,
+        }
+      if (action === 'restore')
+        deck = {
+          ...deck,
+          status: 'draft',
+          trashedAt: null,
+          purgeAfter: null,
+          revision: deck.revision + 1,
+        }
+      status = action === 'restore' ? 200 : 202
+      data =
+        action === 'restore'
+          ? deck
+          : {
+              requestId: taskId,
+              resourceId: action === 'copy' ? copyId : deckId,
+              taskId,
+              statusUrl: `/api/v1/tasks/${taskId}`,
+              resourceUrl: `/api/v1/decks/${action === 'copy' ? copyId : deckId}`,
+            }
+      if (options.unknown === action && first) {
+        status = options.invalid ? 202 : 503
+        data = options.invalid
+          ? { accepted: true }
+          : { code: 'UNAVAILABLE', message: '原请求响应丢失' }
+      }
+      if (options.conflict && first) {
+        status = 412
+        data = { code: 'REVISION_CONFLICT', message: '另一窗口已修改文稿' }
+      }
+    } else if (path === `/tasks/${taskId}`)
+      data = {
+        id: taskId,
+        workspaceId: null,
+        deckId: taskAction === 'copy' ? deckId : null,
+        capability: `deck.${taskAction}`,
+        state: taskState,
+        revision: 1,
+        planVersion: 1,
+        attemptNumber: 1,
+        progress: {
+          phase: taskState,
+          completedUnits: 0,
+          totalUnits: 1,
+          message: '文稿后台处理',
+          pageProgress: null,
+        },
+        waitReason: null,
+        checkpoint: null,
+        allowedActions: [],
+        resultResourceUrl: null,
+        eventCursor: 'test-task',
+        error: null,
+        createdAt: now,
+        updatedAt: now,
+        controlEpoch: 0,
+        runtimeEpoch: 0,
+        handlerVersion: `deck-${taskAction}-v1`,
+        inputSchemaVersion: 1,
+        waitEpisode: null,
+        stepsUrl: `/api/v1/tasks/${taskId}/steps`,
+        scope: 'personal',
+        result: null,
+        controlReceipts: [],
+        ownerId: owner,
+      }
+    else {
+      status = 404
+      data = { code: 'NOT_FOUND', message: '无夹具' }
+    }
+    await route.fulfill({ status, json: data })
+  })
+  await page.goto('/')
+  await navigate(page, '我的演示文稿')
+  return {
+    calls,
+    finish: () => {
+      taskState = 'succeeded'
+      if (taskAction === 'trash') deck = { ...deck, status: 'trashed', trashedAt: now }
+    },
+  }
+}
+async function action(page: Page, name: string) {
+  const card = page.locator('.deck-card').first()
+  await card.locator('summary').click()
+  await card.getByRole('button', { name, exact: true }).click()
+  const dialog = page.getByRole('dialog')
+  await expect(dialog.getByRole('heading', { name: /复制|移入回收站|恢复/ })).toBeFocused()
+  return dialog
+}
+for (const invalid of [false, true])
+  test(`复制${invalid ? '无效' : '503'}回执刷新后复用原版本和原键`, async ({ page }) => {
+    const f = await fixture(page, { unknown: 'copy', invalid })
+    let dialog = await action(page, '复制')
+    await dialog.getByLabel('副本名称').fill('指定版本副本')
+    await dialog.getByRole('button', { name: '确认复制', exact: true }).click()
+    await expect(dialog.getByRole('button', { name: '核对原请求' })).toBeEnabled()
+    await expect(dialog.getByLabel('副本名称')).toBeDisabled()
+    await page.reload()
+    await navigate(page, '我的演示文稿')
+    dialog = await action(page, '复制')
+    await dialog.getByRole('button', { name: '核对原请求' }).click()
+    await expect(page.getByText('副本已创建，可在文稿列表中打开。', { exact: true })).toBeVisible()
+    expect(f.calls).toHaveLength(2)
+    expect(f.calls[1]).toEqual(f.calls[0])
+    expect(f.calls[0].body).toEqual({ title: '指定版本副本', sourceVersionId: versionId })
+  })
+test('回收等待安全终结，核对状态不重复发命令，恢复保留原修订身份', async ({ page }) => {
+  const f = await fixture(page, { waiting: true })
+  let dialog = await action(page, '移入回收站')
+  await dialog.getByLabel('运行中任务处置').selectOption('cancel_and_wait')
+  await dialog.getByRole('button', { name: '确认移入回收站' }).click()
+  await expect(dialog.getByText('正在等待旧任务安全终结。', { exact: true })).toBeVisible()
+  expect(f.calls).toHaveLength(1)
+  f.finish()
+  await dialog.getByRole('button', { name: '核对处理状态' }).click()
+  await expect(page.getByText('文稿已移入回收站。', { exact: true })).toBeVisible()
+  await page.getByRole('button', { name: '回收站', exact: true }).click()
+  await expect(page.getByText(/预计清理/)).toBeVisible()
+  dialog = await action(page, '恢复')
+  await dialog.getByRole('button', { name: '确认恢复', exact: true }).click()
+  await expect(page.getByText('文稿已恢复，旧任务保持终结。', { exact: true })).toBeVisible()
+  expect(f.calls).toHaveLength(2)
+  expect(f.calls.map((call) => call.etag)).toEqual(['"3"', '"4"'])
+  expect(f.calls[0].body).toEqual({ runningTaskPolicy: 'cancel_and_wait' })
+})
+test('恢复响应丢失后，状态变化仍保留原请求核对入口', async ({ page }) => {
+  const f = await fixture(page, { unknown: 'restore', initialTrashed: true })
+  await page.getByRole('button', { name: '回收站', exact: true }).click()
+  let dialog = await action(page, '恢复')
+  await dialog.getByRole('button', { name: '确认恢复', exact: true }).click()
+  await expect(dialog.getByRole('button', { name: '核对原请求' })).toBeEnabled()
+  await page.reload()
+  await navigate(page, '我的演示文稿')
+  dialog = await action(page, '核对恢复')
+  await dialog.getByRole('button', { name: '核对原请求' }).click()
+  await expect(page.getByText('文稿已恢复，旧任务保持终结。', { exact: true })).toBeVisible()
+  expect(f.calls[1]).toEqual(f.calls[0])
+})
+
+test('回收响应丢失后可在回收站核对原请求，不重复创建回收任务', async ({ page }) => {
+  const f = await fixture(page, { unknown: 'trash' })
+  let dialog = await action(page, '移入回收站')
+  await dialog.getByRole('button', { name: '确认移入回收站' }).click()
+  await expect(dialog.getByRole('button', { name: '核对原请求' })).toBeEnabled()
+  await page.reload()
+  await navigate(page, '我的演示文稿')
+  await page.getByRole('button', { name: '回收站', exact: true }).click()
+  dialog = await action(page, '核对移入回收站')
+  await dialog.getByRole('button', { name: '核对原请求' }).click()
+  await expect(page.getByText('文稿已移入回收站。', { exact: true })).toBeVisible()
+  expect(f.calls[1]).toEqual(f.calls[0])
+})
+
+test('退出仅清理当前账号的生命周期原请求', async ({ page }) => {
+  await fixture(page)
+  const ownKey = `aippt:deck-lifecycle:${owner}:${deckId}:copy`,
+    otherKey = `aippt:deck-lifecycle:other:${deckId}:copy`
+  await page.evaluate(
+    ({ ownKey, otherKey }) => {
+      sessionStorage.setItem(ownKey, 'private request')
+      sessionStorage.setItem(otherKey, 'other account')
+    },
+    { ownKey, otherKey }
+  )
+  await page.getByRole('button', { name: '退出登录', exact: true }).click()
+  await expect(page.getByRole('button', { name: '使用组织账号登录', exact: true })).toBeVisible()
+  const stored = await page.evaluate(
+    ({ ownKey, otherKey }) => [sessionStorage.getItem(ownKey), sessionStorage.getItem(otherKey)],
+    { ownKey, otherKey }
+  )
+  expect(stored).toEqual([null, 'other account'])
+})
+test('没有保存版本时禁止复制，只读无专用权限时不发送生命周期命令', async ({ page }) => {
+  let f = await fixture(page, { noVersion: true })
+  const dialog = await action(page, '复制')
+  await expect(dialog.getByText('此文稿还没有保存版本，请先在编辑器中保存。')).toBeVisible()
+  await expect(dialog.getByRole('button', { name: '确认复制', exact: true })).toBeDisabled()
+  expect(f.calls).toHaveLength(0)
+  await page.keyboard.press('Escape')
+  await expect(page.locator('.deck-card summary')).toBeFocused()
+  await page.unroute('**/api/v1/**')
+  f = await fixture(page, { denied: true })
+  await page.locator('.deck-card summary').click()
+  for (const name of ['复制', '移入回收站'])
+    await expect(
+      page.locator('.deck-card').getByRole('button', { name, exact: true })
+    ).toBeDisabled()
+  expect(f.calls).toHaveLength(0)
+})
+test('生命周期弹窗三档桌面可见，键盘焦点和预计清理时间可用', async ({ page }, info) => {
+  await fixture(page)
+  for (const width of [1440, 1920, 2560]) {
+    await page.setViewportSize({ width, height: 1000 })
+    for (const name of ['复制', '移入回收站']) {
+      const dialog = await action(page, name)
+      await expect(dialog.getByRole('button', { name: '确认' + name, exact: true })).toBeEnabled()
+      await page.screenshot({
+        path: info.outputPath(`deck-${name === '复制' ? 'copy' : 'trash'}-${width}.png`),
+        fullPage: true,
+      })
+      const rect = await dialog.boundingBox()
+      expect(rect!.x).toBeGreaterThanOrEqual(0)
+      expect(rect!.x + rect!.width).toBeLessThanOrEqual(width)
+      await page.keyboard.press('Escape')
+      await expect(page.locator('.deck-card summary')).toBeFocused()
+    }
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
+  }
+})

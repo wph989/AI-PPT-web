@@ -1,0 +1,224 @@
+<template>
+  <dialog
+    ref="dialog"
+    class="deck-dialog"
+    aria-labelledby="deck-metadata-title"
+    @cancel.prevent="close"
+  >
+    <header>
+      <h2 id="deck-metadata-title" ref="heading" tabindex="-1">{{ label }}</h2>
+      <button :disabled="busy" @click="close">关闭</button>
+    </header>
+    <p class="muted">{{ deck.title }}</p>
+    <form @submit.prevent="save">
+      <label v-if="action === 'rename'"
+        >新名称<input v-model="title" required maxlength="200" :disabled="busy || unknown"
+      /></label>
+      <p v-else>
+        {{ label }}此文稿？{{
+          action === 'archive' ? '归档不会删除正文、历史版本或导出文件。' : ''
+        }}
+      </p>
+      <p v-if="busy" role="status">正在核对文稿…</p>
+      <p v-if="error" class="error" role="alert">{{ error }}</p>
+      <div v-if="review && current" class="design-notice" role="status">
+        文稿状态已重新读取，请核对后再保存。
+        <dl>
+          <dt>当前名称</dt>
+          <dd>{{ current.title }}</dd>
+          <dt>当前收藏</dt>
+          <dd>{{ current.favorite ? '已收藏' : '未收藏' }}</dd>
+          <dt>当前状态</dt>
+          <dd>{{ current.status === 'archived' ? '已归档' : '未归档' }}</dd>
+        </dl>
+      </div>
+      <footer>
+        <button v-if="unknown" type="button" :disabled="busy || !canManage" @click="reconcile">
+          核对当前状态
+        </button>
+        <button v-else class="primary" :disabled="busy || !canManage || !current">
+          {{ review ? '确认基于当前状态保存' : '确认' + label }}
+        </button>
+      </footer>
+    </form>
+  </dialog>
+</template>
+<script setup lang="ts">
+import { computed, nextTick, onBeforeUnmount, onMounted, ref } from 'vue'
+import type { Deck, DeckPatch } from '@aippt/protocol/types'
+import { api, ApiError } from '../shared/api'
+import { useSession } from '../identity/session'
+const props = defineProps<{
+  deck: Deck
+  action: 'rename' | 'favorite' | 'archive'
+  trigger: HTMLElement | null
+}>()
+const emit = defineEmits<{ close: []; changed: [deck: Deck, notice: string] }>()
+const session = useSession(),
+  ownerId = session.me!.user.id
+const canManage = computed(
+  () =>
+    session.me?.user.id === ownerId &&
+    props.deck.ownerId === ownerId &&
+    session.me.personalActions.includes('deck.manage') &&
+    session.me.personalActions.includes('deck.read')
+)
+const label = computed(() =>
+  props.action === 'rename'
+    ? '重命名'
+    : props.action === 'favorite'
+      ? props.deck.favorite
+        ? '取消收藏'
+        : '收藏'
+      : props.deck.status === 'archived'
+        ? '取消归档'
+        : '归档'
+)
+const dialog = ref<HTMLDialogElement>(),
+  heading = ref<HTMLElement>()
+const current = ref<Deck | null>(null),
+  title = ref(props.deck.title)
+const busy = ref(false),
+  error = ref(''),
+  unknown = ref(false),
+  review = ref(false)
+let active = true,
+  intent: DeckPatch | null = null
+function eligible() {
+  return active && canManage.value
+}
+function close() {
+  if (busy.value) return
+  dialog.value?.close()
+  props.trigger?.focus()
+  emit('close')
+}
+async function readCurrent() {
+  const { data } = await api.request<Deck>(`/decks/${props.deck.id}`, { schema: 'Deck' })
+  if (data.id !== props.deck.id || data.ownerId !== ownerId)
+    throw new Error('返回文稿与当前账号不一致。')
+  return data
+}
+function matches(data: Deck, patch: DeckPatch) {
+  return (
+    (patch.title === undefined || data.title === patch.title) &&
+    (patch.favorite === undefined || data.favorite === patch.favorite) &&
+    (patch.archived === undefined || (data.status === 'archived') === patch.archived)
+  )
+}
+function completed(data: Deck, notice: string) {
+  if (!eligible()) return
+  emit('changed', data, notice)
+  dialog.value?.close()
+  emit('close')
+}
+async function reconcile() {
+  if (busy.value || !eligible()) return
+  busy.value = true
+  error.value = ''
+  try {
+    const data = await readCurrent()
+    if (!eligible()) return
+    current.value = data
+    if (intent && matches(data, intent)) {
+      // GET只能证明当前目标状态，不能声称已经找回原PATCH的执行回执。
+      completed(data, '已核对，当前文稿已处于所选状态。')
+      return
+    }
+    unknown.value = false
+    review.value = !!intent
+  } catch (failure) {
+    if (active) error.value = failure instanceof Error ? failure.message : '读取失败，请重试。'
+  } finally {
+    if (active) busy.value = false
+  }
+}
+async function save() {
+  if (busy.value || unknown.value || !current.value || !eligible()) return
+  intent =
+    props.action === 'rename'
+      ? { title: title.value.trim() }
+      : props.action === 'favorite'
+        ? { favorite: !props.deck.favorite }
+        : { archived: props.deck.status !== 'archived' }
+  if (intent.title !== undefined && !intent.title) {
+    error.value = '请输入文稿名称。'
+    return
+  }
+  busy.value = true
+  error.value = ''
+  try {
+    const { data } = await api.request<Deck>(`/decks/${props.deck.id}`, {
+      method: 'PATCH',
+      schema: 'Deck',
+      body: intent,
+      etag: `"${current.value.revision}"`,
+    })
+    if (data.id !== props.deck.id || data.ownerId !== ownerId || !matches(data, intent))
+      throw new Error('保存响应与请求不一致，请核对当前状态。')
+    completed(data, `已${label.value}。`)
+  } catch (failure) {
+    if (!eligible()) return
+    // PATCH无幂等回执。冲突或未知先GET，绝不自动带新ETag重写并覆盖另一窗口的操作。
+    unknown.value =
+      !(failure instanceof ApiError) ||
+      failure.status >= 500 ||
+      failure.status === 412 ||
+      failure.status === 409
+    error.value = failure instanceof Error ? failure.message : '保存结果未确认。'
+  } finally {
+    if (active) busy.value = false
+  }
+}
+onMounted(async () => {
+  await nextTick()
+  dialog.value?.showModal()
+  heading.value?.focus()
+  unknown.value = true
+  await reconcile()
+  if (current.value) title.value = current.value.title
+})
+onBeforeUnmount(() => {
+  active = false
+})
+</script>
+<style scoped>
+.deck-dialog {
+  width: min(600px, calc(100vw - 80px));
+  border: 1px solid #dbe3f1;
+  border-radius: 12px;
+  padding: 24px;
+  color: #172949;
+}
+.deck-dialog::backdrop {
+  background: #17294966;
+}
+header,
+footer {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 16px;
+}
+h2 {
+  margin: 0;
+}
+form label {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 20px 0;
+}
+footer {
+  justify-content: flex-end;
+  margin-top: 20px;
+}
+dd {
+  margin-left: 0;
+  overflow-wrap: anywhere;
+}
+dt {
+  margin-top: 8px;
+  color: #52647d;
+}
+</style>

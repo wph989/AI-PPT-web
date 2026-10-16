@@ -34,7 +34,7 @@
           </td>
           <td>{{ names[item.status] }}</td>
           <td>{{ item.visibility === 'private' ? '个人' : '团队共享' }}</td>
-          <td><button @click="showVersions(item)">查看版本</button></td>
+          <td><button :disabled="detailPending" @click="showVersions(item)">查看版本</button></td>
         </tr>
       </tbody>
     </table>
@@ -90,7 +90,7 @@
     >
       <header>
         <h2 id="template-version-title">{{ selected.name }} · 版本</h2>
-        <button @click="selected = null">关闭</button>
+        <button :disabled="detailPending" @click="selected = null">关闭</button>
       </header>
       <p v-if="versionBusy" role="status">正在读取模板版本…</p>
       <p v-else-if="versionError" class="error" role="alert">{{ versionError }}</p>
@@ -101,16 +101,28 @@
             <th>版本</th>
             <th>状态</th>
             <th>生成就绪</th>
+            <th>操作</th>
           </tr>
         </thead>
         <tbody>
           <tr v-for="version in versions" :key="version.id">
             <td>{{ version.id }}</td>
-            <td>{{ version.status }}</td>
-            <td>{{ version.generationReadiness.state }}</td>
+            <td>{{ versionNames[version.status] }}</td>
+            <td>{{ readinessNames[version.generationReadiness.state] }}</td>
+            <td>
+              <button :disabled="detailPending" @click="detail = version">查看报告与布局</button>
+            </td>
           </tr>
         </tbody>
       </table>
+      <TemplateVersionDetails
+        v-if="detail && !versionBusy && !versionError"
+        :key="detail.id"
+        :version="detail"
+        :can-manage="canManage"
+        @updated="updateVersion"
+        @pending="detailPending = $event"
+      />
     </aside>
   </section>
 </template>
@@ -126,6 +138,7 @@ import type {
 } from '@aippt/protocol/types'
 import { api, ApiError } from '../shared/api'
 import { useSession } from '../identity/session'
+import TemplateVersionDetails from './TemplateVersionDetails.vue'
 const session = useSession(),
   items = ref<Template[]>([]),
   cursor = ref<string | null>(null),
@@ -141,6 +154,22 @@ const session = useSession(),
   versionBusy = ref(false),
   versionError = ref(''),
   heading = ref<HTMLElement>()
+const detail = ref<TemplateVersion | null>(null)
+const detailPending = ref(false)
+const versionNames = {
+  parsing: '正在解析',
+  draft: '待确认',
+  validating: '正在验证',
+  validated: '验证通过',
+  published: '已发布',
+  failed: '验证失败',
+}
+const readinessNames = { preparing: '准备中', ready: '可用于生成', blocked: '需要处理问题' }
+const canManage = computed(() => session.me?.personalActions.includes('template.manage') ?? false)
+function updateVersion(value: TemplateVersion) {
+  versions.value = versions.value.map((version) => (version.id === value.id ? value : version))
+  detail.value = value
+}
 let pending: { key: string; body: TemplateInput } | null = null
 let versionRequest = 0
 const draft = reactive<TemplateInput>({
@@ -222,6 +251,7 @@ async function sendCreate() {
 async function showVersions(item: Template) {
   const request = ++versionRequest
   selected.value = item
+  detail.value = null
   versions.value = []
   versionError.value = ''
   versionBusy.value = true

@@ -72,7 +72,7 @@ test('资料上传丢响应原键核对、版本与启停、撤权清屏和桌�
       await route.fulfill({ status: 201, json: session() })
       return
     }
-    if (path === `/uploads/${assetId}/complete`) {
+    if (path === `/uploads/${assetId}/completion`) {
       completes++
       if (!completeKey) completeKey = request.headers()['idempotency-key']!
       expect(request.headers()['idempotency-key']).toBe(completeKey)

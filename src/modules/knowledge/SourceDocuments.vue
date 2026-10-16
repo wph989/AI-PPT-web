@@ -22,7 +22,9 @@
           :disabled="busy || unknown || !canManage"
           @change="selectFile"
       /></label>
-      <p class="muted">支持TXT、Markdown、DOCX和PPTX结构解析。PDF解析尚未开放，暂不接收PDF资料。</p>
+      <p class="muted">
+        支持TXT、Markdown、PDF、DOCX和PPTX结构解析。扫描型PDF暂不执行OCR，会保留待复核状态。
+      </p>
       <button class="primary" :disabled="busy || unknown || !canManage || !file || !title.trim()">
         {{ replacing ? '上传新的原件版本' : '上传资料' }}
       </button>
@@ -152,6 +154,7 @@
       </table>
       <button :disabled="busy || !versionCursor" @click="moreVersions">加载更多版本</button>
     </section>
+    <KnowledgeIndexes :knowledge="knowledge" :can-manage="canManage" />
   </section>
 </template>
 <script setup lang="ts">
@@ -169,6 +172,7 @@ import type {
   UploadSession,
 } from '@aippt/protocol/types'
 import { api, ApiError } from '../shared/api'
+import KnowledgeIndexes from './KnowledgeIndexes.vue'
 const props = defineProps<{ knowledge: KnowledgeBase; actions: string[]; canManage: boolean }>()
 const emit = defineEmits<{ close: []; changed: [] }>()
 const items = ref<SourceDocument[]>([]),
@@ -280,8 +284,6 @@ async function upload() {
   try {
     if (file.value.size > 268435456)
       throw new Error('原件超出当前页面256MiB上传限制，请缩小文件后重试。')
-    if (/\.pdf$/i.test(file.value.name))
-      throw new Error('PDF解析尚未开放，请使用已支持的原件格式。')
     phase.value = '计算原件摘要…'
     const bytes = await file.value.arrayBuffer()
     const digest = Array.from(
@@ -295,6 +297,7 @@ async function upload() {
       md: 'text/markdown',
       docx: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
       pptx: 'application/vnd.openxmlformats-officedocument.presentationml.presentation',
+      pdf: 'application/pdf',
     }
     if (!mimes[ext]) throw new Error('不支持的原件格式。')
     const input: UploadInput = {
@@ -335,7 +338,7 @@ async function upload() {
     pending = {
       stage: 'complete',
       key: crypto.randomUUID(),
-      path: `/uploads/${upload.id}/complete`,
+      path: `/uploads/${upload.id}/completion`,
       body: { sha256: digest, parts },
       schema: 'Accepted',
     }

@@ -7,9 +7,11 @@
       </div>
     </header>
     <QueueOverview v-if="canReadQueues" />
+    <RetentionSettings v-if="canManageRetention" />
     <p v-if="!canRead" role="status">当前账号没有读取运行设置的权限。</p>
     <template v-else>
       <ConcurrencySettings />
+      <SearchCredentials />
       <article
         v-for="panel in panels"
         :key="panel.kind"
@@ -77,6 +79,8 @@ import { useSession } from '../identity/session'
 import { api, ApiError } from '../shared/api'
 import ConcurrencySettings from './ConcurrencySettings.vue'
 import QueueOverview from './QueueOverview.vue'
+import SearchCredentials from './SearchCredentials.vue'
+import RetentionSettings from './RetentionSettings.vue'
 type Field = { key: string; label: string; unit: string; min: number; max: number }
 type Panel = {
   kind: 'runtime' | 'waiting'
@@ -98,6 +102,7 @@ const session = useSession()
 const canRead = computed(() => session.me?.platformActions.includes('runtime.read'))
 const canReadQueues = computed(() => session.me?.platformActions.includes('queue.read'))
 const canManage = computed(() => session.me?.platformActions.includes('runtime.manage'))
+const canManageRetention = computed(() => session.me?.platformActions.includes('platform.manage'))
 const field = (key: string, label: string, unit: string, min: number, max: number): Field => ({
   key,
   label,

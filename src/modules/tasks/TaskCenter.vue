@@ -29,6 +29,8 @@
             <option value="">全部能力</option>
             <option value="ppt.author">演示文稿生成</option>
             <option value="quality.check">内容检查</option>
+            <option value="deck.copy">复制文稿</option>
+            <option value="deck.trash">文稿回收</option>
           </select></label
         >
         <label>队列<input v-model="queueFilter" placeholder="全部队列" /></label>
@@ -254,7 +256,12 @@ const waits = {
   browser_export: '请打开文稿，完成浏览器导出。',
 }
 const capability = (value: string) =>
-  ({ 'ppt.author': '文稿创作', 'quality.check': '内容检查' })[value] ?? '后台任务'
+  ({
+    'ppt.author': '文稿创作',
+    'quality.check': '内容检查',
+    'deck.copy': '复制文稿',
+    'deck.trash': '文稿回收',
+  })[value] ?? '后台任务'
 const date = (value: string) => new Date(value).toLocaleString('zh-CN', { hour12: false })
 const items = ref<Task[]>([]),
   selected = ref<Task | null>(null),

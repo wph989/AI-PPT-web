@@ -1,0 +1,180 @@
+<template>
+  <dialog
+    ref="dialog"
+    class="deck-dialog"
+    aria-labelledby="deck-create-title"
+    @cancel.prevent="close"
+  >
+    <header>
+      <h2 id="deck-create-title" ref="heading" tabindex="-1">新建演示文稿</h2>
+      <button :disabled="busy" @click="close">关闭</button>
+    </header>
+    <p class="muted">创建个人空白文稿，随后可在文稿会话中继续创作。</p>
+    <form @submit.prevent="create">
+      <label
+        >文稿名称<input v-model="title" required maxlength="200" :disabled="busy || !!pending"
+      /></label>
+      <p v-if="error" class="error" role="alert">{{ error }}</p>
+      <p v-if="pending" class="design-notice" role="status">
+        上次创建结果尚未确认。核对时复用原请求，不会再创建一份文稿。
+      </p>
+      <footer>
+        <button
+          v-if="pending"
+          type="button"
+          class="primary"
+          :disabled="busy || !canCreate || invalidRecovery"
+          @click="send()"
+        >
+          {{ busy ? '正在核对…' : '核对上次创建' }}
+        </button>
+        <button v-else class="primary" :disabled="busy || !canCreate || invalidRecovery">
+          {{ busy ? '正在创建…' : '创建空白文稿' }}
+        </button>
+      </footer>
+    </form>
+  </dialog>
+</template>
+<script setup lang="ts">
+import { computed, nextTick, onBeforeUnmount, onMounted, ref } from 'vue'
+import type { CreateDeck, Deck, DeckCreated } from '@aippt/protocol/types'
+import { publicValidator } from '@aippt/protocol/validate'
+import { api, ApiError } from '../shared/api'
+import { useSession } from '../identity/session'
+import { deckCreateRecoveryKey } from './deck-create-recovery'
+const props = defineProps<{ trigger: HTMLElement | null }>()
+const emit = defineEmits<{ close: []; created: [deck: Deck] }>()
+const session = useSession()
+const ownerId = session.me!.user.id
+const canCreate = computed(
+  () => session.me?.user.id === ownerId && session.me.personalActions.includes('deck.create')
+)
+const dialog = ref<HTMLDialogElement>(),
+  heading = ref<HTMLElement>()
+const title = ref(''),
+  busy = ref(false),
+  error = ref(''),
+  invalidRecovery = ref(false)
+const pending = ref<{ ownerId: string; key: string; body: CreateDeck } | null>(null)
+let active = true
+const storageKey = deckCreateRecoveryKey(ownerId)
+function eligible() {
+  return active && canCreate.value
+}
+function close() {
+  if (busy.value) return
+  dialog.value?.close()
+  props.trigger?.focus()
+  emit('close')
+}
+async function create() {
+  if (busy.value || pending.value || invalidRecovery.value || !eligible()) return
+  const body: CreateDeck = { title: title.value.trim(), origin: 'blank' }
+  if (!body.title) {
+    error.value = '请输入文稿名称。'
+    return
+  }
+  const request = { ownerId, key: crypto.randomUUID(), body }
+  try {
+    // 请求发出前保存身份，刷新或切换页面后的核对必须复用原键和正文。
+    sessionStorage.setItem(storageKey, JSON.stringify(request))
+    pending.value = request
+  } catch {
+    error.value = '无法保存创建请求，请检查浏览器存储后重试。'
+    return
+  }
+  await send(false)
+}
+async function send(wasUnknown = true) {
+  if (busy.value || !pending.value || invalidRecovery.value || !eligible()) return
+  busy.value = true
+  error.value = ''
+  const request = pending.value
+  try {
+    const { data } = await api.request<DeckCreated>('/decks', {
+      method: 'POST',
+      schema: 'DeckCreated',
+      body: request.body,
+      idempotencyKey: request.key,
+    })
+    if (!eligible()) return
+    if (data.deck.ownerId !== ownerId || data.deck.workspaceId !== null)
+      throw new Error('返回文稿与当前账号不一致，请核对原请求。')
+    sessionStorage.removeItem(storageKey)
+    pending.value = null
+    emit('created', data.deck)
+    dialog.value?.close()
+    emit('close')
+  } catch (failure) {
+    if (!active || session.me?.user.id !== ownerId) return
+    const uncertain = wasUnknown || !(failure instanceof ApiError) || failure.status >= 500
+    if (!uncertain) {
+      sessionStorage.removeItem(storageKey)
+      pending.value = null
+    }
+    error.value = failure instanceof Error ? failure.message : '创建失败，请重试。'
+  } finally {
+    if (active) busy.value = false
+  }
+}
+onMounted(async () => {
+  try {
+    const raw = sessionStorage.getItem(storageKey)
+    if (raw) {
+      const value = JSON.parse(raw)
+      if (
+        value.ownerId !== ownerId ||
+        typeof value.key !== 'string' ||
+        !/^[a-f0-9-]{36}$/i.test(value.key) ||
+        publicValidator.check('CreateDeck', value.body).length ||
+        value.body.origin !== 'blank'
+      )
+        throw new Error('invalid')
+      pending.value = value
+      title.value = value.body.title
+    }
+  } catch {
+    // 无法辨认旧请求时不另发新键，避免把存储损坏变成重复创建。
+    invalidRecovery.value = true
+    error.value = '无法读取上次创建请求，请先在文稿列表核对结果并检查浏览器存储。'
+  }
+  await nextTick()
+  dialog.value?.showModal()
+  heading.value?.focus()
+})
+onBeforeUnmount(() => {
+  active = false
+})
+</script>
+<style scoped>
+.deck-dialog {
+  width: min(560px, calc(100vw - 80px));
+  border: 1px solid #dbe3f1;
+  border-radius: 12px;
+  padding: 24px;
+  color: #172949;
+}
+.deck-dialog::backdrop {
+  background: #17294966;
+}
+header,
+footer {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 16px;
+}
+h2 {
+  margin: 0;
+}
+form label {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 20px 0;
+}
+footer {
+  justify-content: flex-end;
+  margin-top: 20px;
+}
+</style>
