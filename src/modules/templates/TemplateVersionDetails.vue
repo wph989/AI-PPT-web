@@ -44,7 +44,7 @@
         </ul>
       </details>
       <form v-if="canManage && mapping" @submit.prevent="saveMapping">
-        <fieldset :disabled="busy || !!pending || !editable">
+        <fieldset :disabled="busy || !!pending || previewPending || !editable">
           <legend>布局与文字容量</legend>
           <p v-if="!mapping.layouts.length">原件未包含可编辑槽位布局，当前无法用于生成。</p>
           <div
@@ -90,19 +90,41 @@
         </fieldset>
         <button
           class="primary"
-          :disabled="busy || !!pending || !editable || !mapping.layouts.length"
+          :disabled="busy || !!pending || previewPending || !editable || !mapping.layouts.length"
         >
           保存布局确认
         </button>
       </form>
     </template>
+    <button
+      v-if="current.parserSnapshot && current.status !== 'validating'"
+      class="preview-trigger"
+      :disabled="busy || !!pending"
+      @click="showPreview = !showPreview"
+    >
+      {{ showPreview ? '收起实际预览' : '实际预览与容量核验' }}
+    </button>
+    <TemplatePreviewPanel
+      v-if="showPreview"
+      :key="`${current.id}:${current.revision}`"
+      :version="current"
+      :can-manage="canManage"
+      :workspace-id="workspaceId"
+      :actions="actions"
+      @updated="update"
+      @pending="setPreviewPending"
+      @denied="emit('denied')"
+    />
     <div class="version-actions" v-if="canManage">
-      <button :disabled="busy || !!pending || !editable" @click="validate">验证当前版本</button>
+      <button :disabled="busy || !!pending || previewPending || !editable" @click="validate">
+        验证当前版本
+      </button>
       <button v-if="pending" :disabled="busy" @click="reconcile">核对上次操作</button>
       <button
         :disabled="
           busy ||
           !!pending ||
+          previewPending ||
           current.status !== 'validated' ||
           current.generationReadiness.state !== 'ready' ||
           !current.validationId
@@ -119,7 +141,7 @@
   </article>
 </template>
 <script setup lang="ts">
-import { computed, ref, watch } from 'vue'
+import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import type {
   Accepted,
   TemplateMapping,
@@ -128,8 +150,25 @@ import type {
   TemplateVersion,
 } from '@aippt/protocol/types'
 import { api, ApiError } from '../shared/api'
-const props = defineProps<{ version: TemplateVersion; canManage: boolean }>()
-const emit = defineEmits<{ updated: [TemplateVersion]; pending: [boolean] }>()
+import TemplatePreviewPanel from './TemplatePreviewPanel.vue'
+const showPreview = ref(false),
+  previewPending = ref(false)
+const props = defineProps<{
+  version: TemplateVersion
+  canManage: boolean
+  workspaceId?: string
+  actions: string[]
+}>()
+const workspaceId = props.workspaceId
+let active = true
+onBeforeUnmount(() => {
+  active = false
+})
+const emit = defineEmits<{ updated: [TemplateVersion]; pending: [boolean]; denied: [] }>()
+function setPreviewPending(value: boolean) {
+  previewPending.value = value
+  emit('pending', !!pending.value || value)
+}
 function clone<T>(value: T): T {
   return JSON.parse(JSON.stringify(value)) as T
 }
@@ -148,7 +187,7 @@ type Pending = {
   etag: string
 }
 const pending = ref<Pending | null>(null)
-watch(pending, (value) => emit('pending', !!value))
+watch(pending, (value) => emit('pending', !!value || previewPending.value))
 const editable = computed(() => ['draft', 'failed', 'validated'].includes(current.value.status))
 const semantics = {
   title: '标题',
@@ -166,6 +205,7 @@ const validationNames = {
   failed: '验证失败',
 }
 function update(value: TemplateVersion, preserveDraft = false) {
+  if (!active) return
   current.value = value
   if (!preserveDraft) mapping.value = value.mapping ? clone(value.mapping) : null
   emit('updated', value)
@@ -178,6 +218,7 @@ async function reload() {
     const value = (
       await api.request<TemplateVersion>(`/template-versions/${current.value.id}`, {
         schema: 'TemplateVersion',
+        workspaceId,
       })
     ).data
     update(value, !!pending.value)
@@ -185,9 +226,12 @@ async function reload() {
       validation.value = (
         await api.request<TemplateValidation>(`/template-validations/${value.validationId}`, {
           schema: 'TemplateValidation',
+          workspaceId,
         })
       ).data
   } catch (failure) {
+    if (active && failure instanceof ApiError && [401, 403, 404].includes(failure.status))
+      emit('denied')
     error.value = failure instanceof Error ? failure.message : '版本读取失败'
   } finally {
     busy.value = false
@@ -235,6 +279,7 @@ async function reconcile() {
           etag: operation.etag,
           idempotencyKey: operation.key,
           schema: 'Accepted',
+          workspaceId,
         })
       ).data
       notice.value = `验证已受理，任务 ${accepted.taskId}`
@@ -243,6 +288,7 @@ async function reconcile() {
       const latest = (
         await api.request<TemplateVersion>(`/template-versions/${id}`, {
           schema: 'TemplateVersion',
+          workspaceId,
         })
       ).data
       const applied =
@@ -262,6 +308,7 @@ async function reconcile() {
                 etag: operation.etag,
                 idempotencyKey: operation.key,
                 schema: 'TemplateVersion',
+                workspaceId,
               }
             )
           ).data
@@ -270,6 +317,8 @@ async function reconcile() {
     }
     pending.value = null
   } catch (failure) {
+    if (active && failure instanceof ApiError && [401, 403, 404].includes(failure.status))
+      emit('denied')
     const uncertain = !(failure instanceof ApiError) || failure.status >= 500
     error.value = uncertain
       ? '操作结果尚未确认，请核对上次操作。'
@@ -299,6 +348,9 @@ async function reconcile() {
 .version-actions {
   justify-content: flex-start;
   margin-top: 20px;
+}
+.preview-trigger {
+  margin-top: 16px;
 }
 .version-facts {
   display: flex;

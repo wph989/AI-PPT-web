@@ -1,0 +1,376 @@
+<template>
+  <section class="template-preview" aria-labelledby="template-preview-title">
+    <header>
+      <h3 id="template-preview-title">实际预览与容量核验</h3>
+      <button :disabled="busy" @click="load">重新读取样本</button>
+    </header>
+    <p>
+      逐页查看原型及最大中文容量样本。文字溢出时请调整布局容量，再重新验证；确认后仍需单独发布版本。
+    </p>
+    <p v-if="error" class="error" role="alert">{{ error }}</p>
+    <p v-if="notice" role="status">{{ notice }}</p>
+    <p v-if="loading" role="status">正在加载固定模板与字体…</p>
+    <template v-if="bundle && sample && view">
+      <nav aria-label="模板核验样本">
+        <button :disabled="busy || index === 0" @click="select(index - 1)">上一个</button
+        ><span
+          >{{ index + 1 }} / {{ bundle.samples.length }} ·
+          {{ sample.kind === 'capacity' ? '最大中文容量' : '原件原型' }}</span
+        ><button :disabled="busy || index === bundle.samples.length - 1" @click="select(index + 1)">
+          下一个
+        </button>
+      </nav>
+      <ProposalPreviewSlide
+        :key="sample.sampleId"
+        ref="preview"
+        :slide="view.slides[0]"
+        :width="view.width"
+        :height="view.height"
+        @ready="ready = true"
+        @failed="fail"
+      />
+      <p v-if="overflow.length" class="error" role="alert">
+        当前样本有 {{ overflow.length }} 个文字框溢出，无法通过容量核验。
+      </p>
+      <button
+        :disabled="busy || !ready || uploadStarted || !!recovery?.command || !canSubmit"
+        @click="inspect"
+      >
+        {{ inspected ? '重新核验当前样本' : '确认当前样本画面并核验容量' }}
+      </button>
+      <p role="status">
+        已核验 {{ recovery?.samples.length ?? 0 }} / {{ bundle.samples.length }} 个样本。
+      </p>
+      <button class="primary" :disabled="busy || !canSubmit || !complete" @click="submit">
+        {{ recovery?.command ? '核对原核验提交' : '提交全部样本核验' }}
+      </button>
+    </template>
+    <button v-if="recovery?.command && !bundle" :disabled="busy || !canSubmit" @click="submit">
+      核对原核验提交
+    </button>
+    <p v-if="!canSubmit" class="muted">核验提交需要模板管理与资产上传权限。</p>
+  </section>
+</template>
+<script setup lang="ts">
+import { computed, onBeforeUnmount, onMounted, ref, shallowRef, triggerRef } from 'vue'
+import { toBlob } from 'html-to-image'
+import type { TemplatePreviewBundle, TemplateVersion } from '@aippt/protocol/types'
+import { api, ApiError } from '../shared/api'
+import { useSession } from '../identity/session'
+import { loadDocumentFonts, fontPreviewCss } from '../editor/font-resources'
+import type { PptistDocument } from '../editor/pptist-adapter'
+import ProposalPreviewSlide from '../authoring/ProposalPreviewSlide.vue'
+import { previewSha256 } from '../authoring/page-preview'
+import { resumePreviewUpload } from '../authoring/preview-upload'
+import { templateOverflow, templatePreviewView } from './template-preview-view'
+import {
+  readTemplatePreview,
+  saveTemplatePreview,
+  removeTemplatePreview,
+  type TemplatePreviewRecovery,
+} from './template-preview-recovery'
+const props = defineProps<{
+  version: TemplateVersion
+  canManage: boolean
+  workspaceId?: string
+  actions: string[]
+}>()
+const workspaceId = props.workspaceId
+const emit = defineEmits<{ updated: [TemplateVersion]; pending: [boolean]; denied: [] }>()
+const session = useSession(),
+  owner = session.me?.user.id ?? '',
+  versionId = props.version.id,
+  revision = props.version.revision
+const canSubmit = computed(
+  () =>
+    props.canManage &&
+    ['asset.create', 'asset.owner', 'asset.read'].every((a) => props.actions.includes(a))
+)
+const bundle = shallowRef<TemplatePreviewBundle>(),
+  recovery = shallowRef<TemplatePreviewRecovery>(),
+  view = shallowRef<PptistDocument>(),
+  preview = ref<InstanceType<typeof ProposalPreviewSlide>>()
+const index = ref(0),
+  ready = ref(false),
+  overflow = ref<string[]>([]),
+  loading = ref(false),
+  busy = ref(false),
+  error = ref(''),
+  notice = ref('')
+const sample = computed(() => bundle.value?.samples[index.value]),
+  uploadStarted = computed(() =>
+    recovery.value?.samples.some(
+      (s) => s.sampleId === sample.value?.sampleId && (s.uploadStarted || s.upload.uploadId)
+    )
+  ),
+  inspected = computed(() =>
+    recovery.value?.samples.some((s) => s.sampleId === sample.value?.sampleId)
+  )
+const complete = computed(
+  () =>
+    !!recovery.value?.command ||
+    (!!bundle.value &&
+      recovery.value?.samples.length === bundle.value.samples.length &&
+      recovery.value.samples.every((s) => !s.overflowElementIds.length))
+)
+let active = true,
+  generation = 0
+const releases: Array<() => void> = []
+const valid = () =>
+  active &&
+  session.me?.user.id === owner &&
+  props.workspaceId === workspaceId &&
+  props.version.id === versionId &&
+  props.version.revision === revision
+const writable = () => valid() && canSubmit.value
+const persist = async () => {
+  // 恢复记录含Blob，保持非代理对象供IndexedDB复制；显式通知容量/完成状态重新计算。
+  triggerRef(recovery)
+  if (recovery.value) await saveTemplatePreview(recovery.value, writable)
+  emit(
+    'pending',
+    !!recovery.value?.command ||
+      !!recovery.value?.samples.some((s) => s.uploadStarted || s.upload.uploadId)
+  )
+}
+function fail(message: string) {
+  error.value = message
+  ready.value = false
+}
+async function select(value: number) {
+  const current = ++generation
+  ready.value = false
+  view.value = undefined
+  overflow.value = []
+  index.value = value
+  releases.splice(0).forEach((release) => release())
+  if (!sample.value) return
+  try {
+    await loadDocumentFonts(
+      sample.value.model,
+      () => valid() && current === generation,
+      (release) => releases.push(release),
+      workspaceId
+    )
+    if (!valid() || current !== generation) return
+    view.value = templatePreviewView(sample.value.model)
+  } catch (failure) {
+    if (valid() && failure instanceof ApiError && [401, 403, 404].includes(failure.status))
+      emit('denied')
+    if (current === generation) fail(failure instanceof Error ? failure.message : '样本预览失败。')
+  }
+}
+async function load() {
+  if (loading.value || busy.value) return
+  loading.value = true
+  error.value = ''
+  try {
+    recovery.value = await readTemplatePreview(owner, props.version.id)
+    if (!valid()) return
+    if (recovery.value && recovery.value.workspaceId !== workspaceId)
+      throw new Error('原核验请求的团队范围不一致，不能跨范围重放。')
+    if (recovery.value?.command) {
+      emit('pending', true)
+      await submit()
+      return
+    }
+    const data = (
+      await api.request<TemplatePreviewBundle>(`/template-versions/${props.version.id}/preview`, {
+        schema: 'TemplatePreviewBundle',
+        workspaceId,
+      })
+    ).data
+    if (!valid()) return
+    if (recovery.value?.bundleHash !== data.bundleHash)
+      recovery.value = {
+        ownerId: owner,
+        workspaceId,
+        versionId: props.version.id,
+        bundleHash: data.bundleHash,
+        revision: data.revision,
+        samples: [],
+      }
+    bundle.value = data
+    await select(0)
+  } catch (failure) {
+    if (failure instanceof ApiError && [401, 403, 404].includes(failure.status)) {
+      bundle.value = undefined
+      view.value = undefined
+      if (valid()) emit('denied')
+    }
+    if (valid()) fail(failure instanceof Error ? failure.message : '模板样本读取失败。')
+  } finally {
+    loading.value = false
+  }
+}
+async function inspect() {
+  if (
+    busy.value ||
+    !ready.value ||
+    !sample.value ||
+    !view.value ||
+    !preview.value?.canvas ||
+    !recovery.value ||
+    recovery.value.command ||
+    uploadStarted.value ||
+    !writable()
+  )
+    return
+  busy.value = true
+  error.value = ''
+  const current = sample.value
+  try {
+    overflow.value = templateOverflow(preview.value.canvas, current.model, view.value.width)
+    if (overflow.value.length) return
+    const blob = await toBlob(preview.value.canvas, {
+      width: view.value.width,
+      height: view.value.height,
+      pixelRatio: 2,
+      skipFonts: true,
+      fontEmbedCSS: fontPreviewCss(current.model),
+      skipAutoScale: true,
+      backgroundColor: '#ffffff',
+      style: { transform: 'none', position: 'relative', top: '0', left: '0' },
+    })
+    if (!blob || !writable() || sample.value?.sampleId !== current.sampleId) return
+    const sha256 = await previewSha256(await blob.arrayBuffer())
+    if (!writable() || sample.value?.sampleId !== current.sampleId) return
+    recovery.value.samples = recovery.value.samples.filter((s) => s.sampleId !== current.sampleId)
+    recovery.value.samples.push({
+      sampleId: current.sampleId,
+      blob,
+      overflowElementIds: [],
+      upload: {
+        createKey: crypto.randomUUID(),
+        completeKey: crypto.randomUUID(),
+        workspaceId,
+        input: {
+          purpose: 'template_preview',
+          filename: `template-${current.sampleId}.png`,
+          mimeType: 'image/png',
+          sizeBytes: blob.size,
+          sha256,
+          visibility: workspaceId ? 'workspace' : 'private',
+          workspaceId: workspaceId ?? null,
+          templatePreview: {
+            templateVersionId: props.version.id,
+            bundleHash: recovery.value.bundleHash,
+            sampleId: current.sampleId,
+          },
+        },
+      },
+    })
+    await persist()
+  } catch (failure) {
+    if (valid()) fail(failure instanceof Error ? failure.message : '样本核验失败。')
+  } finally {
+    busy.value = false
+  }
+}
+async function submit() {
+  if (busy.value || !canSubmit.value || !recovery.value) return
+  busy.value = true
+  error.value = ''
+  try {
+    if (!recovery.value.command) {
+      if (!complete.value) throw new Error('请先核验全部原型及容量样本。')
+      const samples = []
+      for (const sample of recovery.value.samples) {
+        // 在首次POST之前固定文件和请求身份；即使创建上传返回5xx，也不能重新截图覆盖原命令。
+        sample.uploadStarted = true
+        await persist()
+        const assetId = await resumePreviewUpload(sample.upload, sample.blob, persist, writable)
+        sample.upload.assetId = assetId
+        await persist()
+        samples.push({
+          sampleId: sample.sampleId,
+          previewUploadId: assetId,
+          previewSha256: sample.upload.input.sha256,
+          overflowElementIds: sample.overflowElementIds,
+        })
+      }
+      recovery.value.command = {
+        key: crypto.randomUUID(),
+        body: {
+          bundleHash: recovery.value.bundleHash,
+          adapterVersion: 'aippt.template-preview.v1',
+          rendererVersion: 'pptist-82ecf100',
+          confirmed: true,
+          samples,
+        },
+      }
+      await persist()
+    }
+    const command = recovery.value.command
+    const result = (
+      await api.request<TemplateVersion>(`/template-versions/${props.version.id}/preview`, {
+        method: 'POST',
+        body: command.body,
+        idempotencyKey: command.key,
+        etag: `"${recovery.value.revision}"`,
+        schema: 'TemplateVersion',
+        workspaceId,
+      })
+    ).data
+    if (!valid()) return
+    await removeTemplatePreview(owner, props.version.id)
+    recovery.value = undefined
+    bundle.value = undefined
+    view.value = undefined
+    emit('pending', false)
+    emit('updated', result)
+    notice.value =
+      result.status === 'validated'
+        ? '实际预览与容量核验已保存，可单独发布此版本。'
+        : '预览证据已保存，其他结构或能力问题仍需处理。'
+  } catch (failure) {
+    if (failure instanceof ApiError && [401, 403, 404].includes(failure.status)) {
+      bundle.value = undefined
+      view.value = undefined
+      ready.value = false
+      if (valid()) emit('denied')
+    }
+    if (valid())
+      error.value = failure instanceof Error ? failure.message : '核验提交未确认，请核对原请求。'
+  } finally {
+    busy.value = false
+  }
+}
+onMounted(load)
+onBeforeUnmount(() => {
+  active = false
+  generation++
+  releases.splice(0).forEach((release) => release())
+  emit('pending', false)
+})
+</script>
+<style scoped>
+.template-preview {
+  margin-top: 24px;
+  padding: 24px;
+  border: 1px solid #cbd6e8;
+  border-radius: 12px;
+  background: #f6f9ff;
+}
+header,
+nav {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  margin-bottom: 16px;
+}
+p {
+  line-height: 1.6;
+}
+button {
+  margin-top: 12px;
+}
+h3 {
+  margin: 0;
+  font-size: 21px;
+}
+.error {
+  color: #b42318;
+}
+</style>

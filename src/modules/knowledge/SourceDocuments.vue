@@ -56,6 +56,7 @@
     <table class="design-table">
       <thead>
         <tr>
+          <th v-if="canBatchManage">选择</th>
           <th>资料</th>
           <th>状态</th>
           <th>版本</th>
@@ -64,6 +65,15 @@
       </thead>
       <tbody>
         <tr v-for="item in items" :key="item.id">
+          <td v-if="canBatchManage">
+            <input
+              v-model="selectedIds"
+              type="checkbox"
+              :value="item.id"
+              :aria-label="`选择资料：${item.title}`"
+              :disabled="busy || unknown || batchLocked || item.status === 'deleting'"
+            />
+          </td>
           <td>
             <strong>{{ item.title }}</strong
             ><small>{{ item.assetName }}</small
@@ -100,6 +110,16 @@
         </tr>
       </tbody>
     </table>
+    <SourceBatchPanel
+      v-if="canBatchManage"
+      :knowledge="knowledge"
+      :selected="selectedSources"
+      :can-manage="canBatchManage"
+      :can-retry="actions.includes('task.control')"
+      :disabled="busy || unknown"
+      @locked="batchLocked = $event"
+      @completed="batchCompleted"
+    />
     <p v-if="!items.length" class="design-empty" role="status">
       {{
         !canRead
@@ -173,6 +193,7 @@ import type {
 } from '@aippt/protocol/types'
 import { api, ApiError } from '../shared/api'
 import KnowledgeIndexes from './KnowledgeIndexes.vue'
+import SourceBatchPanel from './SourceBatchPanel.vue'
 const props = defineProps<{ knowledge: KnowledgeBase; actions: string[]; canManage: boolean }>()
 const emit = defineEmits<{ close: []; changed: [] }>()
 const items = ref<SourceDocument[]>([]),
@@ -203,6 +224,17 @@ const canRead = computed(() => props.actions.includes('source.read')),
 const scope = computed(() =>
   props.knowledge.workspaceId ? { workspaceId: props.knowledge.workspaceId } : {}
 )
+const selectedIds = ref<string[]>([]),
+  batchLocked = ref(false)
+const canBatchManage = computed(() => props.canManage && props.actions.includes('source.manage'))
+const selectedSources = computed(() =>
+  items.value.filter((item) => selectedIds.value.includes(item.id))
+)
+async function batchCompleted(failedIds: string[]) {
+  selectedIds.value = failedIds
+  await load()
+  emit('changed')
+}
 const stateNames = {
   processing: '处理中',
   available: '可用',
@@ -577,6 +609,9 @@ onMounted(async () => {
 .source-id {
   overflow-wrap: anywhere;
   max-width: 300px;
+}
+.source-panel input[type='checkbox'] {
+  width: auto;
 }
 .source-versions {
   margin-top: 24px;

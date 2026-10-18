@@ -6,10 +6,42 @@
         <h1 id="template-title">模板与布局</h1>
         <p class="muted">选择已验证的页面结构，让每一页保持品牌一致。</p>
       </div>
-      <button class="primary" :disabled="!canCreate || busy" @click="openCreate">
+      <button
+        ref="importButton"
+        class="primary"
+        :disabled="!canCreate || busy"
+        :title="
+          workspaceId
+            ? '当前导入入口用于个人模板，请切换到我的模板'
+            : canCreate
+              ? '上传本地PPTX模板'
+              : '需要个人模板创建、资产创建和上传管理权限'
+        "
+        @click="openCreate"
+      >
         ＋ 导入模板
       </button>
     </header>
+    <div class="template-scope">
+      <label
+        >模板范围<select v-model="scope" :disabled="detailPending || editor" @change="changeScope">
+          <option value="personal">我的模板</option>
+          <option v-for="team in session.workspaces" :key="team.id" :value="team.id">
+            {{ team.name }}
+          </option>
+        </select></label
+      >
+      <button
+        v-if="session.workspaceCursor"
+        :disabled="session.busy || detailPending || editor"
+        @click="session.moreWorkspaces"
+      >
+        加载更多团队
+      </button>
+      <p class="muted">
+        {{ workspaceId ? '按当前团队授权预览与核验共享模板。' : '查看和管理当前账号的个人模板。' }}
+      </p>
+    </div>
     <form class="resource-toolbar" @submit.prevent="search">
       <label class="search-field"
         >搜索模板<input v-model="queryDraft" placeholder="按模板名称搜索" :disabled="busy" /></label
@@ -47,41 +79,7 @@
       <span>已显示 {{ items.length }} 个模板</span
       ><button :disabled="busy || !cursor" @click="load(true)">加载更多</button>
     </div>
-    <aside
-      v-if="editor"
-      class="resource-editor"
-      role="region"
-      aria-labelledby="template-editor-title"
-    >
-      <header>
-        <h2 id="template-editor-title" ref="heading" tabindex="-1">导入模板</h2>
-        <button :disabled="busy || unknown" @click="close">关闭</button>
-      </header>
-      <form @submit.prevent="create">
-        <label
-          >模板名称<input
-            v-model="draft.name"
-            :disabled="busy || unknown"
-            required
-            maxlength="120" /></label
-        ><label
-          >模板原件资产ID<input
-            v-model="draft.assetId"
-            :disabled="busy || unknown"
-            required
-            placeholder="已验证的模板资产ID" /></label
-        ><label
-          >页面比例<select v-model="draft.aspectRatio" :disabled="busy || unknown">
-            <option value="16:9">16:9</option>
-            <option value="4:3">4:3</option>
-          </select></label
-        ><button class="primary" :disabled="busy || unknown || !canCreate">提交验证</button>
-        <button v-if="unknown" type="button" :disabled="busy" @click="sendCreate">
-          核对上次请求
-        </button>
-        <p class="muted">模板原件需先通过上传和隔离验证；服务端验证通过后才会出现在可选模板中。</p>
-      </form>
-    </aside>
+    <TemplateImportPanel v-if="editor" @close="closeImport" @accepted="importAccepted" />
     <aside
       v-if="selected"
       class="resource-editor"
@@ -109,36 +107,64 @@
             <td>{{ version.id }}</td>
             <td>{{ versionNames[version.status] }}</td>
             <td>{{ readinessNames[version.generationReadiness.state] }}</td>
-            <td>
+            <td class="version-controls">
               <button :disabled="detailPending" @click="detail = version">查看报告与布局</button>
+              <button
+                class="primary"
+                :disabled="detailPending || !canStart(version)"
+                :title="
+                  canStart(version)
+                    ? selectionMode === 'change'
+                      ? '为当前文稿选择此确切版本'
+                      : '使用此确切版本起稿'
+                    : '需要文稿创建权限，以及已发布、可用于生成的模板版本'
+                "
+                @click="emit('start', version.id, $event.currentTarget as HTMLElement, workspaceId)"
+              >
+                {{ selectionMode === 'change' ? '选择此版本换模板' : '使用此版本创作' }}
+              </button>
             </td>
           </tr>
         </tbody>
       </table>
       <TemplateVersionDetails
         v-if="detail && !versionBusy && !versionError"
-        :key="detail.id"
+        :key="`${workspaceId ?? 'personal'}:${detail.id}`"
         :version="detail"
         :can-manage="canManage"
+        :workspace-id="workspaceId"
+        :actions="actions"
         @updated="updateVersion"
         @pending="detailPending = $event"
+        @denied="authorizationLost"
       />
     </aside>
   </section>
 </template>
 <script setup lang="ts">
-import { computed, nextTick, onMounted, reactive, ref } from 'vue'
+import { computed, nextTick, onMounted, ref } from 'vue'
 import type {
   Accepted,
   Template,
-  TemplateInput,
   TemplateList,
   TemplateVersion,
   TemplateVersionList,
+  Workspace,
 } from '@aippt/protocol/types'
 import { api, ApiError } from '../shared/api'
 import { useSession } from '../identity/session'
 import TemplateVersionDetails from './TemplateVersionDetails.vue'
+import TemplateImportPanel from './TemplateImportPanel.vue'
+const props = defineProps<{ selectionMode?: 'create' | 'change' }>()
+const emit = defineEmits<{
+  start: [versionId: string, trigger: HTMLElement, workspaceId: string | undefined]
+}>()
+const scope = ref('personal'),
+  teamActions = ref<string[]>([])
+const workspaceId = computed(() => (scope.value === 'personal' ? undefined : scope.value))
+const actions = computed(() =>
+  workspaceId.value ? teamActions.value : (session.me?.personalActions ?? [])
+)
 const session = useSession(),
   items = ref<Template[]>([]),
   cursor = ref<string | null>(null),
@@ -148,14 +174,24 @@ const session = useSession(),
   error = ref(''),
   notice = ref(''),
   editor = ref(false),
-  unknown = ref(false),
   selected = ref<Template | null>(null),
   versions = ref<TemplateVersion[]>([]),
   versionBusy = ref(false),
-  versionError = ref(''),
-  heading = ref<HTMLElement>()
+  versionError = ref('')
 const detail = ref<TemplateVersion | null>(null)
 const detailPending = ref(false)
+const importButton = ref<HTMLButtonElement>()
+function canStart(version: TemplateVersion) {
+  return (
+    session.me?.personalActions.includes(
+      props.selectionMode === 'change' ? 'deck.edit' : 'deck.create'
+    ) &&
+    canRead.value &&
+    selected.value?.status === 'published' &&
+    version.status === 'published' &&
+    version.generationReadiness.state === 'ready'
+  )
+}
 const versionNames = {
   parsing: '正在解析',
   draft: '待确认',
@@ -165,40 +201,120 @@ const versionNames = {
   failed: '验证失败',
 }
 const readinessNames = { preparing: '准备中', ready: '可用于生成', blocked: '需要处理问题' }
-const canManage = computed(() => session.me?.personalActions.includes('template.manage') ?? false)
+const canManage = computed(
+  () =>
+    actions.value.includes('template.manage') &&
+    (selected.value?.ownerId === session.me?.user.id ||
+      (!!workspaceId.value &&
+        [
+          'workspace.read',
+          'workspace.manage',
+          'workspace.members.manage',
+          'workspace.roles.assign',
+        ].every((action) => actions.value.includes(action))))
+)
 function updateVersion(value: TemplateVersion) {
+  if (detail.value?.id !== value.id || selected.value?.id !== value.templateId) return
   versions.value = versions.value.map((version) => (version.id === value.id ? value : version))
   detail.value = value
 }
-let pending: { key: string; body: TemplateInput } | null = null
-let versionRequest = 0
-const draft = reactive<TemplateInput>({
-  name: '',
-  assetId: '',
-  aspectRatio: '16:9',
-  visibility: 'private',
-  workspaceId: null,
-})
-const canRead = computed(() => session.me?.personalActions.includes('template.read') ?? false),
-  canCreate = computed(() => session.me?.personalActions.includes('template.create') ?? false),
+function authorizationLost() {
+  listRequest++
+  versionRequest++
+  items.value = []
+  cursor.value = null
+  selected.value = null
+  detail.value = null
+  versions.value = []
+  detailPending.value = false
+  busy.value = false
+  teamActions.value = []
+  error.value = '模板访问资格已变化，请重新选择范围核对当前授权。'
+}
+let versionRequest = 0,
+  listRequest = 0,
+  scopeRequest = 0
+const canRead = computed(() => actions.value.includes('template.read')),
+  canCreate = computed(
+    () =>
+      !workspaceId.value &&
+      ['template.create', 'asset.create', 'asset.owner'].every((action) =>
+        session.me?.personalActions.includes(action)
+      )
+  ),
   names = { draft: '草稿', published: '已发布', inactive: '已停用' }
 async function load(append = false) {
-  if (!canRead.value) return
+  const request = ++listRequest
+  if (!canRead.value) {
+    items.value = []
+    cursor.value = null
+    return
+  }
   busy.value = true
   error.value = ''
   try {
     const params = new URLSearchParams({ limit: '20', query: query.value })
     if (append && cursor.value) params.set('cursor', cursor.value)
     const data = (
-      await api.request<TemplateList>(`/templates?${params}`, { schema: 'TemplateList' })
+      await api.request<TemplateList>(`/templates?${params}`, {
+        schema: 'TemplateList',
+        workspaceId: workspaceId.value,
+      })
     ).data
+    if (request !== listRequest) return
     items.value = append ? [...items.value, ...data.items] : data.items
     cursor.value = data.nextCursor
   } catch (failure) {
-    if (failure instanceof ApiError && [401, 403].includes(failure.status)) items.value = []
+    if (request !== listRequest) return
+    if (failure instanceof ApiError && [401, 403, 404].includes(failure.status)) {
+      items.value = []
+      cursor.value = null
+      selected.value = null
+      detail.value = null
+      versions.value = []
+      versionRequest++
+    }
     error.value = failure instanceof Error ? failure.message : '模板读取失败'
   } finally {
-    busy.value = false
+    if (request === listRequest) busy.value = false
+  }
+}
+async function changeScope() {
+  const request = ++scopeRequest,
+    workspace = workspaceId.value
+  // 范围切换同时隔离列表、版本和预览，迟到的旧团队响应不能恢复敏感内容。
+  listRequest++
+  versionRequest++
+  items.value = []
+  cursor.value = null
+  selected.value = null
+  detail.value = null
+  versions.value = []
+  versionBusy.value = false
+  versionError.value = ''
+  teamActions.value = []
+  query.value = ''
+  queryDraft.value = ''
+  notice.value = ''
+  error.value = ''
+  busy.value = true
+  try {
+    if (workspace) {
+      const result = await api.request<Workspace>(`/workspaces/${workspace}`, {
+        workspaceId: workspace,
+        schema: 'Workspace',
+      })
+      if (request !== scopeRequest) return
+      teamActions.value = result.data.actions
+    }
+  } catch (failure) {
+    if (request === scopeRequest)
+      error.value = failure instanceof Error ? failure.message : '团队授权读取失败'
+  } finally {
+    if (request === scopeRequest) {
+      busy.value = false
+      await load()
+    }
   }
 }
 function search() {
@@ -208,45 +324,14 @@ function search() {
 }
 function openCreate() {
   editor.value = true
-  void nextTick(() => heading.value?.focus())
 }
-function close() {
-  if (!busy.value && !unknown.value) editor.value = false
+function closeImport() {
+  editor.value = false
+  void nextTick(() => importButton.value?.focus())
 }
-async function create() {
-  if (busy.value || unknown.value || !canCreate.value) return
-  // 冻结键与正文，未知结果核对时不能把后续编辑当成同一请求。
-  pending = { key: crypto.randomUUID(), body: { ...draft } }
-  await sendCreate()
-}
-async function sendCreate() {
-  if (busy.value || !pending) return
-  const wasUnknown = unknown.value
-  busy.value = true
-  error.value = ''
-  try {
-    const data = await api.request<Accepted>('/templates', {
-      method: 'POST',
-      body: pending.body,
-      idempotencyKey: pending.key,
-      schema: 'Accepted',
-    })
-    notice.value = `模板已受理验证，任务 ${data.data.taskId}`
-    pending = null
-    unknown.value = false
-    editor.value = false
-    await load()
-  } catch (failure) {
-    unknown.value = wasUnknown || !(failure instanceof ApiError) || failure.status >= 500
-    if (!unknown.value) pending = null
-    error.value = unknown.value
-      ? '模板提交结果尚未确认，请核对上次请求。'
-      : failure instanceof Error
-        ? failure.message
-        : '模板提交失败'
-  } finally {
-    busy.value = false
-  }
+function importAccepted(receipt: Accepted) {
+  notice.value = `模板已受理验证，任务 ${receipt.taskId}`
+  void load()
 }
 async function showVersions(item: Template) {
   const request = ++versionRequest
@@ -260,6 +345,7 @@ async function showVersions(item: Template) {
     const data = (
       await api.request<TemplateVersionList>(`/templates/${item.id}/versions?limit=20`, {
         schema: 'TemplateVersionList',
+        workspaceId: workspaceId.value,
       })
     ).data
     if (request === versionRequest && selected.value?.id === item.id) versions.value = data.items
@@ -273,6 +359,26 @@ async function showVersions(item: Template) {
 onMounted(() => load())
 </script>
 <style scoped>
+.template-scope {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 20px;
+  margin: 24px 0;
+}
+.template-scope label {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  white-space: nowrap;
+}
+.template-scope select {
+  min-width: 180px;
+  max-width: 320px;
+}
+.version-controls button {
+  margin: 4px 8px 4px 0;
+}
 .resource-editor {
   background: #fff;
   border: 1px solid #dbe3f1;

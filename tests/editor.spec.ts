@@ -1,0 +1,990 @@
+import { expect, test, type Page } from '@playwright/test'
+import type { DocumentOperationReceipt, ManualDocumentOperationInput } from '@aippt/protocol/types'
+import { applyDocumentChanges } from '@aippt/protocol/operations'
+import { publicValidator } from '@aippt/protocol/validate'
+import { draftFixture, draftIds, draftNow } from './page-draft-fixture'
+import { navigate } from './navigation'
+import { createHash } from 'node:crypto'
+
+const browserErrors = new WeakMap<Page, string[]>()
+test.afterEach(async ({ page }) => {
+  expect(browserErrors.get(page) ?? []).toEqual([])
+})
+
+async function setup(
+  page: Page,
+  unknown = false,
+  text:
+    | boolean
+    | 'spaced-text'
+    | 'shape-text'
+    | 'theme-text'
+    | 'theme-shape-text'
+    | 'table'
+    | 'styled-table'
+    | 'literal-table'
+    | 'chart'
+    | 'image' = false
+) {
+  const pageErrors: string[] = []
+  browserErrors.set(page, pageErrors)
+  page.on('pageerror', (failure) => pageErrors.push(failure.message))
+  const { workspace, envelope } = draftFixture()
+  workspace.documentModel.pages = [envelope.draft.semanticPage]
+  workspace.documentModel.slideOrder = [envelope.draft.slideId]
+  if (
+    text === true ||
+    text === 'spaced-text' ||
+    text === 'shape-text' ||
+    text === 'theme-text' ||
+    text === 'theme-shape-text'
+  ) {
+    const base = workspace.documentModel.pages[0].elements[0]
+    workspace.documentModel.pages[0].elements[0] = {
+      ...base,
+      kind: 'text',
+      content: {
+        paragraphs: [
+          {
+            paragraphId: '00000000-0000-4000-8000-000000000020',
+            paragraphStyle: {},
+            runs: [
+              {
+                kind: 'text',
+                runId: '00000000-0000-4000-8000-000000000021',
+                text: '原始中文标题',
+                runStyle: { fontSize: 24, color: { kind: 'srgb', value: '#ffffff', alpha: 1 } },
+              },
+            ],
+          },
+        ],
+        textFrame: {
+          margins: { top: 0, left: 0, right: 0, bottom: 0 },
+          verticalAlign: 'top',
+          direction: 'horizontal',
+          overflow: 'error',
+        },
+      },
+    }
+    if (text === 'spaced-text') {
+      const element = workspace.documentModel.pages[0].elements[0]
+      if (element.kind === 'text') {
+        const paragraph = element.content.paragraphs[0]
+        paragraph.paragraphStyle.lineSpacing = { kind: 'multiple', value: 1.8 }
+        if (paragraph.runs[0].kind === 'text')
+          paragraph.runs[0].runStyle = {
+            bold: true,
+            fontSize: 18,
+            characterSpacing: 1.2,
+            color: { kind: 'srgb', value: '#ffffff', alpha: 1 },
+          }
+        element.content.paragraphs.push({
+          paragraphId: '00000000-0000-4000-8000-000000000022',
+          paragraphStyle: { lineSpacing: { kind: 'multiple', value: 1.8 }, spaceBefore: 7 },
+          runs: [
+            {
+              kind: 'text',
+              runId: '00000000-0000-4000-8000-000000000023',
+              text: '第二段内容',
+              runStyle: {
+                bold: true,
+                fontSize: 18,
+                characterSpacing: 1.2,
+                color: { kind: 'srgb', value: '#ffffff', alpha: 1 },
+              },
+            },
+          ],
+        })
+      }
+    }
+    if (text === 'theme-text' || text === 'theme-shape-text') {
+      const element = workspace.documentModel.pages[0].elements[0]
+      if (element.kind !== 'text') throw new Error('主题文字夹具错误')
+      const run = element.content.paragraphs[0].runs[0]
+      if (run.kind !== 'text') throw new Error('主题文字夹具缺少run')
+      run.runStyle.font = { kind: 'theme', token: 'minorEastAsian' }
+      run.runStyle.color = { kind: 'theme', token: 'accent1', transforms: [] }
+    }
+    if (text === 'shape-text' || text === 'theme-shape-text') {
+      const element = workspace.documentModel.pages[0].elements[0]
+      if (element.kind !== 'text' || base.kind !== 'shape') throw new Error('形状文字夹具错误')
+      element.content.textFrame.margins = { top: 3, right: 7, bottom: 9, left: 11 }
+      element.content.textFrame.verticalAlign = 'middle'
+      element.content.paragraphs[0].paragraphStyle = {
+        alignment: 'center',
+        lineSpacing: { kind: 'multiple', value: 1.8 },
+      }
+      workspace.documentModel.pages[0].elements[0] = {
+        ...base,
+        geometry: { ...base.geometry, width: 260, height: 100 },
+        content: { ...base.content, text: element.content },
+      }
+    }
+  }
+  if (text === 'chart') {
+    const base = workspace.documentModel.pages[0].elements[0]
+    workspace.documentModel.pages[0].elements[0] = {
+      ...base,
+      kind: 'chart',
+      content: {
+        chartType: 'column',
+        categories: [{ categoryId: '00000000-0000-4000-8000-000000000041', label: '销量' }],
+        series: [
+          {
+            seriesId: '00000000-0000-4000-8000-000000000042',
+            name: '华东',
+            points: [
+              {
+                pointId: '00000000-0000-4000-8000-000000000043',
+                categoryId: '00000000-0000-4000-8000-000000000041',
+                value: 24,
+              },
+            ],
+            color: null,
+          },
+        ],
+        axes: [],
+        legend: { visible: false, position: 'bottom' },
+        labels: {
+          visible: true,
+          showValue: true,
+          showSeries: false,
+          showCategory: false,
+          showPercent: false,
+        },
+        numberFormat: 'General',
+        unit: null,
+      },
+    }
+  }
+  if (text === 'table' || text === 'literal-table' || text === 'styled-table') {
+    const base = workspace.documentModel.pages[0].elements[0]
+    workspace.documentModel.pages[0].elements[0] = {
+      ...base,
+      kind: 'table',
+      content: {
+        rows: [{ rowId: '00000000-0000-4000-8000-000000000030', height: 30 }],
+        columns: [{ columnId: '00000000-0000-4000-8000-000000000031', width: 200 }],
+        merges: [],
+        cells: [
+          {
+            cellId: '00000000-0000-4000-8000-000000000032',
+            rowId: '00000000-0000-4000-8000-000000000030',
+            columnId: '00000000-0000-4000-8000-000000000031',
+            value: { kind: 'number', value: 12 },
+            style: {},
+            text: {
+              paragraphs: [
+                {
+                  paragraphId: '00000000-0000-4000-8000-000000000033',
+                  paragraphStyle: {},
+                  runs: [
+                    {
+                      kind: 'text',
+                      runId: '00000000-0000-4000-8000-000000000034',
+                      text: '12',
+                      runStyle: {},
+                    },
+                  ],
+                },
+              ],
+              textFrame: {
+                margins: { top: 0, left: 0, right: 0, bottom: 0 },
+                verticalAlign: 'top',
+                direction: 'horizontal',
+                overflow: 'error',
+              },
+            },
+          },
+        ],
+      },
+    }
+    const element = workspace.documentModel.pages[0].elements[0]
+    if (text === 'styled-table' && element.kind === 'table') {
+      const cell = element.content.cells[0]
+      cell.style = {
+        fill: { kind: 'solid', color: { kind: 'srgb', value: '#3157d5', alpha: 1 } },
+        verticalAlign: 'middle',
+      }
+      cell.text.paragraphs[0].paragraphStyle.alignment = 'center'
+      const run = cell.text.paragraphs[0].runs[0]
+      if (run.kind === 'text')
+        run.runStyle = {
+          fontSize: 20,
+          bold: true,
+          color: { kind: 'srgb', value: '#ffffff', alpha: 1 },
+        }
+      element.content.rows[0].height = 60
+      element.geometry.height = 60
+    }
+    if (text === 'literal-table' && element.kind === 'table') {
+      const literal = '<img src=x onerror="window.tableExecuted=true"> 中文 空格'
+      element.content.cells[0].value = { kind: 'text', value: literal }
+      const run = element.content.cells[0].text.paragraphs[0].runs[0]
+      if (run.kind === 'text') run.text = literal
+    }
+  }
+  workspace.writeControl.mode = 'editable'
+  workspace.writeControl.generationTaskId = null
+  workspace.activeTaskIds = []
+  const imageBytes = Buffer.from(
+    'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aZ1sAAAAASUVORK5CYII=',
+    'base64'
+  )
+  const imageAsset = '00000000-0000-4000-8000-000000000060'
+  const imageHash = createHash('sha256').update(imageBytes).digest('hex')
+  if (text === 'image') {
+    const base = workspace.documentModel.pages[0].elements[0]
+    workspace.documentModel.resourceManifest = [
+      {
+        assetId: imageAsset,
+        sha256: imageHash,
+        byteLength: imageBytes.length,
+        mediaType: 'image/png',
+        role: 'image',
+        licenseStatus: 'confirmed',
+      },
+    ]
+    workspace.documentModel.pages[0].elements[0] = {
+      ...base,
+      kind: 'image',
+      geometry: { ...base.geometry, width: 100, height: 100 },
+      style: {},
+      content: {
+        assetId: imageAsset,
+        sourceWidth: 1,
+        sourceHeight: 1,
+        crop: { left: 0, right: 0, top: 0, bottom: 0 },
+        fit: 'cover',
+        altText: '已登记图片',
+        attribution: {
+          sourceVersionId: null,
+          sourceUrl: 'https://example.test',
+          credit: '原作者',
+          license: 'CC BY',
+          licenseConfirmed: true,
+        },
+      },
+    }
+    await page.route('**/editor-image-fixture.png', (route) =>
+      route.fulfill({ body: imageBytes, contentType: 'image/png' })
+    )
+  }
+  const list = (items: unknown[]) => ({
+    items,
+    nextCursor: null,
+    totalCount: null,
+    snapshotAt: draftNow,
+  })
+  const operations: ManualDocumentOperationInput[] = [],
+    receipts = new Map<string, DocumentOperationReceipt>()
+  let lose = unknown,
+    receiptReads = 0
+  await page.route('**/api/v1/**', async (route) => {
+    const path = new URL(route.request().url()).pathname.replace('/api/v1', '')
+    if (path === `/assets/${imageAsset}/download`) {
+      await route.fulfill({
+        json: {
+          assetId: imageAsset,
+          sha256: imageHash,
+          filename: 'image.png',
+          expiresAt: '2099-01-01T00:00:00Z',
+          url: new URL('/editor-image-fixture.png', page.url()).href,
+        },
+      })
+      return
+    }
+    if (path.endsWith('/events')) {
+      await route.fulfill({ contentType: 'text/event-stream', body: ': fixture\n\n' })
+      return
+    }
+    if (path.endsWith('/operations') && route.request().method() === 'POST') {
+      const command = route.request().postDataJSON() as ManualDocumentOperationInput
+      expect(publicValidator.check('ManualDocumentOperationInput', command)).toEqual([])
+      operations.push(command)
+      const result = applyDocumentChanges(workspace.documentModel, command.basis, command.changes)
+      workspace.documentModel = result.model
+      const receipt: DocumentOperationReceipt = {
+        operationId: command.operationId,
+        deckId: workspace.deck.id,
+        origin: 'manual',
+        schemaVersion: 1,
+        inputRevision: command.basis.contentRevision,
+        manualContext: command.manualContext,
+        confirmedAt: draftNow,
+        writeControl: workspace.writeControl,
+        cursor: command.operationId,
+        status: 'committed',
+        resultRevision: result.model.contentRevision,
+        structureRevision: result.model.structureRevision,
+        environmentRevision: result.model.environmentRevision,
+        elementRevisions: [],
+        removedElementIds: [],
+        removedSlideIds: [],
+        normalizedChanges: command.changes,
+        ruleVersion: 'document-rules.v1',
+      }
+      receipts.set(command.operationId, receipt)
+      if (lose) {
+        lose = false
+        await route.abort()
+        return
+      }
+      await route.fulfill({ status: 201, json: receipt })
+      return
+    }
+    if (path.startsWith('/document-operations/')) {
+      receiptReads++
+      const receipt = receipts.get(path.split('/').pop()!)
+      await route.fulfill({
+        status: receipt ? 200 : 404,
+        json: receipt ?? { code: 'NOT_FOUND', message: '尚未受理' },
+      })
+      return
+    }
+    const data =
+      path === '/me'
+        ? {
+            user: { id: draftIds.deck, displayName: '编辑用户' },
+            csrfToken: 'test',
+            platformActions: [],
+            personalActions: [
+              'deck.read',
+              'deck.edit',
+              'deck.save',
+              'authoring.read',
+              'authoring.write',
+              'ai.use',
+              'task.read',
+            ],
+            session: {
+              createdAt: draftNow,
+              idleExpiresAt: draftNow,
+              absoluteExpiresAt: draftNow,
+              authorizationRevision: 1,
+              identityCheckedAt: draftNow,
+            },
+          }
+        : path === '/workspaces'
+          ? list([])
+          : path === '/decks'
+            ? list([workspace.deck])
+            : path.endsWith('/workspace')
+              ? workspace
+              : path.endsWith('/messages') || path.endsWith('/proposals')
+                ? list([])
+                : null
+    await route.fulfill({
+      status: data ? 200 : 404,
+      json: data ?? { code: 'NOT_FOUND', message: '无夹具' },
+    })
+  })
+  await page.goto('/')
+  await navigate(page, '我的演示文稿')
+  await page.getByRole('button', { name: '打开会话', exact: true }).click()
+  await page.getByRole('button', { name: '在线编辑', exact: true }).click()
+  await expect(page.locator('.pptist-editor')).toBeVisible()
+  return { workspace, operations, pageErrors, receiptReads: () => receiptReads }
+}
+
+test('新建PPTist文本框连续保存保留永久身份，结束输入和重开不丢最后输入', async ({ page }) => {
+  const f = await setup(page)
+  await page.locator('.add-element-handler .group-btn-main').filter({ hasText: '文本框' }).click()
+  const canvas = page.locator('.center-body .viewport')
+  const bounds = await canvas.boundingBox()
+  expect(bounds).not.toBeNull()
+  await page.mouse.move(bounds!.x + 40, bounds!.y + 40)
+  await page.mouse.down()
+  await page.mouse.move(bounds!.x + 240, bounds!.y + 100, { steps: 8 })
+  await page.mouse.up()
+  const text = page.locator('.center-body .ProseMirror[contenteditable="true"]')
+  await text.fill('新建中文文本')
+  await page.getByRole('button', { name: /保存正文|核对并继续保存/ }).click()
+  await expect(page.getByText('正文已由服务器确认。')).toBeVisible()
+  const created = f.workspace.documentModel.pages[0].elements.find(
+    (element) => element.kind === 'text'
+  )!
+  expect(created).toBeDefined()
+  const id = created.elementId
+  await text.fill('第二次中文编辑')
+  await page.getByRole('button', { name: /保存正文|核对并继续保存/ }).click()
+  await expect(page.getByText('正文已由服务器确认。')).toBeVisible()
+  const updated = f.workspace.documentModel.pages[0].elements.find(
+    (element) => element.elementId === id
+  )!
+  expect(updated.kind === 'text' && updated.content.paragraphs[0].runs[0]).toMatchObject({
+    text: '第二次中文编辑',
+  })
+  expect(f.workspace.documentModel.pages[0].elements).toHaveLength(2)
+  await text.fill('关闭前最后输入')
+  // PPTist首个Esc选择父段落；关闭产品工作台时仍须冲刷输入，选区装饰不能进入正文。
+  await page.keyboard.press('Escape')
+  await page.getByRole('button', { name: '返回会话', exact: true }).click()
+  await page.getByRole('button', { name: '在线编辑', exact: true }).click()
+  await expect(page.locator('.center-body').getByText('关闭前最后输入')).toBeVisible()
+})
+
+test('PPTist原生表格即时保存数值，复开保持单元格身份', async ({ page }) => {
+  const f = await setup(page, false, 'table')
+  await page.locator('.center-body .table-mask').dblclick()
+  await page.locator('.center-body .editable-table .cell-text').dblclick()
+  const cell = page.locator('.center-body .custom-textarea')
+  await expect(cell).toBeVisible()
+  await cell.fill('350')
+  await page.getByRole('button', { name: /保存正文|核对并继续保存/ }).click()
+  await expect(page.getByText('正文已由服务器确认。')).toBeVisible()
+  const element = f.workspace.documentModel.pages[0].elements[0]
+  expect(element.kind === 'table' && element.content.cells[0].value).toEqual({
+    kind: 'number',
+    value: 350,
+  })
+  expect(element.kind === 'table' && element.content.cells[0].cellId).toBe(
+    '00000000-0000-4000-8000-000000000032'
+  )
+  await page.getByRole('button', { name: '返回会话', exact: true }).click()
+  await page.getByRole('button', { name: '在线编辑', exact: true }).click()
+  await expect(page.locator('.center-body .cell-text')).toHaveText('350')
+})
+
+test('业务模型带样式的表格交给PPTist原生渲染和文字编辑，保存复开保留样式', async ({ page }) => {
+  const f = await setup(page, false, 'styled-table')
+  const original = structuredClone(f.workspace.documentModel.pages[0].elements[0])
+  await page.locator('.center-body .table-mask').dblclick()
+  await page.locator('.center-body .editable-table .cell-text').dblclick()
+  await page.locator('.center-body .custom-textarea').fill('350')
+  await page.getByRole('button', { name: /保存正文|核对并继续保存/ }).click()
+  await expect(page.getByText('正文已由服务器确认。')).toBeVisible()
+  const updated = f.workspace.documentModel.pages[0].elements[0]
+  if (original.kind !== 'table' || updated.kind !== 'table') throw new Error('表格身份丢失')
+  expect(updated.content.cells[0].style).toEqual(original.content.cells[0].style)
+  expect(updated.content.cells[0].value).toEqual({ kind: 'number', value: 350 })
+  expect(updated.content.cells[0].text.paragraphs[0].runs[0]).toMatchObject({
+    runId: original.content.cells[0].text.paragraphs[0].runs[0].runId,
+    runStyle: { fontSize: 20, bold: true },
+  })
+  await page.getByRole('button', { name: '返回会话', exact: true }).click()
+  await page.getByRole('button', { name: '在线编辑', exact: true }).click()
+  const cell = page.locator('.center-body .cell-text')
+  await expect(cell).toHaveText('350')
+  await expect(cell).toHaveCSS('font-weight', '700')
+  await expect(cell).toHaveCSS('color', 'rgb(255, 255, 255)')
+  for (const width of [1440, 1920, 2560]) {
+    await page.setViewportSize({ width, height: 1000 })
+    expect(
+      await page
+        .locator('.editor-workspace')
+        .evaluate((node) => node.scrollWidth <= node.clientWidth)
+    ).toBe(true)
+    await page.screenshot({ path: `test-results/table-adapter-${width}.png` })
+  }
+})
+
+test('现有正式图片由PPTist显示和移动，保存复开保持资产、署名且不保存临时URL', async ({ page }) => {
+  const f = await setup(page, false, 'image')
+  const original = structuredClone(f.workspace.documentModel.pages[0].elements[0].content)
+  const image = page.locator('.center-body .editable-element-image img')
+  await expect(image).toBeVisible()
+  await expect.poll(() => image.evaluate((node) => (node as HTMLImageElement).naturalWidth)).toBe(1)
+  await page.getByRole('button', { name: /保存正文|核对并继续保存/ }).click()
+  await expect(page.getByText('正文已由服务器确认。')).toBeVisible()
+  expect(f.operations).toHaveLength(0)
+  await expect(image).toHaveAttribute('alt', '已登记图片')
+  await page.locator('.center-body .editable-element-image').click({ position: { x: 20, y: 20 } })
+  await page.keyboard.press('ArrowRight')
+  await page.getByRole('button', { name: /保存正文|核对并继续保存/ }).click()
+  await expect(page.getByText('正文已由服务器确认。')).toBeVisible()
+  expect(f.operations).toHaveLength(1)
+  expect(f.operations[0].changes.map((change) => change.kind)).toEqual(['transformElements'])
+  expect(f.workspace.documentModel.pages[0].elements[0].content).toEqual(original)
+  expect(JSON.stringify(f.operations)).not.toContain('blob:')
+  await page.getByRole('button', { name: '返回会话', exact: true }).click()
+  await page.getByRole('button', { name: '在线编辑', exact: true }).click()
+  await expect.poll(() => image.evaluate((node) => (node as HTMLImageElement).naturalWidth)).toBe(1)
+  await page.screenshot({ path: 'test-results/editor-image-1440.png' })
+})
+
+test('图表原生弹层可交互，非法文字不能变零，修改保持point身份', async ({ page }) => {
+  const f = await setup(page, false, 'chart')
+  const chart = page.locator('.center-body .editable-element-chart')
+  await chart.dblclick({ position: { x: 30, y: 30 } })
+  const editor = page.locator('.editor-workspace .chart-data-editor')
+  await expect(editor).toBeVisible()
+  await editor.locator('#cell-1-1').fill('12万元')
+  await editor.getByText('确认', { exact: true }).click()
+  await expect(editor.getByRole('alert')).toContainText('明确的有限数值')
+  expect(f.operations).toHaveLength(0)
+  await editor.locator('#cell-1-1').fill('37')
+  await editor.getByText('确认', { exact: true }).click()
+  await expect(editor).toHaveCount(0)
+  await page.getByRole('button', { name: /保存正文|核对并继续保存/ }).click()
+  await expect(page.getByText('正文已由服务器确认。')).toBeVisible()
+  const element = f.workspace.documentModel.pages[0].elements[0]
+  expect(element.kind === 'chart' && element.content.series[0].points[0]).toMatchObject({
+    pointId: '00000000-0000-4000-8000-000000000043',
+    value: 37,
+  })
+  await chart.dblclick({ position: { x: 30, y: 30 } })
+  await expect(editor).toBeVisible()
+  await page.keyboard.press('Escape')
+  await expect(editor).toHaveCount(0)
+  await expect(page.locator('.editor-workspace')).toBeVisible()
+})
+
+test('表格编辑态将HTML当作文字，保存复开保留中文和普通空格', async ({ page }) => {
+  const f = await setup(page, false, 'literal-table')
+  await page.locator('.center-body .table-mask').dblclick()
+  await page.locator('.center-body .cell-text').dblclick()
+  const cell = page.locator('.center-body .custom-textarea')
+  await expect(cell.locator('img')).toHaveCount(0)
+  await cell.fill('<img src=x onerror="window.tableExecuted=true"> 改后 中文 空格')
+  await page.getByRole('button', { name: /保存正文|核对并继续保存/ }).click()
+  await expect(page.getByText('正文已由服务器确认。')).toBeVisible()
+  const element = f.workspace.documentModel.pages[0].elements[0]
+  expect(element.kind === 'table' && element.content.cells[0].value).toEqual({
+    kind: 'text',
+    value: '<img src=x onerror="window.tableExecuted=true"> 改后 中文 空格',
+  })
+  await page.getByRole('button', { name: '返回会话', exact: true }).click()
+  await page.getByRole('button', { name: '在线编辑', exact: true }).click()
+  await expect(page.locator('.center-body img')).toHaveCount(0)
+  expect(await page.evaluate(() => 'tableExecuted' in window)).toBe(false)
+})
+
+test('未接通动作禁用，上游模板未开放，缩放弹层位于编辑对话框内', async ({ page }) => {
+  await setup(page)
+  const picture = page.locator('.add-element-handler').getByText('图片', { exact: true })
+  expect(await picture.evaluate((node) => !!node.closest('[inert][aria-disabled="true"]'))).toBe(
+    true
+  )
+  expect(
+    await page.locator('.add-slide .select-btn').evaluate((node) => !!node.closest('[inert]'))
+  ).toBe(true)
+  await page.locator('.center-body .editable-element-shape').click({ position: { x: 30, y: 30 } })
+  await page.keyboard.press('Control+g')
+  await expect(page.getByText('分组、锁定及对象层级调整暂未开放云端保存。')).toBeVisible()
+  await page.locator('.right-handler .popover .text').click()
+  await page
+    .locator('.editor-workspace .popover-content')
+    .getByText('200%', { exact: true })
+    .click()
+  await expect(page.locator('.right-handler .popover .text')).toHaveText('200%')
+})
+
+test('保存前重新授权，撤权后关闭原生画布并清理该文稿离线缓存', async ({ page }) => {
+  const f = await setup(page)
+  await page.locator('.center-body .editable-element-shape').click({ position: { x: 30, y: 30 } })
+  await page.keyboard.press('ArrowRight')
+  await expect
+    .poll(() =>
+      page.evaluate(async () => {
+        const db = await new Promise<IDBDatabase>((resolve, reject) => {
+          const request = indexedDB.open('aippt-editor-recovery')
+          request.onsuccess = () => resolve(request.result)
+          request.onerror = () => reject(request.error)
+        })
+        const records = await new Promise<number>((resolve, reject) => {
+          const request = db.transaction('drafts').objectStore('drafts').count()
+          request.onsuccess = () => resolve(request.result)
+          request.onerror = () => reject(request.error)
+        })
+        db.close()
+        return records
+      })
+    )
+    .toBe(1)
+  await page.route('**/api/v1/decks/*/workspace', (route) =>
+    route.fulfill({
+      status: 403,
+      json: { code: 'PERMISSION_DENIED', message: '已撤销文稿访问权限' },
+    })
+  )
+  await page.getByRole('button', { name: /保存正文|核对并继续保存/ }).click()
+  await expect(page.getByText('当前已无此文稿的访问权限，请返回会话重新核对。')).toBeVisible()
+  await expect(page.locator('.cloud-pptist')).toHaveCount(0)
+  expect(f.operations).toHaveLength(0)
+  const recovery = await page.evaluate(async (id) => {
+    const module = await import('/src/modules/editor/editor-recovery.ts')
+    return module.readEditorRecovery(id, id)
+  }, f.workspace.deck.id)
+  expect(recovery).toBeNull()
+})
+
+test('PPTist原生中文富文本和演讲备注往返保存，不保存备注HTML', async ({ page }) => {
+  const f = await setup(page, false, true)
+  await page.locator('.center-body .editable-element-text').dblclick({ position: { x: 50, y: 20 } })
+  const text = page.locator('.center-body .ProseMirror[contenteditable="true"]')
+  await expect(text).toBeVisible()
+  await text.fill('手动修改中文标题')
+  await page.getByRole('button', { name: /保存正文|核对并继续保存/ }).click()
+  await expect(page.getByText('正文已由服务器确认。')).toBeVisible()
+  const element = f.workspace.documentModel.pages[0].elements[0]
+  expect(element.kind === 'text' && element.content.paragraphs[0].runs[0]).toMatchObject({
+    kind: 'text',
+    text: '手动修改中文标题',
+  })
+  const remark = page.locator('.center-bottom .ProseMirror[contenteditable="true"]')
+  await remark.fill('来源待复核\n用户自写备注')
+  await page.getByRole('button', { name: /保存正文|核对并继续保存/ }).click()
+  await expect(page.getByText('正文已由服务器确认。')).toBeVisible()
+  expect(f.workspace.documentModel.pages[0].notes).toBe('来源待复核\n用户自写备注')
+})
+
+test('仅打开和保存PPTist中文文本不产生正文修改', async ({ page }) => {
+  const f = await setup(page, false, true)
+  await page.getByRole('button', { name: /保存正文|核对并继续保存/ }).click()
+  await expect(page.getByText('正文已由服务器确认。')).toBeVisible()
+  expect(f.operations).toHaveLength(0)
+  expect(f.pageErrors).toEqual([])
+})
+
+test('PPTist形状内中文最后输入、未知保存和复开保留形状及文字身份', async ({ page }) => {
+  const f = await setup(page, true, 'shape-text'),
+    original = structuredClone(f.workspace.documentModel.pages[0].elements[0])
+  if (original.kind !== 'shape' || !original.content.text) throw new Error('形状文字夹具错误')
+  const editor = page.locator('.center-body .editable-element-shape .ProseMirror')
+  await expect(editor).toHaveText('原始中文标题')
+  await page.getByRole('button', { name: /保存正文|核对并继续保存/ }).click()
+  await expect(page.getByText('正文已由服务器确认。')).toBeVisible()
+  expect(f.operations).toHaveLength(0)
+  await editor.fill('形状内修改中文')
+  await page.getByRole('button', { name: /保存正文|核对并继续保存/ }).click()
+  await expect(page.getByRole('button', { name: '核对并继续保存', exact: true })).toBeVisible()
+  await expect(page.locator('.editor-workspace [role="alert"]')).toContainText('fetch')
+  await page.getByRole('button', { name: '核对并继续保存', exact: true }).click()
+  await expect(page.getByText('正文已由服务器确认。')).toBeVisible()
+  expect(f.operations).toHaveLength(1)
+  expect(f.operations[0].changes.map((change) => change.kind)).toEqual(['setShape'])
+  const saved = f.workspace.documentModel.pages[0].elements[0]
+  if (saved.kind !== 'shape' || !saved.content.text) throw new Error('形状文字未保存')
+  expect(saved.elementId).toBe(original.elementId)
+  expect(saved.geometry).toEqual(original.geometry)
+  expect(saved.content.geometrySource).toEqual(original.content.geometrySource)
+  expect(saved.content.text.paragraphs[0].paragraphId).toBe(
+    original.content.text.paragraphs[0].paragraphId
+  )
+  expect(saved.content.text.paragraphs[0].runs[0]).toMatchObject({
+    runId: original.content.text.paragraphs[0].runs[0].runId,
+    text: '形状内修改中文',
+  })
+  expect(saved.content.text.textFrame).toEqual(original.content.text.textFrame)
+  await page.getByRole('button', { name: '返回会话', exact: true }).click()
+  await page.getByRole('button', { name: '在线编辑', exact: true }).click()
+  await expect(editor).toHaveText('形状内修改中文')
+  for (const width of [1440, 1920, 2560]) {
+    await page.setViewportSize({ width, height: 1000 })
+    const dialog = page.locator('.editor-workspace')
+    expect(await dialog.evaluate((node) => node.scrollWidth <= node.clientWidth)).toBe(true)
+    await page.screenshot({ path: `test-results/shape-text-${width}.png` })
+  }
+})
+
+test('PPTist空形状双击新增文字、清空和重开不丢形状', async ({ page }) => {
+  const f = await setup(page)
+  const shape = page.locator('.center-body .editable-element-shape .element-content')
+  await shape.dblclick({ position: { x: 50, y: 20 } })
+  const editor = page.locator('.center-body .editable-element-shape .ProseMirror')
+  await expect(editor).toBeVisible()
+  await editor.fill('新增形状内文字')
+  await page.getByRole('button', { name: /保存正文|核对并继续保存/ }).click()
+  await expect(page.getByText('正文已由服务器确认。')).toBeVisible()
+  let saved = f.workspace.documentModel.pages[0].elements[0]
+  expect(saved.kind === 'shape' && saved.content.text?.paragraphs[0].runs[0]).toMatchObject({
+    text: '新增形状内文字',
+  })
+  await editor.fill('')
+  await page.getByRole('button', { name: /保存正文|核对并继续保存/ }).click()
+  await expect(page.getByText('正文已由服务器确认。')).toBeVisible()
+  saved = f.workspace.documentModel.pages[0].elements[0]
+  expect(saved.kind === 'shape' && saved.content.text).toBeNull()
+  await page.getByRole('button', { name: '返回会话', exact: true }).click()
+  await page.getByRole('button', { name: '在线编辑', exact: true }).click()
+  await expect(shape).toBeVisible()
+  await expect(editor).toHaveCount(0)
+})
+
+test('云端开放PPTist原生文字样式，行距修改保存复开且不暴露未映射控件', async ({ page }, info) => {
+  const f = await setup(page, false, 'spaced-text')
+  await page.locator('.center-body .editable-element-text').click({ position: { x: 50, y: 20 } })
+  const tab = page.locator('.toolbar .tab').filter({ hasText: /^样式$/ })
+  await expect(tab).not.toHaveAttribute('aria-disabled', 'true')
+  await tab.click()
+  const panel = page.locator('.text-style-panel')
+  await expect(panel).toBeVisible()
+  await expect(panel.getByText('固定高度：')).toHaveCount(0)
+  await expect(panel.locator('[data-tippy-content="文字高亮"]')).toHaveCount(0)
+  const spacing = panel.locator('.row').filter({ hasText: '行间距：' }).locator('.select')
+  await spacing.click()
+  await page.locator('.pptist-overlays .option').filter({ hasText: /^2倍$/ }).click()
+  await page.getByRole('button', { name: /保存正文|核对并继续保存/ }).click()
+  await expect(page.getByText('正文已由服务器确认。')).toBeVisible()
+  const element = f.workspace.documentModel.pages[0].elements[0]
+  expect(
+    element.kind === 'text' && element.content.paragraphs[0].paragraphStyle.lineSpacing
+  ).toEqual({ kind: 'multiple', value: 2 })
+  await page.getByRole('button', { name: '返回会话', exact: true }).click()
+  await page.getByRole('button', { name: '在线编辑', exact: true }).click()
+  await page.locator('.center-body .editable-element-text').click({ position: { x: 50, y: 20 } })
+  await page
+    .locator('.toolbar .tab')
+    .filter({ hasText: /^样式$/ })
+    .click()
+  await expect(
+    panel.locator('.row').filter({ hasText: '行间距：' }).locator('.selector')
+  ).toHaveText('2倍')
+  await expect(page.locator('.center-body .element-content')).toContainText('原始中文标题')
+  await expect(
+    panel.locator('.row').filter({ hasText: '段间距：' }).locator('.selector')
+  ).toHaveText('9.722px')
+  await expect(
+    panel.locator('.row').filter({ hasText: '字间距：' }).locator('.selector')
+  ).toHaveText('1.667px')
+  for (const width of [1440, 1920, 2560]) {
+    await page.setViewportSize({ width, height: 1000 })
+    await page.screenshot({
+      path: info.outputPath(`cloud-text-style-${width}.png`),
+      fullPage: false,
+    })
+  }
+})
+
+test('PPTist原生行距、段距和字距在进入编辑、修改与复开后保持', async ({ page }) => {
+  const f = await setup(page, false, 'spaced-text')
+  const element = f.workspace.documentModel.pages[0].elements[0]
+  if (element.kind !== 'text') throw new Error('夹具缺少文字')
+  const original = structuredClone(element.content)
+  await page.locator('.center-body .editable-element-text').dblclick({ position: { x: 50, y: 20 } })
+  const text = page.locator('.center-body .ProseMirror[contenteditable="true"]')
+  await expect(text).toBeVisible()
+  await page.getByRole('button', { name: /保存正文|核对并继续保存/ }).click()
+  await expect(page.getByText('正文已由服务器确认。')).toBeVisible()
+  expect(f.operations).toHaveLength(0)
+  await text.locator('p').nth(1).click()
+  await page.keyboard.press('End')
+  await page.keyboard.insertText('补充')
+  await page.getByRole('button', { name: /保存正文|核对并继续保存/ }).click()
+  await expect(page.getByText('正文已由服务器确认。')).toBeVisible()
+  const saved = f.workspace.documentModel.pages[0].elements[0]
+  if (saved.kind !== 'text') throw new Error('文字被错误替换')
+  expect(saved.content.paragraphs.map((p) => p.paragraphStyle)).toEqual(
+    original.paragraphs.map((p) => p.paragraphStyle)
+  )
+  expect(
+    saved.content.paragraphs[1].runs.map((run) => (run.kind === 'text' ? run.text : '\n')).join('')
+  ).toContain('补充')
+  expect(
+    saved.content.paragraphs[1].runs.every(
+      (run) => run.kind !== 'text' || run.runStyle.characterSpacing === 1.2
+    )
+  ).toBe(true)
+  await page.getByRole('button', { name: '返回会话', exact: true }).click()
+  await page.getByRole('button', { name: '在线编辑', exact: true }).click()
+  const content = page.locator('.center-body .editable-element-text .element-content')
+  await expect(content).toBeVisible()
+  const layout = await content.evaluate((node) => {
+    const css = getComputedStyle(node)
+    const paragraph = getComputedStyle(node.querySelector('p:nth-child(2)')!)
+    return {
+      lineHeight: css.lineHeight,
+      letterSpacing: css.letterSpacing,
+      gap: paragraph.marginTop,
+    }
+  })
+  const scale = 1000 / f.workspace.documentModel.pageSize.width
+  expect(parseFloat(layout.letterSpacing)).toBeCloseTo(1.2 * scale, 3)
+  expect(parseFloat(layout.gap)).toBeCloseTo(7 * scale, 3)
+  expect(layout.lineHeight).not.toBe('normal')
+})
+
+for (const variant of ['theme-text', 'theme-shape-text'] as const)
+  test(`${variant}追加文字保存后保留主题绑定，复开跟随新主题`, async ({ page }) => {
+    const f = await setup(page, false, variant)
+    const selector = variant === 'theme-text' ? '.editable-element-text' : '.editable-element-shape'
+    const element = page.locator(`.center-body ${selector}`)
+    await element.dblclick({ position: { x: 50, y: 20 } })
+    const editor = element.locator('.ProseMirror[contenteditable="true"]')
+    await expect(editor).toBeVisible()
+    await page.keyboard.press('End')
+    await page.keyboard.insertText('追加')
+    await page.getByRole('button', { name: /保存正文|核对并继续保存/ }).click()
+    await expect(page.getByText('正文已由服务器确认。')).toBeVisible()
+    const saved = f.workspace.documentModel.pages[0].elements[0]
+    const content =
+      saved.kind === 'text' ? saved.content : saved.kind === 'shape' ? saved.content.text : null
+    if (!content) throw new Error('保存后文字丢失')
+    for (const run of content.paragraphs.flatMap((p) => p.runs)) {
+      if (run.kind !== 'text') continue
+      expect(run.runStyle.font).toEqual({ kind: 'theme', token: 'minorEastAsian' })
+      expect(run.runStyle.color).toEqual({ kind: 'theme', token: 'accent1', transforms: [] })
+    }
+    expect(content.paragraphs.flatMap((p) => p.runs).filter((r) => r.kind === 'text')).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          text: expect.stringContaining('追加'),
+          runStyle: expect.objectContaining({
+            font: { kind: 'theme', token: 'minorEastAsian' },
+            color: { kind: 'theme', token: 'accent1', transforms: [] },
+          }),
+        }),
+      ])
+    )
+    await page.getByRole('button', { name: '返回会话', exact: true }).click()
+    await expect(page.locator('.editor-workspace')).toHaveCount(0)
+    const recovery = await page.evaluate(
+      async ({ ownerId, deckId }) => {
+        const path = '/src/modules/editor/editor-recovery.ts'
+        const { readEditorRecovery } = await import(path)
+        return readEditorRecovery(ownerId, deckId)
+      },
+      { ownerId: f.workspace.deck.ownerId, deckId: f.workspace.deck.id }
+    )
+    expect(recovery?.edits).toEqual([])
+    // 模拟服务器切换主题后的新快照，验证真实HTML渲染而非仅比较保存字段。
+    const theme = f.workspace.documentModel.theme
+    theme.colors.find((entry) => entry.token === 'accent1')!.color = {
+      kind: 'srgb',
+      value: '#ff0000',
+      alpha: 1,
+    }
+    theme.fonts.find((entry) => entry.token === 'minorEastAsian')!.font = {
+      kind: 'explicit',
+      fontFamily: 'Arial',
+      fontAssetRef: null,
+    }
+    f.workspace.documentModel.contentRevision++
+    f.workspace.documentModel.environmentRevision++
+    const latest = page.waitForResponse((response) => response.url().endsWith('/workspace'))
+    await page.getByRole('button', { name: '在线编辑', exact: true }).click()
+    expect((await (await latest).json()).documentModel.theme).toEqual(theme)
+    // ProseMirror将字号、字体和颜色拆成嵌套span，实际文字的计算样式位于最内层。
+    const text = element.locator('.element-content p span').last()
+    await expect(text).toHaveCSS('color', 'rgb(255, 0, 0)')
+    await expect(text).toHaveCSS('font-family', 'Arial')
+  })
+
+test('主题文字实际修改颜色和字体时保存局部覆盖，局部加粗不解除主题绑定', async ({ page }) => {
+  const f = await setup(page, false, 'theme-text')
+  const result = await page.evaluate(async (model) => {
+    const { toPptistDocument, fromPptistDocument } =
+      await import('/src/modules/editor/pptist-adapter.ts')
+    const view = toPptistDocument(model)
+    const element = view.slides[0].elements[0]
+    if (element.type !== 'text') throw new Error('缺少文字')
+    const html = new DOMParser().parseFromString(element.content, 'text/html')
+    const span = html.querySelector('span')!
+    const style = span.getAttribute('style')!
+    span.innerHTML = `原始<strong>中文</strong>标题追加`
+    element.content = html.body.innerHTML
+    const bold = fromPptistDocument(model, view).pages[0].elements[0]
+    span.setAttribute('style', style)
+    span.style.color = '#00ff00'
+    span.style.fontFamily = 'Arial'
+    element.content = html.body.innerHTML
+    const changed = fromPptistDocument(model, view).pages[0].elements[0]
+    if (bold.kind !== 'text' || changed.kind !== 'text') throw new Error('文字类型改变')
+    return { bold: bold.content, changed: changed.content }
+  }, f.workspace.documentModel)
+  const boldRuns = result.bold.paragraphs.flatMap((p) => p.runs)
+  expect(boldRuns.some((r) => r.kind === 'text' && r.runStyle.bold)).toBe(true)
+  for (const run of boldRuns) {
+    if (run.kind !== 'text') continue
+    expect(run.runStyle.font).toEqual({ kind: 'theme', token: 'minorEastAsian' })
+    expect(run.runStyle.color).toEqual({ kind: 'theme', token: 'accent1', transforms: [] })
+  }
+  for (const run of result.changed.paragraphs.flatMap((p) => p.runs)) {
+    if (run.kind !== 'text') continue
+    expect(run.runStyle.font).toEqual({ kind: 'explicit', fontFamily: 'Arial', fontAssetRef: null })
+    expect(run.runStyle.color).toEqual({ kind: 'srgb', value: '#00ff00', alpha: 1 })
+  }
+})
+
+test('适配器解析富文本与备注时拒绝脚本和外部标记，换行保持逻辑文本', async ({ page }) => {
+  await setup(page)
+  const result = await page.evaluate(async () => {
+    const adapter = await import('/src/modules/editor/pptist-adapter.ts')
+    const textAdapter = await import('/src/modules/editor/text-adapter.ts')
+    const notes = adapter.notesFromHtml('<p>第一行<br>第二行</p><p>&lt;第三行&gt;</p>')
+    let rejected = 0
+    for (const value of [
+      '<script>alert(1)</script>',
+      '<img src="https://example.test/a">',
+      '<p onclick="x()">内容</p>',
+    ]) {
+      try {
+        textAdapter.textFromHtml(
+          value,
+          {
+            paragraphs: [],
+            textFrame: {
+              margins: { top: 0, left: 0, right: 0, bottom: 0 },
+              verticalAlign: 'top',
+              direction: 'horizontal',
+              overflow: 'error',
+            },
+          },
+          1
+        )
+      } catch {
+        rejected++
+      }
+    }
+    return { notes, rejected }
+  })
+  expect(result).toEqual({ notes: '第一行\n第二行\n<第三行>', rejected: 3 })
+})
+
+test('PPTist原生画布修改位置，保存正文并复开恢复同一对象', async ({ page }) => {
+  const errors: string[] = []
+  page.on('pageerror', (failure) => errors.push(failure.message))
+  const f = await setup(page)
+  const element = page.locator('.center-body .editable-element-shape').first()
+  await expect(element).toBeVisible()
+  await element.click({ position: { x: 30, y: 30 } })
+  await page.keyboard.press('ArrowRight')
+  await page.waitForTimeout(800)
+  await page.getByRole('button', { name: /保存正文|核对并继续保存/ }).click()
+  await expect(page.getByText('正文已由服务器确认。')).toBeVisible()
+  expect(f.operations).toHaveLength(1)
+  expect(f.operations[0].changes[0].kind).toBe('transformElements')
+  await page.getByRole('button', { name: '返回会话', exact: true }).click()
+  await page.getByRole('button', { name: '在线编辑', exact: true }).click()
+  await expect(page.locator('.pptist-editor')).toBeVisible()
+  expect(f.workspace.documentModel.pages[0].elements[0].elementId).toBe(draftIds.shape)
+  expect(errors).toEqual([])
+})
+
+test('保存响应丢失，重开编辑先查原回执且不重复提交', async ({ page }) => {
+  const f = await setup(page, true)
+  await page
+    .locator('.center-body .editable-element-shape')
+    .first()
+    .click({ position: { x: 30, y: 30 } })
+  await page.keyboard.press('ArrowRight')
+  await page.waitForTimeout(800)
+  await page.getByRole('button', { name: /保存正文|核对并继续保存/ }).click()
+  await expect(page.locator('.editor-workspace [role="alert"]')).toBeVisible()
+  await page.getByRole('button', { name: '返回会话', exact: true }).click()
+  await page.getByRole('button', { name: '在线编辑', exact: true }).click()
+  await expect(page.getByText('已恢复未确认编辑，保存时先核对原回执。')).toBeVisible()
+  await page.getByRole('button', { name: '核对并继续保存' }).click()
+  await expect(page.getByText('正文已由服务器确认。')).toBeVisible()
+  expect(f.operations).toHaveLength(1)
+  expect(f.receiptReads()).toBe(1)
+})
+
+for (const width of [1440, 1920, 2560]) {
+  test(`PPTist编辑桌面${width}布局、焦点和资源`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 1000 })
+    await setup(page)
+    await expect(page.locator('.editor-workspace')).toBeVisible()
+    await expect(page.locator('.editor-workspace .layout-content-left')).toBeVisible()
+    await expect(page.locator('.editor-workspace .layout-content-right')).toBeVisible()
+    expect(
+      await page
+        .locator('.editor-workspace')
+        .evaluate((node) => node.scrollWidth <= node.clientWidth)
+    ).toBe(true)
+    await page.screenshot({ path: `test-results/editor-${width}.png` })
+    await page.keyboard.press('Escape')
+    await expect(page.getByRole('button', { name: '在线编辑', exact: true })).toBeFocused()
+  })
+}

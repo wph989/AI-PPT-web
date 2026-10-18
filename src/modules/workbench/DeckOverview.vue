@@ -14,7 +14,9 @@
         {{ name }}
       </button>
     </nav>
-    <p v-if="!recent" class="muted">回收站保留正文、历史版本和正式导出；已完成筛选尚未开放。</p>
+    <p v-if="!recent" class="muted">
+      回收站保留正文、历史版本和正式导出；已完成表示当前保存已确认且生成资格已解除。
+    </p>
     <form class="deck-search" @submit.prevent="search">
       <label for="deck-search">搜索文稿</label>
       <div class="search-line">
@@ -41,13 +43,34 @@
           ><button @click="layout = 'list'" :aria-pressed="layout === 'list'">列表</button>
         </div>
       </div>
+      <section v-if="pendingPurges.length" aria-label="待核对永久删除请求">
+        <p role="status">以下文稿已不在服务器列表中，原删除请求的结果仍待核对。</p>
+        <article v-for="pendingDeck in pendingPurges" :key="pendingDeck.id" class="deck-card">
+          <div class="deck-info">
+            <h3>{{ pendingDeck.title }}</h3>
+            <button
+              :disabled="!canLifecycle(pendingDeck, 'purge')"
+              @click="openLifecycle(pendingDeck, 'purge', $event)"
+            >
+              核对永久删除
+            </button>
+          </div>
+        </article>
+      </section>
       <div
         v-if="items.length"
         class="deck-grid"
         :class="{ 'as-list': layout === 'list', 'recent-grid': recent }"
       >
         <article v-for="item in items" :key="item.id" class="deck-card">
-          <div v-if="recent" class="recent-cover"><span>封面预览尚未接通</span></div>
+          <div v-if="recent" class="recent-cover">
+            <DeckCover
+              :deck-id="item.id"
+              :title="item.title"
+              :updated-at="item.updatedAt"
+              @loaded="pageCounts[item.id] = $event"
+            />
+          </div>
           <div class="deck-info">
             <h3>{{ item.title }}</h3>
             <span v-if="item.favorite" class="favorite-mark">★ 已收藏</span>
@@ -99,9 +122,17 @@
               </details>
             </div>
             <div class="deck-metadata">
-              <span class="cover-placeholder" aria-label="封面未加载">—</span
+              <span v-if="!recent && item.status !== 'trashed'" class="cover-placeholder"
+                ><DeckCover
+                  :deck-id="item.id"
+                  :title="item.title"
+                  :updated-at="item.updatedAt"
+                  @loaded="pageCounts[item.id] = $event" /></span
               ><span
-                >个人空间 · {{ session.me?.user.displayName
+                >{{
+                  pageCounts[item.id] === undefined ? '页数待读取' : `${pageCounts[item.id]} 页`
+                }}
+                · 个人空间 · {{ session.me?.user.displayName
                 }}<small
                   >更新：{{
                     new Date(item.updatedAt).toLocaleString('zh-CN', { hour12: false })
@@ -139,7 +170,15 @@
           ><button :disabled="busy || !nextCursor" @click="next">下一页</button>
         </div>
       </div>
-      <button v-if="!recent" class="import-button" disabled>导入已有 PPT / Office 修改版本</button>
+      <label v-if="!recent" class="import-button">
+        导入已修改的 PPTX
+        <input
+          class="visually-hidden"
+          type="file"
+          accept=".pptx,application/vnd.openxmlformats-officedocument.presentationml.presentation"
+          @change="importFile"
+        />
+      </label>
     </template>
     <ExportHistory
       v-if="exportDeck"
@@ -169,7 +208,8 @@
   </div>
 </template>
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
+import { publicValidator } from '@aippt/protocol/validate'
+import { computed, defineAsyncComponent, onBeforeUnmount, onMounted, ref } from 'vue'
 import type { Deck, DeckList } from '@aippt/protocol/types'
 import ExportHistory from '../exports/ExportHistory.vue'
 import DeckMetadataDialog from './DeckMetadataDialog.vue'
@@ -178,8 +218,13 @@ import { deckLifecycleRecoveryKey } from './deck-lifecycle-recovery'
 import { api } from '../shared/api'
 import { useSession } from '../identity/session'
 const props = defineProps<{ recent?: boolean }>()
-const emit = defineEmits<{ open: [deckId: string] }>()
+const emit = defineEmits<{
+  open: [deckId: string]
+  importFile: [file: File, trigger: HTMLElement]
+}>()
 const session = useSession()
+const DeckCover = defineAsyncComponent(() => import('./DeckCover.vue'))
+const pageCounts = ref<Record<string, number>>({})
 const canRead = computed(() => session.me?.personalActions.includes('deck.read'))
 const canManage = computed(
   () => canRead.value && session.me?.personalActions.includes('deck.manage')
@@ -208,19 +253,23 @@ function metadataChanged(_deck: Deck, message: string) {
   notice.value = message
   refresh()
 }
-type LifecycleAction = 'copy' | 'trash' | 'restore'
+type LifecycleAction = 'copy' | 'trash' | 'restore' | 'version' | 'purge'
 const lifecycleDeck = ref<Deck | null>(null),
   lifecycleAction = ref<LifecycleAction>('copy'),
   lifecycleTrigger = ref<HTMLElement | null>(null)
 function lifecycleActions(deck: Deck): { key: LifecycleAction; label: string }[] {
   const actions: { key: LifecycleAction; label: string }[] =
     deck.status === 'trashed'
-      ? [{ key: 'restore', label: '恢复' }]
+      ? [
+          { key: 'restore', label: '恢复' },
+          { key: 'purge', label: '永久删除' },
+        ]
       : [
+          { key: 'version', label: '历史版本' },
           { key: 'copy', label: '复制' },
           { key: 'trash', label: '移入回收站' },
         ]
-  for (const key of ['copy', 'trash', 'restore'] as const) {
+  for (const key of ['copy', 'trash', 'restore', 'version', 'purge'] as const) {
     // 已执行的回收/恢复会改变列表位置，仍须保留核对原请求的入口。
     try {
       if (
@@ -229,7 +278,13 @@ function lifecycleActions(deck: Deck): { key: LifecycleAction; label: string }[]
       )
         actions.push({
           key,
-          label: { copy: '核对复制', trash: '核对移入回收站', restore: '核对恢复' }[key],
+          label: {
+            copy: '核对复制',
+            trash: '核对移入回收站',
+            restore: '核对恢复',
+            version: '核对历史恢复',
+            purge: '核对永久删除',
+          }[key],
         })
     } catch {
       /* 存储不可读时，由面板明确阻止新请求。 */
@@ -242,9 +297,17 @@ function canLifecycle(deck: Deck, action: LifecycleAction) {
     canRead.value &&
     deck.ownerId === session.me?.user.id &&
     session.me.personalActions.includes(
-      { copy: 'deck.copy', trash: 'deck.delete', restore: 'deck.manage' }[action]
+      {
+        copy: 'deck.copy',
+        trash: 'deck.delete',
+        restore: 'deck.manage',
+        version: 'deck.read',
+        purge: 'deck.delete',
+      }[action]
     ) &&
-    (action === 'restore' || session.me.personalActions.includes('task.read'))
+    (action === 'restore' ||
+      action === 'version' ||
+      session.me.personalActions.includes('task.read'))
   )
 }
 function openLifecycle(deck: Deck, action: LifecycleAction, event: Event) {
@@ -271,7 +334,15 @@ function openExports(deck: Deck, event: Event) {
   exportTrigger.value = event.currentTarget as HTMLElement
   exportDeck.value = deck
 }
+function importFile(event: Event) {
+  const file = (event.target as HTMLInputElement).files?.[0]
+  if (!file) return
+  if (file.name.toLowerCase().endsWith('.pptx'))
+    emit('importFile', file, event.target as HTMLElement)
+  ;(event.target as HTMLInputElement).value = ''
+}
 const items = ref<DeckList['items']>([])
+const pendingPurges = ref<Deck[]>([])
 const busy = ref(false),
   error = ref(''),
   draft = ref(''),
@@ -298,6 +369,7 @@ const availableStatuses: string[] = [
   'archived',
   'trashed',
   'needs_attention',
+  'completed',
 ]
 let active = true
 async function load() {
@@ -305,16 +377,42 @@ async function load() {
   busy.value = true
   error.value = ''
   items.value = []
+  pendingPurges.value = []
   const ownerId = session.me?.user.id
   try {
-    // 服务端决定授权和总数；封面未接通时不能以原型示例冒充实际文稿画面。
+    // 服务端决定授权和总数；封面独立惰性读取当前权威正文，不使用原型示例数据。
     const params = new URLSearchParams({ limit: String(props.recent ? 3 : limit.value) })
     if (cursor.value) params.set('cursor', cursor.value)
     if (query.value) params.set('q', query.value)
     if (status.value) params.set('status', status.value)
     const { data } = await api.request<DeckList>(`/decks?${params}`, { schema: 'DeckList' })
     if (!active || session.me?.user.id !== ownerId || !canRead.value) return
+    const recovering: Deck[] = []
+    // 删除已完成而原响应丢失时，服务器列表已无文稿，仍保留仅核对原请求的入口。
+    if (status.value === 'trashed') {
+      for (let index = 0; index < sessionStorage.length; index++) {
+        const key = sessionStorage.key(index)
+        if (!key?.startsWith(`aippt:deck-lifecycle:${ownerId}:`) || !key.endsWith(':purge'))
+          continue
+        try {
+          const pending = JSON.parse(sessionStorage.getItem(key)!)
+          const snapshot = pending.deckSnapshot as Deck
+          if (
+            pending.ownerId === ownerId &&
+            pending.action === 'purge' &&
+            snapshot?.ownerId === ownerId &&
+            snapshot.id === pending.deckId &&
+            !publicValidator.check('Deck', snapshot).length &&
+            !data.items.some((deck) => deck.id === snapshot.id)
+          )
+            recovering.push(snapshot)
+        } catch {
+          /* 损坏的本地记录不能构造可操作文稿。 */
+        }
+      }
+    }
     items.value = data.items
+    pendingPurges.value = recovering
     nextCursor.value = data.nextCursor
     total.value = data.totalCount
   } catch (failure) {
@@ -564,6 +662,31 @@ onBeforeUnmount(() => {
   display: none;
 }
 .import-button {
+  display: inline-flex;
+  align-items: center;
+  min-height: 38px;
+  padding: 0 14px;
+  border: 1px solid #cbd6e8;
+  border-radius: 8px;
+  color: #3157d5;
+  background: #fff;
+  cursor: pointer;
   margin-top: 28px;
+}
+.import-button:hover,
+.import-button:focus-within {
+  border-color: #3157d5;
+  background: #f6f8ff;
+}
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
 }
 </style>

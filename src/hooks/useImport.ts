@@ -645,7 +645,7 @@ export default () => {
   }
 
   // 导入PPTX文件
-  const importPPTXFile = (files: FileList | File[], options?: { cover?: boolean; fixedViewport?: boolean }) => {
+  const importPPTXFile = async (files: FileList | File[], options?: { cover?: boolean; fixedViewport?: boolean }) => {
     const defaultOptions = {
       cover: false,
       fixedViewport: false, 
@@ -662,23 +662,14 @@ export default () => {
       shapeList.push(...item.children)
     }
     
-    const reader = new FileReader()
-    reader.onload = async e => {
-      let json = null
-      try {
-        json = await parse(e.target!.result as ArrayBuffer, {
-          imageMode: 'base64',
-          videoMode: 'blob',
-          audioMode: 'blob',
-          singleLineSpacingFactor: 1.15,
-        })
-      }
-      catch {
-        exporting.value = false
-        message.error('无法正确读取 / 解析该文件')
-        return
-      }
-
+    // 返回原生导入的完成结果，让业务入口等待解析结束，避免定时猜测导入状态。
+    try {
+      const json = await parse(await file.arrayBuffer(), {
+        imageMode: 'base64',
+        videoMode: 'blob',
+        audioMode: 'blob',
+        singleLineSpacingFactor: 1.15,
+      })
       if (json.usedFonts && json.usedFonts.length) loadGoogleFonts(json.usedFonts)
 
       let ratio = 96 / 72
@@ -1362,10 +1353,15 @@ export default () => {
         addHistorySnapshot()
       }
       else addSlidesFromData(slides)
-
+      return true
+    }
+    catch {
+      message.error('无法正确读取 / 解析该文件')
+      return false
+    }
+    finally {
       exporting.value = false
     }
-    reader.readAsArrayBuffer(file)
   }
 
   return {

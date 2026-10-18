@@ -63,7 +63,7 @@
 
 <script lang="ts" setup>
 import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue'
-import { debounce, isEqual } from 'lodash'
+import { isEqual } from 'lodash'
 import { storeToRefs } from 'pinia'
 import { nanoid } from 'nanoid'
 import { useMainStore } from '@/store'
@@ -609,10 +609,11 @@ onUnmounted(() => {
 })
 
 // 单元格文字输入时更新表格数据
-const handleInput = debounce(function(value, rowIndex, colIndex) {
+// 单元格属于正文数据，保存可能在防抖窗口内触发；立即同步避免保存旧表格。
+const handleInput = (value: string, rowIndex: number, colIndex: number) => {
   tableCells.value[rowIndex][colIndex].text = value
   emit('change', tableCells.value)
-}, 300, { trailing: true })
+}
 
 // 插入来自Excel的数据，表格的行/列数不够时自动补足
 const insertExcelData = (data: string[][], rowIndex: number, colIndex: number) => {

@@ -451,6 +451,8 @@ body:has(.product-app) {
 }
 .skip-link {
   position: fixed;
+  /* 长页完整截图会捕获首屏以外的负偏移定位；裁切也防止未聚焦链接遮住内容，仍保留键盘入口。 */
+  clip-path: inset(50%);
   top: -80px;
   left: 230px;
   background: white;
@@ -459,6 +461,7 @@ body:has(.product-app) {
   z-index: 30;
 }
 .skip-link:focus {
+  clip-path: none;
   top: 8px;
 }
 :where(.product-app) .workflow-tabs {

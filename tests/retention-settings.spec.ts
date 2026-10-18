@@ -83,7 +83,7 @@ test('保留期限未知写入先GET核对，冲突保留草稿且明确确认�
   await card.getByRole('spinbutton', { name: /^终结模型调用保留/ }).fill('0')
   await card.getByRole('button', { name: '保存保留期限' }).click()
   expect(patches).toBe(3)
-  await expect(card.getByRole('note')).toContainText('自动到期清理尚未开放')
+  await expect(card.getByRole('note')).toContainText('检查有效引用和在途任务')
 })
 
 test('运行管理权限不能读写平台保留策略', async ({ page }) => {

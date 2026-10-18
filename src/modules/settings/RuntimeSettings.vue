@@ -6,6 +6,7 @@
         <p>配置任务执行与人工等待期限。暂停的等待任务保留剩余时间。</p>
       </div>
     </header>
+    <BasicStatus v-if="session.me?.platformActions.includes('platform.status.read')" />
     <QueueOverview v-if="canReadQueues" />
     <RetentionSettings v-if="canManageRetention" />
     <p v-if="!canRead" role="status">当前账号没有读取运行设置的权限。</p>
@@ -81,6 +82,7 @@ import ConcurrencySettings from './ConcurrencySettings.vue'
 import QueueOverview from './QueueOverview.vue'
 import SearchCredentials from './SearchCredentials.vue'
 import RetentionSettings from './RetentionSettings.vue'
+import BasicStatus from './BasicStatus.vue'
 type Field = { key: string; label: string; unit: string; min: number; max: number }
 type Panel = {
   kind: 'runtime' | 'waiting'

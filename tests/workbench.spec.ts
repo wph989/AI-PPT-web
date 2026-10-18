@@ -16,7 +16,11 @@ const deck = {
   updatedAt: now,
   trashedAt: null,
 }
-async function fixture(page: Page, mode: 'items' | 'empty' | 'denied' | 'failure') {
+async function fixture(
+  page: Page,
+  mode: 'items' | 'empty' | 'denied' | 'failure',
+  extraActions: string[] = []
+) {
   await page.route('**/api/v1/**', async (route) => {
     const path = new URL(route.request().url()).pathname.replace('/api/v1', '')
     if (path === '/decks' && mode === 'failure') {
@@ -36,7 +40,7 @@ async function fixture(page: Page, mode: 'items' | 'empty' | 'denied' | 'failure
       '/me': {
         user: { id, displayName: '工作台测试用户' },
         csrfToken: 'test-csrf',
-        personalActions: mode === 'denied' ? [] : ['deck.read'],
+        personalActions: mode === 'denied' ? [] : ['deck.read', ...extraActions],
         platformActions: [],
         session: {
           createdAt: now,
@@ -48,6 +52,7 @@ async function fixture(page: Page, mode: 'items' | 'empty' | 'denied' | 'failure
       },
       '/workspaces': list([]),
       '/decks': list(mode === 'items' ? [deck] : []),
+      '/templates': list([]),
     }
     await route.fulfill({
       status: bodies[path] ? 200 : 404,
@@ -57,6 +62,14 @@ async function fixture(page: Page, mode: 'items' | 'empty' | 'denied' | 'failure
   await page.goto('/')
   await expect(page.getByRole('heading', { name: '今天，想讲一个什么故事？' })).toBeVisible()
 }
+test('首页模板导入沿真实业务权限开放，不再把已接通入口写死禁用', async ({ page }) => {
+  await fixture(page, 'items', ['template.read', 'template.create', 'asset.create', 'asset.owner'])
+  const shortcut = page.getByRole('button', { name: /导入品牌模板/ })
+  await expect(shortcut).toBeEnabled()
+  await shortcut.click()
+  await expect(page.getByRole('heading', { name: '模板与布局', exact: true })).toBeVisible()
+  await expect(page.getByRole('button', { name: '＋ 导入模板', exact: true })).toBeEnabled()
+})
 test('P01桌面工作台默认入口、真实摘要与P10设计层级', async ({ page }, info) => {
   await fixture(page, 'items')
   await expect(page.getByRole('heading', { name: deck.title })).toBeVisible()

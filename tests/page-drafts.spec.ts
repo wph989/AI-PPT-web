@@ -25,7 +25,8 @@ async function recoveryCount(page: Page) {
 async function routeDraft(
   page: Page,
   fixture = draftFixture(),
-  diagnostic?: (request: { key: string; body: unknown }) => number
+  diagnostic?: (request: { key: string; body: unknown }) => number,
+  workspaceId?: string
 ) {
   const list = (items: unknown[]) => ({
     items,
@@ -42,6 +43,28 @@ async function routeDraft(
   const requests: { key: string; body: unknown }[] = []
   await page.route('**/api/v1/**', async (route) => {
     const path = new URL(route.request().url()).pathname.replace('/api/v1', '')
+    if (path === `/decks/${draftIds.deck}/plans/1`) {
+      if (route.request().headers()['x-workspace-id'] !== workspaceId)
+        return route.fulfill({
+          status: 404,
+          json: { code: 'RESOURCE_NOT_FOUND', message: '目标范围不匹配' },
+        })
+      return route.fulfill({
+        json: {
+          deckId: draftIds.deck,
+          taskId: draftIds.task,
+          instructionId: draftIds.step,
+          planVersion: 1,
+          status: 'active',
+          steps: [],
+          preservedPageIds: [],
+          pendingDecisions: [],
+          createdAt: draftNow,
+        },
+      })
+    }
+    if (path.endsWith('/page-draft') || path.endsWith('/conversion-diagnostics'))
+      expect(route.request().headers()['x-workspace-id']).toBe(workspaceId)
     if (path.endsWith('/conversion-diagnostics')) {
       const request = {
         key: route.request().headers()['idempotency-key'],
@@ -88,7 +111,11 @@ async function routeDraft(
             },
           }
         : path === '/workspaces'
-          ? list([])
+          ? list(
+              workspaceId
+                ? [{ id: workspaceId, name: '草稿资源团队', revision: 1, actions: ['ai.use'] }]
+                : []
+            )
           : path === '/decks'
             ? list([fixture.workspace.deck])
             : path.endsWith('/workspace')
@@ -232,16 +259,17 @@ for (const expired of [false, true]) {
   })
 }
 
-for (const { enabled, partial } of [
+for (const { enabled, partial, workspaceId } of [
   { enabled: false, partial: false },
   { enabled: true, partial: false },
   { enabled: false, partial: true },
+  { enabled: false, partial: false, workspaceId: '00000000-0000-4000-8000-000000000099' },
 ]) {
-  test(`生成页面视觉开关${enabled ? '开启' : '关闭'}、${partial ? '未完成PUT' : '完成未知'}刷新恢复及独立确认`, async ({
+  test(`${workspaceId ? '团队任务' : '个人任务'}生成页面视觉开关${enabled ? '开启' : '关闭'}、${partial ? '未完成PUT' : '完成未知'}刷新恢复及独立确认`, async ({
     page,
   }, info) => {
     const fixture = draftFixture()
-    const diagnostics = await routeDraft(page, fixture)
+    const diagnostics = await routeDraft(page, fixture, undefined, workspaceId)
     const uploadId = '00000000-0000-4000-8000-000000000006'
     let input: Record<string, unknown> = {},
       puts = 0,
@@ -266,6 +294,7 @@ for (const { enabled, partial } of [
       const req = route.request(),
         path = new URL(req.url()).pathname.replace('/api/v1', '')
       if (path === '/uploads' || path === `/uploads/${uploadId}`) {
+        expect(req.headers()['x-workspace-id']).toBeUndefined()
         if (req.method() === 'POST') {
           input = req.postDataJSON()
           createKeys.push(req.headers()['idempotency-key'])
@@ -299,6 +328,7 @@ for (const { enabled, partial } of [
         return
       }
       if (path.endsWith('/completion')) {
+        expect(req.headers()['x-workspace-id']).toBeUndefined()
         completions++
         status = partial ? 'ready' : 'verifying'
         await route.fulfill({
@@ -316,6 +346,7 @@ for (const { enabled, partial } of [
         return
       }
       if (path.endsWith('/page-candidate')) {
+        expect(req.headers()['x-workspace-id']).toBe(workspaceId)
         const body = req.postDataJSON()
         expect(publicValidator.check('SubmitPageCandidate', body)).toEqual([])
         expect(body.visualReviewEnabled).toBe(enabled)
@@ -339,6 +370,7 @@ for (const { enabled, partial } of [
         return
       }
       if (path.endsWith('/adoption')) {
+        expect(req.headers()['x-workspace-id']).toBe(workspaceId)
         expect(req.postDataJSON()).toEqual({ confirmed: true })
         adoptions++
         fixture.envelope.receipt = {
@@ -387,12 +419,30 @@ for (const { enabled, partial } of [
         ],
       }
       await page.getByRole('button', { name: '刷新草稿', exact: true }).click()
-      await page.getByRole('button', { name: '反馈检查问题并修复', exact: true }).click()
-      await expect(page.getByText('转换问题已反馈，等待后台修复。')).toBeVisible()
-      expect(diagnostics).toHaveLength(1)
-      expect((diagnostics[0].body as { issues: unknown[] }).issues).toEqual(
-        fixture.envelope.receipt.issues
+      await expect(
+        page.getByText(
+          '实际画面检查发现问题，Agent 将在原预算内修复。新草稿到达后需要重新检查和确认。'
+        )
+      ).toBeVisible()
+      await expect(
+        page.getByRole('button', { name: '反馈检查问题并修复', exact: true })
+      ).toHaveCount(0)
+      await expect(page.getByRole('button', { name: '核对上次候选提交', exact: true })).toHaveCount(
+        0
       )
+      expect(diagnostics).toHaveLength(0)
+      expect(adoptions).toBe(0)
+      for (const width of [1440, 1920, 2560]) {
+        await page.setViewportSize({ width, height: 1000 })
+        await expect(page.getByRole('button', { name: '刷新草稿', exact: true })).toBeEnabled()
+        expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(
+          true
+        )
+        await page.screenshot({
+          path: info.outputPath(`candidate-auto-repair-${width}.png`),
+          fullPage: true,
+        })
+      }
     } else {
       await expect(
         page.getByText('已跳过视觉检查，请核对预览。采用后才会写入当前文稿。')
@@ -553,6 +603,44 @@ test('SVG安全、身份、比例、有限坐标和几何保护均拒绝静默�
   }, fixture.envelope.draft)
   expect(result).toHaveLength(12)
   expect(result.every((item) => item.code !== 'accepted')).toBe(true)
+})
+test('已有页完整SVG交给PPTist预览，最新身份和几何不变，旧画面与活动内容拒绝', async ({ page }) => {
+  await routeDraft(page)
+  await page.goto('/')
+  const fixture = draftFixture()
+  const draft = fixture.envelope.draft
+  draft.mode = 'edit'
+  draft.semanticPage.elements[0].geometry.x = 320
+  draft.svgMarkup = `<svg xmlns="http://www.w3.org/2000/svg" data-native-model="page-svg-v1" viewBox="0 0 720 405"><g id="n_${draftIds.shape}" data-box="0 0 180 80" transform="translate(410 60) rotate(0) scale(1 1) translate(-90 -40)"><rect width="180" height="80" fill="#3157d5"/></g></svg>`
+  const result = await page.evaluate(async (draft) => {
+    const modulePath = '/src/modules/authoring/page-conversion.ts'
+    const { convertPageDraft } = await import(modulePath)
+    const converted = convertPageDraft(draft)
+    const rejected: string[] = []
+    for (const markup of [
+      draft.svgMarkup.replace('translate(410 60)', 'translate(100 60)'),
+      draft.svgMarkup.replace('<rect', '<rect onclick="alert(1)"'),
+      draft.svgMarkup.replace('data-box="0 0 180 80"', 'data-box="0 0 100 80"'),
+    ]) {
+      try {
+        convertPageDraft({ ...draft, svgMarkup: markup })
+      } catch (error) {
+        rejected.push((error as { issues: { code: string }[] }).issues[0].code)
+      }
+    }
+    return {
+      page: converted.page,
+      id: converted.slide.elements[0].id,
+      left: converted.slide.elements[0].left,
+      width: converted.width,
+      rejected,
+    }
+  }, draft)
+  expect(result.page).toEqual(draft.semanticPage)
+  expect(result.id).toBe(draftIds.shape)
+  expect(result.left).toBe(320)
+  expect(result.width).toBe(720)
+  expect(result.rejected).toEqual(['SEMANTIC_MISMATCH', 'INVALID_SVG', 'SEMANTIC_MISMATCH'])
 })
 test('非零viewBox、局部变换与弧/曲线保持原生命令，锁定几何不能变成另一形状', async ({ page }) => {
   await routeDraft(page)

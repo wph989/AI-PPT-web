@@ -32,7 +32,7 @@
               height: imgPosition.height,
               filter: filter,
             }" 
-            alt=""
+            :alt="elementInfo.name || ''"
           />
           <div class="color-mask"
             v-if="elementInfo.colorMask"

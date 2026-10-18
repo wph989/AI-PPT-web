@@ -138,16 +138,26 @@
               :view="view === 'ai-policies' ? 'policies' : 'providers'"
           /></KeepAlive>
           <IdentitySettings v-if="view === 'settings'" />
-          <WorkbenchHome v-else-if="view === 'home'" @navigate="navigate" />
+          <WorkbenchHome
+            v-else-if="view === 'home'"
+            @navigate="navigate"
+            @open="openConversation"
+          />
           <section v-else-if="view === 'library'" class="design-page">
             <p class="eyebrow">PAGECRAFT / 我的创作空间</p>
             <h1>文稿筛选与管理</h1>
             <div class="page-actions">
               <button class="primary" :disabled="!canCreateDeck" @click="openCreateDeck">
                 新建文稿</button
-              ><button disabled>下载记录</button>
+              ><button disabled title="统一下载记录页尚未接通，请在文稿中打开导出历史">
+                下载记录
+              </button>
             </div>
-            <DeckOverview :key="libraryRevision" @open="openConversation" />
+            <DeckOverview
+              :key="libraryRevision"
+              @open="openConversation"
+              @import-file="startPptxImport"
+            />
           </section>
           <KeepAlive
             ><ConversationWorkspace
@@ -157,7 +167,9 @@
               @close="navigate('library')"
           /></KeepAlive>
           <!-- 保留模板未知写入身份，避免分区切换后用新键重复创建。 -->
-          <KeepAlive><TemplateCatalog v-if="view === 'templates'" /></KeepAlive>
+          <KeepAlive
+            ><TemplateCatalog v-if="view === 'templates'" @start="startFromTemplate"
+          /></KeepAlive>
           <KeepAlive><KnowledgeCatalog v-if="view === 'knowledge'" /></KeepAlive>
         </main>
       </div>
@@ -165,14 +177,22 @@
         v-if="createDeckOpen"
         :key="session.me.user.id"
         :trigger="createDeckTrigger"
+        :template-version-id="createTemplateVersionId"
+        :template-workspace-id="createTemplateWorkspaceId"
         @close="createDeckOpen = false"
         @created="deckCreated"
+      />
+      <PptxImportWorkspace
+        v-if="pendingImportFile"
+        :file="pendingImportFile"
+        :trigger="importTrigger"
+        @close="pendingImportFile = null"
       />
     </div>
   </div>
 </template>
 <script setup lang="ts">
-import { computed, nextTick, onMounted, ref, watch } from 'vue'
+import { computed, defineAsyncComponent, nextTick, onMounted, ref, shallowRef, watch } from 'vue'
 import { useSession } from './modules/identity/session'
 import IdentitySettings from './modules/identity/IdentitySettings.vue'
 import TaskCenter from './modules/tasks/TaskCenter.vue'
@@ -187,6 +207,9 @@ import TemplateCatalog from './modules/templates/TemplateCatalog.vue'
 import KnowledgeCatalog from './modules/knowledge/KnowledgeCatalog.vue'
 import ConversationWorkspace from './modules/authoring/ConversationWorkspace.vue'
 import './modules/shared/desktop-ui.css'
+const PptxImportWorkspace = defineAsyncComponent(
+  () => import('./modules/exports/PptxImportWorkspace.vue')
+)
 const session = useSession()
 type View =
   | 'home'
@@ -206,11 +229,24 @@ const conversationDeckId = ref<string | null>(null)
 const content = ref<HTMLElement>()
 const createDeckOpen = ref(false),
   createDeckTrigger = ref<HTMLElement | null>(null)
+const createTemplateVersionId = ref<string>()
+const createTemplateWorkspaceId = ref<string>()
 const libraryRevision = ref(0)
+const pendingImportFile = shallowRef<File | null>(null)
+const importTrigger = ref<HTMLElement | null>(null)
 const canCreateDeck = computed(() => session.me?.personalActions.includes('deck.create'))
 function openCreateDeck(event: Event) {
   if (!canCreateDeck.value) return
+  createTemplateVersionId.value = undefined
+  createTemplateWorkspaceId.value = undefined
   createDeckTrigger.value = event.currentTarget as HTMLElement
+  createDeckOpen.value = true
+}
+function startFromTemplate(versionId: string, trigger: HTMLElement, workspaceId?: string) {
+  if (!canCreateDeck.value) return
+  createTemplateVersionId.value = versionId
+  createTemplateWorkspaceId.value = workspaceId
+  createDeckTrigger.value = trigger
   createDeckOpen.value = true
 }
 function deckCreated(deck: Deck) {
@@ -218,6 +254,11 @@ function deckCreated(deck: Deck) {
   // 创建入口不冒充AI生成；有会话权限才打开创作，否则回到真实文稿列表。
   if (session.me?.personalActions.includes('authoring.read')) openConversation(deck.id)
   else void navigate('library')
+}
+function startPptxImport(file: File, trigger: HTMLElement) {
+  if (!file.name.toLowerCase().endsWith('.pptx')) return
+  importTrigger.value = trigger
+  pendingImportFile.value = file
 }
 const taskViews: View[] = ['tasks', 'runtime', 'schedules', 'task-records']
 const aiViews: View[] = ['ai', 'ai-policies']
@@ -229,6 +270,7 @@ const canSchedules = computed(() => session.me?.personalActions.includes('schedu
 const canRuntime = computed(
   () =>
     session.me?.platformActions.includes('runtime.read') ||
+    session.me?.platformActions.includes('platform.status.read') ||
     session.me?.platformActions.includes('queue.read') ||
     session.me?.platformActions.includes('platform.manage')
 )
@@ -313,6 +355,9 @@ watch(
     view.value = 'home'
     conversationDeckId.value = null
     createDeckOpen.value = false
+    createTemplateVersionId.value = undefined
+    createTemplateWorkspaceId.value = undefined
+    pendingImportFile.value = null
   }
 )
 onMounted(session.restore)

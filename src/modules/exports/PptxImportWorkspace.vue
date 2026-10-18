@@ -1,0 +1,146 @@
+<template>
+  <dialog
+    ref="dialog"
+    class="pptx-import-workspace"
+    aria-labelledby="pptx-import-title"
+    @cancel.prevent="close"
+  >
+    <header>
+      <div>
+        <h2 id="pptx-import-title" ref="heading" tabindex="-1">{{ file.name }}</h2>
+        <p role="status">
+          {{ busy ? 'PPTist 正在读取 PPTX…' : 'PPTist 本地文稿 · 关闭前请导出文件' }}
+        </p>
+      </div>
+      <div class="row-actions">
+        <button class="primary" :disabled="busy || !!error || exporting" @click="exportPptx">
+          导出 PPTX
+        </button>
+        <button :disabled="busy || exporting" @click="close">返回文稿列表</button>
+      </div>
+    </header>
+    <p class="import-note">
+      外部文件在浏览器中独立打开，不覆盖原稿。编辑及导出由 PPTist
+      完成；本入口不写入云端正文或正式导出历史。
+    </p>
+    <p v-if="error" class="error" role="alert">{{ error }}</p>
+    <PptistWorkbench
+      ref="workbench"
+      :document="initial"
+      :disabled="busy || !!error || exporting"
+      local
+      @ready="load"
+      @save="exportPptx"
+    />
+  </dialog>
+</template>
+<script setup lang="ts">
+import { nextTick, onBeforeUnmount, onMounted, ref } from 'vue'
+import { useSlidesStore } from '@/store'
+import useExport from '@/hooks/useExport'
+import PptistWorkbench from '../../PptistWorkbench.vue'
+import type { PptistDocument } from '../editor/pptist-adapter'
+
+const props = defineProps<{ file: File; trigger: HTMLElement | null }>()
+const emit = defineEmits<{ close: [] }>()
+const dialog = ref<HTMLDialogElement>()
+const heading = ref<HTMLElement>()
+const workbench = ref<InstanceType<typeof PptistWorkbench>>()
+const busy = ref(true),
+  error = ref('')
+const slides = useSlidesStore()
+const { exportPPTX, exporting } = useExport()
+// 初始画布只用于挂载原生工作台；没有上传或重新转换任何外部文件。
+const initial: PptistDocument = {
+  width: 1000,
+  height: 562.5,
+  slides: [],
+  theme: JSON.parse(JSON.stringify(slides.theme)),
+}
+let active = true
+async function load() {
+  try {
+    if (!props.file.name.toLowerCase().endsWith('.pptx')) throw new Error('仅支持 .pptx 文件。')
+    const result = await workbench.value!.importPptx(props.file)
+    if (!active) return
+    if (!result || !slides.slides.length)
+      throw new Error('PPTist 无法读取此 PPTX，请检查文件后重试。')
+    slides.setTitle(props.file.name.replace(/\.pptx$/i, ''))
+  } catch (failure) {
+    if (active) error.value = failure instanceof Error ? failure.message : '导入失败，请检查文件。'
+  } finally {
+    if (active) busy.value = false
+  }
+}
+async function exportPptx() {
+  if (busy.value || error.value || exporting.value) return
+  ;(document.activeElement as HTMLElement | null)?.blur()
+  await nextTick()
+  exportPPTX(slides.slides, false, false)
+}
+function close() {
+  if (busy.value || exporting.value) return
+  dialog.value?.close()
+  emit('close')
+}
+function beforeUnload(event: BeforeUnloadEvent) {
+  event.preventDefault()
+  event.returnValue = ''
+}
+onMounted(async () => {
+  await nextTick()
+  dialog.value?.showModal()
+  heading.value?.focus()
+  window.addEventListener('beforeunload', beforeUnload)
+})
+onBeforeUnmount(() => {
+  active = false
+  dialog.value?.close()
+  window.removeEventListener('beforeunload', beforeUnload)
+  props.trigger?.focus()
+})
+</script>
+<style scoped>
+.pptx-import-workspace {
+  width: calc(100vw - 48px);
+  height: calc(100vh - 48px);
+  max-width: none;
+  max-height: none;
+  padding: 0;
+  border: 1px solid #cbd6e8;
+  border-radius: 12px;
+  color: #172949;
+}
+.pptx-import-workspace::backdrop {
+  background: #17294966;
+}
+header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 24px;
+  padding: 16px 24px;
+}
+h2 {
+  margin: 0;
+  font-size: 21px;
+  overflow-wrap: anywhere;
+}
+header p,
+.import-note {
+  color: #52647d;
+  font-size: 15px;
+}
+header p {
+  margin: 6px 0 0;
+}
+.import-note,
+.error {
+  margin: 0;
+  padding: 8px 24px;
+}
+.pptx-import-workspace :deep(.cloud-pptist) {
+  height: calc(100% - 140px);
+  min-height: 520px;
+}
+</style>

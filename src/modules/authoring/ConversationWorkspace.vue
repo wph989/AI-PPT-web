@@ -6,6 +6,14 @@
         <h1 id="conversation-title">{{ snapshot?.deck.title ?? '读取文稿…' }}</h1>
       </div>
       <div class="row-actions">
+        <button v-if="snapshot && canEditDocument" @click="openEditor">在线编辑</button>
+        <button
+          v-if="snapshot && canEditDocument"
+          :disabled="sending || !!pending || snapshot.writeControl.mode !== 'editable'"
+          @click="openTemplatePicker"
+        >
+          更换模板
+        </button>
         <button :disabled="loading" @click="refresh">刷新会话</button
         ><button @click="emit('close')">返回文稿列表</button>
       </div>
@@ -46,8 +54,33 @@
             {{ task.progress.pageProgress.failedPages }} 页
           </p>
           <p v-if="task.waitReason === 'frontend_conversion'">后台已保存草稿，正在等待页面转换。</p>
+          <p v-else-if="task.waitReason === 'user_decision'">
+            请回答下方问题，助手将继续本次任务。
+          </p>
           <p v-else-if="!terminal(task)">任务将在后台继续；可在任务与队列中查看详情和控制。</p>
         </div>
+        <section
+          v-if="decisions.length || decisionError"
+          class="proposal-panel"
+          aria-label="助手待确认问题"
+        >
+          <h3>需要你的决定</h3>
+          <p v-if="decisionError" class="error" role="alert">{{ decisionError }}</p>
+          <article v-for="decision in decisions" :key="decision.decisionId" class="proposal-card">
+            <p>{{ decision.message }}</p>
+            <div class="row-actions">
+              <button
+                v-for="option in decision.options"
+                :key="option"
+                :disabled="sending || !!pending || !canWrite || loading || !!decisionError"
+                @click="answerDecision(decision, option)"
+              >
+                {{ option }}
+              </button>
+            </div>
+            <p class="muted">也可以在下方补充新的要求；新要求会取代当前问题。</p>
+          </article>
+        </section>
         <p v-if="pending" role="status" class="pending-notice">
           上次消息受理结果待确认。原消息和目标已保留，核对完成后才能发送新指令。
         </p>
@@ -88,6 +121,13 @@
               </p>
               <pre class="proposal-changes">{{ JSON.stringify(proposal.patches, null, 2) }}</pre>
             </details>
+            <ProposalPreviewPanel
+              v-if="proposal.status === 'awaiting_confirmation'"
+              :key="`${proposal.id}:${proposal.revision}`"
+              :proposal="proposal"
+              :disabled="!canApply || !!proposalBusy || !!pendingProposal"
+              @ready="(hash) => (proposalPreviews[proposal.id] = hash)"
+            />
             <div
               v-if="
                 proposal.status === 'awaiting_confirmation' ||
@@ -100,6 +140,7 @@
                 :disabled="
                   !!proposalBusy ||
                   !canApply ||
+                  (!pendingProposal && !proposalPreviews[proposal.id]) ||
                   (!!pendingProposal && pendingProposal.messageId !== proposal.messageId)
                 "
                 @click="applyProposal(proposal)"
@@ -124,6 +165,7 @@
         <p v-if="pendingProposal" class="pending-notice" role="status">
           提案应用结果尚未确认，已保留原操作身份；核对完成后才能应用其他提案。
         </p>
+        <ConversationAttachments v-model="attachments" :disabled="!!pending || sending" />
         <form @submit.prevent="send">
           <label for="conversation-target">本次对话目标</label>
           <select id="conversation-target" v-model="targetPage" :disabled="!!pending || sending">
@@ -132,6 +174,27 @@
               第 {{ index + 1 }} 页
             </option>
           </select>
+          <label for="conversation-intent">本次创作方式</label>
+          <select id="conversation-intent" v-model="intent" :disabled="!!pending || sending">
+            <option value="explain">问答与讨论</option>
+            <option value="outline_only">先生成大纲</option>
+            <option value="generate">整稿生成</option>
+            <option value="revise">修改所选范围</option>
+          </select>
+          <p v-if="intent === 'generate'" class="muted">
+            整稿生成期间正文只读；发送前请在右侧确认资料范围。
+          </p>
+          <p v-if="templateSelection" class="muted" role="status">
+            待提案模板：{{ templateSelection.versionId }} ·
+            {{ templateSelection.workspaceId ? '团队模板' : '个人模板'
+            }}<button
+              type="button"
+              :disabled="!!pending || sending"
+              @click="templateSelection = null"
+            >
+              清除模板选择
+            </button>
+          </p>
           <label for="conversation-input">消息</label>
           <textarea
             id="conversation-input"
@@ -155,15 +218,10 @@
               v-else
               class="primary"
               :disabled="
-                sending ||
-                loading ||
-                !canWrite ||
-                !draft.trim() ||
-                (!!acceptedTaskId && !task) ||
-                (!!task && !terminal(task))
+                sending || loading || !canWrite || !draft.trim() || (!!acceptedTaskId && !task)
               "
             >
-              {{ sending ? '正在发送…' : '发送消息' }}
+              {{ sending ? '正在发送…' : task && !terminal(task) ? '追加要求' : '发送消息' }}
             </button>
             <span v-if="!canWrite" class="muted">当前账号没有创作或模型使用权限。</span>
           </div>
@@ -179,21 +237,21 @@
         <PageDraftPanel
           v-if="
             task?.capability === 'agent.execute' &&
+            taskWorkspaceId !== undefined &&
             (task.progress.pageProgress || task.waitReason === 'frontend_conversion')
           "
           :key="task.id"
           :deck-id="deckId"
           :task="task"
+          :workspace-id="taskWorkspaceId ?? undefined"
         />
-        <template v-if="snapshot.brief"
-          ><h3>创作简报</h3>
-          <p>{{ snapshot.brief.content.topic }}</p>
-          <p class="muted">
-            受众：{{ snapshot.brief.content.audience || '未填写' }}<br />目标：{{
-              snapshot.brief.content.goal || '未填写'
-            }}
-          </p></template
-        >
+        <BriefOutlinePanel
+          :key="deckId"
+          :deck-id="deckId"
+          :readonly="snapshot.writeControl.mode !== 'editable'"
+          :revision="snapshot.deck.revision"
+          @changed="refresh"
+        />
         <ol class="page-list">
           <li v-for="(id, index) in snapshot.documentModel.slideOrder" :key="id">
             <button
@@ -207,8 +265,22 @@
           </li>
         </ol>
         <p v-if="!snapshot.documentModel.slideOrder.length" class="muted">正文尚无页面。</p>
+        <SourcePolicyPanel :key="deckId" :deck-id="deckId" @changed="refresh" />
       </aside>
     </div>
+    <EditorWorkspace
+      v-if="editorOpen"
+      :deck-id="deckId"
+      :trigger="editorTrigger"
+      @close="editorOpen = false"
+      @changed="refresh"
+    />
+    <TemplateChangePicker
+      v-if="templatePickerOpen"
+      :trigger="templatePickerTrigger"
+      @close="templatePickerOpen = false"
+      @selected="chooseTemplate"
+    />
   </section>
 </template>
 <script setup lang="ts">
@@ -223,6 +295,8 @@ import {
   watch,
 } from 'vue'
 import type {
+  AgentMissingDecision,
+  AgentPlanSummary,
   DocWriteElement,
   Message,
   MessageAccepted,
@@ -236,13 +310,51 @@ import type {
   WorkspaceSnapshot,
 } from '@aippt/protocol/types'
 import { publicValidator } from '@aippt/protocol/validate'
+import { indexElements } from '@aippt/protocol/model'
 import { api, ApiError } from '../shared/api'
+import { createScopedReader } from '../shared/resource-scope'
 import { useSession } from '../identity/session'
+import BriefOutlinePanel from './BriefOutlinePanel.vue'
+import { restoreAttachments, type ConversationAttachment } from './conversation-attachments'
+const ConversationAttachments = defineAsyncComponent(() => import('./ConversationAttachments.vue'))
+const attachments = ref<ConversationAttachment[]>([])
 // 草稿转换/渲染只在实际页面任务中加载，避免普通问答与管理页承担编辑器渲染依赖。
 const PageDraftPanel = defineAsyncComponent(() => import('./PageDraftPanel.vue'))
+const EditorWorkspace = defineAsyncComponent(() => import('../editor/EditorWorkspace.vue'))
+const SourcePolicyPanel = defineAsyncComponent(() => import('../knowledge/SourcePolicyPanel.vue'))
+const ProposalPreviewPanel = defineAsyncComponent(() => import('./ProposalPreviewPanel.vue'))
+const TemplateChangePicker = defineAsyncComponent(
+  () => import('../templates/TemplateChangePicker.vue')
+)
+const templatePickerOpen = ref(false),
+  templatePickerTrigger = ref<HTMLElement | null>(null)
+const templateSelection = ref<{ versionId: string; workspaceId?: string } | null>(null)
+const proposalPreviews = ref<Record<string, string | null>>({})
 const props = defineProps<{ deckId: string }>(),
   emit = defineEmits<{ close: [] }>()
 const session = useSession()
+const editorOpen = ref(false),
+  editorTrigger = ref<HTMLElement | null>(null)
+const canEditDocument = computed(() =>
+  ['deck.read', 'deck.edit'].every((action) => session.me?.personalActions.includes(action))
+)
+function openEditor(event: Event) {
+  if (!canEditDocument.value) return
+  editorTrigger.value = event.currentTarget as HTMLElement
+  editorOpen.value = true
+}
+function openTemplatePicker(event: Event) {
+  templatePickerTrigger.value = event.currentTarget as HTMLElement
+  templatePickerOpen.value = true
+}
+function chooseTemplate(versionId: string, workspaceId: string | undefined) {
+  templateSelection.value = { versionId, workspaceId }
+  intent.value = 'revise'
+  targetPage.value = ''
+  draft.value = `请将整份文稿更换为模板版本 ${versionId}。保留原正文、来源、锁定对象和手工覆盖，先说明页面、固定元素、槽位及手调影响，生成提案供我预览确认。`
+  templatePickerOpen.value = false
+  persist()
+}
 const canRead = computed(() =>
   ['deck.read', 'authoring.read'].every((action) => session.me?.personalActions.includes(action))
 )
@@ -266,17 +378,23 @@ const loading = ref(false),
   notice = ref(''),
   draft = ref(''),
   targetPage = ref('')
+const intent = ref<NonNullable<MessageInput['intentHint']>>('explain')
 interface Pending {
   key: string
   body: MessageInput
+  workspaceId?: string
 }
 const pending = ref<Pending | null>(null)
+const decisions = ref<AgentMissingDecision[]>([]),
+  decisionError = ref('')
 const pendingProposal = ref<{
   messageId: string
   body: ProposalApplicationInput
   key: string
 } | null>(null)
 const acceptedTaskId = ref<string | null>(null)
+// undefined表示旧会话或其他标签页发现的任务尚未核对范围；null才表示已确认的个人范围。
+const taskWorkspaceId = ref<string | null | undefined>(undefined)
 const proposalLoading = ref(false),
   proposalBusy = ref<string | null>(null)
 const storageKey = `aippt:conversation:${session.me?.user.id}:${props.deckId}`
@@ -320,9 +438,13 @@ function persist() {
     JSON.stringify({
       pending: pending.value,
       taskId: acceptedTaskId.value,
+      taskWorkspaceId: taskWorkspaceId.value,
       draft: draft.value,
       targetPage: targetPage.value,
+      intent: intent.value,
+      attachments: attachments.value,
       pendingProposal: pendingProposal.value,
+      templateSelection: templateSelection.value,
     })
   )
 }
@@ -332,6 +454,8 @@ function failure(value: unknown) {
     snapshot.value = null
     messages.value = []
     task.value = null
+    decisions.value = []
+    decisionError.value = ''
   }
 }
 async function refresh() {
@@ -369,6 +493,7 @@ async function refresh() {
     ) {
       // 会话重开不依赖旧标签页；权威工作区中的任务仍可继续交接持久草稿。
       acceptedTaskId.value = workspace.activeTaskIds[0]
+      taskWorkspaceId.value = undefined
       persist()
       void poll()
     }
@@ -381,6 +506,7 @@ async function refresh() {
 }
 async function loadProposals() {
   if (!canRead.value || proposalLoading.value) return
+  const current = generation
   proposalLoading.value = true
   try {
     const result = (
@@ -388,8 +514,9 @@ async function loadProposals() {
         schema: 'ProposalList',
       })
     ).data
-    proposals.value = result.items
+    if (active && current === generation) proposals.value = result.items
   } catch (value) {
+    if (!active || current !== generation) return
     // 提案读取失败不能清空消息中的提案状态，避免把网络失败显示成没有提案。
     if (value instanceof ApiError && [401, 403, 404].includes(value.status)) proposals.value = []
     else failure(value)
@@ -419,9 +546,12 @@ async function applyProposal(proposal: Proposal) {
   error.value = ''
   try {
     if (!pendingProposal.value) {
+      const candidateSha256 = proposalPreviews.value[proposal.id]
+      if (!candidateSha256) throw new Error('请先核对所有修改页面的实际预览。')
       const body: ProposalApplicationInput = {
         operationId: crypto.randomUUID(),
         confirmed: true,
+        candidateSha256,
         basis: proposal.basis,
         manualContext: nextOperationContext(),
       }
@@ -530,8 +660,44 @@ async function poll() {
     const result = (await api.request<Task>(`/tasks/${id}`, { schema: 'Task' })).data
     if (!active || current !== generation || acceptedTaskId.value !== id) return
     task.value = result
+    decisionError.value = ''
+    if (
+      (!terminal(result) || taskWorkspaceId.value === undefined) &&
+      result.capability === 'agent.execute' &&
+      result.planVersion !== null
+    ) {
+      try {
+        const path = `/decks/${props.deckId}/plans/${result.planVersion}`
+        const planResult =
+          taskWorkspaceId.value === undefined
+            ? await createScopedReader(
+                () => active && current === generation && canRead.value
+              )<AgentPlanSummary>(path, 'AgentPlanSummary', 'ai.use', (plan) => plan.taskId === id)
+            : {
+                ...(await api.request<AgentPlanSummary>(path, {
+                  schema: 'AgentPlanSummary',
+                  workspaceId: taskWorkspaceId.value ?? undefined,
+                })),
+                workspaceId: taskWorkspaceId.value,
+              }
+        if (!active || current !== generation || acceptedTaskId.value !== id) return
+        const plan = planResult.data
+        if (plan.taskId !== id) throw new Error('会话目标已变化，请刷新会话。')
+        taskWorkspaceId.value = planResult.workspaceId
+        decisions.value = terminal(result)
+          ? []
+          : plan.pendingDecisions.filter((decision) => decision.status === 'waiting')
+      } catch (value) {
+        if (!active || current !== generation || acceptedTaskId.value !== id) return
+        if (value instanceof ApiError && [401, 403, 404].includes(value.status))
+          decisions.value = []
+        decisionError.value =
+          value instanceof Error ? value.message : '待确认问题读取失败，请刷新会话。'
+      }
+    } else decisions.value = []
     persist()
-    if (terminal(result)) await refresh()
+    // 后台运行时也核对消息和提案快照，不能等终态才呈现连续对话的结果。
+    await refresh()
   } catch (value) {
     if (active && current === generation) failure(value)
   } finally {
@@ -553,14 +719,19 @@ async function retry() {
         method: 'POST',
         body: command.body,
         idempotencyKey: command.key,
+        workspaceId: command.workspaceId,
         schema: 'MessageAccepted',
       })
     ).data
     // 即使用户离开视图，已受理身份仍须保存；不可用新键重发同一消息。
     pending.value = null
     acceptedTaskId.value = result.taskId
-    draft.value = ''
+    taskWorkspaceId.value = command.workspaceId ?? null
+    if (!command.body.respondsToDecisionId || draft.value === command.body.text) draft.value = ''
+    if (!command.body.respondsToDecisionId) attachments.value = []
+    templateSelection.value = null
     task.value = null
+    decisions.value = []
     persist()
     if (current !== generation || !active) return
     notice.value = '消息已受理，助手正在后台处理。'
@@ -579,31 +750,75 @@ async function retry() {
     sending.value = false
   }
 }
-async function send() {
+async function answerDecision(decision: AgentMissingDecision, option: string) {
+  if (
+    decisionError.value ||
+    !decisions.value.some(
+      (entry) => entry.decisionId === decision.decisionId && entry.basisHash === decision.basisHash
+    )
+  )
+    return
+  await send({ decision, text: option })
+}
+async function send(answer?: { decision: AgentMissingDecision; text: string } | Event) {
+  const selected = answer && 'decision' in answer ? answer : undefined
   if (
     !snapshot.value ||
     pending.value ||
     (acceptedTaskId.value && !task.value) ||
-    !draft.value.trim() ||
-    !canWrite.value ||
-    (task.value && !terminal(task.value))
+    !(selected?.text ?? draft.value).trim() ||
+    !canWrite.value
   )
     return
+  if (task.value && !terminal(task.value) && taskWorkspaceId.value === undefined) {
+    error.value = '正在核对原任务的资源范围，请稍后刷新会话。'
+    return
+  }
+  if (
+    task.value &&
+    !terminal(task.value) &&
+    templateSelection.value &&
+    (templateSelection.value.workspaceId ?? null) !== taskWorkspaceId.value
+  ) {
+    error.value = '所选模板与当前任务的资源范围不同，请先结束当前任务。'
+    return
+  }
   if (targetPage.value && !snapshot.value.documentModel.slideOrder.includes(targetPage.value)) {
     error.value = '目标页面已变化，请刷新并重新选择。'
     return
   }
   const model = snapshot.value.documentModel
+  const workspaceId =
+    task.value && !terminal(task.value)
+      ? taskWorkspaceId.value
+      : templateSelection.value?.workspaceId
   pending.value = {
     key: crypto.randomUUID(),
+    ...(workspaceId ? { workspaceId } : {}),
     body: {
       clientMessageId: crypto.randomUUID(),
-      text: draft.value,
-      intentHint: 'explain',
-      target: targetPage.value ? { scope: 'page', pageIds: [targetPage.value] } : { scope: 'deck' },
+      text: selected?.text ?? draft.value,
+      ...(selected
+        ? {
+            respondsToDecisionId: selected.decision.decisionId,
+            decisionBasisHash: selected.decision.basisHash,
+          }
+        : {}),
+      intentHint: intent.value,
+      attachmentIds: selected ? [] : attachments.value.map((item) => item.assetId),
+      target: selected
+        ? { scope: 'deck' }
+        : targetPage.value && intent.value !== 'generate'
+          ? { scope: 'page', pageIds: [targetPage.value] }
+          : { scope: 'deck' },
       basis: {
         contentRevision: model.contentRevision,
-        elementRevisions: [],
+        // 冻结消息发送时的对象及关系基准；服务端仅保留实际补丁读取的对象，
+        // 无关手改可以合并，目标变化仍必须返回冲突。
+        elementRevisions: [...indexElements(model).values()].map(({ element }) => ({
+          elementId: element.elementId,
+          elementRevision: element.elementRevision,
+        })),
         structureRevision: model.structureRevision,
         environmentRevision: model.environmentRevision,
       },
@@ -629,7 +844,7 @@ function pageText(id: string) {
       .join('\n') ?? ''
   )
 }
-watch([draft, targetPage], persist)
+watch([draft, targetPage, intent, attachments], persist)
 onMounted(async () => {
   let taskId: string | null = null
   try {
@@ -637,15 +852,28 @@ onMounted(async () => {
       pending?: Pending
       draft?: string
       taskId?: string
+      taskWorkspaceId?: string | null
       targetPage?: string
+      intent?: MessageInput['intentHint']
+      attachments?: ConversationAttachment[]
       pendingProposal?: { messageId: string; body: ProposalApplicationInput; key: string }
+      templateSelection?: { versionId: string; workspaceId?: string }
     } | null
     if (saved?.pending && !publicValidator.check('MessageInput', saved.pending.body).length)
       pending.value = saved.pending
     draft.value = saved?.draft ?? ''
+    templateSelection.value = saved?.templateSelection ?? null
+    attachments.value = restoreAttachments(saved?.attachments)
     targetPage.value = saved?.targetPage ?? ''
+    if (saved?.intent && ['explain', 'outline_only', 'generate', 'revise'].includes(saved.intent))
+      intent.value = saved.intent
     taskId = saved?.taskId ?? null
     acceptedTaskId.value = taskId
+    if (
+      saved?.taskWorkspaceId === null ||
+      (typeof saved?.taskWorkspaceId === 'string' && /^[a-f\d-]{36}$/i.test(saved.taskWorkspaceId))
+    )
+      taskWorkspaceId.value = saved.taskWorkspaceId
     if (
       saved?.pendingProposal &&
       !publicValidator.check('ProposalApplicationInput', saved.pendingProposal.body).length

@@ -1,24 +1,176 @@
 <template>
-  <Screen v-if="screening" />
-  <Editor v-else-if="isDesktop" />
-  <Mobile v-else />
+  <div
+    ref="host"
+    class="cloud-pptist"
+    :inert="disabled || undefined"
+    @contextmenu.capture="contextMenu"
+  >
+    <Screen v-if="screening" />
+    <Editor v-else-if="ready && (local ? slidesStore.slides.length : document.slides.length)" />
+    <p v-else-if="ready">正文尚无页面，请返回会话生成页面。</p>
+    <div ref="overlays" class="pptist-overlays"></div>
+  </div>
 </template>
 <script setup lang="ts">
-import { onMounted } from 'vue'
+import { onMounted, onBeforeUnmount, ref, watch, provide } from 'vue'
 import { storeToRefs } from 'pinia'
-import { useScreenStore, useSnapshotStore, useSlidesStore } from '@/store'
-import type { Slide } from '@/types/slides'
+import { useMainStore, useScreenStore, useSnapshotStore, useSlidesStore } from '@/store'
+import useImport from '@/hooks/useImport'
+import type { PptistDocument } from './modules/editor/pptist-adapter'
+import { cloudEditorKey, cloudOverlayKey } from './modules/editor/pptist-context'
 import Editor from './views/Editor/index.vue'
 import Screen from './views/Screen/index.vue'
-import Mobile from './views/Mobile/index.vue'
-const props = defineProps<{ initialSlides: Slide[] }>()
+const props = defineProps<{ document: PptistDocument; disabled?: boolean; local?: boolean }>()
+const emit = defineEmits<{ ready: []; changed: []; save: []; unsupported: [message: string] }>()
+provide(cloudEditorKey, !props.local)
+const host = ref<HTMLElement>()
+const overlays = ref<HTMLElement>()
+// 原生dialog会使body其余区域inert；PPTist弹层必须放在同一对话框内才能交互。
+provide(cloudOverlayKey, () => overlays.value ?? host.value ?? document.body)
 const slidesStore = useSlidesStore()
 const snapshotStore = useSnapshotStore()
+const mainStore = useMainStore()
+const { importPPTXFile } = useImport()
 const { screening } = storeToRefs(useScreenStore())
-const isDesktop = window.matchMedia('(min-width: 900px)').matches
+const ready = ref(false)
+watch(
+  () => props.disabled,
+  (disabled) => {
+    mainStore.setDisableHotkeysState(!!disabled)
+    if (disabled) {
+      mainStore.setEditorareaFocus(false)
+      mainStore.setThumbnailsFocus(false)
+    }
+  }
+)
+let pointerDown = false,
+  active = true,
+  dirty = false,
+  timer: ReturnType<typeof setTimeout> | undefined
+// 在子组件挂载前建立完整页面/主题/尺寸，避免PPTist将空store作为首次正文或初始化演示数据。
+slidesStore.setViewportSize(props.document.width)
+slidesStore.setViewportRatio(props.document.height / props.document.width)
+slidesStore.setTheme(structuredClone(props.document.theme))
+slidesStore.setSlides(structuredClone(props.document.slides))
+slidesStore.updateSlideIndex(0)
+function capture(): PptistDocument {
+  return JSON.parse(
+    JSON.stringify({
+      width: slidesStore.viewportSize,
+      height: slidesStore.viewportSize * slidesStore.viewportRatio,
+      theme: slidesStore.theme,
+      slides: slidesStore.slides,
+    })
+  )
+}
+function notify() {
+  clearTimeout(timer)
+  if (!dirty || pointerDown || !ready.value) return
+  dirty = false
+  emit('changed')
+}
+watch(
+  () => [
+    slidesStore.slides,
+    slidesStore.theme,
+    slidesStore.viewportSize,
+    slidesStore.viewportRatio,
+  ],
+  () => {
+    dirty = true
+    clearTimeout(timer)
+    timer = setTimeout(notify, 600)
+  },
+  { deep: true }
+)
+function down() {
+  pointerDown = true
+}
+function up() {
+  pointerDown = false
+  if (dirty) {
+    clearTimeout(timer)
+    timer = setTimeout(notify, 300)
+  }
+}
+function contextMenu(event: MouseEvent) {
+  // 本地导入直接使用原生菜单；云端仍须阻止没有受限保存映射的动作绕过门禁。
+  if (props.local) return
+  event.preventDefault()
+  event.stopPropagation()
+}
+function keys(event: KeyboardEvent) {
+  if (
+    !props.local && (
+      ((event.ctrlKey || event.metaKey) && ['g', 'l'].includes(event.key.toLowerCase())) ||
+    (event.altKey && ['f', 'b'].includes(event.key.toLowerCase()))
+    )
+  ) {
+    // 分组、锁定和层级还没有安全的受限差异映射，不能让快捷键绕过界面门禁。
+    event.preventDefault()
+    event.stopImmediatePropagation()
+    emit('unsupported', '分组、锁定及对象层级调整暂未开放云端保存。')
+    return
+  }
+  if ((event.ctrlKey || event.metaKey) && ['s', 'p'].includes(event.key.toLowerCase())) {
+    // 云端保存与正式导出须经过确切版本，不能让上游快捷键打开活动store的本地导出。
+    event.preventDefault()
+    event.stopImmediatePropagation()
+    if (event.key.toLowerCase() === 's') {
+      const focused = document.activeElement as HTMLElement | null
+      focused?.blur()
+      emit('save')
+    }
+  }
+}
 onMounted(async () => {
-  // 只接收权威模型适配后的页面；不加载上游演示数据，也不删除离线编辑草稿。
-  slidesStore.setSlides(props.initialSlides)
+  // 原生撤销只在本次打开中有效，不能读出上次账号/文稿留下的PPTist动作栈。
+  const { db } = await import('./utils/database')
+  if (!active) return
+  await db.snapshots.clear()
+  if (!active) return
   await snapshotStore.initSnapshotDatabase()
+  if (!active) return
+  ready.value = true
+  emit('ready')
+  mainStore.setDisableHotkeysState(false)
+  window.addEventListener('keydown', keys, true)
+  window.addEventListener('mousedown', down, true)
+  window.addEventListener('mouseup', up, true)
+})
+onBeforeUnmount(() => {
+  active = false
+  clearTimeout(timer)
+  mainStore.setDisableHotkeysState(true)
+  mainStore.setActiveElementIdList([])
+  slidesStore.setSlides([])
+  screening.value = false
+  window.removeEventListener('keydown', keys, true)
+  window.removeEventListener('mousedown', down, true)
+  window.removeEventListener('mouseup', up, true)
+})
+// 外部修改后的PPTX仍由PPTist原生解析并写入当前画布，业务层只负责随后保存差异。
+defineExpose({
+  capture,
+  importPptx(file: File) {
+    return importPPTXFile([file], { cover: true })
+  },
 })
 </script>
+<style scoped>
+.cloud-pptist {
+  height: 100%;
+  min-height: 600px;
+}
+/* 产品层接管入口及保存状态，PPTist仍负责全部画布、工具栏、缩略图和撤销交互。 */
+.cloud-pptist :deep(.layout-header) {
+  display: none;
+}
+.cloud-pptist :deep(.layout-content) {
+  height: 100%;
+}
+.cloud-pptist :deep([aria-disabled='true']) {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+</style>

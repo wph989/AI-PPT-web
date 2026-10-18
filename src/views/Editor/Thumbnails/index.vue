@@ -6,7 +6,7 @@
   >
     <div class="add-slide">
       <div class="btn" @click="createSlide()"><i-icon-park-outline:plus class="icon" />添加幻灯片</div>
-      <Popover trigger="click" placement="bottom-start" v-model:value="presetLayoutPopoverVisible" center>
+      <Popover trigger="click" placement="bottom-start" v-model:value="presetLayoutPopoverVisible" center :inert="cloudEditor || undefined" :aria-disabled="cloudEditor" title="请在会话选择已发布模板；上游演示模板不可用于正式正文">
         <template #content>
           <Templates 
             @select="slide => { createSlideByTemplate(slide); presetLayoutPopoverVisible = false }"
@@ -74,7 +74,8 @@
 </template>
 
 <script lang="ts" setup>
-import { computed, nextTick, ref, watch, useTemplateRef } from 'vue'
+import { computed, nextTick, ref, watch, useTemplateRef, inject } from 'vue'
+import { cloudEditorKey } from '@/modules/editor/pptist-context'
 import { storeToRefs } from 'pinia'
 import { useMainStore, useSlidesStore, useKeyboardStore } from '@/store'
 import type { Slide, SlideTheme } from '@/types/slides'
@@ -94,6 +95,7 @@ import Draggable from 'vuedraggable'
 
 const mainStore = useMainStore()
 const slidesStore = useSlidesStore()
+const cloudEditor = inject(cloudEditorKey, false)
 const keyboardStore = useKeyboardStore()
 const { selectedSlidesIndex: _selectedSlidesIndex, thumbnailsFocus } = storeToRefs(mainStore)
 const { slides, slideIndex, currentSlide } = storeToRefs(slidesStore)

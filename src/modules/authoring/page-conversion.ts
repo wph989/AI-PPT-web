@@ -3,12 +3,14 @@ import type {
   DocWritePathCommand,
   DocWriteShapeContent,
   DocumentPage,
+  DocumentModel,
   GeneratedPageDraft,
   PageConversionIssue,
 } from '@aippt/protocol/types'
 import { publicValidator } from '@aippt/protocol/validate'
 import { SVGPathData } from 'svg-pathdata'
 import tinycolor from 'tinycolor2'
+import { toPptistDocument } from '../editor/pptist-adapter'
 import type { PPTShapeElement, Slide } from '@/types/slides'
 
 export const pageAdapterVersion = 'aippt.svg-browser.v1'
@@ -257,9 +259,90 @@ function same(a: unknown, b: unknown): boolean {
 }
 export interface ConvertedPage {
   page: DocumentPage
-  slide: Slide & { elements: PPTShapeElement[] }
+  slide: Slide
   width: number
   height: number
+}
+
+/** 固定环境用于PPTist只读视图，不创建第二份可保存的编辑器正文。 */
+export function draftDocument(draft: GeneratedPageDraft): DocumentModel {
+  const {
+    pageSize,
+    theme,
+    templateRef,
+    resourceManifest,
+    fontManifest,
+    masterBindings,
+    layoutBindings,
+  } = draft.environment
+  return {
+    schemaVersion: 1,
+    deckId: draft.deckId,
+    contentRevision: 0,
+    structureRevision: 0,
+    environmentRevision: 0,
+    pageSize,
+    theme,
+    templateRef,
+    resourceManifest,
+    fontManifest,
+    masterBindings,
+    layoutBindings,
+    pages: [draft.semanticPage],
+    slideOrder: [draft.slideId],
+  }
+}
+
+/** 已有页使用服务端同字体完整SVG证明；语义身份/逻辑框仍逐对象核对，不从软换行重建段落。 */
+function nativeEditPage(draft: GeneratedPageDraft, root: Element): ConvertedPage {
+  if (draft.mode !== 'edit')
+    reject('SEMANTIC_MISMATCH', 'mode', '原生修改SVG不能作为未经核验的新页输入。')
+  const page = draft.semanticPage
+  const children = [...root.children].filter(
+    (node) => node.getAttribute('data-background') !== 'true'
+  )
+  if (children.length !== page.elementOrder.length)
+    reject('IDENTITY_MISMATCH', 'elements', '完整SVG与原生对象数量不符。')
+  for (const [index, id] of page.elementOrder.entries()) {
+    const element = page.elements.find((e) => e.elementId === id)!,
+      node = children[index]
+    if (
+      !['shape', 'text'].includes(element.kind) ||
+      node.localName !== 'g' ||
+      node.id !== `n_${id}`
+    )
+      reject('IDENTITY_MISMATCH', 'id', 'SVG必须逐对象绑定原始身份。')
+    const box = numbers(node.getAttribute('data-box') ?? '', 'data-box', id),
+      g = element.geometry
+    if (!same(box, [0, 0, g.width, g.height]))
+      reject('SEMANTIC_MISMATCH', 'geometry', 'SVG逻辑框与候选语义不一致。', id)
+    const expected = transform(
+      `translate(${g.x + g.width / 2} ${g.y + g.height / 2}) rotate(${g.rotation}) scale(${g.flipX ? -1 : 1} ${g.flipY ? -1 : 1}) translate(${-g.width / 2} ${-g.height / 2})`,
+      id
+    )
+    const actual = transform(node.getAttribute('transform') ?? '', id)
+    if (!actual.every((value, i) => close(value, expected[i])))
+      reject('SEMANTIC_MISMATCH', 'transform', 'SVG变换与候选语义不一致。', id)
+    const content =
+      element.kind === 'text'
+        ? element.content
+        : element.kind === 'shape'
+          ? element.content.text
+          : null
+    const text =
+      content?.paragraphs
+        .flatMap((p) => p.runs.flatMap((r) => (r.kind === 'text' ? [r.text] : [])))
+        .join('') ?? ''
+    if ([...node.querySelectorAll('tspan')].map((n) => n.textContent ?? '').join('') !== text)
+      reject('SEMANTIC_MISMATCH', 'text', 'SVG全文与原生逻辑文字不一致。', id)
+  }
+  const view = toPptistDocument(draftDocument(draft), new Map(), draft.environment.pageSize.width)
+  return {
+    page: JSON.parse(JSON.stringify(page)),
+    slide: view.slides[0],
+    width: view.width,
+    height: view.height,
+  }
 }
 
 /** SVG始终在惰性XML树中读取；只生成已验证的原生对象，绝不把原SVG插入页面或作为整页图片。 */
@@ -298,6 +381,25 @@ export function convertPageDraft(draft: GeneratedPageDraft): ConvertedPage {
     reject('INVALID_SVG', 'svgMarkup', 'SVG文档不完整或命名空间错误。')
   if (root.querySelectorAll('*').length > 20000)
     reject('INVALID_SVG', 'svgMarkup', 'SVG超出当前节点或字节预算。')
+  if (root.getAttribute('data-native-model') === 'page-svg-v1') {
+    // 惰性XML也须完整拒绝活动内容，不能因为来自服务器就直接插入SVG。
+    for (const node of [root, ...root.querySelectorAll('*')]) {
+      if (
+        !['svg', 'g', 'rect', 'ellipse', 'path', 'text', 'tspan'].includes(node.localName) ||
+        [...node.attributes].some(
+          (a) =>
+            /^on/i.test(a.name) ||
+            /^(?:href|xlink:href|src|style)$/i.test(a.name) ||
+            (/(?:https?:|javascript:|data:|file:|url\()/i.test(a.value) && a.name !== 'xmlns')
+        )
+      )
+        reject('INVALID_SVG', 'svgMarkup', '修改SVG包含活动内容或未映射节点。')
+    }
+    const vb = numbers(root.getAttribute('viewBox') ?? '', 'viewBox', null)
+    if (!same(vb, [0, 0, draft.environment.pageSize.width, draft.environment.pageSize.height]))
+      reject('SEMANTIC_MISMATCH', 'viewBox', '修改SVG尺寸与固定环境不符。')
+    return nativeEditPage(draft, root)
+  }
   const vb = numbers(root.getAttribute('viewBox') ?? '', 'viewBox', null)
   const { width, height } = draft.environment.pageSize
   // 先限制实际2倍PNG画布，避免渲染库缩小大画布后仍绑定原尺寸，或在DOM阶段分配无界内存。

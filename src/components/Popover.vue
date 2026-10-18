@@ -8,7 +8,10 @@
 </template>
 
 <script lang="ts" setup>
-import { type CSSProperties, onMounted, onUnmounted, ref, watch, computed, useTemplateRef } from 'vue'
+import { type CSSProperties, onMounted, onUnmounted, ref, watch, computed, useTemplateRef, inject } from 'vue'
+import { cloudOverlayKey } from '@/modules/editor/pptist-context'
+
+const overlayTarget = inject(cloudOverlayKey, () => document.body)
 import tippy, { type Instance, type Placement } from 'tippy.js'
 
 import 'tippy.js/animations/scale.css'
@@ -61,7 +64,7 @@ onMounted(() => {
     trigger: props.trigger,
     placement: props.placement,
     interactive: true,
-    appendTo: props.appendTo || document.body,
+    appendTo: props.appendTo || overlayTarget,
     maxWidth: 'none',
     offset: [0, props.offset],
     duration: 200,

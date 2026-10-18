@@ -748,7 +748,10 @@ export default (saved?: FrozenExportContext) => {
               fontSize: defaultFontSize / ratioPx2Pt.value,
               fontFace: '微软雅黑',
               color: '#000000',
-              paraSpaceBefore: 5 / ratioPx2Pt.value,
+              paraSpaceBefore: (el.text.paragraphSpace ?? 5) / ratioPx2Pt.value,
+              lineSpacingMultiple: (el.text.lineHeight ?? 1.5) / 1.25,
+              charSpacing: (el.text.wordSpace ?? 0) / ratioPx2Pt.value,
+              // 固定PptxGenJS文本框实现按左/右/下/上消费，须与PPTist上/右/下/左转换。
               margin: [inset[3], inset[1], inset[2], inset[0]].map(item => item / ratioPx2Pt.value) as [number, number, number, number],
               valign: el.text.align,
             }
@@ -811,7 +814,7 @@ export default (saved?: FrozenExportContext) => {
           for (let i = 0; i < el.data.series.length; i++) {
             const item = el.data.series[i]
             chartData.push({
-              name: `系列${i + 1}`,
+              name: el.data.legends[i] || `系列${i + 1}`,
               labels: el.data.labels,
               values: item,
             })
@@ -833,6 +836,8 @@ export default (saved?: FrozenExportContext) => {
             h: el.height / ratioPx2Inch.value,
             chartColors: (el.chartType === 'pie' || el.chartType === 'ring') ? chartColors : chartColors.slice(0, el.data.series.length),
           }
+          // 固定版本原生视图显示数值标签，导出必须沿同一语义，不能静默隐藏已确认的数据。
+          if (frozen && ['bar', 'column', 'line', 'area'].includes(el.chartType)) options.showValue = true
 
           const textColor = formatColor(el.textColor || '#000000').color
           options.catAxisLabelColor = textColor

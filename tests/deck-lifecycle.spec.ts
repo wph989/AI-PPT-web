@@ -9,7 +9,7 @@ const owner = '10000000-0000-4000-8000-000000000001',
 async function fixture(
   page: Page,
   options: {
-    unknown?: 'copy' | 'trash' | 'restore'
+    unknown?: 'copy' | 'trash' | 'restore' | 'purge'
     invalid?: boolean
     initialTrashed?: boolean
     noVersion?: boolean
@@ -33,6 +33,7 @@ async function fixture(
     purgeAfter: options.initialTrashed ? '2026-11-14T00:00:00Z' : null,
   }
   const calls: { action: string; key: string; etag: string | undefined; body: unknown }[] = []
+  let deleted = false
   let copied = false,
     taskState = options.waiting ? 'waiting' : 'succeeded',
     taskAction = 'copy'
@@ -84,19 +85,28 @@ async function fixture(
       ]
       const filter = url.searchParams.get('status')
       data = list(
-        items.filter((item) => (filter ? item.status === filter : item.status !== 'trashed'))
+        items.filter(
+          (item) => !deleted && (filter ? item.status === filter : item.status !== 'trashed')
+        )
       )
-    } else if (path === `/decks/${deckId}`) data = deck
-    else if (
-      [`/decks/${deckId}/copies`, `/decks/${deckId}/trash`, `/decks/${deckId}/restore`].includes(
-        path
-      )
+    } else if (path === `/decks/${deckId}` && request.method() === 'GET') {
+      status = deleted ? 404 : 200
+      data = deleted ? { code: 'NOT_FOUND', message: '文稿已删除' } : deck
+    } else if (
+      [
+        `/decks/${deckId}/copies`,
+        `/decks/${deckId}/trash`,
+        `/decks/${deckId}/restore`,
+        `/decks/${deckId}`,
+      ].includes(path)
     ) {
       const action = path.endsWith('/copies')
         ? 'copy'
         : path.endsWith('/trash')
           ? 'trash'
-          : 'restore'
+          : path.endsWith('/restore')
+            ? 'restore'
+            : 'purge'
       calls.push({
         action,
         key: request.headers()['idempotency-key'],
@@ -106,6 +116,7 @@ async function fixture(
       const first = calls.filter((call) => call.action === action).length === 1
       taskAction = action
       if (action === 'copy') copied = true
+      if (action === 'purge') deleted = true
       if (action === 'trash')
         deck = {
           ...deck,
@@ -200,7 +211,7 @@ async function action(page: Page, name: string) {
   await card.locator('summary').click()
   await card.getByRole('button', { name, exact: true }).click()
   const dialog = page.getByRole('dialog')
-  await expect(dialog.getByRole('heading', { name: /复制|移入回收站|恢复/ })).toBeFocused()
+  await expect(dialog.getByRole('heading', { name: /复制|移入回收站|恢复|永久删除/ })).toBeFocused()
   return dialog
 }
 for (const invalid of [false, true])
@@ -322,4 +333,27 @@ test('生命周期弹窗三档桌面可见，键盘焦点和预计清理时间�
     }
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
   }
+})
+
+test('永久删除完整标题确认，响应丢失刷新后仍可原修订核对', async ({ page }) => {
+  const f = await fixture(page, { initialTrashed: true, unknown: 'purge' })
+  await page.getByRole('button', { name: '回收站', exact: true }).click()
+  let dialog = await action(page, '永久删除')
+  const submit = dialog.getByRole('button', { name: '确认永久删除', exact: true })
+  await expect(submit).toBeDisabled()
+  await dialog.getByLabel('输入当前完整标题以确认永久删除').fill('经营汇报')
+  await expect(submit).toBeEnabled()
+  await submit.click()
+  await expect(dialog.getByRole('button', { name: '核对原请求' })).toBeEnabled()
+  await page.reload()
+  await navigate(page, '我的演示文稿')
+  await page.getByRole('button', { name: '回收站', exact: true }).click()
+  await page.getByRole('button', { name: '核对永久删除', exact: true }).click()
+  dialog = page.getByRole('dialog')
+  await dialog.getByRole('button', { name: '核对原请求' }).click()
+  await expect(page.getByText('文稿已永久删除。', { exact: true })).toBeVisible()
+  expect(f.calls).toHaveLength(2)
+  expect(f.calls[1]).toEqual(f.calls[0])
+  expect(f.calls[0].body).toEqual({ confirmTitle: '经营汇报' })
+  expect(f.calls[0].etag).toBe('"3"')
 })

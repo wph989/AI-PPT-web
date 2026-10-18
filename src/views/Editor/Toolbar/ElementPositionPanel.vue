@@ -1,11 +1,11 @@
 <template>
-  <div class="element-positopn-panel">
+  <div v-if="handleElement" class="element-positopn-panel">
     <div class="title">层级：</div>
-    <ButtonGroup class="row">
+    <ButtonGroup class="row" :inert="cloudEditor || undefined" :aria-disabled="cloudEditor" title="对象层级调整暂未开放云端保存">
       <Button style="flex: 1;" @click="orderElement(handleElement!, ElementOrderCommands.TOP)"><i-icon-park-outline:send-to-back /> 置顶</Button>
       <Button style="flex: 1;" @click="orderElement(handleElement!, ElementOrderCommands.BOTTOM)"><i-icon-park-outline:bring-to-front-one /> 置底</Button>
     </ButtonGroup>
-    <ButtonGroup class="row">
+    <ButtonGroup class="row" :inert="cloudEditor || undefined" :aria-disabled="cloudEditor" title="对象层级调整暂未开放云端保存">
       <Button style="flex: 1;" @click="orderElement(handleElement!, ElementOrderCommands.UP)"><i-icon-park-outline:BringToFront /> 上移</Button>
       <Button style="flex: 1;" @click="orderElement(handleElement!, ElementOrderCommands.DOWN)"><i-icon-park-outline:SentToBack /> 下移</Button>
     </ButtonGroup>
@@ -115,7 +115,8 @@
 </template>
 
 <script lang="ts" setup>
-import { computed, ref, watch } from 'vue'
+import { computed, ref, watch, inject } from 'vue'
+import { cloudEditorKey } from '@/modules/editor/pptist-context'
 import { round } from 'lodash'
 import { storeToRefs } from 'pinia'
 import { useMainStore, useSlidesStore } from '@/store'
@@ -132,6 +133,7 @@ import ButtonGroup from '@/components/ButtonGroup.vue'
 import NumberInput from '@/components/NumberInput.vue'
 
 const slidesStore = useSlidesStore()
+const cloudEditor = inject(cloudEditorKey, false)
 const { handleElement, handleElementId } = storeToRefs(useMainStore())
 
 const left = ref(0)

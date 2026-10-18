@@ -15,29 +15,47 @@
         <textarea
           id="creation-topic"
           v-model="topic"
+          :disabled="busy || !!pending || invalidRecovery"
+          maxlength="20000"
           rows="4"
           placeholder="例如：为团队制作一份 2026 品牌增长策略，重点分析市场机会与行动计划……"
         />
         <div class="creation-actions">
-          <button class="text-action" type="button" disabled>＋ 添加资料或知识库</button>
+          <button
+            class="text-action"
+            type="button"
+            disabled
+            title="首页资料选择尚未接通，请进入文稿会话配置资料范围"
+          >
+            ＋ 添加资料或知识库
+          </button>
           <button
             class="primary-action"
             type="button"
-            disabled
+            :disabled="busy || !canCreate || invalidRecovery || (!pending && !topic.trim())"
+            @click="start"
             aria-describedby="creation-availability"
           >
-            开始创作 <span aria-hidden="true">→</span>
+            {{ busy ? '正在受理…' : pending ? '核对原创作请求' : '开始创作' }}
+            <span aria-hidden="true">→</span>
           </button>
         </div>
         <p id="creation-availability" class="availability">
-          创作与资料选择尚未开放，暂时无法提交主题。
+          {{
+            canCreate
+              ? '先进入会话确认资料、生成方式与范围，再将主题发送给创作助手。'
+              : '开始创作需要个人文稿创建、会话读写、模型使用和任务读取权限。'
+          }}
         </p>
+        <p v-if="pending" role="status">原请求尚未确认，核对将复用原文稿身份。</p>
+        <p v-if="error" class="error" role="alert">{{ error }}</p>
         <div class="suggestions" aria-label="创作示例">
           <span>试试这些</span>
           <button
             v-for="suggestion in suggestions"
             :key="suggestion"
             type="button"
+            :disabled="busy || !!pending || invalidRecovery"
             @click="topic = suggestion"
           >
             {{ suggestion }}
@@ -73,9 +91,20 @@
         ><span><strong>用我的知识创作</strong><small>让内容有依据、有积累</small></span
         ><span aria-hidden="true">→</span>
       </button>
-      <button disabled>
+      <button
+        :disabled="!canImportTemplate"
+        :title="
+          canImportTemplate ? '前往模板库上传本地PPTX模板' : '需要个人模板读取、创建及资产上传权限'
+        "
+        @click="$emit('navigate', 'templates')"
+      >
         <span aria-hidden="true">↥</span
-        ><span><strong>导入品牌模板</strong><small>模板导入尚未开放</small></span>
+        ><span
+          ><strong>导入品牌模板</strong
+          ><small>{{
+            canImportTemplate ? '前往模板库上传本地PPTX模板' : '需要模板与资产上传权限'
+          }}</small></span
+        >
       </button>
     </nav>
 
@@ -86,17 +115,124 @@
           查看全部 →
         </button>
       </div>
-      <DeckOverview recent />
+      <DeckOverview recent @open="emit('open', $event)" />
     </section>
   </section>
 </template>
 
 <script setup lang="ts">
-import { ref } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
+import type { DeckCreated } from '@aippt/protocol/types'
+import { api } from '../shared/api'
+import { useSession } from '../identity/session'
+import {
+  clearTopicCreation,
+  readTopicCreation,
+  saveTopicCreation,
+  type TopicCreation,
+} from './topic-creation-recovery'
 import DeckOverview from './DeckOverview.vue'
-defineEmits<{ navigate: [view: 'library' | 'templates' | 'knowledge'] }>()
+const emit = defineEmits<{
+  navigate: [view: 'library' | 'templates' | 'knowledge']
+  open: [deckId: string]
+}>()
 const topic = ref('')
 const suggestions = ['品牌策略', '产品发布', '工作汇报']
+const session = useSession(),
+  ownerId = session.me!.user.id
+const canCreate = computed(
+  () =>
+    session.me?.user.id === ownerId &&
+    ['deck.create', 'deck.read', 'authoring.read', 'authoring.write', 'ai.use', 'task.read'].every(
+      (action) => session.me!.personalActions.includes(action)
+    )
+)
+// 快捷入口沿模板页的真实业务权限判断，不把管理员身份当作业务授权旁路。
+const canImportTemplate = computed(() =>
+  ['template.read', 'template.create', 'asset.create', 'asset.owner'].every((action) =>
+    session.me?.personalActions.includes(action)
+  )
+)
+const pending = ref<TopicCreation | null>(null),
+  busy = ref(false),
+  invalidRecovery = ref(false),
+  error = ref('')
+let active = true
+const eligible = () => active && canCreate.value
+onMounted(() => {
+  try {
+    pending.value = readTopicCreation(ownerId)
+    if (pending.value) topic.value = pending.value.topic
+  } catch (failure) {
+    invalidRecovery.value = true
+    error.value = failure instanceof Error ? failure.message : '无法读取原主题创作请求。'
+  }
+})
+async function start() {
+  if (busy.value || !eligible() || invalidRecovery.value) return
+  if (!pending.value) {
+    const text = topic.value.trim()
+    if (!text) return
+    pending.value = {
+      ownerId,
+      topic: text,
+      create: {
+        key: crypto.randomUUID(),
+        body: { title: Array.from(text).slice(0, 160).join(''), origin: 'blank' },
+      },
+    }
+  }
+  busy.value = true
+  error.value = ''
+  try {
+    const request = pending.value
+    // 创建身份先落盘；交接会话前中断仍按原键核对，不再新建一份文稿。
+    saveTopicCreation(request)
+    if (!request.deckId) {
+      const { data } = await api.request<DeckCreated>('/decks', {
+        method: 'POST',
+        body: request.create.body,
+        idempotencyKey: request.create.key,
+        schema: 'DeckCreated',
+      })
+      if (!eligible()) return
+      if (
+        data.deck.ownerId !== ownerId ||
+        data.deck.workspaceId !== null ||
+        data.initializationTaskId !== null
+      )
+        throw new Error('创建回执与个人空白文稿不一致。')
+      request.deckId = data.deck.id
+      saveTopicCreation(request)
+    }
+    const conversationKey = `aippt:conversation:${ownerId}:${request.deckId}`
+    // P01先交接草稿到会话；用户确认来源与整稿范围后才允许发起付费生成。
+    if (!sessionStorage.getItem(conversationKey))
+      sessionStorage.setItem(
+        conversationKey,
+        JSON.stringify({
+          pending: null,
+          taskId: null,
+          draft: request.topic,
+          targetPage: '',
+          intent: 'generate',
+        })
+      )
+    clearTopicCreation(ownerId)
+    pending.value = null
+    topic.value = ''
+    emit('open', request.deckId)
+  } catch (failure) {
+    // 明确拒绝也保留已创建文稿的身份；不得为同一主题悄悄再建一份空稿。
+    if (eligible())
+      error.value = failure instanceof Error ? failure.message : '创作结果尚未确认，请核对原请求。'
+  } finally {
+    if (active) busy.value = false
+  }
+}
+onBeforeUnmount(() => {
+  active = false
+})
 </script>
 
 <style scoped>

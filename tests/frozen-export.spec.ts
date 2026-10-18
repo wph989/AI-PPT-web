@@ -90,7 +90,7 @@ test('冻结PPTist导出真实Blob保留原尺寸、页序、备注、原生表�
             height: 300,
             chartType: 'bar',
             themeColors: ['#3157d5', '#70ad47'],
-            data: { labels: ['2024', '2025'], series: [[98, 123.5]] },
+            data: { labels: ['2024', '2025'], legends: ['营业收入'], series: [[98, 123.5]] },
           },
         ],
       },

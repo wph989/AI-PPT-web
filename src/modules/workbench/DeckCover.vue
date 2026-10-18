@@ -1,0 +1,134 @@
+<template>
+  <div ref="host" class="deck-cover-preview" :aria-busy="loading" :aria-label="`${title}的封面`">
+    <ProposalPreviewSlide
+      v-if="view"
+      :slide="view.slides[0]"
+      :width="view.width"
+      :height="view.height"
+      @failed="failed"
+    />
+    <span v-else role="status">{{ error || (loading ? '读取封面…' : '等待预览') }}</span>
+  </div>
+</template>
+<script setup lang="ts">
+import { onBeforeUnmount, onMounted, ref, shallowRef, watch } from 'vue'
+import type { WorkspaceSnapshot } from '@aippt/protocol/types'
+import { api } from '../shared/api'
+import { useSession } from '../identity/session'
+import { toPptistDocument, type PptistDocument } from '../editor/pptist-adapter'
+import { loadDocumentFonts } from '../editor/font-resources'
+import { loadEditorImages } from '../editor/image-resources'
+import ProposalPreviewSlide from '../authoring/ProposalPreviewSlide.vue'
+const props = defineProps<{ deckId: string; title: string; updatedAt: string }>()
+const emit = defineEmits<{ loaded: [pageCount: number] }>()
+const session = useSession(),
+  ownerId = session.me?.user.id
+const host = ref<HTMLElement>(),
+  view = shallowRef<PptistDocument | null>(null)
+const loading = ref(false),
+  error = ref('')
+let observer: IntersectionObserver | undefined,
+  active = true,
+  visible = false,
+  generation = 0
+const urls = new Set<string>(),
+  fonts = new Set<() => void>()
+function clear() {
+  generation++
+  view.value = null
+  urls.forEach((url) => URL.revokeObjectURL(url))
+  urls.clear()
+  fonts.forEach((release) => release())
+  fonts.clear()
+}
+function failed(message: string) {
+  clear()
+  loading.value = false
+  error.value = message
+}
+async function load() {
+  clear()
+  error.value = ''
+  loading.value = true
+  const current = generation
+  const valid = () =>
+    active &&
+    current === generation &&
+    ownerId === session.me?.user.id &&
+    !!session.me?.personalActions.includes('deck.read')
+  try {
+    const { data } = await api.request<WorkspaceSnapshot>(`/decks/${props.deckId}/workspace`, {
+      schema: 'WorkspaceSnapshot',
+    })
+    if (!valid()) return
+    if (data.deck.id !== props.deckId || data.documentModel.deckId !== props.deckId)
+      throw new Error('封面文稿身份不一致')
+    const model = data.documentModel,
+      first = model.pages.find((page) => page.slideId === model.slideOrder[0])
+    emit('loaded', model.slideOrder.length)
+    if (!first) {
+      error.value = '正文暂无页面'
+      return
+    }
+    const cover = { ...model, pages: [first], slideOrder: [first.slideId] }
+    await loadDocumentFonts(cover, valid, (release) => {
+      if (valid()) fonts.add(release)
+      else release()
+    })
+    const images = await loadEditorImages(cover, valid, (url) => {
+      if (valid()) urls.add(url)
+      else URL.revokeObjectURL(url)
+    })
+    if (valid()) view.value = toPptistDocument(cover, images)
+  } catch (failure) {
+    if (valid()) failed(failure instanceof Error ? failure.message : '封面读取失败')
+  } finally {
+    if (current === generation) loading.value = false
+  }
+}
+onMounted(() => {
+  // 只读取进入视口的卡片，不在列表加载时同时拉取全部文稿和私有素材。
+  observer = new IntersectionObserver(([entry]) => {
+    if (entry.isIntersecting) {
+      visible = true
+      observer?.disconnect()
+      void load()
+    }
+  })
+  observer.observe(host.value!)
+})
+watch(
+  () => [props.deckId, props.updatedAt],
+  () => {
+    if (visible) void load()
+  }
+)
+watch(
+  () => [session.me?.user.id, session.me?.personalActions.includes('deck.read')],
+  () => {
+    if (ownerId !== session.me?.user.id || !session.me?.personalActions.includes('deck.read'))
+      failed('无权读取封面')
+  }
+)
+onBeforeUnmount(() => {
+  active = false
+  observer?.disconnect()
+  clear()
+})
+</script>
+<style scoped>
+.deck-cover-preview {
+  width: 100%;
+  min-height: 43px;
+  display: grid;
+  place-items: center;
+  color: #52647d;
+  background: #eef2f8;
+  font-size: 12px;
+  overflow: hidden;
+}
+.deck-cover-preview > span {
+  padding: 6px;
+  overflow-wrap: anywhere;
+}
+</style>

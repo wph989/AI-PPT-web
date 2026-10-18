@@ -1,0 +1,320 @@
+{
+  "schemaVersion": 1,
+  "deckId": "00000000-0000-4000-8000-000000000001",
+  "taskId": "00000000-0000-4000-8000-000000000003",
+  "stepId": "00000000-0000-4000-8000-000000000004",
+  "slideId": "00000000-0000-4000-8000-000000000002",
+  "stepGeneration": 1,
+  "planVersion": 1,
+  "mode": "edit",
+  "inputHash": "44e306f4b5ac34e1a944d6488665add74f00509bc4fcadc8d72d8a18b8e49faa",
+  "svgMarkup": "<svg xmlns=\"http://www.w3.org/2000/svg\" data-native-model=\"page-svg-v1\" viewBox=\"0 0 720 405\"><rect data-background=\"true\" width=\"720\" height=\"405\" fill=\"#FFFFFF\" fill-opacity=\"1\"/><g id=\"n_00000000-0000-4000-8000-000000000005\" opacity=\"1\" data-box=\"0 0 580 230\" transform=\"translate(350 185) rotate(0) scale(1 1) translate(-290 -115)\"><text xml:space=\"preserve\"><tspan x=\"0\" y=\"30.223046874999998\" font-family=\"AIPPT Page SVG Verification\" font-size=\"28\" font-weight=\"400\" font-style=\"normal\" letter-spacing=\"0\" fill=\"#172846\" fill-opacity=\"1\">最新手改正文与数据口径保持一致。原生对象</tspan></text><text xml:space=\"preserve\"><tspan x=\"0\" y=\"69.423046875\" font-family=\"AIPPT Page SVG Verification\" font-size=\"28\" font-weight=\"400\" font-style=\"normal\" letter-spacing=\"0\" fill=\"#172846\" fill-opacity=\"1\">修改后保留逻辑段落和稳定身份，继续核验中</tspan></text><text xml:space=\"preserve\"><tspan x=\"0\" y=\"108.62304687499999\" font-family=\"AIPPT Page SVG Verification\" font-size=\"28\" font-weight=\"400\" font-style=\"normal\" letter-spacing=\"0\" fill=\"#172846\" fill-opacity=\"1\">文换行与实际字形。</tspan></text></g></svg>",
+  "svgSha256": "30ace2e2b4a3205ecdaac5bb158d87aaf784d71d5d2989d0371bc83afffd3126",
+  "semanticPage": {
+    "slideId": "00000000-0000-4000-8000-000000000002",
+    "slideRevision": 1,
+    "layoutRef": null,
+    "background": {
+      "kind": "solid",
+      "color": {
+        "kind": "srgb",
+        "value": "#FFFFFF",
+        "alpha": 1
+      }
+    },
+    "notes": "真实字体反向SVG与PPTist视图核验夹具",
+    "sourceBindings": [],
+    "elementOrder": ["00000000-0000-4000-8000-000000000005"],
+    "elements": [
+      {
+        "elementId": "00000000-0000-4000-8000-000000000005",
+        "elementRevision": 1,
+        "parentId": null,
+        "kind": "text",
+        "geometry": {
+          "x": 60,
+          "y": 70,
+          "width": 580,
+          "height": 230,
+          "rotation": 0,
+          "flipX": false,
+          "flipY": false
+        },
+        "style": {},
+        "originRef": null,
+        "sourceBindings": [],
+        "protection": {
+          "content": false,
+          "geometry": false,
+          "style": false,
+          "structure": false,
+          "brandPolicyRef": null,
+          "revision": 1
+        },
+        "overrides": {
+          "content": false,
+          "geometry": false,
+          "style": false,
+          "layout": false
+        },
+        "content": {
+          "paragraphs": [
+            {
+              "paragraphId": "00000000-0000-4000-8000-000000000006",
+              "paragraphStyle": {
+                "lineSpacing": {
+                  "kind": "multiple",
+                  "value": 1.4
+                }
+              },
+              "runs": [
+                {
+                  "kind": "text",
+                  "runId": "00000000-0000-4000-8000-000000000007",
+                  "text": "最新手改正文与数据口径保持一致。原生对象修改后保留逻辑段落和稳定身份，继续核验中文换行与实际字形。",
+                  "runStyle": {
+                    "fontSize": 28,
+                    "color": {
+                      "kind": "srgb",
+                      "value": "#172846",
+                      "alpha": 1
+                    }
+                  }
+                }
+              ]
+            }
+          ],
+          "textFrame": {
+            "direction": "horizontal",
+            "overflow": "error",
+            "verticalAlign": "top",
+            "margins": {
+              "left": 0,
+              "right": 0,
+              "top": 0,
+              "bottom": 0
+            }
+          }
+        }
+      }
+    ]
+  },
+  "identityMap": [
+    {
+      "businessId": "00000000-0000-4000-8000-000000000005",
+      "localKey": "key_00000000-0000-4000-8000-000000000005",
+      "svgNodeId": "n_00000000-0000-4000-8000-000000000005",
+      "role": "element"
+    },
+    {
+      "businessId": "00000000-0000-4000-8000-000000000006",
+      "localKey": "key_00000000-0000-4000-8000-000000000006",
+      "svgNodeId": "n_00000000-0000-4000-8000-000000000006",
+      "role": "paragraph"
+    },
+    {
+      "businessId": "00000000-0000-4000-8000-000000000007",
+      "localKey": "key_00000000-0000-4000-8000-000000000007",
+      "svgNodeId": "n_00000000-0000-4000-8000-000000000007",
+      "role": "run"
+    }
+  ],
+  "deletedLocalKeys": [],
+  "environment": {
+    "pageSize": {
+      "width": 720,
+      "height": 405
+    },
+    "theme": {
+      "themeId": "00000000-0000-4000-8000-000000000008",
+      "templateVersionId": null,
+      "colors": [
+        {
+          "token": "dk1",
+          "color": {
+            "kind": "srgb",
+            "value": "#172846",
+            "alpha": 1
+          }
+        },
+        {
+          "token": "lt1",
+          "color": {
+            "kind": "srgb",
+            "value": "#FFFFFF",
+            "alpha": 1
+          }
+        },
+        {
+          "token": "dk2",
+          "color": {
+            "kind": "srgb",
+            "value": "#172846",
+            "alpha": 1
+          }
+        },
+        {
+          "token": "lt2",
+          "color": {
+            "kind": "srgb",
+            "value": "#FFFFFF",
+            "alpha": 1
+          }
+        },
+        {
+          "token": "accent1",
+          "color": {
+            "kind": "srgb",
+            "value": "#3157D5",
+            "alpha": 1
+          }
+        },
+        {
+          "token": "accent2",
+          "color": {
+            "kind": "srgb",
+            "value": "#3157D5",
+            "alpha": 1
+          }
+        },
+        {
+          "token": "accent3",
+          "color": {
+            "kind": "srgb",
+            "value": "#3157D5",
+            "alpha": 1
+          }
+        },
+        {
+          "token": "accent4",
+          "color": {
+            "kind": "srgb",
+            "value": "#3157D5",
+            "alpha": 1
+          }
+        },
+        {
+          "token": "accent5",
+          "color": {
+            "kind": "srgb",
+            "value": "#3157D5",
+            "alpha": 1
+          }
+        },
+        {
+          "token": "accent6",
+          "color": {
+            "kind": "srgb",
+            "value": "#3157D5",
+            "alpha": 1
+          }
+        },
+        {
+          "token": "hlink",
+          "color": {
+            "kind": "srgb",
+            "value": "#3157D5",
+            "alpha": 1
+          }
+        },
+        {
+          "token": "folHlink",
+          "color": {
+            "kind": "srgb",
+            "value": "#3157D5",
+            "alpha": 1
+          }
+        }
+      ],
+      "fonts": [
+        {
+          "token": "majorLatin",
+          "font": {
+            "kind": "explicit",
+            "fontFamily": "AIPPT Page SVG Verification",
+            "fontAssetRef": "00000000-0000-4000-8000-000000000009"
+          }
+        },
+        {
+          "token": "minorLatin",
+          "font": {
+            "kind": "explicit",
+            "fontFamily": "AIPPT Page SVG Verification",
+            "fontAssetRef": "00000000-0000-4000-8000-000000000009"
+          }
+        },
+        {
+          "token": "majorEastAsian",
+          "font": {
+            "kind": "explicit",
+            "fontFamily": "AIPPT Page SVG Verification",
+            "fontAssetRef": "00000000-0000-4000-8000-000000000009"
+          }
+        },
+        {
+          "token": "minorEastAsian",
+          "font": {
+            "kind": "explicit",
+            "fontFamily": "AIPPT Page SVG Verification",
+            "fontAssetRef": "00000000-0000-4000-8000-000000000009"
+          }
+        },
+        {
+          "token": "majorComplex",
+          "font": {
+            "kind": "explicit",
+            "fontFamily": "AIPPT Page SVG Verification",
+            "fontAssetRef": "00000000-0000-4000-8000-000000000009"
+          }
+        },
+        {
+          "token": "minorComplex",
+          "font": {
+            "kind": "explicit",
+            "fontFamily": "AIPPT Page SVG Verification",
+            "fontAssetRef": "00000000-0000-4000-8000-000000000009"
+          }
+        }
+      ]
+    },
+    "templateRef": null,
+    "resourceManifest": [
+      {
+        "assetId": "00000000-0000-4000-8000-000000000009",
+        "sha256": "a184dc98dc720f5ab5bf09576ae2843570634ce65aa09e58ec34532c8dffb668",
+        "byteLength": 1399284,
+        "mediaType": "font/woff2",
+        "role": "font",
+        "licenseStatus": "confirmed"
+      }
+    ],
+    "fontManifest": [
+      {
+        "fontRefId": "00000000-0000-4000-8000-000000000010",
+        "fontFamily": "AIPPT Page SVG Verification",
+        "fontAssetId": "00000000-0000-4000-8000-000000000009",
+        "fileSha256": "a184dc98dc720f5ab5bf09576ae2843570634ce65aa09e58ec34532c8dffb668",
+        "fontVersion": "fixture-real-woff2",
+        "faceStyle": "regular",
+        "axes": [],
+        "status": "available",
+        "embeddingPermission": "allowed",
+        "sourceFamily": "AIPPT Page SVG Verification",
+        "resolvedFamily": "AIPPT Page SVG Verification",
+        "faceIndex": 0,
+        "postScriptName": "BousungEG-Light-GB",
+        "licenseRef": "fixture-only",
+        "substitutionFontRefId": null,
+        "substitutionConfirmedBy": null,
+        "substitutionConfirmedAt": null
+      }
+    ],
+    "masterBindings": [],
+    "layoutBindings": [],
+    "environmentHash": "e9bc64b6b5d5a77ffd08f5273d3759bcbd9a8e8c7ee6761368fda04201db741b",
+    "fontManifestHash": "4f411719932606c31d0d260af899973b407d3286c22177966f6aeeee43da9ad4",
+    "resourceManifestHash": "6e721f0c14989fc601fac351739955795b58b56edbe62ae5bfebf844b45bb451"
+  },
+  "capabilityVersion": "aippt-svg-v1",
+  "draftHash": "3e71aaa1f7abea398cbd434fc754c590fd35cadc22763b0273a3581e60a19870"
+}

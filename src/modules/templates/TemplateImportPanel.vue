@@ -1,0 +1,309 @@
+<template>
+  <aside class="resource-editor" role="region" aria-labelledby="template-editor-title">
+    <header>
+      <h2 id="template-editor-title" ref="heading" tabindex="-1">导入模板</h2>
+      <button @click="emit('close')">关闭</button>
+    </header>
+    <p v-if="error" class="error" role="alert">{{ error }}</p>
+    <p v-if="notice" role="status">{{ notice }}</p>
+    <p v-if="!allowed" role="status">导入需要个人模板创建、资产创建和上传管理权限。</p>
+    <p v-if="recoveryBlocked" role="status">
+      本地恢复记录不可读，未发送新请求；请检查浏览器存储后重新打开。
+    </p>
+    <form v-if="allowed && !recoveryBlocked" @submit.prevent="start">
+      <label
+        >模板名称<input v-model="name" :disabled="busy || !!state" required maxlength="120"
+      /></label>
+      <label
+        >模板原件（PPTX）<input
+          v-if="!state"
+          type="file"
+          accept=".pptx"
+          :disabled="busy"
+          required
+          @change="selectFile"
+        />
+        <span v-else class="original-file"
+          >{{ state.input.filename }} · {{ formatSize(state.input.sizeBytes) }} · 原文件已保留</span
+        >
+      </label>
+      <label
+        >页面比例<select v-model="aspectRatio" :disabled="busy || !!state">
+          <option value="16:9">16:9</option>
+          <option value="4:3">4:3</option>
+        </select></label
+      >
+      <div class="row-actions">
+        <button class="primary" :disabled="busy || !!state || !file || !name.trim()">
+          提交验证
+        </button>
+        <button
+          v-if="state && !state.accepted && !state.templateRejected"
+          type="button"
+          :disabled="busy"
+          @click="resume"
+        >
+          核对上次请求
+        </button>
+        <button
+          v-if="state && (!state.template || state.accepted || state.templateRejected)"
+          type="button"
+          :disabled="busy"
+          @click="reset"
+        >
+          {{ state.accepted || state.templateRejected ? '结束本次导入' : '放弃本地导入' }}
+        </button>
+      </div>
+      <p class="muted">
+        先上传原件并校验摘要，再交后台隔离验证。验证通过后才创建模板；模板仍需完成布局确认与发布。
+      </p>
+      <p v-if="state" class="muted">
+        关闭或刷新会保留原文件和请求。核对会继续原请求；放弃本地导入不会取消已受理的上传验证，临时资产按后台策略清理。
+      </p>
+    </form>
+  </aside>
+</template>
+<script setup lang="ts">
+import {
+  computed,
+  nextTick,
+  onBeforeUnmount,
+  onMounted,
+  ref,
+  shallowRef,
+  triggerRef,
+  watch,
+} from 'vue'
+import type { Accepted, TemplateInput } from '@aippt/protocol/types'
+import { ApiError } from '../shared/api'
+import { useSession } from '../identity/session'
+import {
+  resumeTemplateImport,
+  templateMime,
+  templateSha256,
+  type TemplateImport,
+} from './template-import'
+import {
+  readTemplateImport,
+  removeTemplateImport,
+  saveTemplateImport,
+} from './template-import-recovery'
+
+const emit = defineEmits<{ close: []; accepted: [receipt: Accepted] }>()
+const session = useSession(),
+  ownerId = session.me!.user.id
+const state = shallowRef<TemplateImport | null>(null),
+  file = shallowRef<File | null>(null)
+const name = ref(''),
+  aspectRatio = ref<TemplateInput['aspectRatio']>('16:9'),
+  heading = ref<HTMLElement>()
+const busy = ref(true),
+  error = ref(''),
+  notice = ref(''),
+  denied = ref(false),
+  recoveryBlocked = ref(false)
+let active = true
+const allowed = computed(
+  () =>
+    !denied.value &&
+    session.me?.user.id === ownerId &&
+    ['template.create', 'asset.create', 'asset.owner'].every((action) =>
+      session.me!.personalActions.includes(action)
+    )
+)
+const valid = () => active && allowed.value
+const formatSize = (bytes: number) => {
+  if (bytes < 1024) return `${bytes} B`
+  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KiB`
+  return `${(bytes / 1024 / 1024).toFixed(2)} MiB`
+}
+async function clearPrivate() {
+  state.value = null
+  file.value = null
+  name.value = ''
+  notice.value = ''
+  await removeTemplateImport(ownerId).catch(() => {
+    if (active) error.value = '本地原件清理失败，请清除本站浏览器存储。'
+  })
+}
+watch(
+  allowed,
+  (value) => {
+    if (!value) void clearPrivate()
+  },
+  { flush: 'sync' }
+)
+async function failure(value: unknown) {
+  if (!active) return
+  notice.value = ''
+  if (value instanceof ApiError && [401, 403].includes(value.status)) {
+    denied.value = true
+    await clearPrivate()
+  }
+  if (active)
+    error.value =
+      (value instanceof Error ? value.message : '请求尚未确认。') +
+      (allowed.value && state.value
+        ? state.value.templateRejected
+          ? ' 可结束本次导入后重新准备。'
+          : ' 原请求已保留，请核对上次请求。'
+        : '')
+}
+function selectFile(event: Event) {
+  file.value = (event.target as HTMLInputElement).files?.[0] ?? null
+  if (file.value && !name.value) name.value = file.value.name.replace(/\.pptx$/i, '').slice(0, 120)
+}
+async function persist() {
+  if (!state.value || !valid()) throw new Error('模板导入资格已变化。')
+  await saveTemplateImport(state.value, valid)
+  if (valid()) triggerRef(state)
+}
+async function start() {
+  if (
+    busy.value ||
+    recoveryBlocked.value ||
+    !valid() ||
+    state.value ||
+    !file.value ||
+    !name.value.trim()
+  )
+    return
+  busy.value = true
+  error.value = ''
+  try {
+    const original = file.value
+    if (!/\.pptx$/i.test(original.name) || !original.size)
+      throw new Error('请选择非空的.pptx文件；旧版.ppt请先在PowerPoint或WPS中另存为.pptx。')
+    notice.value = '正在计算原件摘要…'
+    const sha256 = await templateSha256(original)
+    if (!valid()) return
+    state.value = {
+      ownerId,
+      blob: original,
+      name: name.value.trim(),
+      aspectRatio: aspectRatio.value,
+      input: {
+        purpose: 'template',
+        filename: original.name,
+        mimeType: templateMime,
+        sizeBytes: original.size,
+        sha256,
+        visibility: 'private',
+        workspaceId: null,
+      },
+      createKey: crypto.randomUUID(),
+      completeKey: crypto.randomUUID(),
+      templateKey: crypto.randomUUID(),
+    }
+    await run()
+  } catch (value) {
+    await failure(value)
+  } finally {
+    if (active) busy.value = false
+  }
+}
+async function run() {
+  const result = await resumeTemplateImport(state.value!, persist, valid, (text) => {
+    if (valid()) notice.value = text
+  })
+  if (!valid()) return
+  triggerRef(state)
+  if (result) {
+    notice.value = `模板已受理验证，任务 ${result.taskId}`
+    emit('accepted', result)
+  }
+}
+async function resume() {
+  if (busy.value || !valid() || !state.value) return
+  busy.value = true
+  error.value = ''
+  try {
+    await run()
+  } catch (value) {
+    await failure(value)
+  } finally {
+    if (active) busy.value = false
+  }
+}
+async function reset() {
+  if (
+    busy.value ||
+    !valid() ||
+    (state.value?.template && !state.value.accepted && !state.value.templateRejected)
+  )
+    return
+  busy.value = true
+  try {
+    await removeTemplateImport(ownerId)
+    if (!valid()) return
+    state.value = null
+    file.value = null
+    name.value = ''
+    notice.value = ''
+    error.value = ''
+    await nextTick()
+    heading.value?.focus()
+  } catch (value) {
+    await failure(value)
+  } finally {
+    if (active) busy.value = false
+  }
+}
+onMounted(async () => {
+  try {
+    if (!valid()) return
+    const saved = await readTemplateImport(ownerId)
+    if (!valid()) return
+    state.value = saved
+    if (saved) {
+      name.value = saved.name
+      aspectRatio.value = saved.aspectRatio
+      notice.value = saved.accepted
+        ? `模板已受理验证，任务 ${saved.accepted.taskId}`
+        : saved.templateRejected
+          ? '模板创建已被明确拒绝，可结束本次导入后重新准备。'
+          : '已恢复原文件和请求，请核对上次请求后继续。'
+    }
+  } catch (value) {
+    recoveryBlocked.value = true
+    await failure(value)
+  } finally {
+    if (active) {
+      busy.value = false
+      await nextTick()
+      heading.value?.focus()
+    }
+  }
+})
+onBeforeUnmount(() => {
+  active = false
+  file.value = null
+  state.value = null
+})
+</script>
+<style scoped>
+.resource-editor {
+  background: #fff;
+  border: 1px solid #dbe3f1;
+  border-radius: 10px;
+  padding: 24px;
+  margin-top: 24px;
+}
+header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+form {
+  display: grid;
+  gap: 16px;
+  max-width: 680px;
+}
+label {
+  display: grid;
+  gap: 8px;
+}
+.original-file {
+  overflow-wrap: anywhere;
+}
+</style>

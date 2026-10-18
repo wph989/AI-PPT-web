@@ -53,12 +53,7 @@
         <li v-for="(issue, index) in envelope.receipt.issues" :key="index">{{ issue.message }}</li>
       </ul>
       <div
-        v-if="
-          issues.length ||
-          pending ||
-          envelope.receipt.state === 'repair_required' ||
-          (converted && !previewUrl && error)
-        "
+        v-if="issues.length || pending || (converted && !previewUrl && error)"
         class="row-actions draft-actions"
       >
         <button
@@ -69,17 +64,11 @@
           重试页面预览
         </button>
         <button
-          v-if="issues.length || pending || envelope.receipt.state === 'repair_required'"
+          v-if="issues.length || pending"
           :disabled="busy || !canWrite || (!pending && !writable)"
           @click="feedback"
         >
-          {{
-            pending
-              ? '核对原反馈'
-              : envelope.receipt.state === 'repair_required'
-                ? '反馈检查问题并修复'
-                : '反馈转换问题'
-          }}
+          {{ pending ? '核对原反馈' : '反馈转换问题' }}
         </button>
       </div>
       <p v-if="converted && envelope.receipt.state === 'awaiting_conversion'" class="muted">
@@ -114,8 +103,12 @@
       <p v-if="envelope.receipt.state === 'checking'" class="pending-notice" role="status">
         实际画面检查尚未完成，当前候选尚未写入正文。
       </p>
-      <p v-if="envelope.receipt.state === 'repair_required'" class="error" role="alert">
-        实际画面检查发现问题，可反馈给 Agent，在原预算内修复后重新生成候选。
+      <p v-if="envelope.receipt.state === 'repair_required'" class="pending-notice" role="status">
+        {{
+          envelope.receipt.issues.some((issue) => issue.field === 'preview_merge')
+            ? '无关手改改变了完整画面，后台正在保留手改并重新生成预览。新预览需要重新检查和确认。'
+            : '实际画面检查发现问题，Agent 将在原预算内修复。新草稿到达后需要重新检查和确认。'
+        }}
       </p>
       <div
         v-if="envelope.receipt.state === 'awaiting_confirmation'"
@@ -133,7 +126,9 @@
       <p v-if="envelope.receipt.state === 'adopted'" class="success" role="status">
         页面候选已采用并保存到当前文稿。
       </p>
-      <p v-if="!writable && !saved" class="muted">任务当前只读，恢复后才能提交新的转换反馈。</p>
+      <p v-if="!writable && !saved && envelope.receipt.state !== 'repair_required'" class="muted">
+        任务当前只读，恢复后才能提交新的转换反馈。
+      </p>
       <p v-if="pending" class="pending-notice" role="status">
         反馈结果待确认，已保留原请求。核对完成前不会提交新反馈。
       </p>
@@ -168,19 +163,21 @@ import { useSession } from '../identity/session'
 import { api, ApiError } from '../shared/api'
 import {
   convertPageDraft,
+  draftDocument,
   pageAdapterVersion,
   PageConversionError,
   type ConvertedPage,
 } from './page-conversion'
 import { capturePagePreview, validateDraftDigests } from './page-preview'
 import NativePagePreview from './NativePagePreview.vue'
+import { loadDocumentFonts } from '../editor/font-resources'
 import { resumePreviewUpload, type PendingPreview } from './preview-upload'
 import {
   savePreviewRecovery,
   restorePreviewRecovery,
   removePreviewRecovery,
 } from './preview-recovery'
-const props = defineProps<{ deckId: string; task: Task }>()
+const props = defineProps<{ deckId: string; task: Task; workspaceId?: string }>()
 const session = useSession()
 const canRead = computed(() =>
   ['task.read', 'deck.read'].every((action) => session.me?.personalActions.includes(action))
@@ -260,7 +257,9 @@ function clearPreview() {
   previewBlob.value = null
   previewManifest.value = null
 }
+const fontReleases: Array<() => void> = []
 function clearPage() {
+  fontReleases.splice(0).forEach((release) => release())
   envelope.value = null
   converted.value = null
   issues.value = []
@@ -301,6 +300,7 @@ async function load() {
       draft = (
         await api.request<PageDraftEnvelope>(`/tasks/${taskId}/steps/${step.id}/page-draft`, {
           schema: 'PageDraftEnvelope',
+          workspaceId: props.workspaceId,
         })
       ).data
     } catch (value) {
@@ -330,12 +330,34 @@ async function load() {
     await validateDraftDigests(draft.draft)
     if (!valid()) return
     const changed = draft.draft.draftHash !== envelope.value?.draft.draftHash
+    const repairRequired = draft.receipt.state === 'repair_required'
+    if (repairRequired) notice.value = ''
+    // 服务器新草稿或明确失败回执证明旧候选不可采用；不能把旧提交带到修复后的画面。
+    if (
+      pendingCandidate.value &&
+      (pendingCandidate.value.body.draftHash !== draft.draft.draftHash || repairRequired)
+    )
+      pendingCandidate.value = null
+    if (
+      pendingPreview.value &&
+      (pendingPreview.value.candidate.draftHash !== draft.draft.draftHash || repairRequired)
+    )
+      pendingPreview.value = null
+    if ((changed && envelope.value) || repairRequired) {
+      await discardRecovery(session.me!.user.id)
+      if (!valid()) return
+    }
+    persistCandidate()
     if (changed || (!previewUrl.value && (pendingPreview.value || pendingCandidate.value))) {
       clearPage()
       notice.value = ''
       // 固定环境和原字节摘要核对后才展示新代次，绝不把原始SVG插入产品DOM。
       envelope.value = draft
       try {
+        await loadDocumentFonts(draftDocument(draft.draft), valid, (release) =>
+          fontReleases.push(release)
+        )
+        if (!valid()) return
         converted.value = convertPageDraft(draft.draft)
       } catch (value) {
         if (value instanceof PageConversionError) issues.value = value.issues
@@ -452,7 +474,7 @@ async function submitCandidate() {
           createKey: crypto.randomUUID(),
           completeKey: crypto.randomUUID(),
           candidateKey: crypto.randomUUID(),
-          ...(props.task.workspaceId ? { workspaceId: props.task.workspaceId } : {}),
+          // 页面预览是个人上传资产；任务资源范围只用于草稿/候选接口，不能传给上传接口。
           input: {
             purpose: 'page_preview',
             filename: `page-${draft.slideId}.png`,
@@ -530,6 +552,7 @@ async function submitCandidate() {
           body: command.body,
           idempotencyKey: command.key,
           schema: 'PageCandidateReceipt',
+          workspaceId: props.workspaceId,
         }
       )
     ).data
@@ -561,10 +584,7 @@ async function feedback() {
   if (
     busy.value ||
     !canWrite.value ||
-    (!pending.value &&
-      (!writable.value ||
-        !envelope.value ||
-        !(issues.value.length || envelope.value.receipt.state === 'repair_required')))
+    (!pending.value && (!writable.value || !envelope.value || !issues.value.length))
   )
     return
   const current = epoch
@@ -595,6 +615,7 @@ async function feedback() {
         {
           method: 'POST',
           schema: 'PageCandidateReceipt',
+          workspaceId: props.workspaceId,
           body: command.body,
           idempotencyKey: command.key,
         }
@@ -646,6 +667,7 @@ async function adoptCandidate() {
         {
           method: 'POST',
           schema: 'PageCandidateReceipt',
+          workspaceId: props.workspaceId,
           body: { confirmed: true },
           idempotencyKey: `page-adoption-${receipt.candidateId}`,
         }
@@ -654,10 +676,15 @@ async function adoptCandidate() {
     if (current !== epoch || !active) return
     if (
       result.candidateId !== receipt.candidateId ||
-      !['adopted', 'no_changes'].includes(result.state)
+      !['adopted', 'no_changes', 'repair_required'].includes(result.state)
     )
       throw new Error('采用回执与当前候选不一致，请刷新后核对。')
-    notice.value = result.state === 'adopted' ? '页面候选已采用。' : '当前页面没有需要保存的变化。'
+    notice.value =
+      result.state === 'adopted'
+        ? '页面候选已采用。'
+        : result.state === 'repair_required'
+          ? '手改改变了完整画面，正在准备新候选；请在新预览生成后重新确认。'
+          : '当前页面没有需要保存的变化。'
     await discardRecovery(session.me!.user.id)
     await load()
   } catch (value) {
@@ -738,7 +765,7 @@ function stop() {
   clearPreview()
 }
 watch(
-  () => [props.task.id, props.deckId, session.me?.user.id],
+  () => [props.task.id, props.deckId, props.workspaceId, session.me?.user.id],
   () => {
     stop()
     clearPage()

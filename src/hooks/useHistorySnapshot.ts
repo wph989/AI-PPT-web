@@ -1,5 +1,6 @@
 import { debounce, throttle} from 'lodash'
 import { useSnapshotStore } from '@/store'
+import { onBeforeUnmount } from 'vue'
 
 export default () => {
   const snapshotStore = useSnapshotStore()
@@ -18,6 +19,13 @@ export default () => {
   const undo = throttle(function() {
     snapshotStore.unDo()
   }, 100, { leading: true, trailing: false })
+
+  // 上游动作栈只属于本次工作台；卸载后不能由迟到防抖回调写入下一份文稿。
+  onBeforeUnmount(() => {
+    addHistorySnapshot.cancel()
+    redo.cancel()
+    undo.cancel()
+  })
 
   return {
     addHistorySnapshot,

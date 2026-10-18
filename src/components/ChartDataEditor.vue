@@ -40,6 +40,9 @@
         ></div>
         <div 
           class="resizable" 
+          :inert="cloudEditor || undefined"
+          :aria-disabled="cloudEditor"
+          title="图表行列增删暂未开放云端保存"
           :style="resizablePointStyle"
           @mousedown.stop="changeSelectRange($event)"
         ></div>
@@ -57,6 +60,7 @@
                 :id="`cell-${rowIndex - 1}-${colIndex - 1}`"
                 v-if="!(rowIndex === 1 && colIndex === 1)"
                 autocomplete="off"
+                :disabled="cloudEditor && (rowIndex > selectedRange[1] || colIndex > selectedRange[0])"
                 @focus="focusCell = [rowIndex - 1, colIndex - 1]"
                 @paste="$event => handlePaste($event, rowIndex - 1, colIndex - 1)"
               >
@@ -66,10 +70,11 @@
       </table>
     </div>
 
+    <p v-if="dataError" role="alert">{{ dataError }}</p>
     <div class="btns">
       <div class="left">
         图表类型：{{ CHART_TYPE_MAP[chartType] }}
-        <Popover trigger="click" placement="top" v-model:value="chartTypeSelectVisible">
+        <Popover trigger="click" placement="top" v-model:value="chartTypeSelectVisible" :inert="cloudEditor || undefined" :aria-disabled="cloudEditor" title="图表类型转换暂未开放云端保存">
           <template #content>
             <PopoverMenuItem
               center
@@ -91,7 +96,8 @@
 </template>
 
 <script lang="ts" setup>
-import { computed, onMounted, onUnmounted, ref } from 'vue'
+import { computed, onMounted, onUnmounted, ref, inject } from 'vue'
+import { cloudEditorKey } from '@/modules/editor/pptist-context'
 import type { ChartData, ChartType } from '@/types/slides'
 import { KEYS } from '@/configs/hotkey'
 import { CHART_TYPE_MAP } from '@/configs/chart'
@@ -114,6 +120,8 @@ const emit = defineEmits<{
 }>()
 
 const alphabet = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'
+const cloudEditor = inject(cloudEditorKey, false)
+const dataError = ref('')
 const CELL_WIDTH = 100
 const CELL_HEIGHT = 32
 
@@ -198,6 +206,7 @@ onUnmounted(() => {
 
 // 获取当前图表DOM中的数据，整理格式化后传递出去
 const getTableData = () => {
+  dataError.value = ''
   const [col, row] = selectedRange.value
 
   const labels: string[] = []
@@ -223,7 +232,16 @@ const getTableData = () => {
     for (let rowIndex = 1; rowIndex < row; rowIndex++) {
       const valueInputRef = document.querySelector(`#cell-${rowIndex}-${colIndex}`) as HTMLInputElement
       let value = 0
-      if (valueInputRef && valueInputRef.value && !!(+valueInputRef.value)) {
+      // 正式数据不能让空白或“12万元”在上游转换成0后绕过权威模型校验。
+      if (cloudEditor) {
+        const text = valueInputRef?.value.trim() ?? ''
+        if (!/^[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:e[+-]?\d+)?$/i.test(text) || !Number.isFinite(Number(text))) {
+          dataError.value = `第${rowIndex}行第${colIndex}列需要明确的有限数值，不能以0替代空白或文字。`
+          return
+        }
+        value = Number(text)
+      }
+      else if (valueInputRef && valueInputRef.value && !!(+valueInputRef.value)) {
         value = +valueInputRef.value
       }
       seriesItem.push(value)
@@ -268,6 +286,7 @@ const fillTableData = (data: string[][], rowIndex: number, colIndex: number) => 
     for (let j = colIndex; j < maxCol; j++) {
       const inputRef = document.querySelector(`#cell-${i}-${j}`) as HTMLInputElement
       if (!inputRef) continue
+      if (cloudEditor && (i >= selectedRange.value[1] || j >= selectedRange.value[0])) continue
       inputRef.value = data[i - rowIndex][j - colIndex]
     }
   }

@@ -1,10 +1,10 @@
 <template>
   <div class="shape-style-panel">
-    <div class="title">
+    <div class="title" v-if="!cloudEditor">
       <span>点击替换形状</span>
       <i-icon-park-outline:down />
     </div>
-    <div class="shape-pool">
+    <div class="shape-pool" v-if="!cloudEditor">
       <div class="category" v-for="item in SHAPE_LIST" :key="item.type">
         <div class="shape-list">
           <ShapeItemThumbnail 
@@ -23,11 +23,11 @@
         style="flex: 1;" 
         :value="fillType" 
         @update:value="value => updateFillType(value as 'fill' | 'gradient' | 'pattern')"
-        :options="[
+        :options="(cloudEditor ? [{ label: '纯色填充', value: 'fill' }] : [
           { label: '纯色填充', value: 'fill' },
           { label: '渐变填充', value: 'gradient' },
           { label: '图片填充', value: 'pattern' },
-        ]"
+        ])"
       />
       <div style="width: 10px;" v-if="fillType !== 'pattern'"></div>
       <Popover trigger="click" v-if="fillType === 'fill'" style="flex: 1;">
@@ -97,7 +97,7 @@
       </div>
     </template>
 
-    <ElementFlip />
+    <ElementFlip v-if="!cloudEditor || !handleShapeElement.text?.content" />
 
     <Divider />
 
@@ -229,7 +229,9 @@
 </template>
 
 <script lang="ts" setup>
-import { type Ref, ref, watch } from 'vue'
+import { type Ref, inject, ref, watch } from 'vue'
+import { cloudEditorKey } from '@/modules/editor/pptist-context'
+const cloudEditor = inject(cloudEditorKey, false)
 import { storeToRefs } from 'pinia'
 import { useMainStore, useSlidesStore } from '@/store'
 import type { GradientType, PPTShapeElement, Gradient, ShapeText, TextInset } from '@/types/slides'

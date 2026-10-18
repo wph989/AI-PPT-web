@@ -43,7 +43,7 @@
           <i-icon-park-outline:text />
         </TextColorButton>
       </Popover>
-      <Popover trigger="click" style="width: 30%;">
+      <Popover v-if="!cloudEditor" trigger="click" style="width: 30%;">
         <template #content>
           <ColorPicker
             :modelValue="richTextAttrs.backcolor"
@@ -96,7 +96,7 @@
       ><i-icon-park-outline:strikethrough /></CheckboxButton>
     </ButtonGroup>
 
-    <ButtonGroup class="row">
+    <ButtonGroup class="row" v-if="!cloudEditor">
       <CheckboxButton
         style="flex: 1;"
         :checked="richTextAttrs.superscript"
@@ -124,7 +124,7 @@
     </ButtonGroup>
 
     <ButtonGroup class="row" passive>
-      <Popover trigger="click" v-model:value="AIPopoverVisible" style="width: 25%;">
+      <Popover v-if="!cloudEditor" trigger="click" v-model:value="AIPopoverVisible" style="width: 25%;">
         <template #content>
           <PopoverMenuItem center @click="execAI('美化改写')">美化</PopoverMenuItem>
           <PopoverMenuItem center @click="execAI('扩写丰富')">扩写</PopoverMenuItem>
@@ -148,7 +148,7 @@
         @click="toggleTextFormatPainter()"
         @dblclick="toggleTextFormatPainter(true)"
       ><i-icon-park-outline:format-brush /></CheckboxButton>
-      <Popover placement="bottom-end" trigger="click" v-model:value="linkPopoverVisible" style="width: 25%;">
+      <Popover v-if="!cloudEditor" placement="bottom-end" trigger="click" v-model:value="linkPopoverVisible" style="width: 25%;">
         <template #content>
           <div class="link-popover">
             <Input v-model:value="link" placeholder="请输入超链接" />
@@ -181,7 +181,7 @@
       <RadioButton value="justify" v-tooltip="'两端对齐'" style="flex: 1;"><i-icon-park-outline:align-text-both /></RadioButton>
     </RadioGroup>
 
-    <div class="row" passive>
+    <div class="row" passive v-if="!cloudEditor">
       <ButtonGroup style="flex: 1;">
         <Button
           first
@@ -233,7 +233,7 @@
       </ButtonGroup>
     </div>
 
-    <div class="row">
+    <div class="row" v-if="!cloudEditor">
       <ButtonGroup style="flex: 1;" passive>
         <Button first style="flex: 1;" v-tooltip="'减小段落缩进'" @click="emitRichTextCommand('indent', '-1')"><i-icon-park-outline:indent-left /></Button>
         <Popover trigger="click" v-model:value="indentLeftPanelVisible">
@@ -258,7 +258,8 @@
 </template>
 
 <script lang="ts" setup>
-import { ref, watch } from 'vue'
+import { inject, ref, watch } from 'vue'
+import { cloudEditorKey } from '@/modules/editor/pptist-context'
 import { storeToRefs } from 'pinia'
 import api from '@/services'
 import { useMainStore } from '@/store'
@@ -281,6 +282,8 @@ import Popover from '@/components/Popover.vue'
 import RadioButton from '@/components/RadioButton.vue'
 import RadioGroup from '@/components/RadioGroup.vue'
 import PopoverMenuItem from '@/components/PopoverMenuItem.vue'
+// 云端尚无高亮、列表、基线和链接字段；保留原生本地模式，云端仅显示可完整保存的命令。
+const cloudEditor = inject(cloudEditorKey, false)
 
 const { handleElement, handleElementId, richTextAttrs, textFormatPainter } = storeToRefs(useMainStore())
 

@@ -1,7 +1,7 @@
 <template>
-  <Teleport to="body">
+  <Teleport :to="overlayTarget()">
     <Transition name="modal-fade">
-      <div class="modal" ref="modalRef" v-show="visible" :style="wrapStyle || {}" tabindex="-1" @keyup.esc="onEsc()">
+      <div class="modal" ref="modalRef" v-show="visible" :style="wrapStyle || {}" tabindex="-1" @keydown.esc.stop.prevent @keyup.esc.stop.prevent="onEsc()">
         <div class="mask" @click="onClickMask()"></div>
         <Transition name="modal-zoom"
           @afterLeave="contentVisible = false"
@@ -18,7 +18,10 @@
 </template>
 
 <script lang="ts" setup>
-import { computed, nextTick, ref, watch, useTemplateRef, type CSSProperties } from 'vue'
+import { computed, nextTick, ref, watch, useTemplateRef, type CSSProperties, inject } from 'vue'
+import { cloudOverlayKey } from '@/modules/editor/pptist-context'
+
+const overlayTarget = inject(cloudOverlayKey, () => document.body)
 
 const props = withDefaults(defineProps<{
   visible: boolean

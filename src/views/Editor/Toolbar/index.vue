@@ -7,13 +7,15 @@
       @update:value="key => setToolbarState(key as ToolbarStates)"
     />
     <div class="content">
-      <component :is="currentPanelComponent"></component>
+      <p v-if="cloudEditor && !cloudPanelAvailable">此操作尚未开放云端保存；请使用当前可保存的样式或位置操作。</p>
+      <component v-else :is="currentPanelComponent"></component>
     </div>
   </div>
 </template>
 
 <script lang="ts" setup>
-import { computed, watch } from 'vue'
+import { computed, watch, inject } from 'vue'
+import { cloudEditorKey } from '@/modules/editor/pptist-context'
 import { storeToRefs } from 'pinia'
 import { useMainStore } from '@/store'
 import { ToolbarStates } from '@/types/toolbar'
@@ -28,20 +30,24 @@ import MultiStylePanel from './MultiStylePanel.vue'
 import Tabs from '@/components/Tabs.vue'
 
 const mainStore = useMainStore()
-const { activeElementIdList, activeElementList, activeGroupElementId, toolbarState } = storeToRefs(mainStore)
+const cloudEditor = inject(cloudEditorKey, false)
+const { activeElementIdList, activeElementList, activeGroupElementId, toolbarState, handleElement } = storeToRefs(mainStore)
+// 只开放已有受限差异映射的原生面板，不为绕过保存门禁而重复实现编辑器。
+const canCloudStyle = computed(() => !!handleElement.value && ['text', 'shape'].includes(handleElement.value.type) && !handleElement.value.lock)
+const cloudPanelAvailable = computed(() => [ToolbarStates.EL_POSITION, ToolbarStates.MULTI_POSITION].includes(toolbarState.value) || (toolbarState.value === ToolbarStates.EL_STYLE && canCloudStyle.value))
 
-const elementTabs = [
-  { label: '样式', key: ToolbarStates.EL_STYLE },
+const elementTabs = computed(() => [
+  { label: '样式', key: ToolbarStates.EL_STYLE, disabled: cloudEditor && !canCloudStyle.value },
   { label: '位置', key: ToolbarStates.EL_POSITION },
-  { label: '动画', key: ToolbarStates.EL_ANIMATION },
-]
+  { label: '动画', key: ToolbarStates.EL_ANIMATION, disabled: cloudEditor },
+])
 const slideTabs = [
-  { label: '设计', key: ToolbarStates.SLIDE_DESIGN },
-  { label: '切换', key: ToolbarStates.SLIDE_ANIMATION },
-  { label: '动画', key: ToolbarStates.EL_ANIMATION },
+  { label: '设计', key: ToolbarStates.SLIDE_DESIGN, disabled: cloudEditor },
+  { label: '切换', key: ToolbarStates.SLIDE_ANIMATION, disabled: cloudEditor },
+  { label: '动画', key: ToolbarStates.EL_ANIMATION, disabled: cloudEditor },
 ]
 const multiSelectTabs = [
-  { label: '样式（多选）', key: ToolbarStates.MULTI_STYLE },
+  { label: '样式（多选）', key: ToolbarStates.MULTI_STYLE, disabled: cloudEditor },
   { label: '位置（多选）', key: ToolbarStates.MULTI_POSITION },
 ]
 
@@ -55,16 +61,17 @@ const currentTabs = computed(() => {
     if (!activeGroupElementId.value) return multiSelectTabs
 
     const activeGroupElement = activeElementList.value.find(item => item.id === activeGroupElementId.value)
-    if (activeGroupElement) return elementTabs
+    if (activeGroupElement) return elementTabs.value
     return multiSelectTabs
   }
-  return elementTabs
+  return elementTabs.value
 })
 
 watch(currentTabs, () => {
   const currentTabsValue: ToolbarStates[] = currentTabs.value.map(tab => tab.key)
   if (!currentTabsValue.includes(toolbarState.value)) {
-    mainStore.setToolbarState(currentTabsValue[0])
+    mainStore.setToolbarState(cloudEditor && activeElementIdList.value.length ?
+      (activeElementIdList.value.length > 1 ? ToolbarStates.MULTI_POSITION : ToolbarStates.EL_POSITION) : currentTabsValue[0])
   }
 })
 

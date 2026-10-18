@@ -12,6 +12,8 @@
       :class="{ 'active': tab.key === value, 'disabled': tab.disabled }"
       v-for="tab in tabs" 
       :key="tab.key"
+      :aria-disabled="tab.disabled || undefined"
+      :title="tab.disabled ? `${tab.label}暂未开放` : tab.label"
       :style="{
         ...(tabStyle || {}),
         '--color': tab.color,

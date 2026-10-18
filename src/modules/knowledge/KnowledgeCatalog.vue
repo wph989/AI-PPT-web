@@ -93,6 +93,14 @@
               <button :disabled="editorOpen || !!sourceKnowledge" @click="open(item.id, $event)">
                 {{ manages(item) ? '编辑知识库' : '查看知识库' }}
               </button>
+              <button
+                :disabled="
+                  editorOpen || !!sourceKnowledge || !manages(item) || !managesSources(item)
+                "
+                @click="openDelete(item, $event)"
+              >
+                删除知识库
+              </button>
             </td>
           </tr>
         </tbody>
@@ -116,8 +124,31 @@
       ><button :disabled="busy || !nextCursor || editorOpen" @click="more">加载更多知识库</button>
     </div>
     <p class="design-notice">
-      知识库与资料版本管理已开放。删除、OCR和检索继续接续，创建空知识库不会发起模型调用。
+      知识库与资料版本管理已开放。删除先停用资料，再核对后台清理结果；扫描型PDF的OCR仍待接续。
     </p>
+    <section
+      v-if="
+        pendingDeletions.length &&
+        actions.includes('knowledge.manage') &&
+        actions.includes('source.manage')
+      "
+      class="design-notice"
+      aria-label="待核对知识库删除请求"
+    >
+      <h2>待核对知识库删除请求</h2>
+      <p>下列记录来自当前账号保存的原请求，仍需服务器核对。</p>
+      <p v-for="item in pendingDeletions" :key="item.id">
+        {{ item.name }} <button @click="openDelete(item, $event)">核对原知识库删除</button>
+      </p>
+    </section>
+    <KnowledgeDeleteDialog
+      v-if="deleting"
+      :knowledge="deleting"
+      :can-manage="manages(deleting) && managesSources(deleting)"
+      :can-read-task="actions.includes('task.read')"
+      @close="closeDelete"
+      @changed="deletionChanged"
+    />
     <SourceDocuments
       v-if="sourceKnowledge"
       :knowledge="sourceKnowledge"
@@ -143,6 +174,8 @@ import { api, ApiError } from '../shared/api'
 import { useSession } from '../identity/session'
 import KnowledgeEditor from './KnowledgeEditor.vue'
 import SourceDocuments from './SourceDocuments.vue'
+import KnowledgeDeleteDialog from './KnowledgeDeleteDialog.vue'
+import { pendingKnowledgeDeletions } from './knowledge-command-recovery'
 const session = useSession()
 const scope = ref('personal'),
   teamActions = ref<string[]>([]),
@@ -156,6 +189,8 @@ const scope = ref('personal'),
 const editorOpen = ref(false),
   editingId = ref<string | null>(null)
 const sourceKnowledge = ref<KnowledgeBase | null>(null)
+const deleting = ref<KnowledgeBase | null>(null),
+  pendingDeletions = ref<KnowledgeBase[]>([])
 const workspaceId = computed(() => (scope.value === 'personal' ? null : scope.value))
 const actions = computed(() =>
   workspaceId.value ? teamActions.value : (session.me?.personalActions ?? [])
@@ -183,6 +218,29 @@ const managesSources = (item: KnowledgeBase) =>
         'workspace.members.manage',
         'workspace.roles.assign',
       ].every((action) => actions.value.includes(action))))
+function readPendingDeletions() {
+  try {
+    pendingDeletions.value = session.me
+      ? pendingKnowledgeDeletions(session.me.user.id, workspaceId.value)
+      : []
+  } catch (failure) {
+    error.value = failure instanceof Error ? failure.message : '原删除记录无法恢复'
+  }
+}
+function openDelete(item: KnowledgeBase, event: Event) {
+  trigger = event.currentTarget as HTMLElement
+  deleting.value = item
+}
+async function closeDelete() {
+  deleting.value = null
+  readPendingDeletions()
+  await nextTick()
+  trigger?.focus()
+}
+async function deletionChanged() {
+  readPendingDeletions()
+  await load()
+}
 function openSources(item: KnowledgeBase, event: Event) {
   trigger = event.currentTarget as HTMLElement
   sourceKnowledge.value = item
@@ -193,6 +251,7 @@ async function closeSources() {
   trigger?.focus()
 }
 async function load(append = false) {
+  readPendingDeletions()
   if (busy.value) return
   if (!canRead.value) {
     items.value = []

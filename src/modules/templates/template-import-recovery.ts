@@ -1,0 +1,71 @@
+import Dexie, { type Table } from 'dexie'
+import { publicValidator } from '@aippt/protocol/validate'
+import { templateMime, templateSha256, type TemplateImport } from './template-import'
+
+const database = new Dexie('aippt-template-import') as Dexie & {
+  imports: Table<TemplateImport, string>
+}
+database.version(1).stores({ imports: 'ownerId' })
+
+function validate(state: TemplateImport, ownerId: string) {
+  if (
+    state.ownerId !== ownerId ||
+    !ownerId ||
+    !(state.blob instanceof Blob) ||
+    state.blob.size !== state.input.sizeBytes ||
+    publicValidator.check('UploadInput', state.input).length ||
+    state.input.purpose !== 'template' ||
+    state.input.mimeType !== templateMime ||
+    state.input.visibility !== 'private' ||
+    (state.input.workspaceId !== null && state.input.workspaceId !== undefined) ||
+    !/\.pptx$/i.test(state.input.filename) ||
+    !state.name.trim() ||
+    state.name.length > 120 ||
+    !['16:9', '4:3'].includes(state.aspectRatio) ||
+    [state.createKey, state.completeKey, state.templateKey].some((key) => !key)
+  )
+    throw new Error('本地模板导入记录不属于当前账号或原件信息无效。')
+  if (
+    state.parts &&
+    (!state.uploadId ||
+      !state.parts.length ||
+      state.parts.some((part, index) => part.partNumber !== index + 1 || !part.etag))
+  )
+    throw new Error('本地模板分片回执不完整。')
+  if (
+    state.template &&
+    (!state.uploadId ||
+      publicValidator.check('TemplateInput', state.template).length ||
+      state.template.name !== state.name ||
+      state.template.aspectRatio !== state.aspectRatio ||
+      state.template.visibility !== 'private' ||
+      (state.template.workspaceId !== null && state.template.workspaceId !== undefined))
+  )
+    throw new Error('本地模板请求与原件绑定不一致。')
+  if (
+    state.accepted &&
+    (!state.template || publicValidator.check('Accepted', state.accepted).length)
+  )
+    throw new Error('本地模板受理回执无效。')
+  if (state.templateRejected && (!state.template || !state.templateAttempted || state.accepted))
+    throw new Error('本地模板拒绝记录与原请求不一致。')
+}
+
+export async function saveTemplateImport(state: TemplateImport, valid: () => boolean) {
+  validate(state, state.ownerId)
+  await database.transaction('rw', database.imports, async () => {
+    if (!valid()) throw new Error('模板导入资格已失效。')
+    await database.imports.put(structuredClone(state))
+    // 与登出清理串行；迟到的网络回执不能重新留下私密原件。
+    if (!valid()) throw new Error('模板导入资格已失效。')
+  })
+}
+export async function readTemplateImport(ownerId: string) {
+  const state = await database.imports.get(ownerId)
+  if (!state) return null
+  validate(state, ownerId)
+  if ((await templateSha256(state.blob)) !== state.input.sha256)
+    throw new Error('本地模板原件摘要不一致，请清除本站浏览器存储后重新导入。')
+  return state
+}
+export const removeTemplateImport = (ownerId: string) => database.imports.delete(ownerId)

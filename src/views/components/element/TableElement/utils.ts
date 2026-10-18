@@ -56,5 +56,6 @@ export const getTextStyle = (cellMinHeight: number, style?: TableCellStyle): CSS
 }
 
 export const formatText = (text: string) => {
-  return text.replace(/\n/g, '</br>').replace(/ /g, '&nbsp;')
+  // 业务表格来自授权资料和模型，仍是不可信纯文本；v-html只能接收转义后的换行标记。
+  return text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;').replace(/\n/g, '<br>').replace(/ /g, '&nbsp;')
 }

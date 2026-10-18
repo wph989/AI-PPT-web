@@ -1,4 +1,5 @@
 import { toBlob } from 'html-to-image'
+import { fontPreviewCss } from '../editor/font-resources'
 import type { GeneratedPageDraft, PageRenderManifest } from '@aippt/protocol/types'
 import {
   pageAdapterVersion,
@@ -85,6 +86,7 @@ export async function capturePagePreview(
     skipAutoScale: true,
     backgroundColor: '#ffffff',
     skipFonts: true,
+    fontEmbedCSS: fontPreviewCss(draft.environment),
     cacheBust: false,
     style: { transform: 'none', position: 'relative', top: '0', left: '0' },
   })

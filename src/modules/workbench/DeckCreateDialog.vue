@@ -9,10 +9,17 @@
       <h2 id="deck-create-title" ref="heading" tabindex="-1">新建演示文稿</h2>
       <button :disabled="busy" @click="close">关闭</button>
     </header>
-    <p class="muted">创建个人空白文稿，随后可在文稿会话中继续创作。</p>
+    <p class="muted">
+      {{
+        selectedTemplate
+          ? '按此版本创建个人文稿，保留模板环境，正文从空白开始。'
+          : '创建个人空白文稿，随后可在文稿会话中继续创作。'
+      }}
+    </p>
+    <p v-if="selectedTemplate" class="muted">模板版本：{{ selectedTemplate }}</p>
     <form @submit.prevent="create">
       <label
-        >文稿名称<input v-model="title" required maxlength="200" :disabled="busy || !!pending"
+        >文稿名称<input v-model="title" required maxlength="160" :disabled="busy || !!pending"
       /></label>
       <p v-if="error" class="error" role="alert">{{ error }}</p>
       <p v-if="pending" class="design-notice" role="status">
@@ -29,7 +36,7 @@
           {{ busy ? '正在核对…' : '核对上次创建' }}
         </button>
         <button v-else class="primary" :disabled="busy || !canCreate || invalidRecovery">
-          {{ busy ? '正在创建…' : '创建空白文稿' }}
+          {{ busy ? '正在创建…' : selectedTemplate ? '从模板创建文稿' : '创建空白文稿' }}
         </button>
       </footer>
     </form>
@@ -42,7 +49,11 @@ import { publicValidator } from '@aippt/protocol/validate'
 import { api, ApiError } from '../shared/api'
 import { useSession } from '../identity/session'
 import { deckCreateRecoveryKey } from './deck-create-recovery'
-const props = defineProps<{ trigger: HTMLElement | null }>()
+const props = defineProps<{
+  trigger: HTMLElement | null
+  templateVersionId?: string
+  templateWorkspaceId?: string
+}>()
 const emit = defineEmits<{ close: []; created: [deck: Deck] }>()
 const session = useSession()
 const ownerId = session.me!.user.id
@@ -55,7 +66,16 @@ const title = ref(''),
   busy = ref(false),
   error = ref(''),
   invalidRecovery = ref(false)
-const pending = ref<{ ownerId: string; key: string; body: CreateDeck } | null>(null)
+const pending = ref<{
+  ownerId: string
+  key: string
+  body: CreateDeck
+  workspaceId?: string
+} | null>(null)
+// 有未决请求时只展示和核对原模板；另选版本不能悄悄替换已发送的正文。
+const selectedTemplate = computed(() =>
+  pending.value ? pending.value.body.templateVersionId : props.templateVersionId
+)
 let active = true
 const storageKey = deckCreateRecoveryKey(ownerId)
 function eligible() {
@@ -69,12 +89,20 @@ function close() {
 }
 async function create() {
   if (busy.value || pending.value || invalidRecovery.value || !eligible()) return
-  const body: CreateDeck = { title: title.value.trim(), origin: 'blank' }
-  if (!body.title) {
-    error.value = '请输入文稿名称。'
+  const body: CreateDeck = props.templateVersionId
+    ? { title: title.value.trim(), origin: 'template', templateVersionId: props.templateVersionId }
+    : { title: title.value.trim(), origin: 'blank' }
+  if (publicValidator.check('CreateDeck', body).length) {
+    error.value = '请输入有效的文稿名称（最多160字）。'
     return
   }
-  const request = { ownerId, key: crypto.randomUUID(), body }
+  // 团队只限定模板资源授权；创建出的文稿仍属于个人。未知结果恢复必须保留原范围头。
+  const request = {
+    ownerId,
+    key: crypto.randomUUID(),
+    body,
+    workspaceId: props.templateVersionId ? props.templateWorkspaceId : undefined,
+  }
   try {
     // 请求发出前保存身份，刷新或切换页面后的核对必须复用原键和正文。
     sessionStorage.setItem(storageKey, JSON.stringify(request))
@@ -96,9 +124,15 @@ async function send(wasUnknown = true) {
       schema: 'DeckCreated',
       body: request.body,
       idempotencyKey: request.key,
+      workspaceId: request.workspaceId,
     })
     if (!eligible()) return
-    if (data.deck.ownerId !== ownerId || data.deck.workspaceId !== null)
+    if (
+      data.deck.ownerId !== ownerId ||
+      data.deck.workspaceId !== null ||
+      data.deck.templateVersionId !== (request.body.templateVersionId ?? null) ||
+      data.initializationTaskId !== null
+    )
       throw new Error('返回文稿与当前账号不一致，请核对原请求。')
     sessionStorage.removeItem(storageKey)
     pending.value = null
@@ -126,8 +160,12 @@ onMounted(async () => {
         value.ownerId !== ownerId ||
         typeof value.key !== 'string' ||
         !/^[a-f0-9-]{36}$/i.test(value.key) ||
+        (value.workspaceId !== undefined &&
+          (typeof value.workspaceId !== 'string' ||
+            !/^[a-f0-9-]{36}$/i.test(value.workspaceId) ||
+            value.body?.origin !== 'template')) ||
         publicValidator.check('CreateDeck', value.body).length ||
-        value.body.origin !== 'blank'
+        !['blank', 'template'].includes(value.body.origin)
       )
         throw new Error('invalid')
       pending.value = value

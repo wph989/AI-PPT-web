@@ -13,6 +13,7 @@
 <script lang="ts" setup>
 import { onBeforeUnmount, ref, watch, useTemplateRef } from 'vue'
 import { pasteCustomClipboardString, pasteExcelClipboardString, pasteHTMLTableClipboardString } from '@/utils/clipboard'
+import { formatText } from './utils'
 
 const props = withDefaults(defineProps<{
   value?: string
@@ -33,13 +34,14 @@ const isFocus = ref(false)
 // 当文本框聚焦时，不执行数据同步
 watch(() => props.value, () => {
   if (isFocus.value) return
-  text.value = props.value
-  if (textareaRef.value) textareaRef.value.innerHTML = props.value
+  // 单元格契约是纯文本；编辑态同样只能渲染转义结果，不能让原文字成为HTML。
+  text.value = formatText(props.value).replace(/&nbsp;/g, ' ')
+  if (textareaRef.value) textareaRef.value.innerHTML = text.value
 }, { immediate: true })
 
 const handleInput = () => {
   if (!textareaRef.value) return
-  const text = textareaRef.value.innerHTML
+  const text = textareaRef.value.innerText
   emit('updateValue', text)
 }
 
@@ -63,7 +65,7 @@ const handleFocus = () => {
           const excelData = pasteExcelClipboardString(text)
           if (excelData) {
             emit('insertExcelData', excelData)
-            if (textareaRef.value) textareaRef.value.innerHTML = excelData[0][0]
+            if (textareaRef.value) textareaRef.value.textContent = excelData[0][0]
             return
           }
   
@@ -75,7 +77,7 @@ const handleFocus = () => {
           const htmlData = pasteHTMLTableClipboardString(html)
           if (htmlData) {
             emit('insertExcelData', htmlData)
-            if (textareaRef.value) textareaRef.value.innerHTML = htmlData[0][0]
+            if (textareaRef.value) textareaRef.value.textContent = htmlData[0][0]
           }
         }) 
       }
@@ -97,6 +99,7 @@ onBeforeUnmount(() => {
 
 <style lang="scss" scoped>
 .custom-textarea {
+  white-space: pre-wrap;
   border: 0;
   outline: 0;
   -webkit-user-modify: read-write-plaintext-only;

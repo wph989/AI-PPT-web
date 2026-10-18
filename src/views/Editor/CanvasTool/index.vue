@@ -7,7 +7,7 @@
       <span class="handler-item" :class="{ 'disable': !canRedo }" v-tooltip="'重做（Ctrl + Y）'" @click="redo()">
         <i-icon-park-outline:next />
       </span>
-      <div class="more">
+      <div class="more" :inert="cloudEditor || undefined" :aria-disabled="cloudEditor" title="批注和辅助面板暂未开放云端保存">
         <Divider type="vertical" style="height: 20px;" />
         <Popover class="more-icon" trigger="click" v-model:value="moreVisible" :offset="10">
           <template #content>
@@ -33,7 +33,7 @@
 
     <div class="add-element-handler">
       <div class="insert-handler-item group-btn" :class="{ 'active': creatingElement?.type === 'text' }" v-tooltip="'插入文字'">
-        <div class="group-btn-main" @click="drawText()"><i-icon-park-outline:font-size class="icon" /> <span class="text">文本框</span></div>
+        <div class="group-btn-main" role="button" tabindex="0" aria-label="插入文本框" @keydown.enter.prevent="drawText()" @keydown.space.prevent="drawText()" @click="drawText()"><i-icon-park-outline:font-size class="icon" /> <span class="text">文本框</span></div>
         
         <Popover trigger="click" v-model:value="textTypeSelectVisible" style="height: 100%;" :offset="10">
           <template #content>
@@ -43,7 +43,7 @@
           <span class="arrow"><i-icon-park-outline:down /></span>
         </Popover>
       </div>
-      <div class="insert-handler-item group-btn" :class="{ 'active': creatingCustomShape || creatingElement?.type === 'shape' }" v-tooltip="'插入形状'" :offset="10">
+      <div class="insert-handler-item group-btn" :class="{ 'active': creatingCustomShape || creatingElement?.type === 'shape' }" v-tooltip="'插入形状'" :offset="10" :inert="cloudEditor || undefined" :aria-disabled="cloudEditor" title="形状库尚未完成完整保存映射">
         <Popover trigger="click" style="height: 100%;" v-model:value="shapePoolVisible" :offset="10">
           <template #content>
             <ShapePool @select="shape => drawShape(shape)" />
@@ -60,7 +60,7 @@
           <span class="arrow"><i-icon-park-outline:down /></span>
         </Popover>
       </div>
-      <div class="insert-handler-item group-btn" v-tooltip="'插入图片'">
+      <div class="insert-handler-item group-btn" v-tooltip="'插入图片'" :inert="cloudEditor || undefined" :aria-disabled="cloudEditor" title="请在会话的配图面板选择图片并插入页面">
         <FileInput style="height: 100%;" @change="files => insertImageElement(files)">
           <div class="group-btn-main"><i-icon-park-outline:picture class="icon" /> <span class="text">图片</span></div>
         </FileInput>
@@ -75,7 +75,7 @@
           <span class="arrow"><i-icon-park-outline:down /></span>
         </Popover>
       </div>
-      <Popover trigger="click" v-model:value="linePoolVisible" :offset="10">
+      <Popover trigger="click" v-model:value="linePoolVisible" :offset="10" :inert="cloudEditor || undefined" :aria-disabled="cloudEditor" title="新增线条暂未开放云端保存">
         <template #content>
           <LinePool @select="line => drawLine(line)" />
         </template>
@@ -83,7 +83,7 @@
           <i-icon-park-outline:connection class="icon" /> <span class="text">线条</span>
         </div>
       </Popover>
-      <Popover trigger="click" v-model:value="chartPoolVisible" :offset="10">
+      <Popover trigger="click" v-model:value="chartPoolVisible" :offset="10" :inert="cloudEditor || undefined" :aria-disabled="cloudEditor" title="新增图表暂未开放；现有图表数据可编辑">
         <template #content>
           <ChartPool @select="chart => { createChartElement(chart); chartPoolVisible = false }" />
         </template>
@@ -91,7 +91,7 @@
           <i-icon-park-outline:chart-proportion class="icon" /> <span class="text">图表</span>
         </div>
       </Popover>
-      <Popover trigger="click" v-model:value="tableGeneratorVisible" :offset="10">
+      <Popover trigger="click" v-model:value="tableGeneratorVisible" :offset="10" :inert="cloudEditor || undefined" :aria-disabled="cloudEditor" title="新增表格暂未开放；现有表格数据可编辑">
         <template #content>
           <TableGenerator
             @close="tableGeneratorVisible = false"
@@ -102,10 +102,10 @@
           <i-icon-park-outline:insert-table class="icon" /> <span class="text">表格</span>
         </div>
       </Popover>
-      <div class="insert-handler-item" v-tooltip="'插入公式'" @click="latexEditorVisible = true">
+      <div class="insert-handler-item" v-tooltip="'插入公式'" @click="latexEditorVisible = true" :inert="cloudEditor || undefined" :aria-disabled="cloudEditor" title="公式暂未开放云端保存">
         <i-icon-park-outline:formula class="icon" /> <span class="text">公式</span>
       </div>
-      <Popover trigger="click" v-model:value="mediaInputVisible" :offset="10">
+      <Popover trigger="click" v-model:value="mediaInputVisible" :offset="10" :inert="cloudEditor || undefined" :aria-disabled="cloudEditor" title="音视频暂未开放云端保存">
         <template #content>
           <MediaInput 
             @close="mediaInputVisible = false"
@@ -136,7 +136,7 @@
           >{{item}}%</PopoverMenuItem>
           <PopoverMenuItem center @click="resetCanvas(); canvasScaleVisible = false">适应屏幕</PopoverMenuItem>
         </template>
-        <span class="text">{{ canvasScalePercentage }}</span>
+        <span class="text" role="button" tabindex="0" aria-label="画布缩放" @keydown.enter.prevent="canvasScaleVisible = !canvasScaleVisible" @keydown.space.prevent="canvasScaleVisible = !canvasScaleVisible">{{ canvasScalePercentage }}</span>
       </Popover>
       <span class="handler-item viewport-size" v-tooltip="'画布放大（Ctrl + =）'" @click="scaleCanvas('+')">
         <i-icon-park-outline:plus />
@@ -169,7 +169,8 @@
 </template>
 
 <script lang="ts" setup>
-import { ref } from 'vue'
+import { ref, inject } from 'vue'
+import { cloudEditorKey } from '@/modules/editor/pptist-context'
 import { storeToRefs } from 'pinia'
 import { useMainStore, useSlidesStore, useSnapshotStore } from '@/store'
 import { getImageDataURL } from '@/utils/image'
@@ -194,6 +195,7 @@ import Popover from '@/components/Popover.vue'
 import PopoverMenuItem from '@/components/PopoverMenuItem.vue'
 
 const mainStore = useMainStore()
+const cloudEditor = inject(cloudEditorKey, false)
 const slidesStore = useSlidesStore()
 const { creatingElement, creatingCustomShape, showSelectPanel, showSearchPanel, showNotesPanel, showSymbolPanel } = storeToRefs(mainStore)
 const { canUndo, canRedo } = storeToRefs(useSnapshotStore())

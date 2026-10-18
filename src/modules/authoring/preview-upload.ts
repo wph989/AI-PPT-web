@@ -1,21 +1,24 @@
 import type { SubmitPageCandidate, UploadInput, UploadSession } from '@aippt/protocol/types'
 import { api } from '../shared/api'
 
-export interface PendingPreview {
+export interface PendingFileUpload {
   input: UploadInput
   createKey: string
   completeKey: string
-  candidateKey: string
-  candidate: Omit<SubmitPageCandidate, 'previewUploadId'>
   workspaceId?: string
   assetId?: string
   uploadId?: string
   parts?: { partNumber: number; etag: string }[]
 }
 
+export interface PendingPreview extends PendingFileUpload {
+  candidateKey: string
+  candidate: Omit<SubmitPageCandidate, 'previewUploadId'>
+}
+
 /** 上传与完成请求分别保留身份；先核对上传状态，禁止向已完成上传再次PUT。 */
 export async function resumePreviewUpload(
-  command: PendingPreview,
+  command: PendingFileUpload,
   blob: Blob | null,
   persist: () => void | Promise<void>,
   valid: () => boolean

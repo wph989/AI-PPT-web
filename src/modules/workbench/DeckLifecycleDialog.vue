@@ -14,8 +14,68 @@
     <p v-else-if="action === 'trash'">
       正文、历史版本和正式导出将保留在回收站；恢复不会重启旧任务。
     </p>
-    <p v-else>恢复文稿和历史版本的可见性，不恢复旧任务。</p>
+    <p v-else-if="action === 'restore'">恢复文稿和历史版本的可见性，不恢复旧任务。</p>
+    <p v-else-if="action === 'purge'">
+      永久删除正文、完整历史版本和导出历史，无法恢复。共享资产仍按引用和保留期限清理。
+    </p>
+    <p v-else>
+      恢复前会完整保存当前内容，取消本稿任务并等待安全终结；历史内容恢复为新版本，旧任务不会重启。请先确认其他窗口的编辑已保存。
+    </p>
     <form @submit.prevent="submit">
+      <template v-if="action === 'version'">
+        <p v-if="!canRestoreVersion" class="design-notice" role="status">
+          当前仅可查看历史；恢复需要文稿编辑、保存及任务读取权限。
+        </p>
+        <p v-if="versionsLoading" role="status">正在读取完整历史版本…</p>
+        <p v-if="versionsError" class="error" role="alert">{{ versionsError }}</p>
+        <label
+          >选择保存版本<select
+            v-model="selectedVersion"
+            :disabled="busy || !!pending || versionsLoading"
+          >
+            <option value="">请选择历史版本</option>
+            <option v-for="version in versions" :key="version.id" :value="version.id">
+              {{ new Date(version.createdAt).toLocaleString('zh-CN', { hour12: false }) }} ·
+              {{ reasons[version.reason] }} · 修订 {{ version.contentRevision }}
+            </option>
+          </select></label
+        >
+        <p v-if="selected" class="version-note">
+          {{ selected.snapshot.brief.topic }} ·
+          {{ selected.snapshot.model.pages.length }} 页<br />版本：{{ selected.id }}
+        </p>
+        <p v-if="!versionsLoading && !versionsError && !versions.length" role="status">
+          此文稿还没有保存版本。
+        </p>
+        <button
+          type="button"
+          :disabled="busy || versionsLoading || !!pending"
+          @click="loadVersions(false)"
+        >
+          刷新历史版本
+        </button>
+        <button
+          v-if="versionsCursor"
+          type="button"
+          :disabled="busy || versionsLoading || !!pending"
+          @click="loadVersions(true)"
+        >
+          加载更多版本
+        </button>
+        <label v-if="!pending" class="confirmation"
+          ><input
+            v-model="confirmRestore"
+            type="checkbox"
+            :disabled="busy"
+          />已确认编辑已保存，允许取消旧任务并恢复所选版本</label
+        >
+      </template>
+      <label v-if="action === 'purge'"
+        >输入当前完整标题以确认永久删除<input
+          v-model="confirmTitle"
+          required
+          :disabled="busy || !!pending"
+      /></label>
       <label v-if="action === 'copy'"
         >副本名称<input v-model="title" required maxlength="200" :disabled="busy || !!pending"
       /></label>
@@ -66,44 +126,81 @@
             !allowed ||
             !current ||
             invalidRecovery ||
-            (action === 'copy' && !current.currentVersionId)
+            (action === 'copy' && !current.currentVersionId) ||
+            (action === 'purge' && confirmTitle !== current.title) ||
+            (action === 'version' && (!canRestoreVersion || !selectedVersion || !confirmRestore))
           "
         >
-          {{ '确认' + label }}
+          {{ action === 'version' ? '确认恢复所选版本' : '确认' + label }}
         </button>
       </footer>
     </form>
   </dialog>
 </template>
 <script setup lang="ts">
-import { computed, nextTick, onBeforeUnmount, onMounted, ref } from 'vue'
-import type { Accepted, CopyDeck, Deck, RestoreDeck, Task, TrashDeck } from '@aippt/protocol/types'
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import type {
+  Accepted,
+  CopyDeck,
+  DeleteDeck,
+  Deck,
+  RestoreDeck,
+  Task,
+  TrashDeck,
+  RestoreVersion,
+  DeckVersion,
+  VersionList,
+} from '@aippt/protocol/types'
 import { publicValidator } from '@aippt/protocol/validate'
 import { api, ApiError } from '../shared/api'
 import { useSession } from '../identity/session'
 import { deckLifecycleRecoveryKey } from './deck-lifecycle-recovery'
 const props = defineProps<{
   deck: Deck
-  action: 'copy' | 'trash' | 'restore'
+  action: 'copy' | 'trash' | 'restore' | 'version' | 'purge'
   trigger: HTMLElement | null
 }>()
 const emit = defineEmits<{ close: []; changed: [notice: string] }>()
 const session = useSession(),
   ownerId = session.me!.user.id
-const label = computed(() => ({ copy: '复制', trash: '移入回收站', restore: '恢复' })[props.action])
+const label = computed(
+  () =>
+    ({
+      copy: '复制',
+      trash: '移入回收站',
+      restore: '恢复',
+      version: '历史版本',
+      purge: '永久删除',
+    })[props.action]
+)
+const canRestoreVersion = computed(
+  () =>
+    session.me?.personalActions.includes('deck.edit') &&
+    session.me?.personalActions.includes('deck.save') &&
+    session.me?.personalActions.includes('task.read')
+)
 const allowed = computed(
   () =>
     session.me?.user.id === ownerId &&
     props.deck.ownerId === ownerId &&
     session.me.personalActions.includes('deck.read') &&
     session.me.personalActions.includes(
-      { copy: 'deck.copy', trash: 'deck.delete', restore: 'deck.manage' }[props.action]
+      {
+        copy: 'deck.copy',
+        trash: 'deck.delete',
+        restore: 'deck.manage',
+        version: 'deck.read',
+        purge: 'deck.delete',
+      }[props.action]
     ) &&
-    (props.action === 'restore' || session.me.personalActions.includes('task.read'))
+    (props.action === 'restore' ||
+      props.action === 'version' ||
+      session.me.personalActions.includes('task.read'))
 )
 const dialog = ref<HTMLDialogElement>(),
   heading = ref<HTMLElement>(),
   current = ref<Deck | null>(null)
+const confirmTitle = ref('')
 const title = ref(`${props.deck.title} 副本`),
   policy = ref<TrashDeck['runningTaskPolicy']>('reject_if_running')
 const busy = ref(false),
@@ -116,13 +213,63 @@ interface Pending {
   action: string
   key: string
   etag: string
-  body: CopyDeck | TrashDeck | RestoreDeck
+  body: CopyDeck | TrashDeck | RestoreDeck | RestoreVersion | DeleteDeck
+  deckSnapshot?: Deck
   accepted?: Accepted
 }
 const pending = ref<Pending | null>(null)
 const storageKey = deckLifecycleRecoveryKey(ownerId, props.deck.id, props.action)
 let active = true
 const eligible = () => active && allowed.value
+watch(allowed, (value) => {
+  if (value) return
+  current.value = null
+  versions.value = []
+  pending.value = null
+  error.value = '当前账号或权限已变化，请关闭后重新打开。'
+})
+const versions = ref<DeckVersion[]>([]),
+  selectedVersion = ref(''),
+  versionsCursor = ref<string | null>(null),
+  versionsLoading = ref(false),
+  versionsError = ref(''),
+  confirmRestore = ref(false)
+const selected = computed(() => versions.value.find((v) => v.id === selectedVersion.value))
+const reasons = {
+  auto: '自动保存',
+  manual: '手动保存',
+  ai_applied: 'AI采用',
+  generation_stage: '生成阶段',
+  restore: '历史恢复',
+  export_before: '导出前保存',
+}
+async function loadVersions(append: boolean) {
+  if (!eligible() || versionsLoading.value) return
+  versionsLoading.value = true
+  versionsError.value = ''
+  try {
+    const query = new URLSearchParams({ limit: '20' })
+    if (append && versionsCursor.value) query.set('cursor', versionsCursor.value)
+    const { data } = await api.request<VersionList>(`/decks/${props.deck.id}/versions?${query}`, {
+      schema: 'VersionList',
+    })
+    if (!eligible()) return
+    if (data.items.some((v) => v.deckId !== props.deck.id))
+      throw new Error('历史版本与当前文稿不一致。')
+    versions.value = append
+      ? [
+          ...versions.value,
+          ...data.items.filter((v) => !versions.value.some((old) => old.id === v.id)),
+        ]
+      : data.items
+    versionsCursor.value = data.nextCursor
+  } catch (failure) {
+    if (eligible())
+      versionsError.value = failure instanceof Error ? failure.message : '历史版本读取失败。'
+  } finally {
+    if (active) versionsLoading.value = false
+  }
+}
 function close() {
   if (busy.value) return
   dialog.value?.close()
@@ -161,12 +308,20 @@ async function inspectTask(receipt: Accepted) {
   if (
     data.id !== receipt.taskId ||
     data.ownerId !== ownerId ||
-    data.capability !== `deck.${props.action}` ||
+    data.capability !== `deck.${props.action === 'version' ? 'restore_version' : props.action}` ||
     data.deckId !== (props.action === 'copy' ? props.deck.id : null)
   )
     throw new Error('任务身份与当前文稿请求不一致。')
   if (data.state === 'succeeded') {
-    complete(props.action === 'copy' ? '副本已创建，可在文稿列表中打开。' : '文稿已移入回收站。')
+    complete(
+      props.action === 'copy'
+        ? '副本已创建，可在文稿列表中打开。'
+        : props.action === 'version'
+          ? '历史已恢复为新版本，恢复前内容已保留。'
+          : props.action === 'purge'
+            ? '文稿已永久删除。'
+            : '文稿已移入回收站。'
+    )
   } else if (['failed', 'cancelled', 'skipped'].includes(data.state)) {
     // 仅明确终态才解除本地原请求；重新尝试由用户重新确认，不能把轮询失败当未受理。
     sessionStorage.removeItem(storageKey)
@@ -193,15 +348,25 @@ async function inspectTask(receipt: Accepted) {
 async function send(wasUnknown: boolean) {
   const request = pending.value
   if (!request || !eligible()) return
-  const suffix = { copy: 'copies', trash: 'trash', restore: 'restore' }[props.action]
+  if (props.action === 'version' && !canRestoreVersion.value) return
+  const suffix = {
+    copy: 'copies',
+    trash: 'trash',
+    restore: 'restore',
+    version: 'version-restorations',
+    purge: '',
+  }[props.action]
   try {
-    const { data } = await api.request<Deck | Accepted>(`/decks/${props.deck.id}/${suffix}`, {
-      method: 'POST',
-      schema: props.action === 'restore' ? 'Deck' : 'Accepted',
-      body: request.body,
-      idempotencyKey: request.key,
-      ...(props.action !== 'copy' ? { etag: request.etag } : {}),
-    })
+    const { data } = await api.request<Deck | Accepted>(
+      `/decks/${props.deck.id}${suffix ? '/' + suffix : ''}`,
+      {
+        method: props.action === 'purge' ? 'DELETE' : 'POST',
+        schema: props.action === 'restore' ? 'Deck' : 'Accepted',
+        body: request.body,
+        ...(props.action !== 'purge' ? { idempotencyKey: request.key } : {}),
+        ...(props.action !== 'copy' ? { etag: request.etag } : {}),
+      }
+    )
     if (!eligible()) return
     if (props.action === 'restore') {
       const restored = data as Deck
@@ -215,7 +380,10 @@ async function send(wasUnknown: boolean) {
       return
     }
     const receipt = data as Accepted
-    if (!receipt.resourceId || (props.action === 'trash' && receipt.resourceId !== props.deck.id))
+    if (
+      !receipt.resourceId ||
+      (['trash', 'version', 'purge'].includes(props.action) && receipt.resourceId !== props.deck.id)
+    )
       throw new Error('受理回执与文稿不一致。')
     request.accepted = receipt
     sessionStorage.setItem(storageKey, JSON.stringify(request))
@@ -226,6 +394,7 @@ async function send(wasUnknown: boolean) {
     if (!wasUnknown && !request.accepted && failure instanceof ApiError && failure.status < 500) {
       sessionStorage.removeItem(storageKey)
       pending.value = null
+      if (props.action === 'version') confirmRestore.value = false
       await readCurrent().catch(() => {
         current.value = null
       })
@@ -248,13 +417,29 @@ async function reconcile() {
 }
 async function submit() {
   if (busy.value || pending.value || !current.value || !eligible() || invalidRecovery.value) return
+  if (
+    props.action === 'version' &&
+    (!canRestoreVersion.value || !confirmRestore.value || !selectedVersion.value)
+  )
+    return
+  if (props.action === 'purge' && confirmTitle.value !== current.value.title) return
   const body =
-    props.action === 'copy'
-      ? { title: title.value.trim(), sourceVersionId: current.value.currentVersionId! }
-      : props.action === 'trash'
-        ? { runningTaskPolicy: policy.value }
-        : {}
-  const schema = { copy: 'CopyDeck', trash: 'TrashDeck', restore: 'RestoreDeck' }[props.action]
+    props.action === 'purge'
+      ? { confirmTitle: confirmTitle.value }
+      : props.action === 'copy'
+        ? { title: title.value.trim(), sourceVersionId: current.value.currentVersionId! }
+        : props.action === 'version'
+          ? { sourceVersionId: selectedVersion.value, saveCurrentFirst: true as const }
+          : props.action === 'trash'
+            ? { runningTaskPolicy: policy.value }
+            : {}
+  const schema = {
+    copy: 'CopyDeck',
+    trash: 'TrashDeck',
+    restore: 'RestoreDeck',
+    version: 'RestoreVersion',
+    purge: 'DeleteDeck',
+  }[props.action]
   if (
     publicValidator.check(schema, body).length ||
     (props.action === 'copy' && !title.value.trim())
@@ -269,6 +454,7 @@ async function submit() {
     key: crypto.randomUUID(),
     etag: `"${current.value.revision}"`,
     body,
+    ...(props.action === 'purge' ? { deckSnapshot: current.value } : {}),
   }
   try {
     // 发包前持久化原键、正文与修订；刷新后的核对不能换新身份造成重复复制或回收。
@@ -303,13 +489,21 @@ onMounted(async () => {
         typeof value.etag !== 'string' ||
         !/^"\d+"$/.test(value.etag) ||
         publicValidator.check(
-          { copy: 'CopyDeck', trash: 'TrashDeck', restore: 'RestoreDeck' }[props.action],
+          {
+            copy: 'CopyDeck',
+            trash: 'TrashDeck',
+            restore: 'RestoreDeck',
+            version: 'RestoreVersion',
+            purge: 'DeleteDeck',
+          }[props.action],
           value.body
         ).length ||
         (value.accepted && publicValidator.check('Accepted', value.accepted).length)
       )
         throw new Error('无法读取原请求，请先核对文稿列表和任务记录。')
       pending.value = value
+      if ('confirmTitle' in value.body) confirmTitle.value = value.body.confirmTitle
+      if ('sourceVersionId' in value.body) selectedVersion.value = value.body.sourceVersionId
       if ('title' in value.body && value.body.title) title.value = value.body.title
       if ('runningTaskPolicy' in value.body) policy.value = value.body.runningTaskPolicy
     }
@@ -318,7 +512,9 @@ onMounted(async () => {
     error.value = failure instanceof Error ? failure.message : '无法读取原请求。'
     return
   }
-  if (!eligible() || pending.value) return
+  if (!eligible()) return
+  if (props.action === 'version') await loadVersions(false)
+  if (pending.value) return
   busy.value = true
   try {
     await readCurrent()
@@ -369,5 +565,13 @@ footer {
   overflow-wrap: anywhere;
   font-size: 13px;
   color: #52647d;
+}
+.confirmation {
+  flex-direction: row;
+  align-items: flex-start;
+}
+.confirmation input {
+  width: auto;
+  margin-top: 4px;
 }
 </style>

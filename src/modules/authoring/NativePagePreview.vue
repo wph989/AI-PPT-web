@@ -22,14 +22,14 @@
         class="native-element"
         :style="{ zIndex: index + 1 }"
       >
-        <BaseShapeElement :element-info="element" />
+        <ThumbnailElement :element-info="element" :element-index="index + 1" />
       </div>
     </div>
   </div>
 </template>
 <script setup lang="ts">
 import { computed, onMounted, onBeforeUnmount, provide, ref } from 'vue'
-import BaseShapeElement from '@/views/components/element/ShapeElement/BaseShapeElement.vue'
+import ThumbnailElement from '@/views/components/ThumbnailSlide/ThumbnailElement.vue'
 import { injectKeySlideScale } from '@/types/injectKey'
 import type { ConvertedPage } from './page-conversion'
 const props = defineProps<{ page: ConvertedPage; label: string }>()

@@ -32,6 +32,7 @@
       <div style="width: 40%;">段间距：</div>
       <Select style="width: 60%;"
         :value="paragraphSpace || 0"
+        :defaultLabel="cloudEditor ? `${Number((paragraphSpace || 0).toFixed(3))}px` : ''"
         @update:value="value => updateText({ paragraphSpace: value as number })"
         :options="paragraphSpaceOptions.map(item => ({
           label: item + 'px', value: item
@@ -46,6 +47,7 @@
       <div style="width: 40%;">字间距：</div>
       <Select style="width: 60%;"
         :value="wordSpace || 0"
+        :defaultLabel="cloudEditor ? `${Number((wordSpace || 0).toFixed(3))}px` : ''"
         @update:value="value => updateText({ wordSpace: value as number })"
         :options="wordSpaceOptions.map(item => ({
           label: item + 'px', value: item
@@ -115,7 +117,7 @@
     </div>
 
     <Divider />
-    <div class="row">
+    <div class="row" v-if="!cloudEditor">
       <div style="width: 40%;">固定高度：</div>
       <div class="switch-wrapper" style="width: 60%;">
         <Switch
@@ -145,7 +147,8 @@
 </template>
 
 <script lang="ts" setup>
-import { ref, watch } from 'vue'
+import { inject, ref, watch } from 'vue'
+import { cloudEditorKey } from '@/modules/editor/pptist-context'
 import { storeToRefs } from 'pinia'
 import { useMainStore, useSlidesStore } from '@/store'
 import type { PPTTextElement, TextAlignVertical, TextInset } from '@/types/slides'
@@ -165,6 +168,7 @@ import RadioGroup from '@/components/RadioGroup.vue'
 import Select from '@/components/Select.vue'
 import Switch from '@/components/Switch.vue'
 import Popover from '@/components/Popover.vue'
+const cloudEditor = inject(cloudEditorKey, false)
 
 // 注意，存在一个未知原因的BUG，如果文本加粗后文本框高度增加，画布的可视区域定位会出现错误
 // 因此在执行预置样式命令时，将加粗命令放在尽可能靠前的位置，避免字号增大后再加粗

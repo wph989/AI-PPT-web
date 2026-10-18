@@ -4,6 +4,12 @@ import type { LoginContext, LoginRedirect, Me, WorkspaceList } from '@aippt/prot
 import { api, ApiError } from '../shared/api'
 import { clearDeckCreateRecovery } from '../workbench/deck-create-recovery'
 import { clearDeckLifecycleRecovery } from '../workbench/deck-lifecycle-recovery'
+import { clearImageSearchRecovery } from '../knowledge/image-search-recovery'
+import { clearSourcePolicyRecovery } from '../knowledge/source-policy-recovery'
+import { clearTopicCreation } from '../workbench/topic-creation-recovery'
+import { clearKnowledgeCommands } from '../knowledge/knowledge-command-recovery'
+import { clearAuthoringRecovery } from '../authoring/authoring-recovery'
+import { removeTemplateImport } from '../templates/template-import-recovery'
 
 export const useSession = defineStore('product-session', () => {
   const me = ref<Me | null>(null),
@@ -111,9 +117,24 @@ export const useSession = defineStore('product-session', () => {
       // 身份先撤掉，页面同步失去写入资格，再清理账号隔离的私密预览和原请求。
       const results = await Promise.allSettled([
         Promise.resolve().then(() => clearDeckCreateRecovery(ownerId)),
+        Promise.resolve().then(() => clearTopicCreation(ownerId)),
         Promise.resolve().then(() => clearDeckLifecycleRecovery(ownerId)),
+        Promise.resolve().then(() => clearImageSearchRecovery(ownerId)),
+        Promise.resolve().then(() => clearSourcePolicyRecovery(ownerId)),
+        Promise.resolve().then(() => clearKnowledgeCommands(ownerId)),
+        Promise.resolve().then(() => clearAuthoringRecovery(ownerId)),
         import('../authoring/preview-recovery').then(({ clearPreviewRecovery }) =>
           clearPreviewRecovery(ownerId)
+        ),
+        import('../editor/editor-recovery').then(({ clearEditorRecovery }) =>
+          clearEditorRecovery(ownerId)
+        ),
+        Promise.resolve().then(() => removeTemplateImport(ownerId)),
+        import('../templates/template-preview-recovery').then(({ clearTemplatePreviews }) =>
+          clearTemplatePreviews(ownerId)
+        ),
+        import('../exports/export-recovery').then(({ clearExportRecovery }) =>
+          clearExportRecovery(ownerId)
         ),
       ])
       if (results.some((result) => result.status === 'rejected'))

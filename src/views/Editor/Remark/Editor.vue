@@ -34,7 +34,7 @@ import { onMounted, onUnmounted, ref, useTemplateRef } from 'vue'
 import { debounce } from 'lodash'
 import { useMainStore } from '@/store'
 import type { EditorView } from 'prosemirror-view'
-import { initProsemirrorEditor, createDocument } from '@/utils/prosemirror'
+import { initProsemirrorEditor, createDocument, serializeDocument } from '@/utils/prosemirror'
 import { addMark, autoSelectAll, getTextAttrs, type TextAttrs } from '@/utils/prosemirror/utils'
 import { toggleList } from '@/utils/prosemirror/commands/toggleList'
 import tippy, { type Instance } from 'tippy.js'
@@ -66,7 +66,7 @@ const hideMenuInstance = () => {
 }
 
 const handleInput = debounce(function() {
-  emit('update', editorView.dom.innerHTML)
+  emit('update', serializeDocument(editorView))
 }, 300, { trailing: true })
 
 const handleFocus = () => {
@@ -74,6 +74,8 @@ const handleFocus = () => {
 }
 
 const handleBlur = () => {
+  // 手动保存与切页都必须立即同步备注，不能保存防抖前的旧值。
+  handleInput.flush()
   mainStore.setDisableHotkeysState(false)
 }
 
@@ -192,6 +194,8 @@ onMounted(() => {
 })
 
 onUnmounted(() => {
+  handleInput.cancel()
+  menuInstance.value?.destroy()
   editorView && editorView.destroy()
 })
 </script>

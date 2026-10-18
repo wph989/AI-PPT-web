@@ -13,6 +13,7 @@
       <button @click="close">关闭</button>
     </header>
     <p class="muted">每份文件对应导出时的保存版本。只有已完成存储的文件可以下载。</p>
+    <BrowserExportPanel v-if="canCreate" :deck="deck" @published="load(false)" />
     <button :disabled="busy" @click="load(false)">刷新历史</button>
     <p v-if="busy" role="status">正在读取导出记录…</p>
     <p v-if="error" class="error" role="alert">{{ error }}</p>
@@ -46,7 +47,7 @@
         </dl>
         <p v-if="item.error" class="error">{{ item.error.message }}</p>
         <p v-if="item.state === 'waiting_browser'" class="muted">
-          浏览器文件尚未登记，关闭页面不会在后台生成文件。
+          服务器尚未收到完成登记；本地已生成的文件可从上方面板继续上传，后台不会代替浏览器生成文件。
         </p>
         <div class="row-actions">
           <button
@@ -67,9 +68,17 @@
   </dialog>
 </template>
 <script setup lang="ts">
-import { nextTick, onMounted, onBeforeUnmount, ref } from 'vue'
+import { computed, defineAsyncComponent, nextTick, onMounted, onBeforeUnmount, ref } from 'vue'
 import type { Deck, ExportList, ExportRun, DownloadTicket } from '@aippt/protocol/types'
 import { api } from '../shared/api'
+import { useSession } from '../identity/session'
+const BrowserExportPanel = defineAsyncComponent(() => import('./BrowserExportPanel.vue'))
+const session = useSession()
+const canCreate = computed(() =>
+  ['deck.read', 'export.read', 'export.create', 'asset.create', 'asset.owner'].every((action) =>
+    session.me?.personalActions.includes(action)
+  )
+)
 const props = defineProps<{ deck: Deck; trigger: HTMLElement | null }>()
 const emit = defineEmits<{ close: [] }>()
 const dialog = ref<HTMLDialogElement>(),

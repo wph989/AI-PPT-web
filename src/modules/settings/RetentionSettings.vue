@@ -8,7 +8,7 @@
       <span v-if="current" class="revision">版本 {{ current.revision }}</span>
     </header>
     <p>文稿未彻底删除前，历史版本和正式导出长期保留；有效资源引用优先保护。</p>
-    <p class="availability" role="note">当前可保存保留期限；自动到期清理尚未开放。</p>
+    <p class="availability" role="note">到期后仍检查有效引用和在途任务，满足清理条件才会删除。</p>
     <p v-if="error" role="alert" class="failure">{{ error }}</p>
     <p v-if="notice" role="status" class="notice">{{ notice }}</p>
     <p v-if="busy && !current" role="status">正在读取保留期限…</p>

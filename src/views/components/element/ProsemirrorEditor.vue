@@ -14,7 +14,7 @@ import { storeToRefs } from 'pinia'
 import { useKeyboardStore, useMainStore } from '@/store'
 import type { EditorView } from 'prosemirror-view'
 import { toggleMark, wrapIn, lift } from 'prosemirror-commands'
-import { initProsemirrorEditor, createDocument } from '@/utils/prosemirror'
+import { initProsemirrorEditor, createDocument, serializeDocument } from '@/utils/prosemirror'
 import { isActiveOfParentNodeType, findNodesWithSameMark, getTextAttrs, autoSelectAll, addMark, markActive, getFontsize } from '@/utils/prosemirror/utils'
 import emitter, { EmitterEvents, type RichTextAction, type RichTextCommand } from '@/utils/emitter'
 import { alignmentCommand } from '@/utils/prosemirror/commands/setTextAlign'
@@ -57,9 +57,10 @@ let editorView: EditorView
 // 输入文字时同步数据到vuex
 // 点击鼠标和键盘时同步富文本状态到工具栏
 const handleInput = debounce(function(isHanldeHistory = false) {
-  if (props.value.replace(/ style=\"\"/g, '') === editorView.dom.innerHTML.replace(/ style=\"\"/g, '')) return
+  const value = serializeDocument(editorView)
+  if (props.value.replace(/ style=\"\"/g, '') === value.replace(/ style=\"\"/g, '')) return
   emit('update', {
-    value: editorView.dom.innerHTML,
+    value,
     ignore: isHanldeHistory,
   })
 }, 300, { trailing: true })
@@ -73,6 +74,9 @@ const handleFocus = () => {
 }
 
 const handleBlur = () => {
+  // 保存按钮会先移走焦点；必须同步最后一次输入，不能等防抖回调后才更新正文。
+  handleInput()
+  handleInput.flush()
   mainStore.setDisableHotkeysState(false)
   emit('blur')
 }
@@ -292,6 +296,12 @@ onMounted(() => {
       focus: handleFocus,
       blur: handleBlur,
       keydown: handleKeydown,
+      input: () => {
+        handleInput()
+      },
+      compositionend: () => {
+        handleInput()
+      },
       click: handleClick,
       mouseup: handleMouseup,
     },
@@ -300,6 +310,9 @@ onMounted(() => {
   if (props.autoFocus) editorView.focus()
 })
 onUnmounted(() => {
+  // 切页或关闭后禁止迟到输入写回另一个活动页面。
+  handleInput.cancel()
+  handleClick.cancel()
   editorView && editorView.destroy()
 })
 
