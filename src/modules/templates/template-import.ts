@@ -107,8 +107,16 @@ export async function resumeTemplateImport(
         redirect: 'error',
       })
       check()
+      // 存储拒绝请求时通常没有ETag，先报告HTTP状态，避免误导成浏览器响应头问题。
+      if (!response.ok)
+        throw new Error(
+          response.status === 404
+            ? '原件上传失败（HTTP 404），请联系管理员检查上传空间是否已初始化，再核对原上传重试。'
+            : `原件分片上传失败（HTTP ${response.status}），请核对原上传后重试。`
+        )
       const etag = response.headers.get('etag')
-      if (!response.ok || !etag) throw new Error('原件分片上传失败或缺少ETag，请核对原上传后重试。')
+      if (!etag)
+        throw new Error('原件已上传，但无法读取ETag，请联系管理员检查存储跨域响应头后核对原上传。')
       parts.push({ partNumber: part.partNumber, etag })
     }
     state.parts = parts

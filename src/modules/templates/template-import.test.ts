@@ -119,6 +119,28 @@ async function fixture() {
 }
 
 describe('模板原件上传与未知恢复', () => {
+  it('存储空间404不误报为ETag缺失，修复后沿用原上传和请求键继续', async () => {
+    const f = await fixture()
+    f.put.mockResolvedValueOnce(new Response('', { status: 404 }))
+    await expect(f.run()).rejects.toThrow('上传空间是否已初始化')
+    expect(f.state.uploadId).toBe(f.upload.id)
+    expect(f.state.parts).toBeUndefined()
+    expect(f.sent.some((request) => request.path.endsWith('/completion'))).toBe(false)
+    expect(await f.run()).toEqual(f.accepted)
+    expect(f.sent.filter((request) => request.path === '/uploads')).toHaveLength(1)
+    expect(f.sent.find((request) => request.path.endsWith('/completion'))?.key).toBe(
+      'original-complete'
+    )
+  })
+  it('PUT成功但ETag未暴露时保留原请求，不提交完成或创建模板', async () => {
+    const f = await fixture()
+    f.put.mockResolvedValueOnce(new Response('', { status: 200 }))
+    await expect(f.run()).rejects.toThrow('存储跨域响应头')
+    expect(f.state.uploadId).toBe(f.upload.id)
+    expect(f.state.parts).toBeUndefined()
+    expect(f.sent.some((request) => request.path.endsWith('/completion'))).toBe(false)
+    expect(f.sent.some((request) => request.path === '/templates')).toBe(false)
+  })
   it('先持久化原身份与分片回执；完成响应丢失后先读ready，不再PUT或完成', async () => {
     const f = await fixture()
     f.loseCompletion()
