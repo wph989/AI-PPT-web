@@ -166,7 +166,7 @@ test('调用记录分页筛选、未知调用链只读刷新、焦点与桌面�
   }
   await page.setViewportSize({ width: 1440, height: 1000 })
   await region.getByRole('button', { name: '查看详情', exact: true }).click()
-  const detail = page.getByRole('region', { name: '调用详情', exact: true })
+  const detail = page.getByRole('dialog', { name: '调用详情', exact: true })
   await expect(detail.getByText('等待结果核对', { exact: true })).toBeVisible()
   await expect(
     detail.getByText('请求结果尚未确认，物理工作可能仍在进行。刷新仅查询已有记录，不重发请求。')
@@ -245,7 +245,7 @@ test('调用列表失败/日期拒绝、详情撤权清理、团队范围与无�
   await expect(page.getByRole('alert')).toContainText('开始时间不得晚于结束时间')
   expect(reads).toBe(2)
   await page.getByRole('button', { name: '查看详情', exact: true }).click()
-  const detail = page.getByRole('region', { name: '调用详情', exact: true })
+  const detail = page.getByRole('dialog', { name: '调用详情', exact: true })
   await expect(detail.getByText('等待结果核对', { exact: true })).toBeVisible()
   await detail.getByRole('button', { name: '刷新调用链' }).click()
   await expect(detail.getByRole('alert')).toContainText('调用权限已撤销')

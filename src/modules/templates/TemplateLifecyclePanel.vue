@@ -1,0 +1,225 @@
+<template>
+  <section aria-label="模板生命周期管理" class="lifecycle-panel">
+    <h3>模板管理</h3>
+    <p>停用会阻止新选择，已有文稿继续引用固定版本。</p>
+    <label
+      >共享范围<select
+        v-model="sharing"
+        aria-label="共享范围"
+        :disabled="busy || !!pending || !canManage || template.ownerId !== ownerId"
+      >
+        <option value="personal">个人</option>
+        <option v-for="team in session.workspaces" :key="team.id" :value="team.id">
+          {{ team.name }}
+        </option>
+      </select></label
+    >
+    <button
+      :disabled="busy || !!pending || !canManage || template.ownerId !== ownerId"
+      @click="start('share')"
+    >
+      保存共享范围
+    </button>
+    <button
+      v-if="session.workspaceCursor"
+      :disabled="session.busy || busy || !!pending"
+      @click="session.moreWorkspaces"
+    >
+      加载更多共享团队
+    </button>
+    <button
+      :disabled="busy || !!pending || !canManage || template.status === 'inactive'"
+      @click="start('deactivate')"
+    >
+      停用模板
+    </button>
+    <button
+      :disabled="busy || !!pending || !canManage || !template.publishedVersionId"
+      @click="start('draft')"
+    >
+      从发布版建立新草稿
+    </button>
+    <button v-if="pending" :disabled="busy" @click="reconcile">核对原模板操作</button>
+    <p v-if="error" class="error" role="alert">{{ error }}</p>
+    <p v-if="notice" role="status">{{ notice }}</p>
+  </section>
+</template>
+<script setup lang="ts">
+import { onBeforeUnmount, ref } from 'vue'
+import type {
+  Template,
+  TemplateSharingInput,
+  NewTemplateVersion,
+  Accepted,
+} from '@aippt/protocol/types'
+import { api, ApiError } from '../shared/api'
+import { useSession } from '../identity/session'
+const props = defineProps<{ template: Template; canManage: boolean; workspaceId?: string }>()
+const emit = defineEmits<{
+  updated: [value: Template]
+  changed: []
+  pending: [value: boolean]
+  denied: []
+}>()
+const session = useSession(),
+  ownerId = session.me?.user.id
+const sharing = ref(props.template.workspaceId ?? 'personal'),
+  busy = ref(false),
+  error = ref(''),
+  notice = ref('')
+type Command = {
+  kind: 'deactivate' | 'share' | 'draft'
+  etag: string
+  key: string
+  body?: TemplateSharingInput | NewTemplateVersion
+}
+const pending = ref<Command | null>(null)
+let active = true
+const scope = () => (props.workspaceId ? { workspaceId: props.workspaceId } : {})
+async function read(workspaceId: string | null | undefined = props.workspaceId) {
+  const response = await api.request<Template>(`/templates/${props.template.id}`, {
+    schema: 'Template',
+    ...(workspaceId ? { workspaceId } : {}),
+  })
+  if (!response.etag) throw new Error('模板缺少修订回执，请重新读取。')
+  return response
+}
+async function perform() {
+  const sent = pending.value
+  if (!sent) return
+  const path =
+    sent.kind === 'draft' ? 'versions' : sent.kind === 'share' ? 'sharing' : 'deactivation'
+  const response = await api.request<Template | Accepted>(
+    `/templates/${props.template.id}/${path}`,
+    {
+      method: sent.kind === 'share' ? 'PATCH' : 'POST',
+      etag: sent.etag,
+      idempotencyKey: sent.key,
+      ...(sent.body ? { body: sent.body } : {}),
+      schema: sent.kind === 'draft' ? 'Accepted' : 'Template',
+      ...scope(),
+    }
+  )
+  if (!active) return
+  pending.value = null
+  emit('pending', false)
+  if (sent.kind !== 'draft') emit('updated', response.data as Template)
+  else emit('changed')
+  notice.value = sent.kind === 'draft' ? '新草稿已受理，请刷新版本查看。' : '模板管理操作已保存。'
+}
+async function run(action: () => Promise<void>) {
+  if (busy.value) return
+  busy.value = true
+  error.value = ''
+  try {
+    await action()
+  } catch (failure) {
+    if (!active) return
+    if (failure instanceof ApiError && [401, 403, 404].includes(failure.status)) emit('denied')
+    if (
+      failure instanceof ApiError &&
+      failure.status < 500 &&
+      ![408, 429].includes(failure.status)
+    ) {
+      pending.value = null
+      emit('pending', false)
+    }
+    error.value = failure instanceof Error ? failure.message : '结果待确认，请核对原模板操作。'
+  } finally {
+    if (active) busy.value = false
+  }
+}
+async function start(kind: Command['kind']) {
+  if (!props.canManage || pending.value) return
+  await run(async () => {
+    const current = await read()
+    if (!active) return
+    if (kind === 'draft' && !current.data.publishedVersionId)
+      throw new Error('当前模板没有发布版，请刷新版本后核对。')
+    pending.value = {
+      kind,
+      etag: current.etag!,
+      key: crypto.randomUUID(),
+      ...(kind === 'share'
+        ? {
+            body: {
+              visibility: sharing.value === 'personal' ? 'private' : 'workspace',
+              workspaceId: sharing.value === 'personal' ? null : sharing.value,
+            } as TemplateSharingInput,
+          }
+        : kind === 'draft'
+          ? { body: { sourceVersionId: current.data.publishedVersionId! } }
+          : {}),
+    }
+    emit('pending', true)
+    await perform()
+  })
+}
+async function reconcile() {
+  await run(async () => {
+    const sent = pending.value
+    if (!sent) return
+    // 建草稿重放原键；CAS操作先读当前状态，避免结果未知时重复改共享或停用。
+    if (sent.kind === 'draft') {
+      await perform()
+      return
+    }
+    const target = sent.body as TemplateSharingInput | undefined
+    let current
+    try {
+      current = await read()
+    } catch (failure) {
+      // 共享成功后原范围会拒绝读取；核对目标范围仍由服务器授权，不能把旧范围403误判为操作失败。
+      if (
+        sent.kind !== 'share' ||
+        !(failure instanceof ApiError) ||
+        ![403, 404].includes(failure.status)
+      )
+        throw failure
+      current = await read(target?.workspaceId ?? null)
+    }
+    if (!active) return
+    if (
+      sent.kind === 'deactivate'
+        ? current.data.status === 'inactive'
+        : current.data.visibility === target?.visibility &&
+          current.data.workspaceId === target?.workspaceId
+    ) {
+      pending.value = null
+      emit('pending', false)
+      emit('updated', current.data)
+      notice.value = '已核对模板操作结果。'
+    } else if (current.etag === sent.etag) await perform()
+    else {
+      pending.value = null
+      emit('pending', false)
+      emit('updated', current.data)
+      throw new Error('模板已由其他操作更新，请核对后重新操作。')
+    }
+  })
+}
+onBeforeUnmount(() => {
+  active = false
+})
+</script>
+<style scoped>
+.lifecycle-panel {
+  padding: 16px 0;
+  border-bottom: 1px solid #dbe3f1;
+}
+label {
+  display: inline-flex;
+  align-items: center;
+  gap: 12px;
+  margin-right: 12px;
+  /* 全局表单下拉默认铺满容器，这里按内容展示，避免共享范围标签被挤成两行。 */
+  white-space: nowrap;
+}
+label select {
+  width: auto;
+  min-width: 140px;
+}
+button {
+  margin: 8px 8px 8px 0;
+}
+</style>

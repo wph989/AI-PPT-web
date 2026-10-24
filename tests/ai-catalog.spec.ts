@@ -78,10 +78,16 @@ const model = (body: AiImportInput['models'][number]): AiModel => ({
   deletedAt: null,
   deletionImpact: null,
 })
-async function enter(page: Page, view = '编辑配置') {
+async function enter(page: Page, cacheModels = false) {
   await page.goto('/')
   await navigate(page, 'AI 管理')
-  await page.getByRole('button', { name: view, exact: true }).click()
+  if (cacheModels) {
+    const nav = page.getByRole('navigation', { name: 'AI 管理模块' })
+    await nav.getByRole('button', { name: '模型', exact: true }).click()
+    await expect(page.getByText('当前范围暂无模型，请先配置供应商，再登记模型。')).toBeVisible()
+    await nav.getByRole('button', { name: '供应商', exact: true }).click()
+  }
+  await page.getByRole('button', { name: '远端模型', exact: true }).click()
   await expect(page.getByRole('heading', { name: '中文模型服务', exact: true })).toBeVisible()
 }
 async function configure(page: Page, key: string) {
@@ -99,7 +105,9 @@ test('目录分页与显式配置，默认停用导入丢响应原键核对，�
   let writes = 0,
     firstBody: unknown,
     firstKey = '',
-    reads = 0
+    reads = 0,
+    modelReads = 0
+  let imported: AiModel[] = []
   await page.route('**/api/v1/**', async (route) => {
     const req = route.request(),
       url = new URL(req.url()),
@@ -117,13 +125,21 @@ test('目录分页与显式配置，默认停用导入丢响应原键核对，�
       }
       expect(body).toEqual(firstBody)
       expect(req.headers()['idempotency-key']).toBe(firstKey)
-      await route.fulfill({ json: { created: body.models.map(model), skippedModelKeys: [] } })
+      imported = body.models.map((draft, index) => ({
+        ...model(draft),
+        id: `00000000-0000-4000-8000-${String(index + 5).padStart(12, '0')}`,
+      }))
+      await route.fulfill({ json: { created: imported, skippedModelKeys: [] } })
       return
     }
     let body: unknown = list([])
     if (path === '/me') body = me(['ai.use', 'ai.manage'])
     if (path === '/ai/providers') body = list([provider()])
     if (path === `/ai/providers/${providerId}`) body = provider()
+    if (path === '/ai/models') {
+      modelReads++
+      body = list(imported)
+    }
     if (path.endsWith('/remote-models')) {
       reads++
       body = list(
@@ -136,8 +152,9 @@ test('目录分页与显式配置，默认停用导入丢响应原键核对，�
     }
     await route.fulfill({ json: body, headers: { etag: '"1"' } })
   })
-  await enter(page)
-  const editor = page.getByRole('region', { name: '中文模型服务' })
+  await enter(page, true)
+  expect(modelReads).toBe(1)
+  const editor = page.getByRole('dialog', { name: '中文模型服务' })
   await editor.getByRole('button', { name: '读取远端目录' }).click()
   await editor.getByRole('button', { name: '读取更多目录' }).click()
   await editor.getByRole('checkbox', { name: '中文远端模型 actual-model-id' }).check()
@@ -157,17 +174,25 @@ test('目录分页与显式配置，默认停用导入丢响应原键核对，�
   await editor.getByRole('button', { name: '导入所选模型（默认停用）' }).click()
   await expect(editor.getByRole('button', { name: '核对原导入结果' })).toBeVisible()
   await expect(editor.getByRole('button', { name: '关闭供应商编辑' })).toBeDisabled()
-  await expect(editor.getByRole('button', { name: '保存供应商', exact: true })).toBeDisabled()
+  await expect(editor.getByRole('button', { name: '保存供应商', exact: true })).toHaveCount(0)
   await expect(page.getByLabel('管理范围')).toBeDisabled()
-  await navigate(page, '创作工作台')
-  await navigate(page, 'AI 管理')
+  await page.keyboard.press('Escape')
+  await expect(editor).toHaveJSProperty('open', true)
   await editor.getByRole('button', { name: '核对原导入结果' }).click()
   await expect(editor.getByRole('status')).toContainText('新建 2 个停用模型')
   expect(writes).toBe(2)
   expect(reads).toBe(2)
   await editor.getByRole('button', { name: '关闭供应商编辑' }).focus()
   await page.keyboard.press('Escape')
-  await expect(page.getByRole('button', { name: '编辑配置', exact: true })).toBeFocused()
+  await expect(page.getByRole('button', { name: '远端模型', exact: true })).toBeFocused()
+  // 验证真实跨模块导入路径，返回缓存的模型页后无需用户再手动刷新。
+  await page
+    .getByRole('navigation', { name: 'AI 管理模块' })
+    .getByRole('button', { name: '模型', exact: true })
+    .click()
+  await expect(page.getByText('中文远端模型', { exact: true })).toBeVisible()
+  await expect(page.getByText('第二页候选', { exact: true })).toBeVisible()
+  expect(modelReads).toBe(2)
 })
 
 test('目录异常、导入冲突保留确认草稿及只读禁止导入', async ({ page }) => {
@@ -214,7 +239,7 @@ test('目录异常、导入冲突保留确认草稿及只读禁止导入', async
     })
   })
   await enter(page)
-  const editor = page.getByRole('region', { name: '中文模型服务' })
+  const editor = page.getByRole('dialog', { name: '中文模型服务' })
   await editor.getByRole('button', { name: '读取远端目录' }).click()
   await expect(editor.getByRole('alert')).toContainText('目录暂不可用')
   await editor.getByRole('button', { name: '读取远端目录' }).click()
@@ -228,7 +253,7 @@ test('目录异常、导入冲突保留确认草稿及只读禁止导入', async
   await expect(editor.getByRole('button', { name: '导入所选模型（默认停用）' })).toBeDisabled()
   expect(writes).toBe(1)
   actions = ['ai.use']
-  await enter(page, '查看配置')
+  await enter(page)
   await editor.getByRole('button', { name: '读取远端目录' }).click()
   await expect(editor.locator('.catalog-choice').getByRole('checkbox')).toBeDisabled()
   await expect(editor.getByRole('button', { name: '导入所选模型（默认停用）' })).toHaveCount(0)

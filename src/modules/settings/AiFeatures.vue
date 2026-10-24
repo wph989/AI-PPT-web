@@ -1,91 +1,66 @@
 <template>
   <section class="ai-providers" aria-labelledby="features-title" :aria-busy="busy">
-    <header class="design-heading">
-      <div>
-        <h2 id="features-title">功能绑定</h2>
-        <p class="muted">为九类功能安排候选模型顺序。保存配置不发起模型请求。</p>
-      </div>
-      <button :disabled="busy || !canRead" @click="load">刷新功能</button>
-    </header>
-    <label class="feature-search"
-      >筛选已加载功能<input v-model="query" maxlength="100" placeholder="功能名称或说明"
-    /></label>
+    <h2 id="features-title" class="sr-only">功能绑定</h2>
     <p v-if="error" class="error" role="alert">{{ error }}</p>
-    <div class="ai-table-panel">
-      <table class="design-table feature-table">
-        <thead>
-          <tr>
-            <th>功能</th>
-            <th>优先顺序</th>
-            <th>可用状态 / 请求上限</th>
-            <th>操作</th>
-          </tr>
-        </thead>
-        <tbody>
-          <tr
-            v-for="feature in filtered"
-            :key="feature.key"
-            :data-selected="editingKey === feature.key"
+    <div class="feature-workspace">
+      <nav class="feature-navigation" aria-label="选择AI功能">
+        <div class="feature-navigation-tools">
+          <label class="feature-search"
+            ><span class="sr-only">筛选已加载功能</span
+            ><input v-model="query" maxlength="100" placeholder="筛选功能"
+          /></label>
+          <button :disabled="busy || !canRead" aria-label="刷新功能" @click="load">刷新</button>
+        </div>
+        <div
+          v-for="feature in filtered"
+          :key="feature.key"
+          :data-feature-key="feature.key"
+          :data-selected="editingKey === feature.key"
+        >
+          <button
+            :aria-label="`${manages(feature) ? '编辑' : '查看'}功能绑定：${feature.name}`"
+            :disabled="editorLocked && editingKey !== feature.key"
+            :aria-current="editingKey === feature.key ? 'page' : undefined"
+            @click="open(feature.key, $event)"
           >
-            <td>
-              <strong>{{ feature.name }}</strong
-              ><small>{{ feature.description }}</small
-              ><span v-if="feature.managementOnly" class="design-pill">仅配置与测试</span>
-            </td>
-            <td>
-              <ol v-if="feature.bindings.length" class="feature-order">
-                <li v-for="binding in feature.bindings" :key="binding.modelId">
-                  {{ binding.modelName }}<small>{{ binding.providerName }}</small>
-                </li>
-              </ol>
-              <span v-else class="muted">尚未绑定</span>
-            </td>
-            <td>
-              <div v-for="binding in feature.bindings" :key="binding.modelId" class="feature-state">
-                <span class="design-pill" :class="{ failed: binding.availability !== 'available' }"
-                  >{{ binding.priority }} · {{ availabilityLabels[binding.availability] }}</span
-                >
-              </div>
-              <small
-                >最多 {{ feature.failoverLimit }} 个候选 · 共
-                {{ feature.maxTotalRequests }} 次请求</small
-              >
-            </td>
-            <td>
-              <button :disabled="!!editingKey" @click="open(feature.key, $event)">
-                {{ manages(feature) ? '编辑绑定' : '查看绑定' }}
-              </button>
-            </td>
-          </tr>
-        </tbody>
-      </table>
-      <div v-if="!filtered.length" class="design-empty" role="status">
-        {{
-          !canRead
-            ? '当前范围没有读取功能绑定的权限。'
-            : busy
-              ? '正在读取功能绑定…'
-              : error
-                ? '功能读取失败，请重试。'
-                : query
-                  ? '没有匹配的功能，请调整筛选。'
-                  : '当前没有已登记功能。'
-        }}
+            <strong>{{ feature.name }}</strong
+            ><small>{{ feature.bindings.length }} 个已绑定</small>
+          </button>
+        </div>
+        <p v-if="!filtered.length" role="status">
+          {{
+            !canRead
+              ? '当前范围没有读取功能绑定的权限。'
+              : busy
+                ? '正在读取功能绑定…'
+                : error
+                  ? '功能读取失败，请重试。'
+                  : '没有匹配的功能。'
+          }}
+        </p>
+      </nav>
+      <div v-if="editingKey" class="feature-editor-shell design-card">
+        <AiFeatureEditor
+          :key="`${workspaceId ?? 'personal'}:${editingKey}`"
+          :feature-key="editingKey"
+          :workspace-id="workspaceId"
+          :actions="actions"
+          embedded
+          @close="close"
+          @changed="load"
+          @pending="emit('pending', $event)"
+          @locked="setLocked"
+        />
       </div>
+      <section v-else class="design-card feature-overview">
+        <h3>按功能安排模型</h3>
+        <p>从左侧选择功能，查看候选模型顺序和调用上限。</p>
+        <p class="muted">保存绑定不会发起模型请求。</p>
+      </section>
     </div>
     <p class="design-notice">
       模型停用或撤权会保留原绑定位置。调用按候选顺序、输入能力和预算选择模型。图片生成仅供配置与测试，页面自动配图尚未开放。
     </p>
-    <AiFeatureEditor
-      v-if="editingKey"
-      :key="editingKey"
-      :feature-key="editingKey"
-      :workspace-id="workspaceId"
-      :actions="actions"
-      @close="close"
-      @changed="load"
-      @pending="emit('pending', $event)"
-    />
   </section>
 </template>
 <script setup lang="ts">
@@ -93,7 +68,6 @@ import { computed, nextTick, onMounted, ref, watch } from 'vue'
 import type { AiFeature, AiFeatureList } from '@aippt/protocol/types'
 import { api } from '../shared/api'
 import { useSession } from '../identity/session'
-import { availabilityLabels } from './ai-model-view'
 import AiFeatureEditor from './AiFeatureEditor.vue'
 import './ai-providers.css'
 const props = defineProps<{ workspaceId: string | null; actions: string[] }>()
@@ -104,6 +78,13 @@ const session = useSession(),
   error = ref(''),
   query = ref(''),
   editingKey = ref<AiFeature['key'] | null>(null)
+const editorLocked = ref(false)
+// 默认展示首个授权功能；仅草稿和在途请求阻止切换，保持左侧为可直接操作的导航。
+let autoSelect = true
+function setLocked(value: boolean) {
+  editorLocked.value = value
+  emit('editing', value)
+}
 const canRead = computed(
   () => props.actions.includes('ai.use') || props.actions.includes('ai.manage')
 )
@@ -140,6 +121,7 @@ async function load() {
         ...(props.workspaceId ? { workspaceId: props.workspaceId } : {}),
       })
     ).data.items
+    if (autoSelect && !editingKey.value && items.value.length) editingKey.value = items.value[0].key
   } catch (value) {
     items.value = []
     error.value = value instanceof Error ? value.message : '功能读取失败'
@@ -148,12 +130,18 @@ async function load() {
   }
 }
 function open(key: AiFeature['key'], event: Event) {
+  if (editorLocked.value && editingKey.value !== key) return
   trigger = event.currentTarget as HTMLElement
+  if (editingKey.value === key) {
+    document.getElementById('feature-editor-title')?.focus()
+    return
+  }
   editingKey.value = key
-  emit('editing', true)
 }
 async function close() {
+  autoSelect = false
   editingKey.value = null
+  editorLocked.value = false
   emit('editing', false)
   emit('pending', false)
   restore = true
@@ -174,32 +162,106 @@ watch(
   () => props.workspaceId,
   () => {
     query.value = ''
+    editingKey.value = null
+    editorLocked.value = false
+    autoSelect = true
     void load()
   }
 )
 onMounted(load)
 </script>
 <style scoped>
+.feature-workspace {
+  display: grid;
+  grid-template-columns: 210px minmax(0, 1fr);
+  gap: 24px;
+  align-items: start;
+  margin-bottom: 24px;
+}
+.feature-navigation {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  padding: 12px;
+  border: 1px solid #dbe3f1;
+  border-radius: 10px;
+  background: #f8faff;
+}
+.feature-navigation > div {
+  border-radius: 6px;
+}
+.feature-navigation > div[data-selected='true'] {
+  background: #eef2ff;
+}
+.feature-navigation button {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  width: 100%;
+  min-height: 48px;
+  padding: 10px 12px;
+  background: transparent;
+  border: 1px solid transparent;
+  text-align: left;
+}
+.feature-navigation button[aria-current='page'] {
+  border-color: #dbe3ff;
+  color: #3157d5;
+}
+.feature-navigation strong {
+  font-weight: 500;
+  font-size: 15px;
+}
+.feature-navigation small {
+  margin: 0;
+  color: #52647d;
+  font-size: 13px;
+  white-space: nowrap;
+}
+.feature-overview {
+  min-height: 260px;
+  padding: 28px;
+}
 .feature-search {
   display: grid;
   gap: 7px;
-  width: min(420px, 100%);
-  margin-bottom: 20px;
+  min-width: 0;
 }
-.feature-table th:first-child {
-  width: 30%;
+.feature-navigation-tools {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-bottom: 10px;
 }
-.feature-table th:nth-child(2) {
-  width: 28%;
+.feature-editor-shell {
+  min-width: 0;
+  padding: 0;
 }
-.feature-order {
-  padding-left: 22px;
-  margin: 0;
+.feature-editor-shell :deep(.embedded-editor) {
+  border: 0;
+  padding: 24px;
 }
-.feature-order li + li {
-  margin-top: 8px;
+.feature-editor-shell :deep(.editor-topline) {
+  padding: 0 0 16px;
+  border-bottom: 1px solid #e1e7ef;
 }
-.feature-state {
-  margin-bottom: 8px;
+.feature-navigation-tools input {
+  width: 100%;
+  min-width: 0;
+}
+.feature-navigation-tools button {
+  width: auto;
+  padding: 8px;
+  flex-shrink: 0;
+  border-color: #dbe3f1;
+  background: #fff;
+}
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
 }
 </style>

@@ -525,7 +525,7 @@ test('未知搜索与选图刷新复用原身份，许可风险确认、下载�
   await expect(page.getByText('已插入页面并登记正式资产引用', { exact: false })).toBeVisible()
   expect(f.calls.filter((c) => c.path.endsWith('/application'))).toHaveLength(1)
   await page.getByRole('button', { name: '在线编辑', exact: true }).click()
-  const editor = page.getByRole('dialog', { name: f.deck.title })
+  const editor = page.locator('.editor-workspace')
   await expect(
     editor.locator('.center-body .editable-element-image img[alt="中文森林配图"]')
   ).toBeVisible({ timeout: 30000 })
@@ -635,7 +635,7 @@ test('替换图片固定用途、目标与基准，未知结果刷新只核对�
   expect(updated.geometry).toEqual(original.geometry)
   expect(updated.elementRevision).toBe(original.elementRevision + 1)
   await page.getByRole('button', { name: '在线编辑', exact: true }).click()
-  const editor = page.getByRole('dialog', { name: f.deck.title })
+  const editor = page.locator('.editor-workspace')
   await expect(
     editor.locator('.center-body .editable-element-image img[alt="替换后的森林配图"]')
   ).toBeVisible()

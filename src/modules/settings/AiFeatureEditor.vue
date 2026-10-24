@@ -1,48 +1,103 @@
 <template>
   <section
     class="ai-provider-editor"
+    :class="{ 'embedded-editor': embedded }"
     aria-labelledby="feature-editor-title"
     :aria-busy="busy"
     @keydown.esc.stop="close"
   >
     <div class="editor-topline">
-      <p class="eyebrow">AI 管理 / 功能绑定</p>
+      <div>
+        <p class="feature-eyebrow">功能绑定 / 当前配置</p>
+        <h2 id="feature-editor-title" ref="heading" tabindex="-1">
+          {{ current?.name ?? '读取功能绑定' }}
+        </h2>
+      </div>
       <button :disabled="busy || unknown || modelBusy" @click="close">关闭功能编辑</button>
     </div>
-    <h2 id="feature-editor-title" ref="heading" tabindex="-1">
-      {{ current?.name ?? '读取功能绑定' }}
-    </h2>
     <p v-if="error" class="error" role="alert">{{ error }}</p>
     <p v-if="notice" class="design-notice" role="status">{{ notice }}</p>
     <template v-if="current">
       <p class="muted">{{ current.description }}</p>
-      <p class="muted">
-        当前修订 {{ current.revision }} ·
-        {{ current.managementOnly ? '仅配置与测试' : '个人或团队业务功能' }}
-      </p>
-      <details v-if="notice">
-        <summary>比较当前保存配置</summary>
-        <ol>
-          <li v-for="binding in current.bindings" :key="binding.modelId">
-            {{ binding.priority }} · {{ binding.modelName }} ·
-            {{ availabilityLabels[binding.availability] }}
-          </li>
-        </ol>
-        <p>候选上限 {{ current.failoverLimit }} · 总请求上限 {{ current.maxTotalRequests }}</p>
-      </details>
-      <form @submit.prevent="saveBindings">
+      <div class="feature-status-line">
+        <span class="feature-version-badge">已保存 v{{ current.revision }}</span>
+        <span>{{ current.managementOnly ? '仅配置与测试' : '个人或团队业务功能' }}</span>
+        <span>{{ current.bindings.length }} 个候选模型</span>
+      </div>
+      <form class="feature-budget" @submit.prevent="saveBudget">
+        <h3 class="sr-only">调用上限</h3>
+        <p class="muted">
+          分别保存上限和候选顺序。新文本调用固定上限，重试和未知请求计入总数；在途调用不会增加预算。
+        </p>
+        <fieldset :disabled="busy || unknown || !canManage">
+          <label
+            >最多尝试不同可用候选<input
+              v-model.number="budget.failoverLimit"
+              type="number"
+              min="1"
+              max="10"
+              required /></label
+          ><label
+            >逻辑调用请求总上限<input
+              v-model.number="budget.maxTotalRequests"
+              type="number"
+              min="1"
+              max="20"
+              required
+          /></label>
+        </fieldset>
+        <div class="editor-actions">
+          <button v-if="canManage" class="primary" :disabled="busy || unknown || !etag">
+            保存调用上限
+          </button>
+        </div>
+      </form>
+      <section class="request-preview" aria-label="调用请求预算预览">
+        <h3>请求预算预览</h3>
+        <div class="request-cards">
+          <span
+            v-for="(request, index) in requestPreview"
+            :key="index"
+            :class="`request-candidate-${request.candidate}`"
+            >请求 {{ index + 1 }}<strong>{{ request.name }}</strong
+            ><small>{{
+              request.attempt === 0 ? '首次调用' : `额外重试 ${request.attempt}`
+            }}</small></span
+          >
+        </div>
+        <p class="muted">
+          {{
+            requestPreview.length
+              ? `最多展示 ${requestPreview.length} 次请求；实际还受可用性、期限及预算限制。`
+              : '尚未添加可用候选模型。'
+          }}本预览不会发起请求。
+        </p>
+      </section>
+
+      <form class="feature-bindings" @submit.prevent="saveBindings">
         <h3>候选模型顺序</h3>
         <p class="muted">优先级从上到下。最多10个候选，可移除全部绑定；完整顺序一次保存。</p>
         <fieldset :disabled="busy || unknown || !canManage">
           <ol class="binding-draft">
             <li v-for="(binding, index) in draftBindings" :key="binding.modelId">
-              <div>
+              <span class="binding-priority">{{ String(index + 1).padStart(2, '0') }}</span>
+              <div class="binding-description">
                 <strong>{{ binding.modelName }}</strong
                 ><small
                   >{{ binding.providerName }} ·
-                  {{ availabilityLabels[binding.availability] }}</small
+                  {{ binding.source === 'platform' ? '平台共享' : '当前空间' }}</small
                 >
+                <small>首次 1 次 + 额外重试 {{ binding.extraRetries }} 次</small>
               </div>
+              <span
+                class="binding-state"
+                :class="{
+                  available: binding.availability === 'available',
+                  unavailable: binding.availability !== 'available',
+                }"
+              >
+                {{ availabilityLabels[binding.availability] }}
+              </span>
               <div class="binding-controls">
                 <button
                   type="button"
@@ -69,77 +124,77 @@
             </li>
           </ol>
           <p v-if="!draftBindings.length" class="muted">当前草稿没有候选模型。</p>
-          <template v-if="canManage"
-            ><label
-              >查询候选模型<input
-                v-model="query"
-                maxlength="200"
-                :disabled="modelBusy"
-                placeholder="模型名称或标识"
-            /></label>
-            <div class="editor-actions">
-              <button type="button" :disabled="modelBusy" @click="searchModels">查询模型</button
-              ><button v-if="modelCursor" type="button" :disabled="modelBusy" @click="loadModels">
-                读取更多模型
-              </button>
+          <template v-if="canManage">
+            <div class="feature-model-row">
+              <label
+                >查询候选模型<input
+                  v-model="query"
+                  maxlength="200"
+                  :disabled="modelBusy"
+                  placeholder="模型名称或标识"
+              /></label>
+              <div class="editor-actions">
+                <button type="button" :disabled="modelBusy" @click="searchModels">查询模型</button
+                ><button v-if="modelCursor" type="button" :disabled="modelBusy" @click="loadModels">
+                  读取更多模型
+                </button>
+              </div>
             </div>
             <p v-if="modelError" class="error" role="alert">{{ modelError }}</p>
-            <label
-              >添加候选模型<select
-                v-model="selected"
-                :disabled="modelBusy || draftBindings.length >= 10"
+            <div class="feature-model-row">
+              <label
+                >添加候选模型<select
+                  v-model="selected"
+                  :disabled="modelBusy || draftBindings.length >= 10"
+                >
+                  <option value="" disabled>选择当前范围可用模型</option>
+                  <option v-for="model in eligibleModels" :key="model.id" :value="model.id">
+                    {{ model.displayName }} · {{ model.providerName }}
+                  </option>
+                </select></label
+              ><button
+                type="button"
+                :disabled="!selected || draftBindings.length >= 10 || modelBusy"
+                @click="add"
               >
-                <option value="" disabled>选择当前范围可用模型</option>
-                <option v-for="model in eligibleModels" :key="model.id" :value="model.id">
-                  {{ model.displayName }} · {{ model.providerName }}
-                </option>
-              </select></label
-            ><button
-              type="button"
-              :disabled="!selected || draftBindings.length >= 10 || modelBusy"
-              @click="add"
-            >
-              添加到候选末尾
-            </button>
+                添加到候选末尾
+              </button>
+            </div>
             <p v-if="!eligibleModels.length && !modelBusy && !modelError" class="muted">
               当前已加载集合中没有匹配候选。可调整查询或读取下一页；请先配置供应商和模型。
             </p></template
           >
         </fieldset>
+        <details open class="feature-comparison">
+          <summary>比较当前保存配置</summary>
+          <ol>
+            <li v-for="binding in current.bindings" :key="binding.modelId">
+              {{ binding.priority }} · {{ binding.modelName }} ·
+              {{ availabilityLabels[binding.availability] }}
+            </li>
+          </ol>
+          <p>
+            上限对照：候选 {{ current.failoverLimit }} → {{ budget.failoverLimit }} · 总请求
+            {{ current.maxTotalRequests }} → {{ budget.maxTotalRequests }}
+          </p>
+          <p>
+            当前草稿：{{
+              draftBindings.map((binding) => binding.modelName).join(' → ') || '无候选'
+            }}
+          </p>
+          <p v-if="unavailableBindings.length" class="binding-warning">
+            保存后会保留不可用项：{{
+              unavailableBindings.map((binding) => binding.modelName).join('、')
+            }}。运行时会跳过，仍可移动或移除。
+          </p>
+        </details>
         <div class="editor-actions">
           <button v-if="canManage" class="primary" :disabled="busy || unknown || !etag">
             保存完整绑定顺序</button
           ><span v-else class="muted">当前仅可查看绑定。</span>
         </div>
       </form>
-      <form @submit.prevent="saveBudget">
-        <h3>调用上限</h3>
-        <p class="muted">
-          分别保存上限和候选顺序。新文本调用固定上限，重试和未知请求计入总数；在途调用不会增加预算。
-        </p>
-        <fieldset :disabled="busy || unknown || !canManage">
-          <label
-            >候选切换次数上限<input
-              v-model.number="budget.failoverLimit"
-              type="number"
-              min="1"
-              max="10"
-              required /></label
-          ><label
-            >逻辑调用请求总上限<input
-              v-model.number="budget.maxTotalRequests"
-              type="number"
-              min="1"
-              max="20"
-              required
-          /></label>
-        </fieldset>
-        <div class="editor-actions">
-          <button v-if="canManage" class="primary" :disabled="busy || unknown || !etag">
-            保存调用上限
-          </button>
-        </div>
-      </form>
+
       <p class="design-notice">
         保存绑定不会调用模型或自动收费测试。文本模型只能用于文字检查，实际画面检查还需图片输入能力。未验证同空间的向量模型不能互为候选。
       </p>
@@ -165,11 +220,12 @@ import { api, ApiError } from '../shared/api'
 import { useSession } from '../identity/session'
 import { availabilityLabels } from './ai-model-view'
 const props = defineProps<{
+  embedded?: boolean
   featureKey: AiFeature['key']
   workspaceId: string | null
   actions: string[]
 }>()
-const emit = defineEmits<{ close: []; changed: []; pending: [boolean] }>()
+const emit = defineEmits<{ close: []; changed: []; pending: [boolean]; locked: [boolean] }>()
 const session = useSession(),
   current = ref<AiFeature | null>(null),
   etag = ref<string | null>(null),
@@ -188,6 +244,19 @@ const budget = reactive({ failoverLimit: 3, maxTotalRequests: 6 }),
   activeQuery = ref(''),
   selected = ref('')
 const workspace = () => (props.workspaceId ? { workspaceId: props.workspaceId } : {})
+const dirty = computed(
+  () =>
+    !!current.value &&
+    (budget.failoverLimit !== current.value.failoverLimit ||
+      budget.maxTotalRequests !== current.value.maxTotalRequests ||
+      JSON.stringify(draftBindings.value.map((binding) => binding.modelId)) !==
+        JSON.stringify(current.value.bindings.map((binding) => binding.modelId)))
+)
+watch(
+  () => dirty.value || busy.value || unknown.value || modelBusy.value,
+  (value) => emit('locked', value),
+  { immediate: true }
+)
 const canManage = computed(
   () =>
     props.actions.includes('ai.manage') &&
@@ -199,6 +268,23 @@ const canManage = computed(
           'workspace.members.manage',
           'workspace.roles.assign',
         ].every((action) => props.actions.includes(action))))
+)
+// 仅按当前候选及上限投影预算，预览不触发模型，也不承诺故障时一定耗尽所有请求。
+const requestPreview = computed(() =>
+  draftBindings.value
+    .filter((binding) => binding.availability === 'available')
+    .slice(0, Math.max(0, Math.min(10, budget.failoverLimit || 0)))
+    .flatMap((binding, index) =>
+      Array.from({ length: 1 + binding.extraRetries }, (_, attempt) => ({
+        name: binding.modelName,
+        attempt,
+        candidate: index + 1,
+      }))
+    )
+    .slice(0, Math.max(0, Math.min(20, budget.maxTotalRequests || 0)))
+)
+const unavailableBindings = computed(() =>
+  draftBindings.value.filter((binding) => binding.availability !== 'available')
 )
 const modelKind =
   props.featureKey === 'embedding'
@@ -299,6 +385,15 @@ async function load(initial: boolean) {
         maxTotalRequests: result.data.maxTotalRequests,
       })
     } else {
+      // 保留用户正在调整的顺序、增删草稿，同时刷新由服务端控制的名称、可用性和重试策略。
+      // 否则最新配置对照与候选状态、预算预览会相互矛盾。
+      const latestByModelId = new Map(
+        result.data.bindings.map((binding) => [binding.modelId, binding])
+      )
+      draftBindings.value = draftBindings.value.map((binding) => {
+        const latest = latestByModelId.get(binding.modelId)
+        return latest ? { ...latest, priority: binding.priority } : binding
+      })
       const matched =
         sent?.kind === 'bindings'
           ? JSON.stringify(
@@ -406,12 +501,213 @@ onBeforeUnmount(() => {
 })
 </script>
 <style scoped>
+.embedded-editor {
+  position: static;
+  width: 100%;
+  max-height: none;
+  box-shadow: none;
+  overflow: visible;
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+}
+.embedded-editor .editor-topline {
+  margin-bottom: 8px;
+}
+.embedded-editor .editor-topline h2 {
+  margin: 0;
+}
+.feature-eyebrow {
+  margin: 0 0 6px;
+  color: #6c7d99;
+  font-size: 12px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+.feature-status-line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 14px;
+  margin: 14px 0 4px;
+  color: #52647d;
+  font-size: 13px;
+}
+.feature-version-badge,
+.binding-state {
+  display: inline-flex;
+  align-items: center;
+  padding: 3px 8px;
+  border-radius: 5px;
+  background: #eef3ff;
+  color: #3157d5;
+  font-size: 12px;
+  white-space: nowrap;
+}
+.binding-state.available {
+  background: #e8f5ee;
+  color: #23776c;
+}
+.binding-state.unavailable {
+  background: #fff0ed;
+  color: #ad3f32;
+}
+.request-preview h3,
+.feature-bindings > h3 {
+  font-size: 21px;
+}
+.feature-model-row {
+  display: flex;
+  align-items: end;
+  gap: 12px;
+  margin-top: 18px;
+}
+.feature-model-row > label {
+  flex: 1;
+  min-width: 0;
+  margin-bottom: 0;
+}
+.feature-model-row > .editor-actions {
+  margin: 0;
+}
+.feature-budget {
+  background: #fff;
+  padding: 18px;
+  border: 1px solid #dbe3f1;
+  border-radius: 8px;
+}
+.ai-provider-editor .feature-budget {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: end;
+  gap: 10px 18px;
+  margin-top: 20px;
+  padding: 18px;
+}
+.feature-budget > p {
+  grid-column: 1 / -1;
+  grid-row: 2;
+  margin: 0;
+  font-size: 13px;
+}
+.feature-budget fieldset {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 18px;
+}
+.feature-budget fieldset > label {
+  margin-bottom: 0;
+}
+.feature-budget input {
+  max-width: 150px;
+}
+.ai-provider-editor .feature-budget .editor-actions {
+  margin: 0;
+}
+.ai-provider-editor .feature-bindings {
+  padding: 0;
+  border: 0;
+  background: transparent;
+}
+.feature-bindings > fieldset {
+  border: 1px solid #dbe3f1;
+  border-radius: 8px;
+  background: #fff;
+  padding: 0 18px 18px;
+}
+.feature-comparison {
+  margin-top: 18px;
+  padding: 16px 18px;
+  background: #fff;
+  border: 1px dashed #c6d4ed;
+  border-radius: 6px;
+  font-size: 13px;
+}
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+.embedded-editor :deep(fieldset) {
+  min-width: 0;
+}
+.request-preview {
+  padding: 18px;
+  margin: 20px 0;
+  background: #eef3ff;
+  border: 1px solid #dbe3f1;
+  border-radius: 8px;
+}
+.request-cards {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 12px;
+}
+.request-cards > span {
+  display: grid;
+  gap: 6px;
+  padding: 12px;
+  min-width: 110px;
+  border: 1px solid #ccd8f5;
+  border-top: 3px solid #3157d5;
+  border-radius: 6px;
+  background: white;
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+.request-cards > .request-candidate-2 {
+  border-top-color: #23776c;
+}
+.request-cards > .request-candidate-3 {
+  border-top-color: #957531;
+}
+.binding-warning {
+  padding: 12px;
+  border: 1px solid #edddbe;
+  border-radius: 6px;
+  color: #86612b;
+  background: #fff9ee;
+}
+.request-cards strong,
+.request-cards small {
+  display: block;
+}
 .binding-draft {
-  padding-left: 24px;
+  list-style: none;
+  padding: 0;
+  margin: 0 0 18px;
 }
 .binding-draft li {
-  padding: 12px 0;
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 18px 0;
   border-bottom: 1px solid #e5eaf1;
+}
+.binding-priority {
+  font-size: 19px;
+  color: #94a3b8;
+  font-variant-numeric: tabular-nums;
+}
+.binding-description {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.binding-state {
+  flex-shrink: 0;
+}
+.binding-controls {
+  flex-shrink: 0;
+}
+.binding-controls button {
+  padding: 5px 8px;
+  min-height: 32px;
+  font-size: 13px;
 }
 .binding-draft small {
   display: block;

@@ -72,7 +72,7 @@ test('切换团队范围后，迟到的旧团队模板列表不能覆盖个人�
   await scope.selectOption(workspace.id)
   await teamRequest
   await scope.selectOption('personal')
-  await expect(page.getByRole('cell', { name: /个人模板/ })).toBeVisible()
+  await expect(page.getByRole('heading', { name: '个人模板', exact: true })).toBeVisible()
   const lateResponse = page.waitForResponse(
     (res) =>
       res.url().includes('/templates?') &&
@@ -80,8 +80,8 @@ test('切换团队范围后，迟到的旧团队模板列表不能覆盖个人�
   )
   release!()
   await lateResponse
-  await expect(page.getByRole('cell', { name: /个人模板/ })).toBeVisible()
-  await expect(page.getByRole('cell', { name: /迟到团队模板/ })).toHaveCount(0)
+  await expect(page.getByRole('heading', { name: '个人模板', exact: true })).toBeVisible()
+  await expect(page.getByRole('heading', { name: '迟到团队模板', exact: true })).toHaveCount(0)
 })
 
 test('模板显示实际阻断报告，布局保存和验证未知请求保持原身份', async ({ page }, info) => {
@@ -579,6 +579,7 @@ test('模板未知写入跨分区保留原键与正文，版本乱序及失败�
     .getByRole('button', { name: '关闭', exact: true })
     .click()
   await expect(page.getByRole('button', { name: '＋ 导入模板' })).toBeFocused()
+  await page.getByRole('button', { name: '列表', exact: true }).click()
   const openA = page.getByRole('row', { name: /模板甲/ }).getByRole('button', { name: '查看版本' })
   await openA.click()
   await expect(page.getByText('正在读取模板版本…')).toBeVisible()

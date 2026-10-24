@@ -3,7 +3,7 @@
     <header class="design-heading">
       <div>
         <h2 id="providers-title">供应商</h2>
-        <p class="muted">管理连接与共享范围。密钥只写不回显，能力测试单独执行。</p>
+        <p class="muted">密钥只写不回显。目录测试与模型能力测试分别记录。</p>
       </div>
       <button
         ref="createButton"
@@ -45,8 +45,11 @@
           >
             <td>
               <strong>{{ provider.name }}</strong
-              ><small
-                >{{ provider.enabled ? '已启用' : '已停用' }} ·
+              ><span class="provider-status" :class="{ enabled: provider.enabled }">{{
+                provider.enabled ? '已启用' : '已停用'
+              }}</span>
+              <small
+                >配置 v{{ provider.revision }} ·
                 {{ provider.scope === 'personal' ? '个人' : '团队共享' }}</small
               >
             </td>
@@ -56,10 +59,14 @@
             </td>
             <td>
               <span
-                class="design-pill"
-                :class="{ failed: provider.credentialState === 'unreadable' }"
+                :class="{ 'provider-credential-error': provider.credentialState === 'unreadable' }"
                 >{{ credentialLabels[provider.credentialState] }}</span
               ><small v-if="provider.apiKeyHint">{{ provider.apiKeyHint }}</small>
+              <small>{{
+                provider.apiKeyUpdatedAt
+                  ? '更新于 ' + formatTime(provider.apiKeyUpdatedAt)
+                  : '尚无密钥更新时间'
+              }}</small>
             </td>
             <td>
               {{ testStatus(provider)
@@ -68,9 +75,37 @@
               }}</small>
             </td>
             <td>
-              <button :disabled="editorOpen" @click="open(provider.id, $event)">
-                {{ manages(provider) ? '编辑配置' : '查看配置' }}
-              </button>
+              <div class="provider-row-actions">
+                <button
+                  class="text-button"
+                  :aria-label="manages(provider) ? '编辑配置' : '查看配置'"
+                  :disabled="editorOpen"
+                  @click="open(provider.id, $event)"
+                >
+                  {{ manages(provider) ? '配置' : '查看' }}
+                </button>
+                <button
+                  class="text-button"
+                  :disabled="editorOpen || !canTest"
+                  @click="open(provider.id, $event, 'test')"
+                >
+                  测试目录
+                </button>
+                <button
+                  class="text-button"
+                  :disabled="editorOpen"
+                  @click="open(provider.id, $event, 'catalog')"
+                >
+                  远端模型
+                </button>
+                <button
+                  class="text-button"
+                  :disabled="editorOpen || !manages(provider)"
+                  @click="open(provider.id, $event, 'delete')"
+                >
+                  删除
+                </button>
+              </div>
             </td>
           </tr>
         </tbody>
@@ -88,17 +123,20 @@
                   : '当前范围暂无供应商，可新增连接后配置模型。'
         }}
       </div>
-    </div>
-    <div class="provider-pagination">
-      <label
-        >每页<select v-model.number="limit" :disabled="busy" @change="resetPage">
-          <option :value="10">10 条</option>
-          <option :value="20">20 条</option>
-          <option :value="50">50 条</option>
-        </select></label
-      ><span>第 {{ pageIndex + 1 }} 页 · 本页 {{ items.length }} 项</span
-      ><button :disabled="busy || pageIndex === 0" @click="previous">上一页</button
-      ><button :disabled="busy || !nextCursor" @click="next">下一页</button>
+      <div class="provider-pagination">
+        <span>第 {{ pageIndex + 1 }} 页 · 本页 {{ items.length }} 项</span>
+        <label
+          >每页<select v-model.number="limit" :disabled="busy" @change="resetPage">
+            <option :value="10">10 条</option>
+            <option :value="20">20 条</option>
+            <option :value="50">50 条</option>
+          </select></label
+        >
+        <div class="provider-page-actions">
+          <button :disabled="busy || pageIndex === 0" @click="previous">上一页</button
+          ><button :disabled="busy || !nextCursor" @click="next">下一页</button>
+        </div>
+      </div>
     </div>
     <p class="design-notice">
       保存连接不会发起收费请求。可在供应商面板测试目录连接、读取目录并导入停用模型；能力测试在模型面板单独发起。
@@ -107,6 +145,7 @@
       v-if="editorOpen"
       :key="editingId ?? 'new'"
       :provider-id="editingId"
+      :mode="editorMode"
       :workspace-id="workspaceId"
       :actions="actions"
       @close="close"
@@ -132,11 +171,12 @@ const items = ref<AiProvider[]>([]),
   message = ref('')
 const draftQuery = ref(''),
   query = ref(''),
-  limit = ref(20),
+  limit = ref(10),
   nextCursor = ref<string | null>(null),
   pageIndex = ref(0)
 const cursors = ref<(string | null)[]>([null])
 const editorOpen = ref(false),
+  editorMode = ref<'config' | 'test' | 'catalog' | 'delete'>('config'),
   editingId = ref<string | null>(null),
   createButton = ref<HTMLButtonElement>()
 let trigger: HTMLElement | null = null
@@ -145,6 +185,9 @@ const canRead = computed(
   () => props.actions.includes('ai.use') || props.actions.includes('ai.manage')
 )
 const canManage = computed(() => props.actions.includes('ai.manage'))
+const canTest = computed(
+  () => props.actions.includes('ai.use') && props.actions.includes('ai.test')
+)
 const teamAdminActions = [
   'workspace.read',
   'workspace.manage',
@@ -224,10 +267,15 @@ function next() {
     void load()
   }
 }
-function open(id: string | null, event: Event) {
+function open(
+  id: string | null,
+  event: Event,
+  mode: 'config' | 'test' | 'catalog' | 'delete' = 'config'
+) {
   if (editorOpen.value) return
   trigger = event.currentTarget as HTMLElement
   editingId.value = id
+  editorMode.value = mode
   editorOpen.value = true
   emit('editing', true)
 }

@@ -1,11 +1,22 @@
 <template>
-  <dialog
+  <component
+    :is="embedded ? 'section' : 'dialog'"
     ref="dialog"
-    class="editor-workspace"
+    :class="['editor-workspace', { embedded }]"
     aria-labelledby="editor-title"
     @cancel.prevent="close"
+    @keydown.esc="closeFromHeading"
   >
     <header class="editor-heading">
+      <button
+        v-if="embedded"
+        class="editor-brand"
+        :disabled="busy"
+        aria-label="返回会话"
+        @click="close"
+      >
+        ← <strong>页序</strong>
+      </button>
       <div>
         <h2 id="editor-title" ref="heading" tabindex="-1">{{ title || '文稿编辑' }}</h2>
         <p role="status">{{ status }}</p>
@@ -21,25 +32,58 @@
         >
           {{ versionPending ? '核对原历史保存' : '保存历史版本' }}
         </button>
-        <button :disabled="busy" @click="close">返回会话</button>
+        <button v-if="embedded" :disabled="busy || !view" @click="enterScreening">播放</button>
+        <button v-if="embedded" @click="emit('panel', 'AI助手')">✧ AI 助手</button>
+        <button v-if="embedded" disabled title="请从已保存的历史版本执行正式导出">导出 PPTX</button>
+        <button v-if="embedded" disabled title="质量检查尚未开放">检查</button>
+        <button v-if="!embedded" :disabled="busy" @click="close">返回会话</button>
       </div>
     </header>
-    <p v-if="error" class="editor-message error" role="alert">{{ error }}</p>
-    <p v-if="notice" class="editor-message" role="status">{{ notice }}</p>
-    <p v-if="loading" class="editor-message" role="status">正在读取正文与本地草稿…</p>
-    <p v-if="view && editable && canEdit" class="editor-message">
-      可保存文字（含形状内文字）、文字/形状样式、位置、备注及现有图片、表格/图表；配图从会话面板插入。分组、完整右键菜单及新增形状/数据对象暂未开放云端保存。
-    </p>
+    <EditorRibbon
+      v-if="embedded"
+      :disabled="busy || !view || !editable || !canEdit"
+      @panel="emit('panel', $event)"
+    />
+    <div class="editor-feedback" :class="{ 'embedded-feedback': embedded }">
+      <p v-if="error" class="editor-message error" role="alert">{{ error }}</p>
+      <p v-if="notice" class="editor-message" role="status">{{ notice }}</p>
+      <p v-if="loading" class="editor-message" role="status">正在读取正文与本地草稿…</p>
+    </div>
     <PptistWorkbench
       v-if="view && editable && canEdit"
+      :key="viewEpoch"
       ref="workbench"
       :document="view"
       :disabled="busy"
+      :toolbar-target="embedded ? '#editor-object-tools' : undefined"
+      :ribbon-target="embedded ? '#editor-ribbon-tools' : undefined"
       @changed="changed"
       @save="save(false)"
       @unsupported="(message) => (notice = message)"
     />
-    <p v-else-if="!loading" class="editor-message">
+    <section v-else-if="view && canEdit" class="readonly-document" aria-label="只读文稿预览">
+      <nav aria-label="只读页面导航">
+        <button
+          v-for="(slide, index) in view.slides"
+          :key="slide.id"
+          :aria-pressed="previewIndex === index"
+          @click="previewIndex = index"
+        >
+          第 {{ index + 1 }} 页
+        </button>
+      </nav>
+      <div class="readonly-page">
+        <p role="status">生成、暂停或恢复期间正文只读，仍可在右侧继续对话。</p>
+        <ProposalPreviewSlide
+          v-if="view.slides[previewIndex]"
+          :slide="view.slides[previewIndex]"
+          :width="view.width"
+          :height="view.height"
+        />
+        <p v-else>正文尚无页面，已保存页面会随任务进度更新。</p>
+      </div>
+    </section>
+    <p v-else-if="!loading" class="editor-message editor-empty">
       {{
         denied
           ? '当前已无此文稿的访问权限，请返回会话重新核对。'
@@ -48,16 +92,29 @@
             : '生成、暂停或恢复期间正文只读，请返回会话查看页面和控制任务。'
       }}
     </p>
-  </dialog>
+    <footer v-if="embedded" class="editor-statusbar">
+      <span
+        >幻灯片 {{ (editable ? slideIndex : previewIndex) + 1 }} / {{ view?.slides.length ?? 0 }} ·
+        {{ status }}</span
+      >
+      <span>备注在画布下方 · {{ view ? `${view.width} × ${view.height}` : '正在读取' }}</span>
+      <div id="editor-zoom-tools"></div>
+    </footer>
+  </component>
 </template>
 <script setup lang="ts">
-import { computed, nextTick, onBeforeUnmount, onMounted, ref, shallowRef } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, shallowRef, watch } from 'vue'
 import type { DocumentModel, WorkspaceSnapshot } from '@aippt/protocol/types'
 import { diffDocumentModels } from '@aippt/protocol/diff'
 import { applyDocumentChanges } from '@aippt/protocol/operations'
 import { api, ApiError } from '../shared/api'
 import { useSession } from '../identity/session'
 import PptistWorkbench from '../../PptistWorkbench.vue'
+import ProposalPreviewSlide from '../authoring/ProposalPreviewSlide.vue'
+import EditorRibbon from './EditorRibbon.vue'
+import { storeToRefs } from 'pinia'
+import { useSlidesStore } from '@/store'
+import useScreening from '@/hooks/useScreening'
 import {
   fromPptistDocument,
   toPptistDocument,
@@ -68,11 +125,24 @@ import { DocumentSaveQueue, createEditorRecovery, editorTransport } from './save
 import { editorRecoveryStore, readEditorRecovery, removeEditorRecovery } from './editor-recovery'
 import { loadEditorImages } from './image-resources'
 import { loadDocumentFonts } from './font-resources'
-const props = defineProps<{ deckId: string; trigger: HTMLElement | null }>()
-const emit = defineEmits<{ close: []; changed: [] }>()
+const props = defineProps<{
+  deckId: string
+  trigger: HTMLElement | null
+  /** 嵌入会话工作区时沿用同一套保存与恢复逻辑，不再另起遮罩层。 */
+  embedded?: boolean
+  serverRevision?: number
+}>()
+const emit = defineEmits<{
+  close: []
+  changed: []
+  unsettled: [boolean]
+  panel: [name: 'AI助手' | '对象' | '资料']
+}>()
+const { slideIndex } = storeToRefs(useSlidesStore())
+const { enterScreening } = useScreening()
 const session = useSession(),
   ownerId = session.me!.user.id
-const dialog = ref<HTMLDialogElement>(),
+const dialog = ref<HTMLElement>(),
   heading = ref<HTMLElement>(),
   workbench = ref<InstanceType<typeof PptistWorkbench>>()
 const title = ref(''),
@@ -84,6 +154,8 @@ const title = ref(''),
   denied = ref(false)
 const queue = shallowRef<DocumentSaveQueue | null>(null),
   view = shallowRef<PptistDocument | null>(null)
+const viewEpoch = ref(0),
+  previewIndex = ref(0)
 const pending = ref(0),
   versionPending = ref(false),
   unsavedView = ref(false),
@@ -101,6 +173,11 @@ const status = computed(() =>
     : unsavedView.value || pending.value
       ? `尚有未保存编辑${pending.value ? ` · ${pending.value} 笔待确认` : ''}`
       : `正文修订 ${revision.value ?? '待确认'}`
+)
+watch(
+  () => busy.value || unsavedView.value || !!pending.value || versionPending.value,
+  (value) => emit('unsettled', value),
+  { immediate: true }
 )
 let active = true,
   localWork: Promise<unknown> = Promise.resolve(),
@@ -210,7 +287,7 @@ async function save(history: boolean) {
   }
 }
 async function checkControl() {
-  if (!eligible() || controlChecking) return
+  if (!eligible() || loading.value || busy.value || controlChecking) return
   controlChecking = true
   clearTimeout(poll)
   try {
@@ -222,6 +299,8 @@ async function checkControl() {
     if (!eligible()) return
     if (snapshot.deck.ownerId !== ownerId || snapshot.deck.id !== props.deckId)
       throw new Error('文稿归属发生变化')
+    // 读取途中可能完成一次本地保存，旧快照不能把已确认的新修订回退。
+    if (snapshot.documentModel.contentRevision < (revision.value ?? 0)) return
     if (snapshot.writeControl.mode !== 'editable' && editable.value) {
       const focused = document.activeElement as HTMLElement | null
       focused?.blur()
@@ -230,6 +309,44 @@ async function checkControl() {
       editable.value = false
       notice.value = '服务器已将正文设为只读，本地未确认编辑保留为草稿。'
     }
+    await changed()
+    await localWork
+    const clean = () =>
+      eligible() && !busy.value && !pending.value && !versionPending.value && !unsavedView.value
+    const differs = snapshot.documentModel.contentRevision !== revision.value
+    if (clean() && (differs || (!editable.value && snapshot.writeControl.mode === 'editable'))) {
+      const model = snapshot.documentModel
+      const nextFontReleases: (() => void)[] = [],
+        nextImages: string[] = []
+      try {
+        // 同屏会话可能采用新提案；只在没有本地未确认编辑时替换画布，不能覆盖本地草稿。
+        await loadDocumentFonts(model, clean, (release) => nextFontReleases.push(release))
+        const images = await loadEditorImages(model, clean, (url) => nextImages.push(url))
+        await changed()
+        if (snapshot.documentModel.contentRevision < (revision.value ?? 0)) return
+        if (!clean()) return
+        const nextView = toPptistDocument(model, images)
+        clearImages()
+        nextFontReleases.splice(0).forEach((release) => fontReleases.add(release))
+        nextImages.splice(0).forEach((url) => imageUrls.add(url))
+        queue.value = new DocumentSaveQueue(
+          createEditorRecovery(ownerId, model),
+          editorRecoveryStore(ownerId, props.deckId, eligible),
+          editorTransport(props.deckId),
+          eligible
+        )
+        viewBasis = model
+        viewProjection = nextView
+        view.value = nextView
+        viewEpoch.value++
+        previewIndex.value = Math.min(previewIndex.value, Math.max(0, nextView.slides.length - 1))
+        syncState()
+      } finally {
+        nextFontReleases.forEach((release) => release())
+        nextImages.forEach((url) => URL.revokeObjectURL(url))
+      }
+    }
+    if (clean()) editable.value = snapshot.writeControl.mode === 'editable'
   } catch (failure) {
     if (!(await authorizationFailed(failure)) && eligible())
       error.value =
@@ -239,8 +356,14 @@ async function checkControl() {
     if (eligible()) poll = setTimeout(checkControl, 5000)
   }
 }
+watch(
+  () => props.serverRevision,
+  () => {
+    void checkControl()
+  }
+)
 async function close() {
-  if (busy.value) return
+  if (busy.value) return false
   // Esc关闭同样可能发生在富文本输入中，先触发PPTist的失焦冲刷再落本地草稿。
   ;(document.activeElement as HTMLElement | null)?.blur()
   await nextTick()
@@ -248,10 +371,18 @@ async function close() {
   // 不能安全映射的活动视图尚未进入离线草稿，关闭会丢失；先留在编辑器明确处理。
   if (unsavedView.value) {
     error.value = '当前编辑尚未保存为本地草稿，请先撤销不支持的动作后返回。'
-    return
+    return false
   }
-  dialog.value?.close()
+  if (!props.embedded) (dialog.value as HTMLDialogElement | undefined)?.close()
   emit('close')
+  return true
+}
+function closeFromHeading(event: KeyboardEvent) {
+  // 嵌入区没有 dialog 的 cancel 事件；只在标题获焦时退出，保留原生画布 Esc 取消选择的含义。
+  if (props.embedded && event.target === heading.value) {
+    event.preventDefault()
+    void close()
+  }
 }
 function unloading(event: BeforeUnloadEvent) {
   if (unsavedView.value || pending.value) {
@@ -261,7 +392,7 @@ function unloading(event: BeforeUnloadEvent) {
 }
 onMounted(async () => {
   await nextTick()
-  dialog.value?.showModal()
+  if (!props.embedded) (dialog.value as HTMLDialogElement | undefined)?.showModal()
   heading.value?.focus()
   window.addEventListener('beforeunload', unloading)
   try {
@@ -317,9 +448,10 @@ onBeforeUnmount(() => {
   stream?.close()
   clearImages()
   window.removeEventListener('beforeunload', unloading)
-  dialog.value?.close()
+  if (!props.embedded) (dialog.value as HTMLDialogElement | undefined)?.close()
   props.trigger?.focus()
 })
+defineExpose({ requestClose: close })
 </script>
 <style scoped>
 .editor-workspace {
@@ -334,6 +466,114 @@ onBeforeUnmount(() => {
   border-radius: 12px;
   color: #172949;
   overflow: auto;
+}
+.editor-workspace.embedded {
+  /* 与会话共享三行网格，使标题和功能区横跨画布及唯一右侧面板。 */
+  display: contents;
+}
+.editor-workspace.embedded .editor-heading {
+  grid-column: 1 / -1;
+  grid-row: 1;
+  min-height: 64px;
+  padding: 10px 20px;
+  background: #fff;
+  gap: 18px;
+}
+.editor-heading > div:first-of-type {
+  min-width: 0;
+  flex: 1;
+}
+.editor-heading h2 {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.editor-brand {
+  border: 0;
+  background: transparent;
+  font-size: 18px;
+  white-space: nowrap;
+}
+.embedded-feedback {
+  position: absolute;
+  z-index: 3;
+  top: 202px;
+  left: 190px;
+  max-width: calc(100% - 550px);
+  background: #fff;
+  box-shadow: 0 3px 12px #17294918;
+}
+.embedded-feedback:empty {
+  display: none;
+}
+.editor-workspace.embedded :deep(.cloud-pptist),
+.editor-workspace.embedded .readonly-document {
+  grid-row: 3;
+  grid-column: 1;
+  min-width: 0;
+  height: 100%;
+}
+.editor-workspace.embedded .editor-empty {
+  grid-column: 1;
+  grid-row: 3;
+}
+.editor-statusbar {
+  grid-column: 1 / -1;
+  grid-row: 4;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 18px;
+  background: #fff;
+  border-top: 1px solid #dbe3f1;
+  font-size: 13px;
+}
+.editor-statusbar div {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.editor-statusbar button {
+  min-height: 24px;
+  padding: 0 6px;
+  border: 0;
+  background: transparent;
+  font-size: 13px;
+}
+.editor-workspace.embedded .editor-heading h2 {
+  font-size: 18px;
+}
+.editor-workspace.embedded .editor-heading p {
+  font-size: 13px;
+}
+.editor-workspace.embedded .editor-heading .row-actions {
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 8px;
+}
+.editor-workspace.embedded .editor-message {
+  margin: 8px 18px;
+  font-size: 13px;
+}
+.readonly-document {
+  flex: 1;
+  min-height: 0;
+  display: grid;
+  grid-template-columns: 178px minmax(0, 1fr);
+  overflow-y: auto;
+  background: #f4f6fb;
+}
+.readonly-document nav {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 18px;
+  background: #fff;
+  border-right: 1px solid #dbe3f1;
+}
+.readonly-page {
+  min-width: 0;
+  padding: 32px;
 }
 .editor-workspace::backdrop {
   background: #17294966;

@@ -92,9 +92,9 @@ test('P01桌面工作台默认入口、真实摘要与P10设计层级', async ({
     page
       .getByRole('navigation', { name: '文稿状态' })
       .getByRole('button', { name: '已完成', exact: true })
-  ).toBeDisabled()
+  ).toBeEnabled()
   await expect(
-    page.getByText('回收站保留正文、历史版本和正式导出；已完成筛选尚未开放。')
+    page.getByText('回收站保留正文、历史版本和正式导出；已完成表示当前保存已确认且生成资格已解除。')
   ).toBeVisible()
   await expect(page.getByRole('heading', { name: '文稿筛选与管理' })).toBeVisible()
   await page.getByRole('button', { name: '列表', exact: true }).click()

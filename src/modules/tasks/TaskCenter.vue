@@ -220,6 +220,7 @@ import type {
   TaskStepList,
 } from '@aippt/protocol/types'
 import { api, ApiError } from '../shared/api'
+const props = defineProps<{ initialTaskId?: string }>()
 
 const states: Record<TaskState, string> = {
   queued: '排队中',
@@ -405,6 +406,19 @@ async function selectTask(id: string) {
   steps.value = []
   confirmCancel.value = false
   selected.value = items.value.find((task) => task.id === id) ?? null
+  if (!selected.value) {
+    const epoch = selectionEpoch
+    try {
+      // 资料关联任务可能不在任务首批列表，按确切身份读取，避免要求用户自行翻页寻找。
+      const result = await api.request<Task>(`/tasks/${id}`, { schema: 'Task' })
+      if (stopped || epoch !== selectionEpoch) return
+      selected.value = result.data
+    } catch (failure) {
+      if (!stopped && epoch === selectionEpoch)
+        error.value = failure instanceof Error ? failure.message : '关联任务读取失败'
+      return
+    }
+  }
   await refreshSelected()
   if (stopped || selected.value?.id !== id) return
   stream = new EventSource(`/api/v1/tasks/${id}/events`, { withCredentials: true })
@@ -485,6 +499,7 @@ function poll() {
 }
 onMounted(() => {
   void reload()
+  if (props.initialTaskId) void selectTask(props.initialTaskId)
   poll()
 })
 onUnmounted(() => {

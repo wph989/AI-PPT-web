@@ -176,8 +176,35 @@ const tabs = computed<{ key: Tab; label: string }[]>(() => [
 .access-bar {
   display: flex;
   justify-content: space-between;
+  align-items: center;
+  gap: 16px;
   margin: 20px 0;
   font-size: 15px;
+}
+.ai-management > .line-tabs {
+  gap: 26px;
+  margin: 24px 0 26px;
+}
+.ai-management > .line-tabs button {
+  display: inline-flex;
+  align-items: center;
+  min-height: 46px;
+  padding: 12px 2px 14px;
+  color: #677890;
+  font-size: 14px;
+  white-space: nowrap;
+}
+.ai-management > .line-tabs button[aria-current='page'] {
+  color: #3157d5;
+  border-bottom-color: #3157d5;
+  font-weight: 600;
+}
+.ai-management > .line-tabs button:focus-visible {
+  outline: 2px solid #3157d5;
+  outline-offset: 3px;
+}
+.ai-management > .design-heading h1 {
+  letter-spacing: -0.02em;
 }
 .ai-search {
   display: grid;

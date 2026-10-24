@@ -6,7 +6,12 @@
     @contextmenu.capture="contextMenu"
   >
     <Screen v-if="screening" />
-    <Editor v-else-if="ready && (local ? slidesStore.slides.length : document.slides.length)" />
+    <Editor
+      v-else-if="ready && (local ? slidesStore.slides.length : document.slides.length)"
+      :toolbar-target="toolbarTarget"
+      :ribbon-target="ribbonTarget"
+      :disabled="disabled"
+    />
     <p v-else-if="ready">正文尚无页面，请返回会话生成页面。</p>
     <div ref="overlays" class="pptist-overlays"></div>
   </div>
@@ -20,7 +25,7 @@ import type { PptistDocument } from './modules/editor/pptist-adapter'
 import { cloudEditorKey, cloudOverlayKey } from './modules/editor/pptist-context'
 import Editor from './views/Editor/index.vue'
 import Screen from './views/Screen/index.vue'
-const props = defineProps<{ document: PptistDocument; disabled?: boolean; local?: boolean }>()
+const props = defineProps<{ document: PptistDocument; disabled?: boolean; local?: boolean; toolbarTarget?: string; ribbonTarget?: string }>()
 const emit = defineEmits<{ ready: []; changed: []; save: []; unsupported: [message: string] }>()
 provide(cloudEditorKey, !props.local)
 const host = ref<HTMLElement>()

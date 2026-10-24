@@ -1,15 +1,35 @@
 <template>
   <section class="ai-policies" aria-labelledby="ai-policy-title">
-    <h2 id="ai-policy-title">模型运行策略</h2>
-    <p>调整新调用的默认期限和新测试证明的有效期，已有记录保留原策略。</p>
+    <header class="policy-page-heading">
+      <div>
+        <p class="policy-eyebrow">AI 管理 / 运行控制</p>
+        <h2 id="ai-policy-title">模型运行策略</h2>
+        <p>调整新调用的默认期限和新测试证明的有效期，已有记录保留原策略。</p>
+      </div>
+      <span class="policy-scope-badge">平台级策略</span>
+    </header>
     <p v-if="!canRead" role="status">当前账号没有读取模型策略的权限。</p>
     <article
       v-for="panel in canRead ? panels : []"
       :key="panel.kind"
       :aria-labelledby="`ai-${panel.kind}`"
     >
-      <h2 :id="`ai-${panel.kind}`">{{ panel.title }}</h2>
-      <p v-if="panel.revision !== null">版本 {{ panel.revision }}</p>
+      <div class="policy-panel-heading">
+        <div>
+          <p class="policy-eyebrow">{{ panel.kind === 'test' ? '验证凭证' : '请求生命周期' }}</p>
+          <h2 :id="`ai-${panel.kind}`">{{ panel.title }}</h2>
+        </div>
+        <span v-if="panel.revision !== null" class="policy-version-badge"
+          >版本 {{ panel.revision }}</span
+        >
+      </div>
+      <p class="policy-panel-intro">
+        {{
+          panel.kind === 'test'
+            ? '控制能力测试证明多久需要重新验证，避免长期使用过期能力。'
+            : '控制单次请求、重试退避和未知结果核对的时间边界。'
+        }}
+      </p>
       <p v-if="panel.message" role="status">{{ panel.message }}</p>
       <p v-if="panel.error" class="error" role="alert">{{ panel.error }}</p>
       <form @submit.prevent="save(panel)">
@@ -190,6 +210,38 @@ onMounted(() => {
   color: #52647d;
   font-size: 15px;
 }
+.policy-page-heading {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 20px;
+  margin-bottom: 24px;
+}
+.policy-page-heading h2 {
+  margin: 0;
+}
+.policy-page-heading > div > p:last-child {
+  margin: 8px 0 0;
+  color: #52647d;
+}
+.policy-eyebrow {
+  margin: 0 0 6px;
+  color: #6c7d99;
+  font-size: 12px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+.policy-scope-badge,
+.policy-version-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 5px 9px;
+  border-radius: 5px;
+  background: #eef3ff;
+  color: #3157d5;
+  font-size: 13px;
+  white-space: nowrap;
+}
 .ai-policies article {
   background: white;
   border: 1px solid #e1e7ef;
@@ -200,6 +252,19 @@ onMounted(() => {
 .ai-policies article > p {
   color: #52647d;
   font-size: 15px;
+}
+.policy-panel-heading {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 16px;
+}
+.policy-panel-heading h2 {
+  margin: 0;
+  font-size: 20px;
+}
+.policy-panel-intro {
+  margin-top: 10px;
 }
 .policy-fields {
   display: grid;

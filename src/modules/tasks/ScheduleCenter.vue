@@ -18,7 +18,7 @@
         <button v-if="canManage" class="primary" :disabled="busy || unknown" @click="newSchedule">
           新建定时任务
         </button>
-        <p v-if="!items.length && !busy" class="muted">
+        <p v-if="!items.length && !busy && !listError" class="muted">
           暂无定时任务。选择文稿，安排定期生成或内容检查。
         </p>
         <table v-if="items.length" class="design-table">
@@ -57,7 +57,20 @@
             </tr>
           </tbody>
         </table>
-        <button v-if="cursor" :disabled="busy" @click="more">加载更多定时任务</button>
+        <p v-if="listError" class="error" role="alert">{{ listError }}</p>
+        <div class="design-pager">
+          <span
+            >第 {{ pageHistory.length + 1 }} 页 ·
+            {{ total === null ? '总数待统计' : `共 ${total} 个定时任务` }}</span
+          ><label
+            >每页定时任务<select v-model.number="limit" :disabled="busy" @change="resetPage">
+              <option :value="10">10</option>
+              <option :value="20">20</option>
+              <option :value="50">50</option>
+            </select></label
+          ><button :disabled="busy || !pageHistory.length" @click="previousPage">上一页</button
+          ><button :disabled="busy || !cursor" @click="more">下一页</button>
+        </div>
       </section>
       <section class="panel" aria-labelledby="schedule-edit-title">
         <h2 id="schedule-edit-title" ref="heading" tabindex="-1">
@@ -195,7 +208,8 @@
           <h2 id="schedule-history-title">触发记录</h2>
           <button :disabled="busy" @click="readHistory">刷新触发记录</button>
         </header>
-        <p v-if="!occurrences.length" class="muted">尚无触发记录。</p>
+        <p v-if="!occurrences.length && !historyError" class="muted">尚无触发记录。</p>
+        <p v-if="historyError" class="error" role="alert">{{ historyError }}</p>
         <table v-if="occurrences.length" class="design-table">
           <thead>
             <tr>
@@ -247,6 +261,46 @@ import type {
 import { api, ApiError } from '../shared/api'
 import { useSession } from '../identity/session'
 const session = useSession()
+const limit = ref(10),
+  total = ref<number | null>(null),
+  pageCursor = ref<string | null>(null),
+  pageHistory = ref<(string | null)[]>([]),
+  listError = ref(''),
+  historyError = ref('')
+function clearDenied() {
+  // 明确撤权后同时清除列表、规则草稿和触发历史，旧入口不能继续操作资源。
+  items.value = []
+  cursor.value = null
+  pageCursor.value = null
+  pageHistory.value = []
+  total.value = null
+  selectedId.value = null
+  current.value = null
+  etag.value = null
+  occurrences.value = []
+  historyCursor.value = null
+  unknown.value = false
+  sent = null
+  setDraft(empty())
+}
+const denied = (failure: unknown) =>
+  failure instanceof ApiError && [401, 403, 404].includes(failure.status)
+function resetPage() {
+  items.value = []
+  cursor.value = null
+  total.value = null
+  pageCursor.value = null
+  pageHistory.value = []
+  void run(() => loadItems())
+}
+async function previousPage() {
+  await run(async () => {
+    if (pageHistory.value.length) {
+      await loadItems(pageHistory.value[pageHistory.value.length - 1] ?? null)
+      pageHistory.value.pop()
+    }
+  })
+}
 const canManage = computed(() => session.me?.personalActions.includes('schedule.manage'))
 const items = ref<Schedule[]>([]),
   decks = ref<Deck[]>([]),
@@ -360,25 +414,45 @@ async function run(action: () => Promise<void>) {
   try {
     await action()
   } catch (failure) {
-    error.value = failure instanceof Error ? failure.message : '操作失败'
+    if (denied(failure)) clearDenied()
+    error.value =
+      (failure instanceof Error ? failure.message : '操作失败') +
+      (!denied(failure) && current.value ? '；当前规则为上次读取的快照，编辑草稿已保留。' : '')
   } finally {
     busy.value = false
   }
 }
-async function loadItems(append = false) {
-  const params = new URLSearchParams()
+async function loadItems(targetCursor: string | null = pageCursor.value) {
+  listError.value = ''
+  const params = new URLSearchParams({ limit: String(limit.value) })
   if (searchQuery.value) params.set('query', searchQuery.value)
-  if (append && cursor.value) params.set('cursor', cursor.value)
-  const page = (
-    await api.request<ScheduleList>(`/schedules${params.size ? `?${params}` : ''}`, {
-      schema: 'ScheduleList',
-    })
-  ).data
-  items.value = append ? [...items.value, ...page.items] : page.items
-  cursor.value = page.nextCursor
+  if (targetCursor) params.set('cursor', targetCursor)
+  try {
+    const page = (
+      await api.request<ScheduleList>(`/schedules${params.size ? `?${params}` : ''}`, {
+        schema: 'ScheduleList',
+      })
+    ).data
+    items.value = page.items
+    cursor.value = page.nextCursor
+    total.value = page.totalCount
+    pageCursor.value = targetCursor
+  } catch (failure) {
+    listError.value = denied(failure)
+      ? '当前没有读取定时任务的权限。'
+      : items.value.length
+        ? '定时任务读取失败，当前为上次成功读取的快照。'
+        : '定时任务读取失败，请重试。'
+    throw failure
+  }
 }
 async function search() {
   searchQuery.value = searchDraft.value.trim()
+  items.value = []
+  cursor.value = null
+  pageCursor.value = null
+  pageHistory.value = []
+  total.value = null
   await run(() => loadItems())
 }
 async function loadDecks(append = false) {
@@ -398,18 +472,32 @@ async function refresh() {
     await loadDecks()
   })
 }
-const more = () => run(() => loadItems(true)),
+const more = () =>
+    run(async () => {
+      const previous = pageCursor.value
+      if (cursor.value) {
+        await loadItems(cursor.value)
+        pageHistory.value.push(previous)
+      }
+    }),
   moreDecks = () => run(() => loadDecks(true))
 async function history(append = false) {
   if (!selectedId.value) return
-  const page = (
-    await api.request<OccurrenceList>(
-      `/schedules/${selectedId.value}/occurrences${append && historyCursor.value ? `?cursor=${encodeURIComponent(historyCursor.value)}` : ''}`,
-      { schema: 'OccurrenceList' }
-    )
-  ).data
-  occurrences.value = append ? [...occurrences.value, ...page.items] : page.items
-  historyCursor.value = page.nextCursor
+  historyError.value = ''
+  try {
+    const page = (
+      await api.request<OccurrenceList>(
+        `/schedules/${selectedId.value}/occurrences${append && historyCursor.value ? `?cursor=${encodeURIComponent(historyCursor.value)}` : ''}`,
+        { schema: 'OccurrenceList' }
+      )
+    ).data
+    occurrences.value = append ? [...occurrences.value, ...page.items] : page.items
+    historyCursor.value = page.nextCursor
+  } catch (failure) {
+    historyError.value = '触发记录读取失败，请重试。'
+    if (denied(failure)) clearDenied()
+    throw failure
+  }
 }
 const readHistory = () => run(() => history()),
   moreHistory = () => run(() => history(true))
@@ -548,7 +636,7 @@ onMounted(refresh)
   margin-bottom: 16px;
 }
 .panel > form:first-child > label {
-  flex: 1;
+  flex: 0 1 480px;
 }
 .panel > .primary {
   margin-bottom: 18px;

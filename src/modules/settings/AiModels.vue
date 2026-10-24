@@ -1,9 +1,9 @@
 <template>
-  <section class="ai-providers" aria-labelledby="models-title" :aria-busy="busy">
+  <section class="ai-providers ai-models" aria-labelledby="models-title" :aria-busy="busy">
     <header class="design-heading">
       <div>
         <h2 id="models-title">模型</h2>
-        <p class="muted">登记模型能力和请求参数，使用范围继承供应商。能力测试单独执行。</p>
+        <p class="muted">管理允许能力、请求策略和最近测试。模型使用范围继承供应商。</p>
       </div>
       <button
         ref="createButton"
@@ -24,16 +24,57 @@
       ><button :disabled="busy || !canRead">查询</button
       ><button type="button" :disabled="busy || !canRead" @click="load">刷新列表</button>
     </form>
+    <div class="model-filters" aria-label="模型筛选">
+      <label
+        >模型种类<select v-model="filters.kind" :disabled="busy" @change="changeKindFilter">
+          <option value="">全部类型</option>
+          <option v-for="(label, key) in kindLabels" :key="key" :value="key">{{ label }}</option>
+        </select></label
+      >
+      <label
+        >Embedding 输入类型<select
+          v-model="filters.embeddingInputType"
+          :disabled="busy || (!!filters.kind && filters.kind !== 'embedding')"
+          @change="resetPage"
+        >
+          <option value="">全部输入类型</option>
+          <option value="text">纯文本</option>
+          <option value="multimodal">文本与图片</option>
+        </select></label
+      >
+      <label
+        >启用状态<select v-model="filters.enabled" :disabled="busy" @change="resetPage">
+          <option value="">全部启用状态</option>
+          <option value="true">已启用</option>
+          <option value="false">已停用</option>
+        </select></label
+      >
+      <label
+        >可用状态<select v-model="filters.availability" :disabled="busy" @change="resetPage">
+          <option value="">全部可用状态</option>
+          <option v-for="(label, key) in availabilityLabels" :key="key" :value="key">
+            {{ label }}
+          </option>
+        </select></label
+      >
+      <label
+        >创建者关系<select v-model="filters.access" :disabled="busy" @change="resetPage">
+          <option value="">全部创建者</option>
+          <option value="owned">本人创建</option>
+          <option value="shared">他人共享</option>
+        </select></label
+      >
+    </div>
     <p v-if="error" class="error" role="alert">{{ error }}</p>
     <p v-if="message" role="status">{{ message }}</p>
     <div class="ai-table-panel">
       <table class="design-table">
         <thead>
           <tr>
-            <th>模型</th>
-            <th>供应商 / 模型标识</th>
-            <th>能力</th>
-            <th>状态 / 最近测试</th>
+            <th>模型 / 来源</th>
+            <th>种类与允许能力</th>
+            <th>状态与请求策略</th>
+            <th>最近能力测试</th>
             <th>操作</th>
           </tr>
         </thead>
@@ -45,28 +86,64 @@
           >
             <td>
               <strong>{{ provider.displayName }}</strong
-              ><small
-                >{{ provider.enabled ? '已启用' : '已停用' }} ·
+              ><small class="model-key">{{ provider.modelKey }}</small>
+              <small
+                >{{ provider.providerName }} ·
                 {{ provider.scope === 'personal' ? '个人' : '团队共享' }}</small
               >
             </td>
             <td>
-              {{ provider.providerName }}<small>{{ provider.modelKey }}</small
-              ><small>{{ kindLabels[provider.kind] }} · {{ provider.apiMode }}</small>
+              {{ kindLabels[provider.kind] }}
+              <div class="model-capability-tags">
+                <span v-for="capability in provider.capabilities" :key="capability">{{
+                  capabilityLabels[capability]
+                }}</span>
+              </div>
+              <small v-if="provider.kind === 'embedding'">{{
+                provider.embeddingInputType === 'multimodal' ? '文本与图片' : '纯文本'
+              }}</small>
             </td>
-            <td>{{ provider.capabilities.map((key) => capabilityLabels[key]).join('、') }}</td>
             <td>
               <span
                 class="design-pill"
                 :class="{ failed: provider.availability !== 'available' }"
                 >{{ availabilityLabels[provider.availability] }}</span
-              ><small>{{ testStatus(provider) }}</small
-              ><small v-if="provider.lastTest">{{ formatTime(provider.lastTest.startedAt) }}</small>
+              ><small
+                >额外重试 {{ provider.extraRetries }} 次 · 超时
+                {{ provider.timeoutSeconds }} 秒</small
+              ><small>{{ provider.apiMode }}</small>
             </td>
             <td>
-              <button :disabled="editorOpen" @click="open(provider.id, $event)">
-                {{ manages(provider) ? '编辑配置' : '查看配置' }}
-              </button>
+              {{ testStatus(provider)
+              }}<small v-if="provider.lastTest">{{
+                formatTime(provider.lastTest.startedAt)
+              }}</small>
+            </td>
+            <td>
+              <div class="provider-row-actions">
+                <button
+                  class="text-button"
+                  :aria-label="manages(provider) ? '编辑配置' : '查看配置'"
+                  :disabled="editorOpen"
+                  @click="open(provider.id, $event)"
+                >
+                  {{ manages(provider) ? '配置' : '查看' }}
+                </button>
+                <button
+                  class="text-button"
+                  :disabled="editorOpen || !canTest"
+                  @click="open(provider.id, $event, 'test')"
+                >
+                  测试
+                </button>
+                <button
+                  class="text-button"
+                  :disabled="editorOpen || !manages(provider)"
+                  @click="open(provider.id, $event, 'delete')"
+                >
+                  删除
+                </button>
+              </div>
             </td>
           </tr>
         </tbody>
@@ -79,30 +156,34 @@
               ? '正在读取模型…'
               : error
                 ? '模型读取失败，请重试。'
-                : query
+                : query || Object.values(filters).some(Boolean)
                   ? '没有匹配的模型，请调整查询条件。'
                   : '当前范围暂无模型，请先配置供应商，再登记模型。'
         }}
       </div>
-    </div>
-    <div class="provider-pagination">
-      <label
-        >每页<select v-model.number="limit" :disabled="busy" @change="resetPage">
-          <option :value="10">10 条</option>
-          <option :value="20">20 条</option>
-          <option :value="50">50 条</option>
-        </select></label
-      ><span>第 {{ pageIndex + 1 }} 页 · 本页 {{ items.length }} 项</span
-      ><button :disabled="busy || pageIndex === 0" @click="previous">上一页</button
-      ><button :disabled="busy || !nextCursor" @click="next">下一页</button>
+      <div class="provider-pagination">
+        <span>第 {{ pageIndex + 1 }} 页 · 本页 {{ items.length }} 项</span>
+        <label
+          >每页<select v-model.number="limit" :disabled="busy" @change="resetPage">
+            <option :value="10">10 条</option>
+            <option :value="20">20 条</option>
+            <option :value="50">50 条</option>
+          </select></label
+        >
+        <div class="provider-page-actions">
+          <button :disabled="busy || pageIndex === 0" @click="previous">上一页</button
+          ><button :disabled="busy || !nextCursor" @click="next">下一页</button>
+        </div>
+      </div>
     </div>
     <p class="design-notice">
-      保存配置不会发起收费请求。能力声明不等于测试证明；可在配置面板单独发起能力测试，生图及联合向量测试待接入。
+      保存配置不会发起收费请求。能力声明与测试结论分别记录；目录导入的模型默认停用，测试不会自动启用或调整顺序。
     </p>
     <AiModelEditor
       v-if="editorOpen"
       :key="editingId ?? 'new'"
       :model-id="editingId"
+      :mode="editorMode"
       :workspace-id="workspaceId"
       :actions="actions"
       @close="close"
@@ -112,7 +193,7 @@
   </section>
 </template>
 <script setup lang="ts">
-import { computed, nextTick, onMounted, ref, watch } from 'vue'
+import { computed, nextTick, onActivated, onMounted, reactive, ref, watch } from 'vue'
 import type { AiModel, AiModelList } from '@aippt/protocol/types'
 import { api } from '../shared/api'
 import { useSession } from '../identity/session'
@@ -129,19 +210,36 @@ const items = ref<AiModel[]>([]),
   message = ref('')
 const draftQuery = ref(''),
   query = ref(''),
-  limit = ref(20),
+  limit = ref(10),
   nextCursor = ref<string | null>(null),
   pageIndex = ref(0)
 const cursors = ref<(string | null)[]>([null])
+// 筛选交给服务端后再分页，避免只筛本页造成漏项。
+const filters = reactive({
+  kind: '',
+  embeddingInputType: '',
+  enabled: '',
+  availability: '',
+  access: '',
+})
+function changeKindFilter() {
+  if (filters.kind && filters.kind !== 'embedding') filters.embeddingInputType = ''
+  resetPage()
+}
 const editorOpen = ref(false),
+  editorMode = ref<'config' | 'test' | 'delete'>('config'),
   editingId = ref<string | null>(null),
   createButton = ref<HTMLButtonElement>()
 let trigger: HTMLElement | null = null
 let restoreAfterLoad = false
+let hasBeenActivated = false
 const canRead = computed(
   () => props.actions.includes('ai.use') || props.actions.includes('ai.manage')
 )
 const canManage = computed(() => props.actions.includes('ai.manage'))
+const canTest = computed(
+  () => props.actions.includes('ai.use') && props.actions.includes('ai.test')
+)
 const teamAdminActions = [
   'workspace.read',
   'workspace.manage',
@@ -183,6 +281,7 @@ async function load() {
     const params = new URLSearchParams({
       limit: String(limit.value),
       ...(query.value ? { query: query.value } : {}),
+      ...Object.fromEntries(Object.entries(filters).filter(([, value]) => value)),
     })
     if (cursors.value[pageIndex.value]) params.set('cursor', cursors.value[pageIndex.value]!)
     const result = await api.request<AiModelList>(`/ai/models?${params}`, {
@@ -221,10 +320,11 @@ function next() {
     void load()
   }
 }
-function open(id: string | null, event: Event) {
+function open(id: string | null, event: Event, mode: 'config' | 'test' | 'delete' = 'config') {
   if (editorOpen.value) return
   trigger = event.currentTarget as HTMLElement
   editingId.value = id
+  editorMode.value = mode
   editorOpen.value = true
   emit('editing', true)
 }
@@ -256,8 +356,20 @@ watch(
   () => {
     query.value = ''
     draftQuery.value = ''
+    Object.assign(filters, {
+      kind: '',
+      embeddingInputType: '',
+      enabled: '',
+      availability: '',
+      access: '',
+    })
     resetPage()
   }
 )
 onMounted(load)
+onActivated(() => {
+  // KeepAlive 会保留列表快照；重新进入模型页时读取一次，才能看到其他模块刚导入的模型。
+  if (hasBeenActivated) void load()
+  hasBeenActivated = true
+})
 </script>

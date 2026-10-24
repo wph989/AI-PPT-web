@@ -1,280 +1,342 @@
 <template>
-  <section class="design-page conversation-workspace" aria-labelledby="conversation-title">
-    <header class="design-heading">
+  <section
+    :class="['design-page', 'conversation-workspace', { editing: editorOpen }]"
+    :aria-labelledby="editorOpen ? 'editor-title' : 'conversation-title'"
+  >
+    <header v-show="!editorOpen" class="design-heading">
       <div>
-        <p class="eyebrow">PAGECRAFT / 文稿会话</p>
+        <p class="eyebrow">{{ editorOpen ? '页序 / PAGECRAFT' : 'PAGECRAFT / 文稿会话' }}</p>
         <h1 id="conversation-title">{{ snapshot?.deck.title ?? '读取文稿…' }}</h1>
       </div>
       <div class="row-actions">
-        <button v-if="snapshot && canEditDocument" @click="openEditor">在线编辑</button>
+        <button v-if="snapshot && canEditDocument" :disabled="editorOpen" @click="openEditor">
+          在线编辑
+        </button>
         <button
           v-if="snapshot && canEditDocument"
-          :disabled="sending || !!pending || snapshot.writeControl.mode !== 'editable'"
+          :disabled="
+            editorOpen || sending || !!pending || snapshot.writeControl.mode !== 'editable'
+          "
           @click="openTemplatePicker"
         >
           更换模板
         </button>
         <button :disabled="loading" @click="refresh">刷新会话</button
-        ><button @click="emit('close')">返回文稿列表</button>
+        ><button @click="returnToLibrary">返回文稿列表</button>
       </div>
     </header>
     <p v-if="error" class="error" role="alert">{{ error }}</p>
     <p v-if="notice" role="status">{{ notice }}</p>
     <p v-if="!canRead" role="status">当前账号没有文稿会话读取权限。</p>
     <p v-else-if="loading && !snapshot" role="status">正在恢复文稿与会话…</p>
-    <div v-else-if="snapshot" class="conversation-columns">
+    <div v-else-if="snapshot" :class="['conversation-columns', { 'editor-open': editorOpen }]">
       <section class="design-card conversation-panel" aria-label="对话记录">
-        <h2>与你一起梳理表达</h2>
-        <p class="muted">可以问答或提交修改提案；页面草稿在后台生成，采用成功后才算已保存。</p>
-        <ol class="message-list">
-          <li v-for="message in messages" :key="message.id" :class="message.role">
-            <header>
-              <strong>{{ roles[message.role] }}</strong
-              ><time :datetime="message.createdAt">{{ date(message.createdAt) }}</time>
-            </header>
-            <p>{{ message.text }}</p>
-            <p v-if="message.proposal" class="muted">
-              提案状态：{{ proposalNames[message.proposal.status] }}
-            </p>
-          </li>
-        </ol>
-        <p v-if="!messages.length && !loading" class="muted">
-          还没有对话。可以先说明这份文稿的目标与受众。
-        </p>
-        <div v-if="task" class="task-status" role="status">
-          <strong>{{ taskNames[task.state] }}</strong>
-          <p v-if="task.error" class="error">{{ task.error.message }}</p>
-          <p v-if="task.waitReason === 'external_reconciliation'">
-            模型请求结果待核对，系统不会重复发送该请求。
-          </p>
-          <p v-if="task.progress.pageProgress">
-            已保存 {{ task.progress.pageProgress.adoptedPages }} /
-            {{ task.progress.pageProgress.plannedPages }} 页 · 待转换
-            {{ task.progress.pageProgress.awaitingConversionPages }} 页 · 失败
-            {{ task.progress.pageProgress.failedPages }} 页
-          </p>
-          <p v-if="task.waitReason === 'frontend_conversion'">后台已保存草稿，正在等待页面转换。</p>
-          <p v-else-if="task.waitReason === 'user_decision'">
-            请回答下方问题，助手将继续本次任务。
-          </p>
-          <p v-else-if="!terminal(task)">任务将在后台继续；可在任务与队列中查看详情和控制。</p>
+        <div v-if="editorOpen" class="editor-side-tabs" role="tablist" aria-label="编辑侧面板">
+          <button
+            v-for="tab in sideTabs"
+            :key="tab"
+            role="tab"
+            :aria-selected="sideTab === tab"
+            @click="sideTab = tab"
+          >
+            {{ tab }}
+          </button>
         </div>
-        <section
-          v-if="decisions.length || decisionError"
-          class="proposal-panel"
-          aria-label="助手待确认问题"
-        >
-          <h3>需要你的决定</h3>
-          <p v-if="decisionError" class="error" role="alert">{{ decisionError }}</p>
-          <article v-for="decision in decisions" :key="decision.decisionId" class="proposal-card">
-            <p>{{ decision.message }}</p>
+        <div v-show="!editorOpen || sideTab === 'AI助手'" class="conversation-history">
+          <h2>与你一起梳理表达</h2>
+          <p class="muted">可以问答或提交修改提案；页面草稿在后台生成，采用成功后才算已保存。</p>
+          <ol class="message-list">
+            <li v-for="message in messages" :key="message.id" :class="message.role">
+              <header>
+                <strong>{{ roles[message.role] }}</strong
+                ><time :datetime="message.createdAt">{{ date(message.createdAt) }}</time>
+              </header>
+              <p>{{ message.text }}</p>
+              <p v-if="message.proposal" class="muted">
+                提案状态：{{ proposalNames[message.proposal.status] }}
+              </p>
+            </li>
+          </ol>
+          <p v-if="!messages.length && !loading" class="muted">
+            还没有对话。可以先说明这份文稿的目标与受众。
+          </p>
+          <div v-if="task" class="task-status" role="status">
+            <strong>{{ taskNames[task.state] }}</strong>
+            <p v-if="task.error" class="error">{{ task.error.message }}</p>
+            <p v-if="task.waitReason === 'external_reconciliation'">
+              模型请求结果待核对，系统不会重复发送该请求。
+            </p>
+            <p v-if="task.progress.pageProgress">
+              已保存 {{ task.progress.pageProgress.adoptedPages }} /
+              {{ task.progress.pageProgress.plannedPages }} 页 · 待转换
+              {{ task.progress.pageProgress.awaitingConversionPages }} 页 · 失败
+              {{ task.progress.pageProgress.failedPages }} 页
+            </p>
+            <p v-if="task.waitReason === 'frontend_conversion'">
+              后台已保存草稿，正在等待页面转换。
+            </p>
+            <p v-else-if="task.waitReason === 'user_decision'">
+              请回答下方问题，助手将继续本次任务。
+            </p>
+            <p v-else-if="!terminal(task)">任务将在后台继续；可在任务与队列中查看详情和控制。</p>
+          </div>
+          <section
+            v-if="decisions.length || decisionError"
+            class="proposal-panel"
+            aria-label="助手待确认问题"
+          >
+            <h3>需要你的决定</h3>
+            <p v-if="decisionError" class="error" role="alert">{{ decisionError }}</p>
+            <article v-for="decision in decisions" :key="decision.decisionId" class="proposal-card">
+              <p>{{ decision.message }}</p>
+              <div class="row-actions">
+                <button
+                  v-for="option in decision.options"
+                  :key="option"
+                  :disabled="sending || !!pending || !canWrite || loading || !!decisionError"
+                  @click="answerDecision(decision, option)"
+                >
+                  {{ option }}
+                </button>
+              </div>
+              <p class="muted">也可以在下方补充新的要求；新要求会取代当前问题。</p>
+            </article>
+          </section>
+          <p v-if="pending" role="status" class="pending-notice">
+            上次消息受理结果待确认。原消息和目标已保留，核对完成后才能发送新指令。
+          </p>
+          <section v-if="proposals.length" class="proposal-panel" aria-labelledby="proposal-title">
+            <header class="proposal-header">
+              <div>
+                <h3 id="proposal-title">待确认提案</h3>
+                <p class="muted">提案只会提交受限差异，应用前会再次核对当前文稿基准。</p>
+              </div>
+
+              <button :disabled="proposalLoading" @click="loadProposals">刷新提案</button>
+            </header>
+            <article v-for="proposal in proposals" :key="proposal.id" class="proposal-card">
+              <div class="proposal-card-header">
+                <strong>{{ proposal.summary }}</strong>
+                <span :class="['proposal-status', proposal.status]">{{
+                  proposalNames[proposal.status]
+                }}</span>
+              </div>
+              <p class="muted">
+                {{
+                  proposal.impact === 'high'
+                    ? '高影响操作，需要确认。'
+                    : '低影响操作，仍需确认后写入。'
+                }}
+              </p>
+              <details>
+                <summary>查看修改范围与内容（{{ proposal.patches.length }} 项）</summary>
+                <p class="muted">
+                  目标：{{
+                    proposal.target.scope === 'deck'
+                      ? '整份文稿'
+                      : proposal.target.scope === 'page'
+                        ? '指定页面'
+                        : '指定对象'
+                  }}
+                  · 基准修订 {{ proposal.basis.contentRevision }}
+                </p>
+                <pre class="proposal-changes">{{ JSON.stringify(proposal.patches, null, 2) }}</pre>
+              </details>
+              <ProposalPreviewPanel
+                v-if="proposal.status === 'awaiting_confirmation'"
+                :key="`${proposal.id}:${proposal.revision}`"
+                :proposal="proposal"
+                :disabled="!canApply || !!proposalBusy || !!pendingProposal"
+                @ready="(hash) => (proposalPreviews[proposal.id] = hash)"
+              />
+              <div
+                v-if="
+                  proposal.status === 'awaiting_confirmation' ||
+                  pendingProposal?.messageId === proposal.messageId
+                "
+                class="row-actions"
+              >
+                <button
+                  class="primary"
+                  :disabled="
+                    !!proposalBusy ||
+                    !canApply ||
+                    (!pendingProposal && !proposalPreviews[proposal.id]) ||
+                    (!!pendingProposal && pendingProposal.messageId !== proposal.messageId)
+                  "
+                  @click="applyProposal(proposal)"
+                >
+                  {{
+                    proposalBusy === proposal.id
+                      ? '正在应用…'
+                      : pendingProposal?.messageId === proposal.messageId
+                        ? '核对并完成原操作'
+                        : '确认应用'
+                  }}
+                </button>
+                <button
+                  :disabled="!!proposalBusy || !canApply || !!pendingProposal"
+                  @click="dismissProposal(proposal)"
+                >
+                  放弃提案
+                </button>
+              </div>
+            </article>
+          </section>
+          <p v-if="pendingProposal" class="pending-notice" role="status">
+            提案应用结果尚未确认，已保留原操作身份；核对完成后才能应用其他提案。
+          </p>
+          <p v-if="editorOpen && editorUnsettled" class="pending-notice" role="status">
+            画布尚有未确认编辑，请先保存正文，再确认应用提案。
+          </p>
+        </div>
+        <div v-show="!editorOpen || sideTab === 'AI助手'" class="conversation-composer">
+          <form @submit.prevent="send">
+            <label for="conversation-target">本次对话目标</label>
+            <select id="conversation-target" v-model="targetPage" :disabled="!!pending || sending">
+              <option value="">整份文稿</option>
+              <option
+                v-for="(id, index) in snapshot.documentModel.slideOrder"
+                :key="id"
+                :value="id"
+              >
+                第 {{ index + 1 }} 页
+              </option>
+            </select>
+            <details :open="!editorOpen" class="message-options">
+              <summary>附件与创作选项</summary>
+              <ConversationAttachments v-model="attachments" :disabled="!!pending || sending" />
+              <label for="conversation-intent">本次创作方式</label>
+              <select id="conversation-intent" v-model="intent" :disabled="!!pending || sending">
+                <option value="explain">问答与讨论</option>
+                <option value="outline_only">先生成大纲</option>
+                <option value="generate">整稿生成</option>
+                <option value="revise">修改所选范围</option>
+              </select>
+              <p v-if="intent === 'generate'" class="muted">
+                整稿生成期间正文只读；发送前请在右侧确认资料范围。
+              </p>
+              <p v-if="templateSelection" class="muted" role="status">
+                待提案模板：{{ templateSelection.versionId }} ·
+                {{ templateSelection.workspaceId ? '团队模板' : '个人模板'
+                }}<button
+                  type="button"
+                  :disabled="!!pending || sending"
+                  @click="templateSelection = null"
+                >
+                  清除模板选择
+                </button>
+              </p>
+            </details>
+            <label for="conversation-input">消息</label>
+            <textarea
+              id="conversation-input"
+              v-model="draft"
+              rows="4"
+              maxlength="20000"
+              :disabled="!!pending || sending"
+              placeholder="例如：这份文稿的叙事是否清晰？"
+            />
             <div class="row-actions">
               <button
-                v-for="option in decision.options"
-                :key="option"
-                :disabled="sending || !!pending || !canWrite || loading || !!decisionError"
-                @click="answerDecision(decision, option)"
+                v-if="pending"
+                class="primary"
+                type="button"
+                :disabled="sending || !canWrite"
+                @click="retry"
               >
-                {{ option }}
+                核对上次消息
               </button>
-            </div>
-            <p class="muted">也可以在下方补充新的要求；新要求会取代当前问题。</p>
-          </article>
-        </section>
-        <p v-if="pending" role="status" class="pending-notice">
-          上次消息受理结果待确认。原消息和目标已保留，核对完成后才能发送新指令。
-        </p>
-        <section v-if="proposals.length" class="proposal-panel" aria-labelledby="proposal-title">
-          <header class="proposal-header">
-            <div>
-              <h3 id="proposal-title">待确认提案</h3>
-              <p class="muted">提案只会提交受限差异，应用前会再次核对当前文稿基准。</p>
-            </div>
-
-            <button :disabled="proposalLoading" @click="loadProposals">刷新提案</button>
-          </header>
-          <article v-for="proposal in proposals" :key="proposal.id" class="proposal-card">
-            <div class="proposal-card-header">
-              <strong>{{ proposal.summary }}</strong>
-              <span :class="['proposal-status', proposal.status]">{{
-                proposalNames[proposal.status]
-              }}</span>
-            </div>
-            <p class="muted">
-              {{
-                proposal.impact === 'high'
-                  ? '高影响操作，需要确认。'
-                  : '低影响操作，仍需确认后写入。'
-              }}
-            </p>
-            <details>
-              <summary>查看修改范围与内容（{{ proposal.patches.length }} 项）</summary>
-              <p class="muted">
-                目标：{{
-                  proposal.target.scope === 'deck'
-                    ? '整份文稿'
-                    : proposal.target.scope === 'page'
-                      ? '指定页面'
-                      : '指定对象'
-                }}
-                · 基准修订 {{ proposal.basis.contentRevision }}
-              </p>
-              <pre class="proposal-changes">{{ JSON.stringify(proposal.patches, null, 2) }}</pre>
-            </details>
-            <ProposalPreviewPanel
-              v-if="proposal.status === 'awaiting_confirmation'"
-              :key="`${proposal.id}:${proposal.revision}`"
-              :proposal="proposal"
-              :disabled="!canApply || !!proposalBusy || !!pendingProposal"
-              @ready="(hash) => (proposalPreviews[proposal.id] = hash)"
-            />
-            <div
-              v-if="
-                proposal.status === 'awaiting_confirmation' ||
-                pendingProposal?.messageId === proposal.messageId
-              "
-              class="row-actions"
-            >
               <button
+                v-else
                 class="primary"
                 :disabled="
-                  !!proposalBusy ||
-                  !canApply ||
-                  (!pendingProposal && !proposalPreviews[proposal.id]) ||
-                  (!!pendingProposal && pendingProposal.messageId !== proposal.messageId)
+                  sending || loading || !canWrite || !draft.trim() || (!!acceptedTaskId && !task)
                 "
-                @click="applyProposal(proposal)"
               >
-                {{
-                  proposalBusy === proposal.id
-                    ? '正在应用…'
-                    : pendingProposal?.messageId === proposal.messageId
-                      ? '核对并完成原操作'
-                      : '确认应用'
-                }}
+                {{ sending ? '正在发送…' : task && !terminal(task) ? '追加要求' : '发送消息' }}
               </button>
-              <button
-                :disabled="!!proposalBusy || !canApply || !!pendingProposal"
-                @click="dismissProposal(proposal)"
-              >
-                放弃提案
-              </button>
+              <span v-if="!canWrite" class="muted">当前账号没有创作或模型使用权限。</span>
             </div>
-          </article>
+          </form>
+        </div>
+        <section
+          v-show="editorOpen && sideTab === '对象'"
+          class="editor-side-content"
+          aria-label="对象属性"
+        >
+          <div id="editor-object-tools"></div>
+          <p v-if="snapshot.writeControl.mode !== 'editable'" role="status">
+            生成期间对象属性只读。
+          </p>
         </section>
-        <p v-if="pendingProposal" class="pending-notice" role="status">
-          提案应用结果尚未确认，已保留原操作身份；核对完成后才能应用其他提案。
-        </p>
-        <ConversationAttachments v-model="attachments" :disabled="!!pending || sending" />
-        <form @submit.prevent="send">
-          <label for="conversation-target">本次对话目标</label>
-          <select id="conversation-target" v-model="targetPage" :disabled="!!pending || sending">
-            <option value="">整份文稿</option>
-            <option v-for="(id, index) in snapshot.documentModel.slideOrder" :key="id" :value="id">
-              第 {{ index + 1 }} 页
-            </option>
-          </select>
-          <label for="conversation-intent">本次创作方式</label>
-          <select id="conversation-intent" v-model="intent" :disabled="!!pending || sending">
-            <option value="explain">问答与讨论</option>
-            <option value="outline_only">先生成大纲</option>
-            <option value="generate">整稿生成</option>
-            <option value="revise">修改所选范围</option>
-          </select>
-          <p v-if="intent === 'generate'" class="muted">
-            整稿生成期间正文只读；发送前请在右侧确认资料范围。
-          </p>
-          <p v-if="templateSelection" class="muted" role="status">
-            待提案模板：{{ templateSelection.versionId }} ·
-            {{ templateSelection.workspaceId ? '团队模板' : '个人模板'
-            }}<button
-              type="button"
-              :disabled="!!pending || sending"
-              @click="templateSelection = null"
-            >
-              清除模板选择
-            </button>
-          </p>
-          <label for="conversation-input">消息</label>
-          <textarea
-            id="conversation-input"
-            v-model="draft"
-            rows="4"
-            maxlength="20000"
-            :disabled="!!pending || sending"
-            placeholder="例如：这份文稿的叙事是否清晰？"
-          />
+        <section
+          v-show="editorOpen && sideTab === '资料'"
+          class="editor-side-content"
+          aria-label="简报、大纲与来源设置"
+        >
           <div class="row-actions">
-            <button
-              v-if="pending"
-              class="primary"
-              type="button"
-              :disabled="sending || !canWrite"
-              @click="retry"
-            >
-              核对上次消息
-            </button>
-            <button
-              v-else
-              class="primary"
-              :disabled="
-                sending || loading || !canWrite || !draft.trim() || (!!acceptedTaskId && !task)
-              "
-            >
-              {{ sending ? '正在发送…' : task && !terminal(task) ? '追加要求' : '发送消息' }}
-            </button>
-            <span v-if="!canWrite" class="muted">当前账号没有创作或模型使用权限。</span>
+            <button :disabled="loading" @click="refresh">刷新会话</button>
           </div>
-        </form>
+          <div id="editor-document-tools"></div>
+        </section>
       </section>
-      <aside class="design-card document-summary" aria-label="当前文稿">
-        <h2>当前文稿</h2>
-        <p class="muted">
-          {{ snapshot.documentModel.slideOrder.length }} 页 · 内容修订
-          {{ snapshot.documentModel.contentRevision }} ·
-          {{ snapshot.writeControl.mode === 'editable' ? '可编辑' : '正文只读' }}
-        </p>
-        <PageDraftPanel
-          v-if="
-            task?.capability === 'agent.execute' &&
-            taskWorkspaceId !== undefined &&
-            (task.progress.pageProgress || task.waitReason === 'frontend_conversion')
-          "
-          :key="task.id"
+      <aside v-if="editorOpen" class="design-card embedded-editor-panel" aria-label="在线编辑器">
+        <EditorWorkspace
+          ref="editorWorkspace"
+          :embedded="true"
           :deck-id="deckId"
-          :task="task"
-          :workspace-id="taskWorkspaceId ?? undefined"
-        />
-        <BriefOutlinePanel
-          :key="deckId"
-          :deck-id="deckId"
-          :readonly="snapshot.writeControl.mode !== 'editable'"
-          :revision="snapshot.deck.revision"
+          :trigger="editorTrigger"
+          :server-revision="snapshot.documentModel.contentRevision"
+          @close="editorOpen = false"
           @changed="refresh"
+          @unsettled="editorUnsettled = $event"
+          @panel="sideTab = $event"
         />
-        <ol class="page-list">
-          <li v-for="(id, index) in snapshot.documentModel.slideOrder" :key="id">
-            <button
-              :aria-pressed="targetPage === id"
-              :disabled="!!pending || sending"
-              @click="targetPage = id"
-            >
-              第 {{ index + 1 }} 页
-            </button>
-            <p>{{ pageText(id) || '当前页没有文本内容' }}</p>
-          </li>
-        </ol>
-        <p v-if="!snapshot.documentModel.slideOrder.length" class="muted">正文尚无页面。</p>
-        <SourcePolicyPanel :key="deckId" :deck-id="deckId" @changed="refresh" />
       </aside>
+      <Teleport to="#editor-document-tools" :disabled="!editorOpen" defer>
+        <aside class="design-card document-summary" aria-label="当前文稿">
+          <h2>当前文稿</h2>
+          <p class="muted">
+            {{ snapshot.documentModel.slideOrder.length }} 页 · 内容修订
+            {{ snapshot.documentModel.contentRevision }} ·
+            {{ snapshot.writeControl.mode === 'editable' ? '可编辑' : '正文只读' }}
+          </p>
+          <PageDraftPanel
+            v-if="
+              task?.capability === 'agent.execute' &&
+              taskWorkspaceId !== undefined &&
+              (task.progress.pageProgress || task.waitReason === 'frontend_conversion')
+            "
+            :key="task.id"
+            :deck-id="deckId"
+            :task="task"
+            :workspace-id="taskWorkspaceId ?? undefined"
+          />
+          <BriefOutlinePanel
+            :key="deckId"
+            :deck-id="deckId"
+            :readonly="snapshot.writeControl.mode !== 'editable'"
+            :revision="snapshot.deck.revision"
+            @changed="refresh"
+          />
+          <ol class="page-list">
+            <li v-for="(id, index) in snapshot.documentModel.slideOrder" :key="id">
+              <button
+                :aria-pressed="targetPage === id"
+                :disabled="!!pending || sending"
+                @click="targetPage = id"
+              >
+                第 {{ index + 1 }} 页
+              </button>
+              <p>{{ pageText(id) || '当前页没有文本内容' }}</p>
+            </li>
+          </ol>
+          <p v-if="!snapshot.documentModel.slideOrder.length" class="muted">正文尚无页面。</p>
+          <SourcePolicyPanel :key="deckId" :deck-id="deckId" @changed="refresh" />
+        </aside>
+      </Teleport>
     </div>
-    <EditorWorkspace
-      v-if="editorOpen"
-      :deck-id="deckId"
-      :trigger="editorTrigger"
-      @close="editorOpen = false"
-      @changed="refresh"
-    />
     <TemplateChangePicker
       v-if="templatePickerOpen"
       :trigger="templatePickerTrigger"
@@ -287,6 +349,7 @@
 import {
   computed,
   defineAsyncComponent,
+  nextTick,
   onMounted,
   onActivated,
   onDeactivated,
@@ -331,16 +394,35 @@ const templatePickerOpen = ref(false),
 const templateSelection = ref<{ versionId: string; workspaceId?: string } | null>(null)
 const proposalPreviews = ref<Record<string, string | null>>({})
 const props = defineProps<{ deckId: string }>(),
-  emit = defineEmits<{ close: [] }>()
+  emit = defineEmits<{ close: []; editing: [boolean] }>()
 const session = useSession()
 const editorOpen = ref(false),
   editorTrigger = ref<HTMLElement | null>(null)
+const editorWorkspace = ref<InstanceType<typeof EditorWorkspace>>(),
+  editorUnsettled = ref(false)
+const sideTabs = ['AI助手', '对象', '资料'] as const
+const sideTab = ref<(typeof sideTabs)[number]>('AI助手')
+watch(editorOpen, async (opened) => {
+  if (!opened) editorUnsettled.value = false
+  emit('editing', opened)
+  if (!opened) {
+    // 入口在全屏编辑期间被隐藏且禁用，须等布局恢复后再归还键盘焦点。
+    await nextTick()
+    editorTrigger.value?.focus()
+  }
+})
+async function returnToLibrary() {
+  if (editorOpen.value && editorWorkspace.value && !(await editorWorkspace.value.requestClose()))
+    return
+  emit('close')
+}
 const canEditDocument = computed(() =>
   ['deck.read', 'deck.edit'].every((action) => session.me?.personalActions.includes(action))
 )
 function openEditor(event: Event) {
   if (!canEditDocument.value) return
   editorTrigger.value = event.currentTarget as HTMLElement
+  sideTab.value = 'AI助手'
   editorOpen.value = true
 }
 function openTemplatePicker(event: Event) {
@@ -366,7 +448,8 @@ const canWrite = computed(
     )
 )
 const canApply = computed(
-  () => canRead.value && !!session.me?.personalActions.includes('deck.edit')
+  () =>
+    canRead.value && !!session.me?.personalActions.includes('deck.edit') && !editorUnsettled.value
 )
 const snapshot = ref<WorkspaceSnapshot | null>(null),
   messages = ref<Message[]>([]),
@@ -920,6 +1003,173 @@ onBeforeUnmount(stop)
   grid-template-columns: minmax(390px, 0.9fr) minmax(0, 1.4fr);
   gap: 24px;
   align-items: start;
+}
+.conversation-columns.editor-open {
+  grid-template-columns: minmax(0, 1fr) 332px;
+  grid-template-rows: 64px 130px minmax(0, 1fr) 28px;
+  gap: 0;
+  flex: 1;
+  min-height: 0;
+  align-items: stretch;
+}
+.conversation-workspace.editing {
+  /* P05 使用专用编辑布局，避免工作台侧栏和页面留白挤占原生画布。 */
+  position: fixed;
+  inset: 0;
+  z-index: 20;
+  display: flex;
+  flex-direction: column;
+  padding: 0;
+  background: #f4f6fb;
+}
+.editing > .design-heading {
+  flex-shrink: 0;
+  margin: 0;
+  min-height: 70px;
+  padding: 12px 24px;
+  background: #fff;
+  border-bottom: 1px solid #dbe3f1;
+}
+.editing > .design-heading .eyebrow {
+  margin: 0 0 4px;
+  font-size: 11px;
+}
+.editing > .design-heading h1 {
+  font-size: 21px;
+  margin: 0;
+}
+.editing > p {
+  margin: 8px 24px;
+}
+.conversation-columns.editor-open .conversation-panel {
+  grid-column: 2;
+  grid-row: 3;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  padding: 0;
+  border: 0;
+  border-left: 1px solid #dbe3f1;
+  border-radius: 0;
+  overflow: hidden;
+  margin: 0;
+}
+.editor-open .conversation-history {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 20px 16px;
+}
+.editor-open .conversation-history > h2 {
+  margin-top: 0;
+  font-size: 18px;
+}
+.editor-open .message-list {
+  max-height: none;
+  overflow: visible;
+}
+.editor-open .conversation-composer {
+  flex-shrink: 0;
+  padding: 12px 16px 16px;
+  border-top: 1px solid #dbe3f1;
+  max-height: 55%;
+  overflow-y: auto;
+}
+.editor-open .document-summary {
+  padding: 12px 0;
+  border: 0;
+}
+.document-tools {
+  margin: 16px 0;
+}
+.embedded-editor-panel {
+  order: 1;
+  min-width: 0;
+  min-height: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  overflow: hidden;
+}
+.editor-open .embedded-editor-panel {
+  display: contents;
+}
+.editor-side-tabs {
+  display: flex;
+  flex-shrink: 0;
+  min-height: 44px;
+  border-bottom: 1px solid #dbe3f1;
+}
+.editor-side-tabs button {
+  flex: 1;
+  border: 0;
+  border-radius: 0;
+  background: #fff;
+  font-size: 15px;
+}
+.editor-side-tabs button[aria-selected='true'] {
+  color: #3157d5;
+  box-shadow: inset 0 -2px #3157d5;
+  font-weight: 600;
+}
+.editor-side-content {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 16px;
+}
+.editor-side-content:has(#editor-object-tools) {
+  padding: 0;
+}
+.editor-side-content :deep(.toolbar) {
+  width: 100%;
+  min-height: 100%;
+  border-left: 0;
+}
+.editor-side-content :deep([aria-disabled='true']) {
+  /* 原生工具迁出画布容器后仍需明确呈现云端保存门禁。 */
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+.editor-open form > label {
+  margin: 0 0 6px;
+  font-size: 13px;
+  color: #52647d;
+}
+.editor-open .message-options {
+  margin: 10px 0;
+  font-size: 13px;
+}
+.editor-open textarea {
+  height: 88px;
+  min-height: 88px;
+  resize: vertical;
+}
+.editor-open label[for='conversation-target'] {
+  display: inline-block;
+  width: 82px;
+  vertical-align: middle;
+}
+.editor-open #conversation-target {
+  width: calc(100% - 82px);
+  min-height: 34px;
+  padding: 5px 8px;
+  font-size: 13px;
+}
+.editor-open label[for='conversation-input'] {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+.editor-open form > .row-actions {
+  justify-content: flex-end;
+  margin-top: 8px;
+}
+.editor-open form > .row-actions button {
+  min-height: 34px;
+  padding: 6px 12px;
 }
 .message-list,
 .page-list {

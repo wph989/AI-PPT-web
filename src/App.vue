@@ -19,8 +19,10 @@
       </aside>
     </main>
     <div v-else class="desktop-workspace">
-      <a class="skip-link" href="#workspace-content">跳到主要内容</a>
-      <aside class="product-sidebar">
+      <a class="skip-link" href="#workspace-content" :inert="authoringEditing || undefined"
+        >跳到主要内容</a
+      >
+      <aside class="product-sidebar" :inert="authoringEditing || undefined">
         <button class="sidebar-brand" @click="navigate('home')">
           <span class="pagecraft-symbol" aria-hidden="true"><i></i><i></i></span
           ><span>页序<small>PAGECRAFT</small></span>
@@ -73,7 +75,7 @@
         </div>
       </aside>
       <div class="workspace-main">
-        <header class="workspace-topbar">
+        <header class="workspace-topbar" :inert="authoringEditing || undefined">
           <span
             >{{ management ? '工作区设置' : '我的创作空间' }}
             <span class="breadcrumb-divider">/</span> <strong>{{ currentTitle }}</strong></span
@@ -115,20 +117,11 @@
                 @click="navigate('schedules')"
                 :aria-current="view === 'schedules' ? 'page' : undefined"
               >
-                定时定义</button
-              ><button
-                @click="navigate('task-records')"
-                :aria-current="view === 'task-records' ? 'page' : undefined"
-              >
-                操作记录
+                定时定义
               </button>
             </nav>
             <TaskCenter v-if="view === 'tasks'" />
             <RuntimeSettings v-else-if="view === 'runtime'" />
-            <section v-else-if="view === 'task-records'" class="design-card">
-              <h2>控制命令与配置记录</h2>
-              <p class="muted">任务控制回执可在业务任务详情中查看；统一操作记录查询尚未接通。</p>
-            </section>
             <!-- 未知创建命令在分区切换后保留；退出会话销毁缓存，避免跨主体复用。 -->
             <KeepAlive><ScheduleCenter v-if="view === 'schedules'" /></KeepAlive>
           </section>
@@ -165,6 +158,7 @@
               :key="conversationDeckId"
               :deck-id="conversationDeckId"
               @close="navigate('library')"
+              @editing="authoringEditing = $event"
           /></KeepAlive>
           <!-- 保留模板未知写入身份，避免分区切换后用新键重复创建。 -->
           <KeepAlive
@@ -220,12 +214,12 @@ type View =
   | 'tasks'
   | 'runtime'
   | 'schedules'
-  | 'task-records'
   | 'ai'
   | 'ai-policies'
   | 'authoring'
 const view = ref<View>('home')
 const conversationDeckId = ref<string | null>(null)
+const authoringEditing = ref(false)
 const content = ref<HTMLElement>()
 const createDeckOpen = ref(false),
   createDeckTrigger = ref<HTMLElement | null>(null)
@@ -260,7 +254,7 @@ function startPptxImport(file: File, trigger: HTMLElement) {
   importTrigger.value = trigger
   pendingImportFile.value = file
 }
-const taskViews: View[] = ['tasks', 'runtime', 'schedules', 'task-records']
+const taskViews: View[] = ['tasks', 'runtime', 'schedules']
 const aiViews: View[] = ['ai', 'ai-policies']
 const management = computed(
   () => taskViews.includes(view.value) || aiViews.includes(view.value) || view.value === 'settings'
@@ -341,6 +335,7 @@ const currentTitle = computed(() =>
         )[view.value]
 )
 async function navigate(target: View) {
+  authoringEditing.value = false
   view.value = target
   await nextTick()
   content.value?.focus()
@@ -353,6 +348,7 @@ watch(
   () => session.me?.user.id,
   () => {
     view.value = 'home'
+    authoringEditing.value = false
     conversationDeckId.value = null
     createDeckOpen.value = false
     createTemplateVersionId.value = undefined

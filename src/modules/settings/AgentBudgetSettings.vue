@@ -2,19 +2,25 @@
   <section class="agent-budgets" aria-labelledby="agent-budget-title">
     <header>
       <div>
+        <p class="budget-eyebrow">AI 管理 / 平台运行</p>
         <h2 id="agent-budget-title">Agent 预算</h2>
         <p>设置新任务的调用、上下文和执行上限。已有任务继续使用固定预算。</p>
       </div>
-      <button :disabled="busy" @click="load">
-        {{ unknown ? '核对预算保存结果' : '读取当前预算' }}
-      </button>
+      <div class="budget-header-actions">
+        <span v-if="revision !== null" class="budget-version-badge"
+          >配置 v{{ revision }} · 生效 v{{ effectiveVersion }}</span
+        >
+        <button :disabled="busy" @click="load">
+          {{ unknown ? '核对预算保存结果' : '读取当前预算' }}
+        </button>
+      </div>
     </header>
     <p v-if="!canManage" role="status">当前账号没有读取或管理 Agent 预算的权限。</p>
     <template v-else>
       <p v-if="notice" role="status" class="design-notice">{{ notice }}</p>
       <p v-if="error" role="alert" class="error">{{ error }}</p>
-      <p v-if="revision !== null" class="muted">
-        配置版本 {{ revision }} · 生效版本 {{ effectiveVersion }}
+      <p v-if="revision !== null" class="budget-effective-note">
+        新任务将使用已生效预算；正在执行的任务继续使用创建时的固定版本。
       </p>
       <form @submit.prevent="save">
         <fieldset :disabled="busy || !etag || unknown">
@@ -211,8 +217,30 @@ onMounted(() => void load())
   align-items: flex-start;
   margin-bottom: 24px;
 }
+.budget-eyebrow {
+  margin: 0 0 6px;
+  color: #6c7d99;
+  font-size: 12px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
 .agent-budgets header h2 {
   margin-top: 0;
+}
+.budget-header-actions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+.budget-version-badge {
+  padding: 5px 9px;
+  border-radius: 5px;
+  background: #eef3ff;
+  color: #3157d5;
+  font-size: 13px;
+  white-space: nowrap;
 }
 .agent-budgets header p {
   color: #52647d;
@@ -225,6 +253,24 @@ onMounted(() => void load())
 .agent-budgets article h3 {
   margin-top: 0;
   font-size: 21px;
+}
+.agent-budgets article:nth-of-type(1) {
+  border-top: 3px solid #7b8fe8;
+}
+.agent-budgets article:nth-of-type(2) {
+  border-top: 3px solid #5c9fbd;
+}
+.agent-budgets article:nth-of-type(3) {
+  border-top: 3px solid #79a477;
+}
+.budget-effective-note {
+  margin: 0 0 18px;
+  padding: 11px 14px;
+  border: 1px solid #d4e1f6;
+  border-radius: 8px;
+  background: #eef4ff;
+  color: #52647d;
+  font-size: 14px;
 }
 .budget-fields {
   display: grid;

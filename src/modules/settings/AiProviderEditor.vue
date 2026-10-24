@@ -1,212 +1,253 @@
 <template>
-  <section
+  <dialog
+    ref="dialog"
     class="ai-provider-editor"
     aria-labelledby="provider-editor-title"
     :aria-busy="busy || catalogPending || testPending"
-    @keydown.esc.stop="close"
+    @cancel.prevent="close"
   >
-    <div class="editor-topline">
-      <p class="eyebrow">AI 管理 / 供应商配置</p>
-      <button :disabled="busy || unknown || catalogPending || testPending" @click="close">
-        关闭供应商编辑
+    <header class="editor-topline">
+      <h2 id="provider-editor-title" ref="heading" tabindex="-1">
+        {{ current ? current.name : providerId ? '读取供应商' : '新增供应商' }}
+      </h2>
+      <button
+        class="provider-dialog-close"
+        aria-label="关闭供应商编辑"
+        :disabled="busy || unknown || catalogPending || testPending"
+        @click="close"
+      >
+        <span aria-hidden="true">×</span>
       </button>
-    </div>
-    <h2 id="provider-editor-title" ref="heading" tabindex="-1">
-      {{ current ? current.name : providerId ? '读取供应商' : '新增供应商' }}
-    </h2>
-    <p v-if="error" class="error" role="alert">{{ error }}</p>
-    <p v-if="notice" class="design-notice" role="status">{{ notice }}</p>
-    <p v-if="current" class="muted">
-      修订 {{ current.revision }} · {{ current.enabled ? '已启用' : '已停用' }} ·
-      {{ credentialLabels[current.credentialState] }}
-    </p>
-    <details v-if="current && notice">
-      <summary>比较当前保存配置</summary>
-      <p>
-        名称：{{ current.name }}<br />地址：{{ current.baseUrl }}<br />认证：{{
-          current.authMode === 'api_key' ? 'API 密钥' : '匿名'
-        }}<br />范围：{{ current.workspaceId ?? '个人空间' }}<br />凭证修订：{{
-          current.credentialRevision
-        }}
-        · {{ current.enabled ? '已启用' : '已停用' }}
-      </p>
-    </details>
-    <template v-if="!providerId || current">
-      <form @submit.prevent="save">
-        <fieldset
-          :disabled="
-            busy || unknown || catalogPending || testPending || !!current?.deletedAt || !canManage
-          "
-        >
-          <label
-            >供应商名称<input v-model="draft.name" required maxlength="100" autocomplete="off"
-          /></label>
-          <label
-            >协议<select v-model="draft.protocol" :disabled="!!current">
-              <option v-for="(label, key) in protocols" :key="key" :value="key">{{ label }}</option>
-            </select></label
-          >
-          <label
-            >API 根地址<input
-              v-model="draft.baseUrl"
-              type="url"
-              required
-              maxlength="2048"
-              placeholder="https://api.example.com/v1"
-          /></label>
-          <p class="muted">使用服务的 API 根地址。匿名或本地服务须先由部署管理员批准。</p>
-          <label
-            >认证方式<select v-model="draft.authMode">
-              <option value="api_key">API 密钥</option>
-              <option value="none">批准的匿名服务</option>
-            </select></label
-          >
-          <template v-if="draft.authMode === 'api_key'">
-            <label
-              >{{ current ? '替换 API 密钥（留空保留）' : 'API 密钥（可稍后配置）'
-              }}<input
-                v-model="draft.apiKey"
-                type="password"
-                maxlength="8192"
-                autocomplete="new-password"
-                :disabled="draft.clearApiKey"
-            /></label>
-            <p v-if="current?.apiKeyHint" class="muted">
-              当前密钥：{{ current.apiKeyHint }}；更新于
-              {{ current.apiKeyUpdatedAt ? formatTime(current.apiKeyUpdatedAt) : '时间未知' }}。
-            </p>
-            <label v-if="current" class="checkbox"
-              ><input
-                v-model="draft.clearApiKey"
-                type="checkbox"
-                :disabled="!!draft.apiKey"
-              />清除当前密钥</label
-            >
-            <p v-if="draft.clearApiKey" class="design-notice">
-              保存后新请求无法使用密钥，配置仍会保留。
-            </p>
-          </template>
-          <label class="checkbox"
-            ><input v-model="draft.enabled" type="checkbox" />启用供应商</label
-          >
-          <label v-if="!current || current.ownerId === session.me?.user.id"
-            >共享范围<select v-model="draft.scope" :disabled="!current">
-              <option value="personal">个人空间</option>
-              <option v-for="team in shareTeams" :key="team.id" :value="team.id">
-                团队 · {{ team.name }}
-              </option>
-            </select></label
-          >
-          <p v-else class="muted">团队管理员可以维护配置；只有归属用户可以收回共享。</p>
-          <p
-            v-if="current && draft.scope !== (current.workspaceId ?? 'personal')"
-            class="design-notice"
-          >
-            保存后将改变供应商及其模型的使用范围。旧范围的使用资格会立即失效。
-          </p>
-        </fieldset>
-        <div class="editor-actions">
-          <button
-            v-if="canManage"
-            class="primary"
+    </header>
+    <div class="provider-dialog-content">
+      <p v-if="error" class="error" role="alert">{{ error }}</p>
+      <p v-if="notice" class="design-notice" role="status">{{ notice }}</p>
+      <details v-if="current && notice">
+        <summary>比较当前保存配置</summary>
+        <p>
+          名称：{{ current.name }}<br />地址：{{ current.baseUrl }}<br />认证：{{
+            current.authMode === 'api_key' ? 'API 密钥' : '匿名'
+          }}<br />范围：{{ current.workspaceId ?? '个人空间' }}<br />凭证修订：{{
+            current.credentialRevision
+          }}
+          · {{ current.enabled ? '已启用' : '已停用' }}
+        </p>
+      </details>
+      <template v-if="!providerId || current">
+        <form v-if="mode === 'config'" @submit.prevent="save">
+          <fieldset
+            class="provider-form-grid"
             :disabled="
-              busy ||
-              unknown ||
-              catalogPending ||
-              testPending ||
-              !!current?.deletedAt ||
-              (!!providerId && !etag)
+              busy || unknown || catalogPending || testPending || !!current?.deletedAt || !canManage
             "
           >
-            {{ current ? '保存供应商' : '创建供应商' }}</button
-          ><span v-else class="muted">当前仅可查看配置。</span>
-        </div>
-      </form>
-      <AiResourceTest
-        v-if="current && !current.deletedAt"
-        :resource="current"
-        :workspace-id="workspaceId"
-        :actions="actions"
-        :blocked="busy || unknown || catalogPending"
-        @pending="testPending = $event"
-        @finished="emit('changed')"
-      />
-      <AiCatalogImport
-        v-if="current && !current.deletedAt"
-        :provider="current"
-        :etag="etag"
-        :workspace-id="workspaceId"
-        :can-manage="canManage"
-        :blocked="busy || unknown || testPending"
-        @pending="catalogPending = $event"
-        @imported="emit('changed')"
-        @refreshed="
-          (value, nextEtag) => {
-            current = value
-            etag = nextEtag
-          }
-        "
-      />
-      <div v-if="current && canManage && !current.deletedAt" class="delete-section">
-        <h3>删除供应商</h3>
-        <p class="muted">将同时停用子模型，保留历史调用。服务器会再次检查引用。</p>
-        <p v-if="current.deletionImpact" class="muted">
-          可见引用：{{ current.deletionImpact.bindingCount }} 个功能绑定、{{
-            current.deletionImpact.indexCount
-          }}
-          个索引。
-        </p>
-        <ul v-if="current.deletionImpact?.references.length">
-          <li v-for="(reference, index) in current.deletionImpact.references" :key="index">
-            {{ reference.kind === 'index' ? '索引' : '功能绑定' }} · {{ reference.label }}
-          </li>
-        </ul>
-        <button
-          :disabled="busy || unknown || catalogPending || testPending || !etag"
-          @click="confirmDelete = true"
-        >
-          删除供应商
-        </button>
+            <label
+              >供应商名称<input v-model="draft.name" required maxlength="100" autocomplete="off"
+            /></label>
+            <label
+              >协议<select v-model="draft.protocol" :disabled="!!current">
+                <option v-for="(label, key) in protocols" :key="key" :value="key">
+                  {{ label }}
+                </option></select
+              ><small>创建后不可修改；原生与兼容协议分别登记。</small></label
+            >
+            <label class="provider-full"
+              >API 根地址<input
+                aria-label="API 根地址"
+                v-model="draft.baseUrl"
+                type="url"
+                required
+                maxlength="2048"
+                placeholder="https://api.example.com/v1"
+              /><small>适配器追加固定路径；本地 / 内网目标由部署管理员批准。</small></label
+            >
+            <label
+              >认证方式<select v-model="draft.authMode">
+                <option value="api_key">API 密钥</option>
+                <option value="none">批准的匿名服务</option>
+              </select></label
+            >
+            <div class="provider-availability">
+              <span>可用配置</span>
+              <label class="checkbox"
+                ><input v-model="draft.enabled" type="checkbox" />启用供应商</label
+              >
+              <small>启用不代表密钥或所有模型已通过测试。</small>
+            </div>
+            <div class="provider-key-state provider-full">
+              当前凭证：{{ current ? credentialLabels[current.credentialState] : '未配置密钥' }}
+              <span v-if="current?.apiKeyHint"> · {{ current.apiKeyHint }}</span>
+              <small
+                >更新时间：{{
+                  current?.apiKeyUpdatedAt ? formatTime(current.apiKeyUpdatedAt) : '—'
+                }}</small
+              >
+            </div>
+            <template v-if="draft.authMode === 'api_key'">
+              <label class="provider-full"
+                >{{ current ? '替换 API 密钥（留空保留）' : 'API 密钥（可稍后配置）'
+                }}<input
+                  v-model="draft.apiKey"
+                  :aria-label="current ? '替换 API 密钥（留空保留）' : 'API 密钥（可稍后配置）'"
+                  type="password"
+                  maxlength="8192"
+                  autocomplete="new-password"
+                  :spellcheck="false"
+                  :disabled="draft.clearApiKey"
+                /><small>保存或关闭后立即清空输入；不使用星号占位串作为密钥。</small></label
+              >
+              <label v-if="current" class="checkbox provider-full"
+                ><input
+                  v-model="draft.clearApiKey"
+                  type="checkbox"
+                  :disabled="!!draft.apiKey"
+                />清除当前密钥</label
+              >
+              <p v-if="draft.clearApiKey" class="design-notice provider-full">
+                保存后新请求无法使用密钥，配置仍会保留。
+              </p>
+            </template>
+            <label v-if="current && current.ownerId === session.me?.user.id" class="provider-full"
+              >共享范围<select v-model="draft.scope" :disabled="!current">
+                <option value="personal">个人空间</option>
+                <option v-for="team in shareTeams" :key="team.id" :value="team.id">
+                  团队 · {{ team.name }}
+                </option>
+              </select></label
+            >
+            <p v-else-if="current" class="muted provider-full">
+              团队管理员可以维护配置；只有归属用户可以收回共享。
+            </p>
+            <p
+              v-if="current && draft.scope !== (current.workspaceId ?? 'personal')"
+              class="design-notice provider-full"
+            >
+              保存后将改变供应商及其模型的使用范围。旧范围的使用资格会立即失效。
+            </p>
+          </fieldset>
+          <div class="editor-actions">
+            <button
+              type="button"
+              :disabled="busy || unknown || catalogPending || testPending"
+              @click="close"
+            >
+              取消
+            </button>
+            <button
+              v-if="canManage"
+              class="primary"
+              :disabled="
+                busy ||
+                unknown ||
+                catalogPending ||
+                testPending ||
+                !!current?.deletedAt ||
+                (!!providerId && !etag)
+              "
+            >
+              {{ current ? '保存供应商' : '创建供应商' }}</button
+            ><span v-else class="muted">当前仅可查看配置。</span>
+          </div>
+        </form>
+        <AiResourceTest
+          v-if="current && !current.deletedAt && mode === 'test'"
+          :resource="current"
+          :workspace-id="workspaceId"
+          :actions="actions"
+          :blocked="busy || unknown || catalogPending"
+          @pending="testPending = $event"
+          @finished="emit('changed')"
+        />
+        <AiCatalogImport
+          v-if="current && !current.deletedAt && mode === 'catalog'"
+          :provider="current"
+          :etag="etag"
+          :workspace-id="workspaceId"
+          :can-manage="canManage"
+          :blocked="busy || unknown || testPending"
+          @pending="catalogPending = $event"
+          @imported="emit('changed')"
+          @refreshed="
+            (value, nextEtag) => {
+              current = value
+              etag = nextEtag
+            }
+          "
+        />
         <div
-          v-if="confirmDelete"
-          class="delete-confirm"
-          role="group"
-          aria-labelledby="provider-delete-title"
+          v-if="current && canManage && !current.deletedAt && mode === 'delete'"
+          class="delete-section"
         >
-          <h3 id="provider-delete-title">确认删除 {{ current.name }}？</h3>
-          <p>未展示的其他授权范围引用也可能阻止删除。</p>
-          <button :disabled="busy || unknown || catalogPending || testPending" @click="remove">
-            确认删除供应商</button
-          ><button
-            :disabled="busy || unknown || catalogPending || testPending"
-            @click="confirmDelete = false"
+          <h3>删除供应商</h3>
+          <p class="muted">将同时停用子模型，保留历史调用。服务器会再次检查引用。</p>
+          <p v-if="current.deletionImpact" class="muted">
+            可见引用：{{ current.deletionImpact.bindingCount }} 个功能绑定、{{
+              current.deletionImpact.indexCount
+            }}
+            个索引。
+          </p>
+          <ul v-if="current.deletionImpact?.references.length">
+            <li v-for="(reference, index) in current.deletionImpact.references" :key="index">
+              {{ reference.kind === 'index' ? '索引' : '功能绑定' }} · {{ reference.label }}
+            </li>
+          </ul>
+          <button
+            :disabled="busy || unknown || catalogPending || testPending || !etag"
+            @click="confirmDelete = true"
           >
-            返回编辑
+            删除供应商
           </button>
+          <div
+            v-if="confirmDelete"
+            class="delete-confirm"
+            role="group"
+            aria-labelledby="provider-delete-title"
+          >
+            <h3 id="provider-delete-title">确认删除 {{ current.name }}？</h3>
+            <p>未展示的其他授权范围引用也可能阻止删除。</p>
+            <button :disabled="busy || unknown || catalogPending || testPending" @click="remove">
+              确认删除供应商</button
+            ><button
+              :disabled="busy || unknown || catalogPending || testPending"
+              @click="confirmDelete = false"
+            >
+              返回编辑
+            </button>
+          </div>
         </div>
+      </template>
+      <div class="editor-actions">
+        <button
+          v-if="providerId || unknown"
+          :disabled="busy || catalogPending || testPending"
+          @click="recover"
+        >
+          {{
+            unknown
+              ? sent?.kind === 'create'
+                ? '核对创建结果'
+                : '核对变更结果'
+              : '读取当前供应商并保留草稿'
+          }}
+        </button>
       </div>
-    </template>
-    <div class="editor-actions">
-      <button
-        v-if="providerId || unknown"
-        :disabled="busy || catalogPending || testPending"
-        @click="recover"
-      >
-        {{
-          unknown
-            ? sent?.kind === 'create'
-              ? '核对创建结果'
-              : '核对变更结果'
-            : '读取当前供应商并保留草稿'
-        }}
-      </button>
     </div>
-  </section>
+  </dialog>
 </template>
 <script setup lang="ts">
 import AiCatalogImport from './AiCatalogImport.vue'
 import AiResourceTest from './AiResourceTest.vue'
-import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
+import {
+  computed,
+  nextTick,
+  onActivated,
+  onBeforeUnmount,
+  onDeactivated,
+  onMounted,
+  reactive,
+  ref,
+  watch,
+} from 'vue'
 import type {
   AiProvider,
   AiProviderInput,
@@ -217,6 +258,7 @@ import { api, ApiError } from '../shared/api'
 import { useSession } from '../identity/session'
 import { credentialLabels, protocols, formatTime } from './ai-provider-view'
 const props = defineProps<{
+  mode: 'config' | 'test' | 'catalog' | 'delete'
   providerId: string | null
   workspaceId: string | null
   actions: string[]
@@ -225,6 +267,7 @@ const emit = defineEmits<{ close: []; changed: []; pending: [boolean] }>()
 const session = useSession()
 const current = ref<AiProvider | null>(null),
   etag = ref<string | null>(null),
+  dialog = ref<HTMLDialogElement>(),
   heading = ref<HTMLElement>()
 const catalogPending = ref(false)
 const testPending = ref(false)
@@ -483,8 +526,14 @@ function beforeUnload(event: BeforeUnloadEvent) {
 onMounted(async () => {
   window.addEventListener('beforeunload', beforeUnload)
   await nextTick()
+  dialog.value?.showModal()
   heading.value?.focus()
   await load(true)
+})
+// 原生模态框隔离背景焦点；缓存页面隐藏时退出顶层，重新进入后继续核对原请求。
+onDeactivated(() => dialog.value?.close())
+onActivated(() => {
+  if (dialog.value?.isConnected && !dialog.value.open) dialog.value.showModal()
 })
 onBeforeUnmount(() => {
   window.removeEventListener('beforeunload', beforeUnload)

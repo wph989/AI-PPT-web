@@ -74,9 +74,6 @@ test('模型策略丢响应先核对，冲突保留草稿及只对新记录生�
     await expect(page.getByRole('status')).toContainText(
       name === '调用记录' ? '当前范围没有读取调用记录的权限。' : `当前范围没有读取${name}的权限`
     )
-    await expect(
-      page.getByRole('columnheader', { name: name === '调用记录' ? '详情' : '操作', exact: true })
-    ).toBeVisible()
   }
   await page.getByRole('button', { name: '供应商', exact: true }).click()
   await page.screenshot({ path: info.outputPath('ai-management.png'), fullPage: true })
@@ -101,7 +98,11 @@ test('模型策略丢响应先核对，冲突保留草稿及只对新记录生�
   await expect(input).toBeFocused()
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
   await page.evaluate(() => window.scrollTo(0, 0))
-  await page.screenshot({ path: info.outputPath('ai-policies.png'), fullPage: true })
+  for (const width of [1440, 1920, 2560]) {
+    await page.setViewportSize({ width, height: 1000 })
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
+    await page.screenshot({ path: info.outputPath(`ai-policies-${width}.png`), fullPage: true })
+  }
   await panel.getByRole('button', { name: '保存策略' }).click()
   await expect(panel.getByRole('status')).toContainText('策略已保存')
   expect(writes).toBe(3)

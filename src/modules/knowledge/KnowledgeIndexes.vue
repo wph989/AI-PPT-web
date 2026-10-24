@@ -24,7 +24,7 @@
         {{ busy ? '正在核对…' : pending ? '核对原重建请求' : '完整重建索引' }}
       </button>
     </form>
-    <p v-if="canManage && !loading && !models.length" class="muted">
+    <p v-if="canManage && !loading && !error && !models.length" class="muted">
       尚无固定维度的可用 Embedding 功能绑定。可在模型与功能设置中配置。
     </p>
     <table v-if="indexes.length" class="design-table">
@@ -56,12 +56,12 @@
         </tr>
       </tbody>
     </table>
-    <p v-else-if="!loading" class="muted">暂无索引，检索会明确降级为中文词法召回。</p>
+    <p v-else-if="!loading && !error" class="muted">暂无索引，检索会明确降级为中文词法召回。</p>
     <button v-if="nextCursor" :disabled="loading" @click="more">加载更多索引</button>
   </section>
 </template>
 <script setup lang="ts">
-import { onBeforeUnmount, onMounted, ref } from 'vue'
+import { onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import type {
   Accepted,
   AiFeature,
@@ -75,6 +75,7 @@ import { publicValidator } from '@aippt/protocol/validate'
 import { useSession } from '../identity/session'
 import { api, ApiError } from '../shared/api'
 const props = defineProps<{ knowledge: KnowledgeBase; canManage: boolean }>()
+const emit = defineEmits<{ locked: [boolean] }>()
 const session = useSession(),
   indexes = ref<KnowledgeIndex[]>([]),
   models = ref<AiModel[]>([]),
@@ -93,6 +94,11 @@ const states: Record<KnowledgeIndex['state'], string> = {
   retired: '已退役',
 }
 const pending = ref<{ body: KnowledgeRebuildInput; key: string; etag: string } | null>(null)
+watch(
+  () => busy.value || !!pending.value,
+  (locked) => emit('locked', locked),
+  { immediate: true }
+)
 const storageKey = `aippt:index-rebuild:${session.me?.user.id}:${props.knowledge.id}`
 const options = () =>
   props.knowledge.workspaceId ? { workspaceId: props.knowledge.workspaceId } : {}
@@ -103,16 +109,28 @@ function persist() {
   else sessionStorage.removeItem(storageKey)
 }
 async function readIndexes(cursor?: string) {
-  const response = (
-    await api.request<KnowledgeIndexList>(
-      `/knowledge-bases/${props.knowledge.id}/indexes?limit=100${cursor ? `&cursor=${encodeURIComponent(cursor)}` : ''}`,
-      { ...options(), schema: 'KnowledgeIndexList' }
-    )
-  ).data
-  if (!active) return
-  indexes.value = cursor ? [...indexes.value, ...response.items] : response.items
-  activeGeneration.value = response.activeGeneration
-  nextCursor.value = response.nextCursor
+  try {
+    const response = (
+      await api.request<KnowledgeIndexList>(
+        `/knowledge-bases/${props.knowledge.id}/indexes?limit=100${cursor ? `&cursor=${encodeURIComponent(cursor)}` : ''}`,
+        { ...options(), schema: 'KnowledgeIndexList' }
+      )
+    ).data
+    if (!active) return
+    indexes.value = cursor ? [...indexes.value, ...response.items] : response.items
+    activeGeneration.value = response.activeGeneration
+    nextCursor.value = response.nextCursor
+  } catch (failure) {
+    // 网络故障可保留上次快照，但权限拒绝后不能继续展示旧索引或模型操作。
+    if (active && failure instanceof ApiError && [401, 403, 404].includes(failure.status)) {
+      indexes.value = []
+      activeGeneration.value = null
+      nextCursor.value = null
+      models.value = []
+      modelId.value = ''
+    }
+    throw failure
+  }
 }
 async function load() {
   if (loading.value) return
@@ -121,6 +139,9 @@ async function load() {
   try {
     await readIndexes()
     if (props.canManage) {
+      // 每次重核可用模型，读取失败不能继续提交旧权限或旧修订的模型。
+      models.value = []
+      modelId.value = ''
       const feature = (
         await api.request<AiFeature>('/ai/features/embedding', {
           ...options(),

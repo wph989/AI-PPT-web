@@ -135,6 +135,23 @@ test('供应商创建丢响应复用原键和正文，按现有P35布局恢复�
   })
   await enter(page)
   await page.getByRole('button', { name: '＋ 新增供应商' }).click()
+  const dialog = page.getByRole('dialog', { name: '新增供应商', exact: true })
+  await expect(dialog).toBeVisible()
+  // 焦点循环和居中位置必须在真实浏览器验证，避免仅换外观却仍可操作遮罩后的页面。
+  await expect(dialog.getByRole('heading')).toBeFocused()
+  await dialog.getByRole('button', { name: '创建供应商', exact: true }).focus()
+  // Chrome先经过浏览器自身的焦点位置，再回到模态框，不能误判为页面背景获得焦点。
+  await page.keyboard.press('Tab')
+  await page.keyboard.press('Tab')
+  await expect(dialog.getByRole('button', { name: '关闭供应商编辑' })).toBeFocused()
+  for (const width of [1440, 1920, 2560]) {
+    await page.setViewportSize({ width, height: 1000 })
+    const box = (await dialog.boundingBox())!
+    expect(Math.abs(box.x + box.width / 2 - width / 2)).toBeLessThanOrEqual(1)
+    expect(Math.abs(box.y + box.height / 2 - 500)).toBeLessThanOrEqual(1)
+    await page.screenshot({ path: info.outputPath(`provider-create-${width}.png`), fullPage: true })
+  }
+  await page.setViewportSize({ width: 1440, height: 1000 })
   await page.getByLabel('供应商名称', { exact: true }).fill('真实配置测试')
   await page.getByLabel('API 根地址', { exact: true }).fill('https://api.example.com/v1')
   await page.getByLabel('API 密钥（可稍后配置）', { exact: true }).fill('private-test-key-1234')
@@ -146,8 +163,10 @@ test('供应商创建丢响应复用原键和正文，按现有P35布局恢复�
       .getByRole('navigation', { name: 'AI 管理模块' })
       .getByRole('button', { name: '模型', exact: true })
   ).toBeDisabled()
-  await navigate(page, '创作工作台')
-  await navigate(page, 'AI 管理')
+  // 原型中的模态框必须阻止背景导航；未知写入仍在原弹窗按原键核对。
+  await expect(page.locator('.ai-provider-editor')).toHaveJSProperty('open', true)
+  await page.keyboard.press('Escape')
+  await expect(page.locator('.ai-provider-editor')).toHaveJSProperty('open', true)
   await page.getByRole('button', { name: '核对创建结果' }).click()
   await expect(page.getByRole('alert')).toContainText('原创建结果仍未知')
   await expect(page.getByRole('button', { name: '关闭供应商编辑' })).toBeDisabled()
@@ -243,11 +262,41 @@ test('供应商修改先核对未知结果，CAS冲突保留草稿，显式清�
   await page.getByLabel('清除当前密钥', { exact: true }).check()
   await page.getByRole('button', { name: '保存供应商', exact: true }).click()
   await expect(page.getByRole('status')).toContainText('供应商已保存')
+  await page.getByRole('button', { name: '关闭供应商编辑' }).click()
+  await page.getByRole('button', { name: '删除', exact: true }).click()
   await page.getByRole('button', { name: '删除供应商', exact: true }).click()
   await page.getByRole('button', { name: '确认删除供应商', exact: true }).click()
   await expect(page.getByRole('button', { name: '关闭供应商编辑' })).toHaveCount(0)
   expect(patches).toBe(3)
   expect(deletes).toBe(1)
+})
+
+test('列表测试入口打开独立弹窗，明确确认前不提交测试请求', async ({ page }) => {
+  let writes = 0
+  await page.route('**/api/v1/**', async (route) => {
+    const path = new URL(route.request().url()).pathname.replace('/api/v1', '')
+    if (route.request().method() !== 'GET') writes++
+    await route.fulfill({
+      headers: { etag: '"1"' },
+      json:
+        path === '/me'
+          ? me(['ai.use', 'ai.test', 'ai.manage'])
+          : path === `/ai/providers/${providerId}`
+            ? provider()
+            : list(path === '/ai/providers' ? [provider()] : []),
+    })
+  })
+  await enter(page)
+  const trigger = page.getByRole('button', { name: '测试目录', exact: true })
+  await trigger.click()
+  const dialog = page.getByRole('dialog')
+  await expect(dialog.getByRole('heading', { name: '目录连接测试' })).toBeVisible()
+  await expect(dialog.getByRole('button', { name: '测试已保存供应商' })).toBeVisible()
+  await expect(dialog.getByLabel('供应商名称', { exact: true })).toHaveCount(0)
+  await page.keyboard.press('Escape')
+  await expect(dialog).toHaveCount(0)
+  await expect(trigger).toBeFocused()
+  expect(writes).toBe(0)
 })
 
 test('团队范围重新读权限，普通成员能使用但不能管理其他创建者的供应商', async ({ page }) => {

@@ -8,6 +8,7 @@ import { clearImageSearchRecovery } from '../knowledge/image-search-recovery'
 import { clearSourcePolicyRecovery } from '../knowledge/source-policy-recovery'
 import { clearTopicCreation } from '../workbench/topic-creation-recovery'
 import { clearKnowledgeCommands } from '../knowledge/knowledge-command-recovery'
+import { clearKnowledgeCreations } from '../knowledge/knowledge-create-recovery'
 import { clearAuthoringRecovery } from '../authoring/authoring-recovery'
 import { removeTemplateImport } from '../templates/template-import-recovery'
 
@@ -122,6 +123,10 @@ export const useSession = defineStore('product-session', () => {
         Promise.resolve().then(() => clearImageSearchRecovery(ownerId)),
         Promise.resolve().then(() => clearSourcePolicyRecovery(ownerId)),
         Promise.resolve().then(() => clearKnowledgeCommands(ownerId)),
+        Promise.resolve().then(() => clearKnowledgeCreations(ownerId)),
+        import('../knowledge/source-upload-recovery').then(({ clearSourceUploads }) =>
+          clearSourceUploads(ownerId)
+        ),
         Promise.resolve().then(() => clearAuthoringRecovery(ownerId)),
         import('../authoring/preview-recovery').then(({ clearPreviewRecovery }) =>
           clearPreviewRecovery(ownerId)

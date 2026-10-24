@@ -122,7 +122,8 @@
       </div>
     </div>
 
-    <div class="right-handler">
+    <Teleport :to="zoomTarget || 'body'" :disabled="!zoomTarget" defer>
+    <div class="right-handler" :inert="disabled || undefined">
       <span class="handler-item viewport-size" v-tooltip="'画布缩小（Ctrl + -）'" @click="scaleCanvas('-')">
         <i-icon-park-outline:minus />
       </span>
@@ -146,6 +147,7 @@
       </span>
     </div>
 
+    </Teleport>
     <Modal
       v-model:visible="latexEditorVisible" 
       :width="880"
@@ -193,6 +195,8 @@ import Modal from '@/components/Modal.vue'
 import Divider from '@/components/Divider.vue'
 import Popover from '@/components/Popover.vue'
 import PopoverMenuItem from '@/components/PopoverMenuItem.vue'
+
+defineProps<{ zoomTarget?: string; disabled?: boolean }>()
 
 const mainStore = useMainStore()
 const cloudEditor = inject(cloudEditorKey, false)

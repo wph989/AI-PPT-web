@@ -383,9 +383,68 @@ async function setup(
   await navigate(page, '我的演示文稿')
   await page.getByRole('button', { name: '打开会话', exact: true }).click()
   await page.getByRole('button', { name: '在线编辑', exact: true }).click()
-  await expect(page.locator('.pptist-editor')).toBeVisible()
+  // 首次进入同屏编辑会懒加载完整 PPTist；等待实际就绪，避免开发服务冷编译超出默认5秒。
+  await expect(page.locator('.pptist-editor')).toBeVisible({ timeout: 20000 })
   return { workspace, operations, pageErrors, receiptReads: () => receiptReads }
 }
+
+test('P05同屏编辑保留会话草稿、来源组件和底部输入，退出回到原入口', async ({ page }) => {
+  await setup(page)
+  const input = page.getByLabel('消息', { exact: true })
+  await expect(input).toBeVisible()
+  await input.fill('请保留这一条尚未发送的要求')
+  await page.getByText('附件与创作选项', { exact: true }).click()
+  await page.getByLabel('本次对话目标').selectOption(draftIds.slide)
+  await page.getByRole('tab', { name: '资料', exact: true }).click()
+  await expect(page.getByRole('region', { name: '创作简报与大纲' })).toBeVisible()
+  await expect(page.locator('.document-summary')).toHaveCount(1)
+  await expect(page.locator('.product-sidebar')).toHaveAttribute('inert', '')
+  await page.getByRole('tab', { name: 'AI助手', exact: true }).click()
+  const canvas = (await page.locator('.cloud-pptist').boundingBox())!
+  const agent = (await page.getByRole('region', { name: '对话记录' }).boundingBox())!
+  expect(canvas.x + canvas.width).toBeLessThanOrEqual(agent.x + 1)
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
+  await page.getByRole('button', { name: '返回会话', exact: true }).click()
+  await expect(input).toHaveValue('请保留这一条尚未发送的要求')
+  await expect(page.getByLabel('本次对话目标')).toHaveValue(draftIds.slide)
+  await expect(page.getByRole('button', { name: '在线编辑', exact: true })).toBeFocused()
+  await expect(page.locator('.product-sidebar')).not.toHaveAttribute('inert')
+  await expect(page.locator('.document-summary')).toHaveCount(1)
+})
+
+test('同屏外部修订更新画布，生成时只读且持续对话，解锁后恢复原生编辑', async ({ page }) => {
+  const f = await setup(page, false, true)
+  const element = f.workspace.documentModel.pages[0].elements[0]
+  if (element.kind !== 'text' || element.content.paragraphs[0].runs[0].kind !== 'text')
+    throw new Error('缺少文字夹具')
+  element.content.paragraphs[0].runs[0].text = '助手确认采用的新标题'
+  element.elementRevision++
+  f.workspace.documentModel.contentRevision++
+  await page.getByRole('tab', { name: '资料', exact: true }).click()
+  await page.getByRole('button', { name: '刷新会话', exact: true }).click()
+  await page.getByRole('tab', { name: 'AI助手', exact: true }).click()
+  await expect(page.locator('.center-body .editable-element-text')).toContainText(
+    '助手确认采用的新标题'
+  )
+  f.workspace.writeControl.mode = 'generating'
+  f.workspace.writeControl.generationTaskId = draftIds.task
+  f.workspace.writeControl.revision++
+  await expect(page.getByRole('region', { name: '只读文稿预览' })).toBeVisible({ timeout: 10000 })
+  await expect(page.getByRole('button', { name: '保存正文', exact: true })).toBeDisabled()
+  await page.getByLabel('消息', { exact: true }).fill('生成时仍可追加要求')
+  await expect(page.getByRole('button', { name: '发送消息', exact: true })).toBeEnabled()
+  await expect(page.getByRole('region', { name: '只读文稿预览' })).toContainText(
+    '助手确认采用的新标题'
+  )
+  f.workspace.writeControl.mode = 'editable'
+  f.workspace.writeControl.generationTaskId = null
+  f.workspace.writeControl.revision++
+  await expect(page.locator('.pptist-editor')).toBeVisible({ timeout: 10000 })
+  await expect(page.locator('.center-body .editable-element-text')).toContainText(
+    '助手确认采用的新标题'
+  )
+  await expect(page.getByLabel('消息', { exact: true })).toHaveValue('生成时仍可追加要求')
+})
 
 test('新建PPTist文本框连续保存保留永久身份，结束输入和重开不丢最后输入', async ({ page }) => {
   const f = await setup(page)
@@ -691,9 +750,12 @@ test('PPTist空形状双击新增文字、清空和重开不丢形状', async ({
   expect(saved.kind === 'shape' && saved.content.text?.paragraphs[0].runs[0]).toMatchObject({
     text: '新增形状内文字',
   })
-  await editor.fill('')
+  // 原生全选命令同步富文本选区；fill('')直接设置DOM选区，可能在删除前被编辑器焦点恢复覆盖。
+  await editor.press('ControlOrMeta+A')
+  await editor.press('Backspace')
   await page.getByRole('button', { name: /保存正文|核对并继续保存/ }).click()
   await expect(page.getByText('正文已由服务器确认。')).toBeVisible()
+  await expect(editor).toBeEmpty()
   saved = f.workspace.documentModel.pages[0].elements[0]
   expect(saved.kind === 'shape' && saved.content.text).toBeNull()
   await page.getByRole('button', { name: '返回会话', exact: true }).click()
@@ -705,6 +767,7 @@ test('PPTist空形状双击新增文字、清空和重开不丢形状', async ({
 test('云端开放PPTist原生文字样式，行距修改保存复开且不暴露未映射控件', async ({ page }, info) => {
   const f = await setup(page, false, 'spaced-text')
   await page.locator('.center-body .editable-element-text').click({ position: { x: 50, y: 20 } })
+  await page.getByRole('tab', { name: '对象', exact: true }).click()
   const tab = page.locator('.toolbar .tab').filter({ hasText: /^样式$/ })
   await expect(tab).not.toHaveAttribute('aria-disabled', 'true')
   await tab.click()
@@ -724,6 +787,7 @@ test('云端开放PPTist原生文字样式，行距修改保存复开且不暴�
   await page.getByRole('button', { name: '返回会话', exact: true }).click()
   await page.getByRole('button', { name: '在线编辑', exact: true }).click()
   await page.locator('.center-body .editable-element-text').click({ position: { x: 50, y: 20 } })
+  await page.getByRole('tab', { name: '对象', exact: true }).click()
   await page
     .locator('.toolbar .tab')
     .filter({ hasText: /^样式$/ })
@@ -977,13 +1041,49 @@ for (const width of [1440, 1920, 2560]) {
     await setup(page)
     await expect(page.locator('.editor-workspace')).toBeVisible()
     await expect(page.locator('.editor-workspace .layout-content-left')).toBeVisible()
-    await expect(page.locator('.editor-workspace .layout-content-right')).toBeVisible()
+    await expect(page.locator('.editor-heading')).toHaveCount(1)
+    await expect(page.locator('.conversation-workspace > .design-heading')).toBeHidden()
+    await expect(page.getByRole('tablist', { name: '编辑工具' })).toBeVisible()
+    await expect(page.locator('.editor-ribbon')).toBeVisible()
+    await expect(page.locator('.editor-workspace .layout-content-right')).toBeHidden()
+    const navigation = (await page.locator('.layout-content-left').boundingBox())!
+    const canvas = (await page.locator('.layout-content-center').boundingBox())!
+    const side = (await page.locator('.conversation-panel').boundingBox())!
+    const heading = (await page.locator('.editor-heading').boundingBox())!
+    const ribbon = (await page.locator('.editor-ribbon').boundingBox())!
+    expect(navigation.width).toBe(178)
+    expect(side.width).toBe(332)
+    expect(Math.abs(navigation.x + navigation.width - canvas.x)).toBeLessThan(2)
+    expect(Math.abs(canvas.x + canvas.width - side.x)).toBeLessThan(2)
+    expect(Math.abs(canvas.y - side.y)).toBeLessThan(2)
+    expect(ribbon.y).toBeGreaterThanOrEqual(heading.y + heading.height)
+    expect(canvas.y).toBeGreaterThanOrEqual(ribbon.y + ribbon.height)
+    await expect(page.getByLabel('本次对话目标')).toBeVisible()
     expect(
       await page
-        .locator('.editor-workspace')
+        .locator('.conversation-workspace.editing')
         .evaluate((node) => node.scrollWidth <= node.clientWidth)
     ).toBe(true)
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
     await page.screenshot({ path: `test-results/editor-${width}.png` })
+    await page.getByRole('button', { name: '大纲', exact: true }).click()
+    await expect(page.locator('.page-outline button')).toHaveCount(1)
+    await page.getByRole('button', { name: '幻灯片', exact: true }).click()
+    await page.getByRole('tab', { name: '插入', exact: true }).click()
+    await expect(page.getByRole('button', { name: '插入文本框', exact: true })).toBeVisible()
+    await page.getByRole('tab', { name: '开始', exact: true }).click()
+    await page.locator('.center-body .editable-element-shape').click({ position: { x: 30, y: 30 } })
+    await page.getByRole('tab', { name: '对象', exact: true }).click()
+    await expect(page.locator('#editor-object-tools .toolbar')).toBeVisible()
+    expect((await page.locator('.layout-content-center').boundingBox())!.width).toBeCloseTo(
+      canvas.width
+    )
+    await page.screenshot({ path: `test-results/editor-objects-${width}.png` })
+    await page.getByRole('tab', { name: '资料', exact: true }).click()
+    await expect(page.getByRole('region', { name: '创作简报与大纲' })).toBeVisible()
+    await expect(page.locator('.document-summary')).toHaveCount(1)
+    await page.screenshot({ path: `test-results/editor-sources-${width}.png` })
+    await page.locator('#editor-title').focus()
     await page.keyboard.press('Escape')
     await expect(page.getByRole('button', { name: '在线编辑', exact: true })).toBeFocused()
   })

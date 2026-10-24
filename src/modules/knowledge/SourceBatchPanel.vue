@@ -1,5 +1,11 @@
 <template>
-  <section class="batch-panel" aria-label="批量资料操作" :aria-busy="busy">
+  <section
+    ref="panel"
+    tabindex="-1"
+    class="batch-panel"
+    aria-label="批量资料操作"
+    :aria-busy="busy"
+  >
     <p>
       已选择 {{ selected.length }} 份资料。逐项核对当前版本，成功项保留，失败项可重新选择后重试。
     </p>
@@ -16,6 +22,7 @@
         class="primary"
         :disabled="
           busy ||
+          disabled ||
           blocked ||
           !!pending ||
           !canManage ||
@@ -51,12 +58,13 @@
         {{ item.sourceId }} · {{ statuses[item.status]
         }}<span v-if="item.code"> · {{ item.code }}</span
         ><span v-if="item.taskId"> · 任务 {{ item.taskId }}</span>
+        <TaskLink v-if="item.taskId" :task-id="item.taskId" :can-read="canReadTask ?? false" />
       </li>
     </ul>
   </section>
 </template>
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import type {
   KnowledgeBase,
   SourceBatchInput,
@@ -65,6 +73,7 @@ import type {
 } from '@aippt/protocol/types'
 import { useSession } from '../identity/session'
 import { api, ApiError } from '../shared/api'
+import TaskLink from '../tasks/TaskLink.vue'
 import {
   readKnowledgeCommand,
   removeKnowledgeCommand,
@@ -77,6 +86,7 @@ const props = defineProps<{
   canManage: boolean
   canRetry: boolean
   disabled: boolean
+  canReadTask?: boolean
 }>()
 const emit = defineEmits<{ completed: [failedIds: string[]]; locked: [value: boolean] }>()
 const session = useSession()
@@ -88,6 +98,23 @@ const action = ref<SourceBatchInput['action']>('disable'),
   result = ref<SourceBatchResult | null>(null)
 const pending = ref<Extract<KnowledgeCommand, { kind: 'batch' }> | null>(null)
 const blocked = ref(false)
+const panel = ref<HTMLElement>()
+// 行内删除/重试复用同一确认和持久回执流程，避免单项入口绕过批量的并发保护。
+async function choose(value: SourceBatchInput['action']) {
+  if (busy.value || pending.value || props.disabled) return
+  action.value = value
+  confirmed.value = false
+  await nextTick()
+  panel.value?.focus()
+  panel.value?.scrollIntoView({ block: 'nearest' })
+}
+defineExpose({ choose })
+watch(
+  () => props.selected.map((item) => `${item.id}:${item.revision}`).join(','),
+  () => {
+    confirmed.value = false
+  }
+)
 const owner = computed(() => session.me?.user.id ?? '')
 const statuses = {
   updated: '已更新',
@@ -250,6 +277,16 @@ onBeforeUnmount(() => {
   border: 1px solid #dbe3f1;
   border-radius: 8px;
   background: #f7f9fd;
+}
+.batch-panel .resource-toolbar {
+  justify-content: flex-start;
+  flex-wrap: wrap;
+}
+.batch-panel .resource-toolbar label {
+  display: grid;
+  gap: 8px;
+  flex: none;
+  width: 220px;
 }
 .batch-panel label {
   display: flex;

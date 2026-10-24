@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto'
 import { expect, test } from '@playwright/test'
 import { navigate } from './navigation'
 
@@ -8,7 +9,7 @@ const owner = '00000000-0000-4000-8000-000000000001',
   taskId = '00000000-0000-4000-8000-000000000005',
   versionId = '00000000-0000-4000-8000-000000000006',
   now = '2026-10-11T00:00:00Z'
-test('资料上传丢响应原键核对、版本与启停、撤权清屏和桌面布局', async ({ page }, info) => {
+test('资料上传丢响应原键核对、版本与启停、撤权清屏和桌面布局', async ({ page, baseURL }, info) => {
   let createKey = '',
     sourceKey = '',
     creates = 0,
@@ -46,7 +47,7 @@ test('资料上传丢响应原键核对、版本与启停、撤权清屏和桌�
             partNumber: 1,
             offsetBytes: 0,
             lengthBytes: Buffer.byteLength('# 经营\n收入100万元。'),
-            url: 'http://127.0.0.1:15173/storage-part',
+            url: `${baseURL}/storage-part`,
           },
         ],
     assetId: complete ? assetId : null,
@@ -55,7 +56,9 @@ test('资料上传丢响应原键核对、版本与启停、撤权清屏和桌�
     taskId: complete ? taskId : null,
     failure: null,
     configVersion: 1,
-    actualSha256: complete ? 'a'.repeat(64) : null,
+    actualSha256: complete
+      ? createHash('sha256').update('# 经营\n收入100万元。').digest('hex')
+      : null,
     pagePreview: null,
   })
   await page.route('**/storage-part', async (route) =>
@@ -136,6 +139,21 @@ test('资料上传丢响应原键核对、版本与启停、撤权清屏和桌�
       })
       return
     }
+    if (path.endsWith('/indexes'))
+      return route.fulfill({
+        json: {
+          items: [],
+          nextCursor: null,
+          totalCount: 0,
+          snapshotAt: now,
+          activeGeneration: null,
+        },
+      })
+    if (path === '/ai/features/embedding')
+      return route.fulfill({
+        status: 403,
+        json: { code: 'PERMISSION_DENIED', message: '没有模型权限' },
+      })
     const data =
       path === '/me'
         ? {
@@ -223,6 +241,7 @@ test('资料上传丢响应原键核对、版本与启停、撤权清屏和桌�
   await navigate(page, '我的知识库')
   const open = page.getByRole('button', { name: '查看资料', exact: true })
   await open.click()
+  await page.getByRole('button', { name: '＋ 添加文档', exact: true }).click()
   await page.getByLabel('原件文件').setInputFiles({
     name: '经营.md',
     mimeType: 'text/markdown',
@@ -231,28 +250,57 @@ test('资料上传丢响应原键核对、版本与启停、撤权清屏和桌�
   await page.getByLabel('资料标题').fill('经营资料')
   await page.getByRole('button', { name: '上传资料', exact: true }).click()
   await expect(page.getByRole('button', { name: '返回知识库', exact: true })).toBeDisabled()
+  const discard = page.getByRole('button', { name: '结束本次上传', exact: true })
+  await expect(discard).toBeEnabled()
+  await expect(page.getByText('资料读取失败。', { exact: true })).toHaveCount(0)
+  await expect(page.getByText('暂无资料，上传原件后开始整理。', { exact: true })).toBeVisible()
+  for (const width of [1440, 1920, 2560]) {
+    await page.setViewportSize({ width, height: 1000 })
+    await discard.focus()
+    await expect(discard).toBeFocused()
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
+    await page.evaluate(() => window.scrollTo(0, 0))
+    await page.screenshot({
+      path: info.outputPath(`source-upload-recovery-${width}.png`),
+      fullPage: true,
+    })
+  }
+  await page.setViewportSize({ width: 1440, height: 1000 })
   await page.getByRole('button', { name: '核对上次请求', exact: true }).click()
-  await expect(page.getByRole('alert')).toBeVisible()
+  await expect.poll(() => sourceCreates).toBe(1)
+  await expect(page.getByRole('button', { name: '核对上次请求', exact: true })).toBeEnabled()
+  await expect(page.getByText('受理回执暂时不可用', { exact: true })).toBeVisible()
+  await expect(discard).toHaveCount(0)
+  await page.reload()
+  await navigate(page, '我的知识库')
+  await page.getByRole('button', { name: '查看资料', exact: true }).click()
+  await expect(page.getByText('已恢复原件与原请求，请核对上次请求继续。')).toBeVisible()
   for (let attempt = 0; attempt < 3; attempt++) {
-    await expect(page.getByRole('button', { name: '上传资料', exact: true })).toBeDisabled()
+    await expect(page.getByLabel('原件文件')).toBeDisabled()
     await page.getByRole('button', { name: '核对上次请求', exact: true }).click()
+    await expect.poll(() => sourceCreates).toBe(attempt + 2)
+    if (attempt < 2)
+      await expect(page.getByRole('button', { name: '核对上次请求', exact: true })).toBeEnabled()
   }
   expect(creates).toBe(1)
-  expect(completes).toBe(2)
+  expect(completes).toBe(1)
   expect(sourceCreates).toBe(4)
-  await expect(page.getByRole('cell', { name: /经营资料/ })).toBeVisible()
+  await expect(page.getByRole('cell', { name: '经营资料 经营.md', exact: true })).toBeVisible()
   await page.getByRole('button', { name: '停用', exact: true }).click()
   await expect(page.getByRole('cell', { name: '已停用', exact: true })).toBeVisible()
   await page.getByRole('button', { name: '查看版本', exact: true }).click()
   await expect(page.getByRole('heading', { name: '经营资料 · 原件版本' })).toBeVisible()
+  await expect(page.getByRole('cell', { name: '已就绪 · 当前有效版', exact: true })).toBeVisible()
   for (const width of [1440, 1920, 2560]) {
     await page.setViewportSize({ width, height: 1000 })
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
+    await page.evaluate(() => window.scrollTo(0, 0))
     await page.screenshot({ path: info.outputPath(`formal-sources-${width}.png`), fullPage: true })
   }
   revoked = true
+  await page.getByRole('button', { name: '文档', exact: true }).click()
   await page.getByRole('button', { name: '刷新资料', exact: true }).click()
-  await expect(page.getByRole('cell', { name: /经营资料/ })).toHaveCount(0)
+  await expect(page.getByRole('cell', { name: '经营资料 经营.md', exact: true })).toHaveCount(0)
   await expect(page.getByRole('button', { name: '下载原件', exact: true })).toHaveCount(0)
   await page.getByRole('heading', { name: '年度经营知识库 · 资料' }).press('Escape')
   await expect(open).toBeFocused()

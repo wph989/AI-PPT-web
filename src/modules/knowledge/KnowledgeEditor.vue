@@ -20,7 +20,7 @@
       <label
         >知识库名称<input
           v-model="draft.name"
-          maxlength="200"
+          maxlength="120"
           required
           :disabled="busy || unknown || !canManage"
       /></label>
@@ -53,10 +53,16 @@
   </section>
 </template>
 <script setup lang="ts">
-import { computed, nextTick, onMounted, reactive, ref } from 'vue'
+import { computed, nextTick, onMounted, onBeforeUnmount, reactive, ref } from 'vue'
 import type { KnowledgeBase, KnowledgeInput, KnowledgePatch } from '@aippt/protocol/types'
 import { api, ApiError } from '../shared/api'
 import { useSession } from '../identity/session'
+import {
+  readKnowledgeCreation,
+  saveKnowledgeCreation,
+  removeKnowledgeCreation,
+  type KnowledgeCreation,
+} from './knowledge-create-recovery'
 const props = defineProps<{
   knowledgeId: string | null
   workspaceId: string | null
@@ -73,19 +79,27 @@ const session = useSession(),
   notice = ref(''),
   heading = ref<HTMLElement>()
 const draft = reactive({ name: '', description: '' })
-const canManage = computed(() =>
-  props.knowledgeId
-    ? props.actions.includes('knowledge.manage') &&
-      !!current.value &&
-      (current.value.ownerId === session.me?.user.id ||
-        (current.value.visibility === 'workspace' &&
-          [
-            'workspace.read',
-            'workspace.manage',
-            'workspace.members.manage',
-            'workspace.roles.assign',
-          ].every((action) => props.actions.includes(action))))
-    : props.actions.includes('knowledge.create')
+const ownerId = session.me?.user.id ?? ''
+let active = true
+let initialized = false
+let creation: KnowledgeCreation | null = null
+const accessLost = ref(false)
+const valid = () => active && session.me?.user.id === ownerId
+const canManage = computed(
+  () =>
+    !accessLost.value &&
+    (props.knowledgeId
+      ? props.actions.includes('knowledge.manage') &&
+        !!current.value &&
+        (current.value.ownerId === session.me?.user.id ||
+          (current.value.visibility === 'workspace' &&
+            [
+              'workspace.read',
+              'workspace.manage',
+              'workspace.members.manage',
+              'workspace.roles.assign',
+            ].every((action) => props.actions.includes(action))))
+      : props.actions.includes('knowledge.create'))
 )
 const options = () => (props.workspaceId ? { workspaceId: props.workspaceId } : {})
 let sent:
@@ -96,21 +110,43 @@ function close() {
   if (!busy.value && !unknown.value) emit('close')
 }
 function matches(value: KnowledgeBase) {
-  return value.name === sent?.body.name && value.description === sent?.body.description
+  return (
+    value.name === sent?.body.name &&
+    (sent?.body.description === undefined || value.description === sent.body.description)
+  )
 }
-async function read(assign = false) {
+function handleFailure(failure: unknown) {
+  if (failure instanceof ApiError && [401, 403, 404].includes(failure.status)) {
+    current.value = null
+    etag.value = null
+    Object.assign(draft, { name: '', description: '' })
+    initialized = false
+    accessLost.value = true
+    conflict.value = false
+    if (!creation) sent = null
+    unknown.value = !!creation
+  }
+  error.value = failure instanceof Error ? failure.message : '知识库读取失败'
+}
+async function read() {
   const result = await api.request<KnowledgeBase>(`/knowledge-bases/${props.knowledgeId}`, {
     schema: 'KnowledgeBase',
     ...options(),
   })
+  if (!valid()) throw new Error('当前账号已变化。')
   current.value = result.data
+  accessLost.value = false
   etag.value = result.etag
-  if (assign)
+  // 第一次成功读取必须初始化完整字段；之后才保留用户已有的草稿。
+  if (!initialized) {
     Object.assign(draft, { name: result.data.name, description: result.data.description ?? '' })
+    initialized = true
+  }
   return result.data
 }
 async function perform() {
-  if (!sent) return
+  if (!sent || !valid()) return
+  if (creation) saveKnowledgeCreation(creation)
   const result =
     sent.kind === 'create'
       ? await api.request<KnowledgeBase>('/knowledge-bases', {
@@ -127,6 +163,9 @@ async function perform() {
           schema: 'KnowledgeBase',
           ...options(),
         })
+  if (!valid()) return
+  if (creation) removeKnowledgeCreation(creation)
+  creation = null
   current.value = result.data
   etag.value = result.etag
   unknown.value = false
@@ -136,7 +175,7 @@ async function perform() {
   if (!props.knowledgeId) emit('close')
 }
 async function save() {
-  if (busy.value || unknown.value || !canManage.value) return
+  if (busy.value || unknown.value || !canManage.value || !valid()) return
   error.value = ''
   notice.value = ''
   conflict.value = false
@@ -144,17 +183,23 @@ async function save() {
     error.value = '知识库名称不能为空。'
     return
   }
+  if (props.knowledgeId && current.value?.description && !draft.description.trim()) {
+    error.value = '当前接口不支持清空已有知识库说明，请填写说明后再保存。'
+    return
+  }
+  // 协议中的说明可省略，但提供时不能为空；空白创建不能保存成无法恢复的非法请求。
+  const description = draft.description.trim()
   sent = props.knowledgeId
     ? {
         kind: 'patch',
-        body: { name: draft.name.trim(), description: draft.description.trim() },
+        body: { name: draft.name.trim(), ...(description ? { description } : {}) },
         etag: etag.value!,
       }
     : {
         kind: 'create',
         body: {
           name: draft.name.trim(),
-          description: draft.description.trim(),
+          ...(description ? { description } : {}),
           visibility: props.workspaceId ? 'workspace' : 'private',
           workspaceId: props.workspaceId,
         },
@@ -162,15 +207,28 @@ async function save() {
       }
   busy.value = true
   try {
+    if (sent.kind === 'create') {
+      creation = { ownerId, workspaceId: props.workspaceId, body: sent.body, key: sent.key }
+      saveKnowledgeCreation(creation)
+    }
     await perform()
   } catch (failure) {
-    unknown.value = !(failure instanceof ApiError) || failure.status >= 500
+    if (!valid()) return
+    // 超时无法证明服务端未受理；保留原正文和原键，刷新后仍核对同一次创建。
+    unknown.value =
+      !(failure instanceof ApiError) || failure.status >= 500 || [408, 429].includes(failure.status)
     conflict.value = failure instanceof ApiError && failure.status === 412
+    if (!unknown.value && creation) {
+      removeKnowledgeCreation(creation)
+      creation = null
+    }
     error.value = unknown.value
       ? '保存尚未确认，请先核对结果；草稿和原请求已保留。'
       : failure instanceof Error
         ? failure.message
         : '保存失败'
+    if (failure instanceof ApiError && [401, 403, 404].includes(failure.status))
+      handleFailure(failure)
   } finally {
     busy.value = false
   }
@@ -205,7 +263,9 @@ async function recover() {
       notice.value = '已读取当前知识库，编辑草稿已保留。'
     }
   } catch (failure) {
-    error.value = failure instanceof Error ? failure.message : '核对失败'
+    handleFailure(failure)
+    if (current.value && failure instanceof ApiError && failure.status >= 500)
+      error.value += '；当前显示上次读取的快照，编辑草稿已保留。'
   } finally {
     busy.value = false
   }
@@ -216,13 +276,29 @@ onMounted(async () => {
   if (props.knowledgeId) {
     busy.value = true
     try {
-      await read(true)
+      await read()
     } catch (failure) {
-      error.value = failure instanceof Error ? failure.message : '知识库读取失败'
+      handleFailure(failure)
     } finally {
       busy.value = false
     }
+  } else {
+    try {
+      creation = readKnowledgeCreation(ownerId, props.workspaceId)
+      if (creation) {
+        sent = { kind: 'create', body: creation.body, key: creation.key }
+        Object.assign(draft, creation.body)
+        unknown.value = true
+        notice.value = '已恢复原创建请求，请核对知识库保存结果。'
+      }
+    } catch (failure) {
+      unknown.value = true
+      handleFailure(failure)
+    }
   }
+})
+onBeforeUnmount(() => {
+  active = false
 })
 </script>
 <style scoped>
