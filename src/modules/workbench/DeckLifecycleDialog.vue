@@ -1,7 +1,7 @@
 <template>
   <dialog
     ref="dialog"
-    class="deck-dialog"
+    class="deck-dialog resource-dialog"
     aria-labelledby="deck-lifecycle-title"
     @cancel.prevent="close"
   >
@@ -391,7 +391,15 @@ async function send(wasUnknown: boolean) {
     await inspectTask(receipt)
   } catch (failure) {
     if (!eligible()) return
-    if (!wasUnknown && !request.accepted && failure instanceof ApiError && failure.status < 500) {
+    // 超时和限流不能证明原命令未执行，保留原身份供刷新后核对，避免重复副本或回收。
+    if (
+      !wasUnknown &&
+      !request.accepted &&
+      failure instanceof ApiError &&
+      failure.status < 500 &&
+      failure.status !== 408 &&
+      failure.status !== 429
+    ) {
       sessionStorage.removeItem(storageKey)
       pending.value = null
       if (props.action === 'version') confirmRestore.value = false
@@ -533,13 +541,6 @@ onBeforeUnmount(() => {
 <style scoped>
 .deck-dialog {
   width: min(620px, calc(100vw - 80px));
-  border: 1px solid #dbe3f1;
-  border-radius: 12px;
-  padding: 24px;
-  color: #172949;
-}
-.deck-dialog::backdrop {
-  background: #17294966;
 }
 header,
 footer {
@@ -550,6 +551,13 @@ footer {
 }
 h2 {
   margin: 0;
+  overflow-wrap: anywhere;
+}
+header > button {
+  flex-shrink: 0;
+}
+.deck-dialog > p {
+  overflow-wrap: anywhere;
 }
 form label {
   display: flex;

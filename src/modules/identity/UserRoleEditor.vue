@@ -1,15 +1,18 @@
 <template>
-  <section
-    class="binding-editor management-editor"
+  <dialog
+    ref="dialog"
+    class="binding-editor management-editor resource-dialog"
     aria-labelledby="bindings-title"
     :aria-busy="busy"
-    @keydown.esc.stop="!busy && !unknown && emit('close')"
+    @cancel.prevent="!busy && !unknown && emit('close')"
   >
-    <div class="editor-topline">
-      <p class="editor-eyebrow">账号与权限 / 角色分配</p>
+    <header class="editor-topline">
+      <div>
+        <p class="editor-eyebrow">账号与权限 / 角色分配</p>
+        <h3 ref="heading" id="bindings-title" tabindex="-1">分配角色</h3>
+      </div>
       <button :disabled="busy || unknown" @click="emit('close')">关闭角色分配</button>
-    </div>
-    <h3 ref="heading" id="bindings-title" tabindex="-1">分配角色</h3>
+    </header>
     <p class="editor-resource">
       用户 ID <span>{{ userId }}</span>
     </p>
@@ -42,14 +45,15 @@
     <button :disabled="busy" @click="load(false)">
       {{ unknown ? '核对绑定结果' : '读取当前绑定并保留草稿' }}
     </button>
-  </section>
+  </dialog>
 </template>
 <script setup lang="ts">
-import { nextTick, onMounted, ref } from 'vue'
+import { nextTick, onBeforeUnmount, onMounted, ref } from 'vue'
 import type { Role, RoleList, UserRoleList } from '@aippt/protocol/types'
 import { api, ApiError } from '../shared/api'
 const props = defineProps<{ userId: string }>()
 const emit = defineEmits<{ close: []; changed: [] }>()
+const dialog = ref<HTMLDialogElement>()
 const heading = ref<HTMLElement>(),
   scope = ref<'personal' | 'platform'>('personal'),
   selected = ref<string[]>([]),
@@ -146,8 +150,10 @@ async function loadCatalog() {
 }
 onMounted(async () => {
   await nextTick()
+  dialog.value?.showModal()
   heading.value?.focus()
   await load(true)
   await loadCatalog()
 })
+onBeforeUnmount(() => dialog.value?.close())
 </script>

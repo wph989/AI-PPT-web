@@ -4,6 +4,7 @@ import { applyDocumentChanges } from '@aippt/protocol/operations'
 import { publicValidator } from '@aippt/protocol/validate'
 import { draftFixture, draftIds, draftNow } from './page-draft-fixture'
 import { navigate } from './navigation'
+import { checkDesktopDialog } from './desktop-dialog'
 import { createHash } from 'node:crypto'
 
 const browserErrors = new WeakMap<Page, string[]>()
@@ -24,7 +25,8 @@ async function setup(
     | 'styled-table'
     | 'literal-table'
     | 'chart'
-    | 'image' = false
+    | 'image' = false,
+  extraActions: string[] = []
 ) {
   const pageErrors: string[] = []
   browserErrors.set(page, pageErrors)
@@ -356,6 +358,7 @@ async function setup(
               'authoring.write',
               'ai.use',
               'task.read',
+              ...extraActions,
             ],
             session: {
               createdAt: draftNow,
@@ -390,6 +393,7 @@ async function setup(
 
 test('P05同屏编辑保留会话草稿、来源组件和底部输入，退出回到原入口', async ({ page }) => {
   await setup(page)
+  await expect(page.getByRole('button', { name: '导出 PPTX', exact: true })).toBeDisabled()
   const input = page.getByLabel('消息', { exact: true })
   await expect(input).toBeVisible()
   await input.fill('请保留这一条尚未发送的要求')
@@ -410,6 +414,39 @@ test('P05同屏编辑保留会话草稿、来源组件和底部输入，退出�
   await expect(page.getByRole('button', { name: '在线编辑', exact: true })).toBeFocused()
   await expect(page.locator('.product-sidebar')).not.toHaveAttribute('inert')
   await expect(page.locator('.document-summary')).toHaveCount(1)
+})
+test('会话与编辑器可打开保存版本导出，保留画布和消息草稿且返回原入口', async ({ page }, info) => {
+  const f = await setup(page, false, true, [
+    'export.read',
+    'export.create',
+    'asset.create',
+    'asset.owner',
+  ])
+  const list = { items: [], nextCursor: null, totalCount: 0, snapshotAt: draftNow }
+  await page.route(`**/api/v1/decks/${draftIds.deck}/exports?*`, (route) =>
+    route.fulfill({ json: list })
+  )
+  await page.route(`**/api/v1/decks/${draftIds.deck}/versions?*`, (route) =>
+    route.fulfill({ json: list })
+  )
+  const message = page.getByLabel('消息', { exact: true })
+  await message.fill('导出后继续保留这条未发送要求')
+  const trigger = page.getByRole('button', { name: '导出 PPTX', exact: true })
+  await trigger.click()
+  const dialog = page.getByRole('dialog', { name: '导出历史', exact: true })
+  await expect(dialog.getByText('还没有完整保存版本，请先在编辑器保存历史版本。')).toBeVisible()
+  await checkDesktopDialog(page, dialog, info, 'editor-export')
+  await dialog.getByRole('button', { name: '关闭', exact: true }).click()
+  await expect(trigger).toBeFocused()
+  await expect(message).toHaveValue('导出后继续保留这条未发送要求')
+  await expect(page.locator('.pptist-editor')).toBeVisible()
+  expect(f.operations).toHaveLength(0)
+  await page.getByRole('button', { name: '返回会话', exact: true }).click()
+  await trigger.click()
+  await expect(dialog).toBeVisible()
+  await page.keyboard.press('Escape')
+  await expect(trigger).toBeFocused()
+  expect(f.pageErrors).toEqual([])
 })
 
 test('同屏外部修订更新画布，生成时只读且持续对话，解锁后恢复原生编辑', async ({ page }) => {

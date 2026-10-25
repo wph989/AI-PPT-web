@@ -1,5 +1,6 @@
 import { expect, test } from '@playwright/test'
 import { navigate } from './navigation'
+import { checkDesktopDialog } from './desktop-dialog'
 import { createHash } from 'node:crypto'
 
 const owner = '00000000-0000-4000-8000-000000000001',
@@ -548,8 +549,13 @@ test('模板未知写入跨分区保留原键与正文，版本乱序及失败�
   })
   await page.getByRole('button', { name: '提交验证', exact: true }).click()
   await expect(page.getByRole('alert')).toContainText('原请求已保留')
+  await page
+    .getByRole('dialog', { name: '导入模板' })
+    .getByRole('button', { name: '关闭', exact: true })
+    .click()
   await navigate(page, '我的知识库')
   await navigate(page, '模板与布局')
+  await page.getByRole('button', { name: '＋ 导入模板' }).click()
   await expect(page.getByLabel('模板名称')).toBeDisabled()
   await page.reload()
   await navigate(page, '模板与布局')
@@ -560,7 +566,7 @@ test('模板未知写入跨分区保留原键与正文，版本乱序及失败�
     await expect(page.getByRole('button', { name: '提交验证', exact: true })).toBeDisabled()
     await page.getByRole('button', { name: '核对上次请求' }).click()
   }
-  await expect(page.getByRole('region', { name: '导入模板' }).getByRole('status')).toContainText(
+  await expect(page.getByRole('dialog', { name: '导入模板' }).getByRole('status')).toContainText(
     '模板已受理'
   )
   expect(writes).toBe(4)
@@ -569,13 +575,13 @@ test('模板未知写入跨分区保留原键与正文，版本乱序及失败�
     .getByLabel('模板原件（PPTX）')
     .setInputFiles({ name: 'brand.pptx', mimeType: 'application/zip', buffer: file })
   await page.getByRole('button', { name: '提交验证', exact: true }).click()
-  await expect(page.getByRole('region', { name: '导入模板' }).getByRole('alert')).toContainText(
+  await expect(page.getByRole('dialog', { name: '导入模板' }).getByRole('alert')).toContainText(
     '模板参数被明确拒绝'
   )
   await expect(page.getByRole('button', { name: '核对上次请求' })).toHaveCount(0)
   await page.getByRole('button', { name: '结束本次导入' }).click()
   await page
-    .getByRole('region', { name: '导入模板' })
+    .getByRole('dialog', { name: '导入模板' })
     .getByRole('button', { name: '关闭', exact: true })
     .click()
   await expect(page.getByRole('button', { name: '＋ 导入模板' })).toBeFocused()
@@ -733,6 +739,12 @@ test('模板分片失败后刷新复用原件，后台验证只核对，撤权�
   await navigate(page, '模板与布局')
   await page.getByRole('button', { name: '＋ 导入模板' }).click()
   await expect(page.getByRole('heading', { name: '导入模板', exact: true })).toBeFocused()
+  await checkDesktopDialog(
+    page,
+    page.getByRole('dialog', { name: '导入模板' }),
+    info,
+    'template-import'
+  )
   await page
     .getByLabel('模板原件（PPTX）')
     .setInputFiles({ name: 'brand.pptx', mimeType: 'application/zip', buffer: file })
@@ -749,7 +761,7 @@ test('模板分片失败后刷新复用原件，后台验证只核对，撤权�
   await expect(page.getByRole('alert')).toContainText('完成回执暂不可用')
   expect(completions).toBe(1)
   await page.getByRole('button', { name: '核对上次请求' }).click()
-  const panel = page.getByRole('region', { name: '导入模板' })
+  const panel = page.getByRole('dialog', { name: '导入模板' })
   await expect(panel.getByRole('status')).toContainText('后台隔离验证')
   expect(puts).toEqual([1, 2, 1, 2])
   expect(uploadCreates).toBe(1)
@@ -775,9 +787,13 @@ test('模板分片失败后刷新复用原件，后台验证只核对，撤权�
     .getByLabel('模板原件（PPTX）')
     .setInputFiles({ name: 'logout.pptx', mimeType: 'application/zip', buffer: file })
   await page.getByRole('button', { name: '提交验证', exact: true }).click()
-  await expect(page.getByRole('region', { name: '导入模板' }).getByRole('status')).toContainText(
+  await expect(page.getByRole('dialog', { name: '导入模板' }).getByRole('status')).toContainText(
     '后台隔离验证'
   )
+  await page
+    .getByRole('dialog', { name: '导入模板' })
+    .getByRole('button', { name: '关闭', exact: true })
+    .click()
   await page.getByRole('button', { name: '退出登录', exact: true }).click()
   await expect(page.getByRole('button', { name: '使用组织账号登录', exact: true })).toBeVisible()
   await page.reload()

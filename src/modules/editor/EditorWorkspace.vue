@@ -34,7 +34,14 @@
         </button>
         <button v-if="embedded" :disabled="busy || !view" @click="enterScreening">播放</button>
         <button v-if="embedded" @click="emit('panel', 'AI助手')">✧ AI 助手</button>
-        <button v-if="embedded" disabled title="请从已保存的历史版本执行正式导出">导出 PPTX</button>
+        <button
+          v-if="embedded"
+          :disabled="busy || !canExport"
+          :title="canExport ? '选择已保存版本，生成或下载 PPTX' : '需要文稿与导出历史读取权限'"
+          @click="emit('export', $event.currentTarget as HTMLElement)"
+        >
+          导出 PPTX
+        </button>
         <button v-if="embedded" disabled title="质量检查尚未开放">检查</button>
         <button v-if="!embedded" :disabled="busy" @click="close">返回会话</button>
       </div>
@@ -131,12 +138,14 @@ const props = defineProps<{
   /** 嵌入会话工作区时沿用同一套保存与恢复逻辑，不再另起遮罩层。 */
   embedded?: boolean
   serverRevision?: number
+  canExport?: boolean
 }>()
 const emit = defineEmits<{
   close: []
   changed: []
   unsettled: [boolean]
   panel: [name: 'AI助手' | '对象' | '资料']
+  export: [trigger: HTMLElement]
 }>()
 const { slideIndex } = storeToRefs(useSlidesStore())
 const { enterScreening } = useScreening()

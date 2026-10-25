@@ -1,8 +1,35 @@
 <template>
-  <section class="task-center" aria-labelledby="tasks-heading">
+  <section
+    class="task-center"
+    :aria-labelledby="detailOnly ? undefined : 'tasks-heading'"
+    :aria-label="detailOnly ? '当前关联任务' : undefined"
+  >
     <p v-if="error" role="alert" class="error">{{ error }}</p>
+    <p v-if="recoveryError" role="alert" class="error">
+      {{ recoveryError }}<button @click="syncRecoveries">重新读取控制记录</button>
+    </p>
     <p v-if="notice" role="status" class="task-notice">{{ notice }}</p>
-    <section class="design-card task-list" aria-label="任务列表" :aria-busy="loading">
+    <section
+      v-if="recoveries.length && !detailOnly"
+      class="task-notice"
+      aria-label="待核对任务控制"
+    >
+      <p>上次控制结果尚未确认，请按原任务身份核对。</p>
+      <button
+        v-for="saved in recoveries"
+        :key="saved.taskId"
+        :disabled="controlling || detailLoading || !!pending"
+        @click="selectTask(saved.taskId, true)"
+      >
+        核对任务 {{ saved.taskId }}
+      </button>
+    </section>
+    <section
+      v-if="!detailOnly"
+      class="design-card task-list"
+      aria-label="任务列表"
+      :aria-busy="loading"
+    >
       <header class="design-heading">
         <div>
           <h2 id="tasks-heading">我的任务</h2>
@@ -11,37 +38,49 @@
         <div class="view-toggle">
           <button @click="layout = 'cards'" :aria-pressed="layout === 'cards'">卡片</button
           ><button @click="layout = 'list'" :aria-pressed="layout === 'list'">列表</button
-          ><button @click="reload" :disabled="loading">刷新</button>
+          ><button @click="refreshList" :disabled="loading || !canRead">刷新</button>
         </div>
       </header>
       <form class="resource-toolbar task-filters" @submit.prevent="reload">
-        <label class="search-field"
-          >搜索任务<input v-model="search" placeholder="任务身份、能力或工作单元" maxlength="200"
-        /></label>
-        <label
-          >状态<select v-model="state">
-            <option value="">全部状态</option>
-            <option v-for="(name, value) in states" :key="value" :value="value">{{ name }}</option>
-          </select></label
-        >
-        <label
-          >能力<select v-model="capabilityFilter">
-            <option value="">全部能力</option>
-            <option value="ppt.author">演示文稿生成</option>
-            <option value="quality.check">内容检查</option>
-            <option value="deck.copy">复制文稿</option>
-            <option value="deck.trash">文稿回收</option>
-          </select></label
-        >
-        <label>队列<input v-model="queueFilter" placeholder="全部队列" /></label>
-        <label>起始日期<input type="date" v-model="fromDate" /></label
-        ><label>结束日期<input type="date" v-model="toDate" /></label>
-        <button :disabled="loading">查询</button>
+        <fieldset :disabled="loading || !canRead" class="task-filter-fields">
+          <label class="search-field"
+            >搜索任务<input v-model="search" placeholder="任务身份、能力或工作单元" maxlength="200"
+          /></label>
+          <label
+            >状态<select v-model="state">
+              <option value="">全部状态</option>
+              <option v-for="(name, value) in states" :key="value" :value="value">
+                {{ name }}
+              </option>
+            </select></label
+          >
+          <label
+            >能力<select v-model="capabilityFilter">
+              <option value="">全部能力</option>
+              <option value="ppt.author">演示文稿生成</option>
+              <option value="agent.execute">AI 创作与修改</option>
+              <option value="source.parse">资料解析</option>
+              <option value="source.search">资料检索</option>
+              <option value="image.select">配图准备</option>
+              <option value="quality.check">内容检查</option>
+              <option value="deck.copy">复制文稿</option>
+              <option value="deck.trash">文稿回收</option>
+            </select></label
+          >
+          <label>队列<input v-model="queueFilter" placeholder="全部队列" /></label>
+          <label>起始日期<input type="date" v-model="fromDate" /></label
+          ><label>结束日期<input type="date" v-model="toDate" /></label>
+          <button :disabled="loading">查询</button>
+          <button v-if="hasFilters" type="button" @click="clearFilters">清除筛选</button>
+        </fieldset>
       </form>
       <p class="muted">时间范围包含起止日期，按 UTC+08:00 筛选；只检索获授权记录。</p>
       <p v-if="loading" role="status">正在读取任务…</p>
+      <p v-if="listError" role="alert" class="error">
+        {{ listError }}{{ items.length ? '；当前为上次成功读取的快照。' : '' }}
+      </p>
       <table
-        v-else-if="items.length"
+        v-if="items.length"
         class="design-table task-table"
         :class="{ 'as-cards': layout === 'cards' }"
       >
@@ -76,14 +115,22 @@
             <td>
               <div class="row-actions">
                 <button
-                  @click="selectTask(task.id)"
+                  @click="selectTask(task.id, true, $event)"
+                  :disabled="controlling || detailLoading || !!pending || confirmCancel"
                   :aria-label="capability(task.capability) + ' ' + states[task.state] + ' 详情'"
                 >
                   详情</button
                 ><button
                   v-for="action in task.allowedActions"
                   :key="action"
-                  :disabled="controlling || !!pending"
+                  :disabled="
+                    controlling ||
+                    !!pending ||
+                    detailLoading ||
+                    !canControl ||
+                    confirmCancel ||
+                    !!recoveryError
+                  "
                   @click="rowControl(task.id, action, $event)"
                 >
                   {{ shortActions[action] }}
@@ -93,11 +140,19 @@
           </tr>
         </tbody>
       </table>
-      <p v-else class="design-empty">暂无符合条件的任务。创作和内容检查任务会显示在这里。</p>
+      <p v-else-if="!loading && !listError" class="design-empty">
+        {{
+          canRead
+            ? '暂无符合条件的任务。创作和内容检查任务会显示在这里。'
+            : '当前没有读取任务的权限。'
+        }}
+      </p>
       <div class="design-pager">
-        <span>{{ totalCount === null ? '总数待统计' : '共 ' + totalCount + ' 条' }}</span
+        <span
+          >第 {{ pageHistory.length + 1 }} 页 ·
+          {{ totalCount === null ? '总数待统计' : '共 ' + totalCount + ' 条' }}</span
         ><label
-          >每页<select v-model.number="pageSize" @change="reload">
+          >每页<select v-model.number="pageSize" :disabled="loading || !canRead" @change="reload">
             <option :value="10">10</option>
             <option :value="20">20</option>
             <option :value="50">50</option></select
@@ -110,10 +165,24 @@
       </div>
     </section>
     <div class="task-layout">
+      <p v-if="detailLoading" role="status">正在核对任务详情…</p>
       <section v-if="selected" class="design-card task-detail" aria-labelledby="detail-heading">
         <header>
-          <h2 id="detail-heading">{{ capability(selected.capability) }}</h2>
-          <span class="task-state">{{ states[selected.state] }}</span>
+          <div>
+            <h2 id="detail-heading" ref="detailHeading" tabindex="-1">
+              {{ capability(selected.capability) }}
+            </h2>
+            <p class="task-detail-id">{{ selected.id }}</p>
+          </div>
+          <div class="row-actions">
+            <button :disabled="detailLoading || controlling" @click="refreshSelected()">
+              刷新任务详情</button
+            ><button v-if="!detailOnly" :disabled="controlling || !!pending" @click="closeDetail">
+              收起任务详情</button
+            ><span class="design-pill" :class="{ failed: selected.state === 'failed' }">{{
+              states[selected.state]
+            }}</span>
+          </div>
         </header>
         <p class="task-meta">{{ date(selected.createdAt) }} 创建</p>
         <div class="checkpoint-grid">
@@ -144,6 +213,11 @@
           已完成 {{ selected.progress.completedUnits }} /
           {{ selected.progress.totalUnits ?? '待确定' }} 个执行记录
         </p>
+        <p v-if="selected.progress.message" class="muted">{{ selected.progress.message }}</p>
+        <p v-if="connectionLost" class="task-notice" role="status">
+          实时通知已断开，仍定期按原任务身份核对；可刷新任务详情。
+        </p>
+        <p v-if="detailError" class="error" role="alert">{{ detailError }}</p>
         <p v-if="selected.waitReason" class="task-notice">{{ waits[selected.waitReason] }}</p>
         <div v-if="selected.waitEpisode" class="task-notice" role="status">
           <p v-if="selected.waitEpisode.clockState === 'suspended'">
@@ -163,7 +237,9 @@
         <p v-if="pending" class="task-notice">
           上次控制结果待确认。先核对回执，再继续操作。<button
             @click="retryPending"
-            :disabled="controlling"
+            :disabled="
+              controlling || detailLoading || !canControl || !!detailError || !!recoveryError
+            "
           >
             核对并重试
           </button>
@@ -173,26 +249,38 @@
             v-for="action in selected.allowedActions"
             :key="action"
             @click="requestControl(action, $event.currentTarget)"
-            :disabled="controlling"
+            :disabled="
+              controlling || detailLoading || !canControl || !!detailError || !!recoveryError
+            "
           >
             {{ actions[action] }}
           </button>
         </div>
-        <div
+        <dialog
           v-if="confirmCancel"
           ref="cancelDialog"
           tabindex="-1"
-          @keydown.esc.stop.prevent="dismissCancel"
+          @cancel.prevent="dismissCancel"
           role="alertdialog"
-          aria-modal="false"
           aria-labelledby="cancel-heading"
-          class="cancel-confirm"
+          class="cancel-confirm resource-dialog"
         >
           <h3 id="cancel-heading">取消这个任务？</h3>
           <p>已保存的内容会保留，尚未完成的执行将停止。</p>
           <button @click="control('cancel')" :disabled="controlling">确认取消</button
           ><button @click="dismissCancel">返回</button>
-        </div>
+        </dialog>
+        <h3 class="execution-heading">执行记录</h3>
+        <p v-if="stepsLoading" role="status">正在读取执行记录…</p>
+        <p v-if="stepsError" role="alert" class="error">
+          {{ stepsError }}
+          <button :disabled="stepsLoading || detailLoading" @click="refreshSelected()">
+            重新读取执行记录
+          </button>
+        </p>
+        <p v-if="!steps.length && !stepsError && !stepsLoading && !detailLoading" class="muted">
+          当前尚无执行记录。
+        </p>
         <ol class="step-list">
           <li v-for="(step, index) in steps" :key="step.id">
             <span>执行记录 {{ index + 1 }}</span
@@ -200,27 +288,64 @@
             ><small v-if="step.error">{{ step.error.message }}</small>
           </li>
         </ol>
-        <button v-if="stepsCursor" @click="moreSteps" :disabled="loading">加载更多执行记录</button>
+        <button v-if="stepsCursor" @click="moreSteps" :disabled="stepsLoading || detailLoading">
+          加载更多执行记录
+        </button>
+        <h3 class="execution-heading">控制记录</h3>
+        <p v-if="!selected.controlReceipts.length" class="muted">暂无控制记录。</p>
+        <ul class="receipt-list">
+          <li v-for="receipt in selected.controlReceipts" :key="receipt.id">
+            <strong>{{ shortActions[receipt.action] }}</strong> ·
+            {{ receiptStatuses[receipt.status]
+            }}<small
+              >{{ receipt.id }} · {{ states[receipt.taskState] }} · 修订
+              {{ receipt.taskRevision }}</small
+            >
+            <p v-if="receipt.reason">{{ receipt.reason }}</p>
+          </li>
+        </ul>
       </section>
-      <aside v-else class="design-card design-empty">选择一个任务，查看进度和可用操作。</aside>
+      <aside v-else-if="!detailOnly" class="design-card design-empty">
+        选择一个任务，查看进度和可用操作。
+      </aside>
     </div>
   </section>
 </template>
 
 <script setup lang="ts">
-import { nextTick, onMounted, onUnmounted, ref } from 'vue'
+import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue'
 import type {
   Task,
   TaskAction,
   TaskCommand,
-  TaskControlInput,
   TaskList,
   TaskState,
   TaskStep,
   TaskStepList,
 } from '@aippt/protocol/types'
 import { api, ApiError } from '../shared/api'
-const props = defineProps<{ initialTaskId?: string }>()
+import { useSession } from '../identity/session'
+import {
+  readTaskControls,
+  saveTaskControl,
+  removeTaskControl,
+  type PendingTaskControl,
+} from './task-command-recovery'
+const props = defineProps<{ initialTaskId?: string; detailOnly?: boolean }>()
+const session = useSession(),
+  ownerId = session.me?.user.id
+const canRead = computed(
+  () => session.me?.user.id === ownerId && !!session.me?.personalActions.includes('task.read')
+)
+const canControl = computed(
+  () => canRead.value && !!session.me?.personalActions.includes('task.control')
+)
+const receiptStatuses: Record<TaskCommand['status'], string> = {
+  accepted: '已受理',
+  applying: '正在处理',
+  completed: '已完成',
+  rejected: '已拒绝',
+}
 
 const states: Record<TaskState, string> = {
   queued: '排队中',
@@ -259,6 +384,10 @@ const waits = {
 const capability = (value: string) =>
   ({
     'ppt.author': '文稿创作',
+    'agent.execute': 'AI 创作与修改',
+    'source.parse': '资料解析',
+    'source.search': '资料检索',
+    'image.select': '配图准备',
     'quality.check': '内容检查',
     'deck.copy': '复制文稿',
     'deck.trash': '文稿回收',
@@ -267,6 +396,7 @@ const date = (value: string) => new Date(value).toLocaleString('zh-CN', { hour12
 const items = ref<Task[]>([]),
   selected = ref<Task | null>(null),
   steps = ref<TaskStep[]>([])
+const detailHeading = ref<HTMLElement>()
 const nextCursor = ref<string | null>(null),
   stepsCursor = ref<string | null>(null)
 const loading = ref(false),
@@ -286,13 +416,92 @@ const pageSize = ref(10),
   currentCursor = ref<string | null>(null)
 const pageHistory = ref<(string | null)[]>([])
 let appliedFilters = new URLSearchParams()
-const pending = ref<TaskControlInput | null>(null)
-const cancelDialog = ref<HTMLElement | null>(null)
+const pending = ref<PendingTaskControl | null>(null),
+  recoveries = ref<PendingTaskControl[]>([]),
+  recoveryError = ref('')
+const cancelDialog = ref<HTMLDialogElement | null>(null)
+const listError = ref(''),
+  detailError = ref(''),
+  stepsError = ref(''),
+  detailLoading = ref(false),
+  stepsLoading = ref(false),
+  connectionLost = ref(false)
+const hasFilters = computed(
+  () =>
+    !!(
+      search.value ||
+      state.value ||
+      capabilityFilter.value ||
+      queueFilter.value ||
+      fromDate.value ||
+      toDate.value ||
+      appliedFilters.size
+    )
+)
+let detailTrigger: HTMLElement | null = null,
+  listEpoch = 0
 let lastControlButton: HTMLElement | null = null
 let stream: EventSource | undefined, timer: ReturnType<typeof setTimeout> | undefined
 let stopped = false,
-  refreshing = false,
-  selectionEpoch = 0
+  selectionEpoch = 0,
+  snapshotEpoch = 0
+const valid = (epoch = selectionEpoch) => !stopped && canRead.value && epoch === selectionEpoch
+function syncRecoveries() {
+  recoveryError.value = ''
+  try {
+    recoveries.value = ownerId && canRead.value ? readTaskControls(ownerId) : []
+  } catch {
+    // 读不到旧命令时不能另发新命令，否则可能重复执行已经成功但丢失回执的控制。
+    recoveries.value = []
+    recoveryError.value = '原任务控制记录无法读取，请恢复浏览器存储后重试；暂不能发送新控制。'
+  }
+}
+function releasePending() {
+  if (pending.value) removeTaskControl(pending.value)
+  pending.value = null
+  syncRecoveries()
+}
+function clearDetail() {
+  selectionEpoch++
+  stream?.close()
+  cancelDialog.value?.close()
+  selected.value = null
+  steps.value = []
+  stepsCursor.value = null
+  pending.value = null
+  confirmCancel.value = false
+  detailLoading.value = false
+  stepsLoading.value = false
+}
+watch(
+  canRead,
+  (allowed) => {
+    if (!allowed) {
+      listEpoch++
+      clearDetail()
+      items.value = []
+      recoveries.value = []
+      recoveryError.value = ''
+      nextCursor.value = null
+      totalCount.value = null
+      pageHistory.value = []
+      loading.value = false
+      error.value = ''
+      notice.value = ''
+    } else {
+      // 撤权只清内存投影；重新授权后先恢复原命令，避免用新commandId覆盖未知控制。
+      syncRecoveries()
+    }
+  },
+  { flush: 'sync' }
+)
+watch(
+  canControl,
+  (allowed) => {
+    if (!allowed) dismissCancel()
+  },
+  { flush: 'sync' }
+)
 
 function filters(cursor?: string) {
   const query = new URLSearchParams(appliedFilters)
@@ -301,19 +510,32 @@ function filters(cursor?: string) {
   return query.toString() ? `?${query}` : ''
 }
 async function loadList(cursor?: string) {
+  if (loading.value || !canRead.value) return false
+  const epoch = ++listEpoch
   loading.value = true
-  error.value = ''
+  listError.value = ''
   try {
     const result = (await api.request<TaskList>(`/tasks${filters(cursor)}`, { schema: 'TaskList' }))
       .data
-    if (stopped) return
+    if (stopped || !canRead.value || epoch !== listEpoch) return false
     items.value = result.items
     totalCount.value = result.totalCount
     nextCursor.value = result.nextCursor
+    currentCursor.value = cursor ?? null
+    return true
   } catch (failure) {
-    error.value = failure instanceof Error ? failure.message : '任务列表读取失败，请刷新重试。'
+    if (stopped || !canRead.value || epoch !== listEpoch) return false
+    if (failure instanceof ApiError && [401, 403, 404].includes(failure.status)) {
+      items.value = []
+      nextCursor.value = null
+      totalCount.value = null
+      pageHistory.value = []
+      clearDetail()
+    }
+    listError.value = failure instanceof Error ? failure.message : '任务列表读取失败，请刷新重试。'
+    return false
   } finally {
-    loading.value = false
+    if (epoch === listEpoch) loading.value = false
   }
 }
 async function reload() {
@@ -333,108 +555,194 @@ async function reload() {
     appliedFilters.set('to', new Date(toDate.value + 'T23:59:59.999+08:00').toISOString())
   currentCursor.value = null
   pageHistory.value = []
+  items.value = []
+  nextCursor.value = null
+  totalCount.value = null
   await loadList()
+}
+const refreshList = () => loadList(currentCursor.value ?? undefined)
+function clearFilters() {
+  search.value = ''
+  state.value = ''
+  capabilityFilter.value = ''
+  queueFilter.value = ''
+  fromDate.value = ''
+  toDate.value = ''
+  void reload()
 }
 async function nextPage() {
   if (!nextCursor.value || loading.value) return
-  pageHistory.value.push(currentCursor.value)
-  currentCursor.value = nextCursor.value
-  await loadList(currentCursor.value)
+  const previous = currentCursor.value
+  if (await loadList(nextCursor.value)) pageHistory.value.push(previous)
 }
 async function previousPage() {
   if (!pageHistory.value.length || loading.value) return
-  currentCursor.value = pageHistory.value.pop() ?? null
-  await loadList(currentCursor.value ?? undefined)
+  if (await loadList(pageHistory.value[pageHistory.value.length - 1] ?? undefined))
+    pageHistory.value.pop()
 }
 async function rowControl(id: string, action: TaskAction, event: Event) {
   // 事件派发结束后currentTarget会被清空，必须在读取任务快照前保存触发元素。
   const trigger = event.currentTarget
-  await selectTask(id)
+  if (!canControl.value) return
+  if (!(await selectTask(id))) return
   if (selected.value?.id === id && !pending.value && selected.value.allowedActions.includes(action))
     requestControl(action, trigger)
 }
 
-async function refreshSelected(includeSteps = true) {
-  if (!selected.value || refreshing) return
-  refreshing = true
+async function refreshSelected(includeSteps = true, background = false) {
+  if (!selected.value || detailLoading.value || !valid()) return false
+  if (background && (confirmCancel.value || controlling.value)) return false
+  // 自动核对不能反复禁用当前焦点按钮；手动读取仍锁住操作，较晚请求淘汰旧快照。
+  if (!background) detailLoading.value = true
+  stepsLoading.value = false
+  detailError.value = ''
   const id = selected.value.id,
-    epoch = selectionEpoch
+    epoch = selectionEpoch,
+    request = ++snapshotEpoch,
+    current = () => valid(epoch) && request === snapshotEpoch
   try {
     const result = (await api.request<Task>(`/tasks/${id}`, { schema: 'Task' })).data
-    if (stopped || epoch !== selectionEpoch) return
+    if (!current()) return false
+    if (result.id !== id) throw new Error('任务回执身份不一致。')
+    if (result.revision < selected.value!.revision) return false
     selected.value = result
     const index = items.value.findIndex((task) => task.id === id)
     if (index >= 0) items.value[index] = result
     if (
       pending.value &&
-      result.controlReceipts.some((receipt) => receipt.id === pending.value!.commandId)
+      result.controlReceipts.some(
+        (receipt) =>
+          receipt.id === pending.value!.body.commandId &&
+          receipt.taskId === id &&
+          receipt.action === pending.value!.body.action
+      )
     ) {
-      pending.value = null
+      releasePending()
       notice.value = '已确认上次控制回执。'
       error.value = ''
     }
     if (includeSteps) {
-      const resultSteps = (
-        await api.request<TaskStepList>(`/tasks/${id}/steps`, { schema: 'TaskStepList' })
-      ).data
-      if (!stopped && epoch === selectionEpoch) {
-        steps.value = resultSteps.items
-        stepsCursor.value = resultSteps.nextCursor
+      stepsLoading.value = true
+      stepsError.value = ''
+      try {
+        const resultSteps = (
+          await api.request<TaskStepList>(`/tasks/${id}/steps`, { schema: 'TaskStepList' })
+        ).data
+        if (current()) {
+          if (resultSteps.items.some((step) => step.taskId !== id))
+            throw new Error('执行记录不属于当前任务。')
+          steps.value = resultSteps.items
+          stepsCursor.value = resultSteps.nextCursor
+        }
+      } catch (failure) {
+        if (!current()) return false
+        stepsError.value = failure instanceof Error ? failure.message : '执行记录读取失败'
+        if (failure instanceof ApiError && [401, 403, 404].includes(failure.status)) {
+          steps.value = []
+          stepsCursor.value = null
+        }
+      } finally {
+        if (current()) stepsLoading.value = false
       }
     }
+    return true
   } catch (failure) {
-    if (epoch !== selectionEpoch || stopped) return
-    error.value = failure instanceof Error ? failure.message : '任务状态读取失败，请刷新重试。'
+    if (!current()) return false
+    detailError.value =
+      failure instanceof Error ? failure.message : '任务状态读取失败，请刷新重试。'
     if (failure instanceof ApiError && [401, 403, 404].includes(failure.status)) {
-      stream?.close()
-      selected.value = null
-      steps.value = []
-      pending.value = null
+      clearDetail()
+      error.value = detailError.value
     }
+    return false
   } finally {
-    refreshing = false
+    if (current() && !background) detailLoading.value = false
   }
 }
 
-async function selectTask(id: string) {
-  if (pending.value || controlling.value) {
+async function selectTask(id: string, reveal = false, event?: Event) {
+  if (
+    !valid() ||
+    pending.value ||
+    controlling.value ||
+    detailLoading.value ||
+    confirmCancel.value
+  ) {
     error.value = '请先核对当前任务的控制回执。'
-    return
+    return false
   }
+  if (event?.currentTarget instanceof HTMLElement) detailTrigger = event.currentTarget
   selectionEpoch += 1
   stream?.close()
   steps.value = []
+  stepsCursor.value = null
+  stepsError.value = ''
+  detailError.value = ''
+  connectionLost.value = false
   confirmCancel.value = false
   selected.value = items.value.find((task) => task.id === id) ?? null
   if (!selected.value) {
     const epoch = selectionEpoch
+    // 列表外的关联任务也要锁住选择入口，避免连续点击并发读取不同任务。
+    detailLoading.value = true
     try {
       // 资料关联任务可能不在任务首批列表，按确切身份读取，避免要求用户自行翻页寻找。
       const result = await api.request<Task>(`/tasks/${id}`, { schema: 'Task' })
-      if (stopped || epoch !== selectionEpoch) return
+      if (!valid(epoch)) return false
+      if (result.data.id !== id) throw new Error('任务回执身份不一致。')
       selected.value = result.data
     } catch (failure) {
-      if (!stopped && epoch === selectionEpoch)
+      if (valid(epoch))
         error.value = failure instanceof Error ? failure.message : '关联任务读取失败'
-      return
+      return false
+    } finally {
+      if (valid(epoch)) detailLoading.value = false
     }
   }
-  await refreshSelected()
-  if (stopped || selected.value?.id !== id) return
+  syncRecoveries()
+  pending.value = recoveries.value.find((value) => value.taskId === id) ?? null
+  const loaded = await refreshSelected()
+  if (!valid() || selected.value?.id !== id || !loaded) return false
+  if (reveal) {
+    // 详情位于分页列表之后，显式打开时滚动并聚焦，避免点击后误以为没有响应。
+    await nextTick()
+    detailHeading.value?.focus({ preventScroll: true })
+    detailHeading.value?.scrollIntoView({ block: 'start' })
+  }
   stream = new EventSource(`/api/v1/tasks/${id}/events`, { withCredentials: true })
   // 通知内容不是状态权威；丢事件、重连和周期核对均读取服务端快照。
   stream.addEventListener('snapshot', () => {
-    void refreshSelected()
+    void refreshSelected(true, true)
   })
   stream.onopen = () => {
-    void refreshSelected()
+    connectionLost.value = false
+    void refreshSelected(true, true)
   }
+  stream.onerror = () => {
+    if (selected.value?.id === id) connectionLost.value = true
+  }
+  return true
+}
+async function closeDetail() {
+  if (pending.value || controlling.value) return
+  clearDetail()
+  await nextTick()
+  detailTrigger?.focus()
 }
 
 async function moreSteps() {
-  if (!selected.value || !stepsCursor.value) return
+  if (
+    !selected.value ||
+    !stepsCursor.value ||
+    stepsLoading.value ||
+    detailLoading.value ||
+    !valid()
+  )
+    return
   const id = selected.value.id,
     epoch = selectionEpoch
+  stepsLoading.value = true
+  stepsError.value = ''
   try {
     const result = (
       await api.request<TaskStepList>(
@@ -442,63 +750,114 @@ async function moreSteps() {
         { schema: 'TaskStepList' }
       )
     ).data
-    if (epoch !== selectionEpoch || stopped) return
+    if (!valid(epoch)) return
+    if (result.items.some((step) => step.taskId !== id)) throw new Error('执行记录不属于当前任务。')
     steps.value.push(...result.items)
     stepsCursor.value = result.nextCursor
   } catch (failure) {
-    if (epoch === selectionEpoch && !stopped)
-      error.value = failure instanceof Error ? failure.message : '步骤读取失败，请重试。'
+    if (!valid(epoch)) return
+    stepsError.value = failure instanceof Error ? failure.message : '执行记录读取失败，请重试。'
+    if (failure instanceof ApiError && [401, 403, 404].includes(failure.status)) {
+      steps.value = []
+      stepsCursor.value = null
+    }
+  } finally {
+    if (valid(epoch)) stepsLoading.value = false
   }
 }
 function requestControl(action: TaskAction, trigger: EventTarget | null) {
+  if (
+    !canControl.value ||
+    !!recoveryError.value ||
+    !!detailError.value ||
+    !selected.value?.allowedActions.includes(action) ||
+    pending.value ||
+    controlling.value ||
+    detailLoading.value
+  )
+    return
   lastControlButton = trigger instanceof HTMLElement ? trigger : null
   if (action === 'cancel') {
     confirmCancel.value = true
-    void nextTick(() => cancelDialog.value?.focus())
+    void nextTick(() => {
+      cancelDialog.value?.showModal()
+      cancelDialog.value?.focus()
+    })
   } else void control(action)
 }
 function dismissCancel() {
+  cancelDialog.value?.close()
   confirmCancel.value = false
   void nextTick(() => lastControlButton?.focus())
 }
 async function control(action: TaskAction) {
-  if (!selected.value || controlling.value) return
-  pending.value ??= { commandId: crypto.randomUUID(), action }
+  if (!selected.value || controlling.value || !canControl.value || !valid() || recoveryError.value)
+    return
+  if (!pending.value && !selected.value.allowedActions.includes(action)) return
+  const replaying = !!pending.value,
+    epoch = selectionEpoch,
+    id = selected.value.id
   controlling.value = true
   error.value = ''
+  cancelDialog.value?.close()
   confirmCancel.value = false
   try {
-    await api.request<TaskCommand>(`/tasks/${selected.value.id}/controls`, {
-      method: 'POST',
-      body: pending.value,
+    pending.value ??= {
+      ownerId: ownerId!,
+      taskId: id,
       etag: `"${selected.value.revision}"`,
-      idempotencyKey: pending.value.commandId,
+      body: { commandId: crypto.randomUUID(), action },
+    }
+    saveTaskControl(pending.value)
+    const saved = pending.value
+    const result = await api.request<TaskCommand>(`/tasks/${id}/controls`, {
+      method: 'POST',
+      body: saved.body,
+      etag: saved.etag,
+      idempotencyKey: saved.body.commandId,
       schema: 'TaskCommand',
     })
-    pending.value = null
+    if (!valid(epoch)) return
+    if (
+      result.data.taskId !== id ||
+      result.data.id !== saved.body.commandId ||
+      result.data.action !== saved.body.action
+    )
+      throw new Error('控制回执与原命令不一致，请保留原请求核对。')
+    releasePending()
     notice.value = '控制请求已受理，正在同步任务状态。'
   } catch (failure) {
+    if (!valid(epoch)) return
     error.value = failure instanceof Error ? failure.message : '连接中断，控制结果待确认。'
     // 只有明确的客户端拒绝可以丢弃本地命令；未知结果保留同一commandId，禁止盲目重发新指令。
-    if (failure instanceof ApiError && failure.status < 500) pending.value = null
+    // 未知请求的再次拒绝不能证明原命令没成功；408/429同样须继续核对原身份。
+    if (
+      !replaying &&
+      failure instanceof ApiError &&
+      failure.status < 500 &&
+      ![408, 429].includes(failure.status)
+    )
+      releasePending()
+    else syncRecoveries()
   } finally {
     controlling.value = false
-    await refreshSelected()
+    if (valid(epoch)) await refreshSelected()
   }
 }
 async function retryPending() {
   await refreshSelected(false)
-  if (pending.value) await control(pending.value.action)
+  if (pending.value && !detailError.value) await control(pending.value.body.action)
 }
 function poll() {
   timer = setTimeout(() => {
-    void refreshSelected().finally(() => {
+    void refreshSelected(true, true).finally(() => {
       if (!stopped) poll()
     })
   }, 5000)
 }
 onMounted(() => {
-  void reload()
+  syncRecoveries()
+  if (!props.detailOnly) void reload()
   if (props.initialTaskId) void selectTask(props.initialTaskId)
   poll()
 })
@@ -507,12 +866,22 @@ onUnmounted(() => {
   selectionEpoch += 1
   stream?.close()
   if (timer) clearTimeout(timer)
+  cancelDialog.value?.close()
 })
 </script>
 
 <style scoped>
 .task-detail {
   border-left: 3px solid #3157d5;
+  scroll-margin-top: 24px;
+}
+.task-detail-id {
+  font-size: 13px;
+  color: #52647d;
+  overflow-wrap: anywhere;
+}
+.execution-heading {
+  margin-top: 24px;
 }
 .checkpoint-grid {
   display: grid;
@@ -583,6 +952,34 @@ onUnmounted(() => {
   flex-wrap: wrap;
   gap: 14px 12px;
 }
+.task-filter-fields {
+  display: contents;
+}
+.task-center,
+.task-list,
+.task-detail {
+  min-width: 0;
+}
+.task-table {
+  table-layout: fixed;
+}
+.task-table td,
+.task-table th {
+  overflow-wrap: anywhere;
+}
+.task-detail .row-actions,
+.task-actions {
+  flex-wrap: wrap;
+}
+.receipt-list {
+  padding-left: 20px;
+  overflow-wrap: anywhere;
+}
+.receipt-list small {
+  display: block;
+  color: #52647d;
+  font-size: 13px;
+}
 .task-detail progress {
   width: 100%;
   height: 8px;
@@ -602,10 +999,8 @@ onUnmounted(() => {
   font-size: 15px;
 }
 .cancel-confirm {
+  width: min(560px, calc(100vw - 96px));
   padding: 18px;
-  background: #fff8e9;
-  border: 1px solid #f2dca4;
-  border-radius: 8px;
 }
 .cancel-confirm button {
   margin-right: 8px;

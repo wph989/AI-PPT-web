@@ -16,7 +16,7 @@
         <button class="primary" :disabled="busy || !!error || exporting" @click="exportPptx">
           导出 PPTX
         </button>
-        <button :disabled="busy || exporting" @click="close">返回文稿列表</button>
+        <button :disabled="busy || exporting" @click="close">关闭本地文稿</button>
       </div>
     </header>
     <p class="import-note">

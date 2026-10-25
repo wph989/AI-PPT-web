@@ -3,7 +3,7 @@
     <header class="design-heading">
       <div>
         <p class="eyebrow">PAGECRAFT / 我的创作空间</p>
-        <h1 id="knowledge-title">我的知识库</h1>
+        <h1 id="knowledge-title" ref="heading" tabindex="-1">我的知识库</h1>
         <p class="muted">整理个人与团队资料，为创作保留可核对的依据。</p>
       </div>
       <div class="knowledge-heading-actions">
@@ -54,38 +54,60 @@
             placeholder="按知识库名称或简介查询"
         /></label>
         <button :disabled="busy || !canRead || editorOpen">查询</button
+        ><button
+          v-if="queryDraft || query"
+          type="button"
+          :disabled="busy || editorOpen"
+          @click="clearSearch"
+        >
+          清除搜索</button
         ><button type="button" :disabled="busy || !canRead || editorOpen" @click="load()">
           刷新列表
         </button>
       </form>
       <p v-if="error" class="error" role="alert">{{ error }}</p>
       <p v-if="notice" role="status">{{ notice }}</p>
-      <div class="view-toggle">
-        <button :aria-pressed="layout === 'cards'" @click="layout = 'cards'">卡片</button
-        ><button :aria-pressed="layout === 'list'" @click="layout = 'list'">列表</button>
+      <div class="knowledge-results-heading">
+        <p class="muted">
+          本页 {{ items.length }} 个知识库 · {{ total === null ? '总数待统计' : `共 ${total} 个` }}
+        </p>
+        <div class="view-toggle" aria-label="知识库显示方式">
+          <button :aria-pressed="layout === 'cards'" @click="layout = 'cards'">卡片</button
+          ><button :aria-pressed="layout === 'list'" @click="layout = 'list'">列表</button>
+        </div>
       </div>
       <div v-if="layout === 'cards'" class="catalog-cards">
         <article v-for="item in items" :key="item.id">
-          <h2>{{ item.name }}</h2>
-          <small>{{ item.id }}</small>
-          <p>{{ item.description || '暂无说明' }}</p>
-          <p>
-            {{ item.documentCount }} 份资料 ·
-            {{ item.visibility === 'private' ? '个人' : '团队共享' }}
+          <div class="knowledge-card-heading">
+            <span class="knowledge-card-icon" aria-hidden="true">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6">
+                <path d="M12 5v16M3 4c4-1 7 0 9 2 2-2 5-3 9-2v15c-4-1-7 0-9 2-2-2-5-3-9-2z" />
+              </svg>
+            </span>
+            <span class="design-pill">
+              {{ item.visibility === 'private' ? '个人' : '团队共享' }}
+            </span>
+          </div>
+          <h2 :title="item.name">{{ item.name }}</h2>
+          <p class="knowledge-card-description">{{ item.description || '暂无说明' }}</p>
+          <p class="knowledge-card-counts">
+            {{ item.documentCount }} 份资料 · 已启用 {{ item.enabledDocumentCount ?? '待统计' }} 份
           </p>
-          <button
-            :disabled="editorOpen || !!sourceKnowledge || !actions.includes('source.read')"
-            @click="openSources(item, $event)"
-          >
-            查看资料</button
-          ><button :disabled="editorOpen || !!sourceKnowledge" @click="open(item.id, $event)">
-            {{ manages(item) ? '编辑知识库' : '查看知识库' }}</button
-          ><button
-            :disabled="editorOpen || !!sourceKnowledge || !manages(item) || !managesSources(item)"
-            @click="openDelete(item, $event)"
-          >
-            删除知识库
-          </button>
+          <div class="knowledge-card-actions">
+            <button
+              :disabled="editorOpen || !!sourceKnowledge || !actions.includes('source.read')"
+              @click="openSources(item, $event)"
+            >
+              查看资料</button
+            ><button :disabled="editorOpen || !!sourceKnowledge" @click="open(item.id, $event)">
+              {{ manages(item) ? '编辑知识库' : '查看知识库' }}</button
+            ><button
+              :disabled="editorOpen || !!sourceKnowledge || !manages(item) || !managesSources(item)"
+              @click="openDelete(item, $event)"
+            >
+              删除知识库
+            </button>
+          </div>
         </article>
       </div>
       <div v-if="layout === 'list' || !items.length" class="knowledge-table">
@@ -106,7 +128,7 @@
               :data-selected="editorOpen && editingId === item.id"
             >
               <td>
-                <strong>{{ item.name }}</strong
+                <strong :title="item.name">{{ item.name }}</strong
                 ><small class="knowledge-id">{{ item.id }}</small>
               </td>
               <td>{{ item.description || '暂无说明' }}</td>
@@ -225,7 +247,7 @@
         :actions="actions"
         :can-manage="managesSources(sourceKnowledge)"
         @close="closeSources"
-        @changed="load()"
+        @changed="refreshWorkspace"
         @locked="sourceLocked = $event"
       >
         <template #settings
@@ -246,7 +268,7 @@
   </section>
 </template>
 <script setup lang="ts">
-import { computed, nextTick, onMounted, ref } from 'vue'
+import { computed, nextTick, onActivated, onBeforeUnmount, onDeactivated, ref, watch } from 'vue'
 import type { KnowledgeBase, KnowledgeList, Workspace } from '@aippt/protocol/types'
 import { api, ApiError } from '../shared/api'
 import { useSession } from '../identity/session'
@@ -296,7 +318,58 @@ const actions = computed(() =>
 )
 const canRead = computed(() => actions.value.includes('knowledge.read')),
   canCreate = computed(() => actions.value.includes('knowledge.create'))
-let trigger: HTMLElement | null = null
+const heading = ref<HTMLElement>()
+let trigger: HTMLElement | null = null,
+  sourceTrigger: HTMLElement | null = null,
+  active = true,
+  requestEpoch = 0,
+  scopeEpoch = 0
+const owner = computed(() => session.me?.user.id ?? '')
+function clearPrivateState() {
+  requestEpoch++
+  busy.value = false
+  items.value = []
+  nextCursor.value = null
+  total.value = null
+  pageCursor.value = null
+  pageHistory.value = []
+  sourceKnowledge.value = null
+  sourceLocked.value = false
+  editorOpen.value = false
+  deleting.value = null
+  pendingDeletions.value = []
+  notice.value = ''
+}
+watch(
+  owner,
+  () => {
+    scopeEpoch++
+    clearPrivateState()
+    teamActions.value = []
+    scope.value = 'personal'
+    query.value = ''
+    queryDraft.value = ''
+    if (active) void load()
+  },
+  { flush: 'sync' }
+)
+watch(
+  canRead,
+  (allowed) => {
+    if (!allowed) clearPrivateState()
+  },
+  { flush: 'sync' }
+)
+watch(
+  () => actions.value.includes('source.read'),
+  (allowed) => {
+    if (!allowed) {
+      sourceKnowledge.value = null
+      sourceLocked.value = false
+    }
+  },
+  { flush: 'sync' }
+)
 const manages = (item: KnowledgeBase) =>
   actions.value.includes('knowledge.manage') &&
   (item.ownerId === session.me?.user.id ||
@@ -341,23 +414,41 @@ async function deletionChanged() {
   await load()
 }
 function openSources(item: KnowledgeBase, event: Event) {
-  trigger = event.currentTarget as HTMLElement
+  if (
+    sourceLocked.value ||
+    editorOpen.value ||
+    !canRead.value ||
+    !actions.value.includes('source.read')
+  )
+    return
+  // 工作区入口与设置弹窗入口分开保存，返回目录时不能聚焦已卸载的设置按钮。
+  if (!sourceKnowledge.value) sourceTrigger = event.currentTarget as HTMLElement
   sourceKnowledge.value = item
 }
 async function closeSources() {
   if (sourceLocked.value) return
   sourceKnowledge.value = null
+  sourceLocked.value = false
   await nextTick()
-  trigger?.focus()
+  if (sourceTrigger?.isConnected) sourceTrigger.focus()
+  else heading.value?.focus()
 }
 async function load(targetCursor: string | null = pageCursor.value) {
-  readPendingDeletions()
-  if (busy.value) return
+  if (!active || busy.value) return false
   if (!canRead.value) {
-    items.value = []
-    nextCursor.value = null
-    return
+    clearPrivateState()
+    return false
   }
+  readPendingDeletions()
+  const epoch = ++requestEpoch,
+    actor = owner.value,
+    selectedScope = scope.value
+  const current = () =>
+    active &&
+    epoch === requestEpoch &&
+    actor === owner.value &&
+    selectedScope === scope.value &&
+    canRead.value
   busy.value = true
   error.value = ''
   try {
@@ -369,28 +460,70 @@ async function load(targetCursor: string | null = pageCursor.value) {
         ...(workspaceId.value ? { workspaceId: workspaceId.value } : {}),
       })
     ).data
+    if (!current()) return false
     items.value = data.items
+    const selected = data.items.find((item) => item.id === sourceKnowledge.value?.id)
+    if (selected) sourceKnowledge.value = selected
     nextCursor.value = data.nextCursor
     pageCursor.value = targetCursor
     total.value = data.totalCount
     return true
   } catch (failure) {
+    if (!current()) return false
     if (failure instanceof ApiError && [401, 403, 404].includes(failure.status)) {
-      items.value = []
-      nextCursor.value = null
-      pageHistory.value = []
-      pageCursor.value = null
-      total.value = null
+      clearPrivateState()
     }
     error.value =
       (failure instanceof Error ? failure.message : '知识库读取失败') +
       (items.value.length ? '；当前显示上次成功读取的快照。' : '')
     return false
   } finally {
-    busy.value = false
+    if (epoch === requestEpoch) busy.value = false
+  }
+}
+async function refreshWorkspace() {
+  const selected = sourceKnowledge.value
+  await load()
+  // 搜索/分页可能不再包含当前库，设置保存后仍需单独核对当前工作区的权威信息。
+  if (
+    !selected ||
+    !active ||
+    !canRead.value ||
+    sourceKnowledge.value?.id !== selected.id ||
+    items.value.some((item) => item.id === selected.id)
+  )
+    return
+  const epoch = requestEpoch,
+    actor = owner.value
+  try {
+    const result = await api.request<KnowledgeBase>(`/knowledge-bases/${selected.id}`, {
+      schema: 'KnowledgeBase',
+      ...(selected.workspaceId ? { workspaceId: selected.workspaceId } : {}),
+    })
+    if (
+      !active ||
+      epoch !== requestEpoch ||
+      actor !== owner.value ||
+      !canRead.value ||
+      sourceKnowledge.value?.id !== selected.id
+    )
+      return
+    if (result.data.id !== selected.id || result.data.workspaceId !== selected.workspaceId)
+      throw new Error('知识库回执身份不一致。')
+    sourceKnowledge.value = result.data
+  } catch (failure) {
+    if (!active || epoch !== requestEpoch || actor !== owner.value) return
+    if (failure instanceof ApiError && [401, 403, 404].includes(failure.status)) {
+      sourceKnowledge.value = null
+      sourceLocked.value = false
+    }
+    error.value = failure instanceof Error ? failure.message : '当前知识库刷新失败'
   }
 }
 async function changeScope() {
+  const generation = ++scopeEpoch,
+    actor = owner.value
+  clearPrivateState()
   items.value = []
   nextCursor.value = null
   pageCursor.value = null
@@ -404,23 +537,31 @@ async function changeScope() {
   if (workspaceId.value) {
     busy.value = true
     try {
-      teamActions.value = (
+      const workspace = (
         await api.request<Workspace>(`/workspaces/${workspaceId.value}`, {
           workspaceId: workspaceId.value,
           schema: 'Workspace',
         })
-      ).data.actions
+      ).data
+      if (!active || generation !== scopeEpoch || actor !== owner.value) return
+      teamActions.value = workspace.actions
     } catch (failure) {
+      if (!active || generation !== scopeEpoch || actor !== owner.value) return
       error.value = failure instanceof Error ? failure.message : '团队授权读取失败'
     } finally {
-      busy.value = false
+      if (generation === scopeEpoch) busy.value = false
     }
   }
   await load()
 }
 function search() {
+  if (busy.value || !canRead.value || editorOpen.value) return
   query.value = queryDraft.value.trim()
   resetPage()
+}
+function clearSearch() {
+  queryDraft.value = ''
+  search()
 }
 async function more() {
   const previous = pageCursor.value
@@ -439,9 +580,24 @@ async function close() {
 }
 async function changed() {
   notice.value = '知识库已保存。'
-  await load()
+  await refreshWorkspace()
 }
-onMounted(() => load())
+onActivated(() => {
+  active = true
+  // 缓存返回时刷新授权和目录，正在核对的工作区实例继续保留。
+  void load()
+})
+onDeactivated(() => {
+  active = false
+  requestEpoch++
+  scopeEpoch++
+  busy.value = false
+})
+onBeforeUnmount(() => {
+  active = false
+  requestEpoch++
+  scopeEpoch++
+})
 </script>
 <style scoped>
 .knowledge-workspace {
@@ -499,10 +655,66 @@ onMounted(() => load())
   margin-top: 20px;
 }
 .catalog-cards article {
+  display: flex;
+  flex-direction: column;
   padding: 20px;
   background: white;
   border: 1px solid #dbe3f1;
   border-radius: 10px;
+}
+.knowledge-results-heading,
+.knowledge-card-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+}
+.knowledge-results-heading p {
+  margin: 0;
+}
+.knowledge-card-heading {
+  margin-bottom: 20px;
+}
+.knowledge-card-icon {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  color: #3157d5;
+  background: #eaf0ff;
+  border-radius: 10px;
+}
+.knowledge-card-icon svg {
+  width: 24px;
+  height: 24px;
+}
+.knowledge-card-description {
+  color: #52647d;
+  white-space: pre-wrap;
+}
+.knowledge-card-counts {
+  margin-top: auto;
+  color: #52647d;
+  font-size: 15px;
+}
+.knowledge-card-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding-top: 16px;
+  border-top: 1px solid #e1e7ef;
+}
+.knowledge-card-actions button {
+  min-height: 34px;
+  padding: 5px 9px;
+}
+.knowledge-card-actions button:first-child {
+  color: #3157d5;
+  border-color: #cddbf8;
+  background: #eef3ff;
+}
+.knowledge-card-actions button:last-child {
+  color: #ad3f32;
 }
 .catalog-cards small,
 .catalog-cards p {

@@ -1,5 +1,6 @@
 import { expect, test } from '@playwright/test'
 import { navigate } from './navigation'
+import { checkDesktopDialog } from './desktop-dialog'
 const owner = '00000000-0000-4000-8000-000000000001',
   resource = '00000000-0000-4000-8000-000000000002',
   now = '2026-10-11T00:00:00Z'
@@ -79,9 +80,10 @@ test('知识库创建丢响应原键核对、CAS草稿、焦点和三档桌面�
   await page.goto('/')
   await navigate(page, '我的知识库')
   await page.getByRole('button', { name: '＋ 新建知识库', exact: true }).click()
-  const editor = page.getByRole('region', { name: '新建知识库' })
+  const editor = page.getByRole('dialog', { name: '新建知识库' })
   await editor.getByLabel('知识库名称').fill('年度经营资料')
   await editor.getByLabel('知识库说明').fill('年度报告、产品研究与项目参考。')
+  await checkDesktopDialog(page, editor, info, 'knowledge-create')
   await editor.getByRole('button', { name: '创建知识库', exact: true }).click()
   await expect(editor.getByRole('alert')).toContainText('尚未确认')
   await expect(editor.getByRole('button', { name: '关闭', exact: true })).toBeDisabled()
@@ -90,7 +92,7 @@ test('知识库创建丢响应原键核对、CAS草稿、焦点和三档桌面�
   expect(creates).toBe(2)
   const edit = page.getByRole('button', { name: '编辑知识库', exact: true })
   await edit.click()
-  const detail = page.getByRole('region', { name: '知识库详情' })
+  const detail = page.getByRole('dialog', { name: '知识库详情' })
   await expect(detail.getByLabel('知识库名称')).toHaveValue('年度经营资料')
   await detail.getByLabel('知识库名称').fill('我的保留草稿')
   await detail.getByRole('button', { name: '保存知识库', exact: true }).click()
@@ -101,13 +103,14 @@ test('知识库创建丢响应原键核对、CAS草稿、焦点和三档桌面�
   await expect(detail.getByRole('status')).toContainText('已保存')
   await detail.getByLabel('知识库名称').press('Escape')
   await expect(edit).toBeFocused()
+  await page.getByRole('button', { name: '卡片', exact: true }).click()
   await page.getByRole('heading', { name: '我的知识库', exact: true }).click()
   await page.evaluate(() => window.scrollTo(0, 0))
   for (const width of [1440, 1920, 2560]) {
     await page.setViewportSize({ width, height: 1000 })
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
     await page.screenshot({
-      path: info.outputPath(`formal-knowledge-${width}.png`),
+      path: info.outputPath(`formal-knowledge-cards-${width}.png`),
       fullPage: true,
     })
   }

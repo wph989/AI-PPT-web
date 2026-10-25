@@ -24,19 +24,38 @@
           <button
             class="text-action"
             type="button"
-            disabled
-            title="首页资料选择尚未接通，请进入文稿会话配置资料范围"
+            :disabled="
+              busy || (!!pending && !pending.sourceRejected) || invalidRecovery || !canChooseSources
+            "
+            aria-haspopup="dialog"
+            aria-describedby="creation-availability"
+            title="选择后会随主题一起交接到文稿会话"
+            @click="openSources"
           >
-            ＋ 添加资料或知识库
+            ＋ 添加资料或知识库{{ sourceCount ? `（已选 ${sourceCount}）` : '' }}
           </button>
           <button
             class="primary-action"
             type="button"
-            :disabled="busy || !canCreate || invalidRecovery || (!pending && !topic.trim())"
+            :disabled="
+              busy ||
+              !canCreate ||
+              !canSaveSources ||
+              invalidRecovery ||
+              (!pending && !topic.trim())
+            "
             @click="start"
             aria-describedby="creation-availability"
           >
-            {{ busy ? '正在受理…' : pending ? '核对原创作请求' : '开始创作' }}
+            {{
+              busy
+                ? '正在受理…'
+                : pending?.sourceConflict
+                  ? '确认使用所选资料范围'
+                  : pending
+                    ? '核对原创作请求'
+                    : '开始创作'
+            }}
             <span aria-hidden="true">→</span>
           </button>
         </div>
@@ -46,9 +65,39 @@
               ? '先进入会话确认资料、生成方式与范围，再将主题发送给创作助手。'
               : '开始创作需要个人文稿创建、会话读写、模型使用和任务读取权限。'
           }}
+          {{
+            !canSaveSources
+              ? '保存所选资料范围需要文稿编辑和来源读取权限。'
+              : canChooseSources
+                ? '支持选择已解析资料或整个知识库，进入会话后确认生成。'
+                : '选择资料需要知识库、资料和资产读取权限。'
+          }}
         </p>
+        <p v-if="sourceCount" class="selected-sources" role="status">
+          已选 {{ libraries.length }} 个知识库、{{ attachments.length }} 个资料版本
+          <button
+            type="button"
+            class="text-action"
+            :disabled="busy || (!!pending && !pending.sourceRejected)"
+            @click="clearSources"
+          >
+            移除全部资料
+          </button>
+        </p>
+        <div v-if="pending?.sourceConflict" class="design-notice" role="status">
+          当前文稿已有不同的来源设置，请核对后确认是否使用首页选择。
+          <p v-if="conflictPolicy">
+            当前范围：{{ conflictPolicy.knowledgeBaseIds.length }} 个知识库、{{
+              conflictPolicy.sourceVersionIds.length
+            }}
+            个资料版本；{{ conflictPolicy.mode === 'mixed' ? '允许联网来源' : '仅使用所选资料' }}。
+          </p>
+        </div>
         <p v-if="pending" role="status">原请求尚未确认，核对将复用原文稿身份。</p>
         <p v-if="error" class="error" role="alert">{{ error }}</p>
+        <p v-if="pending?.sourceRejected" role="status">
+          所选资料未被接受，可重新选择或移除；已创建的文稿会继续复用。
+        </p>
         <div class="suggestions" aria-label="创作示例">
           <span>试试这些</span>
           <button
@@ -56,7 +105,7 @@
             :key="suggestion"
             type="button"
             :disabled="busy || !!pending || invalidRecovery"
-            @click="topic = suggestion"
+            @click="selectSuggestion(suggestion)"
           >
             {{ suggestion }}
           </button>
@@ -82,64 +131,207 @@
 
     <nav class="quick-actions" aria-label="创作快捷入口">
       <button @click="$emit('navigate', 'templates')">
-        <span aria-hidden="true">▧</span
+        <span aria-hidden="true"
+          ><svg viewBox="0 0 24 24">
+            <rect x="3" y="4" width="18" height="16" rx="2" />
+            <path d="M3 10h18M10 10v10" /></svg></span
         ><span><strong>从模板开始</strong><small>让每一页保持品牌一致</small></span
         ><span aria-hidden="true">→</span>
       </button>
-      <button @click="$emit('navigate', 'knowledge')">
-        <span aria-hidden="true">▤</span
+      <button
+        :disabled="
+          busy || (!!pending && !pending.sourceRejected) || invalidRecovery || !canChooseSources
+        "
+        @click="openSources"
+      >
+        <span aria-hidden="true"
+          ><svg viewBox="0 0 24 24">
+            <path
+              d="M12 5c-3-2-6-2-9-1v15c3-1 6-1 9 1 3-2 6-2 9-1V4c-3-1-6-1-9 1Zm0 0v15"
+            /></svg></span
         ><span><strong>用我的知识创作</strong><small>让内容有依据、有积累</small></span
         ><span aria-hidden="true">→</span>
       </button>
       <button
         :disabled="!canImportTemplate"
-        :title="
-          canImportTemplate ? '前往模板库上传本地PPTX模板' : '需要个人模板读取、创建及资产上传权限'
-        "
-        @click="$emit('navigate', 'templates')"
+        :title="canImportTemplate ? '上传本地PPTX品牌模板' : '需要个人模板读取、创建及资产上传权限'"
+        @click="openImport"
       >
-        <span aria-hidden="true">↥</span
+        <span aria-hidden="true"
+          ><svg viewBox="0 0 24 24"><path d="M12 16V3m-5 5 5-5 5 5M4 15v5h16v-5" /></svg></span
         ><span
           ><strong>导入品牌模板</strong
           ><small>{{
-            canImportTemplate ? '前往模板库上传本地PPTX模板' : '需要模板与资产上传权限'
+            canImportTemplate ? '上传本地PPTX，建立品牌模板' : '需要模板与资产上传权限'
           }}</small></span
-        >
+        ><span aria-hidden="true">→</span>
       </button>
     </nav>
 
     <section class="recent-section" aria-labelledby="recent-title">
-      <div class="section-heading">
-        <h2 id="recent-title">最近的演示文稿</h2>
-        <button class="text-action" type="button" @click="$emit('navigate', 'library')">
-          查看全部 →
-        </button>
-      </div>
-      <DeckOverview recent @open="emit('open', $event)" />
+      <DeckOverview
+        recent
+        @open="emit('open', $event)"
+        @import-file="(file, trigger) => emit('importFile', file, trigger)"
+      >
+        <template #heading><h2 id="recent-title">最近的演示文稿</h2></template>
+        <template #browse
+          ><button class="text-action" type="button" @click="$emit('navigate', 'library')">
+            查看全部 →
+          </button></template
+        >
+      </DeckOverview>
     </section>
+    <p v-if="importNotice" role="status">{{ importNotice }}</p>
+    <TemplateImportPanel
+      v-if="importOpen"
+      @close="closeImport"
+      @accepted="importNotice = `模板已受理验证，任务 ${$event.taskId}`"
+    />
+    <dialog
+      v-if="sourceOpen"
+      ref="sourceDialog"
+      class="resource-dialog source-selection-dialog"
+      :class="{ 'source-management-dialog': sourceExpanded }"
+      aria-labelledby="source-selection-title"
+      @cancel.prevent="closeSources"
+    >
+      <header>
+        <div>
+          <h2 id="source-selection-title" ref="sourceHeading" tabindex="-1">添加资料或知识库</h2>
+          <p class="muted">选择整个知识库或已解析的原件版本，也可上传资料后等待解析。</p>
+        </div>
+        <button type="button" :disabled="sourceLocked" @click="closeSources">关闭</button>
+      </header>
+      <ConversationAttachments
+        v-model="attachments"
+        v-model:selected-libraries="libraries"
+        initially-open
+        :disabled="busy || (!!pending && !pending.sourceRejected)"
+        @locked="sourceLocked = $event"
+        @management-open="sourceExpanded = $event"
+      />
+      <footer>
+        <span class="muted"
+          >已选择 {{ libraries.length }} 个知识库、{{ attachments.length }} 个资料版本</span
+        >
+        <button class="primary" type="button" :disabled="sourceLocked" @click="closeSources">
+          确认选择
+        </button>
+      </footer>
+    </dialog>
   </section>
 </template>
 
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
-import type { DeckCreated } from '@aippt/protocol/types'
-import { api } from '../shared/api'
+import {
+  computed,
+  defineAsyncComponent,
+  nextTick,
+  onBeforeUnmount,
+  onMounted,
+  ref,
+  watch,
+} from 'vue'
+import type { DeckCreated, SourcePolicy, SourcePolicyRevision } from '@aippt/protocol/types'
+import type { ConversationAttachment } from '../authoring/conversation-attachments'
+import { api, ApiError } from '../shared/api'
 import { useSession } from '../identity/session'
 import {
   clearTopicCreation,
   readTopicCreation,
   saveTopicCreation,
+  readWorkbenchDraft,
+  workbenchDraftKey,
   type TopicCreation,
 } from './topic-creation-recovery'
 import DeckOverview from './DeckOverview.vue'
 const emit = defineEmits<{
   navigate: [view: 'library' | 'templates' | 'knowledge']
   open: [deckId: string]
+  importFile: [file: File, trigger: HTMLElement]
 }>()
-const topic = ref('')
-const suggestions = ['品牌策略', '产品发布', '工作汇报']
 const session = useSession(),
   ownerId = session.me!.user.id
+const TemplateImportPanel = defineAsyncComponent(
+  () => import('../templates/TemplateImportPanel.vue')
+)
+const ConversationAttachments = defineAsyncComponent(
+  () => import('../authoring/ConversationAttachments.vue')
+)
+const importOpen = ref(false),
+  importNotice = ref('')
+const attachments = ref<ConversationAttachment[]>([])
+const libraries = ref<{ id: string; name: string }[]>([])
+const sourceCount = computed(() => attachments.value.length + libraries.value.length)
+const canSaveSources = computed(
+  () =>
+    !sourceCount.value ||
+    (canChooseSources.value && session.me?.personalActions.includes('deck.edit'))
+)
+const conflictPolicy = ref<SourcePolicy | null>(null)
+let conflictRevision: number | null = null
+const sourceOpen = ref(false),
+  sourceLocked = ref(false),
+  sourceExpanded = ref(false),
+  sourceDialog = ref<HTMLDialogElement>(),
+  sourceHeading = ref<HTMLElement>()
+let sourceTrigger: HTMLElement | null = null
+let importTrigger: HTMLElement | null = null
+function openImport(event: Event) {
+  if (!canImportTemplate.value) return
+  importTrigger = event.currentTarget as HTMLElement
+  importOpen.value = true
+}
+function closeImport() {
+  importOpen.value = false
+  void nextTick(() => importTrigger?.focus())
+}
+function selectSuggestion(suggestion: string) {
+  topic.value = suggestion
+  document.getElementById('creation-topic')?.focus()
+}
+const canChooseSources = computed(() =>
+  ['knowledge.read', 'source.read', 'asset.read'].every((action) =>
+    session.me?.personalActions.includes(action)
+  )
+)
+function openSources(event: Event) {
+  if (
+    !canChooseSources.value ||
+    busy.value ||
+    invalidRecovery.value ||
+    (pending.value && !pending.value.sourceRejected)
+  )
+    return
+  sourceTrigger = event.currentTarget as HTMLElement
+  sourceOpen.value = true
+  void nextTick(() => {
+    sourceDialog.value?.showModal()
+    sourceHeading.value?.focus()
+  })
+}
+function clearSources() {
+  if (busy.value || invalidRecovery.value || (pending.value && !pending.value.sourceRejected))
+    return
+  attachments.value = []
+  libraries.value = []
+}
+function closeSources() {
+  if (sourceLocked.value) return
+  sourceDialog.value?.close()
+  sourceOpen.value = false
+  sourceExpanded.value = false
+  void nextTick(() => sourceTrigger?.focus())
+}
+watch(canChooseSources, (allowed) => {
+  if (!allowed && sourceOpen.value) {
+    sourceLocked.value = false
+    closeSources()
+  }
+})
+const topic = ref('')
+const suggestions = ['品牌策略', '产品发布', '工作汇报']
 const canCreate = computed(
   () =>
     session.me?.user.id === ownerId &&
@@ -162,25 +354,72 @@ const eligible = () => active && canCreate.value
 onMounted(() => {
   try {
     pending.value = readTopicCreation(ownerId)
-    if (pending.value) topic.value = pending.value.topic
+    if (pending.value) {
+      topic.value = pending.value.topic
+      attachments.value = pending.value.attachments ?? []
+      libraries.value = pending.value.libraries ?? []
+    } else {
+      const saved = readWorkbenchDraft(ownerId)
+      if (saved) {
+        topic.value = saved.topic
+        attachments.value = saved.attachments
+        libraries.value = saved.libraries
+      }
+    }
   } catch (failure) {
     invalidRecovery.value = true
     error.value = failure instanceof Error ? failure.message : '无法读取原主题创作请求。'
   }
 })
+watch(
+  [topic, attachments, libraries],
+  () => {
+    if (!active || session.me?.user.id !== ownerId || invalidRecovery.value) return
+    try {
+      if (pending.value) {
+        if (pending.value.sourceRejected) {
+          pending.value.attachments = attachments.value
+          pending.value.libraries = libraries.value
+          saveTopicCreation(pending.value)
+        }
+        return
+      }
+      if (!topic.value && !sourceCount.value) sessionStorage.removeItem(workbenchDraftKey(ownerId))
+      else
+        sessionStorage.setItem(
+          workbenchDraftKey(ownerId),
+          JSON.stringify({
+            topic: topic.value,
+            attachments: attachments.value,
+            libraries: libraries.value,
+          })
+        )
+    } catch {
+      error.value = '无法保存工作台草稿，请检查浏览器存储后再继续。'
+    }
+  },
+  { deep: true }
+)
 async function start() {
-  if (busy.value || !eligible() || invalidRecovery.value) return
+  if (busy.value || !eligible() || !canSaveSources.value || invalidRecovery.value) return
   if (!pending.value) {
     const text = topic.value.trim()
     if (!text) return
     pending.value = {
       ownerId,
       topic: text,
+      attachments: attachments.value,
+      libraries: libraries.value,
       create: {
         key: crypto.randomUUID(),
         body: { title: Array.from(text).slice(0, 160).join(''), origin: 'blank' },
       },
     }
+  } else if (pending.value.sourceRejected) {
+    pending.value.attachments = attachments.value
+    pending.value.libraries = libraries.value
+    pending.value.sourceRequest = undefined
+    pending.value.sourceRejected = false
   }
   busy.value = true
   error.value = ''
@@ -205,6 +444,92 @@ async function start() {
       request.deckId = data.deck.id
       saveTopicCreation(request)
     }
+    if (request.attachments?.length || request.libraries?.length) {
+      if (!session.me?.personalActions.includes('deck.edit'))
+        throw new Error('保存资料范围需要文稿编辑权限。')
+      const current = (
+        await api.request<SourcePolicyRevision>(`/decks/${request.deckId}/source-policy`, {
+          schema: 'SourcePolicyRevision',
+        })
+      ).data
+      if (!eligible()) return
+      if (current.deckId !== request.deckId) throw new Error('来源设置与当前文稿不一致。')
+      const policy: SourcePolicy = {
+        mode: 'selected_only',
+        knowledgeBaseIds: (request.libraries ?? []).map((item) => item.id),
+        sourceVersionIds: (request.attachments ?? []).map((item) => item.sourceVersionId),
+        webSearch: false,
+        knowledgeBaseImages: false,
+        imageSearch: false,
+        priority: ['user_material'],
+      }
+      const matches = (value: SourcePolicy) =>
+        value.mode === policy.mode &&
+        !value.webSearch &&
+        !value.imageSearch &&
+        !value.knowledgeBaseImages &&
+        JSON.stringify(value.knowledgeBaseIds) === JSON.stringify(policy.knowledgeBaseIds) &&
+        JSON.stringify(value.sourceVersionIds) === JSON.stringify(policy.sourceVersionIds) &&
+        JSON.stringify(value.priority) === JSON.stringify(policy.priority)
+      if (!matches(current.policy)) {
+        // 已创建文稿可能在另一窗口被改过；只有用户看过冲突后再次点击，才使用新修订。
+        if (
+          ((!request.sourceRequest && current.revision > 1) || request.sourceConflict) &&
+          conflictRevision !== current.revision
+        ) {
+          request.sourceConflict = true
+          conflictPolicy.value = current.policy
+          conflictRevision = current.revision
+          saveTopicCreation(request)
+          throw new Error('资料范围已变化，请核对当前设置后确认。')
+        }
+        const replaying = !!request.sourceRequest && !request.sourceConflict
+        if (!request.sourceRequest || request.sourceConflict) {
+          request.sourceRequest = {
+            version: 1,
+            ownerId,
+            deckId: request.deckId,
+            key: crypto.randomUUID(),
+            etag: `"${current.revision}"`,
+            body: policy,
+          }
+          request.sourceConflict = false
+        }
+        // 来源和创建各自保留原请求；中断后先GET核对，结果未知时只能重放原身份。
+        saveTopicCreation(request)
+        try {
+          const result = (
+            await api.request<SourcePolicyRevision>(`/decks/${request.deckId}/source-policies`, {
+              method: 'POST',
+              body: request.sourceRequest.body,
+              idempotencyKey: request.sourceRequest.key,
+              etag: request.sourceRequest.etag,
+              schema: 'SourcePolicyRevision',
+            })
+          ).data
+          if (!eligible()) return
+          if (result.deckId !== request.deckId || !matches(result.policy))
+            throw new Error('资料范围保存回执与选择不一致，请核对原请求。')
+        } catch (failure) {
+          if (failure instanceof ApiError && failure.status === 412) {
+            request.sourceConflict = true
+            conflictPolicy.value = null
+            saveTopicCreation(request)
+          } else if (
+            failure instanceof ApiError &&
+            !replaying &&
+            failure.status >= 400 &&
+            failure.status < 500 &&
+            ![401, 403, 408, 429].includes(failure.status)
+          ) {
+            // 明确拒绝允许修改选择，未知结果仍锁定原键，不能把重选变成重复命令。
+            request.sourceRejected = true
+            saveTopicCreation(request)
+          }
+          throw failure
+        }
+      }
+    }
     const conversationKey = `aippt:conversation:${ownerId}:${request.deckId}`
     // P01先交接草稿到会话；用户确认来源与整稿范围后才允许发起付费生成。
     if (!sessionStorage.getItem(conversationKey))
@@ -214,6 +539,7 @@ async function start() {
           pending: null,
           taskId: null,
           draft: request.topic,
+          attachments: request.attachments ?? [],
           targetPage: '',
           intent: 'generate',
         })
@@ -221,6 +547,8 @@ async function start() {
     clearTopicCreation(ownerId)
     pending.value = null
     topic.value = ''
+    attachments.value = []
+    libraries.value = []
     emit('open', request.deckId)
   } catch (failure) {
     // 明确拒绝也保留已创建文稿的身份；不得为同一主题悄悄再建一份空稿。
@@ -232,6 +560,7 @@ async function start() {
 }
 onBeforeUnmount(() => {
   active = false
+  sourceDialog.value?.close()
 })
 </script>
 
@@ -493,6 +822,18 @@ button:focus-visible {
 .quick-actions strong {
   font-size: 15px;
 }
+.quick-actions svg {
+  width: 22px;
+  height: 22px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.6;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.quick-actions button > span:last-child {
+  margin-left: auto;
+}
 .quick-actions small {
   display: block;
   font-size: 15px;
@@ -507,14 +848,47 @@ button:focus-visible {
   position: relative;
   margin-top: 32px;
 }
-.section-heading h2 {
+.recent-section h2 {
   margin: 0;
-  font-size: 19px;
+  font-size: 21px;
 }
 .availability {
   font-size: 15px;
   color: #52647d;
   line-height: 1.8;
+}
+.source-selection-dialog {
+  width: min(760px, calc(100vw - 80px));
+}
+.source-management-dialog {
+  width: min(1160px, calc(100vw - 80px));
+}
+.source-selection-dialog > header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 20px;
+}
+.source-selection-dialog > header h2 {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+.source-selection-dialog > header > div {
+  min-width: 0;
+}
+.source-selection-dialog > footer {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 16px;
+  margin-top: 20px;
+  padding-top: 16px;
+  border-top: 1px solid #e1e7ef;
+}
+.source-selection-dialog :deep(.attachment-picker) {
+  margin: 0;
+  border: 0;
+  padding: 0;
 }
 
 .sr-only {

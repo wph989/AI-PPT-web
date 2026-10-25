@@ -9,6 +9,8 @@ import { clearSourcePolicyRecovery } from '../knowledge/source-policy-recovery'
 import { clearTopicCreation } from '../workbench/topic-creation-recovery'
 import { clearKnowledgeCommands } from '../knowledge/knowledge-command-recovery'
 import { clearKnowledgeCreations } from '../knowledge/knowledge-create-recovery'
+import { clearTaskControls } from '../tasks/task-command-recovery'
+import { clearScheduleCreation } from '../tasks/schedule-create-recovery'
 import { clearAuthoringRecovery } from '../authoring/authoring-recovery'
 import { removeTemplateImport } from '../templates/template-import-recovery'
 
@@ -124,6 +126,8 @@ export const useSession = defineStore('product-session', () => {
         Promise.resolve().then(() => clearSourcePolicyRecovery(ownerId)),
         Promise.resolve().then(() => clearKnowledgeCommands(ownerId)),
         Promise.resolve().then(() => clearKnowledgeCreations(ownerId)),
+        Promise.resolve().then(() => clearTaskControls(ownerId)),
+        Promise.resolve().then(() => clearScheduleCreation(ownerId)),
         import('../knowledge/source-upload-recovery').then(({ clearSourceUploads }) =>
           clearSourceUploads(ownerId)
         ),

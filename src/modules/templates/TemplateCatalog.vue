@@ -41,8 +41,11 @@
           ><span class="sr-only">搜索模板</span
           ><input v-model="queryDraft" maxlength="200" placeholder="搜索模板名称" :disabled="busy"
         /></label>
-        <button :disabled="busy">查询</button
-        ><button type="button" :disabled="busy" @click="load()">刷新列表</button>
+        <button :disabled="busy || !canRead">查询</button>
+        <button v-if="query || queryDraft" type="button" :disabled="busy" @click="clearSearch">
+          清除
+        </button>
+        <button type="button" :disabled="busy" @click="refreshCatalog">刷新列表</button>
       </form>
     </div>
     <!-- 分类元数据与筛选接口尚未开放，保留设计区域并禁用，不能用当前分页冒充全库筛选。 -->
@@ -63,7 +66,12 @@
         </select></label
       >
       <label
-        >模板范围<select v-model="scope" :disabled="detailPending || editor" @change="changeScope">
+        >模板范围<select
+          ref="scopeSelect"
+          v-model="scope"
+          :disabled="detailPending || detailDirty || editor"
+          @change="changeScope"
+        >
           <option value="personal">我的模板</option>
           <option v-for="team in session.workspaces" :key="team.id" :value="team.id">
             {{ team.name }}
@@ -128,24 +136,52 @@
       <tbody>
         <tr v-for="item in items" :key="item.id">
           <td>
-            <strong>{{ item.name }}</strong
+            <button
+              class="template-name"
+              :title="item.name"
+              :disabled="detailPending || detailDirty"
+              @click="openVersions(item, $event)"
+            >
+              {{ item.name }}</button
             ><small>{{ item.id }}</small>
           </td>
           <td>{{ names[item.status] }}</td>
           <td>{{ item.visibility === 'private' ? '个人' : '团队共享' }}</td>
-          <td><button :disabled="detailPending" @click="showVersions(item)">查看版本</button></td>
+          <td>
+            <button :disabled="detailPending || detailDirty" @click="openVersions(item, $event)">
+              查看版本
+            </button>
+          </td>
         </tr>
       </tbody>
     </table>
     <div v-else class="catalog-cards">
       <article v-for="item in items" :key="item.id">
-        <TemplateCover :template="item" :workspace-id="workspaceId" :can-read="canRead" />
+        <button
+          class="template-cover-trigger"
+          :disabled="detailPending || detailDirty"
+          :aria-label="`查看${item.name}的版本`"
+          @click="openVersions(item, $event)"
+        >
+          <TemplateCover :template="item" :workspace-id="workspaceId" :can-read="canRead" />
+        </button>
         <div class="template-card-body">
-          <h3>{{ item.name }}</h3>
+          <h3>
+            <button
+              class="template-name"
+              :title="item.name"
+              :disabled="detailPending || detailDirty"
+              @click="openVersions(item, $event)"
+            >
+              {{ item.name }}
+            </button>
+          </h3>
           <p>
             {{ names[item.status] }} · {{ item.visibility === 'private' ? '个人' : '团队共享' }}
           </p>
-          <button :disabled="detailPending" @click="showVersions(item)">查看版本</button>
+          <button :disabled="detailPending || detailDirty" @click="openVersions(item, $event)">
+            查看版本
+          </button>
         </div>
       </article>
     </div>
@@ -185,15 +221,18 @@
       aria-labelledby="template-version-title"
     >
       <header>
-        <h2 id="template-version-title">{{ selected.name }} · 版本</h2>
-        <button :disabled="detailPending" @click="selected = null">关闭</button>
+        <h2 id="template-version-title" ref="versionHeading" tabindex="-1">
+          {{ selected.name }} · 版本
+        </h2>
+        <button :disabled="detailPending || detailDirty" @click="closeVersions">关闭</button>
       </header>
       <TemplateLifecyclePanel
         :key="selected.id"
         :template="selected"
         :can-manage="canManage"
         :workspace-id="workspaceId"
-        @pending="detailPending = $event"
+        :blocked="versionPending || detailDirty"
+        @pending="lifecyclePending = $event"
         @updated="templateUpdated"
         @changed="showVersions(selected)"
         @denied="authorizationLost"
@@ -211,15 +250,25 @@
           </tr>
         </thead>
         <tbody>
-          <tr v-for="version in versions" :key="version.id">
+          <tr
+            v-for="version in versions"
+            :key="version.id"
+            :class="{ 'selected-version': detail?.id === version.id }"
+          >
             <td>{{ version.id }}</td>
             <td>{{ versionNames[version.status] }}</td>
             <td>{{ readinessNames[version.generationReadiness.state] }}</td>
             <td class="version-controls">
-              <button :disabled="detailPending" @click="detail = version">查看报告与布局</button>
+              <button
+                :disabled="detailPending || detailDirty"
+                :aria-pressed="detail?.id === version.id"
+                @click="detail = version"
+              >
+                查看报告与布局
+              </button>
               <button
                 class="primary"
-                :disabled="detailPending || !canStart(version)"
+                :disabled="detailPending || detailDirty || !canStart(version)"
                 :title="
                   canStart(version)
                     ? selectionMode === 'change'
@@ -242,21 +291,23 @@
         加载更多模板版本
       </button>
       <TemplateVersionDetails
-        v-if="detail && !versionBusy && !versionError"
+        v-if="detail"
         :key="`${workspaceId ?? 'personal'}:${detail.id}`"
         :version="detail"
         :can-manage="canManage"
         :workspace-id="workspaceId"
         :actions="actions"
+        :blocked="lifecyclePending"
         @updated="updateVersion"
-        @pending="detailPending = $event"
+        @pending="versionPending = $event"
+        @dirty="detailDirty = $event"
         @denied="authorizationLost"
       />
     </aside>
   </section>
 </template>
 <script setup lang="ts">
-import { computed, nextTick, onMounted, ref } from 'vue'
+import { computed, nextTick, onActivated, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import type {
   Accepted,
   Template,
@@ -274,6 +325,7 @@ import TemplateCover from './TemplateCover.vue'
 const props = defineProps<{ selectionMode?: 'create' | 'change' }>()
 const emit = defineEmits<{
   start: [versionId: string, trigger: HTMLElement, workspaceId: string | undefined]
+  locked: [boolean]
 }>()
 const scope = ref('personal'),
   teamActions = ref<string[]>([])
@@ -295,7 +347,19 @@ const session = useSession(),
   versionBusy = ref(false),
   versionError = ref('')
 const detail = ref<TemplateVersion | null>(null)
-const detailPending = ref(false)
+const versionPending = ref(false),
+  lifecyclePending = ref(false),
+  detailDirty = ref(false)
+const detailPending = computed(() => versionPending.value || lifecyclePending.value)
+watch(
+  () => detailPending.value || detailDirty.value || editor.value,
+  (value) => emit('locked', value),
+  { flush: 'sync' }
+)
+const scopeSelect = ref<HTMLSelectElement>()
+const ownerId = session.me?.user.id
+const accessLost = ref(false)
+let active = true
 const layout = ref('cards'),
   limit = ref(10),
   total = ref<number | null>(null),
@@ -326,7 +390,11 @@ function templateUpdated(value: Template) {
   items.value = items.value.map((item) => (item.id === value.id ? value : item))
   if (value.workspaceId !== (workspaceId.value ?? null)) {
     selected.value = null
+    detail.value = null
+    versions.value = []
+    versionCursor.value = null
     resetPage()
+    void nextTick(() => scopeSelect.value?.focus())
   }
 }
 const importButton = ref<HTMLButtonElement>()
@@ -352,6 +420,7 @@ const versionNames = {
 const readinessNames = { preparing: '准备中', ready: '可用于生成', blocked: '需要处理问题' }
 const canManage = computed(
   () =>
+    canRead.value &&
     actions.value.includes('template.manage') &&
     (selected.value?.ownerId === session.me?.user.id ||
       (!!workspaceId.value &&
@@ -362,12 +431,37 @@ const canManage = computed(
           'workspace.roles.assign',
         ].every((action) => actions.value.includes(action))))
 )
-function updateVersion(value: TemplateVersion) {
+async function updateVersion(value: TemplateVersion) {
   if (detail.value?.id !== value.id || selected.value?.id !== value.templateId) return
   versions.value = versions.value.map((version) => (version.id === value.id ? value : version))
   detail.value = value
+  if (value.status !== 'published') return
+  const request = scopeRequest,
+    selectedId = selected.value.id
+  try {
+    // 发布版本并不等于目录模板已经可选，必须重新读取服务端模板状态。
+    const latest = (
+      await api.request<Template>(`/templates/${selectedId}`, {
+        schema: 'Template',
+        workspaceId: workspaceId.value,
+      })
+    ).data
+    if (
+      active &&
+      canRead.value &&
+      request === scopeRequest &&
+      selected.value?.id === selectedId &&
+      latest.id === selectedId
+    )
+      templateUpdated(latest)
+  } catch (failure) {
+    if (!active || request !== scopeRequest) return
+    if (failure instanceof ApiError && [401, 403, 404].includes(failure.status)) authorizationLost()
+    else versionError.value = '版本已发布，但模板状态读取失败，请刷新列表后重新查看版本。'
+  }
 }
 function authorizationLost() {
+  scopeRequest++
   listRequest++
   versionRequest++
   items.value = []
@@ -379,7 +473,12 @@ function authorizationLost() {
   selected.value = null
   detail.value = null
   versions.value = []
-  detailPending.value = false
+  versionPending.value = false
+  lifecyclePending.value = false
+  detailDirty.value = false
+  versionBusy.value = false
+  versionError.value = ''
+  accessLost.value = true
   busy.value = false
   teamActions.value = []
   error.value = '模板访问资格已变化，请重新选择范围核对当前授权。'
@@ -387,10 +486,17 @@ function authorizationLost() {
 let versionRequest = 0,
   listRequest = 0,
   scopeRequest = 0
-const canRead = computed(() => actions.value.includes('template.read')),
+const canRead = computed(
+    () =>
+      active &&
+      !accessLost.value &&
+      session.me?.user.id === ownerId &&
+      actions.value.includes('template.read')
+  ),
   canCreate = computed(
     () =>
       !workspaceId.value &&
+      session.me?.user.id === ownerId &&
       ['template.create', 'asset.create', 'asset.owner'].every((action) =>
         session.me?.personalActions.includes(action)
       )
@@ -414,7 +520,7 @@ async function load(targetCursor: string | null = pageCursor.value) {
         workspaceId: workspaceId.value,
       })
     ).data
-    if (request !== listRequest) return
+    if (request !== listRequest || !canRead.value) return
     items.value = data.items
     cursor.value = data.nextCursor
     pageCursor.value = targetCursor
@@ -423,6 +529,7 @@ async function load(targetCursor: string | null = pageCursor.value) {
   } catch (failure) {
     if (request !== listRequest) return
     if (failure instanceof ApiError && [401, 403, 404].includes(failure.status)) {
+      authorizationLost()
       items.value = []
       cursor.value = null
       selected.value = null
@@ -443,6 +550,8 @@ async function load(targetCursor: string | null = pageCursor.value) {
   }
 }
 async function changeScope() {
+  if (detailDirty.value || detailPending.value) return
+  accessLost.value = false
   const request = ++scopeRequest,
     workspace = workspaceId.value
   // 范围切换同时隔离列表、版本和预览，迟到的旧团队响应不能恢复敏感内容。
@@ -485,10 +594,45 @@ async function changeScope() {
   }
 }
 function search() {
+  if (busy.value || !canRead.value) return
   query.value = queryDraft.value.trim()
   resetPage()
 }
+function clearSearch() {
+  if (busy.value) return
+  queryDraft.value = ''
+  search()
+}
+async function refreshCatalog() {
+  if (busy.value) return
+  if (accessLost.value) await changeScope()
+  else await load()
+}
+const versionHeading = ref<HTMLElement>(),
+  versionTrigger = ref<HTMLElement | null>(null)
+async function openVersions(item: Template, event: Event) {
+  if (detailPending.value || detailDirty.value || !canRead.value) return
+  versionTrigger.value = event.currentTarget as HTMLElement
+  const loading = showVersions(item)
+  await nextTick()
+  // 原型详情在独立区域；正式目录可能很长，显式交接焦点使键盘用户立即到达版本区。
+  versionHeading.value?.focus({ preventScroll: true })
+  versionHeading.value?.scrollIntoView({ block: 'start' })
+  await loading
+}
+function closeVersions() {
+  if (detailPending.value || detailDirty.value) return
+  versionRequest++
+  selected.value = null
+  detail.value = null
+  versions.value = []
+  versionCursor.value = null
+  versionError.value = ''
+  versionBusy.value = false
+  void nextTick(() => versionTrigger.value?.focus())
+}
 function openCreate() {
+  if (!canCreate.value || busy.value) return
   editor.value = true
 }
 function closeImport() {
@@ -500,11 +644,17 @@ function importAccepted(receipt: Accepted) {
   void load()
 }
 async function showVersions(item: Template, append = false) {
-  if (detailPending.value || (append && versionBusy.value)) return
+  if (
+    !canRead.value ||
+    detailPending.value ||
+    (!append && detailDirty.value) ||
+    (append && versionBusy.value)
+  )
+    return
   const request = ++versionRequest
   selected.value = item
-  detail.value = null
   if (!append) {
+    detail.value = null
     versions.value = []
     versionCursor.value = null
   }
@@ -537,7 +687,34 @@ async function showVersions(item: Template, append = false) {
     if (request === versionRequest) versionBusy.value = false
   }
 }
-onMounted(() => load())
+// KeepAlive返回时刷新目录；版本工作区的草稿与未知请求保留在原实例中。
+let firstActivation = true
+onMounted(() => {
+  void load()
+})
+onActivated(() => {
+  if (firstActivation) firstActivation = false
+  else void refreshCatalog()
+})
+watch(
+  // 分别比较授权字段；普通会话刷新会替换me对象，但不能因此销毁草稿或未知请求。
+  [
+    () => session.me?.user.id,
+    () => session.me?.session.authorizationRevision,
+    () => session.me?.personalActions.join('|'),
+  ],
+  () => {
+    authorizationLost()
+    if (session.me?.user.id === ownerId && !detailPending.value) void changeScope()
+  },
+  { flush: 'sync' }
+)
+onBeforeUnmount(() => {
+  active = false
+  listRequest++
+  versionRequest++
+  scopeRequest++
+})
 </script>
 <style scoped>
 .template-introduction {
@@ -553,7 +730,7 @@ onMounted(() => load())
 .template-introduction p {
   margin: 6px 0 0;
   color: #52647d;
-  font-size: 13px;
+  font-size: 15px;
 }
 .template-introduction-icon {
   font-size: 26px;
@@ -596,7 +773,7 @@ onMounted(() => load())
   display: grid;
   gap: 8px;
   min-width: 0;
-  font-size: 13px;
+  font-size: 15px;
   color: #52647d;
 }
 .template-filters select {
@@ -608,7 +785,7 @@ onMounted(() => load())
   align-items: center;
   gap: 16px;
   margin: 12px 0 18px;
-  font-size: 13px;
+  font-size: 15px;
 }
 .template-scope-note p {
   margin: 0;
@@ -621,7 +798,7 @@ onMounted(() => load())
 }
 .template-results-heading p {
   margin: 0;
-  font-size: 13px;
+  font-size: 15px;
 }
 .sr-only {
   position: absolute;
@@ -637,17 +814,64 @@ onMounted(() => load())
   margin-top: 20px;
 }
 .catalog-cards article {
+  display: flex;
+  flex-direction: column;
   overflow: hidden;
   background: white;
   border: 1px solid #dbe3f1;
   border-radius: 10px;
 }
 .template-card-body {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  align-items: flex-start;
   padding: 20px;
 }
+.template-card-body > button {
+  margin-top: auto;
+}
+.template-cover-trigger {
+  display: block;
+  width: 100%;
+  border: 0;
+  padding: 0;
+  border-radius: 0;
+  background: #f5f7fb;
+  text-align: left;
+}
+.template-name {
+  min-height: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 2px;
+  background: transparent;
+  color: #203450;
+  font-size: inherit;
+  font-weight: 600;
+  line-height: 1.5;
+  text-align: left;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.template-name:hover {
+  color: #3157d5;
+}
+.selected-version {
+  background: #f0f5ff;
+}
 .template-card-body h3 {
+  width: 100%;
+  min-height: 54px;
+  margin: 0;
   font-size: 18px;
   overflow-wrap: anywhere;
+}
+.template-card-body .template-name {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
 }
 .catalog-cards small {
   overflow-wrap: anywhere;
@@ -661,6 +885,7 @@ onMounted(() => load())
   border-radius: 10px;
   padding: 24px;
   margin-top: 24px;
+  scroll-margin-top: 24px;
 }
 .resource-editor form {
   display: grid;

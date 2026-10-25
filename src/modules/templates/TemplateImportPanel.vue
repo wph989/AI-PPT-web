@@ -1,8 +1,14 @@
 <template>
-  <aside class="resource-editor" role="region" aria-labelledby="template-editor-title">
+  <dialog
+    ref="dialog"
+    class="resource-dialog template-import-dialog"
+    aria-labelledby="template-editor-title"
+    :aria-busy="busy"
+    @cancel.prevent="close"
+  >
     <header>
       <h2 id="template-editor-title" ref="heading" tabindex="-1">导入模板</h2>
-      <button @click="emit('close')">关闭</button>
+      <button :disabled="busy" @click="close">关闭</button>
     </header>
     <p v-if="error" class="error" role="alert">{{ error }}</p>
     <p v-if="notice" role="status">{{ notice }}</p>
@@ -10,11 +16,11 @@
     <p v-if="recoveryBlocked" role="status">
       本地恢复记录不可读，未发送新请求；请检查浏览器存储后重新打开。
     </p>
-    <form v-if="allowed && !recoveryBlocked" @submit.prevent="start">
+    <form v-if="allowed && !recoveryBlocked" class="template-import-form" @submit.prevent="start">
       <label
         >模板名称<input v-model="name" :disabled="busy || !!state" required maxlength="120"
       /></label>
-      <label
+      <label class="template-file-field"
         >模板原件（PPTX）<input
           v-if="!state"
           type="file"
@@ -33,7 +39,7 @@
           <option value="4:3">4:3</option>
         </select></label
       >
-      <div class="row-actions">
+      <div class="row-actions template-import-actions">
         <button class="primary" :disabled="busy || !!state || !file || !name.trim()">
           提交验证
         </button>
@@ -61,7 +67,7 @@
         关闭或刷新会保留原文件和请求。核对会继续原请求；放弃本地导入不会取消已受理的上传验证，临时资产按后台策略清理。
       </p>
     </form>
-  </aside>
+  </dialog>
 </template>
 <script setup lang="ts">
 import {
@@ -90,6 +96,11 @@ import {
 } from './template-import-recovery'
 
 const emit = defineEmits<{ close: []; accepted: [receipt: Accepted] }>()
+const dialog = ref<HTMLDialogElement>()
+function close() {
+  // 上传在途时保留窗口；结果未知但已持久化的原文件仍可在重新打开后核对。
+  if (!busy.value) emit('close')
+}
 const session = useSession(),
   ownerId = session.me!.user.id
 const state = shallowRef<TemplateImport | null>(null),
@@ -250,6 +261,9 @@ async function reset() {
   }
 }
 onMounted(async () => {
+  await nextTick()
+  dialog.value?.showModal()
+  heading.value?.focus()
   try {
     if (!valid()) return
     const saved = await readTemplateImport(ownerId)
@@ -277,17 +291,14 @@ onMounted(async () => {
 })
 onBeforeUnmount(() => {
   active = false
+  dialog.value?.close()
   file.value = null
   state.value = null
 })
 </script>
 <style scoped>
-.resource-editor {
-  background: #fff;
-  border: 1px solid #dbe3f1;
-  border-radius: 10px;
-  padding: 24px;
-  margin-top: 24px;
+.template-import-dialog {
+  width: min(720px, calc(100vw - 96px));
 }
 header {
   display: flex;
@@ -296,8 +307,24 @@ header {
 }
 form {
   display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 16px;
-  max-width: 680px;
+  margin-top: 20px;
+}
+.template-file-field,
+.template-import-actions,
+form > p {
+  grid-column: 1 / -1;
+}
+.template-file-field {
+  grid-row: 2;
+  padding: 24px;
+  border: 1px dashed #aebee5;
+  border-radius: 8px;
+  background: #f7f9fd;
+}
+.template-import-actions {
+  flex-wrap: wrap;
 }
 label {
   display: grid;

@@ -4,6 +4,15 @@
     <p class="muted">
       先在编辑器保存历史版本，再选择导出。文件固定于所选版本，后续编辑不影响本次导出。
     </p>
+    <ol class="export-stages" aria-label="导出步骤">
+      <li :aria-current="!state ? 'step' : undefined">选择保存版本</li>
+      <li :aria-current="state && (!run || run.state === 'waiting_browser') ? 'step' : undefined">
+        准备 PPTX
+      </li>
+      <li :aria-current="state && run && run.state !== 'waiting_browser' ? 'step' : undefined">
+        发布与下载
+      </li>
+    </ol>
     <p v-if="error" class="error" role="alert">{{ error }}</p>
     <p v-if="notice" role="status">{{ notice }}</p>
     <p v-if="!allowed" role="status">当前导出资格已变化，请关闭面板后重新核对。</p>
@@ -314,5 +323,26 @@ onBeforeUnmount(() => {
 }
 .browser-export p {
   overflow-wrap: anywhere;
+}
+/* 固定版本、浏览器文件与后台发布是三个实际步骤，不能把本地下载误写成历史已发布。 */
+.export-stages {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  list-style: none;
+  padding: 0;
+  margin: 20px 0;
+}
+.export-stages li {
+  padding: 8px 12px;
+  border-left: 3px solid #d3dce8;
+  background: #f7f9fc;
+  color: #52647d;
+  font-size: 15px;
+}
+.export-stages li[aria-current='step'] {
+  color: #3157d5;
+  border-color: #3157d5;
+  background: #eef3ff;
 }
 </style>

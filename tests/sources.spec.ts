@@ -285,7 +285,7 @@ test('资料上传丢响应原键核对、版本与启停、撤权清屏和桌�
   expect(creates).toBe(1)
   expect(completes).toBe(1)
   expect(sourceCreates).toBe(4)
-  await expect(page.getByRole('cell', { name: '经营资料 经营.md', exact: true })).toBeVisible()
+  await expect(page.getByRole('cell', { name: /经营资料 经营\.md$/ })).toBeVisible()
   await page.getByRole('button', { name: '停用', exact: true }).click()
   await expect(page.getByRole('cell', { name: '已停用', exact: true })).toBeVisible()
   await page.getByRole('button', { name: '查看版本', exact: true }).click()
@@ -300,7 +300,7 @@ test('资料上传丢响应原键核对、版本与启停、撤权清屏和桌�
   revoked = true
   await page.getByRole('button', { name: '文档', exact: true }).click()
   await page.getByRole('button', { name: '刷新资料', exact: true }).click()
-  await expect(page.getByRole('cell', { name: '经营资料 经营.md', exact: true })).toHaveCount(0)
+  await expect(page.getByRole('cell', { name: /经营资料 经营\.md$/ })).toHaveCount(0)
   await expect(page.getByRole('button', { name: '下载原件', exact: true })).toHaveCount(0)
   await page.getByRole('heading', { name: '年度经营知识库 · 资料' }).press('Escape')
   await expect(open).toBeFocused()

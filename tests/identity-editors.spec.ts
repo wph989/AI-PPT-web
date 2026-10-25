@@ -1,5 +1,6 @@
 import { navigate } from './navigation'
 import { expect, test, type Page, type Route } from '@playwright/test'
+import { checkDesktopDialog } from './desktop-dialog'
 
 const id = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`
 const now = '2026-10-08T00:00:00Z'
@@ -169,7 +170,8 @@ test('角色冲突保留草稿，读取新ETag后保存；已绑定角色禁止�
     .filter({ hasText: 'reader' })
     .getByRole('button', { name: '编辑角色' })
     .click()
-  const editor = page.getByRole('region', { name: /编辑角色/ })
+  const editor = page.getByRole('dialog', { name: /编辑角色/ })
+  await checkDesktopDialog(page, editor, testInfo, 'role-editor')
   await editor.getByLabel('筛选角色权限').fill('不存在的权限')
   await expect(editor.getByRole('checkbox')).toHaveCount(0)
   await editor.getByLabel('筛选角色权限').fill('workspace.read')
@@ -185,6 +187,16 @@ test('角色冲突保留草稿，读取新ETag后保存；已绑定角色禁止�
   await editor.getByRole('button', { name: '删除角色', exact: true }).click()
   await editor.getByRole('button', { name: '确认删除', exact: true }).click()
   await expect(editor.getByRole('alert')).toContainText('不能删除')
+  // 到达表单底部后，标题和关闭入口仍须完整位于可视弹窗内。
+  await editor.evaluate((node) => {
+    node.scrollTop = node.scrollHeight
+  })
+  const dialogBox = (await editor.boundingBox())!
+  const headingBox = (await editor.getByRole('heading', { name: /编辑角色/ }).boundingBox())!
+  const closeBox = (await editor.getByRole('button', { name: '关闭角色编辑' }).boundingBox())!
+  expect(headingBox.y).toBeGreaterThanOrEqual(dialogBox.y)
+  expect(closeBox.y).toBeGreaterThanOrEqual(dialogBox.y)
+  expect(headingBox.x + headingBox.width).toBeLessThanOrEqual(closeBox.x)
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(
     true
   )
@@ -236,7 +248,8 @@ test('个人和平台绑定分别保存，响应未知时禁止关闭并先核�
     .getByRole('button', { name: '系统账号', exact: true })
     .click()
   await page.getByRole('button', { name: '分配角色', exact: true }).click()
-  const editor = page.getByRole('region', { name: /分配角色/ })
+  const editor = page.getByRole('dialog', { name: /分配角色/ })
+  await checkDesktopDialog(page, editor, testInfo, 'role-bindings')
   await editor.getByRole('checkbox', { name: /阅读者/ }).check()
   await editor.getByRole('button', { name: '保存角色绑定' }).click()
   await expect(editor.getByRole('button', { name: '关闭角色分配' })).toBeDisabled()

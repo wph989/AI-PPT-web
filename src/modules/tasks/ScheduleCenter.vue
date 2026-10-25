@@ -12,15 +12,41 @@
     <div class="schedule-layout">
       <section class="panel" aria-label="定时定义列表">
         <form @submit.prevent="search">
-          <label>搜索定时任务<input v-model="searchDraft" maxlength="200" type="search" /></label>
+          <label
+            >搜索定时任务<input
+              v-model="searchDraft"
+              :disabled="busy || !canRead"
+              maxlength="200"
+              type="search"
+          /></label>
           <button :disabled="busy" type="submit">搜索</button>
+          <button
+            v-if="searchDraft || searchQuery"
+            :disabled="busy"
+            type="button"
+            @click="clearSearch"
+          >
+            清除搜索
+          </button>
         </form>
-        <button v-if="canManage" class="primary" :disabled="busy || unknown" @click="newSchedule">
+        <button
+          v-if="canManage"
+          class="primary"
+          :disabled="busy || unknown"
+          @click="newSchedule($event)"
+        >
           新建定时任务
         </button>
         <p v-if="!items.length && !busy && !listError" class="muted">
-          暂无定时任务。选择文稿，安排定期生成或内容检查。
+          {{
+            !canRead
+              ? '当前没有读取定时任务的权限。'
+              : searchQuery
+                ? '没有匹配的定时任务，请调整搜索。'
+                : '暂无定时任务。选择文稿，安排定期生成或内容检查。'
+          }}
         </p>
+        <p v-if="busy && !items.length" role="status">正在读取定时任务…</p>
         <table v-if="items.length" class="design-table">
           <thead>
             <tr>
@@ -34,7 +60,7 @@
           <tbody>
             <tr v-for="item in items" :key="item.id" :data-selected="selectedId === item.id">
               <td>
-                <strong>{{ item.name }}</strong
+                <strong class="schedule-name" :title="item.name">{{ item.name }}</strong
                 ><small>修订 {{ item.revision }}</small>
               </td>
               <td>
@@ -48,7 +74,7 @@
               <td>
                 <button
                   :disabled="busy || unknown"
-                  @click="select(item.id)"
+                  @click="requestSelect(item.id, $event)"
                   :aria-label="item.name + ' ' + (item.enabled ? '已启用' : '已停用')"
                 >
                   详情 / 编辑
@@ -76,6 +102,12 @@
         <h2 id="schedule-edit-title" ref="heading" tabindex="-1">
           {{ selectedId ? '编辑定时任务' : '新建定时任务' }}
         </h2>
+        <p v-if="dirty && canManage" class="design-notice" role="status">
+          有未保存的修改；切换定义前请保存或放弃草稿。
+        </p>
+        <p v-if="!session.me?.personalActions.includes('deck.read')" class="muted">
+          没有读取文稿的权限，无法选择目标文稿。
+        </p>
         <p v-if="unknown" class="error">
           保存结果尚未确认。请{{ selectedId ? '核对当前规则' : '重试原创建请求' }}后继续。
         </p>
@@ -225,6 +257,12 @@
               <td>
                 <strong class="record-id">{{ item.id }}</strong
                 ><small>任务：{{ item.taskId }}</small>
+                <TaskLink
+                  v-if="item.taskId"
+                  :task-id="item.taskId"
+                  :can-read="!!session.me?.personalActions.includes('task.read')"
+                  label="查看触发任务"
+                />
               </td>
               <td>
                 {{ item.localPlannedAt }}<small>{{ item.timezone }}</small
@@ -245,10 +283,26 @@
         <button v-if="historyCursor" :disabled="busy" @click="moreHistory">加载更多触发记录</button>
       </section>
     </div>
+    <dialog
+      v-if="discardTarget !== undefined"
+      ref="discardDialog"
+      class="schedule-discard resource-dialog"
+      aria-labelledby="schedule-discard-heading"
+      @cancel.prevent="dismissDiscard"
+    >
+      <h2 id="schedule-discard-heading" tabindex="-1" ref="discardHeading">
+        放弃未保存的定时规则？
+      </h2>
+      <p>当前草稿尚未保存，切换定义会丢弃这些修改。</p>
+      <div class="actions">
+        <button @click="dismissDiscard">继续编辑</button
+        ><button @click="discardAndSwitch">放弃草稿并切换</button>
+      </div>
+    </dialog>
   </section>
 </template>
 <script setup lang="ts">
-import { computed, nextTick, onMounted, ref } from 'vue'
+import { computed, nextTick, onActivated, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import type {
   Deck,
   DeckList,
@@ -260,7 +314,21 @@ import type {
 } from '@aippt/protocol/types'
 import { api, ApiError } from '../shared/api'
 import { useSession } from '../identity/session'
+import TaskLink from './TaskLink.vue'
+import {
+  readScheduleCreation,
+  saveScheduleCreation,
+  clearScheduleCreation,
+} from './schedule-create-recovery'
 const session = useSession()
+const ownerId = session.me?.user.id
+let alive = true,
+  accessEpoch = 0,
+  mounted = false
+const canRead = computed(
+  () => session.me?.user.id === ownerId && !!session.me?.personalActions.includes('schedule.read')
+)
+const valid = (epoch = accessEpoch) => alive && canRead.value && epoch === accessEpoch
 const limit = ref(10),
   total = ref<number | null>(null),
   pageCursor = ref<string | null>(null),
@@ -268,12 +336,15 @@ const limit = ref(10),
   listError = ref(''),
   historyError = ref('')
 function clearDenied() {
+  accessEpoch++
   // 明确撤权后同时清除列表、规则草稿和触发历史，旧入口不能继续操作资源。
   items.value = []
   cursor.value = null
   pageCursor.value = null
   pageHistory.value = []
   total.value = null
+  decks.value = []
+  deckCursor.value = null
   selectedId.value = null
   current.value = null
   etag.value = null
@@ -282,6 +353,7 @@ function clearDenied() {
   unknown.value = false
   sent = null
   setDraft(empty())
+  discardTarget.value = undefined
 }
 const denied = (failure: unknown) =>
   failure instanceof ApiError && [401, 403, 404].includes(failure.status)
@@ -301,7 +373,9 @@ async function previousPage() {
     }
   })
 }
-const canManage = computed(() => session.me?.personalActions.includes('schedule.manage'))
+const canManage = computed(
+  () => canRead.value && !!session.me?.personalActions.includes('schedule.manage')
+)
 const items = ref<Schedule[]>([]),
   decks = ref<Deck[]>([]),
   occurrences = ref<ScheduleOccurrence[]>([])
@@ -343,6 +417,84 @@ const targetScope = ref<'deck' | 'page' | 'object'>('deck'),
   pageIds = ref(''),
   objectIds = ref('')
 let sent: { key: string; body: ScheduleInput } | null = null
+const baseline = ref(''),
+  dirty = computed(() => !!baseline.value && JSON.stringify(body()) !== baseline.value)
+const discardTarget = ref<string | null | undefined>(undefined),
+  discardDialog = ref<HTMLDialogElement>(),
+  discardHeading = ref<HTMLElement>()
+let switchTrigger: HTMLElement | null = null
+watch(
+  canRead,
+  (allowed) => {
+    if (!allowed) {
+      clearDenied()
+      busy.value = false
+      notice.value = ''
+      error.value = ''
+    }
+  },
+  { flush: 'sync' }
+)
+watch(
+  canManage,
+  (allowed) => {
+    if (allowed) restoreCreation()
+  },
+  { flush: 'sync' }
+)
+function restoreCreation() {
+  if (!valid() || !canManage.value || !ownerId) return false
+  try {
+    const saved = readScheduleCreation(ownerId)
+    if (!saved) return false
+    // 撤权只清内存；恢复权限后必须先接回原请求，不能用新幂等键覆盖未知创建。
+    selectedId.value = null
+    current.value = null
+    etag.value = null
+    occurrences.value = []
+    historyCursor.value = null
+    sent = saved
+    setDraft(saved.body)
+    unknown.value = true
+    notice.value = '已恢复原定时创建请求，请重试原创建请求核对。'
+  } catch (failure) {
+    unknown.value = true
+    // 列表刷新会清除普通操作错误；恢复失败也须阻止新建并保留原因。
+    notice.value = failure instanceof Error ? failure.message : '原创建请求恢复失败'
+  }
+  return true
+}
+function protectExit(event: BeforeUnloadEvent) {
+  if (dirty.value || unknown.value || busy.value) {
+    event.preventDefault()
+    event.returnValue = ''
+  }
+}
+async function requestSelect(id: string, event: Event) {
+  switchTrigger = event.currentTarget as HTMLElement
+  if (dirty.value && canManage.value) await confirmDiscard(id)
+  else await select(id)
+}
+async function confirmDiscard(id: string | null) {
+  discardTarget.value = id
+  await nextTick()
+  discardDialog.value?.showModal()
+  discardHeading.value?.focus()
+}
+async function dismissDiscard() {
+  discardDialog.value?.close()
+  discardTarget.value = undefined
+  await nextTick()
+  switchTrigger?.focus()
+}
+async function discardAndSwitch() {
+  const target = discardTarget.value
+  await dismissDiscard()
+  if (target === undefined) return
+  baseline.value = JSON.stringify(body())
+  if (target === null) await newSchedule()
+  else await select(target)
+}
 const date = (value: string | null) => (value ? new Date(value).toLocaleString('zh-CN') : '—')
 const states: Record<string, string> = {
   queued: '已排队',
@@ -371,6 +523,7 @@ const ids = (value: string) => value.split(/[,，\s]+/).filter(Boolean)
 function body(): ScheduleInput {
   return {
     ...draft.value,
+    name: draft.value.name.trim(),
     ...(draft.value.kind === 'cron' ? { cron: cron.value.trim() } : { runAt: runAt.value.trim() }),
     ...(startsAt.value ? { startsAt: startsAt.value.trim() } : {}),
     ...(endsAt.value ? { endsAt: endsAt.value.trim() } : {}),
@@ -406,14 +559,17 @@ function setDraft(item: ScheduleInput) {
   targetScope.value = item.payload.target.scope
   pageIds.value = item.payload.target.pageIds?.join(', ') ?? ''
   objectIds.value = item.payload.target.objectIds?.join(', ') ?? ''
+  baseline.value = JSON.stringify(body())
 }
 async function run(action: () => Promise<void>) {
-  if (busy.value) return
+  if (busy.value || !valid()) return
+  const epoch = accessEpoch
   busy.value = true
   error.value = ''
   try {
     await action()
   } catch (failure) {
+    if (!valid(epoch)) return
     if (denied(failure)) clearDenied()
     error.value =
       (failure instanceof Error ? failure.message : '操作失败') +
@@ -423,6 +579,8 @@ async function run(action: () => Promise<void>) {
   }
 }
 async function loadItems(targetCursor: string | null = pageCursor.value) {
+  if (!valid()) return
+  const epoch = accessEpoch
   listError.value = ''
   const params = new URLSearchParams({ limit: String(limit.value) })
   if (searchQuery.value) params.set('query', searchQuery.value)
@@ -433,11 +591,13 @@ async function loadItems(targetCursor: string | null = pageCursor.value) {
         schema: 'ScheduleList',
       })
     ).data
+    if (!valid(epoch)) return
     items.value = page.items
     cursor.value = page.nextCursor
     total.value = page.totalCount
     pageCursor.value = targetCursor
   } catch (failure) {
+    if (!valid(epoch)) return
     listError.value = denied(failure)
       ? '当前没有读取定时任务的权限。'
       : items.value.length
@@ -447,6 +607,7 @@ async function loadItems(targetCursor: string | null = pageCursor.value) {
   }
 }
 async function search() {
+  if (busy.value || !valid()) return
   searchQuery.value = searchDraft.value.trim()
   items.value = []
   cursor.value = null
@@ -455,19 +616,28 @@ async function search() {
   total.value = null
   await run(() => loadItems())
 }
+async function clearSearch() {
+  searchDraft.value = ''
+  await search()
+}
 async function loadDecks(append = false) {
+  if (!valid() || !session.me?.personalActions.includes('deck.read')) return
+  const epoch = accessEpoch
   const page = (
     await api.request<DeckList>(
       `/decks${append && deckCursor.value ? `?cursor=${encodeURIComponent(deckCursor.value)}` : ''}`,
       { schema: 'DeckList' }
     )
   ).data
+  if (!valid(epoch) || !session.me?.personalActions.includes('deck.read')) return
   decks.value = append ? [...decks.value, ...page.items] : page.items
   deckCursor.value = page.nextCursor
 }
 async function refresh() {
   await run(async () => {
     await session.restore()
+    if (!valid()) return
+    if (!sent) restoreCreation()
     await loadItems()
     await loadDecks()
   })
@@ -483,6 +653,8 @@ const more = () =>
   moreDecks = () => run(() => loadDecks(true))
 async function history(append = false) {
   if (!selectedId.value) return
+  const epoch = accessEpoch,
+    id = selectedId.value
   historyError.value = ''
   try {
     const page = (
@@ -491,9 +663,13 @@ async function history(append = false) {
         { schema: 'OccurrenceList' }
       )
     ).data
+    if (!valid(epoch) || selectedId.value !== id) return
+    if (page.items.some((item) => item.scheduleId !== id))
+      throw new Error('触发记录与当前定时定义不一致。')
     occurrences.value = append ? [...occurrences.value, ...page.items] : page.items
     historyCursor.value = page.nextCursor
   } catch (failure) {
+    if (!valid(epoch) || selectedId.value !== id) return
     historyError.value = '触发记录读取失败，请重试。'
     if (denied(failure)) clearDenied()
     throw failure
@@ -501,8 +677,13 @@ async function history(append = false) {
 }
 const readHistory = () => run(() => history()),
   moreHistory = () => run(() => history(true))
-async function newSchedule() {
+async function newSchedule(event?: Event) {
   if (busy.value || unknown.value) return
+  if (event?.currentTarget instanceof HTMLElement) switchTrigger = event.currentTarget
+  if (dirty.value && canManage.value) {
+    await confirmDiscard(null)
+    return
+  }
   selectedId.value = null
   current.value = null
   etag.value = null
@@ -516,7 +697,10 @@ async function newSchedule() {
 async function select(id: string) {
   if (busy.value || unknown.value) return
   await run(async () => {
+    const epoch = accessEpoch
     const result = await api.request<Schedule>(`/schedules/${id}`, { schema: 'Schedule' })
+    if (!valid(epoch)) return
+    if (result.data.id !== id) throw new Error('定时定义回执身份不一致。')
     selectedId.value = id
     current.value = result.data
     etag.value = result.etag
@@ -525,12 +709,18 @@ async function select(id: string) {
     notice.value = ''
     occurrences.value = []
     // 目标文稿可能不在列表首批，保留已选身份，避免保存时误换到其他文稿。
-    if (!decks.value.some((item) => item.id === result.data.payload.deckId)) {
-      decks.value.push(
-        (await api.request<Deck>(`/decks/${result.data.payload.deckId}`, { schema: 'Deck' })).data
-      )
+    if (
+      session.me?.personalActions.includes('deck.read') &&
+      !decks.value.some((item) => item.id === result.data.payload.deckId)
+    ) {
+      const deck = (
+        await api.request<Deck>(`/decks/${result.data.payload.deckId}`, { schema: 'Deck' })
+      ).data
+      if (!valid(epoch)) return
+      decks.value.push(deck)
     }
     await history()
+    if (!valid(epoch)) return
     await nextTick()
     heading.value?.focus()
   })
@@ -538,9 +728,13 @@ async function select(id: string) {
 async function readCurrent() {
   if (!selectedId.value) return
   await run(async () => {
+    const epoch = accessEpoch,
+      id = selectedId.value
     const result = await api.request<Schedule>(`/schedules/${selectedId.value}`, {
       schema: 'Schedule',
     })
+    if (!valid(epoch) || selectedId.value !== id) return
+    if (result.data.id !== id) throw new Error('定时定义回执身份不一致。')
     current.value = result.data
     etag.value = result.etag
     unknown.value = false
@@ -549,18 +743,28 @@ async function readCurrent() {
   })
 }
 function failed(failure: unknown) {
-  if (!(failure instanceof ApiError) || failure.status >= 500 || failure.status === 408) {
+  if (
+    !(failure instanceof ApiError) ||
+    failure.status >= 500 ||
+    [408, 429].includes(failure.status)
+  ) {
     unknown.value = true
     throw new Error('尚未确认保存结果，请先核对或重试原创建请求。')
   }
   if (failure.status === 412 || failure.status === 403) etag.value = null
-  if (!selectedId.value) sent = null
+  if (!selectedId.value) {
+    clearScheduleCreation(ownerId!)
+    sent = null
+  }
   throw failure
 }
 async function createOriginal() {
-  if (!sent) return
+  if (!sent || !valid() || !canManage.value) return
+  const epoch = accessEpoch,
+    replaying = unknown.value
   let result
   try {
+    saveScheduleCreation(ownerId!, sent)
     result = await api.request<Schedule>('/schedules', {
       method: 'POST',
       body: sent.body,
@@ -568,13 +772,22 @@ async function createOriginal() {
       schema: 'Schedule',
     })
   } catch (failure) {
+    if (!valid(epoch)) return
+    // 原创建曾未知时，再次4xx不能证明上次未受理，继续保留原正文与原键。
+    if (replaying) {
+      unknown.value = true
+      throw failure
+    }
     return failed(failure)
   }
+  if (!valid(epoch) || !canManage.value) return
+  clearScheduleCreation(ownerId!)
   selectedId.value = result.data.id
   current.value = result.data
   etag.value = result.etag
   unknown.value = false
   sent = null
+  setDraft(result.data)
   notice.value = '定时任务已创建。'
   await loadItems()
   await history()
@@ -583,12 +796,14 @@ const retryCreate = () => run(createOriginal)
 async function save() {
   if (!canManage.value || unknown.value || busy.value || (selectedId.value && !etag.value)) return
   await run(async () => {
+    const epoch = accessEpoch
     if (
       selectedId.value &&
       ((current.value?.startsAt && !startsAt.value) || (current.value?.endsAt && !endsAt.value))
     )
       throw new Error('已有时间边界须填写新的时间；当前规则不支持清空边界。')
     if (!selectedId.value) {
+      if (restoreCreation()) return
       sent = { key: crypto.randomUUID(), body: body() }
       await createOriginal()
       return
@@ -603,16 +818,34 @@ async function save() {
         schema: 'Schedule',
       })
     } catch (failure) {
+      if (!valid(epoch)) return
       return failed(failure)
     }
+    if (!valid(epoch) || !canManage.value) return
     current.value = result.data
     etag.value = result.etag
     sent = null
+    setDraft(result.data)
     notice.value = '定时规则已保存。'
     await loadItems()
   })
 }
-onMounted(refresh)
+onMounted(() => {
+  setDraft(empty())
+  restoreCreation()
+  window.addEventListener('beforeunload', protectExit)
+  void refresh()
+  mounted = true
+})
+onActivated(() => {
+  if (mounted && !busy.value) void refresh()
+})
+onBeforeUnmount(() => {
+  alive = false
+  accessEpoch++
+  discardDialog.value?.close()
+  window.removeEventListener('beforeunload', protectExit)
+})
 </script>
 <style scoped>
 .page-heading {
@@ -674,7 +907,24 @@ label {
 .actions {
   display: flex;
   gap: 10px;
+  flex-wrap: wrap;
   margin-top: 20px;
+}
+.schedule-name {
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+}
+.schedule-center table {
+  table-layout: fixed;
+}
+.schedule-center td {
+  overflow-wrap: anywhere;
+}
+.schedule-discard {
+  width: min(560px, calc(100vw - 96px));
 }
 .calculation,
 .notice {

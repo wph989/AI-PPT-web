@@ -1,7 +1,7 @@
 <template>
   <dialog
     ref="dialog"
-    class="deck-dialog"
+    class="deck-dialog resource-dialog"
     aria-labelledby="deck-metadata-title"
     @cancel.prevent="close"
   >
@@ -163,6 +163,8 @@ async function save() {
     unknown.value =
       !(failure instanceof ApiError) ||
       failure.status >= 500 ||
+      failure.status === 408 ||
+      failure.status === 429 ||
       failure.status === 412 ||
       failure.status === 409
     error.value = failure instanceof Error ? failure.message : '保存结果未确认。'
@@ -180,18 +182,12 @@ onMounted(async () => {
 })
 onBeforeUnmount(() => {
   active = false
+  dialog.value?.close()
 })
 </script>
 <style scoped>
 .deck-dialog {
   width: min(600px, calc(100vw - 80px));
-  border: 1px solid #dbe3f1;
-  border-radius: 12px;
-  padding: 24px;
-  color: #172949;
-}
-.deck-dialog::backdrop {
-  background: #17294966;
 }
 header,
 footer {
@@ -202,6 +198,13 @@ footer {
 }
 h2 {
   margin: 0;
+  overflow-wrap: anywhere;
+}
+header > button {
+  flex-shrink: 0;
+}
+.deck-dialog > p {
+  overflow-wrap: anywhere;
 }
 form label {
   display: flex;

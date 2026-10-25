@@ -222,6 +222,7 @@ body:has(.product-app) {
   margin-top: 18px;
   color: #52647d;
   font-size: 15px;
+  flex-wrap: wrap;
 }
 :where(.product-app) .design-pager label {
   display: flex;
@@ -242,6 +243,32 @@ body:has(.product-app) {
   display: flex;
   gap: 8px;
   align-items: center;
+  flex-wrap: wrap;
+}
+/* 模板与知识库沿用原型居中模态；限制高度并固定标题，长表单仍能找到关闭入口。 */
+:where(.product-app) .resource-dialog {
+  margin: auto;
+  max-height: calc(100vh - 96px);
+  padding: 0 28px 28px;
+  border: 1px solid #dbe3f1;
+  border-radius: 12px;
+  color: #172949;
+  background: white;
+  box-shadow: 0 24px 70px #17294926;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+:where(.product-app) .resource-dialog::backdrop {
+  background: #17294955;
+}
+:where(.product-app) .resource-dialog > header {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  padding: 24px 0 16px;
+  margin-bottom: 16px;
+  border-bottom: 1px solid #e1e7ef;
+  background: white;
 }
 :where(.product-app) .view-toggle {
   display: flex;

@@ -133,7 +133,14 @@ test('运行设置保存未知先核对，修订冲突保留草稿，桌面可�
     true
   )
   await page.evaluate(() => window.scrollTo(0, 0))
-  await page.screenshot({ path: testInfo.outputPath('runtime-settings.png'), fullPage: true })
+  for (const width of [1440, 1920, 2560]) {
+    await page.setViewportSize({ width, height: 1000 })
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
+    await page.screenshot({
+      path: testInfo.outputPath(`runtime-settings-${width}.png`),
+      fullPage: true,
+    })
+  }
 })
 
 test('运行只读权限隐藏保存动作', async ({ page }) => {

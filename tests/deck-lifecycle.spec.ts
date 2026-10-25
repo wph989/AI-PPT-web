@@ -11,6 +11,7 @@ async function fixture(
   options: {
     unknown?: 'copy' | 'trash' | 'restore' | 'purge'
     invalid?: boolean
+    unknownStatus?: number
     initialTrashed?: boolean
     noVersion?: boolean
     denied?: boolean
@@ -145,7 +146,7 @@ async function fixture(
               resourceUrl: `/api/v1/decks/${action === 'copy' ? copyId : deckId}`,
             }
       if (options.unknown === action && first) {
-        status = options.invalid ? 202 : 503
+        status = options.invalid ? 202 : (options.unknownStatus ?? 503)
         data = options.invalid
           ? { accepted: true }
           : { code: 'UNAVAILABLE', message: '原请求响应丢失' }
@@ -214,9 +215,13 @@ async function action(page: Page, name: string) {
   await expect(dialog.getByRole('heading', { name: /复制|移入回收站|恢复|永久删除/ })).toBeFocused()
   return dialog
 }
-for (const invalid of [false, true])
-  test(`复制${invalid ? '无效' : '503'}回执刷新后复用原版本和原键`, async ({ page }) => {
-    const f = await fixture(page, { unknown: 'copy', invalid })
+for (const mode of ['invalid', 503, 408, 429] as const)
+  test(`复制${mode}回执刷新后复用原版本和原键`, async ({ page }) => {
+    const f = await fixture(page, {
+      unknown: 'copy',
+      invalid: mode === 'invalid',
+      unknownStatus: typeof mode === 'number' ? mode : undefined,
+    })
     let dialog = await action(page, '复制')
     await dialog.getByLabel('副本名称').fill('指定版本副本')
     await dialog.getByRole('button', { name: '确认复制', exact: true }).click()

@@ -1,5 +1,7 @@
 import { navigate } from './navigation'
 import { expect, test, type Page, type Route } from '@playwright/test'
+import { draftFixture } from './page-draft-fixture'
+import { checkDesktopDialog } from './desktop-dialog'
 const now = '2026-10-09T00:00:00Z'
 const id = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`
 const rule = {
@@ -48,10 +50,170 @@ const list = (items: unknown[], nextCursor: string | null = null) => ({
   totalCount: null,
   snapshotAt: now,
 })
+
+test('定时草稿切换需确认，刷新和重读保留草稿，三档规则界面无溢出', async ({ page }, info) => {
+  await fixture(page, async () => false)
+  await page.getByRole('button', { name: /工作日内容检查/ }).click()
+  await page.getByLabel('任务名称', { exact: true }).fill('未保存的定时草稿')
+  await page.getByRole('button', { name: '读取当前规则并保留草稿' }).click()
+  await expect(page.getByLabel('任务名称', { exact: true })).toHaveValue('未保存的定时草稿')
+  await page.getByRole('button', { name: '新建定时任务', exact: true }).click()
+  const dialog = page.getByRole('dialog', { name: '放弃未保存的定时规则？' })
+  await checkDesktopDialog(page, dialog, info, 'schedule-discard')
+  await dialog.getByRole('button', { name: '继续编辑' }).click()
+  await expect(page.getByLabel('任务名称', { exact: true })).toHaveValue('未保存的定时草稿')
+  for (const width of [1440, 1920, 2560]) {
+    await page.setViewportSize({ width, height: 1000 })
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
+    await page.screenshot({
+      path: info.outputPath(`p36-schedule-draft-${width}.png`),
+      fullPage: true,
+    })
+  }
+  await page.getByRole('button', { name: '新建定时任务', exact: true }).click()
+  await dialog.getByRole('button', { name: '放弃草稿并切换' }).click()
+  await expect(page.getByLabel('任务名称', { exact: true })).toHaveValue('')
+})
+
+test('指定页面与对象范围支持逗号空格，读取后原身份可再次保存', async ({ page }) => {
+  let current = {
+    ...rule,
+    payload: {
+      ...rule.payload,
+      target: { scope: 'object', pageIds: [id(21), id(22)], objectIds: [id(31), id(32)] },
+    },
+  }
+  let writes = 0
+  await fixture(page, async (route, path) => {
+    if (path !== `/schedules/${rule.id}`) return false
+    if (route.request().method() === 'PATCH') {
+      const input = route.request().postDataJSON()
+      expect(input.payload.target).toEqual(current.payload.target)
+      expect(route.request().headers()['if-match']).toBe(`"${current.revision}"`)
+      writes++
+      current = { ...current, ...input, revision: current.revision + 1 }
+    }
+    await route.fulfill({ json: current, headers: { etag: `"${current.revision}"` } })
+    return true
+  })
+  await page.getByRole('button', { name: /工作日内容检查/ }).click()
+  await expect(page.getByLabel('页面 ID')).toHaveValue(`${id(21)}, ${id(22)}`)
+  await page.getByLabel('页面 ID').fill(`${id(21)}， ${id(22)}`)
+  await page.getByLabel('对象 ID').fill(`${id(31)}  ${id(32)}`)
+  await page.getByRole('button', { name: '保存定时规则' }).click()
+  await expect(page.getByRole('status')).toContainText('已保存')
+  await page.getByRole('button', { name: '保存定时规则' }).click()
+  await expect.poll(() => writes).toBe(2)
+})
+
+test('定时创建429和未知重放422保留原请求，浏览器刷新仍能核对', async ({ page }) => {
+  const requests: { key?: string; body: unknown }[] = []
+  await fixture(page, async (route, path) => {
+    if (path !== '/schedules' || route.request().method() !== 'POST') return false
+    requests.push({
+      key: route.request().headers()['idempotency-key'],
+      body: route.request().postDataJSON(),
+    })
+    await route.fulfill(
+      requests.length < 3
+        ? {
+            status: requests.length === 1 ? 429 : 422,
+            json: { code: 'UNCONFIRMED', message: '创建结果待核对' },
+          }
+        : {
+            status: 201,
+            json: { ...rule, ...(requests[0].body as object) },
+            headers: { etag: '"1"' },
+          }
+    )
+    return true
+  })
+  await page.getByLabel('任务名称', { exact: true }).fill('不能重复安排的检查')
+  await page.getByLabel('目标文稿').selectOption(deck.id)
+  await page.getByRole('button', { name: '创建定时任务', exact: true }).click()
+  await expect(page.getByRole('button', { name: '重试原创建请求' })).toBeVisible()
+  await page.getByRole('button', { name: '重试原创建请求' }).click()
+  await expect.poll(() => requests.length).toBe(2)
+  // 原请求有持久记录，刷新不会把未知创建变成一个新的空白创建。
+  page.on('dialog', (dialog) => dialog.accept())
+  await page.reload()
+  await navigate(page, '定时任务')
+  await expect(page.getByLabel('任务名称', { exact: true })).toHaveValue('不能重复安排的检查')
+  await expect(page.getByLabel('任务名称', { exact: true })).toBeDisabled()
+  await page.getByRole('button', { name: '重试原创建请求' }).click()
+  await expect(page.getByRole('status')).toContainText('已创建')
+  expect(requests).toHaveLength(3)
+  expect(requests[1]).toEqual(requests[0])
+  expect(requests[2]).toEqual(requests[0])
+})
+test('定时读取和管理权限恢复后，未知创建仍核对原键及正文', async ({ page }, info) => {
+  const requests: { key?: string; body: unknown }[] = []
+  await fixture(page, async (route, path) => {
+    if (path !== '/schedules' || route.request().method() !== 'POST') return false
+    requests.push({
+      key: route.request().headers()['idempotency-key'],
+      body: route.request().postDataJSON(),
+    })
+    await route.fulfill(
+      requests.length === 1
+        ? { status: 503, json: { message: '创建结果未知' } }
+        : {
+            status: 201,
+            json: { ...rule, ...(requests[0].body as object) },
+            headers: { etag: '"1"' },
+          }
+    )
+    return true
+  })
+  await page.getByLabel('任务名称', { exact: true }).fill('权限恢复后核对的定时任务')
+  await page.getByLabel('目标文稿').selectOption(deck.id)
+  await page.getByRole('button', { name: '创建定时任务', exact: true }).click()
+  await expect(page.getByRole('button', { name: '重试原创建请求' })).toBeVisible()
+  // 分别恢复读取和管理权限，覆盖只读期间尚未恢复原创建的情况。
+  for (const actions of [
+    ['deck.read'],
+    ['deck.read', 'schedule.read'],
+    ['deck.read', 'schedule.read', 'schedule.manage'],
+  ]) {
+    await page.evaluate(async (value) => {
+      const modulePath = '/src/modules/identity/session.ts'
+      const { useSession } = await import(modulePath)
+      useSession().me.personalActions = value
+    }, actions)
+    if (!actions.includes('schedule.read'))
+      await expect(page.getByLabel('任务名称', { exact: true })).toHaveValue('')
+  }
+  await expect(page.getByRole('button', { name: '重试原创建请求' })).toBeEnabled()
+  await expect(page.getByLabel('任务名称', { exact: true })).toHaveValue('权限恢复后核对的定时任务')
+  await expect(page.getByLabel('任务名称', { exact: true })).toBeDisabled()
+  await expect(page.getByRole('button', { name: '新建定时任务', exact: true })).toBeDisabled()
+  await page.getByRole('button', { name: '刷新', exact: true }).click()
+  await expect(page.getByRole('button', { name: '重试原创建请求' })).toBeEnabled()
+  expect(requests).toHaveLength(1)
+  for (const width of [1440, 1920]) {
+    await page.setViewportSize({ width, height: 1000 })
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
+    await page.screenshot({
+      path: info.outputPath(`schedule-restored-${width}.png`),
+      fullPage: true,
+    })
+  }
+  await page.getByRole('button', { name: '重试原创建请求' }).click()
+  await expect(page.getByRole('status')).toContainText('已创建')
+  expect(requests).toHaveLength(2)
+  expect(requests[1]).toEqual(requests[0])
+  expect(
+    await page.evaluate(() =>
+      sessionStorage.getItem('aippt:schedule-create:00000000-0000-4000-8000-000000000003')
+    )
+  ).toBeNull()
+})
+
 async function fixture(
   page: Page,
   handle: (route: Route, path: string) => Promise<boolean>,
-  manage = true
+  manage = true,
+  extraActions: string[] = []
 ) {
   await page.route('**/api/v1/**', async (route) => {
     const path = new URL(route.request().url()).pathname.replace('/api/v1', '')
@@ -61,7 +223,12 @@ async function fixture(
         user: { id: id(3), displayName: '定时测试用户' },
         csrfToken: 'schedule-csrf',
         platformActions: [],
-        personalActions: ['deck.read', 'schedule.read', ...(manage ? ['schedule.manage'] : [])],
+        personalActions: [
+          'deck.read',
+          'schedule.read',
+          ...(manage ? ['schedule.manage'] : []),
+          ...extraActions,
+        ],
         session: {
           createdAt: now,
           idleExpiresAt: now,
@@ -109,33 +276,53 @@ test('定时创建响应丢失重放原命令，桌面历史表格分页与DST�
     triggerKey: 'local:America/New_York:2026-03-08T02:30:00',
     timezone: 'America/New_York',
   }
-  await fixture(page, async (route, path) => {
-    if (path === '/schedules' && route.request().method() === 'POST') {
-      requests.push({
-        key: route.request().headers()['idempotency-key'],
-        body: route.request().postDataJSON(),
-      })
-      if (requests.length === 1) await route.abort('failed')
-      else
+  await fixture(
+    page,
+    async (route, path) => {
+      if (path === '/tasks' || path.endsWith('/steps')) {
+        await route.fulfill({ json: list([]) })
+        return true
+      }
+      if (path === `/tasks/${id(10)}`) {
+        const { task } = draftFixture()
         await route.fulfill({
-          status: 201,
-          json: { ...rule, ...(requests[0].body as object) },
-          headers: { etag: '"1"' },
+          json: { ...task, id: id(10), deckId: deck.id, capability: 'quality.check' },
         })
-      return true
-    }
-    if (path === `/schedules/${rule.id}/occurrences`) {
-      const more = new URL(route.request().url()).searchParams.has('cursor')
-      await route.fulfill({
-        json: list(
-          [{ ...occurrence, id: more ? id(11) : id(10), taskId: more ? id(11) : id(10) }],
-          more ? null : 'second'
-        ),
-      })
-      return true
-    }
-    return false
-  })
+        return true
+      }
+      if (path.endsWith('/events')) {
+        await route.fulfill({ contentType: 'text/event-stream', body: '' })
+        return true
+      }
+      if (path === '/schedules' && route.request().method() === 'POST') {
+        requests.push({
+          key: route.request().headers()['idempotency-key'],
+          body: route.request().postDataJSON(),
+        })
+        if (requests.length === 1) await route.abort('failed')
+        else
+          await route.fulfill({
+            status: 201,
+            json: { ...rule, ...(requests[0].body as object) },
+            headers: { etag: '"1"' },
+          })
+        return true
+      }
+      if (path === `/schedules/${rule.id}/occurrences`) {
+        const more = new URL(route.request().url()).searchParams.has('cursor')
+        await route.fulfill({
+          json: list(
+            [{ ...occurrence, id: more ? id(11) : id(10), taskId: more ? id(11) : id(10) }],
+            more ? null : 'second'
+          ),
+        })
+        return true
+      }
+      return false
+    },
+    true,
+    ['task.read']
+  )
   await page.getByLabel('任务名称', { exact: true }).fill('每日检查')
   await page.getByLabel('目标文稿').selectOption(deck.id)
   await page.getByRole('button', { name: '创建定时任务', exact: true }).click()
@@ -159,6 +346,19 @@ test('定时创建响应丢失重放原命令，桌面历史表格分页与DST�
   const skippedRows = page.locator('.history tbody tr').filter({ hasText: '夏令时缺失时刻' })
   await expect(skippedRows).toHaveCount(1)
   await expect(skippedRows.first()).toContainText('已跳过')
+  const linkedTask = skippedRows.first().getByRole('button', { name: '查看触发任务' })
+  await linkedTask.click()
+  const detail = page.getByRole('dialog', { name: '关联任务详情' })
+  await expect(detail.locator('.task-detail-id')).toHaveText(id(10))
+  // 关联入口直接显示确切详情，避免整张任务目录挤占模态首屏。
+  await expect(detail.getByRole('region', { name: '任务列表' })).toHaveCount(0)
+  await checkDesktopDialog(page, detail, testInfo, 'schedule-linked-task')
+  await detail.evaluate((node) => {
+    node.scrollTop = node.scrollHeight
+  })
+  await expect(detail.getByRole('button', { name: '关闭任务详情' })).toBeInViewport()
+  await detail.getByRole('button', { name: '关闭任务详情' }).click()
+  await expect(linkedTask).toBeFocused()
   await page.getByRole('button', { name: '加载更多触发记录' }).click()
   await expect(skippedRows).toHaveCount(2)
   await expect(skippedRows.last()).toContainText('已跳过')

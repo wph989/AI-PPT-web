@@ -52,7 +52,7 @@
   </section>
 </template>
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, ref, shallowRef, triggerRef } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref, shallowRef, triggerRef, watch } from 'vue'
 import { toBlob } from 'html-to-image'
 import type { TemplatePreviewBundle, TemplateVersion } from '@aippt/protocol/types'
 import { api, ApiError } from '../shared/api'
@@ -113,6 +113,16 @@ const complete = computed(
       recovery.value?.samples.length === bundle.value.samples.length &&
       recovery.value.samples.every((s) => !s.overflowElementIds.length))
 )
+// 截图与本地落盘也属于核验过程；从开始忙碌就锁住父级，避免中途收起导致请求失去归属。
+watch(
+  () =>
+    busy.value ||
+    loading.value ||
+    !!recovery.value?.command ||
+    !!recovery.value?.samples.some((s) => s.uploadStarted || s.upload.uploadId),
+  (value) => emit('pending', value),
+  { flush: 'sync' }
+)
 let active = true,
   generation = 0
 const releases: Array<() => void> = []
@@ -127,11 +137,6 @@ const persist = async () => {
   // 恢复记录含Blob，保持非代理对象供IndexedDB复制；显式通知容量/完成状态重新计算。
   triggerRef(recovery)
   if (recovery.value) await saveTemplatePreview(recovery.value, writable)
-  emit(
-    'pending',
-    !!recovery.value?.command ||
-      !!recovery.value?.samples.some((s) => s.uploadStarted || s.upload.uploadId)
-  )
 }
 function fail(message: string) {
   error.value = message
@@ -164,13 +169,15 @@ async function load() {
   if (loading.value || busy.value) return
   loading.value = true
   error.value = ''
+  ready.value = false
+  bundle.value = undefined
+  view.value = undefined
   try {
     recovery.value = await readTemplatePreview(owner, props.version.id)
     if (!valid()) return
     if (recovery.value && recovery.value.workspaceId !== workspaceId)
       throw new Error('原核验请求的团队范围不一致，不能跨范围重放。')
     if (recovery.value?.command) {
-      emit('pending', true)
       await submit()
       return
     }
@@ -317,7 +324,6 @@ async function submit() {
     recovery.value = undefined
     bundle.value = undefined
     view.value = undefined
-    emit('pending', false)
     emit('updated', result)
     notice.value =
       result.status === 'validated'

@@ -32,7 +32,7 @@
         <h2>库总览</h2>
         <p>{{ knowledge.description || '暂无知识库说明。' }}</p>
         <dl>
-          <div>
+          <div class="source-heading-copy">
             <dt>文档</dt>
             <dd>{{ knowledge.documentCount }} 份</dd>
           </div>
@@ -60,12 +60,35 @@
           <button
             :aria-expanded="uploadOpen"
             aria-controls="source-upload-form"
-            @click="uploadOpen = !uploadOpen"
+            :disabled="!canManage || (listLocked && !unknown)"
+            @click="openUpload($event)"
           >
             {{ uploadOpen ? '收起添加文档' : '＋ 添加文档' }}
           </button>
         </header>
-        <div v-show="uploadOpen" id="source-upload-form" class="upload-disclosure">
+        <dialog
+          ref="uploadDialog"
+          id="source-upload-form"
+          class="source-upload-dialog resource-dialog"
+          aria-labelledby="source-upload-title"
+          :aria-busy="busy"
+          @cancel.prevent="closeUpload"
+        >
+          <header class="source-heading">
+            <div>
+              <h2 id="source-upload-title" ref="uploadHeading" tabindex="-1">
+                {{ replacing ? '替换资料原件' : '添加文档' }}
+              </h2>
+              <p class="muted">
+                {{
+                  replacing
+                    ? `为“${replacing.title}”创建新版本，历史引用保持。`
+                    : '上传原件后由后台解析，传输完成尚未可检索。'
+                }}
+              </p>
+            </div>
+            <button :disabled="busy" @click="closeUpload">关闭上传</button>
+          </header>
           <form class="source-upload" @submit.prevent="upload">
             <label
               >资料标题<input
@@ -122,11 +145,19 @@
               aria-label="上传进度"
             ></progress>
           </form>
-        </div>
+          <p v-if="error" class="error" role="alert">{{ error }}</p>
+          <p v-if="unknown" class="design-notice">
+            上次请求结果尚未确认。保留原请求身份核对后，再开始新的上传。
+            <button :disabled="busy || !canManage" @click="reconcile">核对上次请求</button>
+            <button v-if="canDiscard" :disabled="busy || !canManage" @click="discardUpload">
+              结束本次上传
+            </button>
+          </p>
+        </dialog>
       </div>
-      <p v-if="error" class="error" role="alert">{{ error }}</p>
+      <p v-if="error && !uploadOpen" class="error" role="alert">{{ error }}</p>
       <p v-if="notice" role="status">{{ notice }}</p>
-      <p v-if="unknown" class="design-notice">
+      <p v-if="unknown && !uploadOpen" class="design-notice">
         上次请求结果尚未确认。保留原请求身份核对后，再开始新的上传。<button
           :disabled="busy"
           @click="reconcile"
@@ -165,7 +196,14 @@
             </select></label
           >
           <button :disabled="listLocked || !canRead">查询资料</button>
-          <button type="button" :disabled="listLocked || !canRead" @click="refresh">刷新资料</button
+          <button type="button" :disabled="listLocked || !canRead" @click="load()">刷新资料</button
+          ><button
+            v-if="queryDraft || stateDraft || fileTypeDraft || query || state || fileType"
+            type="button"
+            :disabled="listLocked"
+            @click="clearFilters"
+          >
+            清除筛选</button
           ><span class="muted">{{ items.length }} 份已加载资料</span>
         </form>
         <table class="design-table source-document-table">
@@ -206,6 +244,7 @@
                 />
               </td>
               <td>
+                <span class="source-file-type">{{ item.fileType?.toUpperCase() ?? '文件' }}</span>
                 <strong>{{ item.title }}</strong
                 ><small>{{ item.assetName }}</small
                 ><small v-if="item.failureCode" class="error"
@@ -214,8 +253,10 @@
                 >
               </td>
               <td>
-                {{ stateNames[item.status]
-                }}<small v-if="item.pendingVersionId"
+                <span class="design-pill" :class="{ failed: item.status === 'failed' }">{{
+                  stateNames[item.status]
+                }}</span>
+                <small v-if="item.pendingVersionId"
                   >新版{{ item.activeTaskId ? '正在处理' : '处理失败' }}</small
                 >
               </td>
@@ -228,7 +269,7 @@
                   :task-id="item.activeTaskId"
                   :can-read="actions.includes('task.read')"
                 />
-                <button :disabled="busy" @click="showVersions(item)">查看版本</button>
+                <button :disabled="listLocked" @click="showVersions(item, $event)">查看版本</button>
                 <button
                   :disabled="listLocked || !canBatchManage || item.status === 'deleting'"
                   :title="canBatchManage ? undefined : '需要资料管理权限'"
@@ -237,13 +278,9 @@
                   重命名</button
                 ><button
                   :disabled="
-                    busy ||
-                    unknown ||
-                    !canManage ||
-                    !!item.activeTaskId ||
-                    item.status === 'deleting'
+                    listLocked || !canManage || !!item.activeTaskId || item.status === 'deleting'
                   "
-                  @click="replace(item)"
+                  @click="replace(item, $event)"
                 >
                   替换原件</button
                 ><button
@@ -299,7 +336,7 @@
                 ? '正在读取资料…'
                 : readFailed
                   ? '资料读取失败。'
-                  : query
+                  : query || state || fileType
                     ? '没有匹配的资料，请调整查询。'
                     : '暂无资料，上传原件后开始整理。'
           }}
@@ -329,9 +366,17 @@
         aria-labelledby="versions-title"
       >
         <header class="source-heading">
-          <h3 id="versions-title">{{ versionSource.title }} · 原件版本</h3>
+          <h3 id="versions-title" ref="versionsHeading" tabindex="-1">
+            {{ versionSource.title }} · 原件版本
+          </h3>
           <button @click="closeVersions">关闭版本列表</button>
         </header>
+        <p v-if="versionLoading" role="status">正在读取原件版本…</p>
+        <p v-if="versionError" class="error" role="alert">{{ versionError }}</p>
+        <p v-if="!versionLoading && !versionError && !versions.length" class="design-empty">
+          此资料暂无原件版本。
+        </p>
+        <button :disabled="versionLoading || !canRead" @click="reloadVersions">重新读取版本</button>
         <table class="design-table">
           <thead>
             <tr>
@@ -363,7 +408,7 @@
                 </button>
                 <button
                   :disabled="busy || !canRead || version.state !== 'ready'"
-                  @click="previewVersion = version"
+                  @click="openPreview(version, $event)"
                 >
                   预览解析片段
                 </button>
@@ -371,7 +416,9 @@
             </tr>
           </tbody>
         </table>
-        <button :disabled="busy || !versionCursor" @click="moreVersions">加载更多版本</button>
+        <button :disabled="versionLoading || !versionCursor" @click="moreVersions">
+          加载更多版本
+        </button>
       </section>
       <SourceChunkPreview
         v-if="previewVersion && versionSource && activeTab === 'details'"
@@ -379,13 +426,15 @@
         :source-id="versionSource.id"
         :version="previewVersion"
         :workspace-id="knowledge.workspaceId"
-        @close="previewVersion = null"
+        @close="closePreview"
+        @denied="previewDenied"
       />
       <p v-if="activeTab === 'details' && !versionSource" class="design-empty">
         请从文档列表选择“查看版本”，查看原件、处理结果及解析片段。
       </p>
       <div v-show="activeTab === 'search'">
         <KnowledgeSearchTrial
+          v-if="!readDenied"
           :knowledge="knowledge"
           :actions="actions"
           @locked="searchLocked = $event"
@@ -393,6 +442,7 @@
       </div>
       <div v-show="activeTab === 'indexes'">
         <KnowledgeIndexes
+          v-if="!readDenied"
           :knowledge="knowledge"
           :can-manage="canManageIndex"
           @locked="indexLocked = $event"
@@ -450,6 +500,27 @@ const emit = defineEmits<{ close: []; changed: []; locked: [boolean] }>()
 const activeTab = ref('documents')
 // 隐藏上传区时保留同一表单实例，避免切分区丢失已选原件或未知请求。
 const uploadOpen = ref(false)
+const uploadDialog = ref<HTMLDialogElement>(),
+  uploadHeading = ref<HTMLElement>()
+let uploadTrigger: HTMLElement | null = null
+function openUpload(event: Event) {
+  uploadTrigger = event.currentTarget as HTMLElement
+  uploadOpen.value = true
+}
+async function closeUpload() {
+  if (busy.value) return
+  uploadOpen.value = false
+  await nextTick()
+  if (uploadTrigger?.isConnected) uploadTrigger.focus()
+  else heading.value?.focus()
+}
+watch(uploadOpen, async (open) => {
+  await nextTick()
+  if (open && active) {
+    uploadDialog.value?.showModal()
+    uploadHeading.value?.focus()
+  } else uploadDialog.value?.close()
+})
 const workspaceTabs = [
   { key: 'overview', label: '库总览' },
   { key: 'documents', label: '文档' },
@@ -474,7 +545,8 @@ let queueEntry: UploadEntry | null = null
 const canDiscard = ref(false)
 // 上传、启停等操作与列表读取独立，操作失败不能把已读空列表误报为读取失败。
 const reading = ref(false),
-  readFailed = ref(false)
+  readFailed = ref(false),
+  readDenied = ref(false)
 let active = true
 let versionRequest = 0
 let uploadState: SourceUpload | null = null
@@ -496,15 +568,23 @@ const versionSource = ref<SourceDocument | null>(null),
   previewVersion = ref<SourceVersion | null>(null),
   versions = ref<SourceVersion[]>([]),
   versionCursor = ref<string | null>(null)
-const canRead = computed(() => props.actions.includes('source.read')),
+const versionLoading = ref(false),
+  versionError = ref(''),
+  versionsHeading = ref<HTMLElement>()
+let versionTrigger: HTMLElement | null = null,
+  previewTrigger: HTMLElement | null = null
+const canRead = computed(
+    () => session.me?.user.id === ownerId && props.actions.includes('source.read')
+  ),
   canManage = computed(
     () =>
+      canRead.value &&
       props.canManage &&
       ['source.manage', 'asset.create', 'asset.owner', 'asset.read'].every((a) =>
         props.actions.includes(a)
       )
   ),
-  canDownload = computed(() => props.actions.includes('asset.download'))
+  canDownload = computed(() => canRead.value && props.actions.includes('asset.download'))
 const canManageIndex = computed(
   () =>
     props.actions.includes('knowledge.manage') &&
@@ -542,6 +622,7 @@ const searchLocked = ref(false),
 const listLocked = computed(
   () =>
     busy.value ||
+    versionLoading.value ||
     reading.value ||
     unknown.value ||
     batchLocked.value ||
@@ -550,7 +631,30 @@ const listLocked = computed(
     indexLocked.value
 )
 // 分区切换不卸载上传和批量请求；切库则须等待原操作完成，避免丢失未确认请求。
-watch(listLocked, (locked) => emit('locked', locked), { immediate: true })
+watch(listLocked, (locked) => emit('locked', locked), { immediate: true, flush: 'sync' })
+watch(
+  canRead,
+  (allowed) => {
+    if (!allowed) {
+      versionRequest++
+      items.value = []
+      versions.value = []
+      versionSource.value = null
+      previewVersion.value = null
+      renaming.value = null
+      selectedIds.value = []
+      cursor.value = null
+      total.value = null
+      pageHistory.value = []
+      reset()
+      uploadQueue.value = []
+      uploadOpen.value = false
+      unknown.value = false
+      readDenied.value = true
+    }
+  },
+  { flush: 'sync' }
+)
 const selectable = computed(() => items.value.filter((item) => item.status !== 'deleting'))
 const allSelected = computed(
   () =>
@@ -573,10 +677,17 @@ function refresh() {
   void load()
 }
 function search() {
+  if (listLocked.value || !canRead.value) return
   query.value = queryDraft.value.trim()
   state.value = stateDraft.value
   fileType.value = fileTypeDraft.value
   refresh()
+}
+function clearFilters() {
+  queryDraft.value = ''
+  stateDraft.value = ''
+  fileTypeDraft.value = ''
+  search()
 }
 async function nextPage() {
   if (listLocked.value || !cursor.value) return
@@ -594,6 +705,7 @@ async function previousPage() {
   }
 }
 function rename(item: SourceDocument, event: Event) {
+  if (listLocked.value || !canBatchManage.value) return
   renameTrigger = event.currentTarget as HTMLElement
   renaming.value = item
 }
@@ -619,7 +731,9 @@ async function rowAction(item: SourceDocument, action: 'delete' | 'retry_failed'
   await nextTick()
   await batchPanel.value?.choose(action)
 }
-const canBatchManage = computed(() => props.canManage && props.actions.includes('source.manage'))
+const canBatchManage = computed(
+  () => canRead.value && props.canManage && props.actions.includes('source.manage')
+)
 const selectedSources = computed(() =>
   items.value.filter((item) => selectedIds.value.includes(item.id))
 )
@@ -674,7 +788,8 @@ async function load(targetCursor: string | null = pageCursor.value): Promise<boo
         schema: 'SourceList',
       })
     ).data
-    if (!active || session.me?.user.id !== ownerId) return false
+    if (!active || !canRead.value) return false
+    readDenied.value = false
     items.value = data.items
     cursor.value = data.nextCursor
     pageCursor.value = targetCursor
@@ -682,7 +797,7 @@ async function load(targetCursor: string | null = pageCursor.value): Promise<boo
     selectedIds.value = selectedIds.value.filter((id) => data.items.some((item) => item.id === id))
     return true
   } catch (failure) {
-    if (!active) return false
+    if (!active || !canRead.value) return false
     readFailed.value = true
     handleError(failure)
     return false
@@ -693,6 +808,7 @@ async function load(targetCursor: string | null = pageCursor.value): Promise<boo
 function handleError(failure: unknown) {
   if (failure instanceof ApiError && [401, 403, 404].includes(failure.status)) {
     versionRequest++
+    readDenied.value = true
     readFailed.value = true
     items.value = []
     versions.value = []
@@ -892,6 +1008,8 @@ async function continueUpload() {
     if (!valid()) return
     unknown.value = false
     reset()
+    // 多文件需继续展示逐项结果及关联任务，不能在首份受理后收起整个上传窗口。
+    if (uploadQueue.value.length <= 1) uploadOpen.value = false
     notice.value = '资料解析已受理，刷新列表查看处理结果。'
     emit('changed')
     await load()
@@ -939,7 +1057,9 @@ async function discardUpload() {
   if (!unknown.value && uploadQueue.value.some((value) => value.status === 'pending'))
     await upload()
 }
-function replace(item: SourceDocument) {
+function replace(item: SourceDocument, event: Event) {
+  if (listLocked.value || !canManage.value) return
+  uploadTrigger = event.currentTarget as HTMLElement
   activeTab.value = 'documents'
   uploadOpen.value = true
   uploadQueue.value = []
@@ -958,6 +1078,13 @@ async function toggle(item: SourceDocument) {
       ...scope.value,
       schema: 'SourceDocument',
     })
+    if (!active || !canBatchManage.value) return
+    if (
+      current.data.id !== item.id ||
+      current.data.knowledgeBaseId !== props.knowledge.id ||
+      !current.etag
+    )
+      throw new Error('资料身份或修订信息不完整，请重新读取。')
     if (current.data.revision !== item.revision) throw new Error('资料已经更新，请刷新后核对。')
     try {
       await api.request<SourceDocument>(`/source-documents/${item.id}`, {
@@ -978,6 +1105,7 @@ async function toggle(item: SourceDocument) {
       if (actual.enabled !== (item.enabled === false))
         throw new Error('启停请求结果尚未确认，请刷新资料核对状态。')
     }
+    if (!active || !canBatchManage.value) return
     notice.value = item.enabled === false ? '资料已启用。' : '资料已停用，新检索不会选择该资料。'
     emit('changed')
     await load()
@@ -987,7 +1115,9 @@ async function toggle(item: SourceDocument) {
     busy.value = false
   }
 }
-async function showVersions(item: SourceDocument) {
+async function showVersions(item: SourceDocument, event: Event) {
+  if (listLocked.value || !canRead.value) return
+  versionTrigger = event.currentTarget as HTMLElement
   // 片段属于确切资料版本；切资料必须卸载旧预览，并隔离旧版本列表的迟到响应。
   versionRequest++
   previewVersion.value = null
@@ -995,21 +1125,47 @@ async function showVersions(item: SourceDocument) {
   versionSource.value = item
   versions.value = []
   versionCursor.value = null
+  await nextTick()
+  versionsHeading.value?.focus()
   await moreVersions()
 }
-function closeVersions() {
+async function closeVersions() {
   activeTab.value = 'documents'
   versionRequest++
   previewVersion.value = null
   versionSource.value = null
   versions.value = []
   versionCursor.value = null
+  await nextTick()
+  versionTrigger?.focus()
+}
+async function reloadVersions() {
+  if (versionLoading.value) return
+  versionRequest++
+  versions.value = []
+  versionCursor.value = null
+  await moreVersions()
+}
+function openPreview(version: SourceVersion, event: Event) {
+  previewTrigger = event.currentTarget as HTMLElement
+  previewVersion.value = version
+}
+async function closePreview() {
+  previewVersion.value = null
+  await nextTick()
+  previewTrigger?.focus()
+}
+function previewDenied() {
+  handleError(
+    new ApiError(403, 'PERMISSION_DENIED', '当前解析片段不可访问，请重新读取资料。', null)
+  )
 }
 async function moreVersions() {
-  if (!versionSource.value) return
+  if (!versionSource.value || versionLoading.value || !canRead.value) return
   const request = versionRequest,
     sourceId = versionSource.value.id
-  busy.value = true
+  versionLoading.value = true
+  versionError.value = ''
   try {
     const params = new URLSearchParams({ limit: '20' })
     if (versionCursor.value) params.set('cursor', versionCursor.value)
@@ -1019,16 +1175,29 @@ async function moreVersions() {
         schema: 'SourceVersionList',
       })
     ).data
-    if (!active || request !== versionRequest || versionSource.value?.id !== sourceId) return
+    if (
+      !active ||
+      !canRead.value ||
+      request !== versionRequest ||
+      versionSource.value?.id !== sourceId
+    )
+      return
+    if (data.items.some((version) => version.sourceId !== sourceId))
+      throw new Error('版本回执与当前资料不一致。')
     versions.value = [...versions.value, ...data.items]
     versionCursor.value = data.nextCursor
   } catch (failure) {
-    if (active && request === versionRequest) handleError(failure)
+    if (active && canRead.value && request === versionRequest) {
+      versionError.value = failure instanceof Error ? failure.message : '原件版本读取失败'
+      if (failure instanceof ApiError && [401, 403, 404].includes(failure.status))
+        handleError(failure)
+    }
   } finally {
-    busy.value = false
+    versionLoading.value = false
   }
 }
 async function download(id: string) {
+  if (busy.value || !canDownload.value) return
   busy.value = true
   try {
     const ticket = (
@@ -1037,6 +1206,7 @@ async function download(id: string) {
         schema: 'DownloadTicket',
       })
     ).data
+    if (!active || !canDownload.value) return
     const target = new URL(ticket.url)
     if (!['https:', 'http:'].includes(target.protocol) || target.username || target.password)
       throw new Error('下载入口无效')
@@ -1072,6 +1242,8 @@ onMounted(async () => {
 })
 onBeforeUnmount(() => {
   active = false
+  uploadDialog.value?.close()
+  emit('locked', false)
 })
 </script>
 <style scoped>
@@ -1180,6 +1352,18 @@ onBeforeUnmount(() => {
 .source-document-table td,
 .source-document-table th {
   overflow-wrap: anywhere;
+}
+.source-file-type {
+  display: inline-block;
+  padding: 2px 7px;
+  margin-bottom: 8px;
+  color: #3157d5;
+  background: #eef3ff;
+  border-radius: 4px;
+  font-size: 13px;
+}
+.source-document-table td > strong {
+  display: block;
 }
 .source-actions {
   display: flex;

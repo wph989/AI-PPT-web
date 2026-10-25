@@ -1,106 +1,182 @@
 <template>
-  <section class="attachment-picker" aria-label="本次消息附件">
-    <h3>本次消息附件</h3>
-    <p class="muted">选择确切的原件版本。上传资料复用知识库的解析流程，解析完成后再附加。</p>
-    <ul v-if="modelValue.length">
-      <li v-for="item in modelValue" :key="item.assetId">
-        {{ item.title }} · {{ item.filename }} · 版本 {{ item.version }}
-        <button type="button" :disabled="disabled" @click="remove(item.assetId)">移除附件</button>
-      </li>
-    </ul>
-    <button type="button" :disabled="disabled || !canRead" @click="toggle">
-      {{ opened ? '收起附件选择' : '选择或上传附件' }}
-    </button>
-    <div v-if="opened">
-      <label :for="librarySelectId">知识库</label>
-      <select
-        :id="librarySelectId"
-        v-model="libraryId"
-        :disabled="busy || disabled"
-        @change="changeLibrary"
-      >
-        <option value="">请选择知识库</option>
-        <option v-for="item in libraries" :key="item.id" :value="item.id">{{ item.name }}</option>
-      </select>
-      <button v-if="libraryCursor" type="button" :disabled="busy" @click="loadLibraries(true)">
-        加载更多知识库
+  <section class="attachment-picker" :aria-label="selectedLibraries ? '创作资料' : '本次消息附件'">
+    <div v-show="!managingSources">
+      <h3>{{ selectedLibraries ? '创作资料' : '本次消息附件' }}</h3>
+      <p class="muted">
+        {{
+          selectedLibraries
+            ? '整库使用当前有效资料，单独选择版本可固定原件。'
+            : '选择确切的原件版本。'
+        }}上传资料复用知识库的解析流程，解析完成后再附加。
+      </p>
+      <ul v-if="canRead && modelValue.length">
+        <li v-for="item in modelValue" :key="item.assetId">
+          {{ item.title }} · {{ item.filename }} · 版本 {{ item.version }}
+          <button type="button" :disabled="disabled" @click="remove(item.assetId)">移除附件</button>
+        </li>
+      </ul>
+      <ul v-if="canRead && selectedLibraries?.length" aria-label="已选整库范围">
+        <li v-for="item in selectedLibraries" :key="item.id">
+          {{ item.name }} · 整个知识库
+          <button
+            type="button"
+            :disabled="disabled"
+            @click="
+              emit(
+                'update:selectedLibraries',
+                selectedLibraries.filter((entry) => entry.id !== item.id)
+              )
+            "
+          >
+            移除知识库
+          </button>
+        </li>
+      </ul>
+      <button type="button" :disabled="disabled || !canRead || uploadLocked" @click="toggle">
+        {{ opened ? '收起附件选择' : '选择或上传附件' }}
       </button>
-      <template v-if="library">
-        <button type="button" :disabled="disabled || busy" @click="loadSources(false)">
-          刷新解析状态
+      <div v-if="opened">
+        <button
+          type="button"
+          :disabled="busy || disabled || !canRead || uploadLocked"
+          @click="loadLibraries(false)"
+        >
+          刷新知识库
         </button>
         <button
-          v-if="canManage"
+          v-if="selectedLibraries && actions.includes('knowledge.create')"
           type="button"
-          :disabled="disabled"
-          @click="uploadOpen = !uploadOpen"
+          :disabled="disabled || busy || uploadLocked"
+          @click="openKnowledge"
         >
-          上传与管理资料
+          新建个人知识库
         </button>
-        <ul>
-          <li v-for="item in sources" :key="item.id">
-            {{ item.title }} · {{ sourceNames[item.status] }}
-            <button
-              type="button"
-              :disabled="disabled || busy || item.status !== 'available' || item.enabled === false"
-              @click="loadVersions(item)"
-            >
-              选择原件版本
-            </button>
-          </li>
-        </ul>
+        <p v-if="!busy && !error && !libraries.length" class="muted">
+          还没有可选择的个人知识库，可新建后上传资料。
+        </p>
+        <label :for="librarySelectId">知识库</label>
+        <select
+          :id="librarySelectId"
+          v-model="libraryId"
+          :disabled="busy || disabled || uploadLocked"
+          @change="changeLibrary"
+        >
+          <option value="">请选择知识库</option>
+          <option v-for="item in libraries" :key="item.id" :value="item.id">{{ item.name }}</option>
+        </select>
         <button
-          v-if="sourceCursor"
+          v-if="libraryCursor"
           type="button"
-          :disabled="disabled || busy"
-          @click="loadSources(true)"
+          :disabled="busy || disabled || uploadLocked"
+          @click="loadLibraries(true)"
         >
-          加载更多资料
+          加载更多知识库
         </button>
-        <p v-if="!sources.length && !busy" class="muted">暂无资料，可先上传并完成解析。</p>
-      </template>
-      <div v-if="versionSource">
-        <h4>{{ versionSource.title }} · 原件版本</h4>
-        <ul>
-          <li v-for="item in versions" :key="item.id">
-            版本 {{ item.version }} · {{ item.assetName }} ·
-            {{ item.state === 'ready' ? '解析完成' : '尚不可附加' }}
-            <button
-              type="button"
+        <template v-if="library">
+          <label v-if="selectedLibraries" class="library-scope">
+            <input
+              type="checkbox"
+              :checked="selectedLibraries.some((item) => item.id === library!.id)"
               :disabled="
                 disabled ||
                 busy ||
-                item.state !== 'ready' ||
-                modelValue.length >= 20 ||
-                modelValue.some((entry) => entry.assetId === item.assetId)
+                (selectedLibraries.length >= 100 &&
+                  !selectedLibraries.some((item) => item.id === library!.id))
               "
-              @click="select(item)"
-            >
-              附加此版本
-            </button>
-          </li>
-        </ul>
-        <button
-          v-if="versionCursor"
-          type="button"
-          :disabled="disabled || busy"
-          @click="loadVersions(versionSource, true)"
-        >
-          加载更多版本
-        </button>
+              @change="selectLibrary"
+            />使用整个知识库：{{ library.name }}
+          </label>
+          <button type="button" :disabled="disabled || busy" @click="loadSources(false)">
+            刷新解析状态
+          </button>
+          <button
+            v-if="canManage"
+            type="button"
+            :disabled="disabled || uploadLocked"
+            @click="openUpload"
+          >
+            上传与管理资料
+          </button>
+          <ul>
+            <li v-for="item in sources" :key="item.id">
+              {{ item.title }} · {{ sourceNames[item.status] }}
+              <button
+                type="button"
+                :disabled="
+                  disabled || busy || item.status !== 'available' || item.enabled === false
+                "
+                @click="loadVersions(item)"
+              >
+                选择原件版本
+              </button>
+            </li>
+          </ul>
+          <button
+            v-if="sourceCursor"
+            type="button"
+            :disabled="disabled || busy"
+            @click="loadSources(true)"
+          >
+            加载更多资料
+          </button>
+          <p v-if="!sources.length && !busy" class="muted">暂无资料，可先上传并完成解析。</p>
+        </template>
+        <div v-if="versionSource">
+          <h4>{{ versionSource.title }} · 原件版本</h4>
+          <ul>
+            <li v-for="item in versions" :key="item.id">
+              版本 {{ item.version }} · {{ item.assetName }} ·
+              {{ item.state === 'ready' ? '解析完成' : '尚不可附加' }}
+              <button
+                type="button"
+                :disabled="
+                  disabled ||
+                  busy ||
+                  item.state !== 'ready' ||
+                  (modelValue.length >= 20 &&
+                    !(
+                      selectedLibraries &&
+                      modelValue.some((entry) => entry.sourceId === item.sourceId)
+                    )) ||
+                  modelValue.some((entry) => entry.assetId === item.assetId)
+                "
+                @click="select(item)"
+              >
+                附加此版本
+              </button>
+            </li>
+          </ul>
+          <button
+            v-if="versionCursor"
+            type="button"
+            :disabled="disabled || busy"
+            @click="loadVersions(versionSource, true)"
+          >
+            加载更多版本
+          </button>
+        </div>
+        <p v-if="error" class="error" role="alert">{{ error }}</p>
+        <p v-if="busy" role="status">正在读取附件…</p>
       </div>
-      <p v-if="error" class="error" role="alert">{{ error }}</p>
-      <p v-if="busy" role="status">正在读取附件…</p>
-      <SourceDocuments
-        v-if="uploadOpen && library && !disabled"
-        :key="library.id"
-        :knowledge="library"
-        :actions="actions"
-        :can-manage="canManage"
-        @close="closeUpload"
-        @changed="loadSources(false)"
-      />
     </div>
+    <SourceDocuments
+      v-if="uploadOpen && library && !disabled"
+      :key="library.id"
+      :knowledge="library"
+      :actions="actions"
+      :can-manage="canManage"
+      @close="closeUpload"
+      @changed="loadSources(false)"
+      @locked="uploadLocked = $event"
+    />
+    <KnowledgeEditor
+      v-if="knowledgeOpen"
+      :knowledge-id="null"
+      :workspace-id="null"
+      :actions="actions"
+      @close="closeKnowledge"
+      @changed="knowledgeChanged = true"
+    />
   </section>
 </template>
 <script setup lang="ts">
@@ -108,6 +184,8 @@ import {
   computed,
   defineAsyncComponent,
   onBeforeUnmount,
+  onMounted,
+  nextTick,
   onActivated,
   onDeactivated,
   ref,
@@ -127,8 +205,19 @@ import { useSession } from '../identity/session'
 import type { ConversationAttachment } from './conversation-attachments'
 
 const SourceDocuments = defineAsyncComponent(() => import('../knowledge/SourceDocuments.vue'))
-const props = defineProps<{ modelValue: ConversationAttachment[]; disabled: boolean }>()
-const emit = defineEmits<{ 'update:modelValue': [ConversationAttachment[]] }>()
+const KnowledgeEditor = defineAsyncComponent(() => import('../knowledge/KnowledgeEditor.vue'))
+const props = defineProps<{
+  modelValue: ConversationAttachment[]
+  disabled: boolean
+  selectedLibraries?: { id: string; name: string }[]
+  initiallyOpen?: boolean
+}>()
+const emit = defineEmits<{
+  'update:modelValue': [ConversationAttachment[]]
+  'update:selectedLibraries': [{ id: string; name: string }[]]
+  locked: [boolean]
+  managementOpen: [boolean]
+}>()
 const session = useSession(),
   ownerId = session.me?.user.id
 const librarySelectId = useId()
@@ -147,6 +236,39 @@ const opened = ref(false),
   busy = ref(false),
   error = ref(''),
   uploadOpen = ref(false)
+const knowledgeOpen = ref(false)
+const uploadLocked = ref(false)
+const managingSources = computed(() => !!props.selectedLibraries && uploadOpen.value)
+watch(managingSources, (opened) => emit('managementOpen', opened))
+// 父模态与切库入口遵循上传区的锁定状态，避免关闭外层绕过未知请求保护。
+watch(
+  () => uploadLocked.value || knowledgeOpen.value,
+  (locked) => emit('locked', locked)
+)
+let knowledgeTrigger: HTMLElement | null = null
+let uploadTrigger: HTMLElement | null = null
+let knowledgeChanged = false
+function openKnowledge(event: Event) {
+  if (
+    props.disabled ||
+    uploadLocked.value ||
+    !canRead.value ||
+    !actions.value.includes('knowledge.create')
+  )
+    return
+  knowledgeTrigger = event.currentTarget as HTMLElement
+  knowledgeOpen.value = true
+}
+async function closeKnowledge() {
+  knowledgeOpen.value = false
+  // 创建后列表读取会暂时禁用触发按钮，等待刷新结束再恢复焦点。
+  if (knowledgeChanged) {
+    knowledgeChanged = false
+    await loadLibraries(false)
+  }
+  await nextTick()
+  knowledgeTrigger?.focus()
+}
 const libraries = ref<KnowledgeBase[]>([]),
   libraryCursor = ref<string | null>(null),
   libraryId = ref('')
@@ -169,16 +291,25 @@ const valid = (value: number) => active && value === epoch && canRead.value
 function fail(value: unknown) {
   error.value = value instanceof Error ? value.message : '附件读取失败。'
 }
-function closeUpload() {
+function openUpload(event: Event) {
+  if (props.disabled || uploadLocked.value || !canManage.value) return
+  uploadTrigger = event.currentTarget as HTMLElement
+  uploadOpen.value = !uploadOpen.value
+}
+async function closeUpload() {
+  if (uploadLocked.value) return
   uploadOpen.value = false
-  void loadSources(false)
+  await loadSources(false)
+  await nextTick()
+  uploadTrigger?.focus()
 }
 async function toggle() {
+  if (props.disabled || uploadLocked.value || !canRead.value) return
   opened.value = !opened.value
   if (opened.value && !libraries.value.length) await loadLibraries(false)
 }
 async function loadLibraries(append = false) {
-  if (!canRead.value || busy.value) return
+  if (!canRead.value || busy.value || uploadLocked.value) return
   const current = ++epoch
   busy.value = true
   error.value = ''
@@ -202,6 +333,7 @@ async function loadLibraries(append = false) {
   }
 }
 function changeLibrary() {
+  if (uploadLocked.value) return
   ++epoch
   busy.value = false
   sources.value = []
@@ -267,12 +399,19 @@ function select(version: SourceVersion) {
     !versionSource.value ||
     version.state !== 'ready' ||
     version.sourceId !== versionSource.value.id ||
-    props.modelValue.length >= 20 ||
+    (props.modelValue.length >= 20 &&
+      !(
+        props.selectedLibraries &&
+        props.modelValue.some((item) => item.sourceId === version.sourceId)
+      )) ||
     props.modelValue.some((item) => item.assetId === version.assetId)
   )
     return
   emit('update:modelValue', [
-    ...props.modelValue,
+    // 首页来源策略对同一资料只允许一个显式版本；重新选择版本时替换旧版本，不叠加冲突范围。
+    ...props.modelValue.filter(
+      (item) => !props.selectedLibraries || item.sourceId !== version.sourceId
+    ),
     {
       assetId: version.assetId,
       sourceVersionId: version.id,
@@ -290,6 +429,13 @@ function remove(assetId: string) {
       props.modelValue.filter((item) => item.assetId !== assetId)
     )
 }
+function selectLibrary(event: Event) {
+  if (props.disabled || !canRead.value || !library.value || !props.selectedLibraries) return
+  const selected = props.selectedLibraries.filter((item) => item.id !== library.value!.id)
+  if ((event.target as HTMLInputElement).checked && selected.length < 100)
+    selected.push({ id: library.value.id, name: library.value.name })
+  emit('update:selectedLibraries', selected)
+}
 function deactivate() {
   active = false
   ++epoch
@@ -297,6 +443,12 @@ function deactivate() {
 }
 onActivated(() => {
   active = true
+})
+onMounted(() => {
+  if (props.initiallyOpen) {
+    opened.value = true
+    void loadLibraries(false)
+  }
 })
 onDeactivated(deactivate)
 onBeforeUnmount(deactivate)
@@ -331,5 +483,18 @@ watch(canRead, (allowed) => {
 }
 .attachment-picker select {
   width: 100%;
+}
+.attachment-picker label[for] {
+  display: block;
+  margin: 16px 0 8px;
+}
+.library-scope {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 16px 0;
+}
+.library-scope input {
+  width: auto;
 }
 </style>

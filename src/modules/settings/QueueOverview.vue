@@ -2,7 +2,7 @@
   <article class="design-card queue-overview" aria-labelledby="queue-overview-heading">
     <header>
       <div>
-        <h2 id="queue-overview-heading">队列运行概览</h2>
+        <h2 id="queue-overview-heading" tabindex="-1">队列运行概览</h2>
         <p>查看取件状态与消息计数。业务任务的进度、暂停和取消请在任务中心操作。</p>
       </div>
       <button :disabled="loading" @click="load()">刷新队列状态</button>
@@ -15,6 +15,24 @@
         {{ error ? '以下为上次读取结果，当前状态尚未确认。' : '已读取队列状态。' }}
         读取时间：{{ new Date(snapshotAt).toLocaleString('zh-CN', { hour12: false }) }}
       </p>
+      <dl class="queue-counts" aria-label="已加载队列统计">
+        <div>
+          <dt>已加载队列</dt>
+          <dd>{{ items.length }}</dd>
+        </div>
+        <div>
+          <dt>等待消息</dt>
+          <dd>{{ items.reduce((sum, item) => sum + item.waitingJobs, 0) }}</dd>
+        </div>
+        <div>
+          <dt>活跃消息</dt>
+          <dd>{{ items.reduce((sum, item) => sum + item.activeJobs, 0) }}</dd>
+        </div>
+        <div>
+          <dt>运行任务</dt>
+          <dd>{{ items.reduce((sum, item) => sum + item.runningTasks, 0) }}</dd>
+        </div>
+      </dl>
       <table class="design-table">
         <thead>
           <tr>
@@ -28,7 +46,9 @@
         </thead>
         <tbody>
           <tr v-for="item in items" :key="item.id">
-            <td>{{ item.id }}</td>
+            <td>
+              <strong>{{ item.id }}</strong>
+            </td>
             <td>{{ states[item.state] }}</td>
             <td>{{ item.waitingJobs }}</td>
             <td>{{ item.activeJobs }}</td>
@@ -40,14 +60,37 @@
       <p class="muted">
         消息是任务执行的唤醒通知，可能重复；消息数与业务任务数分别统计。无取件连接时显示待恢复，不推断任务已停止。
       </p>
+      <p class="design-notice">
+        当前开放队列状态观测。暂停取件和工作单元管理暂未开放；暂停、恢复或取消业务任务请使用任务详情。
+      </p>
       <button v-if="cursor" :disabled="loading" @click="load(true)">读取更多队列</button>
     </template>
   </article>
 </template>
 <script setup lang="ts">
-import { onMounted, ref } from 'vue'
+import { onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import type { Queue, QueueList } from '@aippt/protocol/types'
 import { api, ApiError } from '../shared/api'
+import { useSession } from '../identity/session'
+const session = useSession(),
+  ownerId = session.me?.user.id
+let active = true,
+  epoch = 0
+const allowed = () =>
+  active && session.me?.user.id === ownerId && !!session.me?.platformActions.includes('queue.read')
+watch(
+  () => [session.me?.user.id, session.me?.platformActions.join(',')],
+  () => {
+    if (!allowed()) {
+      epoch++
+      items.value = []
+      cursor.value = null
+      snapshotAt.value = ''
+      error.value = ''
+    }
+  },
+  { flush: 'sync' }
+)
 
 const items = ref<Queue[]>([]),
   cursor = ref<string | null>(null),
@@ -61,7 +104,8 @@ const states = {
   unavailable: '不可用',
 }
 async function load(more = false) {
-  if (loading.value) return
+  if (loading.value || !allowed()) return
+  const request = ++epoch
   loading.value = true
   error.value = ''
   try {
@@ -71,6 +115,7 @@ async function load(more = false) {
         { schema: 'QueueList' }
       )
     ).data
+    if (!allowed() || request !== epoch) return
     // 只展示已授权API观测；读取失败保留带时间的旧快照，不伪造零消息或健康状态。
     items.value = more
       ? [
@@ -81,6 +126,7 @@ async function load(more = false) {
     cursor.value = page.nextCursor
     snapshotAt.value = page.snapshotAt
   } catch (value) {
+    if (!allowed() || request !== epoch) return
     // 故障允许保留旧观测，撤权/会话失效则不能继续展示先前的平台数据。
     if (value instanceof ApiError && (value.status === 401 || value.status === 403)) {
       items.value = []
@@ -93,6 +139,10 @@ async function load(more = false) {
   }
 }
 onMounted(() => void load())
+onBeforeUnmount(() => {
+  active = false
+  epoch++
+})
 </script>
 <style scoped>
 .queue-overview {
@@ -114,5 +164,28 @@ onMounted(() => void load())
 }
 .queue-overview .design-table {
   margin: 20px 0;
+}
+.queue-overview td {
+  overflow-wrap: anywhere;
+}
+.queue-counts {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 12px;
+  margin: 20px 0;
+}
+.queue-counts > div {
+  padding: 16px;
+  background: #f6f8fc;
+  border-radius: 8px;
+}
+.queue-counts dt {
+  color: #52647d;
+  font-size: 15px;
+}
+.queue-counts dd {
+  margin: 6px 0 0;
+  font-size: 26px;
+  font-weight: 600;
 }
 </style>

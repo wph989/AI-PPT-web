@@ -2,11 +2,14 @@
   <section aria-label="模板生命周期管理" class="lifecycle-panel">
     <h3>模板管理</h3>
     <p>停用会阻止新选择，已有文稿继续引用固定版本。</p>
+    <p v-if="!canManage" class="muted">
+      当前仅可查看模板，需要模板管理权限才能调整共享、停用或建立草稿。
+    </p>
     <label
       >共享范围<select
         v-model="sharing"
         aria-label="共享范围"
-        :disabled="busy || !!pending || !canManage || template.ownerId !== ownerId"
+        :disabled="busy || !!pending || blocked || !canManage || template.ownerId !== ownerId"
       >
         <option value="personal">个人</option>
         <option v-for="team in session.workspaces" :key="team.id" :value="team.id">
@@ -15,7 +18,7 @@
       </select></label
     >
     <button
-      :disabled="busy || !!pending || !canManage || template.ownerId !== ownerId"
+      :disabled="busy || !!pending || blocked || !canManage || template.ownerId !== ownerId"
       @click="start('share')"
     >
       保存共享范围
@@ -28,13 +31,13 @@
       加载更多共享团队
     </button>
     <button
-      :disabled="busy || !!pending || !canManage || template.status === 'inactive'"
+      :disabled="busy || !!pending || blocked || !canManage || template.status === 'inactive'"
       @click="start('deactivate')"
     >
       停用模板
     </button>
     <button
-      :disabled="busy || !!pending || !canManage || !template.publishedVersionId"
+      :disabled="busy || !!pending || blocked || !canManage || !template.publishedVersionId"
       @click="start('draft')"
     >
       从发布版建立新草稿
@@ -45,7 +48,7 @@
   </section>
 </template>
 <script setup lang="ts">
-import { onBeforeUnmount, ref } from 'vue'
+import { onBeforeUnmount, ref, watch } from 'vue'
 import type {
   Template,
   TemplateSharingInput,
@@ -54,7 +57,12 @@ import type {
 } from '@aippt/protocol/types'
 import { api, ApiError } from '../shared/api'
 import { useSession } from '../identity/session'
-const props = defineProps<{ template: Template; canManage: boolean; workspaceId?: string }>()
+const props = defineProps<{
+  template: Template
+  canManage: boolean
+  workspaceId?: string
+  blocked?: boolean
+}>()
 const emit = defineEmits<{
   updated: [value: Template]
   changed: []
@@ -72,9 +80,18 @@ type Command = {
   etag: string
   key: string
   body?: TemplateSharingInput | NewTemplateVersion
+  uncertain?: boolean
 }
 const pending = ref<Command | null>(null)
-let active = true
+watch(
+  () => busy.value || !!pending.value,
+  (value) => emit('pending', value),
+  { flush: 'sync' }
+)
+let active = true,
+  versionsChanged = false
+const eligible = () =>
+  active && props.canManage && !props.blocked && session.me?.user.id === ownerId
 const scope = () => (props.workspaceId ? { workspaceId: props.workspaceId } : {})
 async function read(workspaceId: string | null | undefined = props.workspaceId) {
   const response = await api.request<Template>(`/templates/${props.template.id}`, {
@@ -82,11 +99,12 @@ async function read(workspaceId: string | null | undefined = props.workspaceId) 
     ...(workspaceId ? { workspaceId } : {}),
   })
   if (!response.etag) throw new Error('模板缺少修订回执，请重新读取。')
+  if (response.data.id !== props.template.id) throw new Error('模板回执身份不一致，请重新读取。')
   return response
 }
 async function perform() {
   const sent = pending.value
-  if (!sent) return
+  if (!sent || !eligible()) return
   const path =
     sent.kind === 'draft' ? 'versions' : sent.kind === 'share' ? 'sharing' : 'deactivation'
   const response = await api.request<Template | Accepted>(
@@ -102,15 +120,15 @@ async function perform() {
   )
   if (!active) return
   pending.value = null
-  emit('pending', false)
   if (sent.kind !== 'draft') emit('updated', response.data as Template)
-  else emit('changed')
+  else versionsChanged = true
   notice.value = sent.kind === 'draft' ? '新草稿已受理，请刷新版本查看。' : '模板管理操作已保存。'
 }
 async function run(action: () => Promise<void>) {
-  if (busy.value) return
+  if (busy.value || !eligible()) return
   busy.value = true
   error.value = ''
+  notice.value = ''
   try {
     await action()
   } catch (failure) {
@@ -119,21 +137,29 @@ async function run(action: () => Promise<void>) {
     if (
       failure instanceof ApiError &&
       failure.status < 500 &&
-      ![408, 429].includes(failure.status)
+      ![408, 429].includes(failure.status) &&
+      !pending.value?.uncertain
     ) {
       pending.value = null
-      emit('pending', false)
-    }
+    } else if (pending.value) pending.value.uncertain = true
     error.value = failure instanceof Error ? failure.message : '结果待确认，请核对原模板操作。'
   } finally {
-    if (active) busy.value = false
+    if (active) {
+      busy.value = false
+      // 先释放父级操作锁，再请求版本列表，否则父级会将草稿受理后的刷新当成并发操作拦下。
+      if (versionsChanged) {
+        versionsChanged = false
+        emit('changed')
+      }
+    }
   }
 }
 async function start(kind: Command['kind']) {
-  if (!props.canManage || pending.value) return
+  if (!eligible() || pending.value || (kind === 'share' && props.template.ownerId !== ownerId))
+    return
   await run(async () => {
     const current = await read()
-    if (!active) return
+    if (!eligible()) return
     if (kind === 'draft' && !current.data.publishedVersionId)
       throw new Error('当前模板没有发布版，请刷新版本后核对。')
     pending.value = {
@@ -151,7 +177,6 @@ async function start(kind: Command['kind']) {
           ? { body: { sourceVersionId: current.data.publishedVersionId! } }
           : {}),
     }
-    emit('pending', true)
     await perform()
   })
 }
@@ -178,7 +203,7 @@ async function reconcile() {
         throw failure
       current = await read(target?.workspaceId ?? null)
     }
-    if (!active) return
+    if (!eligible()) return
     if (
       sent.kind === 'deactivate'
         ? current.data.status === 'inactive'
@@ -186,13 +211,11 @@ async function reconcile() {
           current.data.workspaceId === target?.workspaceId
     ) {
       pending.value = null
-      emit('pending', false)
       emit('updated', current.data)
       notice.value = '已核对模板操作结果。'
     } else if (current.etag === sent.etag) await perform()
     else {
       pending.value = null
-      emit('pending', false)
       emit('updated', current.data)
       throw new Error('模板已由其他操作更新，请核对后重新操作。')
     }
@@ -200,6 +223,8 @@ async function reconcile() {
 }
 onBeforeUnmount(() => {
   active = false
+  // 共享成功会移除当前工作区，父级锁不能依赖已卸载实例的finally释放。
+  emit('pending', false)
 })
 </script>
 <style scoped>

@@ -1,8 +1,11 @@
 <template>
   <article class="version-details" aria-labelledby="version-detail-title">
     <header>
-      <h3 id="version-detail-title">版本解析与验证</h3>
-      <button :disabled="busy" @click="reload">刷新状态</button>
+      <div>
+        <p class="muted">解析报告 / 布局确认 / 版本发布</p>
+        <h3 id="version-detail-title" ref="reportHeading" tabindex="-1">版本解析与验证</h3>
+      </div>
+      <button :disabled="busy || previewPending || blocked" @click="reload">刷新状态</button>
     </header>
     <p v-if="error" class="error" role="alert">{{ error }}</p>
     <p v-if="notice" role="status">{{ notice }}</p>
@@ -20,7 +23,7 @@
           <dd>{{ current.blockingIssueCount }} 项</dd>
         </div>
         <div>
-          <dt>已确认布局</dt>
+          <dt>已保存确认布局</dt>
           <dd>
             {{ current.mapping?.layouts.filter((layout) => layout.confirmed).length ?? 0 }} 个
           </dd>
@@ -43,23 +46,60 @@
           </li>
         </ul>
       </details>
-      <form v-if="canManage && mapping" @submit.prevent="saveMapping">
-        <fieldset :disabled="busy || !!pending || previewPending || !editable">
+      <form v-if="mapping" @submit.prevent="saveMapping">
+        <div class="mapping-heading">
+          <label
+            >当前布局<select v-model.number="layoutIndex" :disabled="!mapping.layouts.length">
+              <option
+                v-for="(layout, index) in mapping.layouts"
+                :key="layout.layoutId"
+                :value="index"
+              >
+                布局 {{ index + 1 }} · {{ layout.confirmed ? '已确认' : '待确认' }} ·
+                {{ layout.slots.length }} 个槽位
+              </option>
+            </select></label
+          >
+          <p class="muted">共 {{ mapping.layouts.length }} 个布局，修改用途或容量后需重新确认。</p>
+        </div>
+        <p v-if="!canManage || !editable" class="muted">
+          当前以只读方式查看布局、槽位用途及容量规则。
+        </p>
+        <p v-if="mappingDirty" class="draft-note">
+          有未保存的布局修改，请先保存或放弃，再切换版本或范围。
+        </p>
+        <p v-if="draftConflict" class="error" role="alert">
+          服务端版本已变化。当前修改已保留，请放弃修改后核对最新布局。
+        </p>
+        <fieldset
+          :disabled="
+            busy ||
+            !!pending ||
+            previewPending ||
+            blocked ||
+            !editable ||
+            !canManage ||
+            draftConflict
+          "
+        >
           <legend>布局与文字容量</legend>
           <p v-if="!mapping.layouts.length">原件未包含可编辑槽位布局，当前无法用于生成。</p>
           <div
-            v-for="(layout, index) in mapping.layouts"
+            v-for="(layout, index) in mapping.layouts.slice(layoutIndex, layoutIndex + 1)"
             :key="layout.layoutId"
             class="layout-mapping"
           >
             <label class="confirm-layout"
               ><input v-model="layout.confirmed" type="checkbox" />确认布局
-              {{ index + 1 }} 的槽位语义</label
+              {{ layoutIndex + index + 1 }} 的槽位语义</label
             >
             <p class="muted">{{ layout.layoutId }}</p>
             <div v-for="(slot, slotIndex) in layout.slots" :key="slot.objectId" class="slot-fields">
               <label
-                >槽位 {{ slotIndex + 1 }} 用途<select v-model="slot.semantic">
+                >槽位 {{ slotIndex + 1 }} 用途<select
+                  v-model="slot.semantic"
+                  @change="layout.confirmed = false"
+                >
                   <option v-for="(label, key) in semantics" :key="key" :value="key">
                     {{ label }}
                   </option>
@@ -68,6 +108,7 @@
               <label
                 >最大字数<input
                   v-model.number="slot.maxCharacters"
+                  @input="layout.confirmed = false"
                   type="number"
                   min="0"
                   max="100000"
@@ -76,6 +117,7 @@
               <label
                 >最小字号（pt）<input
                   v-model.number="slot.minFontSizePt"
+                  @input="layout.confirmed = false"
                   type="number"
                   min="1"
                   max="400"
@@ -83,23 +125,68 @@
                   required
               /></label>
               <label class="confirm-layout"
-                ><input v-model="slot.fixed" type="checkbox" />固定内容</label
+                ><input
+                  v-model="slot.fixed"
+                  type="checkbox"
+                  @change="layout.confirmed = false"
+                />固定内容</label
               >
+              <p class="slot-rule">
+                对象：{{ slot.objectId }}<br />溢出策略：{{
+                  slot.overflowActions?.map((action) => overflowNames[action]).join('、') ||
+                  '未配置'
+                }}
+              </p>
+              <div
+                v-if="canManage && editable"
+                class="overflow-options"
+                role="group"
+                :aria-label="`槽位 ${slotIndex + 1} 溢出策略`"
+              >
+                <label
+                  v-for="(label, action) in overflowNames"
+                  :key="action"
+                  class="confirm-layout"
+                >
+                  <input
+                    type="checkbox"
+                    :checked="slot.overflowActions?.includes(action)"
+                    @change="setOverflow(layout, slot, action, $event)"
+                  />{{ label }}
+                </label>
+              </div>
             </div>
           </div>
         </fieldset>
         <button
+          v-if="canManage && editable"
           class="primary"
-          :disabled="busy || !!pending || previewPending || !editable || !mapping.layouts.length"
+          :disabled="
+            busy ||
+            !!pending ||
+            previewPending ||
+            blocked ||
+            draftConflict ||
+            !mappingDirty ||
+            !mapping.layouts.length
+          "
         >
           保存布局确认
+        </button>
+        <button
+          v-if="mappingDirty"
+          type="button"
+          :disabled="busy || !!pending || previewPending || blocked"
+          @click="discardMapping"
+        >
+          放弃未保存修改
         </button>
       </form>
     </template>
     <button
       v-if="current.parserSnapshot && current.status !== 'validating'"
       class="preview-trigger"
-      :disabled="busy || !!pending"
+      :disabled="busy || !!pending || previewPending || blocked || mappingDirty"
       @click="showPreview = !showPreview"
     >
       {{ showPreview ? '收起实际预览' : '实际预览与容量核验' }}
@@ -116,7 +203,10 @@
       @denied="emit('denied')"
     />
     <div class="version-actions" v-if="canManage">
-      <button :disabled="busy || !!pending || previewPending || !editable" @click="validate">
+      <button
+        :disabled="busy || !!pending || previewPending || blocked || mappingDirty || !editable"
+        @click="validate"
+      >
         验证当前版本
       </button>
       <button v-if="pending" :disabled="busy" @click="reconcile">核对上次操作</button>
@@ -125,6 +215,8 @@
           busy ||
           !!pending ||
           previewPending ||
+          blocked ||
+          mappingDirty ||
           current.status !== 'validated' ||
           current.generationReadiness.state !== 'ready' ||
           !current.validationId
@@ -141,13 +233,15 @@
   </article>
 </template>
 <script setup lang="ts">
-import { computed, onBeforeUnmount, ref, watch } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import type {
   Accepted,
   TemplateMapping,
   TemplateValidation,
   TemplateValidationInput,
   TemplateVersion,
+  TemplateSlot,
+  LayoutMapping,
 } from '@aippt/protocol/types'
 import { api, ApiError } from '../shared/api'
 import TemplatePreviewPanel from './TemplatePreviewPanel.vue'
@@ -158,16 +252,23 @@ const props = defineProps<{
   canManage: boolean
   workspaceId?: string
   actions: string[]
+  blocked?: boolean
 }>()
 const workspaceId = props.workspaceId
 let active = true
 onBeforeUnmount(() => {
   active = false
+  emit('pending', false)
+  emit('dirty', false)
 })
-const emit = defineEmits<{ updated: [TemplateVersion]; pending: [boolean]; denied: [] }>()
+const emit = defineEmits<{
+  updated: [TemplateVersion]
+  pending: [boolean]
+  dirty: [boolean]
+  denied: []
+}>()
 function setPreviewPending(value: boolean) {
   previewPending.value = value
-  emit('pending', !!pending.value || value)
 }
 function clone<T>(value: T): T {
   return JSON.parse(JSON.stringify(value)) as T
@@ -180,14 +281,49 @@ const current = ref(props.version),
   error = ref(''),
   notice = ref(''),
   validation = ref<TemplateValidation | null>(null)
+const layoutIndex = ref(0),
+  draftRevision = ref(props.version.revision),
+  draftMapping = ref(JSON.stringify(props.version.mapping)),
+  reportHeading = ref<HTMLElement>()
+const mappingDirty = computed(() => JSON.stringify(mapping.value) !== draftMapping.value)
+const draftConflict = computed(
+  () => mappingDirty.value && draftRevision.value !== current.value.revision
+)
+watch(mappingDirty, (value) => emit('dirty', value), { flush: 'sync' })
+watch(
+  () => mapping.value?.layouts.length ?? 0,
+  (length) => {
+    layoutIndex.value = Math.min(layoutIndex.value, Math.max(0, length - 1))
+  }
+)
+function discardMapping() {
+  mapping.value = current.value.mapping ? clone(current.value.mapping) : null
+  draftMapping.value = JSON.stringify(current.value.mapping)
+  draftRevision.value = current.value.revision
+  error.value = ''
+}
+function beforeUnload(event: BeforeUnloadEvent) {
+  if (mappingDirty.value || pending.value || previewPending.value) event.preventDefault()
+}
+onMounted(() => {
+  reportHeading.value?.focus({ preventScroll: true })
+  reportHeading.value?.scrollIntoView({ block: 'start' })
+  window.addEventListener('beforeunload', beforeUnload)
+})
+onBeforeUnmount(() => window.removeEventListener('beforeunload', beforeUnload))
 type Pending = {
   kind: 'mapping' | 'validation' | 'publish'
   body: TemplateMapping | TemplateValidationInput | { validationId: string }
   key: string
   etag: string
+  uncertain?: boolean
 }
 const pending = ref<Pending | null>(null)
-watch(pending, (value) => emit('pending', !!value || previewPending.value))
+watch(
+  () => busy.value || !!pending.value || previewPending.value,
+  (value) => emit('pending', value),
+  { flush: 'sync' }
+)
 const editable = computed(() => ['draft', 'failed', 'validated'].includes(current.value.status))
 const semantics = {
   title: '标题',
@@ -196,6 +332,26 @@ const semantics = {
   table: '表格',
   chart: '图表',
   decoration: '装饰',
+}
+const overflowNames = {
+  split_page: '拆页',
+  rewrite: '改写',
+  change_layout: '更换布局',
+  warn: '提示溢出',
+}
+function setOverflow(
+  layout: LayoutMapping,
+  slot: TemplateSlot,
+  action: NonNullable<TemplateSlot['overflowActions']>[number],
+  event: Event
+) {
+  const selected = new Set(slot.overflowActions)
+  if ((event.target as HTMLInputElement).checked) selected.add(action)
+  else selected.delete(action)
+  // 未选策略沿用服务端默认处理，不新增协议外的容量规则版本。
+  if (selected.size) slot.overflowActions = [...selected]
+  else delete slot.overflowActions
+  layout.confirmed = false
 }
 const validationNames = {
   queued: '验证排队中',
@@ -206,12 +362,21 @@ const validationNames = {
 }
 function update(value: TemplateVersion, preserveDraft = false) {
   if (!active) return
+  verifyVersion(value)
   current.value = value
-  if (!preserveDraft) mapping.value = value.mapping ? clone(value.mapping) : null
+  if (!preserveDraft) {
+    mapping.value = value.mapping ? clone(value.mapping) : null
+    draftMapping.value = JSON.stringify(value.mapping)
+    draftRevision.value = value.revision
+  }
   emit('updated', value)
 }
+function verifyVersion(value: TemplateVersion) {
+  if (value.id !== current.value.id || value.templateId !== current.value.templateId)
+    throw new Error('版本回执与当前模板不一致，请核对原请求。')
+}
 async function reload() {
-  if (busy.value) return
+  if (busy.value || previewPending.value || props.blocked) return
   busy.value = true
   error.value = ''
   try {
@@ -221,7 +386,8 @@ async function reload() {
         workspaceId,
       })
     ).data
-    update(value, !!pending.value)
+    if (!active) return
+    update(value, !!pending.value || mappingDirty.value)
     if (value.validationId)
       validation.value = (
         await api.request<TemplateValidation>(`/template-validations/${value.validationId}`, {
@@ -238,19 +404,29 @@ async function reload() {
   }
 }
 function command(kind: Pending['kind'], body: Pending['body']) {
-  if (busy.value || pending.value || !props.canManage) return
+  if (
+    busy.value ||
+    pending.value ||
+    previewPending.value ||
+    props.blocked ||
+    !props.canManage ||
+    !active
+  )
+    return
   pending.value = {
     kind,
     body: clone(body),
     key: crypto.randomUUID(),
-    etag: `"${current.value.revision}"`,
+    etag: `"${kind === 'mapping' ? draftRevision.value : current.value.revision}"`,
   }
   void reconcile()
 }
 function saveMapping() {
-  if (mapping.value) command('mapping', mapping.value)
+  if (mapping.value && mappingDirty.value && !draftConflict.value && editable.value)
+    command('mapping', mapping.value)
 }
 function validate() {
+  if (mappingDirty.value || !editable.value) return
   if (!current.value.mappingHash) {
     error.value = '请先刷新读取当前映射摘要。'
     return
@@ -262,11 +438,17 @@ function validate() {
   })
 }
 function publish() {
+  if (
+    mappingDirty.value ||
+    current.value.status !== 'validated' ||
+    current.value.generationReadiness.state !== 'ready'
+  )
+    return
   if (current.value.validationId) command('publish', { validationId: current.value.validationId })
 }
 async function reconcile() {
   const operation = pending.value
-  if (busy.value || !operation || !props.canManage) return
+  if (busy.value || !operation || !props.canManage || props.blocked || !active) return
   busy.value = true
   error.value = ''
   try {
@@ -282,6 +464,7 @@ async function reconcile() {
           workspaceId,
         })
       ).data
+      if (!active || !props.canManage) return
       notice.value = `验证已受理，任务 ${accepted.taskId}`
     } else {
       // 结果不明时先核对当前状态；已生效的映射或发布不再用旧修订重复写入。
@@ -291,6 +474,8 @@ async function reconcile() {
           workspaceId,
         })
       ).data
+      if (!active || !props.canManage) return
+      verifyVersion(latest)
       const applied =
         operation.kind === 'mapping'
           ? JSON.stringify(latest.mapping) === JSON.stringify(operation.body)
@@ -319,7 +504,14 @@ async function reconcile() {
   } catch (failure) {
     if (active && failure instanceof ApiError && [401, 403, 404].includes(failure.status))
       emit('denied')
-    const uncertain = !(failure instanceof ApiError) || failure.status >= 500
+    if (!active) return
+    // 超时、限流和未知请求的后续拒绝都不能证明原写入未生效，继续保留原键及正文。
+    const uncertain =
+      operation.uncertain ||
+      !(failure instanceof ApiError) ||
+      failure.status >= 500 ||
+      [408, 429].includes(failure.status)
+    if (uncertain) operation.uncertain = true
     error.value = uncertain
       ? '操作结果尚未确认，请核对上次操作。'
       : failure instanceof Error
@@ -338,6 +530,50 @@ async function reconcile() {
   border-top: 1px solid #dbe3f1;
   padding-top: 24px;
 }
+.version-details h3 {
+  margin: 4px 0 0;
+  font-size: 21px;
+  scroll-margin-top: 24px;
+}
+.version-details header p {
+  margin: 0;
+  font-size: 15px;
+}
+.mapping-heading {
+  margin-top: 24px;
+  display: flex;
+  align-items: end;
+  gap: 24px;
+}
+.mapping-heading label {
+  display: grid;
+  gap: 8px;
+  min-width: 280px;
+}
+.mapping-heading p {
+  margin: 0 0 10px;
+  font-size: 15px;
+}
+.draft-note {
+  padding: 12px 16px;
+  background: #fff8eb;
+  border-left: 3px solid #c59124;
+}
+.slot-rule {
+  grid-column: 1 / -1;
+  margin: 0;
+  color: #556174;
+  font-size: 15px;
+}
+.overflow-options {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 16px;
+  grid-column: 1 / -1;
+}
+form > button + button {
+  margin-left: 12px;
+}
 .version-details header,
 .version-actions {
   display: flex;
@@ -353,9 +589,16 @@ async function reconcile() {
   margin-top: 16px;
 }
 .version-facts {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 32px;
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 16px;
+  margin: 20px 0;
+}
+.version-facts > div {
+  padding: 16px;
+  background: #f7f9fc;
+  border: 1px solid #e1e7ef;
+  border-radius: 8px;
 }
 .version-facts dt {
   color: #556174;
@@ -363,6 +606,7 @@ async function reconcile() {
 }
 .version-facts dd {
   margin: 6px 0 0;
+  overflow-wrap: anywhere;
 }
 .version-issues {
   background: #fff8eb;

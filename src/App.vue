@@ -132,6 +132,7 @@
           /></KeepAlive>
           <IdentitySettings v-if="view === 'settings'" />
           <WorkbenchHome
+            @import-file="startPptxImport"
             v-else-if="view === 'home'"
             @navigate="navigate"
             @open="openConversation"
@@ -139,18 +140,17 @@
           <section v-else-if="view === 'library'" class="design-page">
             <p class="eyebrow">PAGECRAFT / 我的创作空间</p>
             <h1>文稿筛选与管理</h1>
-            <div class="page-actions">
-              <button class="primary" :disabled="!canCreateDeck" @click="openCreateDeck">
-                新建文稿</button
-              ><button disabled title="统一下载记录页尚未接通，请在文稿中打开导出历史">
-                下载记录
-              </button>
-            </div>
             <DeckOverview
               :key="libraryRevision"
               @open="openConversation"
               @import-file="startPptxImport"
-            />
+            >
+              <template #actions>
+                <button class="primary" :disabled="!canCreateDeck" @click="openCreateDeck">
+                  新建文稿
+                </button>
+              </template>
+            </DeckOverview>
           </section>
           <KeepAlive
             ><ConversationWorkspace

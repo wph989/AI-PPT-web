@@ -22,6 +22,11 @@
           更换模板
         </button>
         <button :disabled="loading" @click="refresh">刷新会话</button
+        ><button
+          v-if="snapshot && canExport"
+          @click="openExport($event.currentTarget as HTMLElement)"
+        >
+          导出 PPTX</button
         ><button @click="returnToLibrary">返回文稿列表</button>
       </div>
     </header>
@@ -288,10 +293,12 @@
           :deck-id="deckId"
           :trigger="editorTrigger"
           :server-revision="snapshot.documentModel.contentRevision"
+          :can-export="canExport"
           @close="editorOpen = false"
           @changed="refresh"
           @unsettled="editorUnsettled = $event"
           @panel="sideTab = $event"
+          @export="openExport"
         />
       </aside>
       <Teleport to="#editor-document-tools" :disabled="!editorOpen" defer>
@@ -343,6 +350,12 @@
       @close="templatePickerOpen = false"
       @selected="chooseTemplate"
     />
+    <ExportHistory
+      v-if="exportOpen && snapshot && canExport"
+      :deck="snapshot.deck"
+      :trigger="exportTrigger"
+      @close="exportOpen = false"
+    />
   </section>
 </template>
 <script setup lang="ts">
@@ -384,6 +397,18 @@ const attachments = ref<ConversationAttachment[]>([])
 // 草稿转换/渲染只在实际页面任务中加载，避免普通问答与管理页承担编辑器渲染依赖。
 const PageDraftPanel = defineAsyncComponent(() => import('./PageDraftPanel.vue'))
 const EditorWorkspace = defineAsyncComponent(() => import('../editor/EditorWorkspace.vue'))
+const ExportHistory = defineAsyncComponent(() => import('../exports/ExportHistory.vue'))
+const exportOpen = ref(false),
+  exportTrigger = ref<HTMLElement | null>(null)
+const canExport = computed(() =>
+  ['deck.read', 'export.read'].every((action) => session.me?.personalActions.includes(action))
+)
+function openExport(trigger: HTMLElement) {
+  if (!canExport.value) return
+  // 只交接已保存版本；画布未保存编辑继续留在原工作区，不作为本次导出输入。
+  exportTrigger.value = trigger
+  exportOpen.value = true
+}
 const SourcePolicyPanel = defineAsyncComponent(() => import('../knowledge/SourcePolicyPanel.vue'))
 const ProposalPreviewPanel = defineAsyncComponent(() => import('./ProposalPreviewPanel.vue'))
 const TemplateChangePicker = defineAsyncComponent(

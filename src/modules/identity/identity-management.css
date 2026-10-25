@@ -350,6 +350,15 @@
   border-radius: 12px;
   box-shadow: 0 12px 48px #17294926;
 }
+/* 角色编辑与分配采用居中模态；成员行内编辑继续保留所在团队的上下文。 */
+.identity-settings .management-editor.resource-dialog {
+  inset: 0;
+  width: min(720px, calc(100vw - 96px));
+  height: fit-content;
+  margin: auto;
+  max-height: calc(100vh - 96px);
+  padding: 0 28px 28px;
+}
 .identity-settings .management-editor h3 {
   font-size: 21px;
   line-height: 1.5;
@@ -437,6 +446,23 @@
 .identity-settings .editor-topline button {
   margin: 0;
   font-size: 13px;
+}
+/* 标题与关闭入口一起固定，避免长权限表单滚动后标题被旧抽屉顶栏遮挡。 */
+.identity-settings .resource-dialog > .editor-topline {
+  top: 0;
+  margin: 0 -28px 22px;
+  padding: 20px 28px;
+  align-items: flex-start;
+}
+.identity-settings .resource-dialog > .editor-topline > div {
+  min-width: 0;
+}
+.identity-settings .resource-dialog > .editor-topline h3 {
+  margin: 6px 0 0;
+}
+.identity-settings .resource-dialog > .editor-topline button {
+  flex-shrink: 0;
+  font-size: 15px;
 }
 .identity-settings svg.navigation-icon {
   height: 22px;

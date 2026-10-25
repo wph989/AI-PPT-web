@@ -138,6 +138,167 @@ async function sources(page: Page) {
   return page.getByRole('region', { name: '经营知识库 · 资料', exact: true })
 }
 
+test('知识库放弃提示不能绕过在途和未知保存的关闭保护', async ({ page }, info) => {
+  let pendingPatch: Route | undefined,
+    current = { ...knowledge }
+  await fixture(page, ['knowledge.read', 'knowledge.manage'], async (route, path) => {
+    if (path !== `/knowledge-bases/${knowledge.id}`) return false
+    if (route.request().method() === 'PATCH') {
+      pendingPatch = route
+      current = { ...current, ...route.request().postDataJSON(), revision: 2 }
+    } else await route.fulfill({ json: current, headers: { etag: `"${current.revision}"` } })
+    return true
+  })
+  await navigate(page, '我的知识库')
+  const edit = page.getByRole('button', { name: '编辑知识库', exact: true })
+  await edit.click()
+  const dialog = page.getByRole('dialog', { name: '知识库详情' })
+  await dialog.getByLabel('知识库名称', { exact: true }).fill('核对原保存后的名称')
+  await dialog.getByRole('button', { name: '关闭', exact: true }).click()
+  await expect(dialog.getByRole('button', { name: '放弃草稿并关闭' })).toBeVisible()
+  await dialog.getByRole('button', { name: '保存知识库', exact: true }).click()
+  await expect.poll(() => !!pendingPatch).toBe(true)
+  await expect(dialog.getByRole('button', { name: '放弃草稿并关闭' })).toHaveCount(0)
+  await dialog.press('Escape')
+  await expect(dialog).toBeVisible()
+  await pendingPatch!.fulfill({ status: 503, json: { message: '保存回执丢失' } })
+  await expect(dialog.getByRole('alert')).toContainText('保存尚未确认')
+  await expect(dialog.getByRole('button', { name: '关闭', exact: true })).toBeDisabled()
+  await dialog.press('Escape')
+  await expect(dialog).toBeVisible()
+  for (const width of [1440, 1920]) {
+    await page.setViewportSize({ width, height: 1000 })
+    expect(await dialog.evaluate((node) => node.scrollWidth <= node.clientWidth)).toBe(true)
+    await page.screenshot({ path: info.outputPath(`knowledge-unknown-save-${width}.png`) })
+  }
+  await dialog.getByRole('button', { name: '核对知识库保存结果' }).click()
+  await expect(dialog.getByRole('status')).toContainText('已核对知识库保存结果')
+  await dialog.getByRole('button', { name: '关闭', exact: true }).click()
+  await expect(edit).toBeFocused()
+  await edit.click()
+  await dialog.getByLabel('知识库名称', { exact: true }).fill('普通未保存草稿')
+  await dialog.getByRole('button', { name: '关闭', exact: true }).click()
+  await dialog.getByRole('button', { name: '放弃草稿并关闭' }).click()
+  await expect(dialog).toHaveCount(0)
+})
+
+test('片段在途切换版本会读取新版本，旧响应不能释放新请求加载锁', async ({ page }, info) => {
+  const sourceVersion = (n: number) => ({
+    id: id(n),
+    sourceId: source.id,
+    version: n === 4 ? 1 : 2,
+    assetId: id(5),
+    assetName: '年度.md',
+    state: 'ready',
+    active: n !== 4,
+    taskId: null,
+    createdAt: now,
+    parserSnapshot: null,
+    parseArtifactAssetId: null,
+    chunkerVersion: 'v1',
+    chunkConfigVersion: 1,
+    manifestHash: 'a'.repeat(64),
+    failure: null,
+  })
+  const chunk = (n: number) => ({
+    id: `chunk-${n}`,
+    versionId: id(n),
+    text: n === 4 ? '过期版本的正文' : '新版本的正文',
+    page: 1,
+    section: '经营',
+    ocrConfidence: null,
+    needsReview: false,
+    location: {
+      kind: 'paragraph',
+      page: 1,
+      section: '经营',
+      sourcePart: '年度.md',
+      structuralId: 'p1',
+      startOffset: 0,
+      endOffset: 7,
+      bboxPt: null,
+    },
+    contentSha256: 'a'.repeat(64),
+    generation: 1,
+    chunkerVersion: 'v1',
+    unitContext: '',
+    mediaAssetId: null,
+  })
+  const held: Route[] = []
+  await fixture(page, ['knowledge.read', 'source.read'], async (route, path) => {
+    if (path === `/source-documents/${source.id}/versions`)
+      await route.fulfill({ json: list([sourceVersion(4), sourceVersion(81)]) })
+    else if (path.endsWith('/chunks')) held.push(route)
+    else return false
+    return true
+  })
+  const panel = await sources(page)
+  await panel.getByRole('button', { name: '查看版本', exact: true }).click()
+  const previews = panel.getByRole('button', { name: '预览解析片段', exact: true })
+  await previews.nth(0).click()
+  await expect.poll(() => held.length).toBe(1)
+  await previews.nth(1).click()
+  await expect.poll(() => held.length).toBe(2)
+  const preview = panel.getByRole('region', { name: '解析片段预览' })
+  const oldFinished = page.waitForEvent('requestfinished', {
+    predicate: (request) => request === held[0]!.request(),
+  })
+  await held[0]!.fulfill({ json: list([chunk(4)]) })
+  // 等旧响应处理完再检查，不能只验证响应发送前的瞬时加载状态。
+  await oldFinished
+  await page.evaluate(() => new Promise(requestAnimationFrame))
+  await expect(preview).toHaveAttribute('aria-busy', 'true')
+  await expect(preview.getByText('过期版本的正文', { exact: true })).toHaveCount(0)
+  await held[1]!.fulfill({ json: list([chunk(81)]) })
+  await expect(preview).toHaveAttribute('aria-busy', 'false')
+  await expect(preview.getByText('新版本的正文', { exact: true })).toBeVisible()
+  await expect(preview.getByRole('heading', { level: 3 })).toBeFocused()
+  for (const width of [1440, 1920]) {
+    await page.setViewportSize({ width, height: 1000 })
+    await preview.scrollIntoViewIfNeeded()
+    await page.screenshot({ path: info.outputPath(`source-version-switch-${width}.png`) })
+  }
+  await preview.getByRole('button', { name: '关闭片段预览' }).click()
+  // 页面按key重建可绕过组件的watch分支，另复用同一实例验证其版本更新契约。
+  await page.evaluate(
+    async ({ sourceId, first, second }) => {
+      const vuePath = '/node_modules/.vite/deps/vue.js'
+      const componentPath = '/src/modules/knowledge/SourceChunkPreview.vue'
+      const { createApp, h, ref } = await import(vuePath)
+      const { default: Component } = await import(componentPath)
+      const host = document.createElement('div')
+      host.className = 'chunk-reuse'
+      document.body.append(host)
+      const version = ref(first)
+      createApp({
+        render: () =>
+          h('div', [
+            h(
+              'button',
+              {
+                onClick: () => {
+                  version.value = second
+                },
+              },
+              '复用实例切换版本'
+            ),
+            h(Component, { sourceId, version: version.value, workspaceId: null }),
+          ]),
+      }).mount(host)
+    },
+    { sourceId: source.id, first: sourceVersion(4), second: sourceVersion(81) }
+  )
+  await expect.poll(() => held.length).toBe(3)
+  await page.getByRole('button', { name: '复用实例切换版本' }).evaluate((button) => button.click())
+  await expect.poll(() => held.length).toBe(4)
+  await held[2]!.fulfill({ json: list([chunk(4)]) })
+  await held[3]!.fulfill({ json: list([chunk(81)]) })
+  const reused = page.locator('.chunk-reuse').getByRole('region', { name: '解析片段预览' })
+  await expect(reused).toHaveAttribute('aria-busy', 'false')
+  await expect(reused.getByText('新版本的正文', { exact: true })).toBeVisible()
+  await expect(reused.getByText('过期版本的正文', { exact: true })).toHaveCount(0)
+})
+
 test('首次知识库读取失败重试初始化说明，已有草稿保留，撤权清除内容', async ({ page }) => {
   let reads = 0,
     denied = false
@@ -203,6 +364,9 @@ test('未知知识库创建刷新后恢复原正文和原键，退出清理恢�
   await expect.poll(() => keys.length).toBe(2)
   expect(keys[1]).toBe(keys[0])
   expect(bodies[1]).toEqual(bodies[0])
+  // 未知创建保持模态关闭保护；刷新退出编辑后仍保留原请求，登出必须清理这份记录。
+  await page.reload()
+  await expect(page.getByRole('heading', { name: '今天，想讲一个什么故事？' })).toBeVisible()
   await page.getByRole('button', { name: /退出/ }).click()
   await expect
     .poll(() =>
@@ -244,7 +408,7 @@ test('知识库创建HTTP408保留原键，刷新后核对只接受同一份创�
   await page.getByRole('button', { name: '＋ 新建知识库', exact: true }).click()
   await expect(page.getByLabel('知识库名称', { exact: true })).toHaveValue('超时只创建一份')
   await page.getByRole('button', { name: '核对知识库保存结果' }).click()
-  await expect(page.getByRole('region', { name: '新建知识库' })).toHaveCount(0)
+  await expect(page.getByRole('dialog', { name: '新建知识库' })).toHaveCount(0)
   expect(requests).toHaveLength(2)
   expect(requests[0]!.key).toBeTruthy()
   expect(requests[1]).toEqual(requests[0])
@@ -977,7 +1141,7 @@ test('资料关联任务不在首批列表也能查看确切详情，已清理�
   const panel = await sources(page)
   await panel.getByRole('button', { name: '查看解析任务' }).click()
   await expect(
-    page.getByRole('region', { name: '关联任务详情' }).getByText('当前任务尝试', { exact: false })
+    page.getByRole('dialog', { name: '关联任务详情' }).getByText('当前任务尝试', { exact: false })
   ).toBeVisible()
   await page.getByRole('button', { name: '关闭任务详情' }).click()
   await expect(panel.getByRole('button', { name: '查看解析任务' })).toBeFocused()

@@ -1,10 +1,12 @@
 <template>
   <section class="chunk-preview" aria-label="解析片段预览" :aria-busy="busy">
     <header>
-      <h3>第 {{ version.version }} 版 · 解析片段</h3>
+      <h3 ref="heading" tabindex="-1">第 {{ version.version }} 版 · 解析片段</h3>
       <button @click="emit('close')">关闭片段预览</button>
     </header>
     <p v-if="error" class="error" role="alert">{{ error }}</p>
+    <button v-if="error" :disabled="busy" @click="load()">重新读取片段</button>
+    <p v-if="busy" role="status">正在读取当前版本的解析片段…</p>
     <p v-if="!busy && !error && !items.length" role="status">此版本暂无可读片段。</p>
     <article v-for="chunk in items" :key="chunk.id">
       <h4>{{ chunk.page ? `第 ${chunk.page} 页` : '无页码' }} · {{ chunk.section || '无章节' }}</h4>
@@ -22,7 +24,7 @@
   </section>
 </template>
 <script setup lang="ts">
-import { onMounted, onBeforeUnmount, ref } from 'vue'
+import { nextTick, onMounted, onBeforeUnmount, ref, watch } from 'vue'
 import type { SourceVersion, SourceChunk, SourceChunkList } from '@aippt/protocol/types'
 import { api, ApiError } from '../shared/api'
 const props = defineProps<{
@@ -34,9 +36,13 @@ const emit = defineEmits<{ close: [] }>()
 const items = ref<SourceChunk[]>([]),
   cursor = ref<string | null>(null),
   busy = ref(false),
-  error = ref('')
-let active = true
+  error = ref(''),
+  heading = ref<HTMLElement>()
+let active = true,
+  requestId = 0
 async function load(append = false) {
+  if (busy.value) return
+  const request = ++requestId
   busy.value = true
   error.value = ''
   try {
@@ -49,23 +55,43 @@ async function load(append = false) {
         ...(props.workspaceId ? { workspaceId: props.workspaceId } : {}),
       }
     )
-    if (!active) return
+    if (!active || request !== requestId) return
+    if (result.data.items.some((chunk) => chunk.versionId !== props.version.id))
+      throw new Error('片段回执与当前版本不一致。')
     items.value = append ? [...items.value, ...result.data.items] : result.data.items
     cursor.value = result.data.nextCursor
   } catch (failure) {
-    if (!active) return
+    if (!active || request !== requestId) return
     if (failure instanceof ApiError && [401, 403, 404].includes(failure.status)) {
       items.value = []
       cursor.value = null
     }
     error.value = failure instanceof Error ? failure.message : '片段读取失败'
   } finally {
-    if (active) busy.value = false
+    if (active && request === requestId) busy.value = false
   }
 }
-onMounted(() => load())
+watch(
+  () => props.version.id,
+  async () => {
+    requestId++
+    // 旧请求已失效，必须同时释放它的加载锁；其finally不能再改写新请求的状态。
+    busy.value = false
+    items.value = []
+    cursor.value = null
+    await load()
+    await nextTick()
+    heading.value?.focus()
+  }
+)
+onMounted(async () => {
+  await load()
+  await nextTick()
+  heading.value?.focus()
+})
 onBeforeUnmount(() => {
   active = false
+  requestId++
 })
 </script>
 <style scoped>
@@ -84,8 +110,12 @@ article {
   margin: 16px 0;
   border: 1px solid #dbe3f1;
   border-radius: 8px;
+  background: #f7f9fc;
 }
 .chunk-text {
+  padding: 12px 16px;
+  border-left: 3px solid #cedbf3;
+  background: white;
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }

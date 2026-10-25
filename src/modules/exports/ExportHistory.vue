@@ -1,7 +1,7 @@
 <template>
   <dialog
     ref="dialog"
-    class="export-history"
+    class="export-history resource-dialog"
     aria-labelledby="export-history-title"
     @cancel.prevent="close"
   >
@@ -176,15 +176,6 @@ onBeforeUnmount(() => {
 <style scoped>
 .export-history {
   width: min(880px, calc(100vw - 96px));
-  max-height: calc(100vh - 96px);
-  padding: 28px;
-  border: 1px solid #dbe3f1;
-  border-radius: 12px;
-  color: #172949;
-  background: white;
-}
-.export-history::backdrop {
-  background: #17294955;
 }
 header,
 footer,
@@ -196,6 +187,13 @@ footer,
 }
 header {
   align-items: flex-start;
+}
+header > div {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+header > button {
+  flex-shrink: 0;
 }
 .export-records {
   list-style: none;

@@ -1,9 +1,10 @@
 <template>
-  <section
-    class="knowledge-editor"
-    role="region"
+  <dialog
+    ref="dialog"
+    class="knowledge-editor resource-dialog"
     aria-labelledby="knowledge-editor-title"
-    @keydown.esc.stop="close"
+    :aria-busy="busy"
+    @cancel.prevent="close"
   >
     <header>
       <div>
@@ -16,6 +17,11 @@
     </header>
     <p v-if="error" class="error" role="alert">{{ error }}</p>
     <p v-if="notice" role="status">{{ notice }}</p>
+    <div v-if="discarding" class="design-notice" role="alert">
+      <p>有未保存的修改，关闭将放弃这些草稿。</p>
+      <button @click="discarding = false">继续编辑</button>
+      <button :disabled="busy || unknown" @click="discardAndClose">放弃草稿并关闭</button>
+    </div>
     <form @submit.prevent="save">
       <label
         >知识库名称<input
@@ -42,7 +48,7 @@
         <button
           v-if="canManage"
           class="primary"
-          :disabled="busy || unknown || (!!knowledgeId && !etag)"
+          :disabled="busy || unknown || needsRefresh || (!!knowledgeId && !etag)"
         >
           {{ knowledgeId ? '保存知识库' : '创建知识库' }}</button
         ><button v-if="knowledgeId || unknown" type="button" :disabled="busy" @click="recover">
@@ -50,10 +56,10 @@
         </button>
       </div>
     </form>
-  </section>
+  </dialog>
 </template>
 <script setup lang="ts">
-import { computed, nextTick, onMounted, onBeforeUnmount, reactive, ref } from 'vue'
+import { computed, nextTick, onMounted, onBeforeUnmount, reactive, ref, watch } from 'vue'
 import type { KnowledgeBase, KnowledgeInput, KnowledgePatch } from '@aippt/protocol/types'
 import { api, ApiError } from '../shared/api'
 import { useSession } from '../identity/session'
@@ -78,15 +84,26 @@ const session = useSession(),
   error = ref(''),
   notice = ref(''),
   heading = ref<HTMLElement>()
+const dialog = ref<HTMLDialogElement>()
 const draft = reactive({ name: '', description: '' })
+const baseline = ref(''),
+  discarding = ref(false),
+  needsRefresh = ref(false)
+const draftSnapshot = () =>
+  JSON.stringify({ name: draft.name.trim(), description: draft.description.trim() })
+baseline.value = draftSnapshot()
 const ownerId = session.me?.user.id ?? ''
 let active = true
 let initialized = false
 let creation: KnowledgeCreation | null = null
 const accessLost = ref(false)
-const valid = () => active && session.me?.user.id === ownerId
+const valid = () =>
+  active &&
+  session.me?.user.id === ownerId &&
+  (!props.knowledgeId || props.actions.includes('knowledge.read'))
 const canManage = computed(
   () =>
+    valid() &&
     !accessLost.value &&
     (props.knowledgeId
       ? props.actions.includes('knowledge.manage') &&
@@ -107,8 +124,32 @@ let sent:
   | { kind: 'patch'; body: KnowledgePatch; etag: string }
   | null = null
 function close() {
-  if (!busy.value && !unknown.value) emit('close')
+  if (busy.value || unknown.value) return
+  if (canManage.value && draftSnapshot() !== baseline.value) discarding.value = true
+  else emit('close')
 }
+function discardAndClose() {
+  // 放弃草稿不能绕过在途或未知保存的核对保护，事件处理与按钮状态保持一致。
+  if (busy.value || unknown.value) return
+  emit('close')
+}
+watch(
+  () => [session.me?.user.id, props.actions.join(',')],
+  () => {
+    if (!valid()) {
+      current.value = null
+      etag.value = null
+      Object.assign(draft, { name: '', description: '' })
+      sent = null
+      creation = null
+      unknown.value = false
+      discarding.value = false
+      accessLost.value = true
+      error.value = '当前账号或知识库读取权限已变化，请关闭后重新进入。'
+    }
+  },
+  { flush: 'sync' }
+)
 function matches(value: KnowledgeBase) {
   return (
     value.name === sent?.body.name &&
@@ -134,6 +175,8 @@ async function read() {
     ...options(),
   })
   if (!valid()) throw new Error('当前账号已变化。')
+  if (result.data.id !== props.knowledgeId || result.data.workspaceId !== props.workspaceId)
+    throw new Error('知识库回执身份与当前资源不一致。')
   current.value = result.data
   accessLost.value = false
   etag.value = result.etag
@@ -141,11 +184,12 @@ async function read() {
   if (!initialized) {
     Object.assign(draft, { name: result.data.name, description: result.data.description ?? '' })
     initialized = true
+    baseline.value = draftSnapshot()
   }
   return result.data
 }
 async function perform() {
-  if (!sent || !valid()) return
+  if (!sent || !valid() || !canManage.value) return
   if (creation) saveKnowledgeCreation(creation)
   const result =
     sent.kind === 'create'
@@ -170,12 +214,17 @@ async function perform() {
   etag.value = result.etag
   unknown.value = false
   sent = null
+  Object.assign(draft, { name: result.data.name, description: result.data.description ?? '' })
+  baseline.value = draftSnapshot()
+  conflict.value = false
+  needsRefresh.value = false
+  discarding.value = false
   emit('changed')
   notice.value = '知识库已保存。'
   if (!props.knowledgeId) emit('close')
 }
 async function save() {
-  if (busy.value || unknown.value || !canManage.value || !valid()) return
+  if (busy.value || unknown.value || needsRefresh.value || !canManage.value || !valid()) return
   error.value = ''
   notice.value = ''
   conflict.value = false
@@ -205,6 +254,7 @@ async function save() {
         },
         key: crypto.randomUUID(),
       }
+  discarding.value = false
   busy.value = true
   try {
     if (sent.kind === 'create') {
@@ -218,6 +268,7 @@ async function save() {
     unknown.value =
       !(failure instanceof ApiError) || failure.status >= 500 || [408, 429].includes(failure.status)
     conflict.value = failure instanceof ApiError && failure.status === 412
+    needsRefresh.value = conflict.value
     if (!unknown.value && creation) {
       removeKnowledgeCreation(creation)
       creation = null
@@ -234,7 +285,7 @@ async function save() {
   }
 }
 async function recover() {
-  if (busy.value) return
+  if (busy.value || !valid()) return
   busy.value = true
   error.value = ''
   try {
@@ -243,10 +294,12 @@ async function recover() {
       return
     }
     const value = await read()
+    needsRefresh.value = false
     if (unknown.value && sent?.kind === 'patch') {
       if (matches(value)) {
         unknown.value = false
         sent = null
+        baseline.value = draftSnapshot()
         emit('changed')
         notice.value = '已核对知识库保存结果。'
       } else if (etag.value === sent.etag) {
@@ -272,6 +325,8 @@ async function recover() {
 }
 onMounted(async () => {
   await nextTick()
+  // 原生模态隔离背景操作与焦点，避免编辑期间误切团队或打开其他资源。
+  dialog.value?.showModal()
   heading.value?.focus()
   if (props.knowledgeId) {
     busy.value = true
@@ -299,19 +354,12 @@ onMounted(async () => {
 })
 onBeforeUnmount(() => {
   active = false
+  dialog.value?.close()
 })
 </script>
 <style scoped>
 .knowledge-editor {
-  position: fixed;
-  inset: 70px 0 0 auto;
-  width: min(540px, calc(100vw - 250px));
-  padding: 26px;
-  background: white;
-  box-shadow: -8px 0 35px #2439581f;
-  z-index: 20;
-  overflow-y: auto;
-  border-left: 1px solid #dbe3f1;
+  width: min(640px, calc(100vw - 96px));
 }
 .knowledge-editor header {
   display: flex;

@@ -174,7 +174,7 @@ export async function resumeTemplateImport(
       failure instanceof ApiError &&
       failure.status >= 400 &&
       failure.status < 500 &&
-      ![401, 403].includes(failure.status)
+      ![401, 403, 408, 429].includes(failure.status)
     ) {
       check()
       state.templateRejected = true

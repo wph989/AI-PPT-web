@@ -2,6 +2,7 @@ import { expect, test, type Page } from '@playwright/test'
 import type { TemplateVersion } from '@aippt/protocol/types'
 import { draftFixture, draftIds, draftNow } from './page-draft-fixture'
 import { navigate } from './navigation'
+import { checkDesktopDialog } from './desktop-dialog'
 
 async function fixture(page: Page) {
   const f = draftFixture(),
@@ -149,6 +150,12 @@ test('团队换模板只填入整稿要求，发送未知后刷新仍保留确�
   await expect(page.getByRole('heading', { name: '选择文稿的新模板' })).toBeFocused()
   await page.getByRole('combobox', { name: '模板范围', exact: true }).selectOption(f.teamId)
   await page.getByRole('button', { name: '查看版本', exact: true }).click()
+  await checkDesktopDialog(
+    page,
+    page.getByRole('dialog', { name: '选择文稿的新模板' }),
+    info,
+    'template-change-modal'
+  )
   for (const width of [1440, 1920, 2560]) {
     await page.setViewportSize({ width, height: 1000 })
     await page.screenshot({

@@ -1,17 +1,20 @@
 <template>
-  <section
-    class="role-editor management-editor"
+  <dialog
+    ref="dialog"
+    class="role-editor management-editor resource-dialog"
     aria-labelledby="role-editor-title"
     :aria-busy="busy"
-    @keydown.esc.stop="closeOnEscape"
+    @cancel.prevent="closeOnEscape"
   >
-    <div class="editor-topline">
-      <p class="editor-eyebrow">账号与权限 / 角色编辑</p>
+    <header class="editor-topline">
+      <div>
+        <p class="editor-eyebrow">账号与权限 / 角色编辑</p>
+        <h3 id="role-editor-title" ref="heading" tabindex="-1">
+          编辑角色 · {{ current?.name ?? roleId }}
+        </h3>
+      </div>
       <button :disabled="busy || unknown" @click="emit('close')">关闭角色编辑</button>
-    </div>
-    <h3 id="role-editor-title" ref="heading" tabindex="-1">
-      编辑角色 · {{ current?.name ?? roleId }}
-    </h3>
+    </header>
     <p v-if="error" role="alert">{{ error }}</p>
     <p v-if="notice" role="status">{{ notice }}</p>
     <button v-if="!catalogReady" :disabled="busy" @click="loadCatalog">重试读取权限目录</button>
@@ -64,10 +67,10 @@
         {{ unknown ? '核对变更结果' : '读取当前角色并保留草稿' }}
       </button>
     </div>
-  </section>
+  </dialog>
 </template>
 <script setup lang="ts">
-import { computed, nextTick, onMounted, ref } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, ref } from 'vue'
 import type { Role, Permission, PermissionList } from '@aippt/protocol/types'
 import { api, ApiError } from '../shared/api'
 const props = defineProps<{ roleId: string }>()
@@ -94,6 +97,7 @@ const draftName = ref(''),
   confirmDelete = ref(false),
   error = ref(''),
   notice = ref('')
+const dialog = ref<HTMLDialogElement>()
 function closeOnEscape() {
   if (busy.value || unknown.value) return
   if (confirmDelete.value) confirmDelete.value = false
@@ -217,8 +221,11 @@ async function loadCatalog() {
 }
 onMounted(async () => {
   await nextTick()
+  // 与资源编辑一致使用原生模态，权限修改期间背景账号和团队列表不可误操作。
+  dialog.value?.showModal()
   heading.value?.focus()
   await reload(true)
   await loadCatalog()
 })
+onBeforeUnmount(() => dialog.value?.close())
 </script>

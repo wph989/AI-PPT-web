@@ -1,20 +1,68 @@
 import type { CreateDeck } from '@aippt/protocol/types'
 import { publicValidator } from '@aippt/protocol/validate'
+import {
+  restoreAttachments,
+  type ConversationAttachment,
+} from '../authoring/conversation-attachments'
+import type { SourcePolicyRequest } from '../knowledge/source-policy-recovery'
+
+const uuid = (id: unknown) =>
+  typeof id === 'string' && /^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/i.test(id)
+function validLibraries(value: { id: string; name: string }[]) {
+  return (
+    Array.isArray(value) &&
+    value.length <= 100 &&
+    value.every((item) => item && uuid(item.id) && typeof item.name === 'string') &&
+    new Set(value.map((item) => item.id)).size === value.length
+  )
+}
+function validAttachments(value: ConversationAttachment[]) {
+  return (
+    Array.isArray(value) &&
+    restoreAttachments(value).length === value.length &&
+    new Set(value.map((item) => item.sourceId)).size === value.length
+  )
+}
 
 export interface TopicCreation {
   ownerId: string
   topic: string
   create: { key: string; body: CreateDeck }
+  /** 创建前选择的确切资料版本，交接到会话后由消息发送时再次校验权限。 */
+  attachments?: ConversationAttachment[]
+  libraries?: { id: string; name: string }[]
+  sourceRequest?: SourcePolicyRequest
+  sourceConflict?: boolean
+  sourceRejected?: boolean
   deckId?: string
 }
 export const topicCreationKey = (ownerId: string) => `aippt:topic-creation:${ownerId}`
+export interface WorkbenchDraft {
+  topic: string
+  attachments: ConversationAttachment[]
+  libraries: { id: string; name: string }[]
+}
+export const workbenchDraftKey = (ownerId: string) => `aippt:workbench-draft:${ownerId}`
+export function readWorkbenchDraft(ownerId: string): WorkbenchDraft | null {
+  const raw = sessionStorage.getItem(workbenchDraftKey(ownerId))
+  if (!raw) return null
+  const value = JSON.parse(raw) as WorkbenchDraft
+  if (
+    !value ||
+    typeof value.topic !== 'string' ||
+    value.topic.length > 20_000 ||
+    !validAttachments(value.attachments) ||
+    !validLibraries(value.libraries)
+  )
+    throw new Error('工作台草稿无法恢复，请检查浏览器存储后核对原选择。')
+  return value
+}
 export function readTopicCreation(ownerId: string): TopicCreation | null {
   const raw = sessionStorage.getItem(topicCreationKey(ownerId))
   if (!raw) return null
   const value = JSON.parse(raw) as TopicCreation
-  const uuid = (id: unknown) =>
-    typeof id === 'string' && /^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/i.test(id)
   if (
+    !value ||
     value.ownerId !== ownerId ||
     typeof value.topic !== 'string' ||
     !value.topic.trim() ||
@@ -22,9 +70,38 @@ export function readTopicCreation(ownerId: string): TopicCreation | null {
     !uuid(value.create?.key) ||
     publicValidator.check('CreateDeck', value.create?.body).length ||
     value.create.body.origin !== 'blank' ||
+    (value.attachments !== undefined && !validAttachments(value.attachments)) ||
+    (value.libraries !== undefined && !validLibraries(value.libraries)) ||
+    (value.sourceConflict !== undefined && typeof value.sourceConflict !== 'boolean') ||
+    (value.sourceRejected !== undefined && typeof value.sourceRejected !== 'boolean') ||
+    (value.sourceRequest !== undefined &&
+      (!value.sourceRequest ||
+        !value.deckId ||
+        value.sourceRequest.version !== 1 ||
+        value.sourceRequest.ownerId !== ownerId ||
+        value.sourceRequest.deckId !== value.deckId ||
+        !uuid(value.sourceRequest.key) ||
+        !/^"\d+"$/.test(value.sourceRequest.etag) ||
+        publicValidator.check('SourcePolicy', value.sourceRequest.body).length)) ||
     (value.deckId !== undefined && !uuid(value.deckId))
   )
     throw new Error('原主题创作记录无效，请先核对文稿与任务记录。')
+  if (value.sourceRequest && !value.sourceRejected) {
+    const policy = value.sourceRequest.body
+    // 未知请求恢复后仍须锁定原选择，不能显示一组资料却重放另一份正文。
+    if (
+      policy.mode !== 'selected_only' ||
+      policy.webSearch ||
+      policy.imageSearch ||
+      policy.knowledgeBaseImages ||
+      JSON.stringify(policy.priority) !== '["user_material"]' ||
+      JSON.stringify(policy.knowledgeBaseIds) !==
+        JSON.stringify((value.libraries ?? []).map((item) => item.id)) ||
+      JSON.stringify(policy.sourceVersionIds) !==
+        JSON.stringify((value.attachments ?? []).map((item) => item.sourceVersionId))
+    )
+      throw new Error('原资料请求与恢复选择不一致，请先核对文稿来源范围。')
+  }
   return value
 }
 export function saveTopicCreation(value: TopicCreation) {
@@ -32,4 +109,5 @@ export function saveTopicCreation(value: TopicCreation) {
 }
 export function clearTopicCreation(ownerId: string) {
   sessionStorage.removeItem(topicCreationKey(ownerId))
+  sessionStorage.removeItem(workbenchDraftKey(ownerId))
 }

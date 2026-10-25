@@ -1,7 +1,7 @@
 <template>
   <dialog
     ref="dialog"
-    class="deck-dialog"
+    class="deck-dialog resource-dialog"
     aria-labelledby="deck-create-title"
     @cancel.prevent="close"
   >
@@ -182,18 +182,12 @@ onMounted(async () => {
 })
 onBeforeUnmount(() => {
   active = false
+  dialog.value?.close()
 })
 </script>
 <style scoped>
 .deck-dialog {
   width: min(560px, calc(100vw - 80px));
-  border: 1px solid #dbe3f1;
-  border-radius: 12px;
-  padding: 24px;
-  color: #172949;
-}
-.deck-dialog::backdrop {
-  background: #17294966;
 }
 header,
 footer {
@@ -204,6 +198,13 @@ footer {
 }
 h2 {
   margin: 0;
+  overflow-wrap: anywhere;
+}
+header > button {
+  flex-shrink: 0;
+}
+.deck-dialog > p {
+  overflow-wrap: anywhere;
 }
 form label {
   display: flex;

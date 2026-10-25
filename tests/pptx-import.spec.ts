@@ -1,7 +1,7 @@
 import { expect, test, type Page } from '@playwright/test'
 import { navigate } from './navigation'
 
-async function setup(page: Page) {
+async function setup(page: Page, home = false) {
   const now = '2026-10-18T00:00:00Z'
   const list = { items: [], nextCursor: null, totalCount: 0, snapshotAt: now }
   const writes: string[] = []
@@ -28,14 +28,14 @@ async function setup(page: Page) {
     })
   })
   await page.goto('/')
-  await navigate(page, '我的演示文稿')
+  if (!home) await navigate(page, '我的演示文稿')
   return writes
 }
 
-test('外部修改PPTX由PPTist原生导入、显示和再次导出，不覆盖云端原稿', async ({ page }, info) => {
+test('工作台导入Office修改版由PPTist原生显示和再次导出，不覆盖云端原稿', async ({ page }, info) => {
   const errors: string[] = []
   page.on('pageerror', (error) => errors.push(error.message))
-  const writes = await setup(page)
+  const writes = await setup(page, true)
   // 用现有PPTist导出器生成真实PPTX容器，再从业务入口导入；不模拟解析器或画布。
   const bytes = await page.evaluate(async () => {
     const load = (path: string) => import(/* @vite-ignore */ path)
@@ -94,8 +94,10 @@ test('外部修改PPTX由PPTist原生导入、显示和再次导出，不覆盖�
   const download = page.waitForEvent('download')
   await dialog.getByRole('button', { name: '导出 PPTX' }).click()
   expect((await download).suggestedFilename()).toBe('外部修改.pptx')
-  await dialog.getByRole('button', { name: '返回文稿列表' }).click()
+  await dialog.getByRole('button', { name: '关闭本地文稿' }).click()
   await expect(dialog).not.toBeVisible()
+  await expect(page.locator('.import-button input')).toBeFocused()
+  await expect(page.getByRole('heading', { name: '今天，想讲一个什么故事？' })).toBeVisible()
   expect(writes).toEqual([])
   expect(errors).toEqual([])
 })

@@ -119,6 +119,27 @@ async function fixture() {
 }
 
 describe('模板原件上传与未知恢复', () => {
+  it.each([408, 429])('模板受理HTTP %s保留原键，不能当作明确拒绝', async (status) => {
+    const f = await fixture()
+    f.upload.status = 'ready'
+    f.upload.assetId = f.upload.id
+    f.upload.actualSha256 = f.state.input.sha256
+    f.state.uploadId = f.upload.id
+    const original = vi.mocked(api.request).getMockImplementation()!
+    let attempted = false
+    vi.mocked(api.request).mockImplementation((path, options) => {
+      if (path === '/templates' && !attempted) {
+        attempted = true
+        return Promise.reject(new ApiError(status, 'TEMPORARY', '受理结果待核对', null))
+      }
+      return original(path, options)
+    })
+    await expect(f.run()).rejects.toThrow('受理结果待核对')
+    expect(f.state.templateRejected).not.toBe(true)
+    expect(f.state.templateAttempted).toBe(true)
+    expect(await f.run()).toEqual(f.accepted)
+    expect(f.sent.at(-1)?.key).toBe('original-template')
+  })
   it('存储空间404不误报为ETag缺失，修复后沿用原上传和请求键继续', async () => {
     const f = await fixture()
     f.put.mockResolvedValueOnce(new Response('', { status: 404 }))

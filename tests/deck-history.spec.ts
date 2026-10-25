@@ -140,7 +140,7 @@ async function fixture(
   await navigate(page, '我的演示文稿')
   await page
     .getByText(deck.title, { exact: true })
-    .locator('..')
+    .locator('xpath=ancestor::article')
     .getByText('文稿操作', { exact: true })
     .click()
   await page.getByRole('button', { name: '历史版本', exact: true }).click()

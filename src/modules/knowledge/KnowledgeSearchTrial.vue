@@ -90,6 +90,23 @@ const command = ref<{
   taskId?: string
   attempted?: boolean
 } | null>(null)
+let epoch = 0
+const ownerId = session.me?.user.id ?? ''
+watch(
+  [() => props.actions.join(','), () => session.me?.user.id],
+  () => {
+    epoch++
+    if (!allowed.value) {
+      decks.value = []
+      deckCursor.value = null
+      deckId.value = ''
+      command.value = null
+      result.value = null
+      error.value = '当前没有资料检索或文稿读取权限。'
+    }
+  },
+  { flush: 'sync' }
+)
 // 尚无任务身份的检索不能随切库销毁，否则未知受理只能换键重发。
 watch(
   () => busy.value || (!!command.value && !command.value.taskId),
@@ -119,6 +136,7 @@ async function run(action: () => Promise<void>) {
   }
 }
 async function loadDecks(append = false) {
+  if (!allowed.value) return
   await run(async () => {
     const params = new URLSearchParams({ limit: '20' })
     if (append && deckCursor.value) params.set('cursor', deckCursor.value)
@@ -129,6 +147,7 @@ async function loadDecks(append = false) {
   })
 }
 async function perform() {
+  if (!allowed.value || session.me?.user.id !== ownerId) return
   const sent = command.value
   if (!sent) return
   if (!sent.taskId) {
@@ -170,6 +189,8 @@ async function perform() {
 }
 async function search() {
   if (!allowed.value || command.value || !deckId.value || !query.value.trim()) return
+  const generation = epoch,
+    actor = session.me?.user.id
   await run(async () => {
     // 现有检索受文稿策略约束；先核对本库已启用，不能暗改策略或伪造独立检索渠道。
     const policy = (
@@ -179,7 +200,7 @@ async function search() {
     ).data
     if (!policy.policy.knowledgeBaseIds.includes(props.knowledge.id))
       throw new Error('此文稿尚未启用本知识库，请先在文稿资料设置中选择。')
-    if (!active) return
+    if (!active || generation !== epoch || actor !== session.me?.user.id || !allowed.value) return
     command.value = {
       key: crypto.randomUUID(),
       body: {

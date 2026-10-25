@@ -1,12 +1,12 @@
 <template>
   <dialog
     ref="dialog"
-    class="knowledge-delete-dialog"
+    class="knowledge-delete-dialog resource-dialog"
     aria-labelledby="knowledge-delete-title"
     @cancel.prevent="close"
   >
     <header>
-      <h2 id="knowledge-delete-title">删除知识库</h2>
+      <h2 id="knowledge-delete-title" ref="heading" tabindex="-1">删除知识库</h2>
       <button :disabled="busy" @click="close">关闭</button>
     </header>
     <p>{{ knowledge.name }}</p>
@@ -61,6 +61,7 @@ import {
 const props = defineProps<{ knowledge: KnowledgeBase; canManage: boolean; canReadTask: boolean }>()
 const emit = defineEmits<{ close: []; changed: [] }>()
 const session = useSession(),
+  heading = ref<HTMLElement>(),
   dialog = ref<HTMLDialogElement>(),
   current = ref<KnowledgeBase | null>(null),
   etag = ref<string | null>(null)
@@ -110,6 +111,11 @@ async function read() {
       ...options(),
     })
     if (valid(actor, generation)) {
+      if (
+        value.data.id !== props.knowledge.id ||
+        value.data.workspaceId !== props.knowledge.workspaceId
+      )
+        throw new Error('知识库回执与删除目标不一致。')
       current.value = value.data
       etag.value = value.etag
     }
@@ -223,6 +229,7 @@ function close() {
 }
 onMounted(async () => {
   dialog.value?.showModal()
+  heading.value?.focus()
   try {
     const saved = owner.value
       ? readKnowledgeCommand(owner.value, props.knowledge.id, 'delete')

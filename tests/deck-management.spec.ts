@@ -10,6 +10,7 @@ async function fixture(
     denied?: boolean
     createUnknown?: '503' | 'invalid'
     patchMode?: 'conflict' | 'unknown'
+    unknownStatus?: number
   } = {}
 ) {
   let deck = {
@@ -94,7 +95,7 @@ async function fixture(
         }
         data = deck
         if (options.patchMode === 'unknown') {
-          status = 503
+          status = options.unknownStatus ?? 503
           data = { code: 'UNAVAILABLE', message: '保存响应丢失' }
         }
       }
@@ -159,6 +160,26 @@ test('重命名、收藏及归档使用当前修订并刷新目录', async ({ pa
   await expect(page.getByRole('status').filter({ hasText: '已取消归档。' })).toBeVisible()
   expect(f.patches.map((p) => p.etag)).toEqual(['"1"', '"2"', '"3"', '"4"'])
 })
+
+test('工作台菜单保存成功后刷新最近文稿，并向新的菜单节点返回焦点', async ({ page }) => {
+  const f = await fixture(page)
+  const dialog = await action(page, '重命名')
+  await dialog.getByLabel('新名称').fill('工作台更新后的标题')
+  await dialog.getByRole('button', { name: '确认重命名', exact: true }).click()
+  await expect(page.getByRole('heading', { name: '工作台更新后的标题', exact: true })).toBeVisible()
+  await expect(page.locator('.recent-grid summary')).toBeFocused()
+  expect(f.patches[0].etag).toBe('"1"')
+})
+
+test('草稿筛选下归档后文稿离开当前页，焦点返回搜索框', async ({ page }) => {
+  await fixture(page)
+  await navigate(page, '我的演示文稿')
+  await page.getByRole('button', { name: '草稿', exact: true }).click()
+  const dialog = await action(page, '归档')
+  await dialog.getByRole('button', { name: '确认归档', exact: true }).click()
+  await expect(page.getByText('暂无草稿文稿', { exact: true })).toBeVisible()
+  await expect(page.getByLabel('搜索文稿')).toBeFocused()
+})
 test('修订冲突先读取最新状态，用户确认后才带新ETag保存', async ({ page }) => {
   const f = await fixture(page, { patchMode: 'conflict' })
   await navigate(page, '我的演示文稿')
@@ -174,16 +195,17 @@ test('修订冲突先读取最新状态，用户确认后才带新ETag保存', a
   await expect(page.getByRole('heading', { name: '本窗口意图', exact: true })).toBeVisible()
   expect(f.patches.map((p) => p.etag)).toEqual(['"1"', '"2"'])
 })
-test('PATCH已提交但响应丢失时GET核对，不再次写入', async ({ page }) => {
-  const f = await fixture(page, { patchMode: 'unknown' })
-  await navigate(page, '我的演示文稿')
-  const dialog = await action(page, '收藏')
-  await dialog.getByRole('button', { name: '确认收藏', exact: true }).click()
-  await dialog.getByRole('button', { name: '核对当前状态', exact: true }).click()
-  await expect(page.getByText('★ 已收藏', { exact: true })).toBeVisible()
-  await expect(page.getByText('已核对，当前文稿已处于所选状态。', { exact: true })).toBeVisible()
-  expect(f.patches).toHaveLength(1)
-})
+for (const status of [503, 408, 429])
+  test(`PATCH返回${status}时GET核对，不再次写入`, async ({ page }) => {
+    const f = await fixture(page, { patchMode: 'unknown', unknownStatus: status })
+    await navigate(page, '我的演示文稿')
+    const dialog = await action(page, '收藏')
+    await dialog.getByRole('button', { name: '确认收藏', exact: true }).click()
+    await dialog.getByRole('button', { name: '核对当前状态', exact: true }).click()
+    await expect(page.getByText('★ 已收藏', { exact: true })).toBeVisible()
+    await expect(page.getByText('已核对，当前文稿已处于所选状态。', { exact: true })).toBeVisible()
+    expect(f.patches).toHaveLength(1)
+  })
 test('只读权限禁止新建和元数据动作，退出清理待核对请求', async ({ page }) => {
   const f = await fixture(page, { denied: true })
   await expect(page.getByRole('button', { name: '＋ 新建演示文稿', exact: true })).toBeDisabled()

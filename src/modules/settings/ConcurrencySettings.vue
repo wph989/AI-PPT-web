@@ -2,14 +2,15 @@
   <article class="concurrency-panel design-card" aria-labelledby="concurrency-heading">
     <header>
       <div>
-        <h2 id="concurrency-heading">平台队列与并发</h2>
+        <h2 id="concurrency-heading" tabindex="-1">平台队列与并发</h2>
         <p>调整立即约束新的任务执行。调低限额会等待当前任务释放占用，已运行任务继续执行。</p>
       </div>
-      <button :disabled="loading" @click="load()">刷新占用</button>
+      <button :disabled="loading || rows.some((row) => row.busy)" @click="load()">刷新占用</button>
     </header>
     <p v-if="error" role="alert" class="failure">{{ error }}</p>
     <p v-if="loading" role="status">正在读取并发配置…</p>
-    <p v-else-if="!rows.length">当前没有可用的任务并发配置。</p>
+    <p v-else-if="!rows.length && !error">当前没有可用的任务并发配置。</p>
+    <p v-if="error && rows.length" role="status">当前为上次读取的配置与占用，请刷新后核对。</p>
     <table v-if="rows.length" class="design-table config-table">
       <thead>
         <tr>
@@ -30,7 +31,11 @@
           <td>{{ row.config.value.maxConcurrency }}</td>
           <td>{{ row.config.occupancy }}</td>
           <td>v{{ row.config.revision }}</td>
-          <td><button @click="selectedConfig = row.config.id">编辑配置</button></td>
+          <td>
+            <button @click="selectRow(row.config.id)">
+              {{ canManage ? '编辑配置' : '查看配置' }}
+            </button>
+          </td>
         </tr>
       </tbody>
     </table>
@@ -45,7 +50,7 @@
       :aria-label="name(row.config)"
     >
       <div>
-        <h3>{{ name(row.config) }}</h3>
+        <h3 :id="`concurrency-${row.config.id}`" tabindex="-1">{{ name(row.config) }}</h3>
         <p>
           当前占用 {{ row.config.occupancy }} · 保存上限 {{ row.config.value.maxConcurrency }} ·
           版本 {{ row.config.revision }}
@@ -84,7 +89,7 @@
   </article>
 </template>
 <script setup lang="ts">
-import { computed, onMounted, ref } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import type { ConfigList, RuntimeConfig, RuntimeSetting } from '@aippt/protocol/types'
 import { api, ApiError } from '../shared/api'
 import { useSession } from '../identity/session'
@@ -100,6 +105,13 @@ type Row = {
   error: string
 }
 const session = useSession()
+const ownerId = session.me?.user.id
+let active = true,
+  epoch = 0
+const canRead = computed(
+  () => session.me?.user.id === ownerId && !!session.me?.platformActions.includes('runtime.read')
+)
+const valid = (generation = epoch) => active && canRead.value && generation === epoch
 const canManage = computed(() => session.me?.platformActions.includes('runtime.manage'))
 const selectedConfig = ref<string | null>(null)
 const rows = ref<Row[]>([]),
@@ -108,8 +120,30 @@ const rows = ref<Row[]>([]),
   error = ref('')
 const name = (config: RuntimeConfig) =>
   config.scope === 'platform' ? '平台任务' : `队列 · ${config.resourceKey}`
+async function selectRow(id: string) {
+  selectedConfig.value = id
+  await nextTick()
+  document.getElementById(`concurrency-${id}`)?.focus()
+}
+function clearRows() {
+  epoch++
+  rows.value = []
+  cursor.value = null
+  selectedConfig.value = null
+}
+watch(
+  canRead,
+  (allowed) => {
+    if (!allowed) {
+      clearRows()
+      error.value = ''
+    }
+  },
+  { flush: 'sync' }
+)
 async function load(more = false) {
-  if (loading.value) return
+  if (loading.value || !valid() || rows.value.some((row) => row.busy)) return
+  const generation = epoch
   loading.value = true
   error.value = ''
   try {
@@ -117,6 +151,7 @@ async function load(more = false) {
       `/runtime-configs${more && cursor.value ? `?cursor=${encodeURIComponent(cursor.value)}` : ''}`,
       { schema: 'ConfigList' }
     )
+    if (!valid(generation)) return
     const existing = new Map(rows.value.map((row) => [row.config.id, row]))
     const loaded = result.data.items.map((config) => {
       const row = existing.get(config.id)
@@ -156,19 +191,27 @@ async function load(more = false) {
           ),
         ]
     cursor.value = result.data.nextCursor
+    if (!rows.value.some((row) => row.config.id === selectedConfig.value))
+      selectedConfig.value = rows.value[0]?.config.id ?? null
   } catch (failure) {
+    if (!valid(generation)) return
+    if (failure instanceof ApiError && [401, 403, 404].includes(failure.status)) clearRows()
     error.value = failure instanceof Error ? failure.message : '并发配置读取失败'
   } finally {
     loading.value = false
   }
 }
 async function read(row: Row) {
+  if (!valid() || row.busy || loading.value) return
+  const generation = epoch
   row.busy = true
   row.error = ''
   try {
     const result = await api.request<RuntimeSetting>(`/runtime-configs/${row.config.id}`, {
       schema: 'RuntimeSetting',
     })
+    if (!valid(generation)) return
+    if (result.data.id !== row.config.id) throw new Error('并发回执与所选配置不一致。')
     row.config = { ...row.config, ...result.data }
     row.message =
       row.unknown && row.sent === result.data.value.maxConcurrency
@@ -178,13 +221,16 @@ async function read(row: Row) {
     row.stale = false
     row.sent = null
   } catch (failure) {
+    if (!valid(generation)) return
+    if (failure instanceof ApiError && [401, 403, 404].includes(failure.status)) clearRows()
     row.error = failure instanceof Error ? failure.message : '当前值读取失败'
   } finally {
     row.busy = false
   }
 }
 async function save(row: Row) {
-  if (!canManage.value || row.busy || row.unknown || row.stale) return
+  if (!valid() || !canManage.value || row.busy || row.unknown || row.stale || loading.value) return
+  const generation = epoch
   row.busy = true
   row.error = ''
   row.message = ''
@@ -196,6 +242,8 @@ async function save(row: Row) {
     const current = await api.request<RuntimeSetting>(`/runtime-configs/${row.config.id}`, {
       schema: 'RuntimeSetting',
     })
+    if (!valid(generation) || !canManage.value) return
+    if (current.data.id !== row.config.id) throw new Error('并发回执与所选配置不一致。')
     if (current.data.revision !== expected) {
       row.config = { ...row.config, ...current.data }
       row.stale = true
@@ -212,12 +260,21 @@ async function save(row: Row) {
       schema: 'RuntimeSetting',
       body: { value: { maxConcurrency: sent }, reason: row.reason },
     })
+    if (!valid(generation) || !canManage.value) return
     row.config = { ...row.config, ...result.data }
     row.draft = result.data.value.maxConcurrency
     row.sent = null
     row.message = '并发已保存，新任务执行使用当前上限。'
   } catch (failure) {
-    if (failure instanceof ApiError && failure.status < 500) {
+    if (!valid(generation)) return
+    if (failure instanceof ApiError && [401, 403, 404].includes(failure.status)) {
+      clearRows()
+      error.value = failure.message
+    } else if (
+      failure instanceof ApiError &&
+      failure.status < 500 &&
+      ![408, 429].includes(failure.status)
+    ) {
       row.error =
         failure.status === 412 ? '配置已更新。草稿已保留，请读取当前值后比较。' : failure.message
       row.stale = failure.status === 412 || failure.status === 403
@@ -230,6 +287,10 @@ async function save(row: Row) {
   }
 }
 onMounted(() => load())
+onBeforeUnmount(() => {
+  active = false
+  epoch++
+})
 </script>
 <style scoped>
 header {
@@ -255,15 +316,17 @@ form {
   display: flex;
   align-items: end;
   gap: 14px;
+  flex-wrap: wrap;
 }
 label {
   display: grid;
   gap: 7px;
-  flex: 1;
+  flex: 0 1 320px;
 }
 .row-actions {
   display: flex;
   gap: 8px;
+  flex-wrap: wrap;
 }
 .notice,
 .failure {
