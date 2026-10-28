@@ -208,31 +208,34 @@
                 第 {{ index + 1 }} 页
               </option>
             </select>
-            <details :open="!editorOpen" class="message-options">
-              <summary>附件与创作选项</summary>
+            <details class="message-options">
+              <summary>
+                消息附件<span v-if="attachments.length"> · 已选 {{ attachments.length }} 个</span>
+              </summary>
               <ConversationAttachments v-model="attachments" :disabled="!!pending || sending" />
-              <label for="conversation-intent">本次创作方式</label>
-              <select id="conversation-intent" v-model="intent" :disabled="!!pending || sending">
-                <option value="explain">问答与讨论</option>
-                <option value="outline_only">先生成大纲</option>
-                <option value="generate">整稿生成</option>
-                <option value="revise">修改所选范围</option>
-              </select>
-              <p v-if="intent === 'generate'" class="muted">
-                整稿生成期间正文只读；发送前请在右侧确认资料范围。
-              </p>
-              <p v-if="templateSelection" class="muted" role="status">
-                待提案模板：{{ templateSelection.versionId }} ·
-                {{ templateSelection.workspaceId ? '团队模板' : '个人模板'
-                }}<button
-                  type="button"
-                  :disabled="!!pending || sending"
-                  @click="templateSelection = null"
-                >
-                  清除模板选择
-                </button>
-              </p>
             </details>
+            <!-- 创作方式影响发送语义，不能与低频附件一起折叠隐藏。 -->
+            <label for="conversation-intent">本次创作方式</label>
+            <select id="conversation-intent" v-model="intent" :disabled="!!pending || sending">
+              <option value="explain">问答与讨论</option>
+              <option value="outline_only">先生成大纲</option>
+              <option value="generate">整稿生成</option>
+              <option value="revise">修改所选范围</option>
+            </select>
+            <p v-if="intent === 'generate'" class="muted">
+              整稿生成期间正文只读；发送前请在资料区确认来源范围。
+            </p>
+            <p v-if="templateSelection" class="muted" role="status">
+              待提案模板：{{ templateSelection.versionId }} ·
+              {{ templateSelection.workspaceId ? '团队模板' : '个人模板'
+              }}<button
+                type="button"
+                :disabled="!!pending || sending"
+                @click="templateSelection = null"
+              >
+                清除模板选择
+              </button>
+            </p>
             <label for="conversation-input">消息</label>
             <textarea
               id="conversation-input"
@@ -1025,12 +1028,13 @@ onBeforeUnmount(stop)
 }
 .conversation-columns {
   display: grid;
-  grid-template-columns: minmax(390px, 0.9fr) minmax(0, 1.4fr);
+  grid-template-columns: minmax(420px, 1fr) minmax(0, 1.2fr);
   gap: 24px;
   align-items: start;
 }
 .conversation-columns.editor-open {
-  grid-template-columns: minmax(0, 1fr) 332px;
+  /* 宽屏给对话和资料更多阅读空间，同时为原生画布保留主体区域。 */
+  grid-template-columns: minmax(0, 1fr) clamp(360px, 24vw, 400px);
   grid-template-rows: 64px 130px minmax(0, 1fr) 28px;
   gap: 0;
   flex: 1;
@@ -1088,6 +1092,9 @@ onBeforeUnmount(stop)
 .editor-open .conversation-history > h2 {
   margin-top: 0;
   font-size: 18px;
+}
+.editor-open .conversation-history > .muted {
+  font-size: 13px;
 }
 .editor-open .message-list {
   max-height: none;
@@ -1165,9 +1172,17 @@ onBeforeUnmount(stop)
   margin: 10px 0;
   font-size: 13px;
 }
+.message-options {
+  margin-top: 14px;
+}
+.message-options summary {
+  color: #3157d5;
+  cursor: pointer;
+}
 .editor-open textarea {
   height: 88px;
   min-height: 88px;
+  margin-top: 8px;
   resize: vertical;
 }
 .editor-open label[for='conversation-target'] {
@@ -1217,6 +1232,7 @@ onBeforeUnmount(stop)
 }
 .message-list header {
   display: flex;
+  flex-wrap: wrap;
   justify-content: space-between;
   gap: 12px;
   margin-bottom: 8px;

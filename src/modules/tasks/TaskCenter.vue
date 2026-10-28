@@ -96,8 +96,8 @@
         <tbody>
           <tr v-for="task in items" :key="task.id" :data-selected="selected?.id === task.id">
             <td>
-              <strong class="task-id">{{ task.id }}</strong
-              ><span>{{ capability(task.capability) }}</span>
+              <strong class="task-capability">{{ capability(task.capability) }}</strong>
+              <span class="task-id">{{ task.id }}</span>
             </td>
             <td>
               <span class="design-pill" :class="{ failed: task.state === 'failed' }">{{
@@ -111,7 +111,7 @@
                 {{ task.progress.totalUnits ?? '待确定' }} 执行记录</small
               >
             </td>
-            <td>{{ date(task.createdAt) }}</td>
+            <td><span class="task-card-label">创建时间</span>{{ date(task.createdAt) }}</td>
             <td>
               <div class="row-actions">
                 <button
@@ -920,7 +920,16 @@ onUnmounted(() => {
   display: block;
   max-width: 200px;
   overflow-wrap: anywhere;
-  font-size: 15px;
+  font-size: 13px;
+  color: #52647d;
+  margin-top: 6px;
+}
+.task-capability {
+  display: block;
+  font-size: 16px;
+}
+.task-card-label {
+  display: none;
 }
 .task-table td:first-child {
   width: 22%;
@@ -1010,7 +1019,8 @@ onUnmounted(() => {
 }
 .as-cards tbody {
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
+  /* 任务卡片按内容宽度增列，保留完整身份，避免宽屏仍有大块空白。 */
+  grid-template-columns: repeat(auto-fill, minmax(320px, 1fr));
   gap: 16px;
 }
 .as-cards tr {
@@ -1028,5 +1038,10 @@ onUnmounted(() => {
 }
 .as-cards .task-id {
   max-width: none;
+}
+.as-cards .task-card-label {
+  display: block;
+  font-size: 13px;
+  color: #52647d;
 }
 </style>

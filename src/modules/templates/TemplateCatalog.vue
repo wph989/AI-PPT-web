@@ -48,23 +48,8 @@
         <button type="button" :disabled="busy" @click="refreshCatalog">刷新列表</button>
       </form>
     </div>
-    <!-- 分类元数据与筛选接口尚未开放，保留设计区域并禁用，不能用当前分页冒充全库筛选。 -->
-    <div class="template-filters">
-      <label
-        >用途<select disabled title="用途筛选尚未开放">
-          <option>全部用途</option>
-        </select></label
-      >
-      <label
-        >比例<select disabled title="比例筛选尚未开放">
-          <option>全部比例</option>
-        </select></label
-      >
-      <label
-        >风格<select disabled title="风格筛选尚未开放">
-          <option>全部风格</option>
-        </select></label
-      >
+    <!-- 可用范围优先显示；未开放筛选渐进展开，避免把整排灰色控件当作可用能力。 -->
+    <div class="template-filter-bar">
       <label
         >模板范围<select
           ref="scopeSelect"
@@ -78,16 +63,36 @@
           </option>
         </select></label
       >
-      <label
-        >状态<select disabled title="状态筛选尚未开放">
-          <option>全部状态</option>
-        </select></label
-      >
-      <label
-        >版本<select disabled title="版本筛选尚未开放">
-          <option>全部版本</option>
-        </select></label
-      >
+      <details class="unavailable-filters">
+        <summary>更多筛选 · 尚未开放</summary>
+        <div class="template-filters">
+          <label
+            >用途<select disabled title="用途筛选尚未开放">
+              <option>全部用途</option>
+            </select></label
+          >
+          <label
+            >比例<select disabled title="比例筛选尚未开放">
+              <option>全部比例</option>
+            </select></label
+          >
+          <label
+            >风格<select disabled title="风格筛选尚未开放">
+              <option>全部风格</option>
+            </select></label
+          >
+          <label
+            >状态<select disabled title="状态筛选尚未开放">
+              <option>全部状态</option>
+            </select></label
+          >
+          <label
+            >版本<select disabled title="版本筛选尚未开放">
+              <option>全部版本</option>
+            </select></label
+          >
+        </div>
+      </details>
     </div>
     <div class="template-scope-note">
       <p class="muted">
@@ -721,8 +726,8 @@ onBeforeUnmount(() => {
   display: flex;
   align-items: center;
   gap: 16px;
-  padding: 24px;
-  margin: 28px 0;
+  padding: 16px 20px;
+  margin: 20px 0;
   border-radius: 10px;
   background: #eaf0ff;
   color: #3157d5;
@@ -764,9 +769,31 @@ onBeforeUnmount(() => {
   flex: none;
   width: min(300px, 25vw);
 }
+.template-filter-bar {
+  display: flex;
+  align-items: start;
+  gap: 24px;
+}
+.template-filter-bar > label {
+  display: grid;
+  flex: 0 0 240px;
+  gap: 8px;
+}
+.unavailable-filters {
+  flex: 1;
+  min-width: 0;
+  padding-top: 30px;
+}
+.unavailable-filters summary {
+  width: fit-content;
+  padding: 8px 0;
+  color: #52647d;
+  cursor: pointer;
+  font-size: 15px;
+}
 .template-filters {
   display: grid;
-  grid-template-columns: repeat(6, minmax(0, 1fr));
+  grid-template-columns: repeat(5, minmax(0, 1fr));
   gap: 12px;
 }
 .template-filters label {

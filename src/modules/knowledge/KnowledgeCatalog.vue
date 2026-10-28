@@ -635,11 +635,14 @@ onBeforeUnmount(() => {
   margin: 0;
 }
 .knowledge-heading-actions {
-  width: 260px;
   flex-shrink: 0;
-  display: grid;
-  gap: 12px;
-  justify-items: end;
+  display: flex;
+  align-items: flex-start;
+  gap: 16px;
+}
+.knowledge-heading-actions > button {
+  /* 与范围选择控件对齐，避免说明和创建按钮叠放挤占目录首屏。 */
+  margin-top: 32px;
 }
 .knowledge-heading-actions .knowledge-scope {
   width: 100%;
@@ -655,12 +658,16 @@ onBeforeUnmount(() => {
   margin-top: 20px;
 }
 .catalog-cards article {
+  min-width: 0;
   display: flex;
   flex-direction: column;
   padding: 20px;
   background: white;
   border: 1px solid #dbe3f1;
   border-radius: 10px;
+}
+.catalog-cards h2 {
+  overflow-wrap: anywhere;
 }
 .knowledge-results-heading,
 .knowledge-card-heading {

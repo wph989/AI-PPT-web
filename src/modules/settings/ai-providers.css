@@ -9,6 +9,7 @@
   display: grid;
   gap: 7px;
   flex: 1;
+  max-width: 560px;
 }
 .ai-providers .ai-table-panel {
   border: 1px solid #dbe3f1;
@@ -236,6 +237,9 @@
   grid-template-columns: repeat(5, minmax(0, 1fr));
   gap: 12px;
   margin: 0 0 20px;
+}
+.ai-models .model-filters label:nth-child(2) {
+  min-width: 190px;
 }
 .ai-models .model-filters label {
   display: grid;

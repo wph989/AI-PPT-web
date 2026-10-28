@@ -263,46 +263,53 @@
               <td>
                 <span>{{ item.currentVersionId ? '有有效版本' : '尚无有效版本' }}</span>
               </td>
-              <td class="source-actions">
-                <TaskLink
-                  v-if="item.activeTaskId"
-                  :task-id="item.activeTaskId"
-                  :can-read="actions.includes('task.read')"
-                />
-                <button :disabled="listLocked" @click="showVersions(item, $event)">查看版本</button>
-                <button
-                  :disabled="listLocked || !canBatchManage || item.status === 'deleting'"
-                  :title="canBatchManage ? undefined : '需要资料管理权限'"
-                  @click="rename(item, $event)"
-                >
-                  重命名</button
-                ><button
-                  :disabled="
-                    listLocked || !canManage || !!item.activeTaskId || item.status === 'deleting'
-                  "
-                  @click="replace(item, $event)"
-                >
-                  替换原件</button
-                ><button
-                  :disabled="listLocked || !canBatchManage || item.status === 'deleting'"
-                  @click="toggle(item)"
-                >
-                  {{ item.enabled === false ? '启用' : '停用' }}
-                </button>
-                <button
-                  v-if="item.failureCode || item.status === 'failed'"
-                  :disabled="listLocked || !canBatchManage || !actions.includes('task.control')"
-                  @click="rowAction(item, 'retry_failed')"
-                >
-                  重试解析
-                </button>
-                <button
-                  :disabled="listLocked || !canBatchManage || item.status === 'deleting'"
-                  :title="canBatchManage ? '先确认资料与引用影响，再受理删除' : '需要资料管理权限'"
-                  @click="rowAction(item, 'delete')"
-                >
-                  删除
-                </button>
+              <!-- 保留单元格的表格布局，由内部容器换行，避免操作列底边与同一行错位。 -->
+              <td>
+                <div class="source-actions">
+                  <TaskLink
+                    v-if="item.activeTaskId"
+                    :task-id="item.activeTaskId"
+                    :can-read="actions.includes('task.read')"
+                  />
+                  <button :disabled="listLocked" @click="showVersions(item, $event)">
+                    查看版本
+                  </button>
+                  <button
+                    :disabled="listLocked || !canBatchManage || item.status === 'deleting'"
+                    :title="canBatchManage ? undefined : '需要资料管理权限'"
+                    @click="rename(item, $event)"
+                  >
+                    重命名</button
+                  ><button
+                    :disabled="
+                      listLocked || !canManage || !!item.activeTaskId || item.status === 'deleting'
+                    "
+                    @click="replace(item, $event)"
+                  >
+                    替换原件</button
+                  ><button
+                    :disabled="listLocked || !canBatchManage || item.status === 'deleting'"
+                    @click="toggle(item)"
+                  >
+                    {{ item.enabled === false ? '启用' : '停用' }}
+                  </button>
+                  <button
+                    v-if="item.failureCode || item.status === 'failed'"
+                    :disabled="listLocked || !canBatchManage || !actions.includes('task.control')"
+                    @click="rowAction(item, 'retry_failed')"
+                  >
+                    重试解析
+                  </button>
+                  <button
+                    :disabled="listLocked || !canBatchManage || item.status === 'deleting'"
+                    :title="
+                      canBatchManage ? '先确认资料与引用影响，再受理删除' : '需要资料管理权限'
+                    "
+                    @click="rowAction(item, 'delete')"
+                  >
+                    删除
+                  </button>
+                </div>
               </td>
             </tr>
           </tbody>
@@ -1328,6 +1335,15 @@ onBeforeUnmount(() => {
   align-items: start;
   justify-content: space-between;
   gap: 24px;
+}
+.source-heading > div:first-child {
+  min-width: 0;
+  flex: 1;
+  overflow-wrap: anywhere;
+}
+.source-heading > .source-actions {
+  /* 长名称让正文换行，操作按钮保留完整文字与稳定的关闭入口。 */
+  flex: 0 0 auto;
 }
 .source-upload {
   display: flex;

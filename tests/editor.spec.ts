@@ -397,7 +397,7 @@ test('P05同屏编辑保留会话草稿、来源组件和底部输入，退出�
   const input = page.getByLabel('消息', { exact: true })
   await expect(input).toBeVisible()
   await input.fill('请保留这一条尚未发送的要求')
-  await page.getByText('附件与创作选项', { exact: true }).click()
+  await page.locator('.message-options summary').click()
   await page.getByLabel('本次对话目标').selectOption(draftIds.slide)
   await page.getByRole('tab', { name: '资料', exact: true }).click()
   await expect(page.getByRole('region', { name: '创作简报与大纲' })).toBeVisible()
@@ -1089,7 +1089,7 @@ for (const width of [1440, 1920, 2560]) {
     const heading = (await page.locator('.editor-heading').boundingBox())!
     const ribbon = (await page.locator('.editor-ribbon').boundingBox())!
     expect(navigation.width).toBe(178)
-    expect(side.width).toBe(332)
+    expect(side.width).toBeCloseTo(Math.max(360, Math.min(width * 0.24, 400)), 0)
     expect(Math.abs(navigation.x + navigation.width - canvas.x)).toBeLessThan(2)
     expect(Math.abs(canvas.x + canvas.width - side.x)).toBeLessThan(2)
     expect(Math.abs(canvas.y - side.y)).toBeLessThan(2)

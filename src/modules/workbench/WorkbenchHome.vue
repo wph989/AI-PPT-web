@@ -62,15 +62,15 @@
         <p id="creation-availability" class="availability">
           {{
             canCreate
-              ? '先进入会话确认资料、生成方式与范围，再将主题发送给创作助手。'
+              ? '进入会话后确认资料与生成范围，再发送主题开始生成。'
               : '开始创作需要个人文稿创建、会话读写、模型使用和任务读取权限。'
           }}
           {{
             !canSaveSources
               ? '保存所选资料范围需要文稿编辑和来源读取权限。'
-              : canChooseSources
-                ? '支持选择已解析资料或整个知识库，进入会话后确认生成。'
-                : '选择资料需要知识库、资料和资产读取权限。'
+              : !canChooseSources
+                ? '选择资料需要知识库、资料和资产读取权限。'
+                : ''
           }}
         </p>
         <p v-if="sourceCount" class="selected-sources" role="status">
@@ -149,7 +149,11 @@
             <path
               d="M12 5c-3-2-6-2-9-1v15c3-1 6-1 9 1 3-2 6-2 9-1V4c-3-1-6-1-9 1Zm0 0v15"
             /></svg></span
-        ><span><strong>用我的知识创作</strong><small>让内容有依据、有积累</small></span
+        ><span
+          ><strong>用我的知识创作</strong
+          ><small>{{
+            canChooseSources ? '选择资料或整个知识库' : '需要知识库、资料与资产读取权限'
+          }}</small></span
         ><span aria-hidden="true">→</span>
       </button>
       <button
@@ -605,7 +609,7 @@ onBeforeUnmount(() => {
   display: grid;
   grid-template-columns: 1.12fr 1fr;
   gap: 0;
-  margin-top: 28px;
+  margin-top: 20px;
   min-height: 300px;
   overflow: hidden;
   border: 1px solid #dce4f2;
@@ -613,7 +617,7 @@ onBeforeUnmount(() => {
   background: #fff;
 }
 .creation-form {
-  padding: 26px 29px;
+  padding: 22px 24px;
   min-width: 0;
 }
 .hero-kicker {
@@ -626,10 +630,12 @@ onBeforeUnmount(() => {
   display: block;
   width: 100%;
   resize: none;
-  height: 123px;
-  padding: 17px 0 10px;
-  border: 0;
-  border-radius: 0;
+  /* 显示输入边界，让空白主题区可以一眼辨认，保留原有原生键盘交互。 */
+  height: 108px;
+  padding: 12px 14px;
+  border: 1px solid #ccd5e3;
+  border-radius: 8px;
+  background: #f7f9fd;
   color: #172949;
   line-height: 1.7;
 }
@@ -662,7 +668,7 @@ button:focus-visible {
   cursor: default;
 }
 .suggestions {
-  color: #7a879d;
+  color: #52647d;
   font-size: 15px;
 }
 .suggestions button {
@@ -701,7 +707,8 @@ button:focus-visible {
   left: 50%;
   top: 50%;
   width: min(76%, 480px);
-  transform: translate(-50%, -35%) rotate(-5deg);
+  /* 表单说明精简后高度缩短，按中心定位防止宽屏封面下沿被裁切。 */
+  transform: translate(-50%, -50%) rotate(-5deg);
 }
 .back-slide {
   right: 6%;
@@ -853,7 +860,8 @@ button:focus-visible {
   font-size: 21px;
 }
 .availability {
-  font-size: 15px;
+  margin: 12px 0 0;
+  font-size: 14px;
   color: #52647d;
   line-height: 1.8;
 }

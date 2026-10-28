@@ -18,32 +18,38 @@
         ← <strong>页序</strong>
       </button>
       <div>
-        <h2 id="editor-title" ref="heading" tabindex="-1">{{ title || '文稿编辑' }}</h2>
+        <h2 id="editor-title" ref="heading" :title="title" tabindex="-1">
+          {{ title || '文稿编辑' }}
+        </h2>
         <p role="status">{{ status }}</p>
       </div>
-      <div class="row-actions">
-        <button :disabled="busy || !queue || !canEdit || !editable" @click="save(false)">
-          {{ pending ? '核对并继续保存' : '保存正文' }}
-        </button>
-        <button
-          class="primary"
-          :disabled="busy || !queue || !canSave || !editable"
-          @click="save(true)"
-        >
-          {{ versionPending ? '核对原历史保存' : '保存历史版本' }}
-        </button>
-        <button v-if="embedded" :disabled="busy || !view" @click="enterScreening">播放</button>
-        <button v-if="embedded" @click="emit('panel', 'AI助手')">✧ AI 助手</button>
-        <button
-          v-if="embedded"
-          :disabled="busy || !canExport"
-          :title="canExport ? '选择已保存版本，生成或下载 PPTX' : '需要文稿与导出历史读取权限'"
-          @click="emit('export', $event.currentTarget as HTMLElement)"
-        >
-          导出 PPTX
-        </button>
-        <button v-if="embedded" disabled title="质量检查尚未开放">检查</button>
-        <button v-if="!embedded" :disabled="busy" @click="close">返回会话</button>
+      <div class="editor-actions">
+        <div class="row-actions" role="group" aria-label="文稿保存">
+          <button
+            class="primary"
+            :disabled="busy || !queue || !canEdit || !editable"
+            @click="save(false)"
+          >
+            {{ pending ? '核对并继续保存' : '保存正文' }}
+          </button>
+          <button :disabled="busy || !queue || !canSave || !editable" @click="save(true)">
+            {{ versionPending ? '核对原历史保存' : '保存历史版本' }}
+          </button>
+        </div>
+        <div class="row-actions" role="group" aria-label="演示与工具">
+          <button v-if="embedded" :disabled="busy || !view" @click="enterScreening">播放</button>
+          <button v-if="embedded" @click="emit('panel', 'AI助手')">✧ AI 助手</button>
+          <button
+            v-if="embedded"
+            :disabled="busy || !canExport"
+            :title="canExport ? '选择已保存版本，生成或下载 PPTX' : '需要文稿与导出历史读取权限'"
+            @click="emit('export', $event.currentTarget as HTMLElement)"
+          >
+            导出 PPTX
+          </button>
+          <button v-if="embedded" disabled title="质量检查尚未开放">检查</button>
+          <button v-if="!embedded" :disabled="busy" @click="close">返回会话</button>
+        </div>
       </div>
     </header>
     <EditorRibbon
@@ -555,7 +561,18 @@ defineExpose({ requestClose: close })
 .editor-workspace.embedded .editor-heading p {
   font-size: 13px;
 }
-.editor-workspace.embedded .editor-heading .row-actions {
+.editor-actions {
+  display: flex;
+  flex-shrink: 0;
+  align-items: center;
+  gap: 16px;
+}
+.editor-actions > .row-actions + .row-actions {
+  /* 区分保存与演示工具，让高频正文保存更容易定位。 */
+  border-left: 1px solid #dbe3f1;
+  padding-left: 16px;
+}
+.editor-actions .row-actions {
   flex-wrap: wrap;
   justify-content: flex-end;
   gap: 8px;

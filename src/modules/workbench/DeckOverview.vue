@@ -36,7 +36,7 @@
       </button>
     </nav>
     <p v-if="!recent" class="muted">
-      归档会保留正文、历史版本和导出文件；移入回收站后可恢复，永久删除前需要确认。
+      历史版本与正式导出长期保留，归档不清理；移入回收站后可恢复，永久删除前需要确认。
     </p>
     <div class="deck-toolbar">
       <div v-if="recent" class="recent-heading">
@@ -113,7 +113,7 @@
           class="deck-card"
         >
           <button
-            v-if="recent"
+            v-if="recent || (layout === 'cards' && item.status !== 'trashed')"
             class="recent-cover"
             :aria-label="`打开文稿：${item.title}`"
             :disabled="
@@ -131,6 +131,9 @@
               {{ pageCounts[item.id] }} 页
             </span>
           </button>
+          <div v-else-if="!recent && layout === 'cards'" class="recent-cover unavailable-cover">
+            <span>回收站文稿<br /><small>恢复后可查看封面</small></span>
+          </div>
           <div class="deck-info">
             <div class="deck-heading">
               <h3>
@@ -206,7 +209,7 @@
             </div>
             <div class="deck-metadata">
               <button
-                v-if="!recent && item.status !== 'trashed'"
+                v-if="!recent && layout === 'list' && item.status !== 'trashed'"
                 type="button"
                 class="cover-placeholder"
                 :aria-label="`打开文稿：${item.title}`"
@@ -238,13 +241,14 @@
                 {{ new Date(item.updatedAt).toLocaleString('zh-CN', { hour12: false }) }}</span
               >
             </div>
-            <p v-if="!recent" class="retention-note">
+            <p
+              v-if="!recent && ['trashed', 'needs_attention'].includes(item.status)"
+              class="retention-note"
+            >
               {{
                 item.status === 'trashed'
                   ? '恢复不会重启旧任务；永久删除前请核对完整标题。'
-                  : item.status === 'needs_attention'
-                    ? '文稿正在恢复或回收，请从文稿操作核对原请求。'
-                    : '历史版本与正式导出长期保留，归档不清理。'
+                  : '文稿正在恢复或回收，请从文稿操作核对原请求。'
               }}
             </p>
           </div>
@@ -777,10 +781,12 @@ watch(canExportRead, (allowed) => {
 }
 .deck-grid {
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
+  /* 卡片以封面识别文稿，按可用宽度增列，避免宽屏仍只有两张过宽卡片。 */
+  grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));
   gap: 20px;
 }
 .deck-card {
+  position: relative;
   border: 1px solid #e1e7ef;
   border-radius: 10px;
   background: white;
@@ -788,6 +794,40 @@ watch(canExportRead, (allowed) => {
 }
 .deck-info {
   padding: 20px;
+}
+.deck-grid:not(.as-list):not(.recent-grid) .deck-info {
+  padding: 4px 16px 16px;
+}
+.deck-grid:not(.as-list):not(.recent-grid) .deck-heading {
+  flex-wrap: wrap;
+  gap: 4px;
+}
+.deck-grid:not(.as-list):not(.recent-grid) .deck-heading h3 {
+  flex-basis: 100%;
+}
+.deck-grid:not(.as-list):not(.recent-grid) .deck-title {
+  min-height: 48px;
+  white-space: normal;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+.deck-grid:not(.as-list):not(.recent-grid) .favorite-mark {
+  position: absolute;
+  top: 20px;
+  right: 20px;
+  padding: 2px 8px;
+  border-radius: 4px;
+  background: #fff;
+}
+.unavailable-cover {
+  display: grid;
+  place-items: center;
+  text-align: center;
+  color: #52647d;
+}
+.unavailable-cover small {
+  font-size: 14px;
 }
 .deck-info h3 {
   font-size: 16px;
