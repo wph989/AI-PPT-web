@@ -1,5 +1,7 @@
 import Dexie, { type Table } from 'dexie'
 import { publicValidator } from '@aippt/protocol/validate'
+import { documentIssues } from '@aippt/protocol/model'
+import { PPTIST_IMPORT_PARSER } from '../editor/pptist-import-contract'
 import { deckImportSha256, deckImportMime, type DeckImportState } from './deck-import'
 
 const database = new Dexie('aippt-deck-import-recovery') as Dexie & {
@@ -7,7 +9,7 @@ const database = new Dexie('aippt-deck-import-recovery') as Dexie & {
 }
 database.version(1).stores({ imports: 'ownerId' })
 
-async function validate(state: DeckImportState, ownerId: string) {
+export async function validateDeckImportState(state: DeckImportState, ownerId: string) {
   if (
     state.ownerId !== ownerId ||
     !ownerId ||
@@ -21,9 +23,21 @@ async function validate(state: DeckImportState, ownerId: string) {
     !/\.pptx$/i.test(state.input.filename) ||
     !state.title.trim() ||
     state.title.length > 200 ||
+    !state.normalizedModel ||
+    !state.normalization ||
+    state.normalization.parserId !== PPTIST_IMPORT_PARSER.id ||
+    state.normalization.parserVersion !== PPTIST_IMPORT_PARSER.version ||
+    !Array.isArray(state.normalization.warnings) ||
+    state.normalization.warnings.length > 50 ||
+    state.normalization.warnings.some(
+      (warning) => typeof warning !== 'string' || !warning.length || warning.length > 500
+    ) ||
+    publicValidator.check('DocumentModel', state.normalizedModel).length ||
+    documentIssues(state.normalizedModel).length ||
+    !state.normalizedModel.pages.length ||
     [state.createKey, state.completeKey, state.importKey].some((key) => !key)
   )
-    throw new Error('本地 Office 导入记录不属于当前账号或原件信息无效。')
+    throw new Error('本地 Office 导入记录不属于当前账号、原件或规范化文稿信息无效。')
   if ((await deckImportSha256(state.blob)) !== state.input.sha256)
     throw new Error('本地 Office 原件摘要不一致，请清除本站恢复记录后重新导入。')
   if (
@@ -49,7 +63,7 @@ async function validate(state: DeckImportState, ownerId: string) {
 }
 
 export async function saveDeckImport(state: DeckImportState, valid: () => boolean) {
-  await validate(state, state.ownerId)
+  await validateDeckImportState(state, state.ownerId)
   await database.transaction('rw', database.imports, async () => {
     if (!valid()) throw new Error('导入资格已失效。')
     await database.imports.put(structuredClone(state))
@@ -61,7 +75,7 @@ export async function saveDeckImport(state: DeckImportState, valid: () => boolea
 export async function readDeckImport(ownerId: string) {
   const state = await database.imports.get(ownerId)
   if (!state) return null
-  await validate(state, ownerId)
+  await validateDeckImportState(state, ownerId)
   return state
 }
 

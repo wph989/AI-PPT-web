@@ -3,8 +3,11 @@ import type {
   DocWriteElement,
   DocWriteFill,
   DocWriteObjectStyle,
+  DocWriteSrgbColor,
+  DocWriteTextContent,
   DocumentModel,
   DocumentPage,
+  DocumentThemeBinding,
   DocWritePathGeometry,
   DocWriteFontReference,
 } from '@aippt/protocol/types'
@@ -28,6 +31,7 @@ import {
   textLayout,
   preserveTextReferences,
 } from './text-adapter'
+import { PPTIST_IMPORT_PARSER } from './pptist-import-contract'
 import {
   categoryChartView,
   categoryChartFromView,
@@ -49,6 +53,7 @@ export const createPptistIdentityMap = (): PptistIdentityMap => ({
   slides: new Map(),
   elements: new Map(),
 })
+export { PPTIST_IMPORT_PARSER }
 export class PptistAdapterError extends Error {
   constructor(
     message: string,
@@ -95,7 +100,7 @@ function color(value: DocWriteColor, model: DocumentModel): string {
   }
   return tinycolor(value.value).setAlpha(value.alpha).toRgbString()
 }
-function storedColor(value: string): DocWriteColor {
+function storedColor(value: string): DocWriteSrgbColor {
   const parsed = tinycolor(value)
   if (!parsed.isValid()) return fail('编辑器颜色无效，未保存。')
   return { kind: 'srgb', value: parsed.toHexString(), alpha: parsed.getAlpha() }
@@ -429,21 +434,29 @@ function changedStyle(
   scale: number
 ): DocWriteObjectStyle {
   const style = cloneJson(original.style)
-  if (current.fill !== expected.fill)
-    style.fill = { kind: 'solid', color: storedColor(current.fill) }
-  if (!equal(current.outline, expected.outline)) {
+  // PPTist用空字符串、透明色或缺省透明度表达同一视觉状态，比较前须归一化，否则新增对象会丢样式或产生伪差异。
+  const currentFill = fillStyleKey(current.fill),
+    expectedFill = fillStyleKey(expected.fill)
+  if (currentFill !== expectedFill)
+    style.fill =
+      currentFill === 'transparent'
+        ? { kind: 'none' }
+        : { kind: 'solid', color: storedColor(current.fill) }
+  if (!equal(outlineStyleKey(current.outline), outlineStyleKey(expected.outline))) {
     const value = current.outline
-    style.line = value?.width
-      ? {
-          width: value.width / scale,
-          color: storedColor(value.color ?? '#000000'),
-          dash: value.style === 'dashed' ? 'dash' : value.style === 'dotted' ? 'dot' : 'solid',
-          join: 'miter',
-          cap: 'butt',
-        }
-      : null
+    style.line =
+      value?.width && !transparentColor(value.color)
+        ? {
+            width: value.width / scale,
+            color: storedColor(value.color ?? '#000000'),
+            dash: value.style === 'dashed' ? 'dash' : value.style === 'dotted' ? 'dot' : 'solid',
+            join: 'miter',
+            cap: 'butt',
+          }
+        : null
   }
-  if (current.opacity !== expected.opacity) style.opacity = current.opacity ?? 1
+  const currentOpacity = current.opacity ?? 1
+  if (currentOpacity !== (expected.opacity ?? 1)) style.opacity = currentOpacity
   if (!equal(current.shadow, expected.shadow))
     style.shadow = current.shadow
       ? {
@@ -454,6 +467,27 @@ function changedStyle(
       : null
   // 颜色/字体主题引用在视觉未变时沿原模型保留，不能通过投影视图将继承值摊平。
   return style
+}
+
+function transparentColor(value: string | undefined): boolean {
+  const parsed = tinycolor(value || 'transparent')
+  return parsed.isValid() && parsed.getAlpha() === 0
+}
+
+function fillStyleKey(value: string | undefined): string {
+  const parsed = tinycolor(value || 'transparent')
+  if (!parsed.isValid()) return fail('编辑器填充颜色无效，未保存。')
+  return parsed.getAlpha() === 0 ? 'transparent' : parsed.toRgbString()
+}
+
+function outlineStyleKey(value: PPTShapeElement['outline']) {
+  if (!value?.width || transparentColor(value.color)) return null
+  const parsed = tinycolor(value.color ?? '#000000')
+  return {
+    width: value.width,
+    color: parsed.isValid() ? parsed.toRgbString() : value.color,
+    style: value.style ?? 'solid',
+  }
 }
 
 /** 形状文字复用同一富文本规则，不能因文字位于形状内另建一套身份和排版保存逻辑。 */
@@ -1036,6 +1070,10 @@ function newElement(view: PPTElement, scale: number): DocWriteElement {
       inset: [0, 0, 0, 0] as [number, number, number, number],
       vAlign: 'top' as const,
       vertical: false,
+      fill: undefined,
+      outline: undefined,
+      opacity: undefined,
+      shadow: undefined,
     }
     const result = normalizeShape(base, view, expected, scale)
     if (result.kind === 'text' && !result.content.paragraphs.length)
@@ -1050,21 +1088,210 @@ function newElement(view: PPTElement, scale: number): DocWriteElement {
         )
           paragraph.paragraphStyle.spaceBefore =
             index === 0 ? 0 : (view.paragraphSpace ?? 5) / scale
+        if (view.wordSpace)
+          for (const run of paragraph.runs)
+            if (run.kind === 'text') run.runStyle.characterSpacing = view.wordSpace / scale
       }
     return result
   }
   if (view.type === 'shape') {
+    const text = view.text ? importedShapeText(view.text, scale) : null
     const base: DocWriteElement = {
       ...common,
       kind: 'shape',
-      content: { geometrySource: { kind: 'preset', name: 'rect', adjustments: [] }, text: null },
+      content: { geometrySource: { kind: 'preset', name: 'rect', adjustments: [] }, text },
     }
     return normalizeShape(
       base,
       view,
-      { ...view, path: '', fill: '', outline: { width: 0, color: 'transparent' } },
+      {
+        ...view,
+        path: '',
+        fill: '',
+        outline: undefined,
+        opacity: undefined,
+        shadow: undefined,
+        // 已从当前视图解析出的形状文字作为基线，避免“当前等同预期”时退回空文本。
+        ...(text ? { text: view.text } : {}),
+      },
       scale
     )
   }
   return fail('此新增对象须先完成资产或原生数据登记，当前未保存。', view.id)
+}
+
+/** 导入时PPTist的框级排版与默认字体是独立字段，必须显式落到权威文本模型。 */
+function importedShapeText(text: ShapeText, scale: number): DocWriteTextContent {
+  for (const key of Object.keys(text))
+    if (
+      ![
+        'content',
+        'defaultFontName',
+        'defaultColor',
+        'align',
+        'inset',
+        'lineHeight',
+        'wordSpace',
+        'paragraphSpace',
+      ].includes(key)
+    )
+      return fail(`形状内文字字段尚未映射：${key}`)
+  if (text.type !== undefined) return fail('形状文字类型尚无权威模型映射，未保存。')
+  const content = textFromHtml(
+    text.content || '<p></p>',
+    {
+      paragraphs: [],
+      textFrame: {
+        margins: { top: 0, right: 0, bottom: 0, left: 0 },
+        verticalAlign: text.align,
+        direction: 'horizontal',
+        overflow: 'error',
+      },
+    },
+    scale
+  )
+  if (text.inset)
+    content.textFrame.margins = {
+      top: text.inset[0] / scale,
+      right: text.inset[1] / scale,
+      bottom: text.inset[2] / scale,
+      left: text.inset[3] / scale,
+    }
+  const fontFamily = text.defaultFontName.trim(),
+    defaultColor = text.defaultColor.trim()
+  for (const [index, paragraph] of content.paragraphs.entries()) {
+    paragraph.paragraphStyle.lineSpacing = {
+      kind: 'multiple',
+      value: text.lineHeight ?? 1.5,
+    }
+    paragraph.paragraphStyle.spaceBefore = index === 0 ? 0 : (text.paragraphSpace ?? 5) / scale
+    for (const run of paragraph.runs)
+      if (run.kind === 'text') {
+        if (!run.runStyle.font && fontFamily)
+          run.runStyle.font = { kind: 'explicit', fontFamily, fontAssetRef: null }
+        if (!run.runStyle.color && defaultColor) run.runStyle.color = storedColor(defaultColor)
+        if (text.wordSpace) run.runStyle.characterSpacing = text.wordSpace / scale
+      }
+  }
+  return content
+}
+
+/**
+ * 外部PPTX由固定PPTist在浏览器解析后，才进入云端文稿。
+ * 这里不从旧正文抽取或猜测OOXML对象，只把用户实际看到并确认的PPTist视图转换成权威模型；
+ * 服务端仍会重验模型，并把对象差异标记为unknown，避免把浏览器近似转换为逐对象无损证明。
+ */
+export function documentFromPptistImport(view: PptistDocument, deckId: string): DocumentModel {
+  if (
+    !Number.isFinite(view.width) ||
+    !Number.isFinite(view.height) ||
+    view.width <= 0 ||
+    view.height <= 0
+  )
+    return fail('PPTist导入视图尺寸无效。')
+  if (!view.slides.length) return fail('PPTist导入结果没有可保存页面。')
+  const unsupported = view.slides.flatMap((slide) =>
+    slide.elements.filter((element) => !['text', 'shape'].includes(element.type))
+  )
+  if (unsupported.length)
+    return fail(
+      `PPTist云端导入暂不支持${[...new Set(unsupported.map((element) => element.type))].join('、')}对象，未创建不完整文稿。`
+    )
+  const pageSize = {
+    width: 960,
+    height: Math.round(960 * (view.height / view.width) * 1000) / 1000,
+  }
+  const scale = view.width / pageSize.width
+  const fontFamily = view.theme.fontName.trim() || 'sans-serif'
+  const accents = view.theme.themeColors.length
+    ? view.theme.themeColors
+    : ['#4472C4', '#ED7D31', '#A5A5A5', '#FFC000', '#5B9BD5', '#70AD47']
+  const accent = (index: number) => storedColor(accents[index % accents.length]!)
+  const colorTokens: Record<string, DocWriteSrgbColor> = {
+    dk1: storedColor(view.theme.fontColor),
+    lt1: storedColor(view.theme.backgroundColor),
+    dk2: { kind: 'srgb', value: '#000000', alpha: 1 },
+    lt2: { kind: 'srgb', value: '#FFFFFF', alpha: 1 },
+    accent1: accent(0),
+    accent2: accent(1),
+    accent3: accent(2),
+    accent4: accent(3),
+    accent5: accent(4),
+    accent6: accent(5),
+    hlink: accent(0),
+    folHlink: accent(4),
+  }
+  const model: DocumentModel = {
+    schemaVersion: 1,
+    deckId,
+    contentRevision: 0,
+    structureRevision: 0,
+    environmentRevision: 0,
+    pageSize,
+    slideOrder: [],
+    pages: [],
+    theme: {
+      themeId: crypto.randomUUID(),
+      templateVersionId: null,
+      colors: Object.entries(colorTokens).map(([token, value]) => ({
+        token: token as DocumentThemeBinding['colors'][number]['token'],
+        color: value,
+      })),
+      fonts: [
+        'majorLatin',
+        'minorLatin',
+        'majorEastAsian',
+        'minorEastAsian',
+        'majorComplex',
+        'minorComplex',
+      ].map((token) => ({
+        token: token as DocumentThemeBinding['fonts'][number]['token'],
+        font: { kind: 'explicit', fontFamily, fontAssetRef: null },
+      })),
+    },
+    templateRef: null,
+    resourceManifest: [],
+    fontManifest: [],
+    masterBindings: [],
+    layoutBindings: [],
+  }
+  for (const slide of view.slides) {
+    for (const key of Object.keys(slide))
+      if (!['id', 'elements', 'remark', 'background'].includes(key))
+        return fail(`PPTist页面字段尚未映射：${key}`, slide.id)
+    if (slide.background && slide.background.type !== 'solid')
+      return fail('PPTist云端导入暂不支持渐变或图片页面背景。', slide.id)
+    const pageId = crypto.randomUUID()
+    const elements = slide.elements.map((element) => {
+      const view = {
+        ...structuredClone(element),
+        id: crypto.randomUUID(),
+      } as PPTElement
+      // 导入器已按当前尺寸计算path；pathFormula/keypoints只服务PPTist后续缩放，不能作为权威形状字段。
+      if (view.type === 'shape') {
+        delete view.pathFormula
+        delete view.keypoints
+      }
+      return newElement(view, scale)
+    })
+    model.slideOrder.push(pageId)
+    model.pages.push({
+      slideId: pageId,
+      slideRevision: 1,
+      layoutRef: null,
+      background: slide.background
+        ? {
+            kind: 'solid',
+            color: storedColor(slide.background.color ?? view.theme.backgroundColor),
+          }
+        : null,
+      elementOrder: elements.map((element) => element.elementId),
+      elements,
+      notes: notesFromHtml(slide.remark ?? ''),
+      sourceBindings: [],
+    })
+  }
+  if (publicValidator.check('DocumentModel', model).length || documentIssues(model).length)
+    return fail('PPTist导入结果未通过权威文稿模型校验，未保存。')
+  return model
 }

@@ -27,13 +27,15 @@
     <PptistWorkbench
       ref="workbench"
       :document="initial"
-      :disabled="busy || !!error || exporting"
+      :disabled="busy || !!error || exporting || cloudLocked"
       local
       @ready="load"
       @save="exportPptx"
     />
     <CloudDeckImportPanel
       :file="file"
+      :model-ready="!busy && !error && !!slides.slides.length"
+      :capture-normalized-model="captureNormalizedModel"
       @locked="cloudLocked = $event"
       @imported="emit('imported', $event)"
     />
@@ -41,10 +43,11 @@
 </template>
 <script setup lang="ts">
 import { nextTick, onBeforeUnmount, onMounted, ref } from 'vue'
+import type { DocumentModel } from '@aippt/protocol/types'
 import { useSlidesStore } from '@/store'
 import useExport from '@/hooks/useExport'
 import PptistWorkbench from '../../PptistWorkbench.vue'
-import type { PptistDocument } from '../editor/pptist-adapter'
+import { documentFromPptistImport, type PptistDocument } from '../editor/pptist-adapter'
 import CloudDeckImportPanel from './CloudDeckImportPanel.vue'
 
 const props = defineProps<{ file: File; trigger: HTMLElement | null }>()
@@ -84,6 +87,12 @@ async function exportPptx() {
   ;(document.activeElement as HTMLElement | null)?.blur()
   await nextTick()
   exportPPTX(slides.slides, false, false)
+}
+function captureNormalizedModel(): DocumentModel {
+  if (busy.value || error.value || !workbench.value)
+    throw new Error('PPTist 尚未完成读取，暂不能提交云端文稿。')
+  // 在用户主动提交时抓取当前画布，生成后立即随导入状态持久化，避免刷新后重算出另一份模型。
+  return documentFromPptistImport(workbench.value.capture(), crypto.randomUUID())
 }
 function close() {
   if (busy.value || exporting.value || cloudLocked.value) return

@@ -1,6 +1,51 @@
 import { expect, test, type Page } from '@playwright/test'
 import { navigate } from './navigation'
 
+async function createPptx(page: Page, title = '外部修改后的中文标题') {
+  // 使用PPTist现有导出器生成真实PPTX容器，避免用任意字节冒充可解析Office文件。
+  const bytes = await page.evaluate(async (text) => {
+    const load = (path: string) => import(/* @vite-ignore */ path)
+    const { default: useExport } = await load('/src/hooks/useExport.ts')
+    const slides = [
+      {
+        id: 'page-one',
+        elements: [
+          {
+            id: 'title',
+            type: 'text',
+            left: 80,
+            top: 100,
+            width: 650,
+            height: 100,
+            rotate: 0,
+            content: `<p style="font-size:36px">${text}</p>`,
+            defaultFontName: 'Arial',
+            defaultColor: '#172949',
+          },
+        ],
+      },
+    ]
+    const exporter = useExport({
+      slides,
+      title: '外部文稿',
+      viewportSize: 1000,
+      pageSizePt: { width: 720, height: 405 },
+      sourceSha256: 'a'.repeat(64),
+      theme: {
+        themeColors: ['#3157d5'],
+        fontColor: '#172949',
+        fontName: 'Arial',
+        backgroundColor: '#ffffff',
+        shadow: { h: 0, v: 0, blur: 0, color: '#000000' },
+        outline: { width: 0, color: '#000000', style: 'solid' },
+      },
+    })
+    const blob = await exporter.exportPPTX(slides, false, false)
+    return Array.from(new Uint8Array(await blob.arrayBuffer()))
+  }, title)
+  return Buffer.from(bytes)
+}
+
 async function setup(
   page: Page,
   home = false,
@@ -20,6 +65,10 @@ async function setup(
   const reportHash = 'b'.repeat(64)
   const writes: string[] = []
   const decisionWrites: Array<{ key: string; body: unknown }> = []
+  let importInput: {
+    normalizedModel?: { pages?: unknown[]; slideOrder?: string[] }
+    normalization?: { parserId?: string; parserVersion?: string; warnings?: string[] }
+  } | null = null
   const buildImportRun = () => ({
     id: importId,
     revision: awaitingDecision ? 1 : 2,
@@ -158,6 +207,7 @@ async function setup(
       return
     }
     if (cloud && path === '/deck-imports' && route.request().method() === 'POST') {
+      importInput = route.request().postDataJSON()
       await route.fulfill({
         json: {
           requestId: importId,
@@ -215,7 +265,7 @@ async function setup(
   })
   await page.goto('/')
   if (!home) await navigate(page, '我的演示文稿')
-  return { writes, decisionWrites }
+  return { writes, decisionWrites, importInput: () => importInput }
 }
 
 test('工作台导入Office修改版由PPTist原生显示和再次导出，不覆盖云端原稿', async ({ page }, info) => {
@@ -223,50 +273,11 @@ test('工作台导入Office修改版由PPTist原生显示和再次导出，不�
   page.on('pageerror', (error) => errors.push(error.message))
   const { writes } = await setup(page, true)
   // 用现有PPTist导出器生成真实PPTX容器，再从业务入口导入；不模拟解析器或画布。
-  const bytes = await page.evaluate(async () => {
-    const load = (path: string) => import(/* @vite-ignore */ path)
-    const { default: useExport } = await load('/src/hooks/useExport.ts')
-    const slides = [
-      {
-        id: 'page-one',
-        elements: [
-          {
-            id: 'title',
-            type: 'text',
-            left: 80,
-            top: 100,
-            width: 650,
-            height: 100,
-            rotate: 0,
-            content: '<p style="font-size:36px">外部修改后的中文标题</p>',
-            defaultFontName: 'Arial',
-            defaultColor: '#172949',
-          },
-        ],
-      },
-    ]
-    const exporter = useExport({
-      slides,
-      title: '外部文稿',
-      viewportSize: 1000,
-      pageSizePt: { width: 720, height: 405 },
-      sourceSha256: 'a'.repeat(64),
-      theme: {
-        themeColors: ['#3157d5'],
-        fontColor: '#172949',
-        fontName: 'Arial',
-        backgroundColor: '#ffffff',
-        shadow: { h: 0, v: 0, blur: 0, color: '#000000' },
-        outline: { width: 0, color: '#000000', style: 'solid' },
-      },
-    })
-    const blob = await exporter.exportPPTX(slides, false, false)
-    return Array.from(new Uint8Array(await blob.arrayBuffer()))
-  })
+  const bytes = await createPptx(page)
   await page.locator('input[type=file]').setInputFiles({
     name: '外部修改.pptx',
     mimeType: 'application/vnd.openxmlformats-officedocument.presentationml.presentation',
-    buffer: Buffer.from(bytes),
+    buffer: bytes,
   })
   const dialog = page.getByRole('dialog', { name: '外部修改.pptx' })
   await expect(dialog.getByRole('button', { name: '导出 PPTX' })).toBeEnabled({ timeout: 30000 })
@@ -304,24 +315,38 @@ test('PPTX解析失败显示失败并允许键盘返回，不伪造导入成功'
 })
 
 test('Office 修改版可从本地工作区创建云端独立文稿并读取完成状态', async ({ page }) => {
-  const { writes } = await setup(
+  const { writes, importInput } = await setup(
     page,
     true,
     ['deck.read', 'deck.create', 'asset.create', 'asset.read'],
     true
   )
   await page.evaluate(() => indexedDB.deleteDatabase('aippt-deck-import-recovery'))
+  const bytes = await createPptx(page, '云端规范化验证')
   await page.locator('input[type=file]').setInputFiles({
     name: '云端修改版.pptx',
     mimeType: 'application/vnd.openxmlformats-officedocument.presentationml.presentation',
-    buffer: Buffer.from('cloud-office-file'),
+    buffer: bytes,
   })
   const dialog = page.getByRole('dialog', { name: '云端修改版.pptx' })
   const cloud = dialog.getByRole('region', { name: '创建云端独立文稿' })
   await cloud.getByLabel('新文稿名称').fill('云端独立文稿')
-  await cloud.getByRole('button', { name: '上传并创建云端文稿' }).click()
+  const submit = cloud.getByRole('button', { name: '上传并创建云端文稿' })
+  await expect(submit).toBeEnabled({ timeout: 30000 })
+  await submit.click()
   await expect(cloud.getByText('云端文稿已创建', { exact: false })).toBeVisible()
   await expect(cloud.getByRole('button', { name: '打开云端文稿' })).toBeVisible()
+  expect(importInput()).toMatchObject({
+    normalizedModel: {
+      pages: [expect.any(Object)],
+      slideOrder: [expect.any(String)],
+    },
+    normalization: {
+      parserId: 'pptist-browser-pptx',
+      parserVersion: 'pptxtojson-2.2.0/pptist-import-v1',
+      warnings: [expect.stringContaining('仅保存PPTist'), expect.stringContaining('逐对象无损')],
+    },
+  })
   expect(writes).toEqual([
     expect.stringContaining('/uploads'),
     expect.stringContaining('/uploads/00000000-0000-4000-8000-000000000010/completion'),
@@ -344,13 +369,15 @@ test('导入决策响应丢失后重开回填原选择，并重放冻结请求�
   const file = {
     name: '决策恢复.pptx',
     mimeType: 'application/vnd.openxmlformats-officedocument.presentationml.presentation',
-    buffer: Buffer.from('decision-office-file'),
+    buffer: await createPptx(page, '决策恢复验证'),
   }
   await page.locator('input[type=file]').setInputFiles(file)
   const dialog = page.getByRole('dialog', { name: '决策恢复.pptx' })
   const cloud = dialog.getByRole('region', { name: '创建云端独立文稿' })
   await cloud.getByLabel('新文稿名称').fill('决策恢复文稿')
-  await cloud.getByRole('button', { name: '上传并创建云端文稿' }).click()
+  const submit = cloud.getByRole('button', { name: '上传并创建云端文稿' })
+  await expect(submit).toBeEnabled({ timeout: 30000 })
+  await submit.click()
   await expect(cloud.getByText('等待导入处理确认', { exact: false })).toBeVisible()
   const checkbox = cloud.getByRole('checkbox')
   await expect(checkbox).toHaveCount(1)

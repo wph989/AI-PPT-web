@@ -1,7 +1,9 @@
 import type {
   Accepted,
   DeckImportDecisionInput,
+  DeckImportInput,
   DeckImportRun,
+  DocumentModel,
   ImportDecision,
   UploadInput,
   UploadSession,
@@ -17,11 +19,15 @@ export interface DeckImportTerminal {
   message: string
 }
 
+export type DeckImportNormalization = NonNullable<DeckImportInput['normalization']>
+
 export interface DeckImportState {
   ownerId: string
   blob: Blob
   input: UploadInput
   title: string
+  normalizedModel: DocumentModel
+  normalization: DeckImportNormalization
   createKey: string
   completeKey: string
   importKey: string
@@ -168,7 +174,14 @@ export async function resumeDeckImport(
         const accepted = (
           await api.request<Accepted>('/deck-imports', {
             method: 'POST',
-            body: { assetId: upload.assetId, title: state.title, originExportId: null },
+            body: {
+              assetId: upload.assetId,
+              title: state.title,
+              originExportId: null,
+              // 首次生成后随恢复记录冻结；刷新或未知响应重试必须复用同一模型和幂等摘要。
+              normalizedModel: state.normalizedModel,
+              normalization: state.normalization,
+            } satisfies DeckImportInput,
             idempotencyKey: state.importKey,
             schema: 'Accepted',
           })

@@ -1,6 +1,13 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import type { Accepted, DeckImportRun, ImportDecision, UploadSession } from '@aippt/protocol/types'
+import type {
+  Accepted,
+  DeckImportRun,
+  DocumentModel,
+  ImportDecision,
+  UploadSession,
+} from '@aippt/protocol/types'
 import { api, ApiError } from '../shared/api'
+import { PPTIST_IMPORT_PARSER, PPTIST_IMPORT_WARNINGS } from '../editor/pptist-import-contract'
 import {
   deckImportMime,
   deckImportSha256,
@@ -25,6 +32,12 @@ async function fixture() {
       sizeBytes: blob.size,
       sha256: await deckImportSha256(blob),
       visibility: 'private',
+    },
+    normalizedModel: { deckId: id, pages: [] } as unknown as DocumentModel,
+    normalization: {
+      parserId: PPTIST_IMPORT_PARSER.id,
+      parserVersion: PPTIST_IMPORT_PARSER.version,
+      warnings: [...PPTIST_IMPORT_WARNINGS],
     },
     createKey: 'original-create',
     completeKey: 'original-complete',
@@ -117,6 +130,51 @@ describe('Office 修改版云端导入', () => {
     ])
     expect(f.sent[1]?.key).toBe('original-complete')
     expect(f.sent[2]?.key).toBe('original-import')
+    expect(f.sent[2]?.body).toMatchObject({
+      assetId: f.state.ownerId,
+      title: f.state.title,
+      originExportId: null,
+      normalizedModel: f.state.normalizedModel,
+      normalization: f.state.normalization,
+    })
+  })
+
+  it('导入响应未知后重试仍发送同一冻结模型和解析器说明', async () => {
+    const f = await fixture()
+    f.state.uploadId = f.state.ownerId
+    f.state.parts = [{ partNumber: 1, etag: 'part-etag' }]
+    let first = true
+    const requests: { key?: string; body?: unknown }[] = []
+    vi.mocked(api.request).mockImplementation(async (path, options = {}) => {
+      await Promise.resolve()
+      if (path === `/uploads/${f.state.ownerId}`)
+        return {
+          data: {
+            ...f.upload,
+            status: 'ready',
+            assetId: f.state.ownerId,
+            actualSha256: f.state.input.sha256,
+          },
+          etag: null,
+        }
+      if (path === '/deck-imports') {
+        requests.push({ key: options.idempotencyKey, body: structuredClone(options.body) })
+        if (first) {
+          first = false
+          throw new TypeError('网络响应丢失')
+        }
+        return { data: f.accepted, etag: null }
+      }
+      if (path === `/deck-imports/${f.accepted.taskId}`) return { data: f.run, etag: '"1"' }
+      throw new Error(`unexpected ${path}`)
+    })
+    await expect(resumeDeckImport(f.state, f.persist, () => true, vi.fn())).rejects.toThrow(
+      '网络响应丢失'
+    )
+    await expect(resumeDeckImport(f.state, f.persist, () => true, vi.fn())).resolves.toEqual(f.run)
+    expect(requests).toHaveLength(2)
+    expect(requests[1]?.key).toBe(requests[0]?.key)
+    expect(requests[1]?.body).toEqual(requests[0]?.body)
   })
 
   it('验证中只保留原上传，刷新后不重复上传即可继续创建', async () => {

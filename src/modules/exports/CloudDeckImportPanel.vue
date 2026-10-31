@@ -2,13 +2,17 @@
   <section class="cloud-import" aria-labelledby="cloud-import-title">
     <h3 id="cloud-import-title">创建云端独立文稿</h3>
     <p class="muted">
-      将当前 PPTX
-      上传并解析为新的云端文稿，不覆盖已有文稿。原文件、解析状态和复杂对象处理结果会保留在本次导入记录中。
+      将当前 PPTist
+      画布中的文字、形状、纯色页面背景和备注提交为新的云端文稿，不覆盖已有文稿。服务端会复核 PPTX
+      包图和规范化模型；图片、表格、图表、组合等未映射对象会阻止导入。
     </p>
     <p v-if="!canImport" role="status">
       需要文稿创建和文件上传权限，当前只能在本地 PPTist 中查看与导出。
     </p>
     <template v-else>
+      <p v-if="!modelReady" class="muted" role="status">
+        PPTist 尚未完成读取，暂不能提交云端文稿。
+      </p>
       <form v-if="!state" class="cloud-import-form" @submit.prevent="start">
         <label
           >新文稿名称<input
@@ -17,7 +21,10 @@
             required
             :disabled="busy || conflict || invalidRecovery"
         /></label>
-        <button class="primary" :disabled="busy || conflict || invalidRecovery || !title.trim()">
+        <button
+          class="primary"
+          :disabled="busy || conflict || invalidRecovery || !modelReady || !title.trim()"
+        >
           上传并创建云端文稿
         </button>
       </form>
@@ -36,6 +43,10 @@
       <p v-if="notice" role="status">{{ notice }}</p>
       <p v-if="error" class="error" role="alert">{{ error }}</p>
       <template v-if="state">
+        <p class="muted">
+          本次只保存浏览器规范化后的文字、形状、纯色背景和备注，不宣称 Office/WPS
+          原始文件逐对象无损。
+        </p>
         <p class="import-status" role="status">
           {{ state.title }} · {{ state.run ? stateNames[state.run.state] : '原请求待核对' }}
         </p>
@@ -128,8 +139,9 @@
 </template>
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref, toRaw } from 'vue'
-import type { ImportDecision } from '@aippt/protocol/types'
+import type { DocumentModel, ImportDecision } from '@aippt/protocol/types'
 import { useSession } from '../identity/session'
+import { PPTIST_IMPORT_PARSER, PPTIST_IMPORT_WARNINGS } from '../editor/pptist-import-contract'
 import {
   deckImportMime,
   deckImportSha256,
@@ -140,7 +152,11 @@ import {
 import { readDeckImport, removeDeckImport, saveDeckImport } from './deck-import-recovery'
 import { ApiError } from '../shared/api'
 
-const props = defineProps<{ file: File }>()
+const props = defineProps<{
+  file: File
+  modelReady: boolean
+  captureNormalizedModel: () => DocumentModel
+}>()
 const emit = defineEmits<{ locked: [boolean]; imported: [string] }>()
 const session = useSession()
 const ownerId = session.me?.user.id ?? ''
@@ -161,7 +177,7 @@ const title = ref(props.file.name.replace(/\.pptx$/i, '').slice(0, 200)),
 let active = true
 const stateNames: Record<string, string> = {
   queued: '等待后台解析',
-  parsing: '正在解析 PPTX',
+  parsing: '正在核对 PPTX 与规范化文稿',
   awaiting_decision: '等待导入处理确认',
   compiling: '正在创建文稿',
   completed: '云端文稿已创建',
@@ -242,8 +258,23 @@ async function run(action: () => Promise<void>) {
   }
 }
 async function start() {
-  if (!valid() || state.value || conflict.value || invalidRecovery.value || !title.value.trim())
+  if (
+    !valid() ||
+    state.value ||
+    conflict.value ||
+    invalidRecovery.value ||
+    !props.modelReady ||
+    !title.value.trim()
+  )
     return
+  error.value = ''
+  let normalizedModel: DocumentModel
+  try {
+    normalizedModel = props.captureNormalizedModel()
+  } catch (failure) {
+    error.value = failure instanceof Error ? failure.message : 'PPTist 画布无法转换为云端文稿。'
+    return
+  }
   await run(async () => {
     const sha256 = await deckImportSha256(props.file)
     state.value = {
@@ -258,11 +289,23 @@ async function start() {
         sha256,
         visibility: 'private',
       },
+      normalizedModel,
+      normalization: {
+        parserId: PPTIST_IMPORT_PARSER.id,
+        parserVersion: PPTIST_IMPORT_PARSER.version,
+        warnings: [...PPTIST_IMPORT_WARNINGS],
+      },
       createKey: crypto.randomUUID(),
       completeKey: crypto.randomUUID(),
       importKey: crypto.randomUUID(),
     }
-    await persist()
+    try {
+      await persist()
+    } catch (failure) {
+      // 模型未能冻结到恢复记录时不能先发上传/导入请求，否则刷新后无法证明同一请求身份。
+      state.value = null
+      throw failure
+    }
     await refreshImport()
   })
 }
