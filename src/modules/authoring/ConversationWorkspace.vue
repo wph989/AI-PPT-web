@@ -13,6 +13,14 @@
           在线编辑
         </button>
         <button
+          v-if="snapshot && !canEditDocument && canRunQuality"
+          :disabled="!snapshot.deck.currentVersionId || editorUnsettled || loading"
+          :title="qualityHeaderTitle"
+          @click="openQualityCheck($event.currentTarget as HTMLElement)"
+        >
+          内容检查
+        </button>
+        <button
           v-if="snapshot && canEditDocument"
           :disabled="
             editorOpen || sending || !!pending || snapshot.writeControl.mode !== 'editable'
@@ -297,11 +305,14 @@
           :trigger="editorTrigger"
           :server-revision="snapshot.documentModel.contentRevision"
           :can-export="canExport"
+          :deck-version-id="snapshot.deck.currentVersionId"
+          :can-quality="canRunQuality && !editorUnsettled"
           @close="editorOpen = false"
           @changed="refresh"
           @unsettled="editorUnsettled = $event"
           @panel="sideTab = $event"
           @export="openExport"
+          @quality-check="openQualityCheck"
         />
       </aside>
       <Teleport to="#editor-document-tools" :disabled="!editorOpen" defer>
@@ -359,6 +370,13 @@
       :trigger="exportTrigger"
       @close="exportOpen = false"
     />
+    <QualityCheckDialog
+      v-if="qualityCheckOpen && snapshot && snapshot.deck.currentVersionId"
+      :deck-id="deckId"
+      :deck-version-id="snapshot.deck.currentVersionId"
+      :trigger="qualityCheckTrigger"
+      @close="qualityCheckOpen = false"
+    />
   </section>
 </template>
 <script setup lang="ts">
@@ -401,16 +419,37 @@ const attachments = ref<ConversationAttachment[]>([])
 const PageDraftPanel = defineAsyncComponent(() => import('./PageDraftPanel.vue'))
 const EditorWorkspace = defineAsyncComponent(() => import('../editor/EditorWorkspace.vue'))
 const ExportHistory = defineAsyncComponent(() => import('../exports/ExportHistory.vue'))
+const QualityCheckDialog = defineAsyncComponent(() => import('./QualityCheckDialog.vue'))
 const exportOpen = ref(false),
   exportTrigger = ref<HTMLElement | null>(null)
+const qualityCheckOpen = ref(false),
+  qualityCheckTrigger = ref<HTMLElement | null>(null)
 const canExport = computed(() =>
   ['deck.read', 'export.read'].every((action) => session.me?.personalActions.includes(action))
+)
+const canRunQuality = computed(() =>
+  ['deck.read', 'quality.run', 'quality.read'].every((action) =>
+    session.me?.personalActions.includes(action)
+  )
+)
+const qualityHeaderTitle = computed(() =>
+  !snapshot.value?.deck.currentVersionId
+    ? '请先在编辑器中保存历史版本'
+    : editorUnsettled.value
+      ? '正文尚有未确认编辑，请先完成保存'
+      : '检查当前已保存版本，不修改正文'
 )
 function openExport(trigger: HTMLElement) {
   if (!canExport.value) return
   // 只交接已保存版本；画布未保存编辑继续留在原工作区，不作为本次导出输入。
   exportTrigger.value = trigger
   exportOpen.value = true
+}
+function openQualityCheck(trigger: HTMLElement) {
+  if (!canRunQuality.value || !snapshot.value?.deck.currentVersionId || editorUnsettled.value)
+    return
+  qualityCheckTrigger.value = trigger
+  qualityCheckOpen.value = true
 }
 const SourcePolicyPanel = defineAsyncComponent(() => import('../knowledge/SourcePolicyPanel.vue'))
 const ProposalPreviewPanel = defineAsyncComponent(() => import('./ProposalPreviewPanel.vue'))

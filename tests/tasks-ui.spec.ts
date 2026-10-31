@@ -222,6 +222,31 @@ test('任务列表在途撤权后迟到结果不能回填', async ({ page }) => 
   await expect(page.locator('.task-table')).toHaveCount(0)
 })
 
+test('只读任务展示控制权限说明，保留详情与执行记录入口', async ({ page }, info) => {
+  let writes = 0
+  await fixture(page, async (route) => {
+    if (route.request().method() !== 'GET') writes++
+    return false
+  })
+  await page.goto('/')
+  await page.evaluate(async () => {
+    const modulePath = '/src/modules/identity/session.ts'
+    const { useSession } = await import(modulePath)
+    useSession().me.personalActions = ['task.read']
+  })
+  await navigate(page, '我的任务')
+  const explanation = page.getByText('当前账号可查看任务，暂停、恢复、重试或取消需要任务控制权限。')
+  await expect(explanation).toBeVisible()
+  await expect(
+    page.locator('.task-table').getByRole('button', { name: '暂停', exact: true })
+  ).toBeDisabled()
+  await page.getByRole('button', { name: /内容检查.*详情/ }).click()
+  await expect(page.getByRole('heading', { name: '执行记录', exact: true })).toBeVisible()
+  await expect(page.getByRole('button', { name: '暂停任务', exact: true })).toBeDisabled()
+  await screenshot(page, info, 'p36-readonly')
+  expect(writes).toBe(0)
+})
+
 test('原控制记录损坏时仍可查看任务，修复记录前禁止新控制', async ({ page }) => {
   let writes = 0
   const task = await fixture(page, async (route, path) => {
@@ -238,6 +263,9 @@ test('原控制记录损坏时仍可查看任务，修复记录前禁止新控�
   await expect(
     page.locator('.task-table').getByRole('button', { name: '暂停', exact: true })
   ).toBeDisabled()
+  await expect(
+    page.locator('.task-table').getByRole('button', { name: '暂停', exact: true })
+  ).toHaveAttribute('title', '请先重新读取控制记录')
   await page.getByRole('button', { name: /内容检查.*详情/ }).click()
   await expect(page.getByRole('button', { name: '暂停任务', exact: true })).toBeDisabled()
   expect(writes).toBe(0)

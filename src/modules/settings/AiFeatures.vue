@@ -9,7 +9,20 @@
             ><span class="sr-only">筛选已加载功能</span
             ><input v-model="query" maxlength="100" placeholder="筛选功能"
           /></label>
-          <button :disabled="busy || !canRead" aria-label="刷新功能" @click="load">刷新</button>
+          <button
+            :disabled="busy || !canRead"
+            :title="
+              !canRead
+                ? '需要读取功能绑定的权限'
+                : busy
+                  ? '正在读取功能绑定，请稍候'
+                  : '刷新功能绑定'
+            "
+            aria-label="刷新功能"
+            @click="load"
+          >
+            刷新
+          </button>
         </div>
         <div
           v-for="feature in filtered"

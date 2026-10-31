@@ -1,5 +1,12 @@
 import { expect, test, type Page } from '@playwright/test'
-import type { DocumentOperationReceipt, ManualDocumentOperationInput } from '@aippt/protocol/types'
+import type {
+  Accepted,
+  DocumentOperationReceipt,
+  Finding,
+  ManualDocumentOperationInput,
+  QualityCheck,
+  QualityInput,
+} from '@aippt/protocol/types'
 import { applyDocumentChanges } from '@aippt/protocol/operations'
 import { publicValidator } from '@aippt/protocol/validate'
 import { draftFixture, draftIds, draftNow } from './page-draft-fixture'
@@ -26,12 +33,15 @@ async function setup(
     | 'literal-table'
     | 'chart'
     | 'image' = false,
-  extraActions: string[] = []
+  extraActions: string[] = [],
+  quality = false,
+  options: { openEditor?: boolean; omitActions?: string[]; loseQualityOnce?: boolean } = {}
 ) {
   const pageErrors: string[] = []
   browserErrors.set(page, pageErrors)
   page.on('pageerror', (failure) => pageErrors.push(failure.message))
   const { workspace, envelope } = draftFixture()
+  if (quality) workspace.deck.currentVersionId = draftIds.task
   workspace.documentModel.pages = [envelope.draft.semanticPage]
   workspace.documentModel.slideOrder = [envelope.draft.slideId]
   if (
@@ -282,6 +292,8 @@ async function setup(
     receipts = new Map<string, DocumentOperationReceipt>()
   let lose = unknown,
     receiptReads = 0
+  const qualityKeys: string[] = []
+  let loseQualityOnce = options.loseQualityOnce === true
   await page.route('**/api/v1/**', async (route) => {
     const path = new URL(route.request().url()).pathname.replace('/api/v1', '')
     if (path === `/assets/${imageAsset}/download`) {
@@ -298,6 +310,65 @@ async function setup(
     }
     if (path.endsWith('/events')) {
       await route.fulfill({ contentType: 'text/event-stream', body: ': fixture\n\n' })
+      return
+    }
+    if (
+      quality &&
+      path === `/decks/${workspace.deck.id}/quality-checks` &&
+      route.request().method() === 'POST'
+    ) {
+      qualityKeys.push(route.request().headers()['idempotency-key'] ?? '')
+      if (loseQualityOnce) {
+        loseQualityOnce = false
+        await route.abort('failed')
+        return
+      }
+      const input = route.request().postDataJSON() as QualityInput
+      expect(publicValidator.check('QualityInput', input)).toEqual([])
+      const accepted: Accepted = {
+        requestId: draftIds.task,
+        resourceId: draftIds.task,
+        taskId: draftIds.task,
+        statusUrl: `/api/v1/tasks/${draftIds.task}`,
+        resourceUrl: `/api/v1/quality-checks/${draftIds.task}`,
+      }
+      await route.fulfill({ status: 202, json: accepted })
+      return
+    }
+    if (quality && path === `/quality-checks/${draftIds.task}`) {
+      const findings: Finding[] = Array.from({ length: 9 }, (_, index) => ({
+        id: crypto.randomUUID(),
+        revision: 1,
+        kind: 'narrative',
+        inputVersionId: workspace.deck.currentVersionId!,
+        detectorVersion: 'quality-check-v1',
+        evidenceCitationIds: [],
+        suggestion: `核对第${index + 1}条问题`,
+        severity: index === 0 ? 'blocking' : 'warning',
+        target: { scope: 'deck' },
+        message: `第${index + 1}条内容问题`,
+        basis: { contentRevision: workspace.documentModel.contentRevision, elementRevisions: [] },
+        sourcePolicyVersion: workspace.sourcePolicy.revision,
+        claimKind: 'semantic_suggestion',
+      }))
+      const result: QualityCheck = {
+        id: draftIds.task,
+        taskId: draftIds.task,
+        deckVersionId: workspace.deck.currentVersionId!,
+        status: 'completed',
+        stale: false,
+        findingCount: findings.length,
+        blockingCount: 1,
+        contentRevision: workspace.documentModel.contentRevision,
+        sourcePolicyVersion: workspace.sourcePolicy.revision,
+        checkerVersion: 'quality-check-v1',
+        target: { scope: 'deck' },
+        completedChecks: ['narrative', 'terminology', 'evidence', 'consistency'],
+        failedChecks: [],
+        error: null,
+        findings,
+      }
+      await route.fulfill({ json: result })
       return
     }
     if (path.endsWith('/operations') && route.request().method() === 'POST') {
@@ -359,7 +430,7 @@ async function setup(
               'ai.use',
               'task.read',
               ...extraActions,
-            ],
+            ].filter((action) => !options.omitActions?.includes(action)),
             session: {
               createdAt: draftNow,
               idleExpiresAt: draftNow,
@@ -385,10 +456,12 @@ async function setup(
   await page.goto('/')
   await navigate(page, '我的演示文稿')
   await page.getByRole('button', { name: '打开会话', exact: true }).click()
-  await page.getByRole('button', { name: '在线编辑', exact: true }).click()
-  // 首次进入同屏编辑会懒加载完整 PPTist；等待实际就绪，避免开发服务冷编译超出默认5秒。
-  await expect(page.locator('.pptist-editor')).toBeVisible({ timeout: 20000 })
-  return { workspace, operations, pageErrors, receiptReads: () => receiptReads }
+  if (options.openEditor !== false) {
+    await page.getByRole('button', { name: '在线编辑', exact: true }).click()
+    // 首次进入同屏编辑会懒加载完整 PPTist；等待实际就绪，避免开发服务冷编译超出默认5秒。
+    await expect(page.locator('.pptist-editor')).toBeVisible({ timeout: 20000 })
+  }
+  return { workspace, operations, pageErrors, qualityKeys, receiptReads: () => receiptReads }
 }
 
 test('P05同屏编辑保留会话草稿、来源组件和底部输入，退出回到原入口', async ({ page }) => {
@@ -414,6 +487,40 @@ test('P05同屏编辑保留会话草稿、来源组件和底部输入，退出�
   await expect(page.getByRole('button', { name: '在线编辑', exact: true })).toBeFocused()
   await expect(page.locator('.product-sidebar')).not.toHaveAttribute('inert')
   await expect(page.locator('.document-summary')).toHaveCount(1)
+})
+
+test('已保存版本可从编辑器发起内容检查并读取结果', async ({ page }) => {
+  await setup(page, false, false, ['quality.run', 'quality.read'], true)
+  const trigger = page.getByRole('button', { name: '内容检查', exact: true })
+  await expect(trigger).toBeEnabled()
+  await trigger.click()
+  const dialog = page.getByRole('dialog', { name: '检查已保存版本' })
+  await expect(dialog).toBeVisible()
+  await expect(dialog.getByRole('checkbox')).toHaveCount(4)
+  await dialog.getByRole('button', { name: '开始检查', exact: true }).click()
+  await expect(dialog.getByRole('heading', { name: '检查完成' })).toBeVisible()
+  await expect(dialog).toContainText('问题总数')
+  await expect(dialog.getByRole('button', { name: '展开全部问题（9）' })).toBeVisible()
+  await dialog.getByRole('button', { name: '展开全部问题（9）' }).click()
+  await expect(dialog.locator('.finding-list li')).toHaveCount(9)
+})
+test('无编辑权限可检查已保存版本，响应丢失后重试复用原请求键', async ({ page }) => {
+  const fixture = await setup(page, false, false, ['quality.run', 'quality.read'], true, {
+    openEditor: false,
+    omitActions: ['deck.edit', 'deck.save'],
+    loseQualityOnce: true,
+  })
+  const trigger = page.getByRole('button', { name: '内容检查', exact: true })
+  await expect(trigger).toBeEnabled()
+  await trigger.click()
+  const dialog = page.getByRole('dialog', { name: '检查已保存版本' })
+  await dialog.getByRole('button', { name: '开始检查', exact: true }).click()
+  await expect(dialog.getByRole('alert')).toBeVisible()
+  await dialog.getByRole('button', { name: '核对原检查请求', exact: true }).click()
+  await expect(dialog.getByRole('heading', { name: '检查完成' })).toBeVisible()
+  expect(fixture.qualityKeys).toHaveLength(2)
+  expect(new Set(fixture.qualityKeys).size).toBe(1)
+  expect(fixture.qualityKeys[0]).toBeTruthy()
 })
 test('会话与编辑器可打开保存版本导出，保留画布和消息草稿且返回原入口', async ({ page }, info) => {
   const f = await setup(page, false, true, [

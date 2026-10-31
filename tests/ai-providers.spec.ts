@@ -346,9 +346,31 @@ test('团队范围重新读权限，普通成员能使用但不能管理其他�
   await page.getByRole('button', { name: '查看配置', exact: true }).click()
   await expect(page.getByLabel('供应商名称', { exact: true })).toBeDisabled()
   await expect(page.getByRole('button', { name: '保存供应商', exact: true })).toHaveCount(0)
+  await expect(page.getByRole('button', { name: '＋ 新增供应商', exact: true })).toHaveAttribute(
+    'title',
+    '请先关闭当前供应商编辑器'
+  )
+  // 模态编辑期间所有行操作都被锁定，悬停说明必须给出同一业务原因。
+  for (const name of ['查看配置', '测试目录', '远端模型', '删除']) {
+    const action = page.getByRole('button', { name, exact: true })
+    await expect(action).toBeDisabled()
+    await expect(action).toHaveAttribute('title', '请先关闭当前供应商编辑器')
+  }
   await expect(page.getByText('当前密钥：', { exact: false })).toHaveCount(0)
   await expect(page.getByRole('button', { name: '删除供应商', exact: true })).toHaveCount(0)
   expect(teamReads).toBe(1)
+  // 不能编辑他人的共享配置，不代表不能在当前团队创建自己的配置。
+  await page.getByRole('button', { name: '关闭供应商编辑' }).click()
+  await expect(page.getByRole('button', { name: '＋ 新增供应商', exact: true })).toBeEnabled()
+  const testAction = page.getByRole('button', { name: '测试目录', exact: true })
+  await expect(testAction).toBeDisabled()
+  await expect(testAction).toHaveAttribute('title', '需要目录测试权限')
+  const deleteAction = page.getByRole('button', { name: '删除', exact: true })
+  await expect(deleteAction).toBeDisabled()
+  await expect(deleteAction).toHaveAttribute(
+    'title',
+    '只能管理本人创建的供应商，团队共享供应商需团队管理员操作'
+  )
 })
 
 test('共享变更丢响应按目标范围核对，不把原范围404当作失败', async ({ page }) => {
@@ -401,4 +423,47 @@ test('共享变更丢响应按目标范围核对，不把原范围404当作失�
   await page.getByRole('button', { name: '核对变更结果' }).click()
   await expect(page.getByRole('button', { name: '关闭供应商编辑' })).toHaveCount(0)
   expect(reads).toBe(3)
+})
+test('供应商超长名称、地址和行操作在桌面宽度内不溢出', async ({ page }, info) => {
+  const resource = {
+    ...provider(),
+    name: '跨区域多模态模型服务'.repeat(9),
+    baseUrl: `https://gateway.example.com/${'enterprise-model-routing/'.repeat(7)}v1`,
+    apiKeyHint: `…${'8'.repeat(31)}`,
+  }
+  await page.route('**/api/v1/**', async (route) => {
+    const path = new URL(route.request().url()).pathname.replace('/api/v1', '')
+    await route.fulfill({
+      headers: { etag: '"1"' },
+      json:
+        path === '/me'
+          ? me(['ai.use', 'ai.manage'])
+          : path === `/ai/providers/${providerId}`
+            ? resource
+            : path === '/ai/providers'
+              ? list([resource])
+              : list([]),
+    })
+  })
+  await enter(page)
+  await expect(page.getByText(resource.name, { exact: true })).toBeVisible()
+  const panel = page.locator('.ai-table-panel')
+  const name = page.locator('.design-table strong').first()
+  const endpoint = page.locator('.provider-endpoint')
+  for (const width of [1440, 1920, 2560]) {
+    await page.setViewportSize({ width, height: 1000 })
+    expect(await panel.evaluate((node) => node.scrollWidth <= node.clientWidth)).toBe(true)
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
+    expect(await name.evaluate((node) => node.scrollWidth <= node.clientWidth)).toBe(true)
+    expect(await endpoint.evaluate((node) => node.scrollWidth <= node.clientWidth)).toBe(true)
+    const contained = await panel.evaluate((node) => {
+      const bounds = node.getBoundingClientRect()
+      return [...node.querySelectorAll('td, .provider-row-actions button')].every((child) => {
+        const rect = child.getBoundingClientRect()
+        return rect.left >= bounds.left - 1 && rect.right <= bounds.right + 1
+      })
+    })
+    expect(contained).toBe(true)
+    await page.screenshot({ path: info.outputPath(`providers-long-${width}.png`), fullPage: true })
+  }
 })

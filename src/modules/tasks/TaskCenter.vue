@@ -9,6 +9,9 @@
       {{ recoveryError }}<button @click="syncRecoveries">重新读取控制记录</button>
     </p>
     <p v-if="notice" role="status" class="task-notice">{{ notice }}</p>
+    <p v-if="canRead && !canControl" role="status" class="task-notice">
+      当前账号可查看任务，暂停、恢复、重试或取消需要任务控制权限。
+    </p>
     <section
       v-if="recoveries.length && !detailOnly"
       class="task-notice"
@@ -131,6 +134,17 @@
                     confirmCancel ||
                     !!recoveryError
                   "
+                  :title="
+                    !canControl
+                      ? '需要任务控制权限'
+                      : pending
+                        ? '请先核对上次控制结果'
+                        : recoveryError
+                          ? '请先重新读取控制记录'
+                          : controlling || detailLoading
+                            ? '正在处理，请稍候'
+                            : shortActions[action]
+                  "
                   @click="rowControl(task.id, action, $event)"
                 >
                   {{ shortActions[action] }}
@@ -240,6 +254,17 @@
             :disabled="
               controlling || detailLoading || !canControl || !!detailError || !!recoveryError
             "
+            :title="
+              !canControl
+                ? '需要任务控制权限'
+                : detailError
+                  ? '请先刷新任务详情'
+                  : recoveryError
+                    ? '请先重新读取控制记录'
+                    : controlling || detailLoading
+                      ? '正在处理，请稍候'
+                      : '核对并重试原控制请求'
+            "
           >
             核对并重试
           </button>
@@ -251,6 +276,17 @@
             @click="requestControl(action, $event.currentTarget)"
             :disabled="
               controlling || detailLoading || !canControl || !!detailError || !!recoveryError
+            "
+            :title="
+              !canControl
+                ? '需要任务控制权限'
+                : detailError
+                  ? '请先刷新任务详情'
+                  : recoveryError
+                    ? '请先重新读取控制记录'
+                    : controlling || detailLoading
+                      ? '正在处理，请稍候'
+                      : actions[action]
             "
           >
             {{ actions[action] }}

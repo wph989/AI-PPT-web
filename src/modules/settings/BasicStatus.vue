@@ -2,7 +2,7 @@
   <article class="design-card basic-status" aria-labelledby="basic-status-heading">
     <header>
       <div>
-        <h2 id="basic-status-heading">基本运行状态</h2>
+        <h2 id="basic-status-heading" tabindex="-1">基本运行状态</h2>
         <p>查看当前服务可用性，不包含私有文稿或模型内容。</p>
       </div>
       <button :disabled="busy" @click="load">刷新运行状态</button>

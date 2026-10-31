@@ -421,6 +421,8 @@ test('只读定时权限允许查看记录，禁止创建和修改', async ({ pa
   )
   await expect(page.getByRole('button', { name: '新建定时任务' })).toHaveCount(0)
   await page.getByRole('button', { name: /工作日内容检查/ }).click()
+  await expect(page.getByText('当前账号可查看定时任务，修改需要定时任务管理权限。')).toBeVisible()
+  await expect(page.getByRole('heading', { name: '定时任务详情', exact: true })).toBeVisible()
   await expect(page.getByLabel('任务名称', { exact: true })).toBeDisabled()
   await expect(page.getByRole('button', { name: '保存定时规则' })).toHaveCount(0)
   await expect(page.getByRole('heading', { name: '触发记录' })).toBeVisible()

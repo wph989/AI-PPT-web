@@ -100,8 +100,11 @@
       </section>
       <section class="panel" aria-labelledby="schedule-edit-title">
         <h2 id="schedule-edit-title" ref="heading" tabindex="-1">
-          {{ selectedId ? '编辑定时任务' : '新建定时任务' }}
+          {{ canManage ? (selectedId ? '编辑定时任务' : '新建定时任务') : '定时任务详情' }}
         </h2>
+        <p v-if="canRead && !canManage" class="design-notice" role="status">
+          当前账号可查看定时任务，修改需要定时任务管理权限。
+        </p>
         <p v-if="dirty && canManage" class="design-notice" role="status">
           有未保存的修改；切换定义前请保存或放弃草稿。
         </p>

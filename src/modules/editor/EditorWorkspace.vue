@@ -47,7 +47,14 @@
           >
             导出 PPTX
           </button>
-          <button v-if="embedded" disabled title="质量检查尚未开放">检查</button>
+          <button
+            v-if="embedded"
+            :disabled="busy || !canQuality || !deckVersionId"
+            :title="qualityCheckTitle"
+            @click="emit('qualityCheck', $event.currentTarget as HTMLElement)"
+          >
+            内容检查
+          </button>
           <button v-if="!embedded" :disabled="busy" @click="close">返回会话</button>
         </div>
       </div>
@@ -145,6 +152,8 @@ const props = defineProps<{
   embedded?: boolean
   serverRevision?: number
   canExport?: boolean
+  deckVersionId?: string | null
+  canQuality?: boolean
 }>()
 const emit = defineEmits<{
   close: []
@@ -152,6 +161,7 @@ const emit = defineEmits<{
   unsettled: [boolean]
   panel: [name: 'AI助手' | '对象' | '资料']
   export: [trigger: HTMLElement]
+  qualityCheck: [trigger: HTMLElement]
 }>()
 const { slideIndex } = storeToRefs(useSlidesStore())
 const { enterScreening } = useScreening()
@@ -182,6 +192,14 @@ const canEdit = computed(
     ['deck.read', 'deck.edit'].every((action) => session.me!.personalActions.includes(action))
 )
 const canSave = computed(() => canEdit.value && !!session.me?.personalActions.includes('deck.save'))
+const canQuality = computed(() => props.canQuality !== false)
+const qualityCheckTitle = computed(() =>
+  !props.deckVersionId
+    ? '请先保存历史版本'
+    : !canQuality.value
+      ? '当前账号没有内容检查权限，或正文尚有未确认编辑'
+      : '检查当前已保存版本的叙事、术语、证据与全稿一致性'
+)
 const status = computed(() =>
   loading.value
     ? '正在恢复…'

@@ -38,6 +38,15 @@
         <button
           class="primary"
           :disabled="!canCreate || busy || editorOpen || !!sourceKnowledge"
+          :title="
+            !canCreate
+              ? '当前范围没有新建知识库的权限'
+              : busy
+                ? '正在读取知识库，请稍候'
+                : editorOpen || sourceKnowledge
+                  ? '请先关闭当前知识库编辑或资料工作区'
+                  : '新建知识库'
+          "
           @click="open(null, $event)"
         >
           ＋ 新建知识库
@@ -45,6 +54,14 @@
       </div>
     </header>
     <div v-show="!sourceKnowledge" class="knowledge-overview">
+      <p
+        v-if="canRead && (!canCreate || !actions.includes('source.read'))"
+        class="design-notice"
+        role="status"
+      >
+        <span v-if="!canCreate">当前范围可查看知识库，新建需要知识库创建权限。</span>
+        <span v-if="!actions.includes('source.read')">查看库内资料还需要资料读取权限。</span>
+      </p>
       <form class="resource-toolbar knowledge-toolbar" @submit.prevent="search">
         <label class="search-field"
           >搜索知识库<input
@@ -96,6 +113,7 @@
           <div class="knowledge-card-actions">
             <button
               :disabled="editorOpen || !!sourceKnowledge || !actions.includes('source.read')"
+              :title="actions.includes('source.read') ? '查看资料' : '需要资料读取权限才能查看资料'"
               @click="openSources(item, $event)"
             >
               查看资料</button
@@ -103,6 +121,11 @@
               {{ manages(item) ? '编辑知识库' : '查看知识库' }}</button
             ><button
               :disabled="editorOpen || !!sourceKnowledge || !manages(item) || !managesSources(item)"
+              :title="
+                manages(item) && managesSources(item)
+                  ? '删除知识库'
+                  : '需要知识库和资料管理权限才能删除'
+              "
               @click="openDelete(item, $event)"
             >
               删除知识库
@@ -141,6 +164,9 @@
               <td>
                 <button
                   :disabled="editorOpen || !!sourceKnowledge || !actions.includes('source.read')"
+                  :title="
+                    actions.includes('source.read') ? '查看资料' : '需要资料读取权限才能查看资料'
+                  "
                   @click="openSources(item, $event)"
                 >
                   查看资料
@@ -151,6 +177,11 @@
                 <button
                   :disabled="
                     editorOpen || !!sourceKnowledge || !manages(item) || !managesSources(item)
+                  "
+                  :title="
+                    manages(item) && managesSources(item)
+                      ? '删除知识库'
+                      : '需要知识库和资料管理权限才能删除'
                   "
                   @click="openDelete(item, $event)"
                 >
@@ -170,7 +201,9 @@
                   ? '知识库读取失败，请重试。'
                   : query
                     ? '没有匹配的知识库，请调整查询。'
-                    : '当前范围暂无知识库，可以新建知识库整理资料。'
+                    : canCreate
+                      ? '当前范围暂无知识库，可以新建知识库整理资料。'
+                      : '当前范围暂无知识库。'
           }}
         </div>
       </div>

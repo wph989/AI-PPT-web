@@ -2,7 +2,7 @@
   <article class="retention-settings design-card" aria-labelledby="retention-heading">
     <header>
       <div>
-        <h2 id="retention-heading">数据保留期限</h2>
+        <h2 id="retention-heading" tabindex="-1">数据保留期限</h2>
         <p>修改仅影响新记录，已有文稿的预计清理时间和历史记录到期时间不变。</p>
       </div>
       <span v-if="current" class="revision">版本 {{ current.revision }}</span>

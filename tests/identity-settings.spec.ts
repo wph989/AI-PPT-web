@@ -279,3 +279,59 @@ test('团队乱序响应不能串组，加载期间不可添加或移除成员',
     releaseB()
   }
 })
+
+test('刷新会话撤销当前分区权限后回到团队分区', async ({ page }) => {
+  const now = '2026-10-28T00:00:00Z'
+  const team = {
+    id: id(30),
+    name: '保留团队',
+    revision: 1,
+    actions: ['workspace.read'],
+  }
+  const session = {
+    createdAt: now,
+    idleExpiresAt: now,
+    absoluteExpiresAt: now,
+    authorizationRevision: 1,
+    identityCheckedAt: now,
+  }
+  let fullAccess = true
+  await page.route('**/api/v1/**', async (route) => {
+    const path = new URL(route.request().url()).pathname.replace('/api/v1', '')
+    const platformActions = fullAccess ? ['platform.identity.read', 'platform.roles.manage'] : []
+    const body =
+      path === '/me'
+        ? {
+            user: { id: id(31), displayName: '权限变化测试' },
+            csrfToken: 'test-csrf',
+            platformActions,
+            personalActions: [],
+            session,
+          }
+        : path === '/workspaces'
+          ? { items: [team], nextCursor: null, totalCount: null, snapshotAt: now }
+          : path === '/platform/users'
+            ? { items: [], nextCursor: null, totalCount: null, snapshotAt: now }
+            : path === '/roles'
+              ? { items: [], nextCursor: null }
+              : path === '/permissions'
+                ? { items: [], nextCursor: null }
+                : { code: 'NOT_FOUND', message: '未登记夹具' }
+    await route.fulfill({
+      status: body.code === 'NOT_FOUND' ? 404 : 200,
+      contentType: 'application/json',
+      body: JSON.stringify(body),
+    })
+  })
+  await page.goto('/')
+  await navigate(page, '管理设置')
+  await page
+    .getByRole('navigation', { name: '身份管理分区' })
+    .getByRole('button', { name: '角色与权限', exact: true })
+    .click()
+  await expect(page.getByRole('heading', { name: '角色与权限' })).toBeVisible()
+  fullAccess = false
+  await page.getByRole('button', { name: '刷新', exact: true }).click()
+  await expect(page.getByRole('heading', { name: '我的团队' })).toBeVisible()
+  await expect(page.getByRole('heading', { name: '角色与权限' })).toBeHidden()
+})

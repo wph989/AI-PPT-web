@@ -1,20 +1,206 @@
 import { expect, test, type Page } from '@playwright/test'
 import { navigate } from './navigation'
 
-async function setup(page: Page, home = false) {
+async function setup(
+  page: Page,
+  home = false,
+  personalActions = ['deck.read'],
+  cloud = false,
+  cloudOptions: { awaitingDecision?: boolean; loseDecisionOnce?: boolean } = {}
+) {
   const now = '2026-10-18T00:00:00Z'
   const list = { items: [], nextCursor: null, totalCount: 0, snapshotAt: now }
+  const uploadId = '00000000-0000-4000-8000-000000000010'
+  const importId = '00000000-0000-4000-8000-000000000011'
+  const deckId = '00000000-0000-4000-8000-000000000012'
+  let uploadInput: { sizeBytes: number; sha256: string } | null = null
+  let uploadReady = false
+  let awaitingDecision = cloudOptions.awaitingDecision === true
+  let loseDecisionOnce = cloudOptions.loseDecisionOnce === true
+  const reportHash = 'b'.repeat(64)
   const writes: string[] = []
+  const decisionWrites: Array<{ key: string; body: unknown }> = []
+  const buildImportRun = () => ({
+    id: importId,
+    revision: awaitingDecision ? 1 : 2,
+    taskId: importId,
+    sourceAssetId: uploadId,
+    state: awaitingDecision ? 'awaiting_decision' : 'completed',
+    origin: {
+      status: 'not_provided',
+      originalDeckId: null,
+      originalDeckVersionId: null,
+      exportId: null,
+      method: 'none',
+      reason: null,
+    },
+    capabilityReport: awaitingDecision
+      ? {
+          reportRevision: 1,
+          reportHash,
+          parserSnapshot: {
+            parserId: 'pptx-fixture',
+            parserVersion: '1',
+            adapterVersion: '1',
+            inputSha256: uploadInput?.sha256 ?? '0'.repeat(64),
+            configVersion: 1,
+            configHash: 'c'.repeat(64),
+            artifactAssetId: null,
+            languageDataDigest: null,
+            warnings: [],
+          },
+          issues: [
+            {
+              code: 'ADVANCED_OBJECT_UNSUPPORTED',
+              severity: 'decision_required',
+              objectId: '00000000-0000-4000-8000-000000000013',
+              sourcePart: 'ppt/slides/slide1.xml',
+              objectKind: 'chart',
+              preserveEligible: false,
+              message: '图表需要确认移除',
+            },
+          ],
+          requiredDecisionCount: 1,
+          nativeObjectCount: 0,
+          preservedObjectCount: 0,
+          blockingObjectCount: 0,
+          sourceGraphManifestAssetId: null,
+        }
+      : null,
+    differenceReportHash: awaitingDecision ? reportHash : null,
+    differences: [],
+    resultDeckId: awaitingDecision ? null : deckId,
+    resultDeckVersionId: awaitingDecision ? null : deckId,
+    failure: null,
+    createdAt: now,
+    updatedAt: now,
+  })
+  if (cloud)
+    await page.route('**/part', async (route) =>
+      route.fulfill({
+        status: 200,
+        headers: {
+          etag: 'part-etag',
+          'access-control-allow-origin': '*',
+          'access-control-expose-headers': 'etag',
+        },
+      })
+    )
   await page.route('**/api/v1/**', async (route) => {
     if (route.request().method() !== 'GET') writes.push(route.request().url())
     const path = new URL(route.request().url()).pathname.replace('/api/v1', '')
+    if (cloud && path === '/uploads' && route.request().method() === 'POST') {
+      uploadInput = route.request().postDataJSON()
+      await route.fulfill({
+        json: {
+          id: uploadId,
+          status: 'uploading',
+          expiresAt: '2030-01-01T00:00:00Z',
+          parts: [
+            {
+              partNumber: 1,
+              offsetBytes: 0,
+              lengthBytes: uploadInput.sizeBytes,
+              url: 'https://storage.test/part',
+            },
+          ],
+          assetId: null,
+          purpose: 'deck_import',
+          revision: 1,
+          taskId: null,
+          failure: null,
+          configVersion: 1,
+          actualSha256: null,
+          pagePreview: null,
+        },
+      })
+      return
+    }
+    if (cloud && path === `/uploads/${uploadId}/completion`) {
+      uploadReady = true
+      await route.fulfill({
+        json: {
+          requestId: uploadId,
+          resourceId: uploadId,
+          taskId: uploadId,
+          statusUrl: `/api/v1/tasks/${uploadId}`,
+          resourceUrl: `/api/v1/uploads/${uploadId}`,
+        },
+      })
+      return
+    }
+    if (cloud && path === `/uploads/${uploadId}`) {
+      await route.fulfill({
+        json: {
+          id: uploadId,
+          status: uploadReady ? 'ready' : 'uploading',
+          expiresAt: '2030-01-01T00:00:00Z',
+          parts: uploadReady
+            ? []
+            : [
+                {
+                  partNumber: 1,
+                  offsetBytes: 0,
+                  lengthBytes: uploadInput?.sizeBytes ?? 1,
+                  url: 'https://storage.test/part',
+                },
+              ],
+          assetId: uploadReady ? uploadId : null,
+          purpose: 'deck_import',
+          revision: 1,
+          taskId: null,
+          failure: null,
+          configVersion: 1,
+          actualSha256: uploadReady ? uploadInput?.sha256 : null,
+          pagePreview: null,
+        },
+      })
+      return
+    }
+    if (cloud && path === '/deck-imports' && route.request().method() === 'POST') {
+      await route.fulfill({
+        json: {
+          requestId: importId,
+          resourceId: importId,
+          taskId: importId,
+          statusUrl: `/api/v1/tasks/${importId}`,
+          resourceUrl: `/api/v1/deck-imports/${importId}`,
+        },
+      })
+      return
+    }
+    if (cloud && path === `/deck-imports/${importId}`) {
+      await route.fulfill({
+        headers: { etag: '"1"' },
+        json: buildImportRun(),
+      })
+      return
+    }
+    if (
+      cloud &&
+      path === `/deck-imports/${importId}/decisions` &&
+      route.request().method() === 'POST'
+    ) {
+      decisionWrites.push({
+        key: route.request().headers()['idempotency-key'] ?? '',
+        body: route.request().postDataJSON(),
+      })
+      if (loseDecisionOnce) {
+        loseDecisionOnce = false
+        await route.abort('failed')
+        return
+      }
+      awaitingDecision = false
+      await route.fulfill({ headers: { etag: '"2"' }, json: buildImportRun() })
+      return
+    }
     await route.fulfill({
       json:
         path === '/me'
           ? {
               user: { id: '00000000-0000-4000-8000-000000000001', displayName: '导入用户' },
               csrfToken: 'test',
-              personalActions: ['deck.read'],
+              personalActions,
               platformActions: [],
               session: {
                 createdAt: now,
@@ -29,13 +215,13 @@ async function setup(page: Page, home = false) {
   })
   await page.goto('/')
   if (!home) await navigate(page, '我的演示文稿')
-  return writes
+  return { writes, decisionWrites }
 }
 
 test('工作台导入Office修改版由PPTist原生显示和再次导出，不覆盖云端原稿', async ({ page }, info) => {
   const errors: string[] = []
   page.on('pageerror', (error) => errors.push(error.message))
-  const writes = await setup(page, true)
+  const { writes } = await setup(page, true)
   // 用现有PPTist导出器生成真实PPTX容器，再从业务入口导入；不模拟解析器或画布。
   const bytes = await page.evaluate(async () => {
     const load = (path: string) => import(/* @vite-ignore */ path)
@@ -85,7 +271,7 @@ test('工作台导入Office修改版由PPTist原生显示和再次导出，不�
   const dialog = page.getByRole('dialog', { name: '外部修改.pptx' })
   await expect(dialog.getByRole('button', { name: '导出 PPTX' })).toBeEnabled({ timeout: 30000 })
   await expect(dialog.locator('.cloud-pptist')).toContainText('外部修改后的中文标题')
-  await expect(dialog).toContainText('不写入云端正文或正式导出历史')
+  await expect(dialog).toContainText('默认在浏览器中独立打开')
   for (const width of [1440, 1920, 2560]) {
     await page.setViewportSize({ width, height: 1000 })
     await page.screenshot({ path: info.outputPath(`pptx-import-${width}.png`) })
@@ -115,4 +301,74 @@ test('PPTX解析失败显示失败并允许键盘返回，不伪造导入成功'
   await page.keyboard.press('Escape')
   await expect(dialog).not.toBeVisible()
   await expect(page.locator('input[type=file]')).toBeFocused()
+})
+
+test('Office 修改版可从本地工作区创建云端独立文稿并读取完成状态', async ({ page }) => {
+  const { writes } = await setup(
+    page,
+    true,
+    ['deck.read', 'deck.create', 'asset.create', 'asset.read'],
+    true
+  )
+  await page.evaluate(() => indexedDB.deleteDatabase('aippt-deck-import-recovery'))
+  await page.locator('input[type=file]').setInputFiles({
+    name: '云端修改版.pptx',
+    mimeType: 'application/vnd.openxmlformats-officedocument.presentationml.presentation',
+    buffer: Buffer.from('cloud-office-file'),
+  })
+  const dialog = page.getByRole('dialog', { name: '云端修改版.pptx' })
+  const cloud = dialog.getByRole('region', { name: '创建云端独立文稿' })
+  await cloud.getByLabel('新文稿名称').fill('云端独立文稿')
+  await cloud.getByRole('button', { name: '上传并创建云端文稿' }).click()
+  await expect(cloud.getByText('云端文稿已创建', { exact: false })).toBeVisible()
+  await expect(cloud.getByRole('button', { name: '打开云端文稿' })).toBeVisible()
+  expect(writes).toEqual([
+    expect.stringContaining('/uploads'),
+    expect.stringContaining('/uploads/00000000-0000-4000-8000-000000000010/completion'),
+    expect.stringContaining('/deck-imports'),
+  ])
+})
+
+test('导入决策响应丢失后重开回填原选择，并重放冻结请求体', async ({ page }) => {
+  const { decisionWrites } = await setup(
+    page,
+    true,
+    ['deck.read', 'deck.create', 'asset.create', 'asset.read'],
+    true,
+    {
+      awaitingDecision: true,
+      loseDecisionOnce: true,
+    }
+  )
+  await page.evaluate(() => indexedDB.deleteDatabase('aippt-deck-import-recovery'))
+  const file = {
+    name: '决策恢复.pptx',
+    mimeType: 'application/vnd.openxmlformats-officedocument.presentationml.presentation',
+    buffer: Buffer.from('decision-office-file'),
+  }
+  await page.locator('input[type=file]').setInputFiles(file)
+  const dialog = page.getByRole('dialog', { name: '决策恢复.pptx' })
+  const cloud = dialog.getByRole('region', { name: '创建云端独立文稿' })
+  await cloud.getByLabel('新文稿名称').fill('决策恢复文稿')
+  await cloud.getByRole('button', { name: '上传并创建云端文稿' }).click()
+  await expect(cloud.getByText('等待导入处理确认', { exact: false })).toBeVisible()
+  const checkbox = cloud.getByRole('checkbox')
+  await expect(checkbox).toHaveCount(1)
+  await checkbox.check()
+  await cloud.getByRole('button', { name: '确认全部选中对象并继续' }).click()
+  await expect(cloud.getByRole('alert')).toBeVisible()
+
+  await page.reload()
+  await page.locator('input[type=file]').setInputFiles(file)
+  const reopened = page.getByRole('dialog', { name: '决策恢复.pptx' })
+  const recovered = reopened.getByRole('region', { name: '创建云端独立文稿' })
+  await expect(recovered.getByRole('checkbox')).toBeChecked()
+  const replay = recovered.getByRole('button', { name: '核对原导入决策' })
+  await expect(replay).toBeEnabled()
+  await replay.click()
+  await expect(recovered.getByText('云端文稿已创建', { exact: false })).toBeVisible()
+
+  expect(decisionWrites).toHaveLength(2)
+  expect(decisionWrites[1]?.key).toBe(decisionWrites[0]?.key)
+  expect(decisionWrites[1]?.body).toEqual(decisionWrites[0]?.body)
 })

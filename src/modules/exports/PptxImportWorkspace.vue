@@ -16,12 +16,12 @@
         <button class="primary" :disabled="busy || !!error || exporting" @click="exportPptx">
           导出 PPTX
         </button>
-        <button :disabled="busy || exporting" @click="close">关闭本地文稿</button>
+        <button :disabled="busy || exporting || cloudLocked" @click="close">关闭本地文稿</button>
       </div>
     </header>
     <p class="import-note">
-      外部文件在浏览器中独立打开，不覆盖原稿。编辑及导出由 PPTist
-      完成；本入口不写入云端正文或正式导出历史。
+      外部文件默认在浏览器中独立打开，不覆盖原稿。编辑及本地导出由 PPTist
+      完成；如需创建云端独立文稿，请在下方显式提交。
     </p>
     <p v-if="error" class="error" role="alert">{{ error }}</p>
     <PptistWorkbench
@@ -32,6 +32,11 @@
       @ready="load"
       @save="exportPptx"
     />
+    <CloudDeckImportPanel
+      :file="file"
+      @locked="cloudLocked = $event"
+      @imported="emit('imported', $event)"
+    />
   </dialog>
 </template>
 <script setup lang="ts">
@@ -40,14 +45,16 @@ import { useSlidesStore } from '@/store'
 import useExport from '@/hooks/useExport'
 import PptistWorkbench from '../../PptistWorkbench.vue'
 import type { PptistDocument } from '../editor/pptist-adapter'
+import CloudDeckImportPanel from './CloudDeckImportPanel.vue'
 
 const props = defineProps<{ file: File; trigger: HTMLElement | null }>()
-const emit = defineEmits<{ close: [] }>()
+const emit = defineEmits<{ close: []; imported: [string] }>()
 const dialog = ref<HTMLDialogElement>()
 const heading = ref<HTMLElement>()
 const workbench = ref<InstanceType<typeof PptistWorkbench>>()
 const busy = ref(true),
-  error = ref('')
+  error = ref(''),
+  cloudLocked = ref(false)
 const slides = useSlidesStore()
 const { exportPPTX, exporting } = useExport()
 // 初始画布只用于挂载原生工作台；没有上传或重新转换任何外部文件。
@@ -79,7 +86,7 @@ async function exportPptx() {
   exportPPTX(slides.slides, false, false)
 }
 function close() {
-  if (busy.value || exporting.value) return
+  if (busy.value || exporting.value || cloudLocked.value) return
   dialog.value?.close()
   emit('close')
 }
@@ -107,6 +114,8 @@ onBeforeUnmount(() => {
   max-width: none;
   max-height: none;
   padding: 0;
+  overflow-y: auto;
+  scroll-padding-block: 16px;
   border: 1px solid #cbd6e8;
   border-radius: 12px;
   color: #172949;

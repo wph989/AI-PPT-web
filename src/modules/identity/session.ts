@@ -135,6 +135,9 @@ export const useSession = defineStore('product-session', () => {
         import('../authoring/preview-recovery').then(({ clearPreviewRecovery }) =>
           clearPreviewRecovery(ownerId)
         ),
+        import('../authoring/quality-check-recovery').then(({ clearQualityCheckRecovery }) =>
+          clearQualityCheckRecovery(ownerId)
+        ),
         import('../editor/editor-recovery').then(({ clearEditorRecovery }) =>
           clearEditorRecovery(ownerId)
         ),
@@ -144,6 +147,9 @@ export const useSession = defineStore('product-session', () => {
         ),
         import('../exports/export-recovery').then(({ clearExportRecovery }) =>
           clearExportRecovery(ownerId)
+        ),
+        import('../exports/deck-import-recovery').then(({ removeDeckImport }) =>
+          removeDeckImport(ownerId)
         ),
       ])
       if (results.some((result) => result.status === 'rejected'))

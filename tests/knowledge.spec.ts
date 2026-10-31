@@ -142,5 +142,7 @@ test('无知识库权限不请求资源，不把空数据冒充可用资源', as
   await navigate(page, '我的知识库')
   await expect(page.getByText('当前范围没有读取知识库的权限。')).toBeVisible()
   expect(reads).toBe(0)
-  await expect(page.getByRole('button', { name: '＋ 新建知识库', exact: true })).toBeDisabled()
+  const createButton = page.getByRole('button', { name: '＋ 新建知识库', exact: true })
+  await expect(createButton).toBeDisabled()
+  await expect(createButton).toHaveAttribute('title', '当前范围没有新建知识库的权限')
 })

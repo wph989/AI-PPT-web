@@ -1,7 +1,9 @@
 <template>
-  <section class="search-trial" aria-label="知识库检索试用">
+  <section class="search-trial" aria-label="来源检索试用">
     <h3>检索试用</h3>
-    <p class="muted">选择已在来源策略中启用本知识库的文稿，使用其当前授权来源检索。</p>
+    <p class="muted">
+      选择文稿后按当前来源策略检索。网页事实检索只在文稿允许联网来源时开放，结果需要人工核对后才能引用。
+    </p>
     <p v-if="!allowed" role="status">需要资料检索及文稿读取权限。</p>
     <template v-else>
       <button :disabled="busy || !!command" @click="loadDecks()">读取可用文稿</button>
@@ -20,6 +22,12 @@
         >
           加载更多文稿
         </button>
+        <label
+          >检索渠道<select v-model="kind" aria-label="检索渠道" :disabled="busy || !!command">
+            <option value="knowledge">当前知识库</option>
+            <option value="web">网页事实资料</option>
+          </select></label
+        >
         <label
           >检索关键词<input v-model="query" maxlength="2000" :disabled="busy || !!command"
         /></label>
@@ -48,7 +56,18 @@
         <article v-for="hit in result.hits" :key="hit.id">
           <strong>{{ hit.title }}</strong>
           <p>{{ hit.excerpt }}</p>
-          <small
+          <small v-if="hit.kind === 'web'" class="result-meta">
+            <a
+              v-if="safeLink(hit.url)"
+              :href="safeLink(hit.url)"
+              target="_blank"
+              rel="noopener noreferrer"
+              >打开网页来源</a
+            >
+            <span v-else>未提供网页地址</span>
+            · 许可{{ licenseNames[hit.licenseStatus] }} · 抓取于{{ formatFetchedAt(hit.fetchedAt) }}
+          </small>
+          <small v-else class="result-meta"
             >{{ hit.location || '未提供来源位置' }} · 版本
             {{ hit.sourceVersionId || '外部来源' }}</small
           >
@@ -81,6 +100,7 @@ const decks = ref<Deck[]>([]),
   deckCursor = ref<string | null>(null),
   deckId = ref(''),
   query = ref(''),
+  kind = ref<SearchInput['kind']>('knowledge'),
   busy = ref(false),
   error = ref(''),
   result = ref<SearchResult | null>(null)
@@ -192,21 +212,23 @@ async function search() {
   const generation = epoch,
     actor = session.me?.user.id
   await run(async () => {
-    // 现有检索受文稿策略约束；先核对本库已启用，不能暗改策略或伪造独立检索渠道。
+    // 现有检索受文稿策略约束；先核对当前渠道已启用，不能暗改策略或伪造独立检索渠道。
     const policy = (
       await api.request<SourcePolicyRevision>(`/decks/${deckId.value}/source-policy`, {
         schema: 'SourcePolicyRevision',
       })
     ).data
-    if (!policy.policy.knowledgeBaseIds.includes(props.knowledge.id))
+    if (kind.value === 'knowledge' && !policy.policy.knowledgeBaseIds.includes(props.knowledge.id))
       throw new Error('此文稿尚未启用本知识库，请先在文稿资料设置中选择。')
+    if (kind.value === 'web' && (policy.policy.mode !== 'mixed' || !policy.policy.webSearch))
+      throw new Error('此文稿尚未允许联网检索，请先在来源策略中开启联网检索事实资料。')
     if (!active || generation !== epoch || actor !== session.me?.user.id || !allowed.value) return
     command.value = {
       key: crypto.randomUUID(),
       body: {
         deckId: deckId.value,
         query: query.value.trim(),
-        kind: 'knowledge',
+        kind: kind.value,
         sourcePolicyVersion: policy.version,
         limit: 10,
       },
@@ -223,6 +245,26 @@ function reset() {
 onBeforeUnmount(() => {
   active = false
 })
+const licenseNames: Record<string, string> = {
+  unknown: '未知',
+  declared: '来源声明',
+  verified: '已核验',
+}
+function formatFetchedAt(value: string) {
+  const date = new Date(value)
+  return Number.isNaN(date.valueOf()) ? '时间未知' : date.toLocaleString('zh-CN')
+}
+function safeLink(value?: string) {
+  if (!value) return undefined
+  try {
+    const url = new URL(value)
+    return ['https:', 'http:'].includes(url.protocol) && !url.username && !url.password
+      ? url.href
+      : undefined
+  } catch {
+    return undefined
+  }
+}
 </script>
 <style scoped>
 .search-trial {
@@ -246,5 +288,12 @@ article {
   border: 1px solid #dbe3f1;
   margin: 16px 0;
   overflow-wrap: anywhere;
+}
+.result-meta {
+  display: block;
+  color: #52647d;
+}
+.result-meta a {
+  color: #3157d5;
 }
 </style>

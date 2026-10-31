@@ -6,14 +6,19 @@
         <p>配置任务执行与人工等待期限。暂停的等待任务保留剩余时间。</p>
       </div>
     </header>
+    <!-- 分区标题使用 tabindex=-1，让原生锚点同时交接焦点，又不增加日常 Tab 停靠。 -->
     <nav class="runtime-navigation" aria-label="运行设置分区">
+      <a v-if="canReadStatus" href="#basic-status-heading">基本状态</a>
       <a v-if="canReadQueues" href="#queue-overview-heading">队列状态</a>
+      <a v-if="canManageRetention" href="#retention-heading">数据保留期限</a>
       <template v-if="canRead"
-        ><a href="#concurrency-heading">并发配置</a><a href="#waiting-heading">人工等待期限</a
+        ><a href="#concurrency-heading">并发配置</a
+        ><a href="#search-credentials-heading">联网搜索</a
+        ><a href="#waiting-heading">人工等待期限</a
         ><a href="#runtime-heading-policy">执行与扫描</a></template
       >
     </nav>
-    <BasicStatus v-if="session.me?.platformActions.includes('platform.status.read')" />
+    <BasicStatus v-if="canReadStatus" />
     <QueueOverview v-if="canReadQueues" />
     <RetentionSettings v-if="canManageRetention" />
     <p v-if="!canRead" role="status">当前账号没有读取运行设置的权限。</p>
@@ -125,6 +130,7 @@ let active = true,
 const canRead = computed(
   () => session.me?.user.id === ownerId && !!session.me?.platformActions.includes('runtime.read')
 )
+const canReadStatus = computed(() => session.me?.platformActions.includes('platform.status.read'))
 const canReadQueues = computed(() => session.me?.platformActions.includes('queue.read'))
 const canManage = computed(() => session.me?.platformActions.includes('runtime.manage'))
 const canManageRetention = computed(() => session.me?.platformActions.includes('platform.manage'))

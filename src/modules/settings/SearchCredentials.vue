@@ -2,7 +2,7 @@
   <article class="search-credentials design-card" aria-labelledby="search-credentials-heading">
     <header>
       <div>
-        <h2 id="search-credentials-heading">联网搜索</h2>
+        <h2 id="search-credentials-heading" tabindex="-1">联网搜索</h2>
         <p>管理 Brave 网页和图片搜索服务。文稿是否联网仍由每份文稿的来源设置决定。</p>
       </div>
       <span v-if="current" class="revision">版本 {{ current.revision }}</span>

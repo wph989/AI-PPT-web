@@ -61,11 +61,21 @@
             :aria-expanded="uploadOpen"
             aria-controls="source-upload-form"
             :disabled="!canManage || (listLocked && !unknown)"
+            :title="
+              !canManage
+                ? uploadRestriction
+                : listLocked && !unknown
+                  ? '当前上传或批量操作完成后才能添加文档'
+                  : '添加文档'
+            "
             @click="openUpload($event)"
           >
             {{ uploadOpen ? '收起添加文档' : '＋ 添加文档' }}
           </button>
         </header>
+        <p v-if="canRead && uploadRestriction" class="design-notice" role="status">
+          {{ uploadRestriction }}
+        </p>
         <dialog
           ref="uploadDialog"
           id="source-upload-form"
@@ -195,8 +205,18 @@
               </option>
             </select></label
           >
-          <button :disabled="listLocked || !canRead">查询资料</button>
-          <button type="button" :disabled="listLocked || !canRead" @click="load()">刷新资料</button
+          <button
+            :disabled="listLocked || !canRead"
+            :title="canRead ? '查询资料' : '需要资料读取权限才能查询资料'"
+          >
+            查询资料</button
+          ><button
+            type="button"
+            :disabled="listLocked || !canRead"
+            :title="canRead ? '刷新资料' : '需要资料读取权限才能刷新资料'"
+            @click="load()"
+          >
+            刷新资料</button
           ><button
             v-if="queryDraft || stateDraft || fileTypeDraft || query || state || fileType"
             type="button"
@@ -284,11 +304,27 @@
                     :disabled="
                       listLocked || !canManage || !!item.activeTaskId || item.status === 'deleting'
                     "
+                    :title="
+                      !canManage
+                        ? uploadRestriction
+                        : item.activeTaskId
+                          ? '当前资料仍有处理任务，完成后才能替换原件'
+                          : item.status === 'deleting'
+                            ? '资料删除处理中'
+                            : '替换原件'
+                    "
                     @click="replace(item, $event)"
                   >
                     替换原件</button
                   ><button
                     :disabled="listLocked || !canBatchManage || item.status === 'deleting'"
+                    :title="
+                      !canBatchManage
+                        ? '需要资料管理权限才能切换状态'
+                        : item.status === 'deleting'
+                          ? '资料删除处理中'
+                          : '启用或停用资料'
+                    "
                     @click="toggle(item)"
                   >
                     {{ item.enabled === false ? '启用' : '停用' }}
@@ -296,6 +332,13 @@
                   <button
                     v-if="item.failureCode || item.status === 'failed'"
                     :disabled="listLocked || !canBatchManage || !actions.includes('task.control')"
+                    :title="
+                      !canBatchManage
+                        ? '需要资料管理权限才能重试解析'
+                        : !actions.includes('task.control')
+                          ? '需要任务控制权限才能重试解析'
+                          : '重试失败解析'
+                    "
                     @click="rowAction(item, 'retry_failed')"
                   >
                     重试解析
@@ -345,7 +388,9 @@
                   ? '资料读取失败。'
                   : query || state || fileType
                     ? '没有匹配的资料，请调整查询。'
-                    : '暂无资料，上传原件后开始整理。'
+                    : canManage
+                      ? '暂无资料，上传原件后开始整理。'
+                      : '当前知识库暂无资料。'
           }}
         </p>
         <div class="design-pager">
@@ -384,7 +429,15 @@
           此资料暂无原件版本。
         </p>
         <button :disabled="versionLoading || !canRead" @click="reloadVersions">重新读取版本</button>
+        <p v-if="canRead && !canDownload" class="design-notice" role="status">
+          当前账号可查看版本与就绪版本的解析片段，下载原件和解析产物需要资产下载权限。
+        </p>
         <table class="design-table">
+          <colgroup>
+            <col style="width: 30%" />
+            <col style="width: 28%" />
+            <col style="width: 42%" />
+          </colgroup>
           <thead>
             <tr>
               <th>版本/原件</th>
@@ -405,20 +458,41 @@
                 }}</small>
               </td>
               <td>
-                <button :disabled="busy || !canDownload" @click="download(version.assetId)">
-                  下载原件</button
-                ><button
-                  :disabled="busy || !canDownload || !version.parseArtifactAssetId"
-                  @click="download(version.parseArtifactAssetId!)"
-                >
-                  下载解析产物
-                </button>
-                <button
-                  :disabled="busy || !canRead || version.state !== 'ready'"
-                  @click="openPreview(version, $event)"
-                >
-                  预览解析片段
-                </button>
+                <div class="source-actions">
+                  <button
+                    :disabled="busy || !canDownload"
+                    :title="canDownload ? '下载原件' : '需要原件下载权限'"
+                    @click="download(version.assetId)"
+                  >
+                    下载原件</button
+                  ><button
+                    :disabled="busy || !canDownload || !version.parseArtifactAssetId"
+                    :title="
+                      !canDownload
+                        ? '需要解析产物下载权限'
+                        : version.parseArtifactAssetId
+                          ? '下载解析产物'
+                          : '当前版本没有解析产物'
+                    "
+                    @click="download(version.parseArtifactAssetId!)"
+                  >
+                    下载解析产物
+                  </button>
+                  <button
+                    :disabled="busy || !canRead || version.state !== 'ready'"
+                    :title="
+                      !canRead
+                        ? '需要资料读取权限才能预览'
+                        : version.state === 'ready'
+                          ? '预览解析片段'
+                          : '当前版本尚未就绪'
+                    "
+                    @click="openPreview(version, $event)"
+                  >
+                    预览解析片段
+                  </button>
+                </div>
+                <small v-if="!version.parseArtifactAssetId">此版本暂无可下载的解析产物。</small>
               </td>
             </tr>
           </tbody>
@@ -740,6 +814,14 @@ async function rowAction(item: SourceDocument, action: 'delete' | 'retry_failed'
 }
 const canBatchManage = computed(
   () => canRead.value && props.canManage && props.actions.includes('source.manage')
+)
+// 资料管理与资产上传是独立授权，不能让可重命名/启停的账号误以为缺少资料管理权限。
+const uploadRestriction = computed(() =>
+  !canBatchManage.value
+    ? '当前知识库的资料为只读，添加、替换、重命名、启停和删除需要资料管理授权。'
+    : !canManage.value
+      ? '可重命名、启停和删除资料；添加或替换原件还需要资产上传、归属和读取权限。'
+      : ''
 )
 const selectedSources = computed(() =>
   items.value.filter((item) => selectedIds.value.includes(item.id))
@@ -1397,5 +1479,13 @@ onBeforeUnmount(() => {
   margin-top: 24px;
   padding-top: 20px;
   border-top: 1px solid #dbe3f1;
+}
+.source-versions table {
+  /* 原件名和解析诊断可能是长连续文本，固定列宽避免把下载/预览入口挤出工作区。 */
+  table-layout: fixed;
+}
+.source-versions td,
+.source-versions th {
+  overflow-wrap: anywhere;
 }
 </style>

@@ -9,6 +9,15 @@
         ref="createButton"
         class="primary"
         :disabled="!canManage || busy || editorOpen"
+        :title="
+          !canManage
+            ? '需要模型管理权限才能新增模型'
+            : busy
+              ? '正在读取模型，请稍候'
+              : editorOpen
+                ? '请先关闭当前模型编辑器'
+                : '新增模型'
+        "
         @click="open(null, $event)"
       >
         ＋ 新增模型
@@ -124,6 +133,7 @@
                 <button
                   class="text-button"
                   :aria-label="manages(provider) ? '编辑配置' : '查看配置'"
+                  :title="actionTitle('config', provider)"
                   :disabled="editorOpen"
                   @click="open(provider.id, $event)"
                 >
@@ -132,6 +142,7 @@
                 <button
                   class="text-button"
                   :disabled="editorOpen || !canTest"
+                  :title="actionTitle('test', provider)"
                   @click="open(provider.id, $event, 'test')"
                 >
                   测试
@@ -139,6 +150,7 @@
                 <button
                   class="text-button"
                   :disabled="editorOpen || !manages(provider)"
+                  :title="actionTitle('delete', provider)"
                   @click="open(provider.id, $event, 'delete')"
                 >
                   删除
@@ -253,6 +265,20 @@ function manages(provider: AiModel) {
       (provider.visibility === 'workspace' &&
         teamAdminActions.every((action) => props.actions.includes(action))))
   )
+}
+function actionTitle(action: 'config' | 'test' | 'delete', provider: AiModel) {
+  // 禁用按钮无法用键盘聚焦，悬停说明需覆盖编辑器占用、测试权限与资源归属三种原因。
+  if (editorOpen.value) return '请先关闭当前模型编辑器'
+  if (action === 'test' && !canTest.value) return '需要模型测试权限'
+  if (action === 'delete') {
+    if (!canManage.value) return '需要模型管理权限才能删除'
+    if (!manages(provider)) return '只能管理本人创建的模型，团队共享模型需团队管理员操作'
+  }
+  return {
+    config: manages(provider) ? '编辑模型配置' : '查看模型配置',
+    test: '测试模型能力',
+    delete: '删除模型',
+  }[action]
 }
 function testStatus(provider: AiModel) {
   const test = provider.lastTest

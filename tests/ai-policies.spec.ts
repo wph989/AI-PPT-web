@@ -66,6 +66,8 @@ test('模型策略丢响应先核对，冲突保留草稿及只对新记录生�
   await page.goto('/')
   await navigate(page, 'AI 管理')
   await expect(page.getByRole('heading', { name: '让每个功能，用对模型。' })).toBeVisible()
+  // 只有平台策略权限时，AI入口应直接落到可用的策略分区，而不是先进入无权供应商页。
+  await expect(page.getByRole('heading', { name: '模型运行策略' })).toBeVisible()
   for (const name of ['供应商', '模型', '功能绑定', '调用记录']) {
     await page
       .getByRole('navigation', { name: 'AI 管理模块' })

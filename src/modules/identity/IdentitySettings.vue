@@ -526,7 +526,7 @@
   </section>
 </template>
 <script setup lang="ts">
-import { computed, nextTick, onMounted, onUnmounted, reactive, ref } from 'vue'
+import { computed, nextTick, onMounted, onUnmounted, reactive, ref, watch } from 'vue'
 import type {
   Membership,
   MembershipList,
@@ -606,6 +606,18 @@ const canManageMembers = computed(
   () =>
     selectedTeam.value?.actions.includes('workspace.members.manage') &&
     selectedTeam.value?.actions.includes('workspace.roles.assign')
+)
+
+// 刷新会话后权限可能被撤销；当前分区若已不可见，回到始终可用的团队分区，避免内容区留白。
+watch(
+  [canReadUsers, canManageRoles],
+  ([readUsers, manageRoles]) => {
+    if (!readUsers && section.value === 'users') section.value = 'teams'
+    if (!manageRoles && section.value === 'roles') section.value = 'teams'
+    if (!readUsers) editingUser.value = null
+    if (!manageRoles) editingRole.value = null
+  },
+  { flush: 'sync' }
 )
 const roleName = (id: string) =>
   [...roles.value, ...assignableRoles.value].find((role) => role.id === id)?.name ?? id

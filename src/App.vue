@@ -33,7 +33,12 @@
             >我的创作空间<small>{{ management ? '工作区设置' : '个人工作区' }}</small></span
           >
         </div>
-        <button class="primary new-presentation" :disabled="!canCreateDeck" @click="openCreateDeck">
+        <button
+          class="primary new-presentation"
+          :disabled="!canCreateDeck"
+          :title="canCreateDeck ? '新建演示文稿' : '当前账号没有创建演示文稿的权限'"
+          @click="openCreateDeck"
+        >
           ＋ 新建演示文稿
         </button>
         <nav class="workspace-nav" aria-label="工作台导航">
@@ -146,7 +151,12 @@
               @import-file="startPptxImport"
             >
               <template #actions>
-                <button class="primary" :disabled="!canCreateDeck" @click="openCreateDeck">
+                <button
+                  class="primary"
+                  :disabled="!canCreateDeck"
+                  :title="canCreateDeck ? '新建文稿' : '当前账号没有创建演示文稿的权限'"
+                  @click="openCreateDeck"
+                >
                   新建文稿
                 </button>
               </template>
@@ -181,6 +191,7 @@
         :file="pendingImportFile"
         :trigger="importTrigger"
         @close="pendingImportFile = null"
+        @imported="cloudImportCompleted"
       />
     </div>
   </div>
@@ -254,6 +265,12 @@ function startPptxImport(file: File, trigger: HTMLElement) {
   importTrigger.value = trigger
   pendingImportFile.value = file
 }
+function cloudImportCompleted(deckId: string) {
+  pendingImportFile.value = null
+  libraryRevision.value++
+  if (session.me?.personalActions.includes('authoring.read')) openConversation(deckId)
+  else void navigate('library')
+}
 const taskViews: View[] = ['tasks', 'runtime', 'schedules']
 const aiViews: View[] = ['ai', 'ai-policies']
 const management = computed(
@@ -268,17 +285,23 @@ const canRuntime = computed(
     session.me?.platformActions.includes('queue.read') ||
     session.me?.platformActions.includes('platform.manage')
 )
-const canAi = computed(
+const canScopedAi = computed(
   () =>
-    session.me?.personalActions.includes('ai.read') ||
     session.me?.personalActions.includes('ai.use') ||
     session.me?.personalActions.includes('ai.manage') ||
-    session.me?.platformActions.includes('platform.ai.read') ||
-    session.me?.platformActions.includes('platform.manage') ||
     session.workspaces.some(
       (team) => team.actions.includes('ai.use') || team.actions.includes('ai.manage')
     )
 )
+const canPolicyAi = computed(
+  () =>
+    session.me?.personalActions.includes('ai.read') ||
+    session.me?.platformActions.includes('platform.ai.read') ||
+    session.me?.platformActions.includes('platform.ai.manage') ||
+    session.me?.platformActions.includes('platform.manage')
+)
+const canAi = computed(() => canScopedAi.value || canPolicyAi.value)
+const aiEntryView = computed<View>(() => (canScopedAi.value ? 'ai' : 'ai-policies'))
 const navigation = computed(() => [
   {
     key: 'home' as View,
@@ -291,7 +314,7 @@ const navigation = computed(() => [
   ...(canAi.value
     ? [
         {
-          key: 'ai' as View,
+          key: aiEntryView.value,
           label: 'AI 管理',
           icon: 'M8 8h8v8H8zM5 5h14v14H5zM9 2v3m6-3v3M9 19v3m6-3v3M2 9h3m-3 6h3m14-6h3m-3 6h3',
         },
@@ -315,7 +338,7 @@ const activeGroup = computed(() =>
         ? 'runtime'
         : 'schedules'
     : aiViews.includes(view.value)
-      ? 'ai'
+      ? aiEntryView.value
       : view.value
 )
 const currentTitle = computed(() =>

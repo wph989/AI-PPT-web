@@ -262,6 +262,12 @@ test('无ai.test权限不发起收费测试', async ({ page }) => {
     })
   })
   await enter(page)
+  const testAction = page.getByRole('button', { name: '测试', exact: true })
+  await expect(testAction).toBeDisabled()
+  await expect(testAction).toHaveAttribute('title', '需要模型测试权限')
+  const deleteAction = page.getByRole('button', { name: '删除', exact: true })
+  await expect(deleteAction).toBeDisabled()
+  await expect(deleteAction).toHaveAttribute('title', '需要模型管理权限才能删除')
   await page.getByRole('button', { name: '查看配置', exact: true }).click()
   await expect(page.getByText('当前没有模型测试权限。')).toBeVisible()
   await expect(page.getByRole('button', { name: '测试已保存模型' })).toHaveCount(0)
@@ -529,6 +535,10 @@ test('共享模型管理员可编辑，普通成员只读，无权限不发起�
   await page.getByRole('button', { name: '查看配置', exact: true }).click()
   await expect(page.getByLabel('展示名称', { exact: true })).toBeDisabled()
   await expect(page.getByRole('button', { name: '保存模型', exact: true })).toHaveCount(0)
+  await expect(page.getByRole('button', { name: '＋ 新增模型', exact: true })).toHaveAttribute(
+    'title',
+    '需要模型管理权限才能新增模型'
+  )
   actions = []
   const before = reads
   await page.reload()
@@ -539,4 +549,59 @@ test('共享模型管理员可编辑，普通成员只读，无权限不发起�
     .click()
   await expect(page.getByText('当前范围没有读取模型的权限。')).toBeVisible()
   expect(reads).toBe(before)
+})
+test('模型超长展示名、标识和能力标签在桌面宽度内不溢出', async ({ page }, info) => {
+  const resource: AiModel = {
+    ...model(),
+    displayName: '跨区域长上下文多模态业务模型'.repeat(6),
+    providerName: '跨区域多模态模型服务'.repeat(8),
+    modelKey: `enterprise/${'model-routing-segment-'.repeat(8)}v1`,
+    capabilities: [
+      'text_input',
+      'image_input',
+      'text_output',
+      'image_output',
+      'structured_output',
+      'tool_calling',
+      'streaming',
+      'embedding',
+      'rerank',
+    ],
+    availability: 'credential_unreadable',
+  }
+  await page.route('**/api/v1/**', async (route) => {
+    const path = new URL(route.request().url()).pathname.replace('/api/v1', '')
+    await route.fulfill({
+      headers: { etag: '"1"' },
+      json:
+        path === '/me'
+          ? me(['ai.use', 'ai.manage'])
+          : path === `/ai/models/${modelId}`
+            ? resource
+            : path === '/ai/models'
+              ? modelList([resource])
+              : list([]),
+    })
+  })
+  await enter(page)
+  await expect(page.getByText(resource.displayName, { exact: true })).toBeVisible()
+  const panel = page.locator('.ai-table-panel')
+  const displayName = page.locator('.design-table strong').first()
+  const modelKey = page.locator('.model-key')
+  for (const width of [1440, 1920, 2560]) {
+    await page.setViewportSize({ width, height: 1000 })
+    expect(await panel.evaluate((node) => node.scrollWidth <= node.clientWidth)).toBe(true)
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
+    expect(await displayName.evaluate((node) => node.scrollWidth <= node.clientWidth)).toBe(true)
+    expect(await modelKey.evaluate((node) => node.scrollWidth <= node.clientWidth)).toBe(true)
+    const contained = await panel.evaluate((node) => {
+      const bounds = node.getBoundingClientRect()
+      return [...node.querySelectorAll('td, .provider-row-actions button')].every((child) => {
+        const rect = child.getBoundingClientRect()
+        return rect.left >= bounds.left - 1 && rect.right <= bounds.right + 1
+      })
+    })
+    expect(contained).toBe(true)
+    await page.screenshot({ path: info.outputPath(`models-long-${width}.png`), fullPage: true })
+  }
 })

@@ -138,6 +138,102 @@ async function sources(page: Page) {
   return page.getByRole('region', { name: '经营知识库 · 资料', exact: true })
 }
 
+test('知识库目录读取与创建、资料读取分开说明，空库不给无权账号创建指引', async ({ page }, info) => {
+  let empty = false,
+    sourceReads = 0
+  await fixture(page, ['knowledge.read'], async (route, path) => {
+    if (path.includes('source-documents') || path.endsWith('/documents')) sourceReads++
+    if (path !== '/knowledge-bases') return false
+    await route.fulfill({ json: list(empty ? [] : [knowledge]) })
+    return true
+  })
+  await navigate(page, '我的知识库')
+  await expect(page.getByText('当前范围可查看知识库，新建需要知识库创建权限。')).toBeVisible()
+  await expect(page.getByText('查看库内资料还需要资料读取权限。')).toBeVisible()
+  await expect(page.getByRole('button', { name: '查看资料', exact: true })).toBeDisabled()
+  await page.getByRole('button', { name: '卡片', exact: true }).click()
+  await expect(page.getByRole('button', { name: '查看资料', exact: true })).toBeDisabled()
+  empty = true
+  await page.getByRole('button', { name: '刷新列表', exact: true }).click()
+  await expect(page.getByText('当前范围暂无知识库。', { exact: true })).toBeVisible()
+  await expect(page.getByText('当前范围暂无知识库，可以新建知识库整理资料。')).toHaveCount(0)
+  for (const width of [1440, 1920, 2560]) {
+    await page.setViewportSize({ width, height: 1000 })
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
+    await page.screenshot({
+      path: info.outputPath(`knowledge-limited-${width}.png`),
+      fullPage: true,
+    })
+  }
+  expect(sourceReads).toBe(0)
+})
+
+test('资料只读、下载限制和无解析产物可见，键盘仍可查看版本且空库不引导上传', async ({
+  page,
+}, info) => {
+  let empty = false,
+    writes = 0
+  const version = {
+    id: id(4),
+    sourceId: id(3),
+    version: 1,
+    assetId: id(5),
+    assetName: 'annual_revenue_costs_2026_finance_confirmed_'.repeat(4) + '.md',
+    state: 'ready',
+    active: true,
+    taskId: null,
+    createdAt: now,
+    parserSnapshot: null,
+    parseArtifactAssetId: null,
+    chunkerVersion: 'v1',
+    chunkConfigVersion: 1,
+    manifestHash: 'a'.repeat(64),
+    failure: null,
+  }
+  expect(publicValidator.check('SourceVersion', version)).toEqual([])
+  await fixture(page, ['knowledge.read', 'source.read'], async (route, path) => {
+    if (route.request().method() !== 'GET') writes++
+    if (path.endsWith('/documents')) {
+      await route.fulfill({ json: list(empty ? [] : [source]) })
+      return true
+    }
+    if (path.endsWith('/versions')) {
+      await route.fulfill({ json: list([version]) })
+      return true
+    }
+    return false
+  })
+  const panel = await sources(page)
+  await expect(
+    panel.getByText('当前知识库的资料为只读，添加、替换、重命名、启停和删除需要资料管理授权。')
+  ).toBeVisible()
+  await expect(panel.getByRole('button', { name: '重命名', exact: true })).toBeDisabled()
+  const versions = panel.getByRole('button', { name: '查看版本', exact: true })
+  await versions.focus()
+  await page.keyboard.press('Enter')
+  await expect(panel.getByRole('heading', { name: /原件版本/ })).toBeFocused()
+  await expect(
+    panel.getByText('当前账号可查看版本与就绪版本的解析片段，下载原件和解析产物需要资产下载权限。')
+  ).toBeVisible()
+  await expect(panel.getByRole('button', { name: '下载原件', exact: true })).toBeDisabled()
+  await expect(panel.getByText('此版本暂无可下载的解析产物。')).toBeVisible()
+  await expect(panel.getByRole('button', { name: '预览解析片段', exact: true })).toBeEnabled()
+  for (const width of [1440, 1920, 2560]) {
+    await page.setViewportSize({ width, height: 1000 })
+    const versionPanel = panel.getByRole('region', { name: /原件版本/ })
+    expect(await versionPanel.evaluate((node) => node.scrollWidth <= node.clientWidth)).toBe(true)
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
+    await page.screenshot({ path: info.outputPath(`source-readonly-${width}.png`), fullPage: true })
+  }
+  await panel.getByRole('button', { name: '关闭版本列表', exact: true }).click()
+  await expect(versions).toBeFocused()
+  empty = true
+  await panel.getByRole('button', { name: '刷新资料', exact: true }).click()
+  await expect(panel.getByText('当前知识库暂无资料。', { exact: true })).toBeVisible()
+  await expect(panel.getByText('暂无资料，上传原件后开始整理。')).toHaveCount(0)
+  expect(writes).toBe(0)
+})
+
 test('知识库放弃提示不能绕过在途和未知保存的关闭保护', async ({ page }, info) => {
   let pendingPatch: Route | undefined,
     current = { ...knowledge }
@@ -487,7 +583,7 @@ test('检索首次策略冲突解除表单锁定，HTTP408核对保留原键和�
   )
   const panel = await sources(page)
   await panel.getByRole('button', { name: '检索测试', exact: true }).click()
-  const trial = panel.getByRole('region', { name: '知识库检索试用' })
+  const trial = panel.getByRole('region', { name: '来源检索试用' })
   await trial.getByRole('button', { name: '读取可用文稿' }).click()
   await trial.getByLabel('检索文稿', { exact: true }).selectOption(deck.id)
   await trial.getByLabel('检索关键词', { exact: true }).fill('收入')
@@ -910,7 +1006,8 @@ test('解析预览读取确切版本并定位，检索试用区分空结果、�
   let outcome = 'empty',
     denied = false,
     chunkDenied = false,
-    searchCalls = 0
+    searchCalls = 0,
+    searchKind: 'knowledge' | 'web' = 'knowledge'
   expect(publicValidator.check('SourceChunk', chunk)).toEqual([])
   await fixture(
     page,
@@ -938,10 +1035,10 @@ test('解析预览读取确切版本并定位，检索试用区分空结果、�
       }
       if (path === '/searches') {
         searchCalls++
-        expect(route.request().postDataJSON()).toEqual({
+        expect(route.request().postDataJSON()).toMatchObject({
           deckId: id(8),
           query: '收入',
-          kind: 'knowledge',
+          kind: searchKind,
           sourcePolicyVersion: 1,
           limit: 10,
         })
@@ -969,18 +1066,22 @@ test('解析预览读取确切版本并定位，检索试用区分空结果、�
               ? [
                   {
                     id: id(61),
-                    kind: 'source',
-                    title: '年度报告',
-                    excerpt: '收入100万元',
-                    sourceVersionId: id(4),
-                    location: '第3页 · 经营分析',
+                    kind: searchKind === 'web' ? 'web' : 'source',
+                    title: searchKind === 'web' ? '公开统计资料' : '年度报告',
+                    excerpt: searchKind === 'web' ? '公开来源显示收入持续增长' : '收入100万元',
+                    ...(searchKind === 'web'
+                      ? { url: 'https://example.org/facts', location: '正文' }
+                      : {
+                          sourceVersionId: id(4),
+                          location: '第3页 · 经营分析',
+                        }),
+                    sourceChunkId: searchKind === 'web' ? null : 'chunk-1',
+                    generation: searchKind === 'web' ? null : 1,
                     licenseStatus: 'unknown',
-                    sourceChunkId: 'chunk-1',
-                    generation: 1,
                     locationDetail: location,
                     licenseSnapshot: null,
                     autoUseEligible: false,
-                    retrievalStages: ['lexical'],
+                    retrievalStages: [searchKind === 'web' ? 'web' : 'lexical'],
                     providerRequestId: null,
                     fetchedAt: now,
                     permissionVersion: 1,
@@ -1055,7 +1156,7 @@ test('解析预览读取确切版本并定位，检索试用区分空结果、�
   await expect(preview.getByRole('alert')).toContainText('访问已撤销')
   await expect(preview.getByText('收入100万元', { exact: true })).toHaveCount(0)
   await panel.getByRole('button', { name: '检索测试', exact: true }).click()
-  const trial = panel.getByRole('region', { name: '知识库检索试用' })
+  const trial = panel.getByRole('region', { name: '来源检索试用' })
   await trial.getByRole('button', { name: '读取可用文稿' }).click()
   await trial.getByLabel('检索文稿', { exact: true }).selectOption(id(8))
   await trial.getByLabel('检索关键词', { exact: true }).fill(' 收入 ')
@@ -1083,6 +1184,23 @@ test('解析预览读取确切版本并定位，检索试用区分空结果、�
   await trial.getByRole('button', { name: '刷新检索结果' }).click()
   await expect(trial.getByRole('alert')).toContainText('检索服务失败')
   expect(searchCalls).toBe(2)
+  // 网页事实检索沿同一来源策略入口受控开放，并展示可核对的网页来源元数据。
+  denied = false
+  outcome = 'matched'
+  searchKind = 'web'
+  policy.policy.mode = 'mixed'
+  policy.policy.webSearch = true
+  await trial.getByRole('button', { name: '重新检索' }).click()
+  await trial.getByRole('button', { name: '读取可用文稿' }).click()
+  await trial.getByLabel('检索文稿', { exact: true }).selectOption(id(8))
+  await trial.getByLabel('检索渠道', { exact: true }).selectOption('web')
+  await trial.getByRole('button', { name: '试用检索' }).click()
+  await expect(trial.getByText('公开统计资料', { exact: true })).toBeVisible()
+  await expect(trial.getByRole('link', { name: '打开网页来源' })).toHaveAttribute(
+    'href',
+    'https://example.org/facts'
+  )
+  await expect(trial.getByText(/许可未知/)).toBeVisible()
 })
 
 test('资料关联任务不在首批列表也能查看确切详情，已清理任务明确提示', async ({ page }) => {

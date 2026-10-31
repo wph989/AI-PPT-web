@@ -427,6 +427,9 @@ test('团队管理员可维护、成员只读及无权限不查功能；撤权�
   await enter(page)
   await page.getByLabel('管理范围').selectOption(team)
   await expect(page.getByText('当前范围没有读取功能绑定的权限。')).toBeVisible()
+  const refresh = page.getByRole('button', { name: '刷新功能' })
+  await expect(refresh).toBeDisabled()
+  await expect(refresh).toHaveAttribute('title', '需要读取功能绑定的权限')
   expect(reads).toBe(before)
 })
 
