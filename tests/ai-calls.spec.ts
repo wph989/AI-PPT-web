@@ -63,6 +63,7 @@ const log: AiCallLog = {
   finishedAt: null,
   revision: 3,
   physicalState: 'unknown',
+  capacityReleaseAt: '2026-10-10T00:00:30Z',
 }
 const invocation: AiInvocation = {
   id: invocationId,
@@ -137,6 +138,7 @@ test('调用记录分页筛选、未知调用链只读刷新、焦点与桌面�
                 id: '00000000-0000-4000-8000-000000000008',
                 status: 'succeeded',
                 physicalState: 'ended',
+                capacityReleaseAt: null,
               },
             ]
           : [log],
@@ -153,8 +155,10 @@ test('调用记录分页筛选、未知调用链只读刷新、焦点与桌面�
   await enter(page)
   const region = page.getByRole('region', { name: '调用记录', exact: true })
   await expect(region.getByText('未知或不适用', { exact: true })).toBeVisible()
+  await expect(region.getByText(/已于 .* 到期；供应商结果仍未知，不能视为成功/)).toBeVisible()
   await region.getByRole('button', { name: '下一页' }).click()
   await expect(region.getByText('第 2 页', { exact: false })).toBeVisible()
+  await expect(region.getByText('本地容量租约', { exact: false })).toHaveCount(0)
   await region.getByRole('button', { name: '上一页' }).click()
   await region.getByRole('combobox', { name: '请求状态', exact: true }).selectOption('unknown')
   await region.getByRole('button', { name: '查询', exact: true }).click()
@@ -169,8 +173,9 @@ test('调用记录分页筛选、未知调用链只读刷新、焦点与桌面�
   const detail = page.getByRole('dialog', { name: '调用详情', exact: true })
   await expect(detail.getByText('等待结果核对', { exact: true })).toBeVisible()
   await expect(
-    detail.getByText('请求结果尚未确认，物理工作可能仍在进行。刷新仅查询已有记录，不重发请求。')
+    detail.getByText('本地容量租约到期只释放本机并发槽，不代表供应商已结束或结果成功。')
   ).toBeVisible()
+  await expect(detail.getByText(/已于 .* 到期；供应商结果仍未知，不能视为成功/)).toBeVisible()
   await expect(page.getByLabel('管理范围')).toBeDisabled()
   await detail.getByRole('button', { name: '刷新调用链' }).click()
   await expect.poll(() => chainReads).toBe(2)

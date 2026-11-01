@@ -85,6 +85,12 @@
                 >{{ statusNames[call.status] }}</span
               ><small>{{ physicalNames[call.physicalState] }}</small
               ><small>{{ dispositionNames[call.resultDisposition] }}</small>
+              <small
+                v-if="call.capacityReleaseAt"
+                class="capacity-lease"
+                :class="{ released: capacityReleased(call) }"
+                >{{ capacityLeaseText(call) }}</small
+              >
               <small>{{ call.latencyMs === null ? '耗时尚未确认' : `${call.latencyMs} ms` }}</small>
             </td>
             <td>
@@ -190,6 +196,7 @@
           </dl>
           <p v-if="chain.status === 'waiting'" class="design-notice">
             请求结果尚未确认，物理工作可能仍在进行。刷新仅查询已有记录，不重发请求。
+            本地容量租约到期只释放本机并发槽，不代表供应商已结束或结果成功。
           </p>
           <h3>实际请求链</h3>
           <ol class="call-chain">
@@ -210,6 +217,10 @@
                     {{ physicalNames[request.physicalState] }} ·
                     {{ dispositionNames[request.resultDisposition] }}
                   </dd>
+                  <template v-if="request.capacityReleaseAt">
+                    <dt>本地容量租约</dt>
+                    <dd>{{ capacityLeaseText(request) }}</dd>
+                  </template>
                   <dt>HTTP 状态 / 耗时</dt>
                   <dd>
                     {{ request.httpStatus ?? '未收到' }} ·
@@ -319,6 +330,14 @@ function usageText(call: AiCallLog) {
   if (u.costAmount !== null && u.currency)
     parts.push(`${u.estimated ? '估算 ' : ''}${u.costAmount} ${u.currency}`)
   return parts.length ? parts.join('；') : '未知或不适用'
+}
+const capacityReleased = (call: AiCallLog) =>
+  Boolean(call.capacityReleaseAt && Date.parse(call.capacityReleaseAt) <= Date.now())
+function capacityLeaseText(call: AiCallLog) {
+  if (!call.capacityReleaseAt) return ''
+  return capacityReleased(call)
+    ? `已于 ${formatTime(call.capacityReleaseAt)} 到期；供应商结果仍未知，不能视为成功`
+    : `将于 ${formatTime(call.capacityReleaseAt)} 到期；供应商结果仍未知`
 }
 const canRead = computed(() => props.actions.includes('ai.use'))
 const busy = ref(false),
@@ -491,6 +510,13 @@ onActivated(() => {
   grid-template-columns: 150px 1fr;
   gap: 12px;
   margin: 20px 0;
+}
+.capacity-lease {
+  color: #3157d5;
+  overflow-wrap: anywhere;
+}
+.capacity-lease.released {
+  color: #8a5a00;
 }
 .call-detail dd {
   margin: 0;
