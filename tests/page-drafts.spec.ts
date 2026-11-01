@@ -737,7 +737,7 @@ test('草稿迟到响应不覆盖重开后的新页，撤权清除原生预览�
   await expect(image).toHaveCount(0)
 })
 
-test('无变化矩形保留预设与主题引用，文本字体缺口返回局部诊断', async ({ page }) => {
+test('无变化矩形保留预设与主题引用，形状内文字返回拆分诊断', async ({ page }) => {
   await routeDraft(page)
   await page.goto('/')
   const result = await page.evaluate(async (draft) => {
@@ -780,5 +780,5 @@ test('无变化矩形保留预设与主题引用，文本字体缺口返回局�
     }
     return { unchanged: original === JSON.stringify(output.page), diagnostic }
   }, draftFixture().envelope.draft)
-  expect(result).toEqual({ unchanged: true, diagnostic: 'FONT_NOT_READY' })
+  expect(result).toEqual({ unchanged: true, diagnostic: 'UNSUPPORTED_OBJECT' })
 })

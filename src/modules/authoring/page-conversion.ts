@@ -1,7 +1,10 @@
 import type {
   DocWriteColor,
+  DocWriteFontReference,
   DocWritePathCommand,
+  DocWriteRunStyle,
   DocWriteShapeContent,
+  DocWriteTextElement,
   DocumentPage,
   DocumentModel,
   GeneratedPageDraft,
@@ -11,7 +14,7 @@ import { publicValidator } from '@aippt/protocol/validate'
 import { SVGPathData } from 'svg-pathdata'
 import tinycolor from 'tinycolor2'
 import { toPptistDocument } from '../editor/pptist-adapter'
-import type { PPTShapeElement, Slide } from '@/types/slides'
+import type { Slide } from '@/types/slides'
 
 export const pageAdapterVersion = 'aippt.svg-browser.v1'
 export const pageRendererVersion = 'pptist-82ecf100'
@@ -120,24 +123,37 @@ const paintAttributes = new Set([
   'stroke-miterlimit',
   'opacity',
 ])
+// 字体属性既影响预览也用于核对SVG与逻辑文本；只允许文字或其继承组声明，避免普通形状被静默改字。
+const textAttributes = new Set(['font-family', 'font-size', 'font-weight', 'text-anchor'])
+const textStyleNodes = new Set(['svg', 'g', 'text', 'tspan'])
 function paint(node: Element, inherited: Record<string, string>, key: string | null) {
   const result = { ...inherited }
+  const allowed = new Set([
+    'id',
+    'transform',
+    'style',
+    ...paintAttributes,
+    ...(nodeAttributes[node.localName] ?? []),
+  ])
+  if (textStyleNodes.has(node.localName)) for (const name of textAttributes) allowed.add(name)
   for (const attribute of Array.from(node.attributes)) {
     if (attribute.namespaceURI && attribute.name !== 'xmlns')
       reject('UNSUPPORTED_SYNTAX', attribute.name, '不允许外部命名空间或资源引用。', key)
-    if (
-      !['id', 'transform', 'style', ...paintAttributes, ...nodeAttributes[node.localName]].includes(
-        attribute.name
-      )
-    )
+    if (!allowed.has(attribute.name))
       reject('UNSUPPORTED_SYNTAX', attribute.name, '该SVG属性尚未映射到原生对象。', key)
-    if (paintAttributes.has(attribute.name)) result[attribute.name] = attribute.value
+    if (paintAttributes.has(attribute.name) || textAttributes.has(attribute.name))
+      result[attribute.name] = attribute.value
   }
   for (const entry of (node.getAttribute('style') ?? '').split(';').filter((s) => s.trim())) {
     const pair = entry.split(':')
-    if (pair.length !== 2 || !paintAttributes.has(pair[0].trim()))
+    const name = pair[0].trim()
+    if (
+      pair.length !== 2 ||
+      (!paintAttributes.has(name) && !textAttributes.has(name)) ||
+      (textAttributes.has(name) && !textStyleNodes.has(node.localName))
+    )
       reject('UNSUPPORTED_SYNTAX', 'style', '仅允许已映射的局部绘制属性。', key)
-    result[pair[0].trim()] = pair[1].trim()
+    result[name] = pair[1].trim()
   }
   // SVG组透明度作用于合成结果，不能分摊到子对象，否则重叠画面会改变。
   if (['g', 'svg'].includes(node.localName) && result.opacity && Number(result.opacity) !== 1)
@@ -226,7 +242,7 @@ function commands(path: SVGPathData, key: string): DocWritePathCommand[] {
     }
   })
 }
-function color(value: string, alpha: string | undefined, key: string): DocWriteColor {
+function color(value: string, alpha: string | undefined, key: string | null): DocWriteColor {
   if (!/^#[a-f\d]{3,8}$/i.test(value) && !/^(?:rgba?\([\d\s.,%]+\)|[a-z]+)$/i.test(value))
     reject('UNSUPPORTED_SYNTAX', 'color', '颜色不能包含URL、变量或外部引用。', key)
   const parsed = tinycolor(value)
@@ -345,6 +361,206 @@ function nativeEditPage(draft: GeneratedPageDraft, root: Element): ConvertedPage
   }
 }
 
+interface ResolvedTextStyle {
+  fontSize: number
+  fontFamily: string
+  bold: boolean
+  color: DocWriteColor
+  alignment: 'left' | 'center' | 'right'
+  lineHeight: number
+}
+
+interface SvgTextLine {
+  text: string
+  x: number
+  y: number
+  style: Record<string, string>
+}
+
+function normalizeFamily(value: string, key: string | null): string {
+  const family = value.trim().replace(/^['"]|['"]$/g, '')
+  if (!family || /[,"]/u.test(family))
+    reject('UNSUPPORTED_SYNTAX', 'font-family', '字体名称必须唯一且不能包含回退列表。', key)
+  return family
+}
+
+function fontFamily(
+  value: DocWriteFontReference | null | undefined,
+  theme: GeneratedPageDraft['environment']['theme'],
+  key: string | null
+): string {
+  if (value?.kind === 'explicit') return normalizeFamily(value.fontFamily, key)
+  const token = value?.kind === 'theme' ? value.token : 'minorEastAsian'
+  const entry = theme.fonts.find((candidate) => candidate.token === token)
+  if (!entry) reject('SEMANTIC_MISMATCH', 'font', '主题缺少可用的文字字体。', key)
+  return normalizeFamily(entry.font.fontFamily, key)
+}
+
+function textValue(element: DocWriteTextElement): string {
+  return element.content.paragraphs
+    .flatMap((paragraph) => paragraph.runs.map((run) => (run.kind === 'text' ? run.text : '\n')))
+    .join('')
+}
+
+/**
+ * 文本几何必须由同一套样式推导；混合run会让Canvas测量、PPTist行框和SVG锚点无法一致，
+ * 因此先返回局部修复诊断，不能按首个run静默转换。
+ */
+function textStyle(
+  element: DocWriteTextElement,
+  theme: GeneratedPageDraft['environment']['theme'],
+  key: string | null,
+  resolveColor: (value: DocWriteColor, key: string | null) => DocWriteColor
+): ResolvedTextStyle | null {
+  const paragraphs = element.content.paragraphs
+  const runs = paragraphs.flatMap((paragraph) =>
+    paragraph.runs.flatMap((run) => (run.kind === 'text' ? [run] : []))
+  )
+  if (!runs.length) return null
+  const fallbackColor = theme.colors.find((entry) => entry.token === 'dk1')?.color
+  if (!fallbackColor) reject('SEMANTIC_MISMATCH', 'color', '主题缺少正文默认颜色。', key)
+  const resolve = (value: DocWriteColor) => {
+    const resolved = resolveColor(value, key)
+    if (resolved.kind !== 'srgb')
+      reject('UNSUPPORTED_OBJECT', 'color', '文字颜色尚未解析为SRGB。', key)
+    return color(resolved.value, String(resolved.alpha), key)
+  }
+  let result: ResolvedTextStyle | null = null
+  for (const run of runs) {
+    const style: DocWriteRunStyle = run.runStyle
+    if (
+      style.italic ||
+      (style.underline && style.underline !== 'none') ||
+      style.strike ||
+      style.baselineOffset ||
+      style.characterSpacing ||
+      style.fontAxes?.length ||
+      (style.fontWeight !== undefined &&
+        style.fontWeight !== null &&
+        ![400, 700].includes(style.fontWeight))
+    )
+      reject('UNSUPPORTED_OBJECT', 'text', '斜体、装饰、字距及基线和可变字体尚未接通。', key)
+    const fontSize = style.fontSize ?? 16
+    if (!(fontSize > 0)) reject('INVALID_SVG', 'font-size', '文字字号必须大于零。', key)
+    const candidate = {
+      fontSize,
+      fontFamily: fontFamily(style.font, theme, key),
+      bold: style.bold === true || style.fontWeight === 700,
+      color: resolve(style.color ?? fallbackColor),
+      alignment: 'left' as const,
+      lineHeight: 1,
+    }
+    if (
+      result &&
+      (!close(result.fontSize, candidate.fontSize) ||
+        result.fontFamily !== candidate.fontFamily ||
+        result.bold !== candidate.bold ||
+        !same(result.color, candidate.color))
+    )
+      reject(
+        'UNSUPPORTED_OBJECT',
+        'text',
+        '同一文本对象暂只支持统一的字体、字号、字重和颜色。',
+        key
+      )
+    result = candidate
+  }
+  const alignments = paragraphs.map((paragraph) => paragraph.paragraphStyle.alignment ?? 'left')
+  if (
+    alignments.some(
+      (alignment) => !['left', 'center', 'right'].includes(alignment) || alignment !== alignments[0]
+    )
+  )
+    reject('UNSUPPORTED_OBJECT', 'alignment', '同一文本对象暂只支持统一且有限的段落对齐。', key)
+  const lineHeights = paragraphs.map((paragraph) => {
+    const spacing = paragraph.paragraphStyle.lineSpacing
+    if (spacing && spacing.kind !== 'multiple')
+      reject('UNSUPPORTED_OBJECT', 'lineSpacing', '固定行距尚未接通文本几何转换。', key)
+    const value = spacing?.kind === 'multiple' ? spacing.value : 1
+    if (!(value > 0)) reject('INVALID_SVG', 'lineSpacing', '行距必须大于零。', key)
+    return value
+  })
+  const lineHeight = lineHeights[0] ?? 1
+  if (lineHeights.some((value) => !close(value, lineHeight)))
+    reject('UNSUPPORTED_OBJECT', 'lineSpacing', '同一文本对象的行距必须一致。', key)
+  return {
+    ...result!,
+    alignment: alignments[0] as ResolvedTextStyle['alignment'],
+    lineHeight,
+  }
+}
+
+/**
+ * 浏览器已加载固定字体时用Canvas取得字宽和升降部；测试环境的无Canvas回退只验证结构，
+ * 不能替代生产预览，因此该回退不写入任何伪造的字体资源。
+ */
+function measureText(text: string, fontSize: number, family: string, bold: boolean) {
+  // jsdom没有Canvas实现，直接探测构造器可避免调用未实现的getContext并输出噪声错误。
+  if (typeof document !== 'undefined' && typeof CanvasRenderingContext2D !== 'undefined') {
+    try {
+      const context = document.createElement('canvas').getContext('2d')
+      if (context) {
+        context.font = `${bold ? 700 : 400} ${fontSize}px ${JSON.stringify(family)}`
+        const metrics = context.measureText(text)
+        return {
+          width: metrics.width,
+          ascent:
+            metrics.fontBoundingBoxAscent || metrics.actualBoundingBoxAscent || fontSize * 0.8,
+          descent:
+            metrics.fontBoundingBoxDescent || metrics.actualBoundingBoxDescent || fontSize * 0.2,
+        }
+      }
+    } catch {
+      // 无Canvas的测试环境继续走保守估算；生产环境字体已在转换前加载。
+    }
+  }
+  return {
+    width: Array.from(text).reduce(
+      (width, character) =>
+        width + (/[\u2E80-\u9FFF\uF900-\uFAFF]/u.test(character) ? fontSize : fontSize * 0.58),
+      0
+    ),
+    ascent: fontSize * 0.8,
+    descent: fontSize * 0.2,
+  }
+}
+
+function svgTextLines(
+  node: Element,
+  key: string,
+  inherited: Record<string, string>
+): SvgTextLine[] {
+  const children = Array.from(node.children)
+  if (children.some((child) => child.localName !== 'tspan' || child.children.length))
+    reject('UNSUPPORTED_OBJECT', 'text', '文字只能包含纯文本或单层tspan。', key)
+  const directText = Array.from(node.childNodes).some(
+    (child) => child.nodeType === Node.TEXT_NODE && !!child.textContent?.trim()
+  )
+  if (children.length && directText)
+    reject('UNSUPPORTED_OBJECT', 'text', '文字不能同时使用直接文本和tspan。', key)
+  if (!children.length) {
+    if (node.getAttribute('x') === null || node.getAttribute('y') === null)
+      reject('INVALID_SVG', 'text', '文字必须提供明确的x和y锚点。', key)
+    return [
+      {
+        text: node.textContent ?? '',
+        x: number(node, 'x', key),
+        y: number(node, 'y', key),
+        style: paint(node, inherited, key),
+      },
+    ]
+  }
+  return children.map((child) => {
+    if (child.getAttribute('transform') !== null)
+      reject('UNSUPPORTED_SYNTAX', 'transform', '暂不支持tspan局部变换。', key)
+    const x = child.getAttribute('x') === null ? null : number(child, 'x', key)
+    const y = child.getAttribute('y') === null ? null : number(child, 'y', key)
+    if (x === null || y === null)
+      reject('INVALID_SVG', 'text', '每个tspan都必须明确x和y锚点。', key)
+    return { text: child.textContent ?? '', x, y, style: paint(child, inherited, key) }
+  })
+}
+
 /** SVG始终在惰性XML树中读取；只生成已验证的原生对象，绝不把原SVG插入页面或作为整页图片。 */
 export function convertPageDraft(draft: GeneratedPageDraft): ConvertedPage {
   if (publicValidator.check('GeneratedPageDraft', draft).length)
@@ -447,7 +663,7 @@ export function convertPageDraft(draft: GeneratedPageDraft): ConvertedPage {
     reject('IDENTITY_MISMATCH', 'elementOrder', '页面顺序与对象身份不一致。')
   const seenNodes = new Set<string>(),
     consumed = new Set<string>(),
-    rendered: PPTShapeElement[] = []
+    visualOrder: string[] = []
   const visit = (
     node: Element,
     parent: Matrix,
@@ -495,13 +711,125 @@ export function convertPageDraft(draft: GeneratedPageDraft): ConvertedPage {
     if (!binding || !elements.has(binding.id) || consumed.has(binding.id))
       reject('IDENTITY_MISMATCH', 'identityMap', '可视对象必须唯一绑定本页已登记对象。', key)
     const element = elements.get(binding.id)!
-    if (element.kind === 'text' || (element.kind === 'shape' && element.content.text))
+    if (element.kind === 'shape' && element.content.text)
       reject(
-        'FONT_NOT_READY',
-        'text',
-        '固定字体度量与逻辑文本布局尚未接通，不能用系统字体替代后提交。',
+        'UNSUPPORTED_OBJECT',
+        'shape.text',
+        '形状内文字尚未接通原生转换；请把文字拆成独立kind=text元素，并各自绑定SVG文字节点。',
         key
       )
+    if (element.kind === 'text') {
+      if (node.localName !== 'text' || element.parentId || element.originRef)
+        reject('SEMANTIC_MISMATCH', 'kind', '文本对象必须唯一绑定SVG文字叶子节点。', key)
+      if (
+        (element.style.fill && element.style.fill.kind !== 'none') ||
+        element.style.line ||
+        element.style.shadow ||
+        (element.style.opacity ?? 1) !== 1
+      )
+        reject('UNSUPPORTED_OBJECT', 'style', '文本对象背景、描边、阴影和透明度尚未接通。', key)
+      if (element.content.textFrame.direction !== 'horizontal')
+        reject('UNSUPPORTED_OBJECT', 'direction', '竖排文字尚未接通原生转换。', key)
+      const style = textStyle(element, draft.environment.theme, key, resolveColor)
+      if (!style) reject('INVALID_SVG', 'text', '文本对象缺少可转换的文字run。', key)
+      const lines = svgTextLines(node, key, styles)
+      if (
+        lines
+          .map((line) => line.text)
+          .join('')
+          .trim() !== textValue(element).replace(/\r?\n/g, '').trim()
+      )
+        reject('SEMANTIC_MISMATCH', 'text', 'SVG全文与语义文字不一致。', key)
+      const sx = Math.hypot(matrix[0], matrix[1]),
+        sy = Math.hypot(matrix[2], matrix[3])
+      if (
+        !close(matrix[1], 0) ||
+        !close(matrix[2], 0) ||
+        !close(matrix[0], matrix[3]) ||
+        matrix[0] <= 0 ||
+        !close(sx, sy)
+      )
+        reject('UNSUPPORTED_SYNTAX', 'transform', '文本只支持等比缩放和平移。', key)
+      const anchors = new Set(lines.map((line) => line.style['text-anchor'] ?? 'start'))
+      if (anchors.size !== 1)
+        reject('UNSUPPORTED_OBJECT', 'text-anchor', '多行文字必须使用同一锚点。', key)
+      const anchor = [...anchors][0]
+      if (!['start', 'middle', 'end'].includes(anchor))
+        reject('UNSUPPORTED_SYNTAX', 'text-anchor', '文字锚点尚未完成映射。', key)
+      const alignment = anchor === 'middle' ? 'center' : anchor === 'end' ? 'right' : 'left'
+      if (style.alignment !== alignment)
+        reject('SEMANTIC_MISMATCH', 'alignment', 'SVG文字锚点与语义段落对齐不一致。', key)
+      if (new Set(lines.map((line) => line.x)).size > 1)
+        reject('UNSUPPORTED_OBJECT', 'text', '多行文字暂不支持不同x锚点。', key)
+      if (lines.some((line, index) => index && line.y <= lines[index - 1].y))
+        reject('UNSUPPORTED_OBJECT', 'text', '多行文字基线必须按阅读顺序递增。', key)
+      for (const line of lines) {
+        const rawSize = line.style['font-size']
+        if (rawSize === undefined)
+          reject('INVALID_SVG', 'font-size', 'SVG文字必须显式声明字号。', key)
+        const svgSize = singleNumber(rawSize, 'font-size', key)
+        if (!(svgSize > 0) || !close(svgSize * sx, style.fontSize))
+          reject('SEMANTIC_MISMATCH', 'font-size', 'SVG字号与语义run字号不一致。', key)
+        const rawFamily = line.style['font-family']
+        if (rawFamily === undefined)
+          reject('INVALID_SVG', 'font-family', 'SVG文字必须显式声明字体。', key)
+        if (normalizeFamily(rawFamily, key) !== style.fontFamily)
+          reject('SEMANTIC_MISMATCH', 'font-family', 'SVG字体与语义run字体不一致。', key)
+        const rawWeight = line.style['font-weight']
+        const weight =
+          rawWeight === undefined || rawWeight === 'normal'
+            ? 400
+            : rawWeight === 'bold'
+              ? 700
+              : Number(rawWeight)
+        if (![400, 700].includes(weight) || (weight === 700) !== style.bold)
+          reject('SEMANTIC_MISMATCH', 'font-weight', 'SVG字重与语义run字重不一致。', key)
+        const opacity = line.style.opacity === undefined ? 1 : Number(line.style.opacity)
+        if (!Number.isFinite(opacity) || opacity !== 1)
+          reject('UNSUPPORTED_OBJECT', 'opacity', '文字局部透明度尚未接通。', key)
+        if (line.style.stroke && line.style.stroke !== 'none')
+          reject('UNSUPPORTED_OBJECT', 'stroke', '文字描边尚未接通原生转换。', key)
+        const fill = color(line.style.fill ?? '#000000', line.style['fill-opacity'], key)
+        if (!same(fill, style.color))
+          reject('SEMANTIC_MISMATCH', 'fill', 'SVG文字颜色与语义run颜色不一致。', key)
+      }
+      const width = Math.max(
+        ...lines.map(
+          (line) => measureText(line.text, style.fontSize, style.fontFamily, style.bold).width
+        )
+      )
+      if (!(width > 0)) reject('INVALID_SVG', 'text', '文字必须包含可测量内容。', key)
+      const firstBaseline = matrix[3] * lines[0].y + matrix[5]
+      const lastBaseline = matrix[3] * lines[lines.length - 1].y + matrix[5]
+      const metrics = measureText(lines[0].text, style.fontSize, style.fontFamily, style.bold)
+      const lineBox = style.fontSize * style.lineHeight
+      const baselineFromTop = (lineBox - metrics.ascent - metrics.descent) / 2 + metrics.ascent
+      const anchorX = matrix[0] * lines[0].x + matrix[4]
+      const geometry = {
+        x: anchorX - (anchor === 'middle' ? width / 2 : anchor === 'end' ? width : 0),
+        y: firstBaseline - baselineFromTop,
+        width,
+        height: lastBaseline - firstBaseline + lineBox,
+        rotation: 0,
+        flipX: false,
+        flipY: false,
+      }
+      if (element.protection.geometry && !same(element.geometry, geometry))
+        reject('OUT_OF_SCOPE', 'geometry', '转换会改变受保护的文本几何。', key)
+      const nextFrame = {
+        ...element.content.textFrame,
+        margins: { left: 0, top: 0, right: 0, bottom: 0 },
+        verticalAlign: 'top' as const,
+        direction: 'horizontal' as const,
+      }
+      if (element.protection.content && !same(element.content.textFrame, nextFrame))
+        reject('OUT_OF_SCOPE', 'content', '转换会改变受保护的文本排版。', key)
+      element.geometry = geometry
+      element.content = { ...element.content, textFrame: nextFrame }
+      consumed.add(element.elementId)
+      visualOrder.push(element.elementId)
+      return
+    }
     if (element.kind !== 'shape' || element.parentId || element.originRef)
       reject('UNSUPPORTED_OBJECT', 'kind', '该对象或继承关系尚未完成原生映射。', key)
     if (node.children.length || node.textContent?.trim())
@@ -634,46 +962,26 @@ export function convertPageDraft(draft: GeneratedPageDraft): ConvertedPage {
     if (!same(element.content.geometrySource, source)) element.content.geometrySource = source
     if (!same(element.style, style)) element.style = style
     consumed.add(element.elementId)
-    rendered.push({
-      id: element.elementId,
-      type: 'shape',
-      left: geometry.x,
-      top: geometry.y,
-      width: geometry.width,
-      height: geometry.height,
-      rotate: geometry.rotation,
-      flipV: geometry.flipY,
-      viewBox: [w, h],
-      path: path.encode(),
-      fixedRatio: false,
-      fill: fill.kind === 'solid' ? previewColor(fill.color, key) : 'transparent',
-      opacity,
-      outline: line
-        ? { width: line.width, color: previewColor(line.color, key), style: 'solid' }
-        : { width: 0, color: 'transparent' },
-      lock: element.protection.geometry || element.protection.content,
-    })
+    visualOrder.push(element.elementId)
   }
   visit(root, base, {}, 0)
   if (
     consumed.size !== elements.size ||
-    rendered.some((element, i) => element.id !== page.elementOrder[i])
+    visualOrder.length !== page.elementOrder.length ||
+    visualOrder.some((id, index) => id !== page.elementOrder[index])
   )
     reject('SEMANTIC_MISMATCH', 'elementOrder', 'SVG可视内容、对象范围或堆叠顺序与语义不一致。')
   if (publicValidator.check('DocumentPage', page).length)
     reject('SEMANTIC_MISMATCH', 'page', '转换后的页面不符合权威模型协议。')
-  return {
-    page,
-    slide: {
-      id: page.slideId,
-      elements: rendered,
-      remark: page.notes,
-      background:
-        page.background?.kind === 'solid'
-          ? { type: 'solid', color: previewColor(page.background.color) }
-          : { type: 'solid', color: '#ffffff' },
-    },
-    width,
-    height,
+  try {
+    // 形状和文本统一走既有PPTist投影，避免转换器另维护一份不完整的Slide字段。
+    const view = toPptistDocument(draftDocument({ ...draft, semanticPage: page }), new Map(), width)
+    return { page, slide: view.slides[0], width: view.width, height: view.height }
+  } catch (error) {
+    return reject(
+      'UNSUPPORTED_OBJECT',
+      'page',
+      error instanceof Error ? error.message : '转换为原生页面失败。'
+    )
   }
 }
