@@ -32,7 +32,12 @@
           </button>
         </li>
       </ul>
-      <button type="button" :disabled="disabled || !canRead || uploadLocked" @click="toggle">
+      <button
+        v-if="!initiallyOpen"
+        type="button"
+        :disabled="disabled || !canRead || uploadLocked"
+        @click="toggle"
+      >
         {{ opened ? '收起附件选择' : '选择或上传附件' }}
       </button>
       <div v-if="opened">

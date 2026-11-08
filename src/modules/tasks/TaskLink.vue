@@ -15,13 +15,14 @@
       <h2 tabindex="-1">关联任务详情</h2>
       <button ref="closeButton" type="button" @click="close">关闭任务详情</button>
     </header>
-    <TaskCenter :initial-task-id="taskId" detail-only />
+    <TaskCenter :initial-task-id="taskId" detail-only @open-deck="openDeck" />
   </dialog>
 </template>
 <script setup lang="ts">
 import { nextTick, onBeforeUnmount, ref, watch } from 'vue'
 import { useSession } from '../identity/session'
 import { api, ApiError } from '../shared/api'
+import { writeLocation } from '../shared/page-location'
 import TaskCenter from './TaskCenter.vue'
 const props = defineProps<{ taskId: string; canRead: boolean; label?: string }>()
 const session = useSession(),
@@ -46,6 +47,13 @@ const opened = ref(false),
 const trigger = ref<HTMLButtonElement>(),
   dialog = ref<HTMLDialogElement>(),
   closeButton = ref<HTMLButtonElement>()
+function openDeck(deckId: string) {
+  // 关联任务可嵌在上传或定时面板中，通过统一页面位置交接，关闭原模态后重新读取文稿授权。
+  dialog.value?.close()
+  opened.value = false
+  writeLocation('authoring', deckId)
+  window.dispatchEvent(new PopStateEvent('popstate'))
+}
 async function close() {
   dialog.value?.close()
   opened.value = false

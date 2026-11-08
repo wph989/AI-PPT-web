@@ -190,8 +190,8 @@ const tabs = computed<{ key: Tab; label: string }[]>(() => [
   align-items: center;
   min-height: 46px;
   padding: 12px 2px 14px;
-  color: #677890;
-  font-size: 14px;
+  color: var(--ui-muted);
+  font-size: 15px;
   white-space: nowrap;
 }
 .ai-management > .line-tabs button[aria-current='page'] {

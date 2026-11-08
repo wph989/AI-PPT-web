@@ -1,7 +1,8 @@
 import { expect, test, type Page, type TestInfo } from '@playwright/test'
-import type { Template, TemplateVersion } from '@aippt/protocol/types'
+import type { Template, TemplateVersion, TemplatePreviewBundle } from '@aippt/protocol/types'
 import { publicValidator } from '@aippt/protocol/validate'
 import { navigate } from './navigation'
+import { draftFixture } from './page-draft-fixture'
 
 const owner = '00000000-0000-4000-8000-000000000001',
   templateId = '00000000-0000-4000-8000-000000000002',
@@ -251,6 +252,64 @@ async function openReport(page: Page) {
   await page.getByRole('button', { name: '查看报告与布局', exact: true }).click()
   await expect(page.getByRole('heading', { name: '版本解析与验证', exact: true })).toBeFocused()
 }
+
+test('布局映射并置真实PPTist预览，槽位高亮随布局切换', async ({ page }, info) => {
+  const f = await fixture(page)
+  const samples = f.version.mapping!.layouts.map((layout) => {
+    const { workspace, envelope } = draftFixture()
+    const model = workspace.documentModel
+    model.pages = [envelope.draft.semanticPage]
+    model.slideOrder = [model.pages[0].slideId]
+    model.pages[0].layoutRef = {
+      templateVersionId: versionId,
+      layoutId: layout.layoutId,
+      masterId: null,
+      themeId: null,
+    }
+    model.pages[0].elements[0].originRef = {
+      sourcePartGraphRef: null,
+      sourceObjectRef: null,
+      templateRef: model.pages[0].layoutRef,
+      placeholderRef: layout.slots[0].objectId,
+    }
+    return {
+      sampleId: crypto.randomUUID(),
+      prototypeId: model.pages[0].slideId,
+      kind: 'original' as const,
+      model,
+    }
+  })
+  const bundle: TemplatePreviewBundle = {
+    templateVersionId: versionId,
+    revision: 1,
+    inputHash: 'a'.repeat(64),
+    packageHash: 'b'.repeat(64),
+    bundleHash: 'c'.repeat(64),
+    samples,
+  }
+  expect(publicValidator.check('TemplatePreviewBundle', bundle)).toEqual([])
+  await page.route(`**/template-versions/${versionId}/preview`, (route) =>
+    route.fulfill({ json: bundle })
+  )
+  await openReport(page)
+  await page.getByRole('button', { name: '在画面中查看槽位 1' }).click()
+  await expect(page.getByText('已高亮所选槽位', { exact: true })).toBeVisible()
+  for (const width of [1440, 1920, 2560]) {
+    await page.setViewportSize({ width, height: 1000 })
+    const stage = (await page.locator('.mapping-preview .preview-stage').boundingBox())!
+    const target = (await page.locator('.slot-highlight').boundingBox())!
+    expect(target.x - stage.x).toBeCloseTo((stage.width * 10) / 720, 0)
+    expect(target.width).toBeCloseTo((stage.width * 180) / 720, 0)
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
+    await page
+      .locator('.mapping-workspace')
+      .screenshot({ path: info.outputPath(`mapping-preview-${width}.png`) })
+  }
+  await page.getByRole('combobox', { name: '当前布局', exact: true }).selectOption('1')
+  await page.getByRole('button', { name: '在画面中查看槽位 1' }).click()
+  await expect(page.getByText('已高亮所选槽位', { exact: true })).toBeVisible()
+  expect(f.writes).toHaveLength(0)
+})
 
 test('P07目录卡片、列表、长标题、搜索清除及游标分页', async ({ page }, info) => {
   const f = await fixture(page)

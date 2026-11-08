@@ -74,6 +74,18 @@
         <li v-for="finding in visibleFindings" :key="finding.id">
           <strong>{{ severityName(finding.severity) }}</strong>
           <span>{{ finding.message }}</span>
+          <p v-if="finding.suggestion" class="finding-suggestion">建议：{{ finding.suggestion }}</p>
+          <div class="finding-location">
+            <span class="muted">{{ location(finding).label }}</span>
+            <button
+              v-if="location(finding).available"
+              type="button"
+              :disabled="busy || !canAccess || !canLocate"
+              @click="locate(finding)"
+            >
+              查看位置
+            </button>
+          </div>
         </li>
       </ul>
       <button
@@ -95,11 +107,21 @@
       <p class="muted">检查结果可在任务中心继续查看任务状态。</p>
     </section>
   </dialog>
+  <button v-if="minimized && canAccess" type="button" class="quality-return" @click="reopen">
+    返回检查结果（{{ result?.findingCount ?? 0 }}）
+  </button>
 </template>
 
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
-import type { Accepted, QualityCheck, QualityInput } from '@aippt/protocol/types'
+import type {
+  Accepted,
+  DocumentModel,
+  Finding,
+  QualityCheck,
+  QualityInput,
+} from '@aippt/protocol/types'
+import { findingLocation } from './finding-location'
 import { api, ApiError } from '../shared/api'
 import { useSession } from '../identity/session'
 import {
@@ -113,8 +135,24 @@ const props = defineProps<{
   deckId: string
   deckVersionId: string
   trigger: HTMLElement | null
+  model?: DocumentModel
+  canLocate?: boolean
 }>()
-const emit = defineEmits<{ close: [] }>()
+const emit = defineEmits<{ close: []; locate: [finding: Finding] }>()
+const minimized = ref(false)
+const location = (finding: Finding) =>
+  findingLocation(finding, props.model, props.deckVersionId, result.value?.stale)
+function locate(finding: Finding) {
+  if (!canAccess.value || !props.canLocate || !location(finding).available) return
+  minimized.value = true
+  dialog.value?.close()
+  emit('locate', finding)
+}
+function reopen() {
+  minimized.value = false
+  dialog.value?.showModal()
+  heading.value?.focus()
+}
 const session = useSession()
 const ownerId = session.me?.user.id ?? ''
 
@@ -445,5 +483,23 @@ footer {
 
 .findings-toggle {
   margin-top: 12px;
+}
+.finding-suggestion,
+.finding-location {
+  grid-column: 2;
+  margin: 0;
+}
+.finding-location {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+}
+.quality-return {
+  position: fixed;
+  right: 32px;
+  bottom: 60px;
+  z-index: 20;
+  border-color: var(--ui-brand);
 }
 </style>

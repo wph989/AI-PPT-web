@@ -2,6 +2,7 @@
   <div class="rich-text-base">
     <SelectGroup class="row">
       <Select
+        label="字体"
         style="width: 60%;"
         :value="richTextAttrs.fontname"
         search
@@ -15,6 +16,7 @@
         </template>
       </Select>
       <Select
+        label="字号"
         style="width: 40%;"
         :value="richTextAttrs.fontsize"
         search

@@ -337,7 +337,16 @@
   </section>
 </template>
 <script setup lang="ts">
-import { computed, nextTick, onActivated, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import {
+  computed,
+  defineAsyncComponent,
+  nextTick,
+  onActivated,
+  onBeforeUnmount,
+  onMounted,
+  ref,
+  watch,
+} from 'vue'
 import type {
   Accepted,
   Template,
@@ -352,7 +361,7 @@ import TemplateVersionDetails from './TemplateVersionDetails.vue'
 import TemplateImportPanel from './TemplateImportPanel.vue'
 import TemplateLifecyclePanel from './TemplateLifecyclePanel.vue'
 import TemplateCover from './TemplateCover.vue'
-import TemplateWorkspace from './TemplateWorkspace.vue'
+const TemplateWorkspace = defineAsyncComponent(() => import('./TemplateWorkspace.vue'))
 import { removeTemplateEdit } from './template-edit-save'
 const props = defineProps<{ selectionMode?: 'create' | 'change' }>()
 const emit = defineEmits<{

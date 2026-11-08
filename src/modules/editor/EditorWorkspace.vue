@@ -32,7 +32,11 @@
           >
             {{ pending ? '核对并继续保存' : '保存正文' }}
           </button>
-          <button :disabled="busy || !queue || !canSave || !editable" @click="save(true)">
+          <button
+            ref="saveVersionButton"
+            :disabled="busy || !queue || !canSave || !editable"
+            @click="save(true)"
+          >
             {{ versionPending ? '核对原历史保存' : '保存历史版本' }}
           </button>
         </div>
@@ -526,7 +530,31 @@ onBeforeUnmount(() => {
   if (!props.embedded) (dialog.value as HTMLDialogElement | undefined)?.close()
   props.trigger?.focus()
 })
-defineExpose({ requestClose: close })
+const saveVersionButton = ref<HTMLButtonElement>()
+async function focusSaveVersion() {
+  // 首次进入需等待正文与异步画布就绪，避免把焦点交给仍禁用的保存按钮。
+  for (let attempt = 0; attempt < 100 && active && canSave.value; attempt++) {
+    if (saveVersionButton.value && !saveVersionButton.value.disabled) {
+      saveVersionButton.value.focus()
+      return true
+    }
+    await new Promise((resolve) => setTimeout(resolve, 50))
+  }
+  return false
+}
+async function locate(pageId: string, objectIds: string[]) {
+  // 等待工作区授权读取及原生画布挂载后定位，不改变正文或创建保存操作。
+  for (let attempt = 0; attempt < 100 && active && canEdit.value; attempt++) {
+    if (workbench.value) return workbench.value.locate(pageId, objectIds)
+    if (!loading.value && view.value && !editable.value) {
+      previewIndex.value = view.value.slides.findIndex((slide) => slide.id === pageId)
+      return previewIndex.value >= 0
+    }
+    await new Promise((resolve) => setTimeout(resolve, 50))
+  }
+  return false
+}
+defineExpose({ requestClose: close, locate, focusSaveVersion })
 </script>
 <style scoped>
 .editor-workspace {

@@ -15,6 +15,56 @@ import { checkDesktopDialog } from './desktop-dialog'
 import { createHash } from 'node:crypto'
 
 const browserErrors = new WeakMap<Page, string[]>()
+
+test('审查修复：无版本导出首次打开编辑器并聚焦历史保存，无权限明确禁用', async ({ page }) => {
+  const f = await setup(
+    page,
+    false,
+    false,
+    ['export.read', 'export.create', 'asset.create', 'asset.owner'],
+    false,
+    { openEditor: false }
+  )
+  const list = { items: [], nextCursor: null, totalCount: 0, snapshotAt: draftNow }
+  for (const resource of ['exports', 'versions'])
+    await page.route(`**/api/v1/decks/${draftIds.deck}/${resource}?*`, (route) =>
+      route.fulfill({ json: list })
+    )
+  await page.getByRole('button', { name: '导出 PPTX', exact: true }).click()
+  await page.getByRole('button', { name: '前往保存历史版本', exact: true }).click()
+  await expect(page.getByRole('button', { name: '保存历史版本', exact: true })).toBeFocused()
+  expect(f.operations).toHaveLength(0)
+  await page.evaluate(async () => {
+    const path = '/src/modules/identity/session.ts'
+    const { useSession } = await import(path)
+    useSession().me.personalActions = useSession().me.personalActions.filter(
+      (action: string) => action !== 'deck.save'
+    )
+  })
+  await page.getByRole('button', { name: '导出 PPTX', exact: true }).click()
+  await expect(page.getByRole('button', { name: '前往保存历史版本', exact: true })).toBeDisabled()
+})
+
+test('审查修复：目录导出空版本直接交接到同一文稿的历史保存', async ({ page }) => {
+  const f = await setup(
+    page,
+    false,
+    false,
+    ['export.read', 'export.create', 'asset.create', 'asset.owner'],
+    false,
+    { openEditor: false }
+  )
+  const list = { items: [], nextCursor: null, totalCount: 0, snapshotAt: draftNow }
+  for (const resource of ['exports', 'versions'])
+    await page.route(`**/api/v1/decks/${draftIds.deck}/${resource}?*`, (route) =>
+      route.fulfill({ json: list })
+    )
+  await navigate(page, '我的演示文稿')
+  await page.getByRole('button', { name: '导出历史', exact: true }).click()
+  await page.getByRole('button', { name: '前往保存历史版本', exact: true }).click()
+  await expect(page.getByRole('button', { name: '保存历史版本', exact: true })).toBeFocused()
+  expect(f.operations).toHaveLength(0)
+})
 test.afterEach(async ({ page }) => {
   expect(browserErrors.get(page) ?? []).toEqual([])
 })
@@ -350,7 +400,12 @@ async function setup(
         evidenceCitationIds: [],
         suggestion: `核对第${index + 1}条问题`,
         severity: index === 0 ? 'blocking' : 'warning',
-        target: { scope: 'deck' },
+        target:
+          index === 0
+            ? { scope: 'object', pageIds: [draftIds.slide], objectIds: [draftIds.shape] }
+            : index === 1
+              ? { scope: 'page', pageIds: [draftIds.slide] }
+              : { scope: 'deck' },
         message: `第${index + 1}条内容问题`,
         basis: { contentRevision: workspace.documentModel.contentRevision, elementRevisions: [] },
         sourcePolicyVersion: workspace.sourcePolicy.revision,
@@ -492,6 +547,82 @@ test('P05同屏编辑保留会话草稿、来源组件和底部输入，退出�
   await expect(page.getByRole('button', { name: '在线编辑', exact: true })).toBeFocused()
   await expect(page.locator('.product-sidebar')).not.toHaveAttribute('inert')
   await expect(page.locator('.document-summary')).toHaveCount(1)
+})
+
+test('审查修复：页签、字体、对象子分区和缩放支持键盘，按钮有名称与选中语义', async ({
+  page,
+}, info) => {
+  await setup(page, false, true)
+  const ribbon = page.getByRole('tablist', { name: '编辑工具' })
+  await ribbon.getByRole('tab', { name: '开始', exact: true }).focus()
+  await page.keyboard.press('ArrowRight')
+  await expect(ribbon.getByRole('tab', { name: '插入', exact: true })).toBeFocused()
+  await expect(ribbon.getByRole('tab', { name: '开始', exact: true })).toHaveAttribute(
+    'tabindex',
+    '-1'
+  )
+  await page.keyboard.press('Home')
+  await expect(ribbon.getByRole('tab', { name: '开始', exact: true })).toBeFocused()
+  await page.locator('.center-body .editable-element-text').click()
+  const bold = page.getByRole('button', { name: '加粗', exact: true })
+  await expect(bold).toHaveAttribute('aria-pressed', /true|false/)
+  const font = page.getByRole('combobox', { name: '字体', exact: true })
+  await font.focus()
+  await page.keyboard.press('Enter')
+  const search = page.getByRole('combobox', { name: '搜索字体', exact: true })
+  await expect(search).toBeFocused()
+  await page.keyboard.press('ArrowDown')
+  await page.keyboard.press('Escape')
+  await expect(font).toBeFocused()
+  await expect(font).toHaveAttribute('aria-expanded', 'false')
+  const side = page.getByRole('tablist', { name: '编辑侧面板' })
+  await side.getByRole('tab', { name: 'AI助手', exact: true }).focus()
+  await page.keyboard.press('ArrowRight')
+  await expect(side.getByRole('tab', { name: '对象', exact: true })).toBeFocused()
+  const position = page
+    .locator('#editor-object-tools')
+    .getByRole('button', { name: '位置', exact: true })
+  await position.focus()
+  await page.keyboard.press('Space')
+  await expect(
+    page.locator('#editor-object-tools').getByRole('button', { name: '左对齐', exact: true })
+  ).toBeVisible()
+  await page.getByRole('button', { name: '画布放大', exact: false }).focus()
+  await page.keyboard.press('Enter')
+  await page.screenshot({ path: info.outputPath('editor-keyboard-focus-1440.png') })
+  const unnamed = await page
+    .locator('#editor-object-tools button, .editor-ribbon button')
+    .evaluateAll(
+      (buttons) =>
+        buttons.filter(
+          (button) =>
+            button.getClientRects().length &&
+            !button.closest('[inert]') &&
+            !button.hasAttribute('disabled') &&
+            !button.getAttribute('aria-label') &&
+            !button.textContent?.trim()
+        ).length
+    )
+  expect(unnamed).toBe(0)
+})
+
+test('审查修复：检查建议定位后保留结果，不产生正文修改', async ({ page }, info) => {
+  const f = await setup(page, false, false, ['quality.read', 'quality.run'], true)
+  await page.getByRole('button', { name: '内容检查', exact: true }).click()
+  const dialog = page.getByRole('dialog', { name: '检查已保存版本', exact: true })
+  await dialog.getByRole('button', { name: '开始检查', exact: true }).click()
+  await expect(dialog.locator('.finding-list li').first()).toContainText('建议：核对第1条问题')
+  await expect(dialog.locator('.finding-list li').first()).toContainText('第 1 页 · 1 个对象')
+  await page.screenshot({ path: info.outputPath('quality-location-1440.png') })
+  await dialog.locator('.finding-list li').first().getByRole('button', { name: '查看位置' }).click()
+  await expect(dialog).not.toBeVisible()
+  await expect(page.getByRole('tab', { name: '对象', exact: true })).toHaveAttribute(
+    'aria-selected',
+    'true'
+  )
+  await page.getByRole('button', { name: '返回检查结果（9）', exact: true }).click()
+  await expect(dialog).toBeVisible()
+  expect(f.operations).toHaveLength(0)
 })
 
 test('已保存版本可从编辑器发起内容检查并读取结果', async ({ page }) => {

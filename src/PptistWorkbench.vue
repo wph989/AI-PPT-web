@@ -157,6 +157,14 @@ onBeforeUnmount(() => {
 // 外部修改后的PPTX仍由PPTist原生解析并写入当前画布，业务层只负责随后保存差异。
 defineExpose({
   capture,
+  locate(pageId: string, objectIds: string[]) {
+    const index = slidesStore.slides.findIndex(slide => slide.id === pageId)
+    if (index < 0) return false
+    slidesStore.updateSlideIndex(index)
+    mainStore.setActiveElementIdList(objectIds)
+    host.value?.querySelector<HTMLElement>('.canvas')?.focus()
+    return true
+  },
   importPptx(file: File) {
     return importPPTXFile([file], { cover: true })
   },

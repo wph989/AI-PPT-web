@@ -1,12 +1,12 @@
 <template>
   <div class="canvas-tool">
     <div class="left-handler">
-      <span class="handler-item" :class="{ 'disable': !canUndo }" v-tooltip="'撤销（Ctrl + Z）'" @click="undo()">
+      <button type="button" class="handler-item" :disabled="!canUndo" :class="{ 'disable': !canUndo }" v-tooltip="'撤销（Ctrl + Z）'" @click="undo()">
         <i-icon-park-outline:back />
-      </span>
-      <span class="handler-item" :class="{ 'disable': !canRedo }" v-tooltip="'重做（Ctrl + Y）'" @click="redo()">
+      </button>
+      <button type="button" class="handler-item" :disabled="!canRedo" :class="{ 'disable': !canRedo }" v-tooltip="'重做（Ctrl + Y）'" @click="redo()">
         <i-icon-park-outline:next />
-      </span>
+      </button>
       <div class="more" :inert="cloudEditor || undefined" :aria-disabled="cloudEditor" title="批注和辅助面板暂未开放云端保存">
         <Divider type="vertical" style="height: 20px;" />
         <Popover class="more-icon" trigger="click" v-model:value="moreVisible" :offset="10">
@@ -15,19 +15,19 @@
             <PopoverMenuItem class="popover-menu-item" center @click="toggleSelectPanel(); moreVisible = false"><i-icon-park-outline:move-one class="icon" />选择窗格</PopoverMenuItem>
             <PopoverMenuItem class="popover-menu-item" center @click="toggleSraechPanel(); moreVisible = false"><i-icon-park-outline:search class="icon" />查找替换</PopoverMenuItem>
           </template>
-          <span class="handler-item">
+          <button type="button" class="handler-item" aria-label="更多画布工具">
             <i-icon-park-outline:more />
-          </span>
+          </button>
         </Popover>
-        <span class="handler-item" :class="{ 'active': showNotesPanel }" v-tooltip="'批注面板'" @click="toggleNotesPanel()">
+        <button type="button" class="handler-item" :class="{ 'active': showNotesPanel }" v-tooltip="'批注面板'" @click="toggleNotesPanel()">
           <i-icon-park-outline:comment />
-        </span>
-        <span class="handler-item" :class="{ 'active': showSelectPanel }" v-tooltip="'选择窗格'" @click="toggleSelectPanel()">
+        </button>
+        <button type="button" class="handler-item" :class="{ 'active': showSelectPanel }" v-tooltip="'选择窗格'" @click="toggleSelectPanel()">
           <i-icon-park-outline:move-one />
-        </span>
-        <span class="handler-item" :class="{ 'active': showSearchPanel }" v-tooltip="'查找/替换（Ctrl + F）'" @click="toggleSraechPanel()">
+        </button>
+        <button type="button" class="handler-item" :class="{ 'active': showSearchPanel }" v-tooltip="'查找/替换（Ctrl + F）'" @click="toggleSraechPanel()">
           <i-icon-park-outline:search />
-        </span>
+        </button>
       </div>
     </div>
 
@@ -117,16 +117,16 @@
           <i-icon-park-outline:video-two class="icon" /> <span class="text">音视频</span>
         </div>
       </Popover>
-      <div class="insert-handler-item" :class="{ 'active': showSymbolPanel }" v-tooltip="'插入符号'" @click="toggleSymbolPanel()">
+      <button type="button" class="insert-handler-item" :class="{ 'active': showSymbolPanel }" v-tooltip="'插入符号'" @click="toggleSymbolPanel()">
         <i-icon-park-outline:symbol class="icon" /> <span class="text">符号</span>
-      </div>
+      </button>
     </div>
 
     <Teleport :to="zoomTarget || 'body'" :disabled="!zoomTarget" defer>
     <div class="right-handler" :inert="disabled || undefined">
-      <span class="handler-item viewport-size" v-tooltip="'画布缩小（Ctrl + -）'" @click="scaleCanvas('-')">
+      <button type="button" class="handler-item viewport-size" v-tooltip="'画布缩小（Ctrl + -）'" @click="scaleCanvas('-')">
         <i-icon-park-outline:minus />
-      </span>
+      </button>
       <Popover trigger="click" v-model:value="canvasScaleVisible">
         <template #content>
           <PopoverMenuItem
@@ -139,12 +139,12 @@
         </template>
         <span class="text" role="button" tabindex="0" aria-label="画布缩放" @keydown.enter.prevent="canvasScaleVisible = !canvasScaleVisible" @keydown.space.prevent="canvasScaleVisible = !canvasScaleVisible">{{ canvasScalePercentage }}</span>
       </Popover>
-      <span class="handler-item viewport-size" v-tooltip="'画布放大（Ctrl + =）'" @click="scaleCanvas('+')">
+      <button type="button" class="handler-item viewport-size" v-tooltip="'画布放大（Ctrl + =）'" @click="scaleCanvas('+')">
         <i-icon-park-outline:plus />
-      </span>
-      <span class="handler-item viewport-size-adaptation" v-tooltip="'适应屏幕（Ctrl + 0）'" @click="resetCanvas()">
+      </button>
+      <button type="button" class="handler-item viewport-size-adaptation" v-tooltip="'适应屏幕（Ctrl + 0）'" @click="resetCanvas()">
         <i-icon-park-outline:full-screen />
-      </span>
+      </button>
     </div>
 
     </Teleport>
@@ -336,6 +336,7 @@ const openImageLibPanel = () => {
 </script>
 
 <style lang="scss" scoped>
+button.handler-item, button.insert-handler-item { border: 0; background: transparent; color: inherit; padding: 0 6px; min-height: 28px; border-radius: 3px; }
 .canvas-tool {
   position: relative;
   border-bottom: 1px solid $borderColor;

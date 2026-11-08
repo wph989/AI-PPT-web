@@ -49,13 +49,23 @@
             v-for="tab in sideTabs"
             :key="tab"
             role="tab"
+            :id="`side-tab-${tab}`"
+            :aria-controls="`side-panel-${tab}`"
+            :tabindex="sideTab === tab ? 0 : -1"
             :aria-selected="sideTab === tab"
+            @keydown="tabKeydown($event, (index) => (sideTab = sideTabs[index]))"
             @click="sideTab = tab"
           >
             {{ tab }}
           </button>
         </div>
-        <div v-show="!editorOpen || sideTab === 'AI助手'" class="conversation-history">
+        <div
+          v-show="!editorOpen || sideTab === 'AI助手'"
+          id="side-panel-AI助手"
+          :role="editorOpen ? 'tabpanel' : undefined"
+          :aria-labelledby="editorOpen ? 'side-tab-AI助手' : undefined"
+          class="conversation-history"
+        >
           <h2>与你一起梳理表达</h2>
           <p class="muted">可以问答或提交修改提案；页面草稿在后台生成，采用成功后才算已保存。</p>
           <ol class="message-list">
@@ -279,6 +289,9 @@
         <section
           v-show="editorOpen && sideTab === '对象'"
           class="editor-side-content"
+          id="side-panel-对象"
+          role="tabpanel"
+          aria-labelledby="side-tab-对象"
           aria-label="对象属性"
         >
           <div id="editor-object-tools"></div>
@@ -289,6 +302,9 @@
         <section
           v-show="editorOpen && sideTab === '资料'"
           class="editor-side-content"
+          id="side-panel-资料"
+          role="tabpanel"
+          aria-labelledby="side-tab-资料"
           aria-label="简报、大纲与来源设置"
         >
           <div class="row-actions">
@@ -375,6 +391,7 @@
       v-if="exportOpen && snapshot && canExport"
       :deck="snapshot.deck"
       :trigger="exportTrigger"
+      @save-version="goSaveVersion"
       @close="exportOpen = false"
     />
     <QualityCheckDialog
@@ -382,6 +399,9 @@
       :deck-id="deckId"
       :deck-version-id="snapshot.deck.currentVersionId"
       :trigger="qualityCheckTrigger"
+      :model="snapshot.documentModel"
+      :can-locate="canLocateCurrent"
+      @locate="locateFinding"
       @close="qualityCheckOpen = false"
     />
   </section>
@@ -410,12 +430,15 @@ import type {
   ProposalApplicationInput,
   ProposalList,
   DocumentOperationReceipt,
+  Finding,
   Task,
   WorkspaceSnapshot,
 } from '@aippt/protocol/types'
 import { publicValidator } from '@aippt/protocol/validate'
 import { indexElements } from '@aippt/protocol/model'
 import { api, ApiError } from '../shared/api'
+import { tabKeydown } from '../shared/tab-keyboard'
+import { findingLocation, firstFindingTarget } from './finding-location'
 import { createScopedReader } from '../shared/resource-scope'
 import { useSession } from '../identity/session'
 import BriefOutlinePanel from './BriefOutlinePanel.vue'
@@ -439,6 +462,9 @@ const canRunQuality = computed(() =>
     session.me?.personalActions.includes(action)
   )
 )
+const canLocateCurrent = computed(
+  () => canRead.value && canEditDocument.value && !editorUnsettled.value
+)
 const qualityHeaderTitle = computed(() =>
   !snapshot.value?.deck.currentVersionId
     ? '请先在编辑器中保存历史版本'
@@ -452,11 +478,48 @@ function openExport(trigger: HTMLElement) {
   exportTrigger.value = trigger
   exportOpen.value = true
 }
+async function goSaveVersion() {
+  if (!canEditDocument.value || !session.me?.personalActions.includes('deck.save')) return
+  exportOpen.value = false
+  editorOpen.value = true
+  await nextTick()
+  await waitForEditor()
+  await editorWorkspace.value?.focusSaveVersion()
+}
+async function waitForEditor() {
+  // 异步编辑模块首次加载时 ref 尚未建立，撤权或关闭后停止交接。
+  for (
+    let attempt = 0;
+    attempt < 100 && !editorWorkspace.value && canRead.value && editorOpen.value;
+    attempt++
+  )
+    await new Promise((resolve) => setTimeout(resolve, 50))
+}
 function openQualityCheck(trigger: HTMLElement) {
   if (!canRunQuality.value || !snapshot.value?.deck.currentVersionId || editorUnsettled.value)
     return
   qualityCheckTrigger.value = trigger
   qualityCheckOpen.value = true
+}
+async function locateFinding(finding: Finding) {
+  const current = snapshot.value
+  if (
+    !current ||
+    !canLocateCurrent.value ||
+    !findingLocation(finding, current.documentModel, current.deck.currentVersionId ?? undefined)
+      .available
+  )
+    return
+  editorOpen.value = true
+  sideTab.value = finding.target.scope === 'object' ? '对象' : '资料'
+  await nextTick()
+  await waitForEditor()
+  if (snapshot.value !== current || !canLocateCurrent.value) return
+  const { pageId, objectIds } = firstFindingTarget(finding, current.documentModel)
+  const found = await editorWorkspace.value?.locate(pageId, objectIds)
+  notice.value = found
+    ? '已定位首个检查位置，可通过右下角返回检查结果。'
+    : '目标已变化，请刷新正文后重新检查。'
 }
 const SourcePolicyPanel = defineAsyncComponent(() => import('../knowledge/SourcePolicyPanel.vue'))
 const CitationPanel = defineAsyncComponent(() => import('../knowledge/CitationPanel.vue'))
@@ -468,7 +531,7 @@ const templatePickerOpen = ref(false),
   templatePickerTrigger = ref<HTMLElement | null>(null)
 const templateSelection = ref<{ versionId: string; workspaceId?: string } | null>(null)
 const proposalPreviews = ref<Record<string, { candidateSha256: string; etag: string } | null>>({})
-const props = defineProps<{ deckId: string }>(),
+const props = defineProps<{ deckId: string; saveVersionRequest?: number }>(),
   emit = defineEmits<{ close: []; editing: [boolean] }>()
 const session = useSession()
 const editorOpen = ref(false),
@@ -530,6 +593,12 @@ const snapshot = ref<WorkspaceSnapshot | null>(null),
   messages = ref<Message[]>([]),
   task = ref<Task | null>(null),
   proposals = ref<Proposal[]>([])
+watch(
+  () => snapshot.value?.deck.title,
+  (title) => {
+    if (title) document.title = `${title} - 页序`
+  }
+)
 const loading = ref(false),
   sending = ref(false),
   error = ref(''),
@@ -1049,6 +1118,15 @@ function pageText(id: string) {
   )
 }
 watch([draft, targetPage, intent, attachments], persist)
+let handledSaveRequest = 0
+watch(
+  () => [props.saveVersionRequest, snapshot.value] as const,
+  ([request, current]) => {
+    if (!request || !current || request === handledSaveRequest) return
+    handledSaveRequest = request
+    void goSaveVersion()
+  }
+)
 onMounted(async () => {
   try {
     const saved = JSON.parse(sessionStorage.getItem(storageKey) ?? 'null') as {

@@ -70,14 +70,19 @@
               <option value="deck.trash">文稿回收</option>
             </select></label
           >
-          <label>队列<input v-model="queueFilter" placeholder="全部队列" /></label>
-          <label>起始日期<input type="date" v-model="fromDate" /></label
-          ><label>结束日期<input type="date" v-model="toDate" /></label>
+          <details class="advanced-filters">
+            <summary>更多筛选{{ queueFilter || fromDate || toDate ? '（已设置）' : '' }}</summary>
+            <div class="row-actions">
+              <label>队列<input v-model="queueFilter" placeholder="全部队列" /></label>
+              <label>起始日期<input type="date" v-model="fromDate" /></label>
+              <label>结束日期<input type="date" v-model="toDate" /></label>
+            </div>
+            <p class="muted">日期包含起止当天，按 UTC+08:00 筛选。</p>
+          </details>
           <button :disabled="loading">查询</button>
           <button v-if="hasFilters" type="button" @click="clearFilters">清除筛选</button>
         </fieldset>
       </form>
-      <p class="muted">时间范围包含起止日期，按 UTC+08:00 筛选；只检索获授权记录。</p>
       <p v-if="loading" role="status">正在读取任务…</p>
       <p v-if="listError" role="alert" class="error">
         {{ listError }}{{ items.length ? '；当前为上次成功读取的快照。' : '' }}
@@ -186,7 +191,10 @@
             <h2 id="detail-heading" ref="detailHeading" tabindex="-1">
               {{ capability(selected.capability) }}
             </h2>
-            <p class="task-detail-id">{{ selected.id }}</p>
+            <details class="task-detail-id">
+              <summary>任务身份</summary>
+              {{ selected.id }}
+            </details>
           </div>
           <div class="row-actions">
             <button :disabled="detailLoading || controlling" @click="refreshSelected()">
@@ -199,26 +207,29 @@
           </div>
         </header>
         <p class="task-meta">{{ date(selected.createdAt) }} 创建</p>
-        <div class="checkpoint-grid">
-          <div class="task-notice">
-            <!-- 检查点版本有效不代表终态任务允许恢复；可用操作仍由服务端allowedActions决定。 -->
-            检查点：{{
-              selected.checkpoint
-                ? selected.checkpoint.valid
-                  ? '已保存'
-                  : '执行资格已失效'
-                : '尚无检查点'
-            }}<br />输入快照版本 {{ selected.planVersion }} · 当前任务尝试
-            {{ selected.attemptNumber
-            }}<small v-if="selected.checkpoint"
-              >检查点保存：{{ date(selected.checkpoint.createdAt) }}</small
-            >
+        <details class="task-diagnostics">
+          <summary>执行诊断与检查点</summary>
+          <div class="checkpoint-grid">
+            <div class="task-notice">
+              <!-- 检查点版本有效不代表终态任务允许恢复；可用操作仍由服务端allowedActions决定。 -->
+              检查点：{{
+                selected.checkpoint
+                  ? selected.checkpoint.valid
+                    ? '已保存'
+                    : '执行资格已失效'
+                  : '尚无检查点'
+              }}<br />输入快照版本 {{ selected.planVersion }} · 当前任务尝试
+              {{ selected.attemptNumber
+              }}<small v-if="selected.checkpoint"
+                >检查点保存：{{ date(selected.checkpoint.createdAt) }}</small
+              >
+            </div>
+            <div class="task-notice">
+              处理器：{{ selected.handlerVersion
+              }}<br />任务身份在重连后保持；状态向服务端重新读取。<br />控制请求已受理不代表暂停或取消已经完成。
+            </div>
           </div>
-          <div class="task-notice">
-            处理器：{{ selected.handlerVersion
-            }}<br />任务身份在重连后保持；状态向服务端重新读取。<br />控制请求已受理不代表暂停或取消已经完成。
-          </div>
-        </div>
+        </details>
         <progress
           :value="selected.progress.completedUnits"
           :max="selected.progress.totalUnits || 1"
@@ -234,6 +245,13 @@
         </p>
         <p v-if="detailError" class="error" role="alert">{{ detailError }}</p>
         <p v-if="selected.waitReason" class="task-notice">{{ waits[selected.waitReason] }}</p>
+        <button
+          v-if="selected.deckId && canOpenDeck"
+          class="primary"
+          @click="emit('openDeck', selected.deckId)"
+        >
+          打开关联文稿
+        </button>
         <div v-if="selected.waitEpisode" class="task-notice" role="status">
           <p v-if="selected.waitEpisode.clockState === 'suspended'">
             等待计时已暂停，恢复后继续使用剩余时间。
@@ -371,6 +389,12 @@ import {
   type PendingTaskControl,
 } from './task-command-recovery'
 const props = defineProps<{ initialTaskId?: string; detailOnly?: boolean }>()
+const emit = defineEmits<{ openDeck: [deckId: string] }>()
+const canOpenDeck = computed(
+  () =>
+    session.me?.personalActions.includes('deck.read') &&
+    session.me?.personalActions.includes('authoring.read')
+)
 const session = useSession(),
   ownerId = session.me?.user.id
 const canRead = computed(
@@ -1002,6 +1026,16 @@ onUnmounted(() => {
 }
 .task-filter-fields {
   display: contents;
+}
+.advanced-filters {
+  flex-basis: 100%;
+  order: 1;
+}
+.advanced-filters summary,
+.task-diagnostics summary {
+  cursor: pointer;
+  color: var(--ui-muted);
+  padding: 10px 0;
 }
 .task-center,
 .task-list,

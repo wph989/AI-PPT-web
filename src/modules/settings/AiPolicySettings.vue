@@ -35,22 +35,35 @@
       <form @submit.prevent="save(panel)">
         <fieldset :disabled="!canManage || panel.busy || !panel.etag || panel.unknown">
           <legend>{{ panel.title }}数值</legend>
-          <div class="policy-fields">
-            <label v-for="field in panel.fields" :key="field.key">
-              {{ field.label }}（{{ field.unit }}）
-              <input
-                v-model.number="panel.draft[field.key]"
-                type="number"
-                step="1"
-                :min="field.min"
-                :max="field.max"
-                required
-              />
-              <small v-if="panel.conflict && panel.current[field.key] !== panel.draft[field.key]"
-                >当前保存值：{{ panel.current[field.key] }}</small
-              >
-            </label>
-          </div>
+          <component
+            v-for="(group, index) in fieldGroups(panel)"
+            :key="index"
+            :is="group.advanced ? 'details' : 'div'"
+            :open="group.advanced && panel.conflict ? true : undefined"
+          >
+            <summary v-if="group.advanced">高级设置：退避与未知请求核对</summary>
+            <div class="policy-fields">
+              <label v-for="field in group.fields" :key="field.key">
+                {{ field.label }}（{{ displayUnit(field) }}）
+                <input
+                  :value="displayValue(panel.draft[field.key], field)"
+                  @input="
+                    panel.draft[field.key] =
+                      Number(($event.target as HTMLInputElement).value) * unitScale(field)
+                  "
+                  type="number"
+                  step="any"
+                  :min="field.min / unitScale(field)"
+                  :max="field.max / unitScale(field)"
+                  required
+                />
+                <small v-if="panel.conflict && panel.current[field.key] !== panel.draft[field.key]"
+                  >当前保存值：{{ displayValue(panel.current[field.key], field) }}
+                  {{ displayUnit(field) }}</small
+                >
+              </label>
+            </div>
+          </component>
         </fieldset>
         <div class="policy-actions">
           <button
@@ -65,6 +78,7 @@
             {{ panel.unknown ? '核对保存结果' : '读取当前策略' }}
           </button>
           <span v-if="!canManage">当前账号仅可查看。</span>
+          <span v-else-if="panel.etag && isDirty(panel)" role="status">有未保存修改</span>
         </div>
       </form>
     </article>
@@ -91,6 +105,20 @@ type Panel = {
   message: string
 }
 const session = useSession()
+const unitScale = (field: Field) =>
+  field.key === 'validForSeconds' ? 86400 : field.unit === '毫秒' ? 1000 : 1
+const displayUnit = (field: Field) =>
+  field.key === 'validForSeconds' ? '天' : field.unit === '毫秒' ? '秒' : field.unit
+const displayValue = (value: number, field: Field) => Number((value / unitScale(field)).toFixed(8))
+const isDirty = (panel: Panel) =>
+  panel.fields.some((field) => panel.draft[field.key] !== panel.current[field.key])
+const fieldGroups = (panel: Panel) =>
+  panel.kind === 'test'
+    ? [{ advanced: false, fields: panel.fields }]
+    : [
+        { advanced: false, fields: panel.fields.slice(0, 2) },
+        { advanced: true, fields: panel.fields.slice(2) },
+      ]
 const canRead = computed(
   () =>
     session.me?.personalActions.includes('ai.read') ||
@@ -167,6 +195,21 @@ async function load(value: Panel) {
 }
 async function save(value: Panel) {
   if (!canManage.value || value.unknown || !value.etag || value.busy) return
+  // 单位只影响显示；保存仍须满足原协议的整数秒/毫秒精度，避免浮点误差写入策略。
+  for (const field of value.fields) {
+    const number = value.draft[field.key]
+    const rounded = Math.round(number)
+    if (
+      !Number.isFinite(number) ||
+      Math.abs(number - rounded) > 0.000001 ||
+      rounded < field.min ||
+      rounded > field.max
+    ) {
+      value.error = `${field.label}超出范围或精度，最小精度为${field.unit === '毫秒' ? '1毫秒' : '1秒'}。`
+      return
+    }
+    value.draft[field.key] = rounded
+  }
   if (value.kind === 'execution' && value.draft.retryMaxMs! < value.draft.retryBaseMs!) {
     value.error = '退避上限不得小于基准。'
     return

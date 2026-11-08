@@ -125,7 +125,7 @@
                 定时定义
               </button>
             </nav>
-            <TaskCenter v-if="view === 'tasks'" />
+            <TaskCenter v-if="view === 'tasks'" @open-deck="openConversation" />
             <RuntimeSettings v-else-if="view === 'runtime'" />
             <!-- 未知创建命令在分区切换后保留；退出会话销毁缓存，避免跨主体复用。 -->
             <KeepAlive><ScheduleCenter v-if="view === 'schedules'" /></KeepAlive>
@@ -167,6 +167,7 @@
               v-if="view === 'authoring' && conversationDeckId"
               :key="conversationDeckId"
               :deck-id="conversationDeckId"
+              :save-version-request="saveVersionRequest"
               @close="navigate('library')"
               @editing="authoringEditing = $event"
           /></KeepAlive>
@@ -197,7 +198,17 @@
   </div>
 </template>
 <script setup lang="ts">
-import { computed, defineAsyncComponent, nextTick, onMounted, ref, shallowRef, watch } from 'vue'
+import {
+  computed,
+  defineAsyncComponent,
+  nextTick,
+  onBeforeUnmount,
+  onMounted,
+  ref,
+  shallowRef,
+  watch,
+} from 'vue'
+import { readLocation, writeLocation, type View } from './modules/shared/page-location'
 import { useSession } from './modules/identity/session'
 import IdentitySettings from './modules/identity/IdentitySettings.vue'
 import TaskCenter from './modules/tasks/TaskCenter.vue'
@@ -208,28 +219,23 @@ import WorkbenchHome from './modules/workbench/WorkbenchHome.vue'
 import DeckOverview from './modules/workbench/DeckOverview.vue'
 import DeckCreateDialog from './modules/workbench/DeckCreateDialog.vue'
 import type { Deck } from '@aippt/protocol/types'
-import TemplateCatalog from './modules/templates/TemplateCatalog.vue'
-import KnowledgeCatalog from './modules/knowledge/KnowledgeCatalog.vue'
-import ConversationWorkspace from './modules/authoring/ConversationWorkspace.vue'
+const TemplateCatalog = defineAsyncComponent(
+  () => import('./modules/templates/TemplateCatalog.vue')
+)
+const KnowledgeCatalog = defineAsyncComponent(
+  () => import('./modules/knowledge/KnowledgeCatalog.vue')
+)
+const ConversationWorkspace = defineAsyncComponent(
+  () => import('./modules/authoring/ConversationWorkspace.vue')
+)
 import './modules/shared/desktop-ui.css'
 const PptxImportWorkspace = defineAsyncComponent(
   () => import('./modules/exports/PptxImportWorkspace.vue')
 )
 const session = useSession()
-type View =
-  | 'home'
-  | 'library'
-  | 'templates'
-  | 'knowledge'
-  | 'settings'
-  | 'tasks'
-  | 'runtime'
-  | 'schedules'
-  | 'ai'
-  | 'ai-policies'
-  | 'authoring'
 const view = ref<View>('home')
 const conversationDeckId = ref<string | null>(null)
+const saveVersionRequest = ref(0)
 const authoringEditing = ref(false)
 const content = ref<HTMLElement>()
 const createDeckOpen = ref(false),
@@ -358,26 +364,49 @@ const currentTitle = computed(() =>
         )[view.value]
 )
 async function navigate(target: View) {
+  if (target !== 'authoring') saveVersionRequest.value = 0
   authoringEditing.value = false
   view.value = target
+  writeLocation(target, conversationDeckId.value)
   await nextTick()
   content.value?.focus()
 }
-function openConversation(deckId: string) {
+function openConversation(deckId: string, saveVersion = false) {
   conversationDeckId.value = deckId
+  saveVersionRequest.value = saveVersion ? Date.now() : 0
   void navigate('authoring')
 }
 watch(
   () => session.me?.user.id,
-  () => {
-    view.value = 'home'
+  (id, previous) => {
+    const restored = id && !previous ? readLocation() : { view: 'home' as View, deckId: null }
+    view.value = restored.view
     authoringEditing.value = false
-    conversationDeckId.value = null
+    conversationDeckId.value = restored.deckId
     createDeckOpen.value = false
+    saveVersionRequest.value = 0
     createTemplateVersionId.value = undefined
     createTemplateWorkspaceId.value = undefined
     pendingImportFile.value = null
+    if (!id || previous) writeLocation('home', null, true)
   }
 )
+function restoreLocation() {
+  if (!session.me) return
+  saveVersionRequest.value = 0
+  const location = readLocation()
+  authoringEditing.value = false
+  conversationDeckId.value = location.deckId
+  view.value = location.view
+}
+watch(
+  currentTitle,
+  (title) => {
+    document.title = `${title} - 页序`
+  },
+  { immediate: true }
+)
+onMounted(() => window.addEventListener('popstate', restoreLocation))
+onBeforeUnmount(() => window.removeEventListener('popstate', restoreLocation))
 onMounted(session.restore)
 </script>

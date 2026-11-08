@@ -1,5 +1,8 @@
 <template>
   <button 
+    type="button"
+    :disabled="disabled"
+    :aria-pressed="type === 'checkbox' || type === 'radio' ? checked : undefined"
     class="button"
     :class="{
       'disabled': disabled,

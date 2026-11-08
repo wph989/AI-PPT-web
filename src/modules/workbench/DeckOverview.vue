@@ -338,6 +338,7 @@
       :key="exportDeck.id"
       :deck="exportDeck"
       :trigger="exportTrigger"
+      @save-version="openExportEditor"
       @close="exportDeck = null"
     />
     <DeckMetadataDialog
@@ -407,7 +408,7 @@ function outsideMenu(event: PointerEvent) {
   if (!(event.target instanceof Element) || !event.target.closest('.deck-menu')) closeMenus()
 }
 const emit = defineEmits<{
-  open: [deckId: string]
+  open: [deckId: string, saveVersion?: boolean]
   importFile: [file: File, trigger: HTMLElement]
 }>()
 const session = useSession()
@@ -531,6 +532,10 @@ const canExportRead = computed(
 )
 const exportDeck = ref<Deck | null>(null),
   exportTrigger = ref<HTMLElement | null>(null)
+function openExportEditor() {
+  if (exportDeck.value) emit('open', exportDeck.value.id, true)
+  exportDeck.value = null
+}
 function openExports(deck: Deck, event: Event) {
   if (!canExportRead.value || deck.status === 'trashed') return
   const details = (event.currentTarget as HTMLElement).closest('details')
@@ -661,7 +666,43 @@ function refresh() {
   if (busy.value) return
   cursor.value = null
   history.value = []
+  saveListLocation()
   return load()
+}
+function saveListLocation() {
+  if (props.recent) return
+  const params = new URLSearchParams()
+  if (query.value) params.set('q', query.value)
+  if (status.value) params.set('status', status.value)
+  if (cursor.value) params.set('cursor', cursor.value)
+  params.set('limit', String(limit.value))
+  const hash = `#/library?${params}`
+  if (window.location.hash !== hash)
+    window.history.pushState({ library: { history: [...history.value] } }, '', hash)
+}
+function readListLocation() {
+  if (props.recent || !window.location.hash.startsWith('#/library')) return
+  const params = new URLSearchParams(window.location.hash.split('?')[1])
+  query.value = (params.get('q') ?? '').slice(0, 200)
+  draft.value = query.value
+  status.value = Object.prototype.hasOwnProperty.call(statuses, params.get('status') ?? '')
+    ? params.get('status')!
+    : ''
+  const size = Number(params.get('limit'))
+  if ([10, 20, 50].includes(size)) limit.value = size
+  cursor.value = params.get('cursor')
+  const saved = window.history.state?.library?.history
+  history.value =
+    Array.isArray(saved) && saved.every((item) => item === null || typeof item === 'string')
+      ? saved
+      : []
+}
+function listPopstate() {
+  if (props.recent || !window.location.hash.startsWith('#/library')) return
+  readListLocation()
+  ++loadEpoch
+  busy.value = false
+  void load()
 }
 function search() {
   if (busy.value) return
@@ -677,18 +718,23 @@ function next() {
   if (!nextCursor.value || busy.value) return
   history.value.push(cursor.value)
   cursor.value = nextCursor.value
+  saveListLocation()
   void load()
 }
 function previous() {
   if (busy.value || !history.value.length) return
   cursor.value = history.value.pop() ?? null
+  saveListLocation()
   void load()
 }
 onMounted(() => {
+  readListLocation()
+  window.addEventListener('popstate', listPopstate)
   document.addEventListener('pointerdown', outsideMenu)
   void load()
 })
 onBeforeUnmount(() => {
+  window.removeEventListener('popstate', listPopstate)
   active = false
   downloadsDialog.value?.close()
   document.removeEventListener('pointerdown', outsideMenu)

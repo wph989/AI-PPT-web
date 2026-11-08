@@ -13,7 +13,12 @@
       <button @click="close">关闭</button>
     </header>
     <p class="muted">每份文件对应导出时的保存版本。只有已完成存储的文件可以下载。</p>
-    <BrowserExportPanel v-if="canCreate" :deck="deck" @published="load(false)" />
+    <BrowserExportPanel
+      v-if="canCreate"
+      :deck="deck"
+      @published="load(false)"
+      @save-version="emit('saveVersion')"
+    />
     <button :disabled="busy" @click="load(false)">刷新历史</button>
     <p v-if="busy" role="status">正在读取导出记录…</p>
     <p v-if="error" class="error" role="alert">{{ error }}</p>
@@ -80,7 +85,7 @@ const canCreate = computed(() =>
   )
 )
 const props = defineProps<{ deck: Deck; trigger: HTMLElement | null }>()
-const emit = defineEmits<{ close: [] }>()
+const emit = defineEmits<{ close: []; saveVersion: [] }>()
 const dialog = ref<HTMLDialogElement>(),
   heading = ref<HTMLElement>()
 const items = ref<ExportRun[]>([]),

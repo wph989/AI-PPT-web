@@ -187,9 +187,51 @@
               @submit.prevent="addMember"
             >
               <h3>添加已有账号</h3>
-              <p class="muted">输入已有账号的用户 ID，并选择该团队允许分配的角色。</p>
-              <label for="member-id">已有账号的用户 ID</label
-              ><input id="member-id" v-model="memberId" required placeholder="输入用户 UUID" />
+              <p class="muted">按姓名查找已有账号，再选择该团队允许分配的角色。</p>
+              <label for="member-query">查找账号</label>
+              <div class="form-row">
+                <input
+                  id="member-query"
+                  v-model="candidateQuery"
+                  placeholder="至少输入 2 个字符"
+                  maxlength="120"
+                  :disabled="candidateBusy || !!pendingCreate"
+                /><button
+                  type="button"
+                  :disabled="candidateBusy || candidateQuery.trim().length < 2 || !!pendingCreate"
+                  @click="searchCandidates(false)"
+                >
+                  查找
+                </button>
+              </div>
+              <p v-if="candidateError" class="error" role="alert">{{ candidateError }}</p>
+              <p v-if="candidateSearched && !candidates.length && !candidateBusy" role="status">
+                没有符合条件的可添加账号。
+              </p>
+              <label for="member-id">选择已有账号</label>
+              <select
+                id="member-id"
+                v-model="memberId"
+                required
+                :disabled="candidateBusy || !!pendingCreate"
+              >
+                <option value="" disabled>请选择账号</option>
+                <option
+                  v-for="candidate in candidates"
+                  :key="candidate.userId"
+                  :value="candidate.userId"
+                >
+                  {{ candidate.displayName }} · {{ candidate.userId }}
+                </option>
+              </select>
+              <button
+                v-if="candidateCursor"
+                type="button"
+                :disabled="candidateBusy"
+                @click="searchCandidates(true)"
+              >
+                加载更多候选
+              </button>
               <fieldset>
                 <legend>允许分配的角色</legend>
                 <label v-for="role in assignableRoles" :key="role.id" class="checkbox"
@@ -206,7 +248,7 @@
               <label
                 >筛选已加载成员<input
                   v-model="memberSearch"
-                  placeholder="按用户 ID 或角色名称筛选" /></label
+                  placeholder="按姓名、用户 ID 或角色名称筛选" /></label
               ><span class="count-label">已加载 {{ members.length }} 位成员</span>
             </div>
             <div
@@ -218,7 +260,7 @@
               <table>
                 <thead>
                   <tr>
-                    <th>用户 ID</th>
+                    <th>成员</th>
                     <th>状态</th>
                     <th>角色</th>
                     <th>操作</th>
@@ -226,7 +268,13 @@
                 </thead>
                 <tbody>
                   <tr v-for="member in filteredMembers" :key="member.userId">
-                    <td>{{ member.userId }}</td>
+                    <td>
+                      <strong>{{ member.displayName || '未命名成员' }}</strong>
+                      <details>
+                        <summary>账号身份</summary>
+                        {{ member.userId }}
+                      </details>
+                    </td>
                     <td>
                       <span class="state-badge" :class="{ disabled: member.status !== 'active' }">{{
                         member.status === 'active' ? '已启用' : '已停用'
@@ -536,6 +584,8 @@
 import { computed, nextTick, onMounted, onUnmounted, reactive, ref, watch } from 'vue'
 import type {
   Membership,
+  MemberCandidate,
+  MemberCandidateList,
   MembershipList,
   Permission,
   PermissionList,
@@ -615,6 +665,66 @@ const canManageMembers = computed(
     selectedTeam.value?.actions.includes('workspace.members.manage') &&
     selectedTeam.value?.actions.includes('workspace.roles.assign')
 )
+const candidateQuery = ref(''),
+  candidateTerm = ref(''),
+  candidateCursor = ref<string | null>(null),
+  candidates = ref<MemberCandidate[]>([]),
+  candidateBusy = ref(false),
+  candidateError = ref(''),
+  candidateSearched = ref(false)
+let candidateEpoch = 0
+function clearCandidates() {
+  candidateEpoch++
+  candidates.value = []
+  candidateCursor.value = null
+  candidateQuery.value = ''
+  candidateSearched.value = false
+  candidateBusy.value = false
+  candidateError.value = ''
+  memberId.value = ''
+}
+watch([() => selectedTeam.value?.id, canManageMembers, () => session.me?.user.id], clearCandidates)
+async function searchCandidates(append: boolean) {
+  if (!canManageMembers.value || !selectedTeam.value || candidateBusy.value || pendingCreate.value)
+    return
+  const team = selectedTeam.value.id,
+    owner = session.me?.user.id,
+    epoch = ++candidateEpoch
+  if (!append) {
+    candidateTerm.value = candidateQuery.value.trim()
+    candidates.value = []
+    candidateCursor.value = null
+    memberId.value = ''
+  }
+  if (candidateTerm.value.length < 2) return
+  candidateBusy.value = true
+  candidateError.value = ''
+  try {
+    const query = new URLSearchParams({ q: candidateTerm.value, limit: '20' })
+    if (append && candidateCursor.value) query.set('cursor', candidateCursor.value)
+    const response = await api.request<MemberCandidateList>(
+      `/workspaces/${team}/member-candidates?${query}`,
+      { schema: 'MemberCandidateList', workspaceId: team }
+    )
+    if (
+      epoch !== candidateEpoch ||
+      !canManageMembers.value ||
+      selectedTeam.value?.id !== team ||
+      session.me?.user.id !== owner
+    )
+      return
+    candidates.value = append ? [...candidates.value, ...response.data.items] : response.data.items
+    candidateCursor.value = response.data.nextCursor
+    candidateSearched.value = true
+  } catch (failure) {
+    if (epoch !== candidateEpoch) return
+    if (failure instanceof ApiError && [401, 403, 404].includes(failure.status))
+      candidates.value = []
+    candidateError.value = failure instanceof Error ? failure.message : '候选账号读取失败，请重试。'
+  } finally {
+    if (epoch === candidateEpoch) candidateBusy.value = false
+  }
+}
 
 // 刷新会话后权限可能被撤销；当前分区若已不可见，回到始终可用的团队分区，避免内容区留白。
 watch(
@@ -651,7 +761,7 @@ const filteredRoles = computed(() =>
 )
 const filteredMembers = computed(() =>
   members.value.filter((member) =>
-    (member.userId + ' ' + member.roleIds.map(roleName).join(' '))
+    (member.displayName + ' ' + member.userId + ' ' + member.roleIds.map(roleName).join(' '))
       .toLocaleLowerCase()
       .includes(memberSearch.value.trim().toLocaleLowerCase())
   )
@@ -1192,5 +1302,6 @@ async function createRole() {
 onMounted(load)
 onUnmounted(() => {
   teamRequestEpoch += 1
+  candidateEpoch += 1
 })
 </script>

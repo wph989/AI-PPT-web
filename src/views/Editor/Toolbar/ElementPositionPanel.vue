@@ -2,12 +2,12 @@
   <div v-if="handleElement" class="element-positopn-panel">
     <div class="title">层级：</div>
     <ButtonGroup class="row" :inert="cloudEditor || undefined" :aria-disabled="cloudEditor" title="对象层级调整暂未开放云端保存">
-      <Button style="flex: 1;" @click="orderElement(handleElement!, ElementOrderCommands.TOP)"><i-icon-park-outline:send-to-back /> 置顶</Button>
-      <Button style="flex: 1;" @click="orderElement(handleElement!, ElementOrderCommands.BOTTOM)"><i-icon-park-outline:bring-to-front-one /> 置底</Button>
+      <Button :disabled="cloudEditor" style="flex: 1;" @click="orderElement(handleElement!, ElementOrderCommands.TOP)"><i-icon-park-outline:send-to-back /> 置顶</Button>
+      <Button :disabled="cloudEditor" style="flex: 1;" @click="orderElement(handleElement!, ElementOrderCommands.BOTTOM)"><i-icon-park-outline:bring-to-front-one /> 置底</Button>
     </ButtonGroup>
     <ButtonGroup class="row" :inert="cloudEditor || undefined" :aria-disabled="cloudEditor" title="对象层级调整暂未开放云端保存">
-      <Button style="flex: 1;" @click="orderElement(handleElement!, ElementOrderCommands.UP)"><i-icon-park-outline:BringToFront /> 上移</Button>
-      <Button style="flex: 1;" @click="orderElement(handleElement!, ElementOrderCommands.DOWN)"><i-icon-park-outline:SentToBack /> 下移</Button>
+      <Button :disabled="cloudEditor" style="flex: 1;" @click="orderElement(handleElement!, ElementOrderCommands.UP)"><i-icon-park-outline:BringToFront /> 上移</Button>
+      <Button :disabled="cloudEditor" style="flex: 1;" @click="orderElement(handleElement!, ElementOrderCommands.DOWN)"><i-icon-park-outline:SentToBack /> 下移</Button>
     </ButtonGroup>
 
     <Divider />
@@ -68,10 +68,10 @@
           </template>
         </NumberInput>
         <template v-if="['image', 'shape', 'audio'].includes(handleElement!.type)">
-          <span style="width: 10%;" class="icon-btn" :class="{ 'active': fixedRatio }" v-tooltip="fixedRatio ? '解除宽高比锁定' : '宽高比锁定'" @click="updateFixedRatio(!fixedRatio)">
+          <button type="button" :aria-pressed="fixedRatio" aria-label="锁定宽高比" style="width: 10%;" class="icon-btn" :class="{ 'active': fixedRatio }" v-tooltip="fixedRatio ? '解除宽高比锁定' : '宽高比锁定'" @click="updateFixedRatio(!fixedRatio)">
             <i-icon-park-outline:lock v-if="fixedRatio" />
             <i-icon-park-outline:unlock v-else />
-          </span>
+          </button>
         </template>
         <div style="width: 10%;" v-else></div>
         <NumberInput 
@@ -107,8 +107,8 @@
           </template>
         </NumberInput>
         <div style="width: 7%;"></div>
-        <div class="text-btn" @click="updateRotate45('-')" style="width: 24%;"><i-icon-park-outline:rotate /> -45°</div>
-        <div class="text-btn" @click="updateRotate45('+')"  style="width: 24%;"><i-icon-park-outline:rotate :style="{ transform: 'rotateY(180deg)' }" /> +45°</div>
+        <button type="button" class="text-btn" @click="updateRotate45('-')" style="width: 24%;"><i-icon-park-outline:rotate /> -45°</button>
+        <button type="button" class="text-btn" @click="updateRotate45('+')"  style="width: 24%;"><i-icon-park-outline:rotate :style="{ transform: 'rotateY(180deg)' }" /> +45°</button>
       </div>
     </template>
   </div>

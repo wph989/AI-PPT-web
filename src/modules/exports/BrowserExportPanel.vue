@@ -32,6 +32,10 @@
       </div>
       <p v-if="!busy && !versions.length" role="status">
         还没有完整保存版本，请先在编辑器保存历史版本。
+        <button type="button" :disabled="!canSaveVersion" @click="emit('saveVersion')">
+          前往保存历史版本
+        </button>
+        <span v-if="!canSaveVersion">需要文稿编辑与历史版本保存权限，请联系文稿维护者。</span>
       </p>
     </template>
     <template v-else-if="allowed && state">
@@ -87,9 +91,14 @@ import {
 } from './export-recovery'
 
 const props = defineProps<{ deck: Deck }>()
-const emit = defineEmits<{ published: [] }>()
+const emit = defineEmits<{ published: []; saveVersion: [] }>()
 const session = useSession(),
   ownerId = session.me!.user.id
+const canSaveVersion = computed(() =>
+  ['deck.read', 'deck.edit', 'deck.save', 'authoring.read'].every((action) =>
+    session.me?.personalActions.includes(action)
+  )
+)
 const state = shallowRef<ExportRecovery | null>(null),
   run = shallowRef<ExportRun | null>(null)
 const versions = ref<DeckVersion[]>([]),

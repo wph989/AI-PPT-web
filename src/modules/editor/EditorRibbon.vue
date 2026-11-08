@@ -5,14 +5,24 @@
         v-for="tab in tabs"
         :key="tab"
         role="tab"
+        :id="`ribbon-tab-${tab}`"
+        :aria-controls="`ribbon-panel-${tab}`"
+        :tabindex="active === tab ? 0 : -1"
         :aria-selected="active === tab"
+        @keydown="tabKeydown($event, (index) => (active = tabs[index]))"
         @click="active = tab"
       >
         {{ tab }}
       </button>
       <span>{{ selection }}</span>
     </div>
-    <div class="office-ribbon" :inert="disabled || undefined">
+    <div
+      class="office-ribbon"
+      role="tabpanel"
+      :id="`ribbon-panel-${active}`"
+      :aria-labelledby="`ribbon-tab-${active}`"
+      :inert="disabled || undefined"
+    >
       <div v-show="active === '开始'" class="ribbon-group history-group">
         <div class="ribbon-controls">
           <button aria-label="撤销" :disabled="!canUndo" @click="undo">↶</button>
@@ -61,6 +71,7 @@ import useScaleCanvas from '@/hooks/useScaleCanvas'
 import useScreening from '@/hooks/useScreening'
 import RichTextBase from '@/views/Editor/Toolbar/common/RichTextBase.vue'
 import { cloudEditorKey } from './pptist-context'
+import { tabKeydown } from '../shared/tab-keyboard'
 
 defineProps<{ disabled: boolean }>()
 defineEmits<{ panel: [name: 'AI助手' | '对象' | '资料'] }>()

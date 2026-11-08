@@ -512,6 +512,7 @@
       />
       <p v-if="activeTab === 'details' && !versionSource" class="design-empty">
         请从文档列表选择“查看版本”，查看原件、处理结果及解析片段。
+        <button type="button" @click="activeTab = 'documents'">选择文档</button>
       </p>
       <div v-show="activeTab === 'search'">
         <KnowledgeSearchTrial

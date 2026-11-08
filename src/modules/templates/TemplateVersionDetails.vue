@@ -46,142 +46,172 @@
           </li>
         </ul>
       </details>
-      <form v-if="mapping" @submit.prevent="saveMapping">
-        <div class="mapping-heading">
-          <label
-            >当前布局<select v-model.number="layoutIndex" :disabled="!mapping.layouts.length">
-              <option
-                v-for="(layout, index) in mapping.layouts"
-                :key="layout.layoutId"
-                :value="index"
-              >
-                布局 {{ index + 1 }} · {{ layout.confirmed ? '已确认' : '待确认' }} ·
-                {{ layout.slots.length }} 个槽位
-              </option>
-            </select></label
-          >
-          <p class="muted">共 {{ mapping.layouts.length }} 个布局，修改用途或容量后需重新确认。</p>
-        </div>
-        <p v-if="!canManage || !editable" class="muted">
-          当前以只读方式查看布局、槽位用途及容量规则。
-        </p>
-        <p v-if="mappingDirty" class="draft-note">
-          有未保存的布局修改，请先保存或放弃，再切换版本或范围。
-        </p>
-        <p v-if="draftConflict" class="error" role="alert">
-          服务端版本已变化。当前修改已保留，请放弃修改后核对最新布局。
-        </p>
-        <fieldset
-          :disabled="
-            busy ||
-            !!pending ||
-            previewPending ||
-            blocked ||
-            !editable ||
-            !canManage ||
-            draftConflict
-          "
-        >
-          <legend>布局与文字容量</legend>
-          <p v-if="!mapping.layouts.length">原件未包含可编辑槽位布局，当前无法用于生成。</p>
-          <div
-            v-for="(layout, index) in mapping.layouts.slice(layoutIndex, layoutIndex + 1)"
-            :key="layout.layoutId"
-            class="layout-mapping"
-          >
-            <label class="confirm-layout"
-              ><input v-model="layout.confirmed" type="checkbox" />确认布局
-              {{ layoutIndex + index + 1 }} 的槽位语义</label
+      <div v-if="mapping" class="mapping-workspace">
+        <form @submit.prevent="saveMapping">
+          <div class="mapping-heading">
+            <label
+              >当前布局<select v-model.number="layoutIndex" :disabled="!mapping.layouts.length">
+                <option
+                  v-for="(layout, index) in mapping.layouts"
+                  :key="layout.layoutId"
+                  :value="index"
+                >
+                  布局 {{ index + 1 }} · {{ layout.confirmed ? '已确认' : '待确认' }} ·
+                  {{ layout.slots.length }} 个槽位
+                </option>
+              </select></label
             >
-            <p class="muted">{{ layout.layoutId }}</p>
-            <div v-for="(slot, slotIndex) in layout.slots" :key="slot.objectId" class="slot-fields">
-              <label
-                >槽位 {{ slotIndex + 1 }} 用途<select
-                  v-model="slot.semantic"
-                  @change="layout.confirmed = false"
-                >
-                  <option v-for="(label, key) in semantics" :key="key" :value="key">
-                    {{ label }}
-                  </option>
-                </select></label
-              >
-              <label
-                >最大字数<input
-                  v-model.number="slot.maxCharacters"
-                  @input="layout.confirmed = false"
-                  type="number"
-                  min="0"
-                  max="100000"
-                  required
-              /></label>
-              <label
-                >最小字号（pt）<input
-                  v-model.number="slot.minFontSizePt"
-                  @input="layout.confirmed = false"
-                  type="number"
-                  min="1"
-                  max="400"
-                  step="0.5"
-                  required
-              /></label>
+            <p class="muted">
+              共 {{ mapping.layouts.length }} 个布局，修改用途或容量后需重新确认。
+            </p>
+          </div>
+          <p v-if="!canManage || !editable" class="muted">
+            当前以只读方式查看布局、槽位用途及容量规则。
+          </p>
+          <p v-if="mappingDirty" class="draft-note">
+            有未保存的布局修改，请先保存或放弃，再切换版本或范围。
+          </p>
+          <p v-if="draftConflict" class="error" role="alert">
+            服务端版本已变化。当前修改已保留，请放弃修改后核对最新布局。
+          </p>
+          <fieldset
+            :disabled="
+              busy ||
+              !!pending ||
+              previewPending ||
+              blocked ||
+              !editable ||
+              !canManage ||
+              draftConflict
+            "
+          >
+            <legend>布局与文字容量</legend>
+            <p v-if="!mapping.layouts.length">原件未包含可编辑槽位布局，当前无法用于生成。</p>
+            <div
+              v-for="(layout, index) in mapping.layouts.slice(layoutIndex, layoutIndex + 1)"
+              :key="layout.layoutId"
+              class="layout-mapping"
+            >
               <label class="confirm-layout"
-                ><input
-                  v-model="slot.fixed"
-                  type="checkbox"
-                  @change="layout.confirmed = false"
-                />固定内容</label
+                ><input v-model="layout.confirmed" type="checkbox" />确认布局
+                {{ layoutIndex + index + 1 }} 的槽位语义</label
               >
-              <p class="slot-rule">
-                对象：{{ slot.objectId }}<br />溢出策略：{{
-                  slot.overflowActions?.map((action) => overflowNames[action]).join('、') ||
-                  '未配置'
-                }}
-              </p>
+              <details>
+                <summary>布局身份</summary>
+                {{ layout.layoutId }}
+              </details>
               <div
-                v-if="canManage && editable"
-                class="overflow-options"
-                role="group"
-                :aria-label="`槽位 ${slotIndex + 1} 溢出策略`"
+                v-for="(slot, slotIndex) in layout.slots"
+                :key="slot.objectId"
+                class="slot-fields"
               >
-                <label
-                  v-for="(label, action) in overflowNames"
-                  :key="action"
-                  class="confirm-layout"
+                <button
+                  type="button"
+                  class="slot-preview-button"
+                  :aria-pressed="selectedSlot === slot.objectId"
+                  @click="selectedSlot = slot.objectId"
                 >
-                  <input
+                  在画面中查看槽位 {{ slotIndex + 1 }}
+                </button>
+                <label
+                  >槽位 {{ slotIndex + 1 }} 用途<select
+                    v-model="slot.semantic"
+                    @change="layout.confirmed = false"
+                  >
+                    <option v-for="(label, key) in semantics" :key="key" :value="key">
+                      {{ label }}
+                    </option>
+                  </select></label
+                >
+                <label
+                  >最大字数<input
+                    v-model.number="slot.maxCharacters"
+                    @input="layout.confirmed = false"
+                    type="number"
+                    min="0"
+                    max="100000"
+                    required
+                /></label>
+                <label
+                  >最小字号（pt）<input
+                    v-model.number="slot.minFontSizePt"
+                    @input="layout.confirmed = false"
+                    type="number"
+                    min="1"
+                    max="400"
+                    step="0.5"
+                    required
+                /></label>
+                <label class="confirm-layout"
+                  ><input
+                    v-model="slot.fixed"
                     type="checkbox"
-                    :checked="slot.overflowActions?.includes(action)"
-                    @change="setOverflow(layout, slot, action, $event)"
-                  />{{ label }}
-                </label>
+                    @change="layout.confirmed = false"
+                  />固定内容</label
+                >
+                <p class="slot-rule">
+                  溢出策略：{{
+                    slot.overflowActions?.map((action) => overflowNames[action]).join('、') ||
+                    '未配置'
+                  }}
+                </p>
+                <details>
+                  <summary>槽位对象身份</summary>
+                  {{ slot.objectId }}
+                </details>
+                <div
+                  v-if="canManage && editable"
+                  class="overflow-options"
+                  role="group"
+                  :aria-label="`槽位 ${slotIndex + 1} 溢出策略`"
+                >
+                  <label
+                    v-for="(label, action) in overflowNames"
+                    :key="action"
+                    class="confirm-layout"
+                  >
+                    <input
+                      type="checkbox"
+                      :checked="slot.overflowActions?.includes(action)"
+                      @change="setOverflow(layout, slot, action, $event)"
+                    />{{ label }}
+                  </label>
+                </div>
               </div>
             </div>
-          </div>
-        </fieldset>
-        <button
-          v-if="canManage && editable"
-          class="primary"
-          :disabled="
-            busy ||
-            !!pending ||
-            previewPending ||
-            blocked ||
-            draftConflict ||
-            !mappingDirty ||
-            !mapping.layouts.length
-          "
-        >
-          保存布局确认
-        </button>
-        <button
-          v-if="mappingDirty"
-          type="button"
-          :disabled="busy || !!pending || previewPending || blocked"
-          @click="discardMapping"
-        >
-          放弃未保存修改
-        </button>
-      </form>
+          </fieldset>
+          <button
+            v-if="canManage && editable"
+            class="primary"
+            :disabled="
+              busy ||
+              !!pending ||
+              previewPending ||
+              blocked ||
+              draftConflict ||
+              !mappingDirty ||
+              !mapping.layouts.length
+            "
+          >
+            保存布局确认
+          </button>
+          <button
+            v-if="mappingDirty"
+            type="button"
+            :disabled="busy || !!pending || previewPending || blocked"
+            @click="discardMapping"
+          >
+            放弃未保存修改
+          </button>
+        </form>
+        <TemplateMappingPreview
+          :key="`${current.id}:${current.revision}`"
+          :version-id="current.id"
+          :workspace-id="workspaceId"
+          :layout-id="mapping.layouts[layoutIndex]?.layoutId"
+          :object-id="selectedSlot"
+        />
+      </div>
     </template>
     <button
       v-if="current.parserSnapshot && current.status !== 'validating'"
@@ -245,6 +275,8 @@ import type {
 } from '@aippt/protocol/types'
 import { api, ApiError } from '../shared/api'
 import TemplatePreviewPanel from './TemplatePreviewPanel.vue'
+import TemplateMappingPreview from './TemplateMappingPreview.vue'
+const selectedSlot = ref<string>()
 const showPreview = ref(false),
   previewPending = ref(false)
 const props = defineProps<{
@@ -641,6 +673,32 @@ fieldset {
   grid-template-columns: 2fr 1fr 1fr 1fr;
   gap: 16px;
   margin-top: 16px;
+}
+.mapping-workspace {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(320px, 0.9fr);
+  gap: 28px;
+  align-items: start;
+}
+.mapping-workspace form {
+  min-width: 0;
+}
+.mapping-workspace .slot-fields {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+.slot-preview-button {
+  grid-column: 1 / -1;
+  justify-self: start;
+}
+.slot-preview-button[aria-pressed='true'] {
+  color: var(--ui-brand);
+  border-color: var(--ui-brand);
+}
+.mapping-heading {
+  display: block;
+}
+.mapping-heading label {
+  min-width: 0;
 }
 .slot-fields label {
   display: grid;

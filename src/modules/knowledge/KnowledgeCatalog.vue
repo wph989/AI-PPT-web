@@ -162,9 +162,11 @@
               </td>
               <td>{{ item.description || '暂无说明' }}</td>
               <td>
-                {{ item.documentCount }} 份<small
-                  >已启用 {{ item.enabledDocumentCount ?? '未知' }} 份</small
-                >
+                {{ item.documentCount }} 份<small>{{
+                  item.enabledDocumentCount === null || item.enabledDocumentCount === undefined
+                    ? '启用数量待统计'
+                    : `已启用 ${item.enabledDocumentCount} 份`
+                }}</small>
               </td>
               <td>{{ item.visibility === 'private' ? '个人' : '团队共享' }}</td>
               <td>

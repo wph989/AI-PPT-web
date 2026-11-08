@@ -7,19 +7,21 @@
     }" 
     :style="tabsStyle || {}"
   >
-    <div 
+    <button
+      type="button"
       class="tab" 
       :class="{ 'active': tab.key === value, 'disabled': tab.disabled }"
       v-for="tab in tabs" 
       :key="tab.key"
-      :aria-disabled="tab.disabled || undefined"
+      :disabled="tab.disabled"
+      :aria-pressed="tab.key === value"
       :title="tab.disabled ? `${tab.label}暂未开放` : tab.label"
       :style="{
         ...(tabStyle || {}),
         '--color': tab.color,
       }"
       @click="!tab.disabled && emit('update:value', tab.key)"
-    >{{tab.label}}</div>
+    >{{tab.label}}</button>
   </div>
 </template>
 
@@ -57,6 +59,15 @@ const emit = defineEmits<{
   display: flex;
   user-select: none;
   line-height: 1;
+
+  .tab {
+    min-height: 32px;
+    font: inherit;
+    color: inherit;
+    background: transparent;
+    border: 0;
+    border-radius: 0;
+  }
 
   &:not(.card) {
     font-size: 13px;

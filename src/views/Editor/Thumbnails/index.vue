@@ -5,7 +5,7 @@
     v-click-outside="() => setThumbnailsFocus(false)"
   >
     <div class="add-slide">
-      <div class="btn" @click="createSlide()"><i-icon-park-outline:plus class="icon" />添加幻灯片</div>
+      <button type="button" class="btn" @click="createSlide()"><i-icon-park-outline:plus class="icon" />添加幻灯片</button>
       <Popover trigger="click" placement="bottom-start" v-model:value="presetLayoutPopoverVisible" center :inert="cloudEditor || undefined" :aria-disabled="cloudEditor" title="请在会话选择已发布模板；上游演示模板不可用于正式正文">
         <template #content>
           <Templates 

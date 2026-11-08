@@ -29,6 +29,7 @@ const platformRole = {
   permissionIds: [],
 }
 const member = {
+  displayName: '团队成员甲',
   userId: id(1),
   workspaceId: team.id,
   status: 'active',
@@ -458,7 +459,7 @@ test('自身降为团队只读后保留可读成员，撤掉管理入口与编�
     .getByRole('button', { name: '保存成员', exact: true })
     .click()
   await expect(page.getByRole('heading', { name: '产品团队 · 成员' })).toBeVisible()
-  await expect(page.getByRole('cell', { name: member.userId, exact: true })).toBeVisible()
+  await expect(page.getByRole('cell').filter({ hasText: member.displayName })).toBeVisible()
   await expect(page.getByRole('button', { name: '编辑成员', exact: true })).toBeHidden()
   await expect(page.getByRole('button', { name: '＋ 添加团队成员', exact: true })).toBeHidden()
   await expect(page.getByRole('region', { name: '编辑成员', exact: true })).toBeHidden()

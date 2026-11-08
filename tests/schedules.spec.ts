@@ -97,11 +97,12 @@ test('指定页面与对象范围支持逗号空格，读取后原身份可再�
     return true
   })
   await page.getByRole('button', { name: /工作日内容检查/ }).click()
+  await page.getByText('高级目标身份', { exact: true }).click()
   await expect(page.getByLabel('页面 ID')).toHaveValue(`${id(21)}, ${id(22)}`)
   await page.getByLabel('页面 ID').fill(`${id(21)}， ${id(22)}`)
   await page.getByLabel('对象 ID').fill(`${id(31)}  ${id(32)}`)
   await page.getByRole('button', { name: '保存定时规则' }).click()
-  await expect(page.getByRole('status')).toContainText('已保存')
+  await expect(page.getByRole('status').filter({ hasText: '已保存' })).toBeVisible()
   await page.getByRole('button', { name: '保存定时规则' }).click()
   await expect.poll(() => writes).toBe(2)
 })
@@ -279,7 +280,12 @@ test('定时创建响应丢失重放原命令，桌面历史表格分页与DST�
   await fixture(
     page,
     async (route, path) => {
-      if (path === '/tasks' || path.endsWith('/steps')) {
+      if (
+        path === '/tasks' ||
+        path.endsWith('/steps') ||
+        path.endsWith('/messages') ||
+        path.endsWith('/proposals')
+      ) {
         await route.fulfill({ json: list([]) })
         return true
       }
@@ -288,6 +294,13 @@ test('定时创建响应丢失重放原命令，桌面历史表格分页与DST�
         await route.fulfill({
           json: { ...task, id: id(10), deckId: deck.id, capability: 'quality.check' },
         })
+        return true
+      }
+      if (path === `/decks/${deck.id}/workspace`) {
+        const { workspace } = draftFixture()
+        workspace.deck = { ...deck }
+        workspace.documentModel.deckId = deck.id
+        await route.fulfill({ json: workspace })
         return true
       }
       if (path.endsWith('/events')) {
@@ -321,7 +334,7 @@ test('定时创建响应丢失重放原命令，桌面历史表格分页与DST�
       return false
     },
     true,
-    ['task.read']
+    ['task.read', 'authoring.read']
   )
   await page.getByLabel('任务名称', { exact: true }).fill('每日检查')
   await page.getByLabel('目标文稿').selectOption(deck.id)
@@ -349,7 +362,8 @@ test('定时创建响应丢失重放原命令，桌面历史表格分页与DST�
   const linkedTask = skippedRows.first().getByRole('button', { name: '查看触发任务' })
   await linkedTask.click()
   const detail = page.getByRole('dialog', { name: '关联任务详情' })
-  await expect(detail.locator('.task-detail-id')).toHaveText(id(10))
+  await detail.getByText('任务身份', { exact: true }).click()
+  await expect(detail.locator('.task-detail-id')).toContainText(id(10))
   // 关联入口直接显示确切详情，避免整张任务目录挤占模态首屏。
   await expect(detail.getByRole('region', { name: '任务列表' })).toHaveCount(0)
   await checkDesktopDialog(page, detail, testInfo, 'schedule-linked-task')
@@ -369,6 +383,12 @@ test('定时创建响应丢失重放原命令，桌面历史表格分页与DST�
   )
   await page.evaluate(() => window.scrollTo(0, 0))
   await page.screenshot({ path: testInfo.outputPath('schedule-center.png'), fullPage: true })
+  await linkedTask.click()
+  // 关联详情中的交接也要经过统一导航，避免只有顶层任务列表能打开文稿。
+  await detail.getByRole('button', { name: '打开关联文稿', exact: true }).click()
+  await expect(page).toHaveURL(new RegExp(`#/authoring\\?deck=${deck.id}`))
+  await expect(detail).not.toBeVisible()
+  await expect(page.getByRole('heading', { name: deck.title, exact: true })).toBeVisible()
 })
 
 test('定时规则冲突保留草稿，未知结果须读取当前规则且刷新不解除未知', async ({ page }) => {

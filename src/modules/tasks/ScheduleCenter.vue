@@ -64,8 +64,7 @@
                 ><small>修订 {{ item.revision }}</small>
               </td>
               <td>
-                {{ item.kind === 'cron' ? item.cron : date(item.runAt!)
-                }}<small>{{ item.timezone }}</small>
+                {{ ruleDescription(item) }}<small>{{ item.timezone }}</small>
               </td>
               <td>{{ item.nextPlannedAt ? date(item.nextPlannedAt) : '无未来触发' }}</td>
               <td>
@@ -143,43 +142,73 @@
                 </select></label
               >
             </div>
-            <label v-if="draft.kind === 'cron'"
+            <div v-if="draft.kind === 'cron'" class="form-grid">
+              <label
+                >重复规则<select v-model="repeatRule" @change="applyRepeat">
+                  <option value="weekdays">每个工作日</option>
+                  <option value="daily">每天</option>
+                  <option value="weekly">每周一</option>
+                  <option value="custom">高级 Cron 规则</option>
+                </select></label
+              >
+              <label v-if="repeatRule !== 'custom'"
+                >执行时刻<input v-model="repeatTime" type="time" required @input="applyRepeat"
+              /></label>
+            </div>
+            <label v-if="draft.kind === 'cron' && repeatRule === 'custom'"
               >Cron 规则<input v-model="cron" placeholder="0 9 * * 1-5" required /><small
                 >依次为分钟、小时、日、月、星期；示例为工作日 09:00。</small
               ></label
             >
-            <label v-else
-              >执行时间（含时区）<input
-                v-model="runAt"
-                placeholder="2026-10-10T09:00:00+08:00"
+            <label v-if="draft.kind === 'once'"
+              >执行时间（本机时区）<input
+                v-model="localRunAt"
+                type="datetime-local"
+                step="1"
                 required
-              /><small>精确到整秒，填写 Z 或时区偏移。</small></label
+              /><small>{{ browserTimezone }}；保存时转换为带时区的时间。</small></label
             >
             <label
-              >时区<input v-model="draft.timezone" placeholder="Asia/Shanghai" required /><small
+              >周期规则时区<input
+                v-model="draft.timezone"
+                list="schedule-timezones"
+                placeholder="Asia/Shanghai"
+                required
+              /><small
                 >周期规则按此时区计算；夏令时重复时刻执行一次，缺失时刻记录跳过。</small
               ></label
             >
-            <div class="form-grid">
-              <label
-                >开始边界（可选）<input v-model="startsAt" placeholder="2026-10-10T00:00:00Z"
-              /></label>
-              <label
-                >结束边界（可选）<input v-model="endsAt" placeholder="2026-12-31T23:59:59Z"
-              /></label>
-              <label
-                >漏跑处理<select v-model="draft.misfirePolicy">
-                  <option value="skip">跳过已错过的触发</option>
-                  <option value="run_once">恢复时补最近一次</option>
-                </select></label
-              >
-              <label
-                >前次未结束时<select v-model="draft.overlapPolicy">
-                  <option value="skip">跳过本次</option>
-                  <option value="queue_one">保留一个待执行任务</option>
-                </select></label
-              >
-            </div>
+            <datalist id="schedule-timezones">
+              <option value="Asia/Shanghai">中国标准时间</option>
+              <option value="Asia/Singapore">新加坡时间</option>
+              <option value="Asia/Tokyo">日本时间</option>
+              <option value="Europe/London">伦敦时间</option>
+              <option value="America/New_York">纽约时间</option>
+              <option value="UTC">协调世界时</option>
+            </datalist>
+            <details :open="!!startsAt || !!endsAt">
+              <summary>高级规则：生效边界与冲突处理</summary>
+              <div class="form-grid">
+                <label
+                  >开始边界（可选）<input v-model="startsAt" placeholder="2026-10-10T00:00:00Z"
+                /></label>
+                <label
+                  >结束边界（可选）<input v-model="endsAt" placeholder="2026-12-31T23:59:59Z"
+                /></label>
+                <label
+                  >漏跑处理<select v-model="draft.misfirePolicy">
+                    <option value="skip">跳过已错过的触发</option>
+                    <option value="run_once">恢复时补最近一次</option>
+                  </select></label
+                >
+                <label
+                  >前次未结束时<select v-model="draft.overlapPolicy">
+                    <option value="skip">跳过本次</option>
+                    <option value="queue_one">保留一个待执行任务</option>
+                  </select></label
+                >
+              </div>
+            </details>
             <label
               >作用范围<select v-model="targetScope">
                 <option value="deck">整份文稿</option>
@@ -187,12 +216,28 @@
                 <option value="object">指定对象</option>
               </select></label
             >
-            <label v-if="targetScope !== 'deck'"
-              >页面 ID（用逗号分隔）<input v-model="pageIds" required
-            /></label>
-            <label v-if="targetScope === 'object'"
-              >对象 ID（用逗号分隔）<input v-model="objectIds" required
-            /></label>
+            <label v-if="targetScope !== 'deck' && targetModel"
+              >选择页面<select multiple v-model="selectedPageIds">
+                <option v-for="(id, index) in targetModel.slideOrder" :key="id" :value="id">
+                  第 {{ index + 1 }} 页
+                </option>
+              </select></label
+            >
+            <label v-if="targetScope === 'object' && targetModel"
+              >选择对象<select multiple v-model="selectedObjectIds">
+                <option v-for="item in targetObjects" :key="item.id" :value="item.id">
+                  {{ item.label }}
+                </option>
+              </select></label
+            >
+            <p v-if="targetReadError" class="muted" role="status">{{ targetReadError }}</p>
+            <details v-if="targetScope !== 'deck'">
+              <summary>高级目标身份</summary>
+              <label>页面 ID（用逗号分隔）<input v-model="pageIds" required /></label>
+              <label v-if="targetScope === 'object'"
+                >对象 ID（用逗号分隔）<input v-model="objectIds" required
+              /></label>
+            </details>
             <label
               >任务指令<textarea
                 v-model="prompt"
@@ -229,12 +274,12 @@
         <div v-if="current" class="calculation">
           <p>
             当前规则：{{ current.name }} · {{ current.enabled ? '已启用' : '已停用' }} ·
-            {{ current.kind === 'cron' ? current.cron : current.runAt }}
+            {{ ruleDescription(current) }}
           </p>
           <p>
-            下次本地时间：{{ current.calculation.nextLocalTime ?? '无未来触发' }}（{{
-              current.timezone
-            }}）
+            下次本地时间：{{
+              current.calculation.nextLocalTime?.replace('T', ' ') ?? '无未来触发'
+            }}（{{ current.timezone }}）
           </p>
         </div>
       </section>
@@ -305,7 +350,16 @@
   </section>
 </template>
 <script setup lang="ts">
-import { computed, nextTick, onActivated, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import {
+  computed,
+  nextTick,
+  onActivated,
+  onBeforeUnmount,
+  onMounted,
+  ref,
+  shallowRef,
+  watch,
+} from 'vue'
 import type {
   Deck,
   DeckList,
@@ -314,6 +368,8 @@ import type {
   ScheduleInput,
   ScheduleList,
   ScheduleOccurrence,
+  DocumentModel,
+  WorkspaceSnapshot,
 } from '@aippt/protocol/types'
 import { api, ApiError } from '../shared/api'
 import { useSession } from '../identity/session'
@@ -419,6 +475,84 @@ const draft = ref(empty()),
 const targetScope = ref<'deck' | 'page' | 'object'>('deck'),
   pageIds = ref(''),
   objectIds = ref('')
+const repeatRule = ref('weekdays'),
+  repeatTime = ref('09:00')
+const browserTimezone = Intl.DateTimeFormat().resolvedOptions().timeZone
+const localRunAt = computed({
+  get: () => {
+    const date = new Date(runAt.value)
+    return Number.isNaN(date.getTime())
+      ? ''
+      : new Date(date.getTime() - date.getTimezoneOffset() * 60000).toISOString().slice(0, 19)
+  },
+  set: (value) => {
+    runAt.value = value ? new Date(value).toISOString() : ''
+  },
+})
+function applyRepeat() {
+  if (repeatRule.value === 'custom') return
+  const [hour, minute] = repeatTime.value.split(':').map(Number)
+  cron.value = `${minute} ${hour} * * ${repeatRule.value === 'weekdays' ? '1-5' : repeatRule.value === 'weekly' ? '1' : '*'}`
+}
+function syncRepeat() {
+  const match = /^(\d{1,2}) (\d{1,2}) \* \* (1-5|1|\*)$/.exec(cron.value)
+  repeatRule.value = match
+    ? match[3] === '1-5'
+      ? 'weekdays'
+      : match[3] === '1'
+        ? 'weekly'
+        : 'daily'
+    : 'custom'
+  if (match) repeatTime.value = `${match[2].padStart(2, '0')}:${match[1].padStart(2, '0')}`
+}
+const targetModel = shallowRef<DocumentModel>(),
+  targetReadError = ref('')
+let targetEpoch = 0
+const selectedPageIds = computed({
+  get: () => ids(pageIds.value),
+  set: (value) => {
+    pageIds.value = value.join(', ')
+  },
+})
+const selectedObjectIds = computed({
+  get: () => ids(objectIds.value),
+  set: (value) => {
+    objectIds.value = value.join(', ')
+  },
+})
+const targetObjects = computed(
+  () =>
+    targetModel.value?.pages
+      .filter((page) => selectedPageIds.value.includes(page.slideId))
+      .flatMap((page) =>
+        page.elements.map((element, index) => ({
+          id: element.elementId,
+          label: `第 ${targetModel.value!.slideOrder.indexOf(page.slideId) + 1} 页 · ${element.kind}对象 ${index + 1}`,
+        }))
+      ) ?? []
+)
+watch([() => draft.value.payload.deckId, targetScope], async ([deckId, scope]) => {
+  const epoch = ++targetEpoch
+  targetModel.value = undefined
+  targetReadError.value = ''
+  if (
+    !deckId ||
+    scope === 'deck' ||
+    !canRead.value ||
+    !session.me?.personalActions.includes('deck.read')
+  )
+    return
+  try {
+    const response = await api.request<WorkspaceSnapshot>(`/decks/${deckId}/workspace`, {
+      schema: 'WorkspaceSnapshot',
+    })
+    if (epoch === targetEpoch && valid() && canRead.value)
+      targetModel.value = response.data.documentModel
+  } catch {
+    if (epoch === targetEpoch && valid())
+      targetReadError.value = '页面列表暂未读到，可重选文稿后重试，或展开高级目标身份。'
+  }
+})
 let sent: { key: string; body: ScheduleInput } | null = null
 const baseline = ref(''),
   dirty = computed(() => !!baseline.value && JSON.stringify(body()) !== baseline.value)
@@ -499,6 +633,13 @@ async function discardAndSwitch() {
   else await select(target)
 }
 const date = (value: string | null) => (value ? new Date(value).toLocaleString('zh-CN') : '—')
+function ruleDescription(rule: Schedule) {
+  if (rule.kind !== 'cron') return date(rule.runAt ?? null)
+  const match = /^(\d{1,2}) (\d{1,2}) \* \* (1-5|1|\*)$/.exec(rule.cron ?? '')
+  if (!match) return `自定义：${rule.cron}`
+  const repeat = match[3] === '1-5' ? '每个工作日' : match[3] === '1' ? '每周一' : '每天'
+  return `${repeat} ${match[2].padStart(2, '0')}:${match[1].padStart(2, '0')}`
+}
 const states: Record<string, string> = {
   queued: '已排队',
   running: '执行中',
@@ -555,6 +696,7 @@ function setDraft(item: ScheduleInput) {
     payload: structuredClone(item.payload),
   }
   cron.value = item.cron ?? '0 9 * * 1-5'
+  syncRepeat()
   runAt.value = item.runAt ?? ''
   startsAt.value = item.startsAt ?? ''
   endsAt.value = item.endsAt ?? ''

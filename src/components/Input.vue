@@ -1,10 +1,10 @@
 <template>
-  <div 
+  <div
     class="input"
     :class="{
-      'disabled': disabled,
-      'focused': focused,
-      'simple': simple,
+      disabled: disabled,
+      focused: focused,
+      simple: simple,
     }"
   >
     <span class="prefix">
@@ -14,15 +14,16 @@
       type="text"
       ref="inputRef"
       :disabled="disabled"
-      :value="value" 
+      :aria-label="label"
+      :value="value"
       :placeholder="placeholder"
       :maxlength="maxlength"
-      @input="$event => handleInput($event)"
-      @focus="$event => handleFocus($event)"
-      @blur="$event => handleBlur($event)"
-      @change="$event => emit('change', $event)"
-      @keydown.enter="$event => emit('enter', $event)"
-      @keydown.backspace="$event => emit('backspace', $event)"
+      @input="($event) => handleInput($event)"
+      @focus="($event) => handleFocus($event)"
+      @blur="($event) => handleBlur($event)"
+      @change="($event) => emit('change', $event)"
+      @keydown.enter="($event) => emit('enter', $event)"
+      @keydown.backspace="($event) => emit('backspace', $event)"
     />
     <span class="suffix">
       <slot name="suffix"></slot>
@@ -33,17 +34,21 @@
 <script lang="ts" setup>
 import { useTemplateRef, ref } from 'vue'
 
-withDefaults(defineProps<{
-  value: string
-  disabled?: boolean
-  placeholder?: string
-  simple?: boolean
-  maxlength?: number
-}>(), {
-  disabled: false,
-  placeholder: '',
-  simple: false,
-})
+withDefaults(
+  defineProps<{
+    value: string
+    disabled?: boolean
+    placeholder?: string
+    simple?: boolean
+    maxlength?: number
+    label?: string
+  }>(),
+  {
+    disabled: false,
+    placeholder: '',
+    simple: false,
+  }
+)
 
 const emit = defineEmits<{
   (event: 'update:value', payload: string): void
@@ -85,7 +90,7 @@ defineExpose({
   border: 1px solid #d9d9d9;
   padding: 0 5px;
   border-radius: $borderRadius;
-  transition: border-color .25s;
+  transition: border-color 0.25s;
   font-size: 13px;
   display: flex;
 
@@ -100,14 +105,17 @@ defineExpose({
     padding: 0 5px;
     flex: 1;
     font-size: 13px;
-    font-family: -apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,'Helvetica Neue',Arial,'Noto Sans',sans-serif,'Apple Color Emoji','Segoe UI Emoji','Segoe UI Symbol','Noto Color Emoji';
+    font-family:
+      -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, 'Noto Sans',
+      sans-serif, 'Apple Color Emoji', 'Segoe UI Emoji', 'Segoe UI Symbol', 'Noto Color Emoji';
 
     &::placeholder {
       color: #bfbfbf;
     }
   }
 
-  &:not(.disabled):hover, &.focused {
+  &:not(.disabled):hover,
+  &.focused {
     border-color: $themeColor;
   }
 
@@ -125,7 +133,8 @@ defineExpose({
     border: 0;
   }
 
-  .prefix, .suffix {
+  .prefix,
+  .suffix {
     display: flex;
     justify-content: center;
     align-items: center;

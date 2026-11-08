@@ -26,7 +26,7 @@ test('模型策略丢响应先核对，冲突保留草稿及只对新记录生�
         value = { ...value, ...body, revision: 2 }
         await route.abort('failed')
       } else if (writes === 2) {
-        value = { ...value, validForSeconds: 180, revision: 3 }
+        value = { ...value, validForSeconds: 180 * 86400, revision: 3 }
         await route.fulfill({
           status: 412,
           json: { code: 'PRECONDITION_FAILED', message: '配置已更新' },
@@ -84,7 +84,8 @@ test('模型策略丢响应先核对，冲突保留草稿及只对新记录生�
   const panel = page
     .getByRole('article')
     .filter({ has: page.getByRole('heading', { name: '能力测试有效期' }) })
-  const input = panel.getByLabel('测试证明有效期限（秒）')
+  const input = panel.getByLabel('测试证明有效期限（天）')
+  await expect(input).toHaveValue('7')
   await input.fill('60')
   await panel.getByRole('button', { name: '保存策略' }).click()
   await expect(panel.getByRole('button', { name: '保存策略' })).toBeDisabled()
@@ -95,7 +96,7 @@ test('模型策略丢响应先核对，冲突保留草稿及只对新记录生�
   await panel.getByRole('button', { name: '保存策略' }).click()
   await panel.getByRole('button', { name: '读取当前策略' }).click()
   await expect(input).toHaveValue('120')
-  await expect(panel.getByText('当前保存值：180')).toBeVisible()
+  await expect(panel.getByText('当前保存值：180 天')).toBeVisible()
   await input.focus()
   await expect(input).toBeFocused()
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
@@ -141,7 +142,7 @@ test('个人读取权限可看模型策略，不能修改平台配置', async ({
   })
   await page.goto('/')
   await navigate(page, '模型运行策略')
-  await expect(page.getByLabel('测试证明有效期限（秒）')).toBeDisabled()
+  await expect(page.getByLabel('测试证明有效期限（天）')).toBeDisabled()
   await expect(page.getByRole('button', { name: '保存策略' })).toHaveCount(0)
   expect(writes).toBe(0)
 })
