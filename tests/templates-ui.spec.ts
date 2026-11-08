@@ -228,7 +228,7 @@ async function fixture(page: Page, readonly = false) {
       return route.fulfill({ json: f.template, headers: { etag: `"${f.template.revision}"` } })
     }
     if (path === `/templates/${templateId}/versions`) {
-      f.versionReads++
+      if (url.searchParams.get('limit') !== '1') f.versionReads++
       return route.fulfill({
         json: list(
           url.searchParams.has('cursor') ? [{ ...f.version, id: secondVersionId }] : [f.version],
@@ -263,14 +263,12 @@ test('P07目录卡片、列表、长标题、搜索清除及游标分页', async
   await screenshots(page, info, 'p07-unavailable-filters')
   await filters.locator('summary').press('Enter')
   await expect(page.getByRole('combobox', { name: '用途', exact: true })).not.toBeVisible()
-  await page.getByRole('button', { name: '查看经营分析品牌模板的版本', exact: true }).focus()
+  await page.getByRole('button', { name: '查看版本', exact: true }).first().focus()
   await page.keyboard.press('Enter')
   const region = page.getByRole('region', { name: '经营分析品牌模板 · 版本' })
   await expect(region.getByRole('heading', { level: 2 })).toBeFocused()
   await region.getByRole('button', { name: '关闭', exact: true }).click()
-  await expect(
-    page.getByRole('button', { name: '查看经营分析品牌模板的版本', exact: true })
-  ).toBeFocused()
+  await expect(page.getByRole('button', { name: '查看版本', exact: true }).first()).toBeFocused()
   await page.getByRole('button', { name: '列表', exact: true }).click()
   await screenshots(page, info, 'p07-list')
   await page.getByRole('textbox', { name: '搜索模板', exact: true }).fill('  季度  ')
@@ -455,7 +453,7 @@ test('P07共享成功移出原范围并可在目标团队继续查看', async ({
   f.entries = [f.template]
   await page.getByRole('combobox', { name: '模板范围', exact: true }).selectOption(teamId)
   await expect(page.getByRole('heading', { name: '经营分析品牌模板', exact: true })).toBeVisible()
-  await page.getByRole('button', { name: '经营分析品牌模板', exact: true }).click()
+  await page.getByRole('button', { name: '查看版本', exact: true }).first().click()
   await expect(page.getByRole('region', { name: '经营分析品牌模板 · 版本' })).toBeVisible()
 })
 

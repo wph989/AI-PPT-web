@@ -1,3 +1,5 @@
+// 富文本归一化需真实DOM解析，才能覆盖原生编辑器省略默认CSS后的往返。
+// @vitest-environment jsdom
 import { describe, expect, it } from 'vitest'
 import { cloneJson } from '@aippt/protocol/json'
 import { draftFixture } from '../../../tests/page-draft-fixture'
@@ -19,6 +21,27 @@ function fixture() {
   return model
 }
 describe('PPTist权威模型适配', () => {
+  it('只改文本内边距时保留原浮点位置及被原生省略的默认左对齐', () => {
+    const model = browserExportFixture().version.snapshot.model
+    model.pageSize = { width: 960, height: 540 }
+    const element = model.pages[0].elements.find((entry) => entry.kind === 'text')!
+    if (element.kind !== 'text') throw new Error('缺少文字')
+    element.geometry = { ...element.geometry, x: 56, y: 252, width: 848, height: 56 }
+    element.content.textFrame.margins = { top: 3.6, right: 7.2, bottom: 3.6, left: 7.2 }
+    element.content.paragraphs[0].paragraphStyle.alignment = 'left'
+    const view = toPptistDocument(model)
+    const text = view.slides[0].elements.find((entry) => entry.id === element.elementId)!
+    if (text.type !== 'text') throw new Error('未投影文字')
+    text.inset = [0, 0, 0, 0]
+    text.content = text.content.replace(' style="text-align:left"', '')
+    const saved = fromPptistDocument(model, view).pages[0].elements.find(
+      (entry) => entry.elementId === element.elementId
+    )!
+    if (saved.kind !== 'text') throw new Error('文字类型变化')
+    expect(saved.geometry).toEqual(element.geometry)
+    expect(saved.content.paragraphs).toEqual(element.content.paragraphs)
+    expect(saved.content.textFrame.margins).toEqual({ top: 0, right: 0, bottom: 0, left: 0 })
+  })
   it('模板布局及母版绑定在PPTist预览和保存往返中完整保留', () => {
     const model = fixture()
     const templateVersionId = crypto.randomUUID(),

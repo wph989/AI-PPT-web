@@ -128,6 +128,54 @@ function fixture() {
 }
 
 describe('文稿串行保存与离线恢复', () => {
+  it('未发送的对象冲突可比较并明确放弃，读取最新稿后继续编辑', async () => {
+    const f = fixture()
+    await f.queue.enqueue(f.moved(80), f.queue.snapshot.projected.slideOrder)
+    const original = f.queue.snapshot
+    f.workspace.documentModel.pages[0].elements[0].geometry.x = 100
+    f.workspace.documentModel.pages[0].elements[0].elementRevision++
+    f.workspace.documentModel.contentRevision++
+    await expect(f.queue.flush()).rejects.toThrow()
+    expect(f.transport.submit).not.toHaveBeenCalled()
+    expect(f.queue.conflict!.local.pages[0].elements[0].geometry.x).toBe(80)
+    expect(f.queue.conflict!.server.pages[0].elements[0].geometry.x).toBe(100)
+    const model = await f.queue.discardConflict(f.queue.conflict!.local)
+    expect(model.pages[0].elements[0].geometry.x).toBe(100)
+    expect(f.queue.snapshot.edits).toHaveLength(0)
+    expect(f.queue.snapshot.clientInstanceId).not.toBe(original.clientInstanceId)
+    expect(f.queue.conflict).toBeNull()
+    await f.queue.enqueue(f.moved(105), model.slideOrder)
+    await f.queue.flush()
+    expect(f.workspace.documentModel.pages[0].elements[0].geometry.x).toBe(105)
+    expect(f.sent).toHaveLength(1)
+  })
+
+  it('未知受理、比较后新草稿、撤权及落盘失败不能清除原编辑身份', async () => {
+    const f = fixture()
+    await f.queue.enqueue(f.moved(80), f.queue.snapshot.projected.slideOrder)
+    f.transport.submit.mockRejectedValueOnce(new TypeError('结果未知'))
+    await expect(f.queue.flush()).rejects.toThrow('结果未知')
+    const unknown = f.queue.snapshot
+    await expect(f.queue.discardConflict(unknown.projected)).rejects.toThrow()
+    expect(f.queue.snapshot).toEqual(unknown)
+    expect(f.queue.conflict).toBeNull()
+    const g = fixture()
+    await g.queue.enqueue(g.moved(80), g.queue.snapshot.projected.slideOrder)
+    g.workspace.documentModel.pages[0].elements[0].elementRevision++
+    g.workspace.documentModel.contentRevision++
+    await expect(g.queue.flush()).rejects.toThrow()
+    const comparison = g.queue.conflict!.local
+    await g.queue.enqueue(g.moved(81), comparison.slideOrder)
+    await expect(g.queue.discardConflict(comparison)).rejects.toThrow('草稿已变化')
+    const unchanged = g.queue.snapshot
+    g.storage.save.mockRejectedValueOnce(new Error('落盘失败'))
+    await expect(g.queue.discardConflict(g.queue.conflict!.local)).rejects.toThrow('落盘失败')
+    expect(g.queue.snapshot).toEqual(unchanged)
+    g.revoke()
+    await expect(g.queue.discardConflict(g.queue.conflict!.local)).rejects.toThrow('资格已变化')
+    expect(g.queue.snapshot).toEqual(unchanged)
+  })
+
   it('明确修订冲突解除旧请求，重开后使用最新修订和新键保存', async () => {
     const f = fixture()
     f.transport.saveVersion.mockImplementationOnce(() => {

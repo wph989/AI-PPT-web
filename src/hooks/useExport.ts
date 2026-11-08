@@ -283,7 +283,8 @@ export default (saved?: FrozenExportContext) => {
           const options: pptxgen.TextPropsOptions = {}
 
           if (styleObj['font-size']) {
-            options.fontSize = parseInt(styleObj['font-size']) / ratioPx2Pt.value
+            // 文稿缩放会产生小数字号，截成整数会让固定32pt在导出时变成31.68pt。
+            options.fontSize = parseFloat(styleObj['font-size']) / ratioPx2Pt.value
           }
           if (styleObj['color']) {
             options.color = formatColor(styleObj['color']).color
@@ -318,7 +319,8 @@ export default (saved?: FrozenExportContext) => {
             if (styleObj['vertical-align'] === 'sub') options.subscript = true
           }
           if (styleObj['text-align']) options.align = styleObj['text-align'] as pptxgen.HAlign
-          if (styleObj['font-weight']) options.bold = styleObj['font-weight'] === 'bold'
+          // 项目富文本使用CSS数字字重，须与原生strong/bold写出相同的OOXML粗体标记。
+          if (styleObj['font-weight']) options.bold = styleObj['font-weight'] === 'bold' || Number(styleObj['font-weight']) >= 600
           if (styleObj['font-style']) options.italic = styleObj['font-style'] === 'italic'
           if (styleObj['font-family']) options.fontFace = styleObj['font-family']
           if (styleObj['href']) options.hyperlink = { url: styleObj['href'] }
@@ -633,6 +635,8 @@ export default (saved?: FrozenExportContext) => {
             y: el.top / ratioPx2Inch.value,
             w: el.width / ratioPx2Inch.value,
             h: el.height / ratioPx2Inch.value,
+            // 业务适配器已将替代文本放入name；未传会被PptxGenJS替换成临时图片路径。
+            altText: el.name || '',
           }
           if (isBase64Image(el.src)) options.data = el.src
           else options.path = el.src
@@ -944,7 +948,7 @@ export default (saved?: FrozenExportContext) => {
                 align: cell.style?.align || 'left',
                 valign: 'middle',
                 fontFace: cell.style?.fontname || '微软雅黑',
-                fontSize: (cell.style?.fontsize ? parseInt(cell.style?.fontsize) : 14) / ratioPx2Pt.value,
+                fontSize: (cell.style?.fontsize ? parseFloat(cell.style?.fontsize) : 14) / ratioPx2Pt.value,
               }
               if (theme && themeColor) {
                 let c: FormatColor

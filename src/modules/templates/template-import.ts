@@ -3,17 +3,20 @@ import { api, ApiError } from '../shared/api'
 
 export const templateMime =
   'application/vnd.openxmlformats-officedocument.presentationml.presentation'
-export interface TemplateImport {
+export class TemplateUploadTerminatedError extends Error {}
+export interface TemplateUpload {
   ownerId: string
   blob: Blob
   input: UploadInput
-  name: string
-  aspectRatio: TemplateInput['aspectRatio']
   createKey: string
   completeKey: string
-  templateKey: string
   uploadId?: string
   parts?: { partNumber: number; etag: string }[]
+}
+export interface TemplateImport extends TemplateUpload {
+  name: string
+  aspectRatio: TemplateInput['aspectRatio']
+  templateKey: string
   template?: TemplateInput
   templateAttempted?: boolean
   templateRejected?: boolean
@@ -28,12 +31,12 @@ export async function templateSha256(blob: Blob): Promise<string> {
 }
 
 /** 每次恢复先读真实上传状态；后台验证中只核对，不重复PUT或提交完成。 */
-export async function resumeTemplateImport(
-  state: TemplateImport,
+export async function resumeTemplateUpload(
+  state: TemplateUpload,
   persist: () => Promise<void>,
   valid: () => boolean,
   progress: (text: string) => void
-): Promise<Accepted | null> {
+): Promise<string | null> {
   const check = () => {
     if (!valid()) throw new Error('模板导入资格已变化，请重新打开页面。')
   }
@@ -44,17 +47,20 @@ export async function resumeTemplateImport(
   }
   check()
   await save()
-  if (state.accepted) return state.accepted
-  if (state.templateRejected) throw new Error('模板创建已被明确拒绝，请结束本次导入后重新准备。')
+  const workspaceId = state.input.workspaceId ?? undefined
   progress('正在核对原上传…')
   let upload = (
     state.uploadId
-      ? await api.request<UploadSession>(`/uploads/${state.uploadId}`, { schema: 'UploadSession' })
+      ? await api.request<UploadSession>(`/uploads/${state.uploadId}`, {
+          schema: 'UploadSession',
+          workspaceId,
+        })
       : await api.request<UploadSession>('/uploads', {
           method: 'POST',
           body: state.input,
           idempotencyKey: state.createKey,
           schema: 'UploadSession',
+          workspaceId,
         })
   ).data
   check()
@@ -62,12 +68,12 @@ export async function resumeTemplateImport(
     if (upload.purpose !== 'template' || (state.uploadId && upload.id !== state.uploadId))
       throw new Error('上传回执与原模板不一致，不能继续。')
     if (['failed', 'expired'].includes(upload.status))
-      throw new Error(upload.failure?.message ?? '原模板上传已失败或到期，请结束本次导入。')
+      throw new TemplateUploadTerminatedError(
+        upload.failure?.message ?? '原模板上传已失败或到期，请结束本次操作后重试。'
+      )
     if (
       upload.status === 'ready' &&
-      (!upload.assetId ||
-        upload.actualSha256 !== state.input.sha256 ||
-        (state.template && state.template.assetId !== upload.assetId))
+      (!upload.assetId || upload.actualSha256 !== state.input.sha256)
     )
       throw new Error('已验证原件的摘要或资产身份不一致，不能创建模板。')
   }
@@ -130,12 +136,16 @@ export async function resumeTemplateImport(
       body: { sha256: state.input.sha256, parts: state.parts },
       idempotencyKey: state.completeKey,
       schema: 'Accepted',
+      workspaceId,
     })
     check()
   }
   if (upload.status !== 'ready') {
     upload = (
-      await api.request<UploadSession>(`/uploads/${upload.id}`, { schema: 'UploadSession' })
+      await api.request<UploadSession>(`/uploads/${upload.id}`, {
+        schema: 'UploadSession',
+        workspaceId,
+      })
     ).data
     check()
     verify()
@@ -144,10 +154,36 @@ export async function resumeTemplateImport(
     progress('原件正在后台隔离验证，请稍后核对。')
     return null
   }
+  return upload.assetId!
+}
+
+/** 模板初次导入与在线调整复用同一原件上传协议，创建动作仍分别绑定各自的永久幂等请求。 */
+export async function resumeTemplateImport(
+  state: TemplateImport,
+  persist: () => Promise<void>,
+  valid: () => boolean,
+  progress: (text: string) => void
+): Promise<Accepted | null> {
+  const check = () => {
+    if (!valid()) throw new Error('模板导入资格已变化，请重新打开页面。')
+  }
+  const save = async () => {
+    check()
+    await persist()
+    check()
+  }
+  check()
+  await save()
+  if (state.accepted) return state.accepted
+  if (state.templateRejected) throw new Error('模板创建已被明确拒绝，请结束本次导入后重新准备。')
+  const assetId = await resumeTemplateUpload(state, persist, valid, progress)
+  if (!assetId) return null
+  if (state.template && state.template.assetId !== assetId)
+    throw new Error('模板请求与原上传资产不一致。')
   // 模板写入前冻结正文并落盘，响应丢失后同键重放，不能产生第二个模板。
   state.template ??= {
     name: state.name,
-    assetId: upload.assetId!,
+    assetId,
     aspectRatio: state.aspectRatio,
     visibility: 'private',
     workspaceId: null,

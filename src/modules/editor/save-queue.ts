@@ -33,6 +33,10 @@ export interface EditorRecovery {
 export interface EditorRecoveryStore {
   save(state: EditorRecovery): Promise<void>
 }
+export interface EditorConflict {
+  local: DocumentModel
+  server: DocumentModel
+}
 interface SaveTransport {
   snapshot(): Promise<WorkspaceSnapshot>
   receipt(id: string): Promise<DocumentOperationReceipt>
@@ -155,6 +159,7 @@ export class DocumentSaveQueue {
   private mutations: Promise<unknown> = Promise.resolve()
   private flight: Promise<DocumentModel> | null = null
   private versionFlight: Promise<DeckVersion> | null = null
+  private conflictSnapshot: DocumentModel | null = null
   constructor(
     initial: EditorRecovery,
     private readonly storage: EditorRecoveryStore,
@@ -166,6 +171,32 @@ export class DocumentSaveQueue {
   }
   get snapshot(): EditorRecovery {
     return cloneJson(this.state)
+  }
+  get conflict(): EditorConflict | null {
+    return this.conflictSnapshot
+      ? { local: cloneJson(this.state.projected), server: cloneJson(this.conflictSnapshot) }
+      : null
+  }
+  async discardConflict(comparedLocal: DocumentModel): Promise<DocumentModel> {
+    await this.mutations
+    this.requireAccess()
+    const canDiscard = () =>
+      this.conflictSnapshot &&
+      !this.flight &&
+      !this.versionFlight &&
+      !this.state.saveRequest &&
+      this.state.edits.every((edit) => !edit.sent || edit.receipt?.status === 'rejected')
+    if (!canDiscard()) throw new Error('请先核对原保存结果，不能放弃受理结果未知的请求。')
+    const current = await this.current()
+    await this.mutate((state) => {
+      if (!canDiscard()) throw new Error('原保存状态已变化，请先重新核对。')
+      if (canonicalJson(state.projected) !== canonicalJson(comparedLocal))
+        throw new Error('本地草稿已变化，请重新保存并比较冲突内容。')
+      // 明确放弃后使用新客户端序列；旧拒绝回执可能已消耗序号，不能复用其身份。
+      Object.assign(state, createEditorRecovery(state.ownerId, current.documentModel))
+    })
+    this.conflictSnapshot = null
+    return cloneJson(current.documentModel)
   }
   private requireAccess() {
     if (!this.eligible()) throw new Error('编辑资格已变化，请重新读取权限与文稿状态。')
@@ -300,7 +331,10 @@ export class DocumentSaveQueue {
       this.requireAccess()
       const edit = cloneJson(this.state.edits[0])
       let receipt = edit.receipt
-      if (receipt?.status === 'rejected') throw new Error(receipt.error.message)
+      if (receipt?.status === 'rejected') {
+        this.conflictSnapshot = cloneJson(current.documentModel)
+        throw new Error(receipt.error.message)
+      }
       if (!receipt && edit.sent) {
         try {
           receipt = await this.transport.receipt(edit.command.operationId)
@@ -314,7 +348,13 @@ export class DocumentSaveQueue {
         if (current.writeControl.mode !== 'editable')
           throw new Error('生成或恢复期间正文只读，本地草稿已保留。')
         // 重连先用最新权威稿检查对象基准，冲突时不把离线整稿覆盖到服务器。
-        applyDocumentChanges(current.documentModel, edit.command.basis, edit.command.changes)
+        try {
+          applyDocumentChanges(current.documentModel, edit.command.basis, edit.command.changes)
+        } catch (failure) {
+          // 只有未发送的本地拒绝才能放弃；404后的旧请求仍可能晚到，必须保留原身份。
+          if (!edit.sent) this.conflictSnapshot = cloneJson(current.documentModel)
+          throw failure
+        }
         await this.mutate((state) => {
           state.edits[0].sent = true
         })
@@ -327,7 +367,10 @@ export class DocumentSaveQueue {
       await this.mutate((state) => {
         state.edits[0].receipt = cloneJson(confirmed)
       })
-      if (confirmed.status === 'rejected') throw new Error(confirmed.error.message)
+      if (confirmed.status === 'rejected') {
+        this.conflictSnapshot = cloneJson(current.documentModel)
+        throw new Error(confirmed.error.message)
+      }
       current = await this.current()
       if (current.documentModel.contentRevision < confirmed.resultRevision)
         throw new Error('服务器快照尚未包含已确认操作，请核对原回执。')
@@ -339,6 +382,7 @@ export class DocumentSaveQueue {
         if (!state.edits.length) state.projected = cloneJson(current.documentModel)
       })
     }
+    this.conflictSnapshot = null
     return cloneJson(current.documentModel)
   }
 }

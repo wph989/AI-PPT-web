@@ -51,7 +51,11 @@ async function setup(
   home = false,
   personalActions = ['deck.read'],
   cloud = false,
-  cloudOptions: { awaitingDecision?: boolean; loseDecisionOnce?: boolean } = {}
+  cloudOptions: {
+    awaitingDecision?: boolean
+    loseDecisionOnce?: boolean
+    failedReport?: boolean
+  } = {}
 ) {
   const now = '2026-10-18T00:00:00Z'
   const list = { items: [], nextCursor: null, totalCount: 0, snapshotAt: now }
@@ -62,6 +66,7 @@ async function setup(
   let uploadReady = false
   let awaitingDecision = cloudOptions.awaitingDecision === true
   let loseDecisionOnce = cloudOptions.loseDecisionOnce === true
+  const failedReport = cloudOptions.failedReport === true
   const reportHash = 'b'.repeat(64)
   const writes: string[] = []
   const decisionWrites: Array<{ key: string; body: unknown }> = []
@@ -74,7 +79,7 @@ async function setup(
     revision: awaitingDecision ? 1 : 2,
     taskId: importId,
     sourceAssetId: uploadId,
-    state: awaitingDecision ? 'awaiting_decision' : 'completed',
+    state: failedReport ? 'failed' : awaitingDecision ? 'awaiting_decision' : 'completed',
     origin: {
       status: 'not_provided',
       originalDeckId: null,
@@ -83,44 +88,54 @@ async function setup(
       method: 'none',
       reason: null,
     },
-    capabilityReport: awaitingDecision
-      ? {
-          reportRevision: 1,
-          reportHash,
-          parserSnapshot: {
-            parserId: 'pptx-fixture',
-            parserVersion: '1',
-            adapterVersion: '1',
-            inputSha256: uploadInput?.sha256 ?? '0'.repeat(64),
-            configVersion: 1,
-            configHash: 'c'.repeat(64),
-            artifactAssetId: null,
-            languageDataDigest: null,
-            warnings: [],
-          },
-          issues: [
-            {
-              code: 'ADVANCED_OBJECT_UNSUPPORTED',
-              severity: 'decision_required',
-              objectId: '00000000-0000-4000-8000-000000000013',
-              sourcePart: 'ppt/slides/slide1.xml',
-              objectKind: 'chart',
-              preserveEligible: false,
-              message: '图表需要确认移除',
+    capabilityReport:
+      awaitingDecision || failedReport
+        ? {
+            reportRevision: 1,
+            reportHash,
+            parserSnapshot: {
+              parserId: 'pptx-fixture',
+              parserVersion: '1',
+              adapterVersion: '1',
+              inputSha256: uploadInput?.sha256 ?? '0'.repeat(64),
+              configVersion: 1,
+              configHash: 'c'.repeat(64),
+              artifactAssetId: null,
+              languageDataDigest: null,
+              warnings: [],
             },
-          ],
-          requiredDecisionCount: 1,
-          nativeObjectCount: 0,
-          preservedObjectCount: 0,
-          blockingObjectCount: 0,
-          sourceGraphManifestAssetId: null,
+            issues: [
+              {
+                code: 'ADVANCED_OBJECT_UNSUPPORTED',
+                severity: failedReport ? 'blocking' : 'decision_required',
+                objectId: '00000000-0000-4000-8000-000000000013',
+                sourcePart: 'ppt/slides/slide1.xml',
+                objectKind: 'chart',
+                preserveEligible: false,
+                message: failedReport
+                  ? '备注中包含未映射的图片，无法保存完整文稿'
+                  : '图表需要确认移除',
+              },
+            ],
+            requiredDecisionCount: failedReport ? 0 : 1,
+            nativeObjectCount: 0,
+            preservedObjectCount: 0,
+            blockingObjectCount: failedReport ? 1 : 0,
+            sourceGraphManifestAssetId: null,
+          }
+        : null,
+    differenceReportHash: awaitingDecision || failedReport ? reportHash : null,
+    differences: [],
+    resultDeckId: awaitingDecision || failedReport ? null : deckId,
+    resultDeckVersionId: awaitingDecision || failedReport ? null : deckId,
+    failure: failedReport
+      ? {
+          stage: 'parse',
+          code: 'TASK_STEP_FAILED',
+          retryable: false,
+          message: '导入未完成，请核对能力报告',
         }
       : null,
-    differenceReportHash: awaitingDecision ? reportHash : null,
-    differences: [],
-    resultDeckId: awaitingDecision ? null : deckId,
-    resultDeckVersionId: awaitingDecision ? null : deckId,
-    failure: null,
     createdAt: now,
     updatedAt: now,
   })
@@ -398,4 +413,34 @@ test('导入决策响应丢失后重开回填原选择，并重放冻结请求�
   expect(decisionWrites).toHaveLength(2)
   expect(decisionWrites[1]?.key).toBe(decisionWrites[0]?.key)
   expect(decisionWrites[1]?.body).toEqual(decisionWrites[0]?.body)
+})
+
+test('导入失败仍展示后台能力报告，不能确认绕过阻断或打开半成品', async ({ page }) => {
+  const { writes } = await setup(
+    page,
+    true,
+    ['deck.read', 'deck.create', 'asset.create', 'asset.read'],
+    true,
+    { failedReport: true }
+  )
+  const bytes = await createPptx(page, '失败报告验证')
+  await page.locator('input[type=file]').setInputFiles({
+    name: '失败报告.pptx',
+    mimeType: 'application/vnd.openxmlformats-officedocument.presentationml.presentation',
+    buffer: bytes,
+  })
+  const cloud = page
+    .getByRole('dialog', { name: '失败报告.pptx' })
+    .getByRole('region', { name: '创建云端独立文稿' })
+  const submit = cloud.getByRole('button', { name: '上传并创建云端文稿' })
+  await expect(submit).toBeEnabled({ timeout: 30000 })
+  await submit.click()
+  await expect(cloud.getByRole('heading', { name: '导入问题' })).toBeVisible()
+  await expect(cloud.getByRole('list', { name: '导入能力报告' })).toContainText(
+    '备注中包含未映射的图片，无法保存完整文稿'
+  )
+  await expect(cloud.getByRole('checkbox')).toHaveCount(0)
+  await expect(cloud.getByRole('button', { name: '确认全部选中对象并继续' })).toHaveCount(0)
+  await expect(cloud.getByRole('button', { name: '打开云端文稿' })).toHaveCount(0)
+  expect(writes.filter((path) => path.includes('/decisions'))).toHaveLength(0)
 })

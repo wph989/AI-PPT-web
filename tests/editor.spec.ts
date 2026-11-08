@@ -83,6 +83,7 @@ async function setup(
       if (element.kind === 'text') {
         const paragraph = element.content.paragraphs[0]
         paragraph.paragraphStyle.lineSpacing = { kind: 'multiple', value: 1.8 }
+        paragraph.paragraphStyle.alignment = 'left'
         if (paragraph.runs[0].kind === 'text')
           paragraph.runs[0].runStyle = {
             bold: true,
@@ -92,7 +93,11 @@ async function setup(
           }
         element.content.paragraphs.push({
           paragraphId: '00000000-0000-4000-8000-000000000022',
-          paragraphStyle: { lineSpacing: { kind: 'multiple', value: 1.8 }, spaceBefore: 7 },
+          paragraphStyle: {
+            alignment: 'left',
+            lineSpacing: { kind: 'multiple', value: 1.8 },
+            spaceBefore: 7,
+          },
           runs: [
             {
               kind: 'text',
@@ -497,6 +502,8 @@ test('已保存版本可从编辑器发起内容检查并读取结果', async ({
   const dialog = page.getByRole('dialog', { name: '检查已保存版本' })
   await expect(dialog).toBeVisible()
   await expect(dialog.getByRole('checkbox')).toHaveCount(4)
+  await expect(dialog.getByRole('checkbox', { name: /结构一致性/ })).toBeChecked()
+  await expect(dialog).toContainText('检查页面、对象及表格和图表的数据关系。')
   await dialog.getByRole('button', { name: '开始检查', exact: true }).click()
   await expect(dialog.getByRole('heading', { name: '检查完成' })).toBeVisible()
   await expect(dialog).toContainText('问题总数')
@@ -588,6 +595,100 @@ test('同屏外部修订更新画布，生成时只读且持续对话，解锁�
     '助手确认采用的新标题'
   )
   await expect(page.getByLabel('消息', { exact: true })).toHaveValue('生成时仍可追加要求')
+})
+
+test('保存合并无关对象手改后，画布同步权威内容且后续编辑使用新对象基准', async ({ page }) => {
+  const f = await setup(page, false, true)
+  const original = f.workspace.documentModel.pages[0].elements[0]
+  if (original.kind !== 'text') throw new Error('缺少文字夹具')
+  const other = structuredClone(original)
+  other.elementId = '00000000-0000-4000-8000-000000000070'
+  other.geometry = { ...other.geometry, y: 160 }
+  other.content.paragraphs[0].paragraphId = '00000000-0000-4000-8000-000000000071'
+  other.content.paragraphs[0].runs[0].runId = '00000000-0000-4000-8000-000000000072'
+  f.workspace.documentModel.pages[0].elements.push(other)
+  f.workspace.documentModel.pages[0].elementOrder.push(other.elementId)
+  f.workspace.documentModel.contentRevision++
+  await expect(page.locator('.center-body .editable-element-text')).toHaveCount(2, {
+    timeout: 10000,
+  })
+  const editable = page.locator('.center-body .editable-element-text').first()
+  await editable.dblclick()
+  await editable.locator('.ProseMirror').fill('当前窗口已保存的内容')
+  await page.locator('#editor-title').click()
+  // 另一窗口在本地编辑已落盘后保存无关对象；此后当前窗口保存必须合并并刷新实际画布。
+  const changed = other.content.paragraphs[0].runs[0]
+  if (changed.kind !== 'text') throw new Error('缺少文字run')
+  changed.text = '另一窗口已保存的内容'
+  other.elementRevision++
+  f.workspace.documentModel.contentRevision++
+  await page.getByRole('button', { name: /保存正文|核对并继续保存/ }).click()
+  await expect.poll(() => f.operations.length).toBe(1)
+  await expect(page.locator('.center-body .editable-element-text').nth(1)).toContainText(
+    '另一窗口已保存的内容',
+    { timeout: 10000 }
+  )
+  const second = page.locator('.center-body .editable-element-text').nth(1)
+  await second.dblclick()
+  await second.locator('.ProseMirror').press('ControlOrMeta+A')
+  await page.keyboard.insertText('基于新内容继续修改')
+  await page.getByRole('button', { name: /保存正文|核对并继续保存/ }).click()
+  await expect.poll(() => f.operations.length).toBe(2)
+  expect(f.workspace.documentModel.pages[0].elements[1]).toMatchObject({
+    content: { paragraphs: [{ runs: [{ text: '基于新内容继续修改' }] }] },
+  })
+})
+
+test('同对象冲突比较与保留草稿，明确放弃后读取服务器并继续保存', async ({ page }, info) => {
+  const f = await setup(page, false, true)
+  const local = page.locator('.center-body .editable-element-text').first()
+  await local.dblclick()
+  await local.locator('.ProseMirror').fill('需要保留的本地草稿')
+  await page.locator('#editor-title').click()
+  const server = f.workspace.documentModel.pages[0].elements[0]
+  if (server.kind !== 'text' || server.content.paragraphs[0].runs[0].kind !== 'text')
+    throw new Error('缺少文字夹具')
+  server.content.paragraphs[0].runs[0].text = '另一窗口保存的服务器内容'
+  server.elementRevision++
+  f.workspace.documentModel.contentRevision++
+  await page.getByRole('button', { name: /保存正文|核对并继续保存/ }).click()
+  const comparison = page.getByRole('region', { name: '保存冲突内容比较' })
+  await expect(comparison).toBeVisible()
+  await expect(comparison.getByRole('region', { name: '本地未保存草稿' })).toContainText(
+    '需要保留的本地草稿'
+  )
+  await expect(comparison.getByRole('region', { name: '服务器当前内容' })).toContainText(
+    '另一窗口保存的服务器内容'
+  )
+  const original = structuredClone(f.workspace.documentModel)
+  await page.screenshot({ path: info.outputPath('editor-conflict-comparison-1440.png') })
+  await comparison.getByRole('button', { name: '采用服务器版本', exact: true }).click()
+  const dialog = page.getByRole('dialog', { name: '放弃本地未保存修改？' })
+  await expect(dialog.getByRole('button', { name: '保留本地草稿' })).toBeFocused()
+  await page.screenshot({ path: info.outputPath('editor-conflict-confirmation-1440.png') })
+  await page.setViewportSize({ width: 390, height: 844 })
+  const bounds = await dialog.boundingBox()
+  expect(bounds).not.toBeNull()
+  expect(bounds!.x).toBeGreaterThanOrEqual(0)
+  expect(bounds!.x + bounds!.width).toBeLessThanOrEqual(390)
+  await page.screenshot({ path: info.outputPath('editor-conflict-confirmation-390.png') })
+  await page.setViewportSize({ width: 1440, height: 1000 })
+  await page.keyboard.press('Escape')
+  await expect(dialog).toBeHidden()
+  await expect(local).toContainText('需要保留的本地草稿')
+  await comparison.getByRole('button', { name: '采用服务器版本', exact: true }).click()
+  await dialog.getByRole('button', { name: '确认放弃并读取服务器', exact: true }).click()
+  await expect(comparison).toBeHidden()
+  await expect(local).toContainText('另一窗口保存的服务器内容')
+  expect(f.operations).toHaveLength(0)
+  expect(f.workspace.documentModel).toEqual(original)
+  await local.dblclick()
+  await local.locator('.ProseMirror').fill('在服务器版本上继续编辑')
+  await page.getByRole('button', { name: /保存正文|核对并继续保存/ }).click()
+  await expect.poll(() => f.operations.length).toBe(1)
+  expect(f.workspace.documentModel.pages[0].elements[0]).toMatchObject({
+    content: { paragraphs: [{ runs: [{ text: '在服务器版本上继续编辑' }] }] },
+  })
 })
 
 test('新建PPTist文本框连续保存保留永久身份，结束输入和重开不丢最后输入', async ({ page }) => {

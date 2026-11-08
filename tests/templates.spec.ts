@@ -504,6 +504,9 @@ test('模板未知写入跨分区保留原键与正文，版本乱序及失败�
       return
     }
     if (path === `/templates/${a}/versions`) {
+      // 封面预读最新草稿；乱序用例只延迟用户主动打开的完整版本列表。
+      if (new URL(request.url()).searchParams.get('limit') === '1')
+        return route.fulfill({ json: list([]) })
       aReads++
       if (aReads === 1)
         await new Promise<void>((resolve) => {

@@ -114,15 +114,20 @@
         v-if="envelope.receipt.state === 'awaiting_confirmation'"
         class="row-actions draft-actions"
       >
-        <button :disabled="busy || !canWrite || !writable" @click="adoptCandidate">
-          确认采用此页面
-        </button>
+        <button :disabled="busy || !canAdopt" @click="adoptCandidate">确认采用此页面</button>
         <span class="muted">
           {{
             envelope.receipt.visualReviewStatus === 'skipped' ? '已跳过视觉检查，请核对预览。' : ''
           }}采用后才会写入当前文稿。
         </span>
       </div>
+      <p
+        v-if="envelope.receipt.state === 'awaiting_confirmation' && task.state === 'running'"
+        class="muted"
+        role="status"
+      >
+        Agent 正在完成本轮，进入页面交接后可确认采用。
+      </p>
       <p v-if="envelope.receipt.state === 'adopted'" class="success" role="status">
         页面候选已采用并保存到当前文稿。
       </p>
@@ -197,6 +202,13 @@ const writable = computed(
     props.task.state === 'running' ||
     (props.task.state === 'waiting' && props.task.waitReason === 'frontend_conversion')
 )
+// 草稿可在模型回合内提前上传；正文采用必须等到服务端已释放执行租约并进入页面交接。
+const canAdopt = computed(
+  () =>
+    canWrite.value &&
+    props.task.state === 'waiting' &&
+    props.task.waitReason === 'frontend_conversion'
+)
 const envelope = shallowRef<PageDraftEnvelope | null>(null),
   converted = shallowRef<ConvertedPage | null>(null)
 const issues = ref<PageConversionIssue[]>([]),
@@ -237,7 +249,11 @@ const stateNames: Record<PageCandidateReceipt['state'], string> = {
   invalidated: '候选已失效',
 }
 const stateLabel = computed(() =>
-  envelope.value ? stateNames[envelope.value.receipt.state] : '后台草稿可在重开会话后继续处理'
+  envelope.value?.receipt.state === 'awaiting_conversion' && converted.value
+    ? '已转换，待提交候选'
+    : envelope.value
+      ? stateNames[envelope.value.receipt.state]
+      : '后台草稿可在重开会话后继续处理'
 )
 const saved = computed(() =>
   ['adopted', 'no_changes'].includes(envelope.value?.receipt.state ?? '')
@@ -546,7 +562,7 @@ async function submitCandidate() {
     if (!command) throw new Error('候选提交身份缺失，请重新生成页面预览。')
     const result = (
       await api.request<PageCandidateReceipt>(
-        `/tasks/${command.taskId}/steps/${command.stepId}/page-candidate`,
+        `/tasks/${command.taskId}/steps/${command.stepId}/page-candidates`,
         {
           method: 'POST',
           body: command.body,
@@ -649,8 +665,7 @@ async function adoptCandidate() {
   const receipt = envelope.value?.receipt
   if (
     busy.value ||
-    !canWrite.value ||
-    !writable.value ||
+    !canAdopt.value ||
     !receipt ||
     receipt.state !== 'awaiting_confirmation' ||
     !receipt.candidateId

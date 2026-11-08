@@ -27,7 +27,7 @@ export function textLayout(text: DocWriteTextContent, scale: number) {
   const lineHeights = text.paragraphs.map((paragraph) => {
     const style = paragraph.paragraphStyle
     if (
-      (style.direction && style.direction !== 'auto') ||
+      (style.direction && !['auto', 'ltr'].includes(style.direction)) ||
       style.indent ||
       style.firstLineIndent ||
       style.spaceAfter
@@ -82,7 +82,16 @@ export function textToHtml(text: DocWriteTextContent, environment: TextEnvironme
             css.push(`font-weight:${runStyle.fontWeight ?? 700}`)
           if (runStyle.italic) css.push('font-style:italic')
           if (runStyle.color) css.push(`color:${environment.color(runStyle.color)}`)
-          if (runStyle.baselineOffset || runStyle.fontAxes?.length)
+          const weight = runStyle.fontWeight ?? (runStyle.bold ? 700 : 400)
+          // 固定模板只使用已登记的400/700字形，其wght与原生粗体等价；其他轴不能静默降级。
+          if (
+            runStyle.baselineOffset ||
+            (runStyle.fontAxes?.length &&
+              (runStyle.fontAxes.length !== 1 ||
+                runStyle.fontAxes[0].tag !== 'wght' ||
+                runStyle.fontAxes[0].value !== weight ||
+                ![400, 700].includes(weight)))
+          )
             unsupported('基线偏移和可变字体轴须专用适配')
           const decorations = [
             runStyle.underline && runStyle.underline !== 'none' ? 'underline' : '',
@@ -313,8 +322,10 @@ export function textFromHtml(
     const paragraphStyle = cloneJson(previous?.paragraphStyle ?? {})
     const style = block instanceof HTMLElement ? block.style : null
     if (style) {
-      if (style.textAlign || paragraphStyle.alignment !== undefined)
-        paragraphStyle.alignment = style.textAlign ? (style.textAlign as 'left') : null
+      // ProseMirror省略默认left；把它当作清空会触发无关正文重写并持久化CSS字号舍入。
+      if (style.textAlign) paragraphStyle.alignment = style.textAlign as 'left'
+      else if (paragraphStyle.alignment && paragraphStyle.alignment !== 'left')
+        paragraphStyle.alignment = 'left'
       if (style.direction) paragraphStyle.direction = style.direction as 'ltr'
       if (style.marginLeft) paragraphStyle.indent = px(style.marginLeft)
       if (style.textIndent) paragraphStyle.firstLineIndent = px(style.textIndent)
@@ -331,11 +342,15 @@ export function textFromHtml(
       if (node.nodeType === Node.TEXT_NODE) {
         if (!node.textContent) return
         const old = previous?.runs[runs.length]
+        const runStyle = cloneJson(inherited)
+        // ProseMirror保留粗体而不保留轴CSS，回读时同步冗余wght，避免取消粗体仍使用旧700轴。
+        if (runStyle.fontAxes?.length === 1 && runStyle.fontAxes[0].tag === 'wght')
+          runStyle.fontAxes[0].value = runStyle.fontWeight ?? (runStyle.bold ? 700 : 400)
         runs.push({
           kind: 'text',
           runId: old?.runId ?? crypto.randomUUID(),
           text: node.textContent,
-          runStyle: cloneJson(inherited),
+          runStyle,
         })
         return
       }
@@ -355,7 +370,10 @@ export function textFromHtml(
       }
       const next = cloneJson(inherited),
         css = node.style
-      if (node.tagName === 'B' || node.tagName === 'STRONG') next.bold = true
+      if (node.tagName === 'B' || node.tagName === 'STRONG') {
+        next.bold = true
+        next.fontWeight = 700
+      }
       if (node.tagName === 'I' || node.tagName === 'EM') next.italic = true
       if (node.tagName === 'U') next.underline = 'single'
       if (['S', 'STRIKE', 'DEL'].includes(node.tagName)) next.strike = true

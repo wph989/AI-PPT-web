@@ -83,8 +83,10 @@ for (const pageHeight of [405, 540]) {
     await navigate(page, '模板与布局')
     const cover = page.getByLabel('真实蓝色封面的封面')
     await expect(cover.getByRole('img', { name: 'PPTist 原生候选页面' })).toBeVisible()
-    await expect(page.getByLabel('草稿封面的封面')).toContainText('尚无发布封面，请查看草稿')
+    await expect(page.getByLabel('草稿封面的封面')).toContainText('封面暂不可用，请查看版本')
     await expect(cover.locator('.proposal-canvas > :not(.proposal-background)')).toHaveCount(1)
+    // 未开放筛选默认折叠，先按实际入口展开，才能核对控件禁用和宽屏布局。
+    await page.getByText('更多筛选 · 尚未开放', { exact: true }).click()
     for (const width of [1440, 1920, 2560]) {
       await page.setViewportSize({ width, height: 1000 })
       await page.evaluate(() => window.scrollTo(0, 0))
@@ -119,5 +121,7 @@ for (const pageHeight of [405, 540]) {
     await page.getByRole('button', { name: '卡片', exact: true }).click()
     await expect(cover.getByText('封面暂不可用，请查看版本')).toBeVisible()
     await expect(cover.getByRole('img', { name: 'PPTist 原生候选页面' })).toHaveCount(0)
+    await page.setViewportSize({ width: 1440, height: 1000 })
+    await page.screenshot({ path: info.outputPath('template-cover-unavailable-1440.png') })
   })
 }

@@ -1,7 +1,9 @@
+// 原生富文本回读依赖浏览器DOM，使用既有jsdom验证加粗后的轴值与可见文字一致。
+// @vitest-environment jsdom
 import { describe, expect, it } from 'vitest'
 import type { DocWriteRunStyle, DocWriteTextContent } from '@aippt/protocol/types'
 import { cloneJson } from '@aippt/protocol/json'
-import { preserveTextReferences, textLayout, textToHtml } from './text-adapter'
+import { preserveTextReferences, textFromHtml, textLayout, textToHtml } from './text-adapter'
 
 function fixture(): DocWriteTextContent {
   return {
@@ -30,6 +32,15 @@ function fixture(): DocWriteTextContent {
 }
 
 describe('PPTist文字排版边界', () => {
+  it('原生编辑器省略默认左对齐时保留原格式，居中改左对齐仍记录实际变化', () => {
+    const text = fixture()
+    text.paragraphs[0].paragraphStyle.alignment = 'left'
+    text.paragraphs[1].paragraphStyle.alignment = 'center'
+    const parsed = textFromHtml('<p>中文段落</p><p>中文段落</p>', text, 1)
+    expect(parsed.paragraphs[0].paragraphStyle.alignment).toBe('left')
+    expect(parsed.paragraphs[1].paragraphStyle.alignment).toBe('left')
+    expect(text.paragraphs[1].paragraphStyle.alignment).toBe('center')
+  })
   it('按物理尺寸映射统一原生排版，不向会被ProseMirror丢弃的CSS重复写入', () => {
     const text = fixture()
     expect(textLayout(text, 2)).toEqual({ lineHeight: 1.8, paragraphSpace: 14, wordSpace: 2.4 })
@@ -58,6 +69,65 @@ describe('PPTist文字排版边界', () => {
     run.runStyle.fontWeight = 700
     run.runStyle.underline = 'double'
     expect(() => textToHtml(text, environment)).toThrow('双下划线')
+  })
+  it('显式LTR与未声明方向等价，RTL仍拒绝静默降级', () => {
+    const text = fixture()
+    text.paragraphs.forEach((paragraph) => {
+      paragraph.paragraphStyle.direction = 'ltr'
+    })
+    expect(textLayout(text, 2)).toEqual({ lineHeight: 1.8, paragraphSpace: 14, wordSpace: 2.4 })
+    text.paragraphs[0].paragraphStyle.direction = 'rtl'
+    expect(() => textLayout(text, 2)).toThrow('方向、缩进和段后距')
+  })
+  it('固定模板的400/700字重轴可预览，编辑粗体后轴值随原生标记同步', () => {
+    const text = fixture()
+    text.paragraphs = text.paragraphs.slice(0, 1)
+    const environment = { scale: 1, font: () => 'Noto Sans SC', color: () => '#183D37' }
+    for (const weight of [400, 700]) {
+      const run = text.paragraphs[0].runs[0]
+      if (run.kind !== 'text') throw new Error('夹具必须为文字')
+      run.runStyle = {
+        fontWeight: weight,
+        bold: weight === 700,
+        fontAxes: [{ tag: 'wght', value: weight }],
+      }
+      expect(textToHtml(text, environment)).toContain(`font-weight:${weight}`)
+      const restored = textFromHtml('<p><span>编辑文字</span></p>', text, 1)
+      expect(restored.paragraphs[0].runs[0]).toMatchObject({
+        runStyle: { fontAxes: [{ tag: 'wght', value: 400 }] },
+      })
+      expect(textToHtml(restored, environment)).toContain('编辑文字')
+      const bold = textFromHtml(
+        '<p><span style="font-weight:400"><strong>加粗文字</strong></span></p>',
+        text,
+        1
+      )
+      expect(bold.paragraphs[0].runs[0]).toMatchObject({
+        runStyle: { bold: true, fontWeight: 700, fontAxes: [{ tag: 'wght', value: 700 }] },
+      })
+    }
+  })
+  it('非固定或冲突的字重轴、其他轴及基线偏移仍拒绝', () => {
+    const text = fixture()
+    text.paragraphs = text.paragraphs.slice(0, 1)
+    const run = text.paragraphs[0].runs[0]
+    if (run.kind !== 'text') throw new Error('夹具必须为文字')
+    const environment = { scale: 1, font: () => 'Noto Sans SC', color: () => '#183D37' }
+    for (const style of [
+      { fontWeight: 700, fontAxes: [{ tag: 'wght', value: 400 }] },
+      { fontAxes: [{ tag: 'wght', value: 500 }] },
+      { fontAxes: [{ tag: 'wdth', value: 100 }] },
+      {
+        fontAxes: [
+          { tag: 'wght', value: 400 },
+          { tag: 'wght', value: 400 },
+        ],
+      },
+      { baselineOffset: 5 },
+    ]) {
+      run.runStyle = style
+      expect(() => textToHtml(text, environment)).toThrow('专用适配')
+    }
   })
 })
 

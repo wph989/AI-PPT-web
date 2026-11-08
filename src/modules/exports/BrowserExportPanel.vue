@@ -140,7 +140,12 @@ function controller() {
     const fonts: Array<() => void> = []
     try {
       await loadDocumentFonts(version.snapshot.model, valid, (release) => fonts.push(release))
-      const images = await loadEditorImages(version.snapshot.model, valid, (url) => urls.push(url))
+      const images = await loadEditorImages(
+        version.snapshot.model,
+        valid,
+        (url) => urls.push(url),
+        'data-url'
+      )
       if (!valid()) throw new Error('导出资格已变化。')
       const document = toPptistDocument(version.snapshot.model, images)
       const exporter = useExport({

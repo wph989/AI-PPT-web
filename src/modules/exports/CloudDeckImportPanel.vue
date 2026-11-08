@@ -75,6 +75,19 @@
         <p v-if="state.run?.failure" class="error" role="alert">
           {{ state.run.failure.message }}
         </p>
+        <!-- 失败任务也保留能力报告；只显示通用错误会让用户无法定位必须修正的原件内容。 -->
+        <section
+          v-if="state.run?.state === 'failed' && state.run.capabilityReport?.issues.length"
+          aria-labelledby="import-problems-title"
+        >
+          <h4 id="import-problems-title">导入问题</h4>
+          <ul class="import-issues" aria-label="导入能力报告">
+            <li v-for="(issue, index) in state.run.capabilityReport.issues" :key="index">
+              {{ issue.message }}
+            </li>
+          </ul>
+          <p class="muted">本次未创建云端文稿。请根据报告修正原件后重新导入。</p>
+        </section>
         <template v-if="state.run?.state === 'awaiting_decision'">
           <h4>导入处理确认</h4>
           <p class="muted">

@@ -34,7 +34,9 @@
       >
         {{ model ? '测试已保存模型' : '测试已保存供应商' }}
       </button>
-      <button v-if="unknown" :disabled="busy" @click="send">核对测试受理结果</button>
+      <button v-if="unknown" ref="retryButton" :disabled="busy" @click="send">
+        核对测试受理结果
+      </button>
       <button v-if="taskId" :disabled="busy" @click="readTask">刷新测试状态</button>
       <button v-if="taskId && terminal" :disabled="busy" @click="taskId = null">返回测试</button>
     </div>
@@ -48,7 +50,7 @@
   </section>
 </template>
 <script setup lang="ts">
-import { computed, onBeforeUnmount, ref, watch } from 'vue'
+import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue'
 import type {
   Accepted,
   AiModel,
@@ -66,6 +68,7 @@ const props = defineProps<{
   blocked: boolean
 }>()
 const emit = defineEmits<{ pending: [boolean]; finished: [] }>()
+const retryButton = ref<HTMLButtonElement>()
 const busy = ref(false),
   unknown = ref(false),
   error = ref(''),
@@ -149,10 +152,12 @@ async function send() {
     terminal.value = false
     notice.value = '测试已受理，正在读取任务状态。'
   } catch (value) {
-    // 未知受理只用原键、原修订、原正文核对；撤权不能成为换键再次收费的依据。
+    // 超时/限流无法证明原请求未受理；保留原键、修订和正文，避免再次发起收费测试。
     if (
       !(value instanceof ApiError) ||
       value.status >= 500 ||
+      value.status === 408 ||
+      value.status === 429 ||
       (unknown.value && [401, 403, 404].includes(value.status))
     ) {
       unknown.value = true
@@ -167,6 +172,10 @@ async function send() {
     }
   } finally {
     busy.value = false
+    await nextTick()
+    // 原测试按钮禁用后焦点会落回body；仅此时交给核对入口，不抢走用户已移开的焦点。
+    if (!disposed && unknown.value && document.activeElement === document.body)
+      retryButton.value?.focus()
   }
   if (taskId.value) await readTask()
 }

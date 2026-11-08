@@ -46,6 +46,14 @@ function multiply(a: Matrix, b: Matrix): Matrix {
 }
 const close = (a: number, b: number) =>
   Math.abs(a - b) <= 1e-8 * Math.max(1, Math.abs(a), Math.abs(b))
+function hasOriginRef(element: { originRef: unknown }): boolean {
+  const source = element.originRef
+  return (
+    source !== null &&
+    typeof source === 'object' &&
+    Object.values(source).some((value) => value !== null && value !== undefined)
+  )
+}
 function numbers(value: string, field: string, key: string | null): number[] {
   const parts = value
     .trim()
@@ -123,6 +131,13 @@ const paintAttributes = new Set([
   'stroke-miterlimit',
   'opacity',
 ])
+// 固定Skill的扁平页会携带这些导出/动画提示；它们不参与浏览器绘制，也不是原生对象
+// 的可编辑字段。只忽略明确的渲染无关属性，不能用 data-* 通配掩盖拼写或未接通语义。
+const renderingNeutralMetadata = new Set([
+  'data-pptx-page-role',
+  'data-pptx-role',
+  'data-pptx-bounds',
+])
 // 字体属性既影响预览也用于核对SVG与逻辑文本；只允许文字或其继承组声明，避免普通形状被静默改字。
 const textAttributes = new Set(['font-family', 'font-size', 'font-weight', 'text-anchor'])
 const textStyleNodes = new Set(['svg', 'g', 'text', 'tspan'])
@@ -139,7 +154,7 @@ function paint(node: Element, inherited: Record<string, string>, key: string | n
   for (const attribute of Array.from(node.attributes)) {
     if (attribute.namespaceURI && attribute.name !== 'xmlns')
       reject('UNSUPPORTED_SYNTAX', attribute.name, '不允许外部命名空间或资源引用。', key)
-    if (!allowed.has(attribute.name))
+    if (!allowed.has(attribute.name) && !renderingNeutralMetadata.has(attribute.name))
       reject('UNSUPPORTED_SYNTAX', attribute.name, '该SVG属性尚未映射到原生对象。', key)
     if (paintAttributes.has(attribute.name) || textAttributes.has(attribute.name))
       result[attribute.name] = attribute.value
@@ -400,6 +415,14 @@ function textValue(element: DocWriteTextElement): string {
   return element.content.paragraphs
     .flatMap((paragraph) => paragraph.runs.map((run) => (run.kind === 'text' ? run.text : '\n')))
     .join('')
+}
+
+/** 段落和硬换行构成不可合并的逻辑行；软换行仍可由多个tspan表达。 */
+function semanticLineCount(element: DocWriteTextElement): number {
+  return element.content.paragraphs.reduce((count, paragraph) => {
+    const text = paragraph.runs.map((run) => (run.kind === 'text' ? run.text : '\n')).join('')
+    return count + text.split(/\r\n|\r|\n/).length
+  }, 0)
 }
 
 /**
@@ -719,20 +742,29 @@ export function convertPageDraft(draft: GeneratedPageDraft): ConvertedPage {
         key
       )
     if (element.kind === 'text') {
-      if (node.localName !== 'text' || element.parentId || element.originRef)
+      if (node.localName !== 'text' || element.parentId || hasOriginRef(element))
         reject('SEMANTIC_MISMATCH', 'kind', '文本对象必须唯一绑定SVG文字叶子节点。', key)
+      // 纯色文本框背景已有PPTist投影、保存及导出字段，沿原语义保留即可，
+      // 不能因其他文字特效尚未映射而一并拒绝原生已支持的fill。
       if (
-        (element.style.fill && element.style.fill.kind !== 'none') ||
+        (element.style.fill && !['none', 'solid'].includes(element.style.fill.kind)) ||
         element.style.line ||
         element.style.shadow ||
         (element.style.opacity ?? 1) !== 1
       )
-        reject('UNSUPPORTED_OBJECT', 'style', '文本对象背景、描边、阴影和透明度尚未接通。', key)
+        reject('UNSUPPORTED_OBJECT', 'style', '文本对象渐变背景、描边、阴影和透明度尚未接通。', key)
       if (element.content.textFrame.direction !== 'horizontal')
         reject('UNSUPPORTED_OBJECT', 'direction', '竖排文字尚未接通原生转换。', key)
       const style = textStyle(element, draft.environment.theme, key, resolveColor)
       if (!style) reject('INVALID_SVG', 'text', '文本对象缺少可转换的文字run。', key)
       const lines = svgTextLines(node, key, styles)
+      if (lines.length < semanticLineCount(element))
+        reject(
+          'SEMANTIC_MISMATCH',
+          'text',
+          'SVG文字行数少于语义段落或硬换行数，不能把多段文字压成一行。',
+          key
+        )
       if (
         lines
           .map((line) => line.text)
@@ -830,7 +862,7 @@ export function convertPageDraft(draft: GeneratedPageDraft): ConvertedPage {
       visualOrder.push(element.elementId)
       return
     }
-    if (element.kind !== 'shape' || element.parentId || element.originRef)
+    if (element.kind !== 'shape' || element.parentId || hasOriginRef(element))
       reject('UNSUPPORTED_OBJECT', 'kind', '该对象或继承关系尚未完成原生映射。', key)
     if (node.children.length || node.textContent?.trim())
       reject('SEMANTIC_MISMATCH', 'nodes', '普通几何对象不能隐藏额外可视内容。', key)

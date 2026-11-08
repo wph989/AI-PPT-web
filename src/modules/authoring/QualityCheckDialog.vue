@@ -21,7 +21,7 @@
     <p v-if="notice" role="status">{{ notice }}</p>
 
     <form v-if="!accepted" @submit.prevent="submit">
-      <fieldset :disabled="busy || !!pending">
+      <fieldset :disabled="busy || !!pending || !canSubmit">
         <legend>检查项目</legend>
         <label v-for="item in checkOptions" :key="item.value" class="check-option">
           <input v-model="checks" type="checkbox" :value="item.value" />
@@ -33,7 +33,7 @@
       </fieldset>
       <footer>
         <span class="muted">至少选择一项检查。</span>
-        <button class="primary" type="submit" :disabled="busy || !checks.length">
+        <button class="primary" type="submit" :disabled="busy || !checks.length || !canSubmit">
           {{ busy ? '正在提交…' : pending ? '核对原检查请求' : '开始检查' }}
         </button>
       </footer>
@@ -45,7 +45,7 @@
           <h3>{{ result ? statusName(result.status) : '检查任务已受理' }}</h3>
           <p class="muted">任务 {{ accepted.taskId }}</p>
         </div>
-        <button type="button" :disabled="busy" @click="readResult(false)">
+        <button type="button" :disabled="busy || !canRead" @click="readResult(false)">
           {{ busy ? '正在读取…' : '刷新结果' }}
         </button>
       </div>
@@ -98,7 +98,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed, nextTick, onBeforeUnmount, onMounted, ref } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import type { Accepted, QualityCheck, QualityInput } from '@aippt/protocol/types'
 import { api, ApiError } from '../shared/api'
 import { useSession } from '../identity/session'
@@ -123,7 +123,12 @@ const checkOptions: Array<{ value: Check; label: string; description: string }> 
   { value: 'narrative', label: '叙事结构', description: '检查标题、层次和重复表达。' },
   { value: 'terminology', label: '术语与单位', description: '检查术语、数字和单位是否一致。' },
   { value: 'evidence', label: '证据支持', description: '检查关键结论是否有可追溯来源。' },
-  { value: 'consistency', label: '全稿一致性', description: '检查页面之间的口径和表达冲突。' },
+  // 该项执行原生文稿结构校验，说明必须与服务端能力一致，避免承诺语义冲突检查。
+  {
+    value: 'consistency',
+    label: '结构一致性',
+    description: '检查页面、对象及表格和图表的数据关系。',
+  },
 ]
 const allChecks = checkOptions.map((item) => item.value)
 const checks = ref<Check[]>([...allChecks])
@@ -137,9 +142,19 @@ const busy = ref(false)
 const error = ref('')
 const notice = ref('')
 const active = ref(true)
+let generation = 0
 
 const pollTimer = ref<ReturnType<typeof setTimeout>>()
-const canRead = computed(() => active.value && !!accepted.value)
+const canAccess = computed(
+  () =>
+    active.value &&
+    session.me?.user.id === ownerId &&
+    ['deck.read', 'quality.read'].every((action) => session.me?.personalActions.includes(action))
+)
+const canRead = computed(() => canAccess.value && !!accepted.value)
+const canSubmit = computed(
+  () => canAccess.value && !!session.me?.personalActions.includes('quality.run')
+)
 const visibleFindings = computed(() => {
   const findings = result.value?.findings ?? []
   return showAllFindings.value ? findings : findings.slice(0, 8)
@@ -165,8 +180,22 @@ function clearPoll() {
   pollTimer.value = undefined
 }
 
+watch(canAccess, (allowed) => {
+  if (allowed) return
+  // 撤权后清除私有结果；保留原任务和未知请求身份，恢复时只能显式核对。
+  generation++
+  clearPoll()
+  result.value = null
+  showAllFindings.value = false
+  busy.value = false
+  notice.value = ''
+  error.value = '当前账号没有读取检查结果的权限，请恢复权限后刷新原检查。'
+})
+
 async function readResult(schedule = false) {
   if (!canRead.value || busy.value) return
+  const current = ++generation
+  clearPoll()
   busy.value = true
   error.value = ''
   try {
@@ -174,27 +203,34 @@ async function readResult(schedule = false) {
     const response = await api.request<QualityCheck>(`/quality-checks/${checkId}`, {
       schema: 'QualityCheck',
     })
-    if (!active.value) return
+    if (current !== generation || !canRead.value) return
     result.value = response.data
     if (schedule && ['queued', 'running'].includes(response.data.status)) {
       clearPoll()
       pollTimer.value = setTimeout(() => void readResult(true), 1800)
     }
   } catch (failure) {
-    if (active.value)
+    if (current === generation && canRead.value) {
+      if (failure instanceof ApiError && [401, 403, 404].includes(failure.status)) {
+        // 明确失去访问资格后不能继续展示旧详情；临时服务故障仍保留已读结果。
+        result.value = null
+        showAllFindings.value = false
+        notice.value = ''
+      }
       error.value =
         failure instanceof ApiError && failure.status === 403
           ? '当前账号没有读取检查结果的权限。'
           : failure instanceof Error
             ? failure.message
             : '检查结果读取失败，请稍后重试。'
+    }
   } finally {
-    if (active.value) busy.value = false
+    if (current === generation && active.value) busy.value = false
   }
 }
 
 async function submit() {
-  if (busy.value || !checks.value.length) return
+  if (busy.value || !checks.value.length || !canSubmit.value) return
   if (!ownerId) {
     error.value = '当前账号身份已变化，请关闭弹窗后重新进入。'
     return
@@ -223,6 +259,7 @@ async function submit() {
     }
   }
   busy.value = true
+  const current = ++generation
   error.value = ''
   notice.value = ''
   try {
@@ -232,11 +269,12 @@ async function submit() {
       idempotencyKey: request.key,
       schema: 'Accepted',
     })
-    if (!active.value) return
+    if (current !== generation || !canAccess.value) return
     accepted.value = response.data
     pending.value = null
     showAllFindings.value = false
-    notice.value = '检查已受理，正在读取结果。'
+    // 受理说明会持续保留；进度由实时结果标题表达，避免终态仍显示正在读取。
+    notice.value = '检查已受理。'
     try {
       removeQualityCheckRequest(request)
     } catch {
@@ -244,6 +282,7 @@ async function submit() {
       notice.value += ' 本地恢复记录暂未清理，请检查浏览器存储。'
     }
   } catch (failure) {
+    if (current !== generation || !canAccess.value) return
     // 只有明确的 4xx 才能证明未受理；网络断连、5xx 和限流必须保留原请求身份。
     if (
       failure instanceof ApiError &&
@@ -262,12 +301,14 @@ async function submit() {
       error.value =
         failure instanceof Error ? failure.message : '检查未受理，请保留当前版本后重试。'
   } finally {
-    if (active.value) busy.value = false
+    if (current === generation && active.value) busy.value = false
   }
-  if (accepted.value) await readResult(true)
+  if (current === generation && accepted.value) await readResult(true)
 }
 
 function close() {
+  active.value = false
+  generation++
   clearPoll()
   dialog.value?.close()
   props.trigger?.focus()
@@ -291,6 +332,7 @@ onMounted(async () => {
 
 onBeforeUnmount(() => {
   active.value = false
+  generation++
   clearPoll()
   dialog.value?.close()
   props.trigger?.focus()

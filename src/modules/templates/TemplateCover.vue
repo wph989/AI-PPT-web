@@ -14,7 +14,20 @@
       @failed="fail"
     />
     <div v-else class="cover-state">
-      <span aria-hidden="true">▤</span>
+      <svg
+        aria-hidden="true"
+        width="32"
+        height="32"
+        viewBox="0 0 24 24"
+        fill="none"
+        stroke="currentColor"
+        stroke-width="1.5"
+        stroke-linecap="round"
+        stroke-linejoin="round"
+      >
+        <rect x="3" y="4" width="18" height="16" rx="2" />
+        <path d="M7 9h10M7 13h10M7 17h6" />
+      </svg>
       <span>{{ loading ? '正在读取封面…' : message }}</span>
     </div>
   </div>
@@ -28,10 +41,13 @@ import { loadDocumentFonts } from '../editor/font-resources'
 import type { PptistDocument } from '../editor/pptist-adapter'
 import ProposalPreviewSlide from '../authoring/ProposalPreviewSlide.vue'
 import { templatePreviewView } from './template-preview-view'
+import useImport from '@/hooks/useImport'
+import { readTemplateFile, readTemplateVersion } from './template-content'
 
 const props = defineProps<{ template: Template; workspaceId?: string; canRead: boolean }>()
 const session = useSession(),
   owner = session.me?.user.id
+const { readPPTXFile } = useImport()
 const host = ref<HTMLElement>(),
   view = shallowRef<PptistDocument>()
 const coverStyle = computed(() =>
@@ -66,7 +82,18 @@ async function load() {
     return
   }
   if (!version) {
-    message.value = '尚无发布封面，请查看草稿'
+    loading.value = true
+    try {
+      const draft = await readTemplateVersion(props.template, props.workspaceId)
+      if (!valid()) return
+      const file = await readTemplateFile(draft, props.workspaceId, valid)
+      const document = await readPPTXFile(file)
+      if (valid()) view.value = document
+    } catch {
+      if (valid()) fail()
+    } finally {
+      if (active && current === generation) loading.value = false
+    }
     return
   }
   loading.value = true
@@ -149,8 +176,7 @@ onBeforeUnmount(() => {
   font-size: 14px;
   text-align: center;
 }
-.cover-state > span:first-child {
-  font-size: 32px;
+.cover-state > svg {
   color: #3157d5;
 }
 </style>

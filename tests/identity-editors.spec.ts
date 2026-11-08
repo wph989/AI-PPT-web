@@ -274,11 +274,233 @@ test('个人和平台绑定分别保存，响应未知时禁止关闭并先核�
   await expect(page.getByRole('button', { name: '分配角色', exact: true })).toBeFocused()
 })
 
+test('角色保存后的权限刷新尚未结束时关闭，完成后仍回到原账号操作', async ({ page }) => {
+  let saved = false
+  let releaseRefresh: (() => void) | undefined
+  const refreshGate = new Promise<void>((resolve) => {
+    releaseRefresh = resolve
+  })
+  await fixture(page, async (route, path) => {
+    if (path === '/roles' && saved) {
+      // 保持父页刷新未完成，复现真实HTTP延迟下列表按钮仍被禁用的窗口。
+      await refreshGate
+      await reply(route, { items: [role, platformRole], nextCursor: null })
+      return true
+    }
+    if (path !== `/users/${id(1)}/roles`) return false
+    if (route.request().method() === 'PUT') saved = true
+    await reply(route, {
+      userId: id(1),
+      revision: saved ? 2 : 1,
+      bindings: saved ? [{ roleId: role.id, scope: 'personal', workspaceId: null }] : [],
+    })
+    return true
+  })
+  await page
+    .getByRole('navigation', { name: '身份管理分区' })
+    .getByRole('button', { name: '系统账号', exact: true })
+    .click()
+  const trigger = page.getByRole('button', { name: '分配角色', exact: true })
+  await trigger.click()
+  const editor = page.getByRole('dialog', { name: '分配角色', exact: true })
+  await editor.getByRole('checkbox', { name: /阅读者/ }).check()
+  await editor.getByRole('button', { name: '保存角色绑定' }).click()
+  await expect(editor.getByRole('status')).toContainText('角色绑定已保存')
+  await expect(trigger).toBeDisabled()
+  await editor.getByRole('button', { name: '关闭角色分配' }).click()
+  await expect(editor).toHaveCount(0)
+  releaseRefresh!()
+  await expect(trigger).toBeEnabled()
+  await expect(trigger).toBeFocused()
+})
+
+test('账号启停携带明确原因和当前ETag，空原因不能提交', async ({ page }) => {
+  let status = 'active'
+  let revision = 1
+  const commands: unknown[] = []
+  await fixture(page, async (route, path) => {
+    if (path !== `/platform/users/${id(1)}`) return false
+    if (route.request().method() === 'PATCH') {
+      const body = route.request().postDataJSON()
+      expect(body.reason).toBe('已核对账号生命周期')
+      expect(route.request().headers()['if-match']).toBe(`"${revision}"`)
+      commands.push(body)
+      status = body.status
+      revision += 1
+    }
+    await reply(
+      route,
+      {
+        id: id(1),
+        displayName: '测试管理员',
+        status,
+        revision,
+        authorizationRevision: revision,
+        roleIds: [],
+        platformActions,
+      },
+      200,
+      revision
+    )
+    return true
+  })
+  await page
+    .getByRole('navigation', { name: '身份管理分区' })
+    .getByRole('button', { name: '系统账号', exact: true })
+    .click()
+  await expect(page.getByRole('button', { name: '停用', exact: true })).toBeDisabled()
+  await page.getByLabel('账号状态变更原因', { exact: true }).fill('   ')
+  await expect(page.getByRole('button', { name: '停用', exact: true })).toBeDisabled()
+  await page.getByLabel('账号状态变更原因', { exact: true }).fill(' 已核对账号生命周期 ')
+  await page.getByRole('button', { name: '停用', exact: true }).click()
+  await expect(page.getByRole('button', { name: '启用', exact: true })).toBeEnabled()
+  await page.getByRole('button', { name: '启用', exact: true }).click()
+  await expect(page.getByRole('button', { name: '停用', exact: true })).toBeEnabled()
+  expect(commands).toEqual([
+    { status: 'disabled', reason: '已核对账号生命周期' },
+    { status: 'active', reason: '已核对账号生命周期' },
+  ])
+})
+
+for (const status of ['active', 'disabled'] as const)
+  test(`保存自身${status === 'active' ? '空角色' : '停用'}后清除失权团队和管理入口`, async ({
+    page,
+  }) => {
+    let changed = false
+    await fixture(page, async (route, path) => {
+      if (path === `/workspaces/${team.id}/members/${member.userId}`) {
+        if (route.request().method() === 'PATCH') {
+          changed = true
+          await reply(route, { ...member, status, roleIds: [], revision: 2 }, 200, 2)
+        } else await reply(route, member)
+        return true
+      }
+      if (changed && path === '/workspaces') {
+        await reply(route, list([]))
+        return true
+      }
+      if (changed && path === `/workspaces/${team.id}`) {
+        await reply(route, { code: 'FORBIDDEN', message: '当前账号已无团队访问权限' }, 403)
+        return true
+      }
+      return false
+    })
+    await page.getByRole('button', { name: '产品团队 查看成员 →' }).click()
+    await page.getByRole('button', { name: '编辑成员', exact: true }).click()
+    const editor = page.getByRole('region', { name: '编辑成员', exact: true })
+    if (status === 'active')
+      await editor.getByRole('checkbox', { name: '阅读者', exact: true }).uncheck()
+    else await editor.getByRole('combobox', { name: '成员状态' }).selectOption('disabled')
+    await editor.getByRole('button', { name: '保存成员', exact: true }).click()
+    await expect(page.getByRole('heading', { name: '产品团队 · 成员' })).toBeHidden()
+    await expect(page.getByRole('button', { name: '＋ 添加团队成员', exact: true })).toBeHidden()
+    await expect(page.getByRole('cell', { name: member.userId, exact: true })).toBeHidden()
+    await expect(page.getByRole('button', { name: '产品团队 查看成员 →' })).toBeHidden()
+    await expect(page.getByRole('status')).toContainText('成员已保存')
+    await expect(page.getByRole('button', { name: '团队成员', exact: true })).toBeFocused()
+  })
+
+test('自身变更确认后权限读取失败，清除旧成员且不误报写入未知，可刷新恢复', async ({ page }) => {
+  let changed = false,
+    recovered = false,
+    writes = 0
+  await fixture(page, async (route, path) => {
+    if (path === `/workspaces/${team.id}/members/${member.userId}`) {
+      if (route.request().method() === 'PATCH') {
+        writes += 1
+        changed = true
+        await reply(route, { ...member, revision: 2 }, 200, 2)
+      } else await reply(route, member)
+      return true
+    }
+    if (changed && !recovered && path === `/workspaces/${team.id}`) {
+      await reply(route, { code: 'UNAVAILABLE', message: '当前团队权限暂时不可读取' }, 503)
+      return true
+    }
+    return false
+  })
+  await page.getByRole('button', { name: '产品团队 查看成员 →' }).click()
+  await page.getByRole('button', { name: '编辑成员', exact: true }).click()
+  await page
+    .getByRole('region', { name: '编辑成员', exact: true })
+    .getByRole('button', { name: '保存成员', exact: true })
+    .click()
+  await expect(page.getByRole('heading', { name: '产品团队 · 成员' })).toBeHidden()
+  await expect(page.getByRole('alert')).toContainText('当前团队权限暂时不可读取')
+  await expect(page.getByRole('status')).toContainText('成员已保存')
+  await expect(page.getByText('尚未确认成员变更，请核对当前成员。', { exact: true })).toBeHidden()
+  recovered = true
+  await page.getByRole('button', { name: '刷新', exact: true }).click()
+  await page.getByRole('button', { name: '产品团队 查看成员 →' }).click()
+  await expect(page.getByRole('heading', { name: '产品团队 · 成员' })).toBeVisible()
+  expect(writes).toBe(1)
+})
+
+test('自身降为团队只读后保留可读成员，撤掉管理入口与编辑草稿', async ({ page }) => {
+  let changed = false
+  const readOnly = { ...team, actions: ['workspace.read'] }
+  await fixture(page, async (route, path) => {
+    if (path === `/workspaces/${team.id}/members/${member.userId}`) {
+      if (route.request().method() === 'PATCH') changed = true
+      await reply(route, { ...member, revision: changed ? 2 : 1 })
+      return true
+    }
+    if (changed && (path === '/workspaces' || path === `/workspaces/${team.id}`)) {
+      await reply(route, path === '/workspaces' ? list([readOnly]) : readOnly)
+      return true
+    }
+    return false
+  })
+  await page.getByRole('button', { name: '产品团队 查看成员 →' }).click()
+  await page.getByRole('button', { name: '编辑成员', exact: true }).click()
+  await page
+    .getByRole('region', { name: '编辑成员', exact: true })
+    .getByRole('button', { name: '保存成员', exact: true })
+    .click()
+  await expect(page.getByRole('heading', { name: '产品团队 · 成员' })).toBeVisible()
+  await expect(page.getByRole('cell', { name: member.userId, exact: true })).toBeVisible()
+  await expect(page.getByRole('button', { name: '编辑成员', exact: true })).toBeHidden()
+  await expect(page.getByRole('button', { name: '＋ 添加团队成员', exact: true })).toBeHidden()
+  await expect(page.getByRole('region', { name: '编辑成员', exact: true })).toBeHidden()
+})
+
+test('移除自己后清除团队成员和编辑入口，焦点回到团队分区', async ({ page }) => {
+  let removed = false
+  await fixture(page, async (route, path) => {
+    if (path === `/workspaces/${team.id}/members/${member.userId}`) {
+      if (route.request().method() === 'DELETE') {
+        removed = true
+        await route.fulfill({ status: 204 })
+      } else await reply(route, member)
+      return true
+    }
+    if (removed && path === '/workspaces') {
+      await reply(route, list([]))
+      return true
+    }
+    if (removed && path === `/workspaces/${team.id}`) {
+      await reply(route, { code: 'FORBIDDEN', message: '当前账号已不属于此团队' }, 403)
+      return true
+    }
+    return false
+  })
+  await page.getByRole('button', { name: '产品团队 查看成员 →' }).click()
+  await page.getByRole('button', { name: '移除', exact: true }).click()
+  await expect(page.getByRole('heading', { name: '产品团队 · 成员' })).toBeHidden()
+  await expect(page.getByRole('button', { name: '产品团队 查看成员 →' })).toBeHidden()
+  await expect(page.getByRole('status')).toContainText('成员已移除')
+  await expect(page.getByRole('button', { name: '团队成员', exact: true })).toBeFocused()
+})
+
 test('停用成员只提交状态并清空角色，最后管理员拒绝时保留草稿', async ({ page }, testInfo) => {
-  let current = { ...member },
+  let current = { ...member, userId: id(6) },
     reject = false
   await fixture(page, async (route, path) => {
-    if (path !== `/workspaces/${team.id}/members/${member.userId}`) return false
+    if (path === `/workspaces/${team.id}/members`) {
+      await reply(route, list([current]))
+      return true
+    }
+    if (path !== `/workspaces/${team.id}/members/${current.userId}`) return false
     if (route.request().method() === 'PATCH') {
       if (reject) {
         await reply(route, { code: 'LAST_ADMINISTRATOR', message: '不能停用最后一名管理员' }, 409)

@@ -162,6 +162,56 @@ async function open(page: Page) {
   await page.getByRole('button', { name: '打开会话', exact: true }).click()
 }
 
+test('候选已就绪时仍须等待任务进入页面交接，才能独立确认采用', async ({ page }, info) => {
+  const fixture = draftFixture()
+  fixture.task.state = 'running'
+  fixture.task.waitReason = null
+  fixture.envelope.receipt = {
+    ...fixture.envelope.receipt,
+    state: 'awaiting_confirmation',
+    candidateId: draftIds.shape,
+    candidateSha256: 'a'.repeat(64),
+    proposalMessageId: draftIds.shape,
+    visualReviewStatus: 'skipped',
+  }
+  await routeDraft(page, fixture)
+  let adoptions = 0
+  await page.route('**/adoption', async (route) => {
+    expect(fixture.task.state).toBe('waiting')
+    expect(fixture.task.waitReason).toBe('frontend_conversion')
+    adoptions++
+    fixture.envelope.receipt.state = 'adopted'
+    fixture.envelope.receipt.operationId = draftIds.shape
+    fixture.envelope.receipt.contentRevision = 2
+    await route.fulfill({ json: fixture.envelope.receipt })
+  })
+  await open(page)
+  const adopt = page.getByRole('button', { name: '确认采用此页面', exact: true })
+  await expect(adopt).toBeDisabled()
+  await expect(page.getByText('Agent 正在完成本轮，进入页面交接后可确认采用。')).toBeVisible()
+  expect(adoptions).toBe(0)
+  for (const width of [1440, 1920, 2560, 390]) {
+    await page.setViewportSize({ width, height: width === 390 ? 844 : 1000 })
+    await page.screenshot({
+      path: info.outputPath(`candidate-handoff-${width}.png`),
+      fullPage: true,
+    })
+  }
+  await page.setViewportSize({ width: 1440, height: 1000 })
+  fixture.task.state = 'waiting'
+  fixture.task.waitReason = 'external_reconciliation'
+  fixture.task.revision++
+  await page.getByRole('button', { name: '刷新会话', exact: true }).click()
+  await expect(adopt).toBeDisabled()
+  fixture.task.waitReason = 'frontend_conversion'
+  fixture.task.revision++
+  await page.getByRole('button', { name: '刷新会话', exact: true }).click()
+  await expect(adopt).toBeEnabled({ timeout: 15000 })
+  await adopt.click()
+  await expect(page.getByText('页面候选已采用并保存到当前文稿。')).toBeVisible()
+  expect(adoptions).toBe(1)
+})
+
 test('浏览器预览存储失败时不发起上传，保留可见错误', async ({ page }) => {
   await routeDraft(page)
   await page.addInitScript(() => {
@@ -345,7 +395,7 @@ for (const { enabled, partial, workspaceId } of [
         })
         return
       }
-      if (path.endsWith('/page-candidate')) {
+      if (path.endsWith('/page-candidates')) {
         expect(req.headers()['x-workspace-id']).toBe(workspaceId)
         const body = req.postDataJSON()
         expect(publicValidator.check('SubmitPageCandidate', body)).toEqual([])
@@ -510,6 +560,7 @@ test('P05草稿从活跃任务恢复，原生对象与实际PNG保持固定尺�
     return { width: useSlidesStore().viewportSize, ratio: useSlidesStore().viewportRatio }
   })
   expect(currentSize).toEqual(originalSize)
+  await expect(page.getByText('已转换，待提交候选', { exact: true })).toBeVisible()
   await expect(page.getByRole('checkbox', { name: '启用实际画面检查' })).not.toBeChecked()
   for (const width of [1440, 1920, 2560]) {
     await page.setViewportSize({ width, height: 1000 })

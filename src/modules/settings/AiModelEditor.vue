@@ -421,7 +421,8 @@ async function loadProviders() {
   }
 }
 function failure(value: unknown) {
-  if (!(value instanceof ApiError) || value.status >= 500) {
+  // 超时/限流不能证明创建或修改未提交，保留原请求以便核对，避免换键重复创建。
+  if (!(value instanceof ApiError) || value.status >= 500 || [408, 429].includes(value.status)) {
     unknown.value = true
     error.value = '结果尚未确认。请先核对，保留本次请求内容。'
     return

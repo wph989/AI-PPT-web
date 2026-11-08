@@ -758,14 +758,15 @@ function normalizeShape(
         return fail(`文本字段尚未映射：${key}`, original.elementId)
     if (current.lock !== expected.lock || current.fixedHeight !== expected.fixedHeight)
       return fail('此文本框设置尚未完成往返映射。', original.elementId)
-    result.geometry = {
-      ...result.geometry,
-      x: current.left / scale,
-      y: current.top / scale,
-      width: current.width / scale,
-      height: current.height / scale,
-      rotation: current.rotate,
-    }
+    // 只换算确实被编辑的视图字段，改内边距不能把252写成251.99999999999997。
+    for (const [key, viewKey] of [
+      ['x', 'left'],
+      ['y', 'top'],
+      ['width', 'width'],
+      ['height', 'height'],
+    ] as const)
+      if (current[viewKey] !== expected[viewKey]) result.geometry[key] = current[viewKey] / scale
+    if (current.rotate !== expected.rotate) result.geometry.rotation = current.rotate
     if (current.content !== expected.content) {
       const parsed = textFromHtml(current.content, original.content, scale)
       // ProseMirror会把span粗体规范为strong；等价HTML不能制造主题摊平或额外修订。

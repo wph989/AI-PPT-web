@@ -160,7 +160,7 @@
                 :key="`${proposal.id}:${proposal.revision}`"
                 :proposal="proposal"
                 :disabled="!canApply || !!proposalBusy || !!pendingProposal"
-                @ready="(hash) => (proposalPreviews[proposal.id] = hash)"
+                @ready="(preview) => (proposalPreviews[proposal.id] = preview)"
               />
               <div
                 v-if="
@@ -334,6 +334,13 @@
             :task="task"
             :workspace-id="taskWorkspaceId ?? undefined"
           />
+          <CitationPanel
+            v-if="!editorOpen || sideTab === '资料'"
+            :key="deckId"
+            :deck-id="deckId"
+            :revision="snapshot.deck.revision"
+            :workspace-id="taskWorkspaceId ?? undefined"
+          />
           <BriefOutlinePanel
             :key="deckId"
             :deck-id="deckId"
@@ -452,6 +459,7 @@ function openQualityCheck(trigger: HTMLElement) {
   qualityCheckOpen.value = true
 }
 const SourcePolicyPanel = defineAsyncComponent(() => import('../knowledge/SourcePolicyPanel.vue'))
+const CitationPanel = defineAsyncComponent(() => import('../knowledge/CitationPanel.vue'))
 const ProposalPreviewPanel = defineAsyncComponent(() => import('./ProposalPreviewPanel.vue'))
 const TemplateChangePicker = defineAsyncComponent(
   () => import('../templates/TemplateChangePicker.vue')
@@ -459,7 +467,7 @@ const TemplateChangePicker = defineAsyncComponent(
 const templatePickerOpen = ref(false),
   templatePickerTrigger = ref<HTMLElement | null>(null)
 const templateSelection = ref<{ versionId: string; workspaceId?: string } | null>(null)
-const proposalPreviews = ref<Record<string, string | null>>({})
+const proposalPreviews = ref<Record<string, { candidateSha256: string; etag: string } | null>>({})
 const props = defineProps<{ deckId: string }>(),
   emit = defineEmits<{ close: []; editing: [boolean] }>()
 const session = useSession()
@@ -541,6 +549,7 @@ const pendingProposal = ref<{
   messageId: string
   body: ProposalApplicationInput
   key: string
+  etag?: string
 } | null>(null)
 const acceptedTaskId = ref<string | null>(null)
 // undefined表示旧会话或其他标签页发现的任务尚未核对范围；null才表示已确认的个人范围。
@@ -641,11 +650,29 @@ async function refresh() {
       workspace.activeTaskIds.length &&
       session.me?.personalActions.includes('task.read')
     ) {
-      // 会话重开不依赖旧标签页；权威工作区中的任务仍可继续交接持久草稿。
-      acceptedTaskId.value = workspace.activeTaskIds[0]
-      taskWorkspaceId.value = undefined
-      persist()
-      void poll()
+      // 工作区同时列出导出等任务；逐个核对能力和文稿，避免误绑后阻挡新消息。
+      for (const id of workspace.activeTaskIds) {
+        let result: Task
+        try {
+          result = (await api.request<Task>(`/tasks/${id}`, { schema: 'Task' })).data
+        } catch (value) {
+          // 目录读取后任务可能已被清理；其余授权或网络失败仍按原策略呈现。
+          if (value instanceof ApiError && value.status === 404) continue
+          throw value
+        }
+        if (!active || current !== generation) return
+        if (
+          result.capability !== 'agent.execute' ||
+          result.deckId !== props.deckId ||
+          terminal(result)
+        )
+          continue
+        acceptedTaskId.value = id
+        taskWorkspaceId.value = undefined
+        persist()
+        void poll()
+        break
+      }
     }
     await loadProposals()
   } catch (value) {
@@ -696,12 +723,12 @@ async function applyProposal(proposal: Proposal) {
   error.value = ''
   try {
     if (!pendingProposal.value) {
-      const candidateSha256 = proposalPreviews.value[proposal.id]
-      if (!candidateSha256) throw new Error('请先核对所有修改页面的实际预览。')
+      const preview = proposalPreviews.value[proposal.id]
+      if (!preview) throw new Error('请先核对所有修改页面的实际预览。')
       const body: ProposalApplicationInput = {
         operationId: crypto.randomUUID(),
         confirmed: true,
-        candidateSha256,
+        candidateSha256: preview.candidateSha256,
         basis: proposal.basis,
         manualContext: nextOperationContext(),
       }
@@ -709,6 +736,7 @@ async function applyProposal(proposal: Proposal) {
         messageId: proposal.messageId,
         body,
         key: `proposal-${body.operationId}`,
+        etag: preview.etag,
       }
       persist()
     }
@@ -725,6 +753,15 @@ async function applyProposal(proposal: Proposal) {
     } catch (value) {
       if (!(value instanceof ApiError && value.status === 404)) throw value
     }
+    if (!receipt && !command.etag) {
+      // 旧恢复记录先查回执；确实未受理时补读版本，仍保留原摘要、正文与操作身份。
+      const { etag } = await api.request<Proposal>(`/messages/${command.messageId}/proposal`, {
+        schema: 'Proposal',
+      })
+      if (!etag) throw new Error('提案缺少版本标识，请重新读取后再确认。')
+      command.etag = etag
+      persist()
+    }
     receipt ??= (
       await api.request<DocumentOperationReceipt>(
         `/messages/${proposal.messageId}/proposal/applications`,
@@ -732,6 +769,7 @@ async function applyProposal(proposal: Proposal) {
           method: 'POST',
           body: command.body,
           idempotencyKey: command.key,
+          etag: command.etag,
           schema: 'DocumentOperationReceipt',
         }
       )
@@ -782,10 +820,15 @@ async function dismissProposal(proposal: Proposal) {
   if (proposalBusy.value || !canApply.value || pendingProposal.value) return
   proposalBusy.value = proposal.id
   try {
+    const { etag } = await api.request<Proposal>(`/messages/${proposal.messageId}/proposal`, {
+      schema: 'Proposal',
+    })
+    if (!etag) throw new Error('提案缺少版本标识，请重新读取后再放弃。')
     await api.request(`/messages/${proposal.messageId}/proposal/dismissals`, {
       method: 'POST',
       body: {},
       idempotencyKey: `dismiss-${proposal.id}-${crypto.randomUUID()}`,
+      etag,
     })
     await loadProposals()
   } catch (value) {
@@ -809,6 +852,17 @@ async function poll() {
   try {
     const result = (await api.request<Task>(`/tasks/${id}`, { schema: 'Task' })).data
     if (!active || current !== generation || acceptedTaskId.value !== id) return
+    if (result.capability !== 'agent.execute' || result.deckId !== props.deckId) {
+      // 兼容旧版误存的任务绑定；只释放错误绑定，保留未知消息身份、附件和草稿。
+      acceptedTaskId.value = null
+      taskWorkspaceId.value = undefined
+      task.value = null
+      decisions.value = []
+      decisionError.value = ''
+      persist()
+      await refresh()
+      return
+    }
     task.value = result
     decisionError.value = ''
     if (
@@ -996,7 +1050,6 @@ function pageText(id: string) {
 }
 watch([draft, targetPage, intent, attachments], persist)
 onMounted(async () => {
-  let taskId: string | null = null
   try {
     const saved = JSON.parse(sessionStorage.getItem(storageKey) ?? 'null') as {
       pending?: Pending
@@ -1006,7 +1059,12 @@ onMounted(async () => {
       targetPage?: string
       intent?: MessageInput['intentHint']
       attachments?: ConversationAttachment[]
-      pendingProposal?: { messageId: string; body: ProposalApplicationInput; key: string }
+      pendingProposal?: {
+        messageId: string
+        body: ProposalApplicationInput
+        key: string
+        etag?: string
+      }
       templateSelection?: { versionId: string; workspaceId?: string }
     } | null
     if (saved?.pending && !publicValidator.check('MessageInput', saved.pending.body).length)
@@ -1017,8 +1075,7 @@ onMounted(async () => {
     targetPage.value = saved?.targetPage ?? ''
     if (saved?.intent && ['explain', 'outline_only', 'generate', 'revise'].includes(saved.intent))
       intent.value = saved.intent
-    taskId = saved?.taskId ?? null
-    acceptedTaskId.value = taskId
+    acceptedTaskId.value = saved?.taskId ?? null
     if (
       saved?.taskWorkspaceId === null ||
       (typeof saved?.taskWorkspaceId === 'string' && /^[a-f\d-]{36}$/i.test(saved.taskWorkspaceId))
@@ -1033,14 +1090,8 @@ onMounted(async () => {
     error.value = '本地会话恢复记录无效，请保留当前内容并刷新。'
   }
   await refresh()
-  if (taskId && active && canRead.value && session.me?.personalActions.includes('task.read')) {
-    try {
-      task.value = (await api.request<Task>(`/tasks/${taskId}`, { schema: 'Task' })).data
-      void poll()
-    } catch (value) {
-      failure(value)
-    }
-  }
+  // 恢复记录与跨窗口发现共用同一核对入口，不能先显示未经能力核对的任务。
+  if (acceptedTaskId.value && active && canRead.value) void poll()
 })
 onActivated(() => {
   active = true

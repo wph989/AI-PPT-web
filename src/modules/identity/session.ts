@@ -142,6 +142,9 @@ export const useSession = defineStore('product-session', () => {
           clearEditorRecovery(ownerId)
         ),
         Promise.resolve().then(() => removeTemplateImport(ownerId)),
+        import('../templates/template-edit-save').then(({ clearTemplateEdits }) =>
+          clearTemplateEdits(ownerId)
+        ),
         import('../templates/template-preview-recovery').then(({ clearTemplatePreviews }) =>
           clearTemplatePreviews(ownerId)
         ),

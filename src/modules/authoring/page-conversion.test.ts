@@ -154,4 +154,72 @@ describe('新页文字转换', () => {
       })
     )
   })
+
+  it('忽略固定Skill的非绘制元数据，不把它写入原生对象', () => {
+    const draft = textDraft({
+      svg: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1440 810" data-pptx-page-role="content" data-pptx-role="header"><g data-pptx-bounds="0 0 1440 810"><text id="title-text" x="400" y="200" font-family="sans-serif" font-size="40" font-weight="bold" text-anchor="middle" fill="#3157d5">季度复盘</text></g></svg>`,
+    })
+    const converted = convertPageDraft(draft)
+    expect(converted.slide.elements).toHaveLength(1)
+    expect(converted.page.elements[0]).not.toHaveProperty('data-pptx-page-role')
+  })
+
+  it('全空originRef视为无模板继承', () => {
+    const originRef = {
+      templateRef: null,
+      placeholderRef: null,
+      sourceObjectRef: null,
+      sourcePartGraphRef: null,
+    }
+    const text = textDraft({
+      mutate: (element) => {
+        element.originRef = originRef
+      },
+    })
+    expect(convertPageDraft(text).slide.elements).toHaveLength(1)
+
+    const shapeDraft = draftFixture().envelope.draft
+    const shape = shapeDraft.semanticPage.elements[0]
+    if (shape.kind !== 'shape') throw new Error('夹具缺少形状')
+    shape.originRef = originRef
+    expect(convertPageDraft(shapeDraft).slide.elements).toHaveLength(1)
+  })
+
+  it('文本框纯色背景沿固定PPTist投影保留，不改成文字颜色或静默丢弃', () => {
+    const draft = textDraft({
+      mutate: (element) => {
+        element.style.fill = { kind: 'solid', color: { kind: 'srgb', value: '#FFFFFF', alpha: 1 } }
+      },
+    })
+    const converted = convertPageDraft(draft)
+    expect(converted.page.elements[0].style.fill).toEqual(draft.semanticPage.elements[0].style.fill)
+    expect(converted.slide.elements[0]).toMatchObject({ type: 'text', fill: 'rgb(255, 255, 255)' })
+  })
+
+  it('多段语义不能匹配到单个SVG文字行', () => {
+    const draft = textDraft({
+      svg: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1440 810"><text id="title-text" x="400" y="200" font-family="sans-serif" font-size="40" font-weight="bold" text-anchor="middle" fill="#3157d5">季度复盘下一行</text></svg>`,
+      mutate: (element) => {
+        const first = element.content.paragraphs[0]
+        const run = first.runs[0]
+        if (run.kind !== 'text') throw new Error('夹具缺少文字run')
+        element.content.paragraphs.push({
+          ...first,
+          paragraphId: '00000000-0000-4000-8000-000000000009',
+          runs: [{ ...run, runId: '00000000-0000-4000-8000-000000000010', text: '下一行' }],
+        })
+      },
+    })
+    expect(() => convertPageDraft(draft)).toThrowError(
+      expect.objectContaining({
+        issues: [
+          expect.objectContaining({
+            code: 'SEMANTIC_MISMATCH',
+            field: 'text',
+            message: expect.stringContaining('SVG文字行数'),
+          }),
+        ],
+      })
+    )
+  })
 })

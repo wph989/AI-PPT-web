@@ -68,6 +68,15 @@ describe('私有编辑图片读取', () => {
     expect(sources.get(assetId)).toBe(urls[0])
     expect(urls[0]).toMatch(/^blob:/)
     urls.forEach((url) => URL.revokeObjectURL(url))
+    const exportSources = await loadEditorImages(
+      model,
+      () => true,
+      () => {
+        throw new Error('导出不能把Blob临时地址交给按后缀识别类型的PptxGenJS')
+      },
+      'data-url'
+    )
+    expect(exportSources.get(assetId)).toBe('data:image/png;base64,AQID')
     corrupt = true
     await expect(
       loadEditorImages(

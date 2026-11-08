@@ -714,8 +714,14 @@ const listLocked = computed(
 // 分区切换不卸载上传和批量请求；切库则须等待原操作完成，避免丢失未确认请求。
 watch(listLocked, (locked) => emit('locked', locked), { immediate: true, flush: 'sync' })
 watch(
-  canRead,
-  (allowed) => {
+  () => [canRead.value, props.canManage, props.actions.includes('source.manage')],
+  ([allowed, manages, managesSources]) => {
+    // 只读资格可保留；销毁旧管理面板使在途响应失效，解除其工作区锁。
+    if (!manages || !managesSources) {
+      renaming.value = null
+      selectedIds.value = []
+      batchLocked.value = false
+    }
     if (!allowed) {
       versionRequest++
       items.value = []

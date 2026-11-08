@@ -289,6 +289,7 @@ async function readCurrent() {
   if (data.id !== props.deck.id || data.ownerId !== ownerId)
     throw new Error('返回文稿与当前账号不一致。')
   if (eligible()) current.value = data
+  return data
 }
 async function reload() {
   if (busy.value || !eligible()) return
@@ -313,6 +314,18 @@ async function inspectTask(receipt: Accepted) {
   )
     throw new Error('任务身份与当前文稿请求不一致。')
   if (data.state === 'succeeded') {
+    if (props.action === 'trash') {
+      // 成功任务证明原回收已完成；另一窗口随后恢复时，旧回执不能冒充当前状态。
+      const latest = await readCurrent()
+      complete(
+        latest.status === 'trashed'
+          ? '文稿已移入回收站。'
+          : latest.status === 'needs_attention'
+            ? '原回收任务已完成；文稿当前正在回收或恢复，请刷新列表核对。'
+            : '原回收任务已完成；文稿随后已恢复。'
+      )
+      return
+    }
     complete(
       props.action === 'copy'
         ? '副本已创建，可在文稿列表中打开。'
@@ -356,6 +369,7 @@ async function send(wasUnknown: boolean) {
     version: 'version-restorations',
     purge: '',
   }[props.action]
+  let resultConfirmed = false
   try {
     const { data } = await api.request<Deck | Accepted>(
       `/decks/${props.deck.id}${suffix ? '/' + suffix : ''}`,
@@ -376,7 +390,18 @@ async function send(wasUnknown: boolean) {
         restored.status === 'trashed'
       )
         throw new Error('恢复响应与原请求不一致。')
-      complete('文稿已恢复，旧任务保持终结。')
+      // 后续读取失败不改变已成功的原恢复事实，保留原身份继续核对。
+      resultConfirmed = true
+      const latest = await readCurrent()
+      complete(
+        latest.status === 'trashed'
+          ? '原恢复请求已完成；文稿随后已重新移入回收站。'
+          : latest.status === 'needs_attention'
+            ? '原恢复请求已完成；文稿当前正在回收或恢复，请刷新列表核对。'
+            : latest.revision !== restored.revision
+              ? '原恢复请求已完成；文稿随后已更新，当前状态以列表为准。'
+              : '文稿已恢复，旧任务保持终结。'
+      )
       return
     }
     const receipt = data as Accepted
@@ -394,6 +419,7 @@ async function send(wasUnknown: boolean) {
     // 超时和限流不能证明原命令未执行，保留原身份供刷新后核对，避免重复副本或回收。
     if (
       !wasUnknown &&
+      !resultConfirmed &&
       !request.accepted &&
       failure instanceof ApiError &&
       failure.status < 500 &&

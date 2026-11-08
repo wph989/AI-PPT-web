@@ -56,6 +56,42 @@ async function screenshot(page: Page, info: TestInfo, name: string) {
   await page.setViewportSize({ width: 1440, height: 1000 })
 }
 
+test('已取消任务的有效检查点不承诺恢复，旧控制回执明确为受理时状态', async ({ page }) => {
+  const task = await fixture(page, async () => false)
+  Object.assign(task, {
+    state: 'cancelled',
+    allowedActions: [],
+    checkpoint: {
+      id: '00000000-0000-4000-8000-000000000093',
+      stepKey: 'execute',
+      schemaVersion: 1,
+      handlerVersion: task.handlerVersion,
+      createdAt: draftNow,
+      valid: true,
+    },
+    controlReceipts: [
+      {
+        id: '00000000-0000-4000-8000-000000000094',
+        taskId: task.id,
+        action: 'cancel',
+        status: 'applying',
+        taskState: 'cancelling',
+        taskRevision: 1,
+        reason: null,
+      },
+    ],
+  })
+  await page.goto('/')
+  await navigate(page, '我的任务')
+  await page.locator('.task-table').getByRole('button', { name: /详情$/ }).click()
+  await expect(page.locator('.checkpoint-grid')).not.toContainText('可恢复')
+  await expect(page.getByRole('button', { name: '恢复任务', exact: true })).toHaveCount(0)
+  await expect(page.locator('.receipt-list')).toContainText('受理时：正在处理')
+  await expect(
+    page.getByText('控制回执保留请求受理时的状态；当前执行状态以任务详情为准。', { exact: true })
+  ).toBeVisible()
+})
+
 test('任务分页失败保持页码、条件失败清空旧快照，卡片和取消模态逐档核验', async ({ page }, info) => {
   let pageFailure = true,
     filterFailure = false

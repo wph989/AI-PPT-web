@@ -69,6 +69,12 @@
       <p v-if="notice" class="editor-message" role="status">{{ notice }}</p>
       <p v-if="loading" class="editor-message" role="status">正在读取正文与本地草稿…</p>
     </div>
+    <EditorConflictPanel
+      v-if="conflict && canEdit"
+      :conflict="conflict"
+      :busy="busy"
+      @discard="discardConflict"
+    />
     <PptistWorkbench
       v-if="view && editable && canEdit"
       :key="viewEpoch"
@@ -132,6 +138,7 @@ import { useSession } from '../identity/session'
 import PptistWorkbench from '../../PptistWorkbench.vue'
 import ProposalPreviewSlide from '../authoring/ProposalPreviewSlide.vue'
 import EditorRibbon from './EditorRibbon.vue'
+import EditorConflictPanel from './EditorConflictPanel.vue'
 import { storeToRefs } from 'pinia'
 import { useSlidesStore } from '@/store'
 import useScreening from '@/hooks/useScreening'
@@ -141,7 +148,12 @@ import {
   createPptistIdentityMap,
   type PptistDocument,
 } from './pptist-adapter'
-import { DocumentSaveQueue, createEditorRecovery, editorTransport } from './save-queue'
+import {
+  DocumentSaveQueue,
+  createEditorRecovery,
+  editorTransport,
+  type EditorConflict,
+} from './save-queue'
 import { editorRecoveryStore, readEditorRecovery, removeEditorRecovery } from './editor-recovery'
 import { loadEditorImages } from './image-resources'
 import { loadDocumentFonts } from './font-resources'
@@ -181,6 +193,7 @@ const queue = shallowRef<DocumentSaveQueue | null>(null),
   view = shallowRef<PptistDocument | null>(null)
 const viewEpoch = ref(0),
   previewIndex = ref(0)
+const conflict = shallowRef<EditorConflict | null>(null)
 const pending = ref(0),
   versionPending = ref(false),
   unsavedView = ref(false),
@@ -247,6 +260,7 @@ async function authorizationFailed(failure: unknown): Promise<boolean> {
   unsavedView.value = false
   notice.value = ''
   error.value = failure.message
+  conflict.value = null
   await removeEditorRecovery(ownerId, props.deckId).catch(() => {
     error.value += '；本地缓存清理失败，请清除本站浏览器数据。'
   })
@@ -309,15 +323,42 @@ async function save(history: boolean) {
       notice.value = '正文已由服务器确认。'
     }
     syncState()
+    conflict.value = null
     emit('changed')
   } catch (failure) {
     if (!(await authorizationFailed(failure)) && eligible()) {
       syncState()
+      conflict.value = queue.value?.conflict ?? null
       error.value = failure instanceof Error ? failure.message : '保存结果尚未确认，请核对原请求。'
     }
   } finally {
     if (active) busy.value = false
   }
+}
+async function discardConflict(comparedLocal: DocumentModel) {
+  if (!queue.value || !conflict.value || busy.value || !eligible()) return
+  busy.value = true
+  error.value = ''
+  try {
+    await localWork
+    // 比较后又发生的输入须重新比较；队列只允许放弃明确未发送或已拒绝的操作。
+    if (unsavedView.value) throw new Error('草稿已变化，请重新保存并比较冲突内容。')
+    await queue.value.discardConflict(comparedLocal)
+    if (!eligible()) return
+    conflict.value = null
+    view.value = null
+    viewBasis = null
+    viewProjection = undefined
+    syncState()
+    notice.value = '本地未保存修改已放弃，正在读取服务器内容。'
+  } catch (failure) {
+    if (!(await authorizationFailed(failure)) && eligible())
+      error.value = failure instanceof Error ? failure.message : '冲突恢复失败，原草稿已保留。'
+  } finally {
+    if (active) busy.value = false
+  }
+  await nextTick()
+  if (eligible() && !conflict.value) await checkControl()
 }
 async function checkControl() {
   if (!eligible() || loading.value || busy.value || controlChecking) return
@@ -346,7 +387,8 @@ async function checkControl() {
     await localWork
     const clean = () =>
       eligible() && !busy.value && !pending.value && !versionPending.value && !unsavedView.value
-    const differs = snapshot.documentModel.contentRevision !== revision.value
+    // 保存回执可能已合并其他窗口的修改；队列修订已更新不代表画布已显示这些内容。
+    const differs = snapshot.documentModel.contentRevision !== viewBasis?.contentRevision
     if (clean() && (differs || (!editable.value && snapshot.writeControl.mode === 'editable'))) {
       const model = snapshot.documentModel
       const nextFontReleases: (() => void)[] = [],

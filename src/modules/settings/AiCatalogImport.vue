@@ -295,9 +295,11 @@ async function replay() {
     drafts.value = new Map()
     emit('imported')
   } catch (value) {
+    // 代理超时或限流时导入仍可能已提交，核对必须沿用原键、版本和正文。
     if (
       !(value instanceof ApiError) ||
       value.status >= 500 ||
+      [408, 429].includes(value.status) ||
       (unknown.value && [401, 403, 404].includes(value.status))
     ) {
       unknown.value = true

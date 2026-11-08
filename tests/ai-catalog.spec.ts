@@ -101,99 +101,112 @@ async function configure(page: Page, key: string) {
   return draft
 }
 
-test('目录分页与显式配置，默认停用导入丢响应原键核对，保持草稿与焦点', async ({ page }, info) => {
-  let writes = 0,
-    firstBody: unknown,
-    firstKey = '',
-    reads = 0,
-    modelReads = 0
-  let imported: AiModel[] = []
-  await page.route('**/api/v1/**', async (route) => {
-    const req = route.request(),
-      url = new URL(req.url()),
-      path = url.pathname.replace('/api/v1', '')
-    if (path.endsWith('/imports')) {
-      writes++
-      expect(req.headers()['if-match']).toBe('"1"')
-      expect(req.headers()['x-csrf-token']).toBe('catalog-csrf')
-      const body = req.postDataJSON() as AiImportInput
-      if (writes === 1) {
-        firstBody = body
-        firstKey = req.headers()['idempotency-key']
-        await route.abort('failed')
+for (const responseStatus of [0, 408, 429])
+  test(`目录分页与显式配置，默认停用导入${responseStatus || '丢响应'}原键核对，保持草稿与焦点`, async ({
+    page,
+  }, info) => {
+    let writes = 0,
+      firstBody: unknown,
+      firstKey = '',
+      reads = 0,
+      modelReads = 0
+    let imported: AiModel[] = []
+    await page.route('**/api/v1/**', async (route) => {
+      const req = route.request(),
+        url = new URL(req.url()),
+        path = url.pathname.replace('/api/v1', '')
+      if (path.endsWith('/imports')) {
+        writes++
+        expect(req.headers()['if-match']).toBe('"1"')
+        expect(req.headers()['x-csrf-token']).toBe('catalog-csrf')
+        const body = req.postDataJSON() as AiImportInput
+        if (writes === 1) {
+          firstBody = body
+          firstKey = req.headers()['idempotency-key']
+          if (responseStatus)
+            await route.fulfill({
+              status: responseStatus,
+              json: { code: 'RECEIPT_UNAVAILABLE', message: '原导入回执暂时不可读' },
+            })
+          else await route.abort('failed')
+          return
+        }
+        expect(body).toEqual(firstBody)
+        expect(req.headers()['idempotency-key']).toBe(firstKey)
+        imported = body.models.map((draft, index) => ({
+          ...model(draft),
+          id: `00000000-0000-4000-8000-${String(index + 5).padStart(12, '0')}`,
+        }))
+        await route.fulfill({ json: { created: imported, skippedModelKeys: [] } })
         return
       }
-      expect(body).toEqual(firstBody)
-      expect(req.headers()['idempotency-key']).toBe(firstKey)
-      imported = body.models.map((draft, index) => ({
-        ...model(draft),
-        id: `00000000-0000-4000-8000-${String(index + 5).padStart(12, '0')}`,
-      }))
-      await route.fulfill({ json: { created: imported, skippedModelKeys: [] } })
-      return
-    }
-    let body: unknown = list([])
-    if (path === '/me') body = me(['ai.use', 'ai.manage'])
-    if (path === '/ai/providers') body = list([provider()])
-    if (path === `/ai/providers/${providerId}`) body = provider()
-    if (path === '/ai/models') {
-      modelReads++
-      body = list(imported)
-    }
-    if (path.endsWith('/remote-models')) {
-      reads++
-      body = list(
-        url.searchParams.has('cursor')
-          ? [{ modelKey: '__proto__', displayName: '第二页候选', suggestedKind: null }]
-          : [{ modelKey: 'actual-model-id', displayName: '中文远端模型', suggestedKind: null }],
-        'next-page'
+      let body: unknown = list([])
+      if (path === '/me') body = me(['ai.use', 'ai.manage'])
+      if (path === '/ai/providers') body = list([provider()])
+      if (path === `/ai/providers/${providerId}`) body = provider()
+      if (path === '/ai/models') {
+        modelReads++
+        body = list(imported)
+      }
+      if (path.endsWith('/remote-models')) {
+        reads++
+        body = list(
+          url.searchParams.has('cursor')
+            ? [{ modelKey: '__proto__', displayName: '第二页候选', suggestedKind: null }]
+            : [{ modelKey: 'actual-model-id', displayName: '中文远端模型', suggestedKind: null }],
+          'next-page'
+        )
+        if (reads === 2) (body as { nextCursor: string | null }).nextCursor = null
+      }
+      await route.fulfill({ json: body, headers: { etag: '"1"' } })
+    })
+    await enter(page, true)
+    expect(modelReads).toBe(1)
+    const editor = page.getByRole('dialog', { name: '中文模型服务' })
+    await editor.getByRole('button', { name: '读取远端目录' }).click()
+    await editor.getByRole('button', { name: '读取更多目录' }).click()
+    await editor.getByRole('checkbox', { name: '中文远端模型 actual-model-id' }).check()
+    await editor.getByRole('checkbox', { name: '第二页候选 __proto__' }).check()
+    const first = await configure(page, 'actual-model-id')
+    await configure(page, '__proto__')
+    await editor.getByRole('checkbox', { name: '已核对所选模型的种类、API 模式和允许能力' }).check()
+    for (const width of [1440, 1920, 2560]) {
+      await page.setViewportSize({ width, height: 1000 })
+      await first.getByLabel('API 模式').focus()
+      expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(
+        true
       )
-      if (reads === 2) (body as { nextCursor: string | null }).nextCursor = null
+      await page.screenshot({ path: info.outputPath(`ai-catalog-${width}.png`), fullPage: true })
     }
-    await route.fulfill({ json: body, headers: { etag: '"1"' } })
+    await page.setViewportSize({ width: 1440, height: 1000 })
+    await editor.getByRole('button', { name: '读取远端目录' }).focus()
+    await page.screenshot({
+      path: info.outputPath('ai-catalog-directory-1440.png'),
+      fullPage: true,
+    })
+    await editor.getByRole('button', { name: '导入所选模型（默认停用）' }).click()
+    await expect(editor.getByRole('button', { name: '核对原导入结果' })).toBeVisible()
+    await expect(editor.getByRole('button', { name: '关闭供应商编辑' })).toBeDisabled()
+    await expect(editor.getByRole('button', { name: '保存供应商', exact: true })).toHaveCount(0)
+    await expect(page.getByLabel('管理范围')).toBeDisabled()
+    await page.keyboard.press('Escape')
+    await expect(editor).toHaveJSProperty('open', true)
+    await editor.getByRole('button', { name: '核对原导入结果' }).click()
+    await expect(editor.getByRole('status')).toContainText('新建 2 个停用模型')
+    expect(writes).toBe(2)
+    expect(reads).toBe(2)
+    await editor.getByRole('button', { name: '关闭供应商编辑' }).focus()
+    await page.keyboard.press('Escape')
+    await expect(page.getByRole('button', { name: '远端模型', exact: true })).toBeFocused()
+    // 验证真实跨模块导入路径，返回缓存的模型页后无需用户再手动刷新。
+    await page
+      .getByRole('navigation', { name: 'AI 管理模块' })
+      .getByRole('button', { name: '模型', exact: true })
+      .click()
+    await expect(page.getByText('中文远端模型', { exact: true })).toBeVisible()
+    await expect(page.getByText('第二页候选', { exact: true })).toBeVisible()
+    expect(modelReads).toBe(2)
   })
-  await enter(page, true)
-  expect(modelReads).toBe(1)
-  const editor = page.getByRole('dialog', { name: '中文模型服务' })
-  await editor.getByRole('button', { name: '读取远端目录' }).click()
-  await editor.getByRole('button', { name: '读取更多目录' }).click()
-  await editor.getByRole('checkbox', { name: '中文远端模型 actual-model-id' }).check()
-  await editor.getByRole('checkbox', { name: '第二页候选 __proto__' }).check()
-  const first = await configure(page, 'actual-model-id')
-  await configure(page, '__proto__')
-  await editor.getByRole('checkbox', { name: '已核对所选模型的种类、API 模式和允许能力' }).check()
-  for (const width of [1440, 1920, 2560]) {
-    await page.setViewportSize({ width, height: 1000 })
-    await first.getByLabel('API 模式').focus()
-    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
-    await page.screenshot({ path: info.outputPath(`ai-catalog-${width}.png`), fullPage: true })
-  }
-  await page.setViewportSize({ width: 1440, height: 1000 })
-  await editor.getByRole('button', { name: '读取远端目录' }).focus()
-  await page.screenshot({ path: info.outputPath('ai-catalog-directory-1440.png'), fullPage: true })
-  await editor.getByRole('button', { name: '导入所选模型（默认停用）' }).click()
-  await expect(editor.getByRole('button', { name: '核对原导入结果' })).toBeVisible()
-  await expect(editor.getByRole('button', { name: '关闭供应商编辑' })).toBeDisabled()
-  await expect(editor.getByRole('button', { name: '保存供应商', exact: true })).toHaveCount(0)
-  await expect(page.getByLabel('管理范围')).toBeDisabled()
-  await page.keyboard.press('Escape')
-  await expect(editor).toHaveJSProperty('open', true)
-  await editor.getByRole('button', { name: '核对原导入结果' }).click()
-  await expect(editor.getByRole('status')).toContainText('新建 2 个停用模型')
-  expect(writes).toBe(2)
-  expect(reads).toBe(2)
-  await editor.getByRole('button', { name: '关闭供应商编辑' }).focus()
-  await page.keyboard.press('Escape')
-  await expect(page.getByRole('button', { name: '远端模型', exact: true })).toBeFocused()
-  // 验证真实跨模块导入路径，返回缓存的模型页后无需用户再手动刷新。
-  await page
-    .getByRole('navigation', { name: 'AI 管理模块' })
-    .getByRole('button', { name: '模型', exact: true })
-    .click()
-  await expect(page.getByText('中文远端模型', { exact: true })).toBeVisible()
-  await expect(page.getByText('第二页候选', { exact: true })).toBeVisible()
-  expect(modelReads).toBe(2)
-})
 
 test('目录异常、导入冲突保留确认草稿及只读禁止导入', async ({ page }) => {
   let actions = ['ai.use', 'ai.manage'],

@@ -51,10 +51,22 @@ test('冻结PPTist导出真实Blob保留原尺寸、页序、备注、原生表�
             ...base,
             id: 'title',
             type: 'text',
-            content: '<p style="font-size:40px">冻结标题</p>',
+            content:
+              '<p style="font-size:40px">冻结标题<span style="font-size:64.5px;font-weight:700">数字字重与字号</span><span style="font-size:48.5px;font-weight:400">正常字重</span></p>',
             defaultFontName: 'Arial',
             defaultColor: '#123456',
             link: { type: 'slide', target: second },
+          },
+          {
+            ...base,
+            id: 'image',
+            type: 'image',
+            top: 420,
+            width: 80,
+            height: 80,
+            src: 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAusB9Wl6l9sAAAAASUVORK5CYII=',
+            name: '澄海原图替代文本',
+            fixedRatio: true,
           },
           {
             ...base,
@@ -142,11 +154,28 @@ test('冻结PPTist导出真实Blob保留原尺寸、页序、备注、原生表�
   expect(first).toContain(`aippt:${'a'.repeat(64)}:00000000-0000-4000-8000-000000000001`)
   expect(second).toContain(`aippt:${'a'.repeat(64)}:00000000-0000-4000-8000-000000000002`)
   expect(first).toContain('冻结标题')
+  // 核对真实OOXML，避免HTML显示加粗但导出漏掉数字字重或截掉缩放后的小数字号。
+  const titleRuns = first.match(/<a:r>.*?<\/a:r>/g) ?? []
+  const bold = titleRuns.find((run) => run.includes('数字字重与字号'))!
+  const regular = titleRuns.find((run) => run.includes('正常字重'))!
+  expect(bold).toContain('sz="3225"')
+  expect(bold).toContain('b="1"')
+  expect(regular).toContain('sz="2425"')
+  expect(regular).not.toContain('b="1"')
   expect(first).not.toContain('调用方已修改')
   expect(first).toContain('x="635000" y="508000"')
   expect(first).toContain('sz="2000"')
   expect(first).toContain('EDEDEE')
   expect(first).toContain('<a:tbl>')
+  expect(first).toContain('descr="澄海原图替代文本"')
+  expect(xml('[Content_Types].xml')).toContain('ContentType="image/png"')
+  const imagePath = [...files.keys()].find((path) => /^ppt\/media\/[^/]+\.png$/.test(path))!
+  expect(files.get(imagePath)).toEqual(
+    Buffer.from(
+      'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAusB9Wl6l9sAAAAASUVORK5CYII=',
+      'base64'
+    )
+  )
   expect(first).toContain('金额（万元）')
   expect(xml('ppt/slides/_rels/slide1.xml.rels')).toContain('Target="slide2.xml"')
   expect(xml('ppt/notesSlides/notesSlide1.xml')).toContain('来源：中文年度报告，单位：万元')

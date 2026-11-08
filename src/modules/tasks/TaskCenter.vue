@@ -201,10 +201,11 @@
         <p class="task-meta">{{ date(selected.createdAt) }} 创建</p>
         <div class="checkpoint-grid">
           <div class="task-notice">
+            <!-- 检查点版本有效不代表终态任务允许恢复；可用操作仍由服务端allowedActions决定。 -->
             检查点：{{
               selected.checkpoint
                 ? selected.checkpoint.valid
-                  ? '已保存，可恢复'
+                  ? '已保存'
                   : '执行资格已失效'
                 : '尚无检查点'
             }}<br />输入快照版本 {{ selected.planVersion }} · 当前任务尝试
@@ -329,10 +330,12 @@
         </button>
         <h3 class="execution-heading">控制记录</h3>
         <p v-if="!selected.controlReceipts.length" class="muted">暂无控制记录。</p>
+        <!-- 幂等重放必须保留原回执，不能把受理时状态当作当前执行状态展示。 -->
+        <p v-else class="muted">控制回执保留请求受理时的状态；当前执行状态以任务详情为准。</p>
         <ul class="receipt-list">
           <li v-for="receipt in selected.controlReceipts" :key="receipt.id">
-            <strong>{{ shortActions[receipt.action] }}</strong> ·
-            {{ receiptStatuses[receipt.status]
+            <strong>{{ shortActions[receipt.action] }}</strong> · 受理时：{{
+              receiptStatuses[receipt.status]
             }}<small
               >{{ receipt.id }} · {{ states[receipt.taskState] }} · 修订
               {{ receipt.taskRevision }}</small

@@ -1,5 +1,10 @@
 <template>
-  <section class="design-page" aria-labelledby="knowledge-title" :aria-busy="busy">
+  <section
+    class="design-page"
+    aria-labelledby="knowledge-title"
+    :aria-busy="busy || checkingAuthorization"
+    :inert="checkingAuthorization"
+  >
     <header class="design-heading">
       <div>
         <p class="eyebrow">PAGECRAFT / 我的创作空间</p>
@@ -34,6 +39,7 @@
                 : '按当前团队授权读取共享资料。'
             }}
           </p>
+          <button v-if="authorizationFailed" @click="refreshCurrentScope">重新核对团队权限</button>
         </div>
         <button
           class="primary"
@@ -333,6 +339,8 @@ async function previousPage() {
 }
 const scope = ref('personal'),
   teamActions = ref<string[]>([]),
+  checkingAuthorization = ref(false),
+  authorizationFailed = ref(false),
   items = ref<KnowledgeBase[]>([]),
   busy = ref(false),
   error = ref(''),
@@ -377,6 +385,8 @@ watch(
   owner,
   () => {
     scopeEpoch++
+    checkingAuthorization.value = false
+    authorizationFailed.value = false
     clearPrivateState()
     teamActions.value = []
     scope.value = 'personal'
@@ -554,8 +564,7 @@ async function refreshWorkspace() {
   }
 }
 async function changeScope() {
-  const generation = ++scopeEpoch,
-    actor = owner.value
+  scopeEpoch++
   clearPrivateState()
   items.value = []
   nextCursor.value = null
@@ -567,25 +576,42 @@ async function changeScope() {
   queryDraft.value = ''
   notice.value = ''
   error.value = ''
-  if (workspaceId.value) {
-    busy.value = true
+  await refreshCurrentScope()
+}
+async function refreshCurrentScope() {
+  const generation = ++scopeEpoch,
+    actor = owner.value,
+    workspaceIdAtRequest = workspaceId.value
+  const current = () =>
+    active &&
+    generation === scopeEpoch &&
+    actor === owner.value &&
+    workspaceIdAtRequest === workspaceId.value
+  authorizationFailed.value = false
+  if (workspaceIdAtRequest) {
+    // 缓存目录可读不代表仍有管理权限。核对期间用inert暂停操作，保留原工作区及待核对请求。
+    checkingAuthorization.value = true
     try {
       const workspace = (
-        await api.request<Workspace>(`/workspaces/${workspaceId.value}`, {
-          workspaceId: workspaceId.value,
+        await api.request<Workspace>(`/workspaces/${workspaceIdAtRequest}`, {
+          workspaceId: workspaceIdAtRequest,
           schema: 'Workspace',
         })
       ).data
-      if (!active || generation !== scopeEpoch || actor !== owner.value) return
+      if (!current()) return
       teamActions.value = workspace.actions
     } catch (failure) {
-      if (!active || generation !== scopeEpoch || actor !== owner.value) return
+      if (!current()) return
+      // 无法取得当前授权时不沿用旧管理员资格；持久化原请求仍可在授权恢复后核对。
+      teamActions.value = []
+      authorizationFailed.value = true
       error.value = failure instanceof Error ? failure.message : '团队授权读取失败'
+      return
     } finally {
-      if (generation === scopeEpoch) busy.value = false
+      if (current()) checkingAuthorization.value = false
     }
   }
-  await load()
+  if (current()) await load()
 }
 function search() {
   if (busy.value || !canRead.value || editorOpen.value) return
@@ -618,13 +644,14 @@ async function changed() {
 onActivated(() => {
   active = true
   // 缓存返回时刷新授权和目录，正在核对的工作区实例继续保留。
-  void load()
+  void refreshCurrentScope()
 })
 onDeactivated(() => {
   active = false
   requestEpoch++
   scopeEpoch++
   busy.value = false
+  checkingAuthorization.value = false
 })
 onBeforeUnmount(() => {
   active = false

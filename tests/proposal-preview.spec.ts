@@ -5,6 +5,7 @@ import { draftFixture, draftIds, draftNow, hash } from './page-draft-fixture'
 import { navigate } from './navigation'
 
 test('多页提案须预览全部PPTist画面，过期确认被拒后重新核对，不拆分请求', async ({ page }, info) => {
+  test.setTimeout(90000)
   const f = draftFixture(),
     id = draftIds.deck
   f.workspace.activeTaskIds = []
@@ -63,6 +64,7 @@ test('多页提案须预览全部PPTist画面，过期确认被拒后重新核�
   let round = 0,
     applications = 0
   const requests: unknown[] = []
+  const etags: string[] = []
   const list = (items: unknown[]) => ({
     items,
     nextCursor: null,
@@ -72,6 +74,8 @@ test('多页提案须预览全部PPTist画面，过期确认被拒后重新核�
   await page.route('**/api/v1/**', async (route) => {
     const path = new URL(route.request().url()).pathname.replace('/api/v1', '')
     if (path.endsWith('/proposal/applications')) {
+      // 校验真实路由要求的GET版本回传，避免夹具掩盖缺头导致的428。
+      etags.push(route.request().headers()['if-match'])
       applications++
       requests.push(route.request().postDataJSON())
       await route.fulfill(
@@ -131,7 +135,10 @@ test('多页提案须预览全部PPTist画面，过期确认被拒后重新核�
           page: p,
         })),
       }
-      await route.fulfill({ json: { ...proposal, preview } })
+      await route.fulfill({
+        headers: { etag: `"proposal-preview-v${round}"` },
+        json: { ...proposal, preview },
+      })
       return
     }
     await route.fulfill({
@@ -186,4 +193,14 @@ test('多页提案须预览全部PPTist画面，过期确认被拒后重新核�
     hash(1),
     hash(2),
   ])
+  await page.reload()
+  await navigate(page, '我的演示文稿')
+  await page.getByRole('button', { name: '打开会话', exact: true }).click()
+  const retry = page.getByRole('button', { name: '核对并完成原操作', exact: true })
+  await expect(retry).toBeEnabled()
+  await retry.click()
+  await expect.poll(() => applications).toBe(3)
+  // 503和刷新不能把原确认版本替换成新的GET或列表版本，也不能另建操作。
+  expect(requests[2]).toEqual(requests[1])
+  expect(etags).toEqual(['"proposal-preview-v1"', '"proposal-preview-v2"', '"proposal-preview-v2"'])
 })

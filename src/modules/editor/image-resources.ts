@@ -5,7 +5,8 @@ import { api } from '../shared/api'
 export async function loadEditorImages(
   model: DocumentModel,
   valid: () => boolean,
-  register: (url: string) => void
+  register: (url: string) => void,
+  output: 'object-url' | 'data-url' = 'object-url'
 ): Promise<Map<string, string>> {
   const sources = new Map<string, string>()
   const ids = [
@@ -75,8 +76,17 @@ export async function loadEditorImages(
     ).join('')
     if (!valid() || size !== resource.byteLength || sha256 !== resource.sha256)
       throw new Error('图片实际文件与不可变资产摘要不一致。')
-    const source = URL.createObjectURL(new Blob([bytes], { type: resource.mediaType }))
-    register(source)
+    let source: string
+    if (output === 'data-url') {
+      // PptxGenJS按路径后缀推断MIME，Blob UUID会变成非法图片类型；只编码已核验的原字节。
+      const chunks: string[] = []
+      for (let start = 0; start < bytes.length; start += 32768)
+        chunks.push(String.fromCharCode(...bytes.subarray(start, start + 32768)))
+      source = `data:${resource.mediaType};base64,${btoa(chunks.join(''))}`
+    } else {
+      source = URL.createObjectURL(new Blob([bytes], { type: resource.mediaType }))
+      register(source)
+    }
     sources.set(id, source)
   }
   return sources

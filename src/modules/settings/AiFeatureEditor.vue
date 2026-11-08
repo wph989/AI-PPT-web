@@ -200,7 +200,8 @@
       </p>
     </template>
     <div class="editor-actions">
-      <button :disabled="busy" @click="load(false)">
+      <!-- 读取中保留核对入口的焦点；load内部以busy去重，避免禁用按钮让键盘焦点丢失。 -->
+      <button ref="readButton" :aria-disabled="busy" @click="load(false)">
         {{ unknown ? '核对变更结果' : '读取当前功能并保留草稿' }}
       </button>
     </div>
@@ -229,7 +230,8 @@ const emit = defineEmits<{ close: []; changed: []; pending: [boolean]; locked: [
 const session = useSession(),
   current = ref<AiFeature | null>(null),
   etag = ref<string | null>(null),
-  heading = ref<HTMLElement>()
+  heading = ref<HTMLElement>(),
+  readButton = ref<HTMLButtonElement>()
 const busy = ref(false),
   unknown = ref(false),
   error = ref(''),
@@ -420,7 +422,8 @@ async function load(initial: boolean) {
   }
 }
 function failure(value: unknown) {
-  if (!(value instanceof ApiError) || value.status >= 500) {
+  // 超时/限流可能发生在保存之后，必须先GET核对，不能解除原变更的待确认状态。
+  if (!(value instanceof ApiError) || value.status >= 500 || [408, 429].includes(value.status)) {
     unknown.value = true
     error.value = '结果尚未确认，请先读取当前功能核对。'
     return
@@ -466,6 +469,8 @@ async function send(command: NonNullable<typeof sent>) {
     failure(value)
   } finally {
     busy.value = false
+    await nextTick()
+    if (unknown.value && document.activeElement === document.body) readButton.value?.focus()
   }
 }
 async function saveBindings() {

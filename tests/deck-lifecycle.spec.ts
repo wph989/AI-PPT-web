@@ -17,6 +17,7 @@ async function fixture(
     denied?: boolean
     waiting?: boolean
     conflict?: boolean
+    preserveReceipts?: boolean
   } = {}
 ) {
   let deck = {
@@ -34,6 +35,7 @@ async function fixture(
     purgeAfter: options.initialTrashed ? '2026-11-14T00:00:00Z' : null,
   }
   const calls: { action: string; key: string; etag: string | undefined; body: unknown }[] = []
+  const receipts = new Map<string, { status: number; data: unknown }>()
   let deleted = false
   let copied = false,
     taskState = options.waiting ? 'waiting' : 'succeeded',
@@ -114,6 +116,11 @@ async function fixture(
         etag: request.headers()['if-match'],
         body: request.postDataJSON(),
       })
+      const requestKey = `${action}:${request.headers()['idempotency-key']}`
+      if (options.preserveReceipts && receipts.has(requestKey)) {
+        const receipt = receipts.get(requestKey)!
+        return route.fulfill({ status: receipt.status, json: receipt.data })
+      }
       const first = calls.filter((call) => call.action === action).length === 1
       taskAction = action
       if (action === 'copy') copied = true
@@ -145,6 +152,7 @@ async function fixture(
               statusUrl: `/api/v1/tasks/${taskId}`,
               resourceUrl: `/api/v1/decks/${action === 'copy' ? copyId : deckId}`,
             }
+      if (options.preserveReceipts) receipts.set(requestKey, { status, data })
       if (options.unknown === action && first) {
         status = options.invalid ? 202 : (options.unknownStatus ?? 503)
         data = options.invalid
@@ -201,6 +209,9 @@ async function fixture(
   await navigate(page, '我的演示文稿')
   return {
     calls,
+    updateDeck: (patch: Partial<typeof deck>) => {
+      deck = { ...deck, ...patch }
+    },
     finish: () => {
       taskState = 'succeeded'
       if (taskAction === 'trash') deck = { ...deck, status: 'trashed', trashedAt: now }
@@ -267,6 +278,84 @@ test('恢复响应丢失后，状态变化仍保留原请求核对入口', async
   await dialog.getByRole('button', { name: '核对原请求' }).click()
   await expect(page.getByText('文稿已恢复，旧任务保持终结。', { exact: true })).toBeVisible()
   expect(f.calls[1]).toEqual(f.calls[0])
+})
+
+test('旧恢复回执重放后明确当前已重新回收，不能宣称当前恢复', async ({ page }) => {
+  const f = await fixture(page, {
+    initialTrashed: true,
+    unknown: 'restore',
+    preserveReceipts: true,
+  })
+  await page.getByRole('button', { name: '回收站', exact: true }).click()
+  const dialog = await action(page, '恢复')
+  await dialog.getByRole('button', { name: '确认恢复', exact: true }).click()
+  await expect(dialog.getByRole('button', { name: '核对原请求' })).toBeEnabled()
+  f.updateDeck({ status: 'trashed', revision: 6, trashedAt: now })
+  await dialog.getByRole('button', { name: '核对原请求' }).click()
+  await expect(
+    page.getByText('原恢复请求已完成；文稿随后已重新移入回收站。', { exact: true })
+  ).toBeVisible()
+  await expect(page.getByText('文稿已恢复，旧任务保持终结。', { exact: true })).toBeHidden()
+  expect(f.calls).toHaveLength(2)
+  expect(f.calls[1]).toEqual(f.calls[0])
+})
+
+test('旧回收任务已成功但文稿后来恢复，核对按当前状态展示', async ({ page }) => {
+  const f = await fixture(page, { unknown: 'trash', preserveReceipts: true })
+  const dialog = await action(page, '移入回收站')
+  await dialog.getByRole('button', { name: '确认移入回收站', exact: true }).click()
+  await expect(dialog.getByRole('button', { name: '核对原请求' })).toBeEnabled()
+  f.updateDeck({ status: 'draft', revision: 6, trashedAt: null })
+  await dialog.getByRole('button', { name: '核对原请求' }).click()
+  await expect(page.getByText('原回收任务已完成；文稿随后已恢复。', { exact: true })).toBeVisible()
+  await expect(page.getByText('文稿已移入回收站。', { exact: true })).toBeHidden()
+  expect(f.calls).toHaveLength(2)
+  expect(f.calls[1]).toEqual(f.calls[0])
+})
+
+for (const failureStatus of [403, 404, 503])
+  test(`恢复成功后读取当前状态${failureStatus}仍保留原请求，不误报当前成功`, async ({ page }) => {
+    const f = await fixture(page, { initialTrashed: true, preserveReceipts: true })
+    await page.getByRole('button', { name: '回收站', exact: true }).click()
+    const dialog = await action(page, '恢复')
+    await page.route(
+      `**/api/v1/decks/${deckId}`,
+      (route) =>
+        route.fulfill({
+          status: failureStatus,
+          json: { code: 'CURRENT_STATE_UNAVAILABLE', message: '当前状态读取失败，请核对原请求。' },
+        }),
+      { times: 1 }
+    )
+    await dialog.getByRole('button', { name: '确认恢复', exact: true }).click()
+    await expect(dialog.getByRole('alert')).toContainText('当前状态读取失败')
+    await expect(dialog.getByRole('button', { name: '核对原请求' })).toBeEnabled()
+    await expect(page.getByText('文稿已恢复，旧任务保持终结。', { exact: true })).toBeHidden()
+    await dialog.getByRole('button', { name: '核对原请求' }).click()
+    await expect(page.getByText('文稿已恢复，旧任务保持终结。', { exact: true })).toBeVisible()
+    expect(f.calls).toHaveLength(2)
+    expect(f.calls[1]).toEqual(f.calls[0])
+  })
+
+test('成功回收后当前状态读取失败，仅重读原任务和文稿，不重发回收', async ({ page }) => {
+  const f = await fixture(page, { preserveReceipts: true })
+  const dialog = await action(page, '移入回收站')
+  await page.route(
+    `**/api/v1/decks/${deckId}`,
+    (route) =>
+      route.fulfill({
+        status: 503,
+        json: { code: 'CURRENT_STATE_UNAVAILABLE', message: '当前状态读取失败，请稍后核对。' },
+      }),
+    { times: 1 }
+  )
+  await dialog.getByRole('button', { name: '确认移入回收站', exact: true }).click()
+  await expect(dialog.getByRole('button', { name: '核对处理状态' })).toBeEnabled()
+  await expect(dialog.getByRole('alert')).toContainText('当前状态读取失败')
+  expect(f.calls).toHaveLength(1)
+  await dialog.getByRole('button', { name: '核对处理状态' }).click()
+  await expect(page.getByText('文稿已移入回收站。', { exact: true })).toBeVisible()
+  expect(f.calls).toHaveLength(1)
 })
 
 test('回收响应丢失后可在回收站核对原请求，不重复创建回收任务', async ({ page }) => {

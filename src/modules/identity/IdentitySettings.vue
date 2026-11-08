@@ -329,6 +329,13 @@
                   placeholder="按姓名或用户 ID 筛选" /></label
               ><span class="count-label">已加载 {{ users.length }} 个账号</span>
             </div>
+            <label v-if="canManageUsers" class="form-surface"
+              >账号状态变更原因<input
+                v-model="userStatusReason"
+                maxlength="200"
+                :disabled="busy || !!unknownMutation"
+                placeholder="说明启用或停用账号的原因"
+            /></label>
             <div
               class="table-scroll"
               tabindex="0"
@@ -376,7 +383,7 @@
                       <button
                         v-if="canManageUsers"
                         @click="toggleUser(user)"
-                        :disabled="busy || !!unknownMutation"
+                        :disabled="busy || !!unknownMutation || !userStatusReason.trim()"
                       >
                         {{ user.status === 'active' ? '停用' : '启用' }}
                       </button>
@@ -551,6 +558,7 @@ const section = ref<'teams' | 'users' | 'roles'>('teams')
 const showTeamSettings = ref(false),
   showAddMember = ref(false)
 const userSearch = ref(''),
+  userStatusReason = ref(''),
   roleSearch = ref(''),
   memberSearch = ref('')
 const roleScope = ref<'' | 'business' | 'platform'>('')
@@ -653,6 +661,7 @@ const actionLabel = (code: string) =>
 
 // 非模态编辑面板关闭后回到发起操作，避免键盘焦点落在已卸载节点。
 const editorTriggers = new Map<'role' | 'user' | 'member', HTMLElement>()
+let pendingEditorFocus: { kind: 'role' | 'user' | 'member'; fallback: Element | null } | null = null
 function openEditor(kind: 'role' | 'user', id: string, event: Event) {
   if (event.currentTarget instanceof HTMLElement) editorTriggers.set(kind, event.currentTarget)
   if (kind === 'role') editingRole.value = id
@@ -663,6 +672,11 @@ async function closeEditor(kind: 'role' | 'user' | 'member') {
   else if (kind === 'user') editingUser.value = null
   else memberDraft.value = null
   await nextTick()
+  restoreEditorFocus(kind)
+  // 保存触发的权限刷新可能尚未完成；禁用入口无法接收焦点，刷新后再按稳定身份找回。
+  pendingEditorFocus = busy.value ? { kind, fallback: document.activeElement } : null
+}
+function restoreEditorFocus(kind: 'role' | 'user' | 'member') {
   const trigger = editorTriggers.get(kind)
   // 保存后的授权刷新会重建列表节点，按稳定资源身份找到新的同一操作入口。
   const current = trigger?.isConnected
@@ -672,7 +686,7 @@ async function closeEditor(kind: 'role' | 'user' | 'member') {
           `[data-editor-trigger="${trigger.dataset.editorTrigger}"]`
         )
       : null
-  if (current?.getClientRects().length) current.focus()
+  if (current?.getClientRects().length && !current.matches(':disabled')) current.focus()
   else
     settingsRoot.value
       ?.querySelector<HTMLElement>('.settings-navigation [aria-current="page"]')
@@ -690,6 +704,58 @@ async function run(action: () => Promise<void>) {
     error.value = failure instanceof Error ? failure.message : '操作失败'
   } finally {
     busy.value = false
+    await nextTick()
+    const pending = pendingEditorFocus
+    pendingEditorFocus = null
+    // 等待期间用户若已转去其他控件，不再抢回焦点。
+    if (pending && document.activeElement === pending.fallback) restoreEditorFocus(pending.kind)
+  }
+}
+function clearSelectedTeam() {
+  // 先使旧请求失效并清除成员/草稿，权限重读期间也不能继续展示旧授权内容。
+  teamRequestEpoch += 1
+  selectedTeam.value = null
+  members.value = []
+  assignableRoles.value = []
+  selectedRoleIds.value = []
+  memberId.value = ''
+  memberCursor.value = null
+  memberDraft.value = null
+  memberEtag.value = null
+  memberUnknown.value = false
+  memberSent = null
+  memberNotice.value = ''
+  teamReady.value = false
+  teamLoading.value = false
+  showAddMember.value = false
+  showTeamSettings.value = false
+}
+async function refreshOwnTeam(workspaceId: string, message: string, focusBefore: Element | null) {
+  const ownerId = session.me?.user.id
+  const restoreFocus = focusBefore?.closest('[aria-labelledby="members-title"]')
+  clearSelectedTeam()
+  notice.value = message
+  await nextTick()
+  if (restoreFocus && document.activeElement === document.body) restoreEditorFocus('member')
+  await session.restore()
+  if (!ownerId || session.me?.user.id !== ownerId) return
+  try {
+    const team = (
+      await api.request<Workspace>(`/workspaces/${workspaceId}`, {
+        workspaceId,
+        schema: 'Workspace',
+      })
+    ).data
+    await readTeam(team)
+  } catch (failure) {
+    if (failure instanceof ApiError && [403, 404].includes(failure.status)) {
+      session.workspaces = session.workspaces.filter((team) => team.id !== workspaceId)
+      notice.value = `${message}当前账号已无此团队访问权限。`
+    } else {
+      // 写入已确认；后续权限读取失败不能改报为变更未知，也不能恢复旧管理入口。
+      error.value =
+        failure instanceof Error ? failure.message : '当前团队权限核对失败，请刷新后继续。'
+    }
   }
 }
 async function load() {
@@ -707,12 +773,7 @@ async function load() {
         ).data
         await readTeam(team)
       } catch {
-        teamRequestEpoch += 1
-        selectedTeam.value = null
-        members.value = []
-        teamReady.value = false
-        teamLoading.value = false
-        memberDraft.value = null
+        clearSelectedTeam()
       }
     }
     users.value = []
@@ -970,6 +1031,8 @@ async function saveMember() {
   )
     return
   memberNotice.value = ''
+  // busy会禁用保存控件并使其失焦，必须在进入run前记住实际操作位置。
+  const focusBefore = document.activeElement
   await run(async () => {
     const draft = memberDraft.value!
     const body =
@@ -992,7 +1055,6 @@ async function saveMember() {
       memberEtag.value = result.etag
       members.value = members.value.map((m) => (m.userId === result.data.userId ? result.data : m))
       memberSent = null
-      memberNotice.value = '成员已保存。'
     } catch (failure) {
       if (!(failure instanceof ApiError) || failure.status >= 500) {
         memberUnknown.value = true
@@ -1001,6 +1063,9 @@ async function saveMember() {
       if (failure.status === 412 || failure.status === 403) memberEtag.value = null
       throw failure
     }
+    if (draft.userId === session.me?.user.id)
+      await refreshOwnTeam(draft.workspaceId, '成员已保存。', focusBefore)
+    else memberNotice.value = '成员已保存。'
   })
 }
 async function addMember() {
@@ -1030,6 +1095,7 @@ async function removeMember(member: Membership) {
     member.workspaceId !== selectedTeam.value?.id
   )
     return
+  const focusBefore = document.activeElement
   await run(async () => {
     const team = selectedTeam.value!,
       path = `/workspaces/${team.id}/members/${member.userId}`
@@ -1044,12 +1110,17 @@ async function removeMember(member: Membership) {
         unknownMutation.value = { kind: 'member', path, workspaceId: team.id }
       throw failure
     }
-    await readTeam(team)
-    notice.value = '成员已移除，团队资源继续保留'
+    if (member.userId === session.me?.user.id)
+      await refreshOwnTeam(team.id, '成员已移除，团队资源继续保留。', focusBefore)
+    else {
+      await readTeam(team)
+      notice.value = '成员已移除，团队资源继续保留'
+    }
   })
 }
 async function toggleUser(user: PlatformUserStatus) {
-  if (unknownMutation.value) return
+  const reason = userStatusReason.value.trim()
+  if (unknownMutation.value || !reason) return
   await run(async () => {
     const path = `/platform/users/${user.id}`
     const current = await api.request<PlatformUserStatus>(path, { schema: 'PlatformUserStatus' })
@@ -1063,7 +1134,8 @@ async function toggleUser(user: PlatformUserStatus) {
     try {
       updated = await api.request<PlatformUserStatus>(path, {
         method: 'PATCH',
-        body: { status },
+        // 原因来自管理员本次输入，遵守账号启停契约，不能用固定占位文案代替。
+        body: { status, reason },
         etag: current.etag!,
         schema: 'PlatformUserStatus',
       })

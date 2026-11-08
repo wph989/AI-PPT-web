@@ -4,7 +4,7 @@
       <div>
         <p class="eyebrow">PAGECRAFT / 我的创作空间</p>
         <h1 id="template-title">模板与布局</h1>
-        <p class="muted">选择已验证的页面结构，让每一页保持品牌一致。</p>
+        <p class="muted">预览真实模板，在线调整并保存自己的模板版本。</p>
       </div>
       <button
         ref="importButton"
@@ -145,7 +145,7 @@
               class="template-name"
               :title="item.name"
               :disabled="detailPending || detailDirty"
-              @click="openVersions(item, $event)"
+              @click="openPreview(item, $event)"
             >
               {{ item.name }}</button
             ><small>{{ item.id }}</small>
@@ -153,6 +153,9 @@
           <td>{{ names[item.status] }}</td>
           <td>{{ item.visibility === 'private' ? '个人' : '团队共享' }}</td>
           <td>
+            <button :disabled="detailPending || detailDirty" @click="openPreview(item, $event)">
+              在线预览
+            </button>
             <button :disabled="detailPending || detailDirty" @click="openVersions(item, $event)">
               查看版本
             </button>
@@ -165,8 +168,8 @@
         <button
           class="template-cover-trigger"
           :disabled="detailPending || detailDirty"
-          :aria-label="`查看${item.name}的版本`"
-          @click="openVersions(item, $event)"
+          :aria-label="`预览${item.name}`"
+          @click="openPreview(item, $event)"
         >
           <TemplateCover :template="item" :workspace-id="workspaceId" :can-read="canRead" />
         </button>
@@ -176,7 +179,7 @@
               class="template-name"
               :title="item.name"
               :disabled="detailPending || detailDirty"
-              @click="openVersions(item, $event)"
+              @click="openPreview(item, $event)"
             >
               {{ item.name }}
             </button>
@@ -184,9 +187,18 @@
           <p>
             {{ names[item.status] }} · {{ item.visibility === 'private' ? '个人' : '团队共享' }}
           </p>
-          <button :disabled="detailPending || detailDirty" @click="openVersions(item, $event)">
-            查看版本
-          </button>
+          <div class="template-card-actions">
+            <button
+              class="primary"
+              :disabled="detailPending || detailDirty"
+              @click="openPreview(item, $event)"
+            >
+              在线预览
+            </button>
+            <button :disabled="detailPending || detailDirty" @click="openVersions(item, $event)">
+              查看版本
+            </button>
+          </div>
         </div>
       </article>
     </div>
@@ -219,6 +231,19 @@
       ><button :disabled="busy || !cursor" @click="nextPage">下一页</button>
     </div>
     <TemplateImportPanel v-if="editor" @close="closeImport" @accepted="importAccepted" />
+    <TemplateWorkspace
+      v-if="previewTemplate"
+      :key="`${workspaceId ?? 'personal'}:${previewTemplate.id}`"
+      :template="previewTemplate"
+      :workspace-id="workspaceId"
+      :can-manage="canManageTemplate(previewTemplate)"
+      :actions="actions"
+      :trigger="previewTrigger"
+      @close="previewTemplate = null"
+      @versions="previewVersions"
+      @saved="templateSaved"
+      @denied="authorizationLost"
+    />
     <aside
       v-if="selected"
       class="resource-editor"
@@ -327,6 +352,8 @@ import TemplateVersionDetails from './TemplateVersionDetails.vue'
 import TemplateImportPanel from './TemplateImportPanel.vue'
 import TemplateLifecyclePanel from './TemplateLifecyclePanel.vue'
 import TemplateCover from './TemplateCover.vue'
+import TemplateWorkspace from './TemplateWorkspace.vue'
+import { removeTemplateEdit } from './template-edit-save'
 const props = defineProps<{ selectionMode?: 'create' | 'change' }>()
 const emit = defineEmits<{
   start: [versionId: string, trigger: HTMLElement, workspaceId: string | undefined]
@@ -352,12 +379,14 @@ const session = useSession(),
   versionBusy = ref(false),
   versionError = ref('')
 const detail = ref<TemplateVersion | null>(null)
+const previewTemplate = ref<Template | null>(null),
+  previewTrigger = ref<HTMLElement | null>(null)
 const versionPending = ref(false),
   lifecyclePending = ref(false),
   detailDirty = ref(false)
 const detailPending = computed(() => versionPending.value || lifecyclePending.value)
 watch(
-  () => detailPending.value || detailDirty.value || editor.value,
+  () => detailPending.value || detailDirty.value || editor.value || !!previewTemplate.value,
   (value) => emit('locked', value),
   { flush: 'sync' }
 )
@@ -423,11 +452,11 @@ const versionNames = {
   failed: '验证失败',
 }
 const readinessNames = { preparing: '准备中', ready: '可用于生成', blocked: '需要处理问题' }
-const canManage = computed(
-  () =>
+function canManageTemplate(template: Template) {
+  return (
     canRead.value &&
     actions.value.includes('template.manage') &&
-    (selected.value?.ownerId === session.me?.user.id ||
+    (template.ownerId === session.me?.user.id ||
       (!!workspaceId.value &&
         [
           'workspace.read',
@@ -435,7 +464,9 @@ const canManage = computed(
           'workspace.members.manage',
           'workspace.roles.assign',
         ].every((action) => actions.value.includes(action))))
-)
+  )
+}
+const canManage = computed(() => !!selected.value && canManageTemplate(selected.value))
 async function updateVersion(value: TemplateVersion) {
   if (detail.value?.id !== value.id || selected.value?.id !== value.templateId) return
   versions.value = versions.value.map((version) => (version.id === value.id ? value : version))
@@ -466,6 +497,11 @@ async function updateVersion(value: TemplateVersion) {
   }
 }
 function authorizationLost() {
+  if (previewTemplate.value && ownerId)
+    void removeTemplateEdit(ownerId, previewTemplate.value.id).catch(() => {
+      error.value = '模板访问资格已变化，本地保存文件清理失败，请清除本站浏览器存储。'
+    })
+  previewTemplate.value = null
   scopeRequest++
   listRequest++
   versionRequest++
@@ -615,6 +651,26 @@ async function refreshCatalog() {
 }
 const versionHeading = ref<HTMLElement>(),
   versionTrigger = ref<HTMLElement | null>(null)
+function openPreview(item: Template, event: Event) {
+  if (detailPending.value || detailDirty.value || !canRead.value) return
+  previewTrigger.value = event.currentTarget as HTMLElement
+  previewTemplate.value = item
+}
+async function previewVersions() {
+  const item = previewTemplate.value
+  if (!item) return
+  versionTrigger.value = previewTrigger.value
+  previewTemplate.value = null
+  const loading = showVersions(item)
+  await nextTick()
+  versionHeading.value?.focus({ preventScroll: true })
+  versionHeading.value?.scrollIntoView({ block: 'start' })
+  await loading
+}
+function templateSaved() {
+  notice.value = '新的模板版本已保存，可在版本中完成布局确认与发布。'
+  void load()
+}
 async function openVersions(item: Template, event: Event) {
   if (detailPending.value || detailDirty.value || !canRead.value) return
   versionTrigger.value = event.currentTarget as HTMLElement
@@ -855,7 +911,9 @@ onBeforeUnmount(() => {
   align-items: flex-start;
   padding: 20px;
 }
-.template-card-body > button {
+.template-card-actions {
+  display: flex;
+  gap: 12px;
   margin-top: auto;
 }
 .template-cover-trigger {

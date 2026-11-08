@@ -28,6 +28,7 @@ import type {
   ChartOptions,
   Gradient,
 } from '@/types/slides'
+import type { PptistDocument } from '@/modules/editor/pptist-adapter'
 
 const vAlignMap: Record<string, TextAlignVertical> = {
   'mid': 'middle',
@@ -645,12 +646,13 @@ export default () => {
   }
 
   // 导入PPTX文件
-  const importPPTXFile = async (files: FileList | File[], options?: { cover?: boolean; fixedViewport?: boolean }) => {
+  const importPPTXFile = async (files: FileList | File[], options?: { cover?: boolean; fixedViewport?: boolean; readOnly?: boolean }) => {
     const defaultOptions = {
       cover: false,
       fixedViewport: false, 
+      readOnly: false,
     }
-    const { cover, fixedViewport } = { ...defaultOptions, ...options }
+    const { cover, fixedViewport, readOnly } = { ...defaultOptions, ...options }
 
     const file = files[0]
     if (!file) return
@@ -670,7 +672,7 @@ export default () => {
         audioMode: 'blob',
         singleLineSpacingFactor: 1.15,
       })
-      if (json.usedFonts && json.usedFonts.length) loadGoogleFonts(json.usedFonts)
+      if (!readOnly && json.usedFonts && json.usedFonts.length) loadGoogleFonts(json.usedFonts)
 
       let ratio = 96 / 72
       const width = json.size.width
@@ -679,9 +681,8 @@ export default () => {
       const aspectRatio = getAspectRatio(width, height)
       
       if (fixedViewport) ratio = 1000 / width
-      else slidesStore.setViewportSize(width * ratio)
-
-      slidesStore.setTheme({ themeColors: json.themeColors })
+      // 模板目录并发读取多个原件，解析过程只使用自己的主题，不能污染活动编辑器或其他封面。
+      const importTheme = { ...JSON.parse(JSON.stringify(theme.value)), themeColors: json.themeColors }
 
       const slides: Slide[] = []
       for (const item of json.slides) {
@@ -765,8 +766,8 @@ export default () => {
                 left: el.left,
                 top: el.top,
                 rotate: el.rotate,
-                defaultFontName: theme.value.fontName,
-                defaultColor: theme.value.fontColor,
+                defaultFontName: importTheme.fontName,
+                defaultColor: importTheme.fontColor,
                 content: convertTextContent(el.content, textRatio),
                 lineHeight: 1,
                 outline: {
@@ -888,7 +889,7 @@ export default () => {
                 top: el.top,
                 rotate: 0,
                 fixedRatio: false,
-                color: theme.value.themeColors[0],
+                color: importTheme.themeColors[0],
                 loop: false,
                 autoplay: false,
               })
@@ -950,8 +951,8 @@ export default () => {
                   },
                   text: {
                     content: convertTextContent(el.content, ratio),
-                    defaultFontName: theme.value.fontName,
-                    defaultColor: theme.value.fontColor,
+                    defaultFontName: importTheme.fontName,
+                    defaultColor: importTheme.fontColor,
                     align: vAlignMap[el.vAlign] || 'middle',
                   },
                   flipH: el.isFlipH,
@@ -1111,8 +1112,8 @@ export default () => {
               const col = el.data[0].length
   
               const style: TableCellStyle = {
-                fontname: theme.value.fontName,
-                color: theme.value.fontColor,
+                fontname: importTheme.fontName,
+                color: importTheme.fontColor,
               }
               const data: TableCell[][] = []
               for (let i = 0; i < row; i++) {
@@ -1276,8 +1277,8 @@ export default () => {
                 left: el.left,
                 top: el.top,
                 rotate: 0,
-                themeColors: el.colors.length ? el.colors : theme.value.themeColors,
-                textColor: theme.value.fontColor,
+                themeColors: el.colors.length ? el.colors : importTheme.themeColors,
+                textColor: importTheme.fontColor,
                 data: {
                   labels,
                   legends,
@@ -1341,6 +1342,9 @@ export default () => {
         slides.push(slide)
       }
 
+      if (readOnly) return { width: width * ratio, height: height * ratio, theme: importTheme, slides } as PptistDocument
+      if (!fixedViewport) slidesStore.setViewportSize(width * ratio)
+      slidesStore.setTheme(importTheme)
       if (cover) {
         slidesStore.updateSlideIndex(0)
         slidesStore.setSlides(slides)
@@ -1356,7 +1360,7 @@ export default () => {
       return true
     }
     catch {
-      message.error('无法正确读取 / 解析该文件')
+      if (!readOnly) message.error('无法正确读取 / 解析该文件')
       return false
     }
     finally {
@@ -1368,6 +1372,13 @@ export default () => {
     importSpecificFile,
     importJSON,
     importPPTXFile,
+    async readPPTXFile(file: File): Promise<PptistDocument> {
+      const result = await importPPTXFile([file], { readOnly: true })
+      if (!result || typeof result !== 'object' || !result.slides.length) {
+        throw new Error('PPTist 无法读取模板原件，请检查 PPTX 后重试。')
+      }
+      return result
+    },
     exporting,
   }
 }

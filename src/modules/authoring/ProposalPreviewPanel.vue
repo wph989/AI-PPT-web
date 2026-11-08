@@ -33,11 +33,14 @@ import { loadDocumentFonts } from '../editor/font-resources'
 import ProposalPreviewSlide from './ProposalPreviewSlide.vue'
 
 const props = defineProps<{ proposal: Proposal; disabled: boolean }>()
-const emit = defineEmits<{ ready: [candidateSha256: string | null] }>()
+const emit = defineEmits<{
+  ready: [preview: { candidateSha256: string; etag: string } | null]
+}>()
 const loading = ref(false),
   error = ref('')
 const preview = shallowRef<ProposalPreview | null>(null),
   view = shallowRef<PptistDocument | null>(null)
+let proposalEtag: string | null = null
 let generation = 0
 const urls = new Set<string>()
 const fonts = new Set<() => void>()
@@ -46,6 +49,7 @@ function clear() {
   rendered.clear()
   preview.value = null
   view.value = null
+  proposalEtag = null
   loading.value = false
   for (const url of urls) URL.revokeObjectURL(url)
   urls.clear()
@@ -61,12 +65,18 @@ async function load() {
   loading.value = true
   error.value = ''
   try {
-    const { data } = await api.request<Proposal>(`/messages/${props.proposal.messageId}/proposal`, {
-      schema: 'Proposal',
-    })
+    const { data, etag } = await api.request<Proposal>(
+      `/messages/${props.proposal.messageId}/proposal`,
+      {
+        schema: 'Proposal',
+      }
+    )
     if (!valid()) return
     if (data.status !== 'awaiting_confirmation' || !data.preview)
       throw new Error('提案目标已经变化，请重新生成修改提案。')
+    if (!etag) throw new Error('提案缺少版本标识，请重新读取后再确认。')
+    // 预览摘要与其GET返回的ETag一同交接，防止确认时使用列表版本或后来读取的候选。
+    proposalEtag = etag
     const {
       pageSize,
       theme,
@@ -112,8 +122,13 @@ function previewFailed(message: string) {
 function renderedSlide(slideId: string) {
   if (error.value) return
   rendered.add(slideId)
-  if (preview.value && view.value && view.value.slides.every((slide) => rendered.has(slide.id)))
-    emit('ready', preview.value.candidateSha256)
+  if (
+    preview.value &&
+    view.value &&
+    proposalEtag &&
+    view.value.slides.every((slide) => rendered.has(slide.id))
+  )
+    emit('ready', { candidateSha256: preview.value.candidateSha256, etag: proposalEtag })
 }
 watch(
   () => [props.proposal.revision, props.disabled],

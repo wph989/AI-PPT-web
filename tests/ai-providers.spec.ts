@@ -102,95 +102,109 @@ test('供应商首次读取失败后重试初始化字段，后续读取保留�
   await expect(page.getByLabel('供应商名称', { exact: true })).toHaveValue('保留我的草稿')
 })
 
-test('供应商创建丢响应复用原键和正文，按现有P35布局恢复焦点及宽屏截图', async ({ page }, info) => {
-  let resource: AiProvider | null = null
-  const creates: { key: string; body: unknown }[] = []
-  await page.route('**/api/v1/**', async (route) => {
-    const path = new URL(route.request().url()).pathname.replace('/api/v1', '')
-    if (path === '/ai/providers' && route.request().method() === 'POST') {
-      creates.push({
-        key: route.request().headers()['idempotency-key'],
-        body: route.request().postDataJSON(),
-      })
-      expect(route.request().headers()['x-csrf-token']).toBe('providers-csrf')
-      resource = { ...provider(), name: route.request().postDataJSON().name }
-      if (creates.length === 1) await route.abort('failed')
-      else if (creates.length === 2)
-        await route.fulfill({
-          status: 403,
-          json: { code: 'PERMISSION_DENIED', message: '当前权限已撤销' },
+for (const responseStatus of [0, 408, 429])
+  test(`供应商创建${responseStatus || '丢响应'}复用原键和正文，按现有P35布局恢复焦点及宽屏截图`, async ({
+    page,
+  }, info) => {
+    let resource: AiProvider | null = null
+    const creates: { key: string; body: unknown }[] = []
+    await page.route('**/api/v1/**', async (route) => {
+      const path = new URL(route.request().url()).pathname.replace('/api/v1', '')
+      if (path === '/ai/providers' && route.request().method() === 'POST') {
+        creates.push({
+          key: route.request().headers()['idempotency-key'],
+          body: route.request().postDataJSON(),
         })
-      else await route.fulfill({ status: 201, json: resource, headers: { etag: '"1"' } })
-      return
+        expect(route.request().headers()['x-csrf-token']).toBe('providers-csrf')
+        resource = { ...provider(), name: route.request().postDataJSON().name }
+        if (creates.length === 1) {
+          if (responseStatus)
+            await route.fulfill({
+              status: responseStatus,
+              json: { code: 'RECEIPT_UNAVAILABLE', message: '原创建回执暂时不可读' },
+            })
+          else await route.abort('failed')
+        } else if (creates.length === 2)
+          await route.fulfill({
+            status: 403,
+            json: { code: 'PERMISSION_DENIED', message: '当前权限已撤销' },
+          })
+        else await route.fulfill({ status: 201, json: resource, headers: { etag: '"1"' } })
+        return
+      }
+      const json =
+        path === '/me'
+          ? me(['ai.use', 'ai.manage'])
+          : path === `/ai/providers/${providerId}`
+            ? resource
+            : path === '/workspaces'
+              ? list([])
+              : list(resource ? [resource] : [])
+      await route.fulfill({ json, headers: { etag: '"1"' } })
+    })
+    await enter(page)
+    await page.getByRole('button', { name: '＋ 新增供应商' }).click()
+    const dialog = page.getByRole('dialog', { name: '新增供应商', exact: true })
+    await expect(dialog).toBeVisible()
+    // 焦点循环和居中位置必须在真实浏览器验证，避免仅换外观却仍可操作遮罩后的页面。
+    await expect(dialog.getByRole('heading')).toBeFocused()
+    await dialog.getByRole('button', { name: '创建供应商', exact: true }).focus()
+    // Chrome先经过浏览器自身的焦点位置，再回到模态框，不能误判为页面背景获得焦点。
+    await page.keyboard.press('Tab')
+    await page.keyboard.press('Tab')
+    await expect(dialog.getByRole('button', { name: '关闭供应商编辑' })).toBeFocused()
+    for (const width of [1440, 1920, 2560]) {
+      await page.setViewportSize({ width, height: 1000 })
+      const box = (await dialog.boundingBox())!
+      expect(Math.abs(box.x + box.width / 2 - width / 2)).toBeLessThanOrEqual(1)
+      expect(Math.abs(box.y + box.height / 2 - 500)).toBeLessThanOrEqual(1)
+      await page.screenshot({
+        path: info.outputPath(`provider-create-${width}.png`),
+        fullPage: true,
+      })
     }
-    const json =
-      path === '/me'
-        ? me(['ai.use', 'ai.manage'])
-        : path === `/ai/providers/${providerId}`
-          ? resource
-          : path === '/workspaces'
-            ? list([])
-            : list(resource ? [resource] : [])
-    await route.fulfill({ json, headers: { etag: '"1"' } })
-  })
-  await enter(page)
-  await page.getByRole('button', { name: '＋ 新增供应商' }).click()
-  const dialog = page.getByRole('dialog', { name: '新增供应商', exact: true })
-  await expect(dialog).toBeVisible()
-  // 焦点循环和居中位置必须在真实浏览器验证，避免仅换外观却仍可操作遮罩后的页面。
-  await expect(dialog.getByRole('heading')).toBeFocused()
-  await dialog.getByRole('button', { name: '创建供应商', exact: true }).focus()
-  // Chrome先经过浏览器自身的焦点位置，再回到模态框，不能误判为页面背景获得焦点。
-  await page.keyboard.press('Tab')
-  await page.keyboard.press('Tab')
-  await expect(dialog.getByRole('button', { name: '关闭供应商编辑' })).toBeFocused()
-  for (const width of [1440, 1920, 2560]) {
-    await page.setViewportSize({ width, height: 1000 })
-    const box = (await dialog.boundingBox())!
-    expect(Math.abs(box.x + box.width / 2 - width / 2)).toBeLessThanOrEqual(1)
-    expect(Math.abs(box.y + box.height / 2 - 500)).toBeLessThanOrEqual(1)
-    await page.screenshot({ path: info.outputPath(`provider-create-${width}.png`), fullPage: true })
-  }
-  await page.setViewportSize({ width: 1440, height: 1000 })
-  await page.getByLabel('供应商名称', { exact: true }).fill('真实配置测试')
-  await page.getByLabel('API 根地址', { exact: true }).fill('https://api.example.com/v1')
-  await page.getByLabel('API 密钥（可稍后配置）', { exact: true }).fill('private-test-key-1234')
-  await page.getByRole('button', { name: '创建供应商', exact: true }).click()
-  await expect(page.getByRole('button', { name: '关闭供应商编辑' })).toBeDisabled()
-  await expect(page.getByLabel('管理范围')).toBeDisabled()
-  await expect(
-    page
-      .getByRole('navigation', { name: 'AI 管理模块' })
-      .getByRole('button', { name: '模型', exact: true })
-  ).toBeDisabled()
-  // 原型中的模态框必须阻止背景导航；未知写入仍在原弹窗按原键核对。
-  await expect(page.locator('.ai-provider-editor')).toHaveJSProperty('open', true)
-  await page.keyboard.press('Escape')
-  await expect(page.locator('.ai-provider-editor')).toHaveJSProperty('open', true)
-  await page.getByRole('button', { name: '核对创建结果' }).click()
-  await expect(page.getByRole('alert')).toContainText('原创建结果仍未知')
-  await expect(page.getByRole('button', { name: '关闭供应商编辑' })).toBeDisabled()
-  await page.getByRole('button', { name: '核对创建结果' }).click()
-  await expect(page.getByRole('button', { name: '关闭供应商编辑' })).toHaveCount(0)
-  await expect(page.getByRole('button', { name: '＋ 新增供应商' })).toBeFocused()
-  expect(creates).toHaveLength(3)
-  expect(creates[0]).toEqual(creates[1])
-  expect(creates[0]).toEqual(creates[2])
-  await expect(page.getByText('真实配置测试', { exact: true })).toBeVisible()
-  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
-  await page.screenshot({ path: info.outputPath('providers-1440.png'), fullPage: true })
-  await page.getByRole('button', { name: '编辑配置', exact: true }).click()
-  await expect(page.getByRole('heading', { name: '真实配置测试', exact: true })).toBeFocused()
-  await expect(page.getByLabel('替换 API 密钥（留空保留）')).toHaveValue('')
-  await page.screenshot({ path: info.outputPath('provider-editor-1440.png'), fullPage: true })
-  await page.keyboard.press('Escape')
-  await expect(page.getByRole('button', { name: '编辑配置', exact: true })).toBeFocused()
-  for (const width of [1920, 2560]) {
-    await page.setViewportSize({ width, height: 1000 })
+    await page.setViewportSize({ width: 1440, height: 1000 })
+    await page.getByLabel('供应商名称', { exact: true }).fill('真实配置测试')
+    await page.getByLabel('API 根地址', { exact: true }).fill('https://api.example.com/v1')
+    await page.getByLabel('API 密钥（可稍后配置）', { exact: true }).fill('private-test-key-1234')
+    await page.getByRole('button', { name: '创建供应商', exact: true }).click()
+    await expect(page.getByRole('button', { name: '关闭供应商编辑' })).toBeDisabled()
+    await expect(page.getByLabel('管理范围')).toBeDisabled()
+    await expect(
+      page
+        .getByRole('navigation', { name: 'AI 管理模块' })
+        .getByRole('button', { name: '模型', exact: true })
+    ).toBeDisabled()
+    // 原型中的模态框必须阻止背景导航；未知写入仍在原弹窗按原键核对。
+    await expect(page.locator('.ai-provider-editor')).toHaveJSProperty('open', true)
+    await page.keyboard.press('Escape')
+    await expect(page.locator('.ai-provider-editor')).toHaveJSProperty('open', true)
+    await page.getByRole('button', { name: '核对创建结果' }).click()
+    await expect(page.getByRole('alert')).toContainText('原创建结果仍未知')
+    await expect(page.getByRole('button', { name: '关闭供应商编辑' })).toBeDisabled()
+    await page.getByRole('button', { name: '核对创建结果' }).click()
+    await expect(page.getByRole('button', { name: '关闭供应商编辑' })).toHaveCount(0)
+    await expect(page.getByRole('button', { name: '＋ 新增供应商' })).toBeFocused()
+    expect(creates).toHaveLength(3)
+    expect(creates[0]).toEqual(creates[1])
+    expect(creates[0]).toEqual(creates[2])
+    await expect(page.getByText('真实配置测试', { exact: true })).toBeVisible()
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
-    await page.screenshot({ path: info.outputPath(`providers-${width}.png`), fullPage: true })
-  }
-})
+    await page.screenshot({ path: info.outputPath('providers-1440.png'), fullPage: true })
+    await page.getByRole('button', { name: '编辑配置', exact: true }).click()
+    await expect(page.getByRole('heading', { name: '真实配置测试', exact: true })).toBeFocused()
+    await expect(page.getByLabel('替换 API 密钥（留空保留）')).toHaveValue('')
+    await page.screenshot({ path: info.outputPath('provider-editor-1440.png'), fullPage: true })
+    await page.keyboard.press('Escape')
+    await expect(page.getByRole('button', { name: '编辑配置', exact: true })).toBeFocused()
+    for (const width of [1920, 2560]) {
+      await page.setViewportSize({ width, height: 1000 })
+      expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(
+        true
+      )
+      await page.screenshot({ path: info.outputPath(`providers-${width}.png`), fullPage: true })
+    }
+  })
 
 test('供应商修改先核对未知结果，CAS冲突保留草稿，显式清除凭证和删除', async ({ page }) => {
   let resource = provider(),

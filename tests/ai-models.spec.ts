@@ -117,132 +117,145 @@ const modelList = (items: AiModel[]) => ({
   snapshotAt: now,
 })
 
-test('能力测试丢响应核对原键、读取专用修订、保留编辑草稿和宽屏布局', async ({ page }, info) => {
-  const taskId = '00000000-0000-4000-8000-000000000008'
-  const validity: AiTest['validity'] = {
-    configFingerprint: 'a'.repeat(64),
-    adapterVersion: 'openai_compatible-chat_completions-test-v1',
-    policyRevision: 1,
-    validForSeconds: 604800,
-    state: 'valid',
-    validFrom: now,
-    expiresAt: '2026-10-17T00:00:00Z',
-    invalidatedAt: null,
-    reasons: [],
-  }
-  const testResult: AiTest = {
-    id: taskId,
-    scope: 'personal',
-    workspaceId: null,
-    providerId,
-    modelId,
-    capability: 'text',
-    status: 'succeeded',
-    configRevision: 1,
-    credentialRevision: 1,
-    stale: false,
-    callLogId: null,
-    previewAssetId: null,
-    error: null,
-    createdAt: now,
-    finishedAt: now,
-    statusUrl: `/api/v1/tasks/${taskId}`,
-    validity,
-  }
-  const task: Task = {
-    id: taskId,
-    workspaceId: null,
-    deckId: null,
-    ownerId: owner,
-    scope: 'personal',
-    capability: 'ai.model.test',
-    state: 'succeeded',
-    revision: 3,
-    planVersion: 1,
-    attemptNumber: 1,
-    progress: {
-      phase: 'succeeded',
-      completedUnits: 1,
-      totalUnits: 1,
-      message: '测试已完成',
-      pageProgress: null,
-    },
-    waitReason: null,
-    checkpoint: null,
-    allowedActions: [],
-    resultResourceUrl: null,
-    eventCursor: 'complete',
-    error: null,
-    createdAt: now,
-    updatedAt: now,
-    controlEpoch: 1,
-    runtimeEpoch: 1,
-    handlerVersion: 'ai-test-v1',
-    inputSchemaVersion: 1,
-    waitEpisode: null,
-    stepsUrl: `/api/v1/tasks/${taskId}/steps`,
-    result: testResult,
-    controlReceipts: [],
-  }
-  const commands: { key: string; etag: string; body: unknown }[] = []
-  await page.route('**/api/v1/**', async (route) => {
-    const path = new URL(route.request().url()).pathname.replace('/api/v1', '')
-    if (path === `/ai/models/${modelId}/tests`) {
-      commands.push({
-        key: route.request().headers()['idempotency-key'],
-        etag: route.request().headers()['if-match'],
-        body: route.request().postDataJSON(),
-      })
-      expect(route.request().headers()['x-csrf-token']).toBe('providers-csrf')
-      if (commands.length === 1) await route.abort('failed')
-      else
-        await route.fulfill({
-          status: 202,
-          json: {
-            requestId: taskId,
-            resourceId: taskId,
-            taskId,
-            statusUrl: `/api/v1/tasks/${taskId}`,
-            resourceUrl: `/api/v1/tasks/${taskId}`,
-          },
-        })
-      return
+for (const responseStatus of [0, 408, 429])
+  test(`能力测试${responseStatus || '丢响应'}核对原键、读取专用修订、保留编辑草稿和宽屏布局`, async ({
+    page,
+  }, info) => {
+    const taskId = '00000000-0000-4000-8000-000000000008'
+    const validity: AiTest['validity'] = {
+      configFingerprint: 'a'.repeat(64),
+      adapterVersion: 'openai_compatible-chat_completions-test-v1',
+      policyRevision: 1,
+      validForSeconds: 604800,
+      state: 'valid',
+      validFrom: now,
+      expiresAt: '2026-10-17T00:00:00Z',
+      invalidatedAt: null,
+      reasons: [],
     }
-    await route.fulfill({
-      json:
-        path === '/me'
-          ? me(['ai.use', 'ai.manage', 'ai.test'])
-          : path === `/ai/models/${modelId}`
-            ? model()
-            : path === '/ai/models'
-              ? modelList([model()])
-              : path === `/tasks/${taskId}`
-                ? task
-                : list([]),
-      headers: { etag: path === `/ai/models/${modelId}` ? '"1"' : '"99"' },
+    const testResult: AiTest = {
+      id: taskId,
+      scope: 'personal',
+      workspaceId: null,
+      providerId,
+      modelId,
+      capability: 'text',
+      status: 'succeeded',
+      configRevision: 1,
+      credentialRevision: 1,
+      stale: false,
+      callLogId: null,
+      previewAssetId: null,
+      error: null,
+      createdAt: now,
+      finishedAt: now,
+      statusUrl: `/api/v1/tasks/${taskId}`,
+      validity,
+    }
+    const task: Task = {
+      id: taskId,
+      workspaceId: null,
+      deckId: null,
+      ownerId: owner,
+      scope: 'personal',
+      capability: 'ai.model.test',
+      state: 'succeeded',
+      revision: 3,
+      planVersion: 1,
+      attemptNumber: 1,
+      progress: {
+        phase: 'succeeded',
+        completedUnits: 1,
+        totalUnits: 1,
+        message: '测试已完成',
+        pageProgress: null,
+      },
+      waitReason: null,
+      checkpoint: null,
+      allowedActions: [],
+      resultResourceUrl: null,
+      eventCursor: 'complete',
+      error: null,
+      createdAt: now,
+      updatedAt: now,
+      controlEpoch: 1,
+      runtimeEpoch: 1,
+      handlerVersion: 'ai-test-v1',
+      inputSchemaVersion: 1,
+      waitEpisode: null,
+      stepsUrl: `/api/v1/tasks/${taskId}/steps`,
+      result: testResult,
+      controlReceipts: [],
+    }
+    const commands: { key: string; etag: string; body: unknown }[] = []
+    await page.route('**/api/v1/**', async (route) => {
+      const path = new URL(route.request().url()).pathname.replace('/api/v1', '')
+      if (path === `/ai/models/${modelId}/tests`) {
+        commands.push({
+          key: route.request().headers()['idempotency-key'],
+          etag: route.request().headers()['if-match'],
+          body: route.request().postDataJSON(),
+        })
+        expect(route.request().headers()['x-csrf-token']).toBe('providers-csrf')
+        if (commands.length === 1) {
+          if (responseStatus)
+            await route.fulfill({
+              status: responseStatus,
+              json: { code: 'RECEIPT_UNAVAILABLE', message: '原受理回执暂时不可读' },
+            })
+          else await route.abort('failed')
+        } else
+          await route.fulfill({
+            status: 202,
+            json: {
+              requestId: taskId,
+              resourceId: taskId,
+              taskId,
+              statusUrl: `/api/v1/tasks/${taskId}`,
+              resourceUrl: `/api/v1/tasks/${taskId}`,
+            },
+          })
+        return
+      }
+      await route.fulfill({
+        json:
+          path === '/me'
+            ? me(['ai.use', 'ai.manage', 'ai.test'])
+            : path === `/ai/models/${modelId}`
+              ? model()
+              : path === '/ai/models'
+                ? modelList([model()])
+                : path === `/tasks/${taskId}`
+                  ? task
+                  : list([]),
+        headers: { etag: path === `/ai/models/${modelId}` ? '"1"' : '"99"' },
+      })
     })
+    await enter(page)
+    await page.getByRole('button', { name: '编辑配置', exact: true }).click()
+    await page.getByLabel('展示名称', { exact: true }).fill('保留未保存草稿')
+    await page.getByRole('button', { name: '测试已保存模型' }).click()
+    await expect(page.getByRole('button', { name: '关闭模型编辑' })).toBeDisabled()
+    await expect(page.getByRole('button', { name: '测试已保存模型' })).toBeDisabled()
+    expect(commands).toHaveLength(1)
+    await expect(page.getByRole('button', { name: '核对测试受理结果' })).toBeFocused()
+    await page.keyboard.press('Enter')
+    await expect(page.getByRole('status')).toContainText('测试通过')
+    expect(commands).toHaveLength(2)
+    expect(commands[1]).toEqual(commands[0])
+    expect(commands[0].etag).toBe('"1"')
+    expect(commands[0].body).toEqual({ capability: 'text' })
+    await expect(page.getByLabel('展示名称', { exact: true })).toHaveValue('保留未保存草稿')
+    await expect(page.getByRole('button', { name: '关闭模型编辑' })).toBeEnabled()
+    for (const width of [1440, 1920, 2560]) {
+      await page.setViewportSize({ width, height: 1000 })
+      await page.getByRole('region', { name: '连接与能力测试' }).scrollIntoViewIfNeeded()
+      expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(
+        true
+      )
+      await page.screenshot({ path: info.outputPath(`formal-ai-tests-${width}.png`) })
+    }
   })
-  await enter(page)
-  await page.getByRole('button', { name: '编辑配置', exact: true }).click()
-  await page.getByLabel('展示名称', { exact: true }).fill('保留未保存草稿')
-  await page.getByRole('button', { name: '测试已保存模型' }).click()
-  await expect(page.getByRole('button', { name: '关闭模型编辑' })).toBeDisabled()
-  await expect(page.getByRole('button', { name: '测试已保存模型' })).toBeDisabled()
-  await page.getByRole('button', { name: '核对测试受理结果' }).click()
-  await expect(page.getByRole('status')).toContainText('测试通过')
-  expect(commands).toHaveLength(2)
-  expect(commands[1]).toEqual(commands[0])
-  expect(commands[0].etag).toBe('"1"')
-  expect(commands[0].body).toEqual({ capability: 'text' })
-  await expect(page.getByLabel('展示名称', { exact: true })).toHaveValue('保留未保存草稿')
-  await expect(page.getByRole('button', { name: '关闭模型编辑' })).toBeEnabled()
-  for (const width of [1440, 1920, 2560]) {
-    await page.setViewportSize({ width, height: 1000 })
-    await page.getByRole('region', { name: '连接与能力测试' }).scrollIntoViewIfNeeded()
-    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
-    await page.screenshot({ path: info.outputPath(`formal-ai-tests-${width}.png`) })
-  }
-})
 
 test('无ai.test权限不发起收费测试', async ({ page }) => {
   let writes = 0
@@ -307,103 +320,116 @@ test('模型首次读取失败后重试初始化字段，后续读取保留草�
   await expect(page.getByLabel('展示名称', { exact: true })).toHaveValue('保留我的草稿')
 })
 
-test('模型创建丢响应保持原键和正文，供应商分页，焦点及桌面宽屏布局', async ({ page }, info) => {
-  let resource: AiModel | null = null
-  const commands: { key: string; body: unknown }[] = []
-  await page.route('**/api/v1/**', async (route) => {
-    const url = new URL(route.request().url()),
-      path = url.pathname.replace('/api/v1', '')
-    if (path === '/ai/models' && route.request().method() === 'POST') {
-      commands.push({
-        key: route.request().headers()['idempotency-key'],
-        body: route.request().postDataJSON(),
-      })
-      expect(route.request().headers()['x-csrf-token']).toBe('providers-csrf')
-      resource = { ...model(), ...route.request().postDataJSON() }
-      if (commands.length === 1) await route.abort('failed')
-      else if (commands.length === 2)
-        await route.fulfill({
-          status: 403,
-          json: { code: 'PERMISSION_DENIED', message: '当前授权已撤销' },
+for (const responseStatus of [0, 408, 429])
+  test(`模型创建${responseStatus || '丢响应'}保持原键和正文，供应商分页，焦点及桌面宽屏布局`, async ({
+    page,
+  }, info) => {
+    let resource: AiModel | null = null
+    const commands: { key: string; body: unknown }[] = []
+    await page.route('**/api/v1/**', async (route) => {
+      const url = new URL(route.request().url()),
+        path = url.pathname.replace('/api/v1', '')
+      if (path === '/ai/models' && route.request().method() === 'POST') {
+        commands.push({
+          key: route.request().headers()['idempotency-key'],
+          body: route.request().postDataJSON(),
         })
-      else await route.fulfill({ status: 201, json: resource, headers: { etag: '"1"' } })
-      return
-    }
-    if (path === '/ai/providers') {
-      const result = list(
-        url.searchParams.get('cursor')
-          ? [{ ...provider(), id: '00000000-0000-4000-8000-000000000006', name: '第二页供应商' }]
-          : [provider()]
-      )
+        expect(route.request().headers()['x-csrf-token']).toBe('providers-csrf')
+        resource = { ...model(), ...route.request().postDataJSON() }
+        if (commands.length === 1) {
+          if (responseStatus)
+            await route.fulfill({
+              status: responseStatus,
+              json: { code: 'RECEIPT_UNAVAILABLE', message: '原创建回执暂时不可读' },
+            })
+          else await route.abort('failed')
+        } else if (commands.length === 2)
+          await route.fulfill({
+            status: 403,
+            json: { code: 'PERMISSION_DENIED', message: '当前授权已撤销' },
+          })
+        else await route.fulfill({ status: 201, json: resource, headers: { etag: '"1"' } })
+        return
+      }
+      if (path === '/ai/providers') {
+        const result = list(
+          url.searchParams.get('cursor')
+            ? [{ ...provider(), id: '00000000-0000-4000-8000-000000000006', name: '第二页供应商' }]
+            : [provider()]
+        )
+        await route.fulfill({
+          json: {
+            ...result,
+            nextCursor: url.searchParams.has('cursor') ? null : 'fixture-next-cursor',
+          },
+        })
+        return
+      }
       await route.fulfill({
-        json: {
-          ...result,
-          nextCursor: url.searchParams.has('cursor') ? null : 'fixture-next-cursor',
-        },
+        json:
+          path === '/me'
+            ? me(['ai.use', 'ai.manage'])
+            : path === `/ai/models/${modelId}`
+              ? resource
+              : path === '/ai/models'
+                ? modelList(resource ? [resource] : [])
+                : list([]),
+        headers: { etag: '"1"' },
       })
-      return
-    }
-    await route.fulfill({
-      json:
-        path === '/me'
-          ? me(['ai.use', 'ai.manage'])
-          : path === `/ai/models/${modelId}`
-            ? resource
-            : path === '/ai/models'
-              ? modelList(resource ? [resource] : [])
-              : list([]),
-      headers: { etag: '"1"' },
     })
+    await enter(page)
+    await page.getByRole('button', { name: '＋ 新增模型' }).click()
+    await expect(page.getByRole('heading', { name: '新增模型', exact: true })).toBeFocused()
+    await page.getByRole('button', { name: '读取更多供应商' }).click()
+    await expect(
+      page
+        .getByRole('combobox', { name: '供应商', exact: true })
+        .getByRole('option', { name: /第二页供应商/, includeHidden: true })
+    ).toHaveCount(1)
+    await page.getByRole('combobox', { name: '供应商', exact: true }).selectOption(providerId)
+    await page.getByLabel('模型标识', { exact: true }).fill('actual-model-id')
+    await page.getByLabel('展示名称', { exact: true }).fill('中文业务语言模型')
+    await page.getByRole('button', { name: '创建模型', exact: true }).click()
+    await expect(page.getByRole('button', { name: '关闭模型编辑' })).toBeDisabled()
+    await expect(page.getByLabel('管理范围')).toBeDisabled()
+    const editor = page.getByRole('dialog', { name: '新增模型', exact: true })
+    await expect(editor).toBeVisible()
+    await page.keyboard.press('Escape')
+    await expect(editor).toBeVisible()
+    // 模态窗口隔离背景导航；未知结果只能在原窗口用原请求身份核对。
+    expect(await editor.evaluate((element) => element.matches(':modal'))).toBe(true)
+    await page.getByRole('button', { name: '核对创建结果' }).click()
+    await expect(page.getByRole('alert')).toContainText('原创建结果仍未知')
+    await page.getByRole('button', { name: '核对创建结果' }).click()
+    await expect(page.getByRole('button', { name: '关闭模型编辑' })).toHaveCount(0)
+    await expect(page.getByRole('button', { name: '＋ 新增模型' })).toBeFocused()
+    expect(commands).toHaveLength(3)
+    expect(commands[0]).toEqual(commands[1])
+    expect(commands[0]).toEqual(commands[2])
+    await expect(page.getByText('中文业务语言模型', { exact: true })).toBeVisible()
+    for (const width of [1440, 1920, 2560]) {
+      await page.setViewportSize({ width, height: 1000 })
+      expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(
+        true
+      )
+      await page.screenshot({ path: info.outputPath(`models-${width}.png`), fullPage: true })
+    }
+    await page.setViewportSize({ width: 1440, height: 1000 })
+    await page.getByRole('button', { name: '编辑配置', exact: true }).click()
+    await expect(page.getByLabel('模型标识', { exact: true })).toBeDisabled()
+    for (const width of [1440, 1920, 2560]) {
+      await page.setViewportSize({ width, height: 1000 })
+      const box = await page.getByRole('dialog').boundingBox()
+      expect(box).not.toBeNull()
+      expect(Math.abs(box!.x + box!.width / 2 - width / 2)).toBeLessThanOrEqual(2)
+      expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(
+        true
+      )
+      await page.screenshot({ path: info.outputPath(`model-editor-${width}.png`), fullPage: true })
+    }
+    await page.keyboard.press('Escape')
+    await expect(page.getByRole('button', { name: '编辑配置', exact: true })).toBeFocused()
   })
-  await enter(page)
-  await page.getByRole('button', { name: '＋ 新增模型' }).click()
-  await expect(page.getByRole('heading', { name: '新增模型', exact: true })).toBeFocused()
-  await page.getByRole('button', { name: '读取更多供应商' }).click()
-  await expect(
-    page
-      .getByRole('combobox', { name: '供应商', exact: true })
-      .getByRole('option', { name: /第二页供应商/, includeHidden: true })
-  ).toHaveCount(1)
-  await page.getByRole('combobox', { name: '供应商', exact: true }).selectOption(providerId)
-  await page.getByLabel('模型标识', { exact: true }).fill('actual-model-id')
-  await page.getByLabel('展示名称', { exact: true }).fill('中文业务语言模型')
-  await page.getByRole('button', { name: '创建模型', exact: true }).click()
-  await expect(page.getByRole('button', { name: '关闭模型编辑' })).toBeDisabled()
-  await expect(page.getByLabel('管理范围')).toBeDisabled()
-  const editor = page.getByRole('dialog', { name: '新增模型', exact: true })
-  await expect(editor).toBeVisible()
-  await page.keyboard.press('Escape')
-  await expect(editor).toBeVisible()
-  // 模态窗口隔离背景导航；未知结果只能在原窗口用原请求身份核对。
-  expect(await editor.evaluate((element) => element.matches(':modal'))).toBe(true)
-  await page.getByRole('button', { name: '核对创建结果' }).click()
-  await expect(page.getByRole('alert')).toContainText('原创建结果仍未知')
-  await page.getByRole('button', { name: '核对创建结果' }).click()
-  await expect(page.getByRole('button', { name: '关闭模型编辑' })).toHaveCount(0)
-  await expect(page.getByRole('button', { name: '＋ 新增模型' })).toBeFocused()
-  expect(commands).toHaveLength(3)
-  expect(commands[0]).toEqual(commands[1])
-  expect(commands[0]).toEqual(commands[2])
-  await expect(page.getByText('中文业务语言模型', { exact: true })).toBeVisible()
-  for (const width of [1440, 1920, 2560]) {
-    await page.setViewportSize({ width, height: 1000 })
-    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
-    await page.screenshot({ path: info.outputPath(`models-${width}.png`), fullPage: true })
-  }
-  await page.setViewportSize({ width: 1440, height: 1000 })
-  await page.getByRole('button', { name: '编辑配置', exact: true }).click()
-  await expect(page.getByLabel('模型标识', { exact: true })).toBeDisabled()
-  for (const width of [1440, 1920, 2560]) {
-    await page.setViewportSize({ width, height: 1000 })
-    const box = await page.getByRole('dialog').boundingBox()
-    expect(box).not.toBeNull()
-    expect(Math.abs(box!.x + box!.width / 2 - width / 2)).toBeLessThanOrEqual(2)
-    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
-    await page.screenshot({ path: info.outputPath(`model-editor-${width}.png`), fullPage: true })
-  }
-  await page.keyboard.press('Escape')
-  await expect(page.getByRole('button', { name: '编辑配置', exact: true })).toBeFocused()
-})
 
 test('模型未知修改先读取核对，CAS保留草稿，引用拒绝删除及删除未知核对', async ({ page }) => {
   let resource = model(),

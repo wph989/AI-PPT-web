@@ -225,142 +225,159 @@ test('重新读取绑定更新模型元数据，同时保留候选排序和预�
   await expect(panel(page).getByLabel('逻辑调用请求总上限')).toHaveValue('9')
 })
 
-test('九类绑定、搜索分页、排序丢响应核对、独立预算冲突与清空', async ({ page }, info) => {
-  const state = features()
-  let putCount = 0,
-    patchCount = 0
-  const queries: string[] = []
-  await page.route('**/api/v1/**', async (route) => {
-    const url = new URL(route.request().url()),
-      path = url.pathname.replace('/api/v1', '')
-    const current = state[0]
-    if (path === '/ai/features/conversation/bindings' && route.request().method() === 'PUT') {
-      putCount++
-      expect(route.request().headers()['if-match']).toBe(`"${current.revision}"`)
-      expect(route.request().headers()['x-csrf-token']).toBe('features-csrf')
-      const body = route.request().postDataJSON() as {
-        bindings: { modelId: string; priority: number }[]
-      }
-      current.bindings = body.bindings.map((binding) => ({
-        ...binding,
-        modelName: model(ids.indexOf(binding.modelId)).displayName,
-        providerName: '中文模型服务',
-        extraRetries: 1,
-        source: 'workspace',
-        availability: 'available',
-      }))
-      current.revision++
-      if (putCount === 1) {
-        await route.abort('failed')
-        return
-      }
-      await route.fulfill({ json: current, headers: { etag: `"${current.revision}"` } })
-      return
-    }
-    if (path === '/ai/features/conversation' && route.request().method() === 'PATCH') {
-      patchCount++
-      expect(route.request().headers()['if-match']).toBe(`"${current.revision}"`)
-      if (patchCount === 1) {
-        current.maxTotalRequests = 8
+for (const responseStatus of [0, 408, 429])
+  test(`九类绑定、搜索分页、排序${responseStatus || '丢响应'}核对、独立预算冲突与清空`, async ({
+    page,
+  }, info) => {
+    const state = features()
+    let putCount = 0,
+      patchCount = 0
+    const queries: string[] = []
+    await page.route('**/api/v1/**', async (route) => {
+      const url = new URL(route.request().url()),
+        path = url.pathname.replace('/api/v1', '')
+      const current = state[0]
+      if (path === '/ai/features/conversation/bindings' && route.request().method() === 'PUT') {
+        putCount++
+        expect(route.request().headers()['if-match']).toBe(`"${current.revision}"`)
+        expect(route.request().headers()['x-csrf-token']).toBe('features-csrf')
+        const body = route.request().postDataJSON() as {
+          bindings: { modelId: string; priority: number }[]
+        }
+        current.bindings = body.bindings.map((binding) => ({
+          ...binding,
+          modelName: model(ids.indexOf(binding.modelId)).displayName,
+          providerName: '中文模型服务',
+          extraRetries: 1,
+          source: 'workspace',
+          availability: 'available',
+        }))
         current.revision++
-        await route.fulfill({
-          status: 412,
-          json: { code: 'PRECONDITION_FAILED', message: '配置已更新' },
-        })
+        if (putCount === 1) {
+          if (responseStatus)
+            await route.fulfill({
+              status: responseStatus,
+              json: { code: 'RECEIPT_UNAVAILABLE', message: '原变更回执暂时不可读' },
+            })
+          else await route.abort('failed')
+          return
+        }
+        await route.fulfill({ json: current, headers: { etag: `"${current.revision}"` } })
         return
       }
-      Object.assign(current, route.request().postDataJSON())
-      current.revision++
-      if (patchCount === 2) {
-        await route.abort('failed')
-        return
+      if (path === '/ai/features/conversation' && route.request().method() === 'PATCH') {
+        patchCount++
+        expect(route.request().headers()['if-match']).toBe(`"${current.revision}"`)
+        if (patchCount === 1) {
+          current.maxTotalRequests = 8
+          current.revision++
+          await route.fulfill({
+            status: 412,
+            json: { code: 'PRECONDITION_FAILED', message: '配置已更新' },
+          })
+          return
+        }
+        Object.assign(current, route.request().postDataJSON())
+        current.revision++
+        if (patchCount === 2) {
+          if (responseStatus)
+            await route.fulfill({
+              status: responseStatus,
+              json: { code: 'RECEIPT_UNAVAILABLE', message: '原变更回执暂时不可读' },
+            })
+          else await route.abort('failed')
+          return
+        }
       }
+      let body: unknown = list([])
+      if (path === '/me') body = me(['ai.use', 'ai.manage'])
+      if (path === '/ai/features') body = { items: state }
+      if (path === '/ai/features/conversation') body = current
+      if (path === '/ai/models') {
+        queries.push(url.search)
+        body = url.searchParams.has('cursor') ? list([model(1)]) : list([model(0)], 'next-page')
+      }
+      await route.fulfill({ json: body, headers: { etag: `"${current.revision}"` } })
+    })
+    await enter(page)
+    await expect(page.locator('[data-feature-key]')).toHaveCount(9)
+    const navigation = page.getByRole('navigation', { name: '选择AI功能' })
+    for (const [, name] of names) {
+      await expect(
+        navigation.getByRole('button', { name: `编辑功能绑定：${name}`, exact: true })
+      ).toBeVisible()
     }
-    let body: unknown = list([])
-    if (path === '/me') body = me(['ai.use', 'ai.manage'])
-    if (path === '/ai/features') body = { items: state }
-    if (path === '/ai/features/conversation') body = current
-    if (path === '/ai/models') {
-      queries.push(url.search)
-      body = url.searchParams.has('cursor') ? list([model(1)]) : list([model(0)], 'next-page')
+    for (const width of [1440, 1920, 2560]) {
+      await page.setViewportSize({ width, height: 1000 })
+      expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(
+        true
+      )
+      await page.evaluate(() => window.scrollTo(0, 0))
+      await page.screenshot({ path: info.outputPath(`ai-features-${width}.png`) })
     }
-    await route.fulfill({ json: body, headers: { etag: `"${current.revision}"` } })
-  })
-  await enter(page)
-  await expect(page.locator('[data-feature-key]')).toHaveCount(9)
-  const navigation = page.getByRole('navigation', { name: '选择AI功能' })
-  for (const [, name] of names) {
-    await expect(
-      navigation.getByRole('button', { name: `编辑功能绑定：${name}`, exact: true })
-    ).toBeVisible()
-  }
-  for (const width of [1440, 1920, 2560]) {
-    await page.setViewportSize({ width, height: 1000 })
-    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
+    await page.setViewportSize({ width: 1440, height: 1000 })
+    const trigger = row(page).getByRole('button', { name: /编辑功能绑定：/ })
+    await trigger.click()
+    const editor = panel(page)
+    await expect(editor.getByRole('heading', { name: '创作对话' })).toBeFocused()
+    await editor.getByRole('button', { name: '读取更多模型' }).click()
+    await expect(editor.getByRole('combobox')).toHaveCount(1)
+    await editor.getByRole('combobox').selectOption(ids[0])
+    await editor.getByRole('button', { name: '添加到候选末尾' }).click()
+    await editor.getByRole('combobox').selectOption(ids[1])
+    await editor.getByRole('button', { name: '添加到候选末尾' }).click()
+    await editor.getByRole('button', { name: '上移 备选模型' }).click()
+    await editor.getByLabel('查询候选模型', { exact: true }).fill('中文')
+    await editor.getByRole('button', { name: '查询模型', exact: true }).click()
+    await expect.poll(() => queries.some((q) => q.includes('query=%E4%B8%AD%E6%96%87'))).toBe(true)
+    expect(queries.some((q) => q.includes('cursor=next-page'))).toBe(true)
+    await editor.getByLabel('逻辑调用请求总上限').fill('10')
     await page.evaluate(() => window.scrollTo(0, 0))
-    await page.screenshot({ path: info.outputPath(`ai-features-${width}.png`) })
-  }
-  await page.setViewportSize({ width: 1440, height: 1000 })
-  const trigger = row(page).getByRole('button', { name: /编辑功能绑定：/ })
-  await trigger.click()
-  const editor = panel(page)
-  await expect(editor.getByRole('heading', { name: '创作对话' })).toBeFocused()
-  await editor.getByRole('button', { name: '读取更多模型' }).click()
-  await expect(editor.getByRole('combobox')).toHaveCount(1)
-  await editor.getByRole('combobox').selectOption(ids[0])
-  await editor.getByRole('button', { name: '添加到候选末尾' }).click()
-  await editor.getByRole('combobox').selectOption(ids[1])
-  await editor.getByRole('button', { name: '添加到候选末尾' }).click()
-  await editor.getByRole('button', { name: '上移 备选模型' }).click()
-  await editor.getByLabel('查询候选模型', { exact: true }).fill('中文')
-  await editor.getByRole('button', { name: '查询模型', exact: true }).click()
-  await expect.poll(() => queries.some((q) => q.includes('query=%E4%B8%AD%E6%96%87'))).toBe(true)
-  expect(queries.some((q) => q.includes('cursor=next-page'))).toBe(true)
-  await editor.getByLabel('逻辑调用请求总上限').fill('10')
-  await page.evaluate(() => window.scrollTo(0, 0))
-  await page.screenshot({ path: info.outputPath('ai-feature-editor-1440.png') })
-  await editor.evaluate((element) => {
-    element.scrollTop = 0
+    await page.screenshot({ path: info.outputPath('ai-feature-editor-1440.png') })
+    await editor.evaluate((element) => {
+      element.scrollTop = 0
+    })
+    await page.evaluate(() => window.scrollTo(0, 0))
+    await page.screenshot({ path: info.outputPath('ai-feature-editor-top-1440.png') })
+    await editor.getByRole('button', { name: '保存完整绑定顺序' }).click()
+    await expect(editor.getByRole('button', { name: '核对变更结果' })).toBeVisible()
+    await expect(editor.getByRole('button', { name: '核对变更结果' })).toBeFocused()
+    await expect(editor.getByRole('button', { name: '关闭功能编辑' })).toBeDisabled()
+    await expect(page.getByLabel('管理范围')).toBeDisabled()
+    await expect(
+      page
+        .getByRole('navigation', { name: 'AI 管理模块' })
+        .getByRole('button', { name: '模型', exact: true })
+    ).toBeDisabled()
+    await navigate(page, '创作工作台')
+    await navigate(page, 'AI 管理')
+    await expect(panel(page).getByRole('button', { name: '核对变更结果' })).toBeVisible()
+    await editor.getByRole('button', { name: '核对变更结果' }).click()
+    await expect(editor.getByRole('status')).toContainText('与本次请求一致')
+    await expect(editor.getByRole('button', { name: '读取当前功能并保留草稿' })).toBeFocused()
+    expect(putCount).toBe(1)
+    expect(state[0].bindings.map((b) => b.modelId)).toEqual([ids[1], ids[0]])
+    await expect(editor.getByLabel('逻辑调用请求总上限')).toHaveValue('10')
+    await editor.getByRole('button', { name: '移除 主模型' }).click()
+    await editor.getByRole('button', { name: '保存调用上限' }).click()
+    await expect(editor.getByRole('alert')).toContainText('另一窗口')
+    await editor.getByRole('button', { name: '读取当前功能并保留草稿' }).click()
+    await expect(editor.getByLabel('逻辑调用请求总上限')).toHaveValue('10')
+    await expect(editor.getByRole('button', { name: '移除 主模型' })).toHaveCount(0)
+    await editor.getByRole('button', { name: '保存调用上限' }).click()
+    await editor.getByRole('button', { name: '核对变更结果' }).click()
+    await expect(editor.getByRole('status')).toContainText('与本次请求一致')
+    expect(patchCount).toBe(2)
+    await editor.getByRole('button', { name: '保存完整绑定顺序' }).click()
+    await expect(editor.getByRole('status')).toContainText('完整绑定顺序已保存')
+    await editor.getByRole('button', { name: '移除 备选模型' }).click()
+    await editor.getByRole('button', { name: '保存完整绑定顺序' }).click()
+    await expect(editor.getByRole('status')).toContainText('完整绑定顺序已保存')
+    expect(state[0].bindings).toEqual([])
+    await editor.getByRole('button', { name: '关闭功能编辑' }).focus()
+    await page.keyboard.press('Escape')
+    await expect(trigger).toBeFocused()
   })
-  await page.evaluate(() => window.scrollTo(0, 0))
-  await page.screenshot({ path: info.outputPath('ai-feature-editor-top-1440.png') })
-  await editor.getByRole('button', { name: '保存完整绑定顺序' }).click()
-  await expect(editor.getByRole('button', { name: '核对变更结果' })).toBeVisible()
-  await expect(editor.getByRole('button', { name: '关闭功能编辑' })).toBeDisabled()
-  await expect(page.getByLabel('管理范围')).toBeDisabled()
-  await expect(
-    page
-      .getByRole('navigation', { name: 'AI 管理模块' })
-      .getByRole('button', { name: '模型', exact: true })
-  ).toBeDisabled()
-  await navigate(page, '创作工作台')
-  await navigate(page, 'AI 管理')
-  await expect(panel(page).getByRole('button', { name: '核对变更结果' })).toBeVisible()
-  await editor.getByRole('button', { name: '核对变更结果' }).click()
-  await expect(editor.getByRole('status')).toContainText('与本次请求一致')
-  expect(putCount).toBe(1)
-  expect(state[0].bindings.map((b) => b.modelId)).toEqual([ids[1], ids[0]])
-  await expect(editor.getByLabel('逻辑调用请求总上限')).toHaveValue('10')
-  await editor.getByRole('button', { name: '移除 主模型' }).click()
-  await editor.getByRole('button', { name: '保存调用上限' }).click()
-  await expect(editor.getByRole('alert')).toContainText('另一窗口')
-  await editor.getByRole('button', { name: '读取当前功能并保留草稿' }).click()
-  await expect(editor.getByLabel('逻辑调用请求总上限')).toHaveValue('10')
-  await expect(editor.getByRole('button', { name: '移除 主模型' })).toHaveCount(0)
-  await editor.getByRole('button', { name: '保存调用上限' }).click()
-  await editor.getByRole('button', { name: '核对变更结果' }).click()
-  await expect(editor.getByRole('status')).toContainText('与本次请求一致')
-  expect(patchCount).toBe(2)
-  await editor.getByRole('button', { name: '保存完整绑定顺序' }).click()
-  await expect(editor.getByRole('status')).toContainText('完整绑定顺序已保存')
-  await editor.getByRole('button', { name: '移除 备选模型' }).click()
-  await editor.getByRole('button', { name: '保存完整绑定顺序' }).click()
-  await expect(editor.getByRole('status')).toContainText('完整绑定顺序已保存')
-  expect(state[0].bindings).toEqual([])
-  await editor.getByRole('button', { name: '关闭功能编辑' }).focus()
-  await page.keyboard.press('Escape')
-  await expect(trigger).toBeFocused()
-})
 
 test('团队管理员可维护、成员只读及无权限不查功能；撤权显示原快照', async ({ page }) => {
   let actions = adminActions,
