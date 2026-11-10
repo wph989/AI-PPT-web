@@ -2,7 +2,6 @@
   <section class="design-page ai-management" aria-labelledby="ai-management-title">
     <header class="design-heading">
       <div>
-        <p class="eyebrow">PAGECRAFT / AI 管理</p>
         <h1 id="ai-management-title">让每个功能，用对模型。</h1>
         <p class="muted">连接供应商，安排模型顺序，追踪每次请求。</p>
       </div>
@@ -178,12 +177,16 @@ const tabs = computed<{ key: Tab; label: string }[]>(() => [
   justify-content: space-between;
   align-items: center;
   gap: 16px;
-  margin: 20px 0;
-  font-size: 15px;
+  margin: 0 0 16px;
+  padding: 10px 0;
+  border: 0;
+  background: transparent;
+  font-size: 14px;
 }
 .ai-management > .line-tabs {
   gap: 26px;
-  margin: 24px 0 26px;
+  margin: 0 0 24px;
+  flex-wrap: wrap;
 }
 .ai-management > .line-tabs button {
   display: inline-flex;

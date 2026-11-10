@@ -2,6 +2,7 @@ import { expect, test } from '@playwright/test'
 import { navigate } from './navigation'
 import { checkDesktopDialog } from './desktop-dialog'
 import { createHash } from 'node:crypto'
+import { draftFixture } from './page-draft-fixture'
 
 const owner = '00000000-0000-4000-8000-000000000001',
   a = '00000000-0000-4000-8000-000000000002',
@@ -122,6 +123,27 @@ test('模板显示实际阻断报告，布局保存和验证未知请求保持�
   await page.route('**/api/v1/**', async (route) => {
     const request = route.request(),
       path = new URL(request.url()).pathname.replace('/api/v1', '')
+    if (path === `/template-versions/${a}/preview`) {
+      // 布局侧栏会独立读取预览包；返回真实契约形状，避免列表夹具制造协议错误。
+      await route.fulfill({
+        json: {
+          templateVersionId: a,
+          revision: current.revision,
+          inputHash: 'a'.repeat(64),
+          packageHash: 'b'.repeat(64),
+          bundleHash: 'c'.repeat(64),
+          samples: [
+            {
+              sampleId: a,
+              prototypeId: layoutId,
+              kind: 'original',
+              model: draftFixture().workspace.documentModel,
+            },
+          ],
+        },
+      })
+      return
+    }
     if (path === `/template-versions/${a}/mapping`) {
       expect(request.method()).toBe('PATCH')
       current = {
@@ -189,7 +211,7 @@ test('模板显示实际阻断报告，布局保存和验证未知请求保持�
   await expect(page.getByRole('button', { name: '发布版本', exact: true })).toBeDisabled()
   await page.getByLabel('确认布局 1 的槽位语义').check()
   await page.getByRole('button', { name: '保存布局确认' }).click()
-  await expect(page.getByRole('status')).toContainText('布局确认已保存')
+  await expect(page.getByRole('status').filter({ hasText: '布局确认已保存' })).toBeVisible()
   await page.getByRole('button', { name: '验证当前版本' }).click()
   await expect(page.getByRole('alert')).toContainText('尚未确认')
   await expect(
@@ -198,7 +220,7 @@ test('模板显示实际阻断报告，布局保存和验证未知请求保持�
       .getByRole('button', { name: '关闭', exact: true })
   ).toBeDisabled()
   await page.getByRole('button', { name: '核对上次操作' }).click()
-  await expect(page.getByRole('status')).toContainText('验证已受理')
+  await expect(page.getByRole('status').filter({ hasText: '验证已受理' })).toBeVisible()
   for (const width of [1440, 1920, 2560]) {
     await page.setViewportSize({ width, height: 1000 })
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)

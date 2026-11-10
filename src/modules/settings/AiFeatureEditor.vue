@@ -8,7 +8,6 @@
   >
     <div class="editor-topline">
       <div>
-        <p class="feature-eyebrow">功能绑定 / 当前配置</p>
         <h2 id="feature-editor-title" ref="heading" tabindex="-1">
           {{ current?.name ?? '读取功能绑定' }}
         </h2>
@@ -523,13 +522,6 @@ onBeforeUnmount(() => {
 .embedded-editor .editor-topline h2 {
   margin: 0;
 }
-.feature-eyebrow {
-  margin: 0 0 6px;
-  color: #6c7d99;
-  font-size: 12px;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
-}
 .feature-status-line {
   display: flex;
   flex-wrap: wrap;
@@ -658,7 +650,7 @@ onBeforeUnmount(() => {
   padding: 12px;
   min-width: 110px;
   border: 1px solid #ccd8f5;
-  border-top: 3px solid #3157d5;
+  border-top-color: #3157d5;
   border-radius: 6px;
   background: white;
   font-size: 13px;

@@ -2,7 +2,6 @@
   <section class="ai-policies" aria-labelledby="ai-policy-title">
     <header class="policy-page-heading">
       <div>
-        <p class="policy-eyebrow">AI 管理 / 运行控制</p>
         <h2 id="ai-policy-title">模型运行策略</h2>
         <p>调整新调用的默认期限和新测试证明的有效期，已有记录保留原策略。</p>
       </div>
@@ -16,7 +15,6 @@
     >
       <div class="policy-panel-heading">
         <div>
-          <p class="policy-eyebrow">{{ panel.kind === 'test' ? '验证凭证' : '请求生命周期' }}</p>
           <h2 :id="`ai-${panel.kind}`">{{ panel.title }}</h2>
         </div>
         <span v-if="panel.revision !== null" class="policy-version-badge"
@@ -266,13 +264,6 @@ onMounted(() => {
 .policy-page-heading > div > p:last-child {
   margin: 8px 0 0;
   color: #52647d;
-}
-.policy-eyebrow {
-  margin: 0 0 6px;
-  color: #6c7d99;
-  font-size: 12px;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
 }
 .policy-scope-badge,
 .policy-version-badge {

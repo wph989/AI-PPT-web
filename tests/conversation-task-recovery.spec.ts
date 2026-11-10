@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test'
 import { publicValidator } from '@aippt/protocol/validate'
-import { navigate } from './navigation'
+import { navigate, openConversation } from './navigation'
 import { draftFixture, draftIds, draftNow } from './page-draft-fixture'
 
 const exportId = '00000000-0000-4000-8000-000000000099'
@@ -118,7 +118,7 @@ for (const scenario of [
       )
     await page.goto('/')
     await navigate(page, '我的演示文稿')
-    await page.getByRole('button', { name: '打开会话', exact: true }).click()
+    await openConversation(page)
     const input = page.getByLabel('消息', { exact: true })
     if (scenario.savedExport) await expect(input).toHaveValue('保留原草稿')
     await input.fill('解释当前文稿，不修改正文')

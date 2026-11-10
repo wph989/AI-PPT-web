@@ -7,7 +7,6 @@
   >
     <header class="design-heading">
       <div>
-        <p class="eyebrow">PAGECRAFT / 我的创作空间</p>
         <h1 id="knowledge-title" ref="heading" tabindex="-1">我的知识库</h1>
         <p class="muted">整理个人与团队资料，为创作保留可核对的依据。</p>
       </div>

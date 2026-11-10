@@ -2,7 +2,7 @@ import { expect, test } from '@playwright/test'
 import type { Citation } from '@aippt/protocol/types'
 import { publicValidator } from '@aippt/protocol/validate'
 import { draftFixture, draftIds, draftNow } from './page-draft-fixture'
-import { navigate } from './navigation'
+import { navigate, openConversation } from './navigation'
 
 test('保留deck.read时撤销source.read清屏，迟到分页不能恢复引用；重新授权从首页读取', async ({
   page,
@@ -104,7 +104,7 @@ test('保留deck.read时撤销source.read清屏，迟到分页不能恢复引用
   })
   await page.goto('/')
   await navigate(page, '我的演示文稿')
-  await page.getByRole('button', { name: '打开会话', exact: true }).click()
+  await openConversation(page)
   const panel = page.getByLabel('当前引用状态', { exact: true })
   await panel.locator(':scope > summary').focus()
   await page.keyboard.press('Enter')

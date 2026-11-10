@@ -10,7 +10,7 @@ import type {
 import { applyDocumentChanges } from '@aippt/protocol/operations'
 import { publicValidator } from '@aippt/protocol/validate'
 import { draftFixture, draftIds, draftNow } from './page-draft-fixture'
-import { navigate } from './navigation'
+import { navigate, expandConversation } from './navigation'
 import { checkDesktopDialog } from './desktop-dialog'
 import { createHash } from 'node:crypto'
 
@@ -515,12 +515,12 @@ async function setup(
   })
   await page.goto('/')
   await navigate(page, '我的演示文稿')
-  await page.getByRole('button', { name: '打开会话', exact: true }).click()
+  await page.getByRole('button', { name: '打开文稿', exact: true }).click()
   if (options.openEditor !== false) {
-    await page.getByRole('button', { name: '在线编辑', exact: true }).click()
     // 首次进入同屏编辑会懒加载完整 PPTist；等待实际就绪，避免开发服务冷编译超出默认5秒。
     await expect(page.locator('.pptist-editor')).toBeVisible({ timeout: 20000 })
   }
+  if (options.openEditor === false) await expandConversation(page)
   return { workspace, operations, pageErrors, qualityKeys, receiptReads: () => receiptReads }
 }
 
@@ -541,7 +541,7 @@ test('P05同屏编辑保留会话草稿、来源组件和底部输入，退出�
   const agent = (await page.getByRole('region', { name: '对话记录' }).boundingBox())!
   expect(canvas.x + canvas.width).toBeLessThanOrEqual(agent.x + 1)
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
-  await page.getByRole('button', { name: '返回会话', exact: true }).click()
+  await page.getByRole('button', { name: '展开对话', exact: true }).click()
   await expect(input).toHaveValue('请保留这一条尚未发送的要求')
   await expect(page.getByLabel('本次对话目标')).toHaveValue(draftIds.slide)
   await expect(page.getByRole('button', { name: '在线编辑', exact: true })).toBeFocused()
@@ -686,7 +686,7 @@ test('会话与编辑器可打开保存版本导出，保留画布和消息草�
   await expect(message).toHaveValue('导出后继续保留这条未发送要求')
   await expect(page.locator('.pptist-editor')).toBeVisible()
   expect(f.operations).toHaveLength(0)
-  await page.getByRole('button', { name: '返回会话', exact: true }).click()
+  await page.getByRole('button', { name: '展开对话', exact: true }).click()
   await trigger.click()
   await expect(dialog).toBeVisible()
   await page.keyboard.press('Escape')
@@ -854,7 +854,7 @@ test('新建PPTist文本框连续保存保留永久身份，结束输入和重�
   await text.fill('关闭前最后输入')
   // PPTist首个Esc选择父段落；关闭产品工作台时仍须冲刷输入，选区装饰不能进入正文。
   await page.keyboard.press('Escape')
-  await page.getByRole('button', { name: '返回会话', exact: true }).click()
+  await page.getByRole('button', { name: '展开对话', exact: true }).click()
   await page.getByRole('button', { name: '在线编辑', exact: true }).click()
   await expect(page.locator('.center-body').getByText('关闭前最后输入')).toBeVisible()
 })
@@ -876,7 +876,7 @@ test('PPTist原生表格即时保存数值，复开保持单元格身份', async
   expect(element.kind === 'table' && element.content.cells[0].cellId).toBe(
     '00000000-0000-4000-8000-000000000032'
   )
-  await page.getByRole('button', { name: '返回会话', exact: true }).click()
+  await page.getByRole('button', { name: '展开对话', exact: true }).click()
   await page.getByRole('button', { name: '在线编辑', exact: true }).click()
   await expect(page.locator('.center-body .cell-text')).toHaveText('350')
 })
@@ -897,7 +897,7 @@ test('业务模型带样式的表格交给PPTist原生渲染和文字编辑，�
     runId: original.content.cells[0].text.paragraphs[0].runs[0].runId,
     runStyle: { fontSize: 20, bold: true },
   })
-  await page.getByRole('button', { name: '返回会话', exact: true }).click()
+  await page.getByRole('button', { name: '展开对话', exact: true }).click()
   await page.getByRole('button', { name: '在线编辑', exact: true }).click()
   const cell = page.locator('.center-body .cell-text')
   await expect(cell).toHaveText('350')
@@ -932,7 +932,7 @@ test('现有正式图片由PPTist显示和移动，保存复开保持资产、�
   expect(f.operations[0].changes.map((change) => change.kind)).toEqual(['transformElements'])
   expect(f.workspace.documentModel.pages[0].elements[0].content).toEqual(original)
   expect(JSON.stringify(f.operations)).not.toContain('blob:')
-  await page.getByRole('button', { name: '返回会话', exact: true }).click()
+  await page.getByRole('button', { name: '展开对话', exact: true }).click()
   await page.getByRole('button', { name: '在线编辑', exact: true }).click()
   await expect.poll(() => image.evaluate((node) => (node as HTMLImageElement).naturalWidth)).toBe(1)
   await page.screenshot({ path: 'test-results/editor-image-1440.png' })
@@ -979,7 +979,7 @@ test('表格编辑态将HTML当作文字，保存复开保留中文和普通空�
     kind: 'text',
     value: '<img src=x onerror="window.tableExecuted=true"> 改后 中文 空格',
   })
-  await page.getByRole('button', { name: '返回会话', exact: true }).click()
+  await page.getByRole('button', { name: '展开对话', exact: true }).click()
   await page.getByRole('button', { name: '在线编辑', exact: true }).click()
   await expect(page.locator('.center-body img')).toHaveCount(0)
   expect(await page.evaluate(() => 'tableExecuted' in window)).toBe(false)
@@ -1102,7 +1102,7 @@ test('PPTist形状内中文最后输入、未知保存和复开保留形状及�
     text: '形状内修改中文',
   })
   expect(saved.content.text.textFrame).toEqual(original.content.text.textFrame)
-  await page.getByRole('button', { name: '返回会话', exact: true }).click()
+  await page.getByRole('button', { name: '展开对话', exact: true }).click()
   await page.getByRole('button', { name: '在线编辑', exact: true }).click()
   await expect(editor).toHaveText('形状内修改中文')
   for (const width of [1440, 1920, 2560]) {
@@ -1134,7 +1134,7 @@ test('PPTist空形状双击新增文字、清空和重开不丢形状', async ({
   await expect(editor).toBeEmpty()
   saved = f.workspace.documentModel.pages[0].elements[0]
   expect(saved.kind === 'shape' && saved.content.text).toBeNull()
-  await page.getByRole('button', { name: '返回会话', exact: true }).click()
+  await page.getByRole('button', { name: '展开对话', exact: true }).click()
   await page.getByRole('button', { name: '在线编辑', exact: true }).click()
   await expect(shape).toBeVisible()
   await expect(editor).toHaveCount(0)
@@ -1160,7 +1160,7 @@ test('云端开放PPTist原生文字样式，行距修改保存复开且不暴�
   expect(
     element.kind === 'text' && element.content.paragraphs[0].paragraphStyle.lineSpacing
   ).toEqual({ kind: 'multiple', value: 2 })
-  await page.getByRole('button', { name: '返回会话', exact: true }).click()
+  await page.getByRole('button', { name: '展开对话', exact: true }).click()
   await page.getByRole('button', { name: '在线编辑', exact: true }).click()
   await page.locator('.center-body .editable-element-text').click({ position: { x: 50, y: 20 } })
   await page.getByRole('tab', { name: '对象', exact: true }).click()
@@ -1216,7 +1216,7 @@ test('PPTist原生行距、段距和字距在进入编辑、修改与复开后�
       (run) => run.kind !== 'text' || run.runStyle.characterSpacing === 1.2
     )
   ).toBe(true)
-  await page.getByRole('button', { name: '返回会话', exact: true }).click()
+  await page.getByRole('button', { name: '展开对话', exact: true }).click()
   await page.getByRole('button', { name: '在线编辑', exact: true }).click()
   const content = page.locator('.center-body .editable-element-text .element-content')
   await expect(content).toBeVisible()
@@ -1267,7 +1267,7 @@ for (const variant of ['theme-text', 'theme-shape-text'] as const)
         }),
       ])
     )
-    await page.getByRole('button', { name: '返回会话', exact: true }).click()
+    await page.getByRole('button', { name: '展开对话', exact: true }).click()
     await expect(page.locator('.editor-workspace')).toHaveCount(0)
     const recovery = await page.evaluate(
       async ({ ownerId, deckId }) => {
@@ -1385,7 +1385,7 @@ test('PPTist原生画布修改位置，保存正文并复开恢复同一对象',
   await expect(page.getByText('正文已由服务器确认。')).toBeVisible()
   expect(f.operations).toHaveLength(1)
   expect(f.operations[0].changes[0].kind).toBe('transformElements')
-  await page.getByRole('button', { name: '返回会话', exact: true }).click()
+  await page.getByRole('button', { name: '展开对话', exact: true }).click()
   await page.getByRole('button', { name: '在线编辑', exact: true }).click()
   await expect(page.locator('.pptist-editor')).toBeVisible()
   expect(f.workspace.documentModel.pages[0].elements[0].elementId).toBe(draftIds.shape)
@@ -1402,7 +1402,7 @@ test('保存响应丢失，重开编辑先查原回执且不重复提交', async
   await page.waitForTimeout(800)
   await page.getByRole('button', { name: /保存正文|核对并继续保存/ }).click()
   await expect(page.locator('.editor-workspace [role="alert"]')).toBeVisible()
-  await page.getByRole('button', { name: '返回会话', exact: true }).click()
+  await page.getByRole('button', { name: '展开对话', exact: true }).click()
   await page.getByRole('button', { name: '在线编辑', exact: true }).click()
   await expect(page.getByText('已恢复未确认编辑，保存时先核对原回执。')).toBeVisible()
   await page.getByRole('button', { name: '核对并继续保存' }).click()
@@ -1461,6 +1461,6 @@ for (const width of [1440, 1920, 2560]) {
     await page.screenshot({ path: `test-results/editor-sources-${width}.png` })
     await page.locator('#editor-title').focus()
     await page.keyboard.press('Escape')
-    await expect(page.getByRole('button', { name: '在线编辑', exact: true })).toBeFocused()
+    await expect(page.getByRole('heading', { name: '文稿筛选与管理', exact: true })).toBeVisible()
   })
 }

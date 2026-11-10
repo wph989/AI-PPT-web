@@ -2,12 +2,12 @@
   <section class="design-page" aria-labelledby="template-title">
     <header class="design-heading">
       <div>
-        <p class="eyebrow">PAGECRAFT / 我的创作空间</p>
         <h1 id="template-title">模板与布局</h1>
         <p class="muted">预览真实模板，在线调整并保存自己的模板版本。</p>
       </div>
       <button
         ref="importButton"
+        aria-label="＋ 导入模板"
         class="primary"
         :disabled="!canCreate || busy"
         :title="
@@ -19,23 +19,29 @@
         "
         @click="openCreate"
       >
-        ＋ 导入模板
+        <svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true">
+          <path d="M12 16V3m-5 5 5-5 5 5M4 15v5h16v-5" /></svg
+        >导入模板
       </button>
     </header>
-    <aside class="template-introduction" aria-label="模板与布局说明">
-      <span class="template-introduction-icon" aria-hidden="true">▤</span>
-      <div>
-        <strong>风格保持一致，布局随内容变化</strong>
-        <p>模板管理配色与品牌，布局承载封面、观点、数据和行动计划。</p>
-      </div>
-      <span class="template-introduction-tag">内容驱动布局</span>
-    </aside>
+    <details class="template-introduction">
+      <summary>模板与布局使用说明</summary>
+      <p>模板管理配色与品牌，布局承载封面、观点、数据和行动计划。</p>
+    </details>
     <div class="template-browse-heading">
-      <nav class="line-tabs template-tabs" aria-label="模板浏览分类">
-        <button aria-current="page">全部模板</button>
-        <button disabled title="按上传者分类尚未开放">我的上传</button>
-        <button disabled title="请在具体模板版本中查看布局与槽位">布局与槽位</button>
-      </nav>
+      <label class="template-scope-field"
+        >模板范围<select
+          ref="scopeSelect"
+          v-model="scope"
+          :disabled="detailPending || detailDirty || editor"
+          @change="changeScope"
+        >
+          <option value="personal">我的模板</option>
+          <option v-for="team in session.workspaces" :key="team.id" :value="team.id">
+            {{ team.name }}
+          </option>
+        </select>
+      </label>
       <form class="resource-toolbar template-search" @submit.prevent="search">
         <label class="search-field"
           ><span class="sr-only">搜索模板</span
@@ -50,21 +56,13 @@
     </div>
     <!-- 可用范围优先显示；未开放筛选渐进展开，避免把整排灰色控件当作可用能力。 -->
     <div class="template-filter-bar">
-      <label
-        >模板范围<select
-          ref="scopeSelect"
-          v-model="scope"
-          :disabled="detailPending || detailDirty || editor"
-          @change="changeScope"
-        >
-          <option value="personal">我的模板</option>
-          <option v-for="team in session.workspaces" :key="team.id" :value="team.id">
-            {{ team.name }}
-          </option>
-        </select></label
-      >
       <details class="unavailable-filters">
         <summary>更多筛选 · 尚未开放</summary>
+        <nav class="line-tabs template-tabs" aria-label="模板浏览分类">
+          <button aria-current="page">全部模板</button>
+          <button disabled title="按上传者分类尚未开放">我的上传</button>
+          <button disabled title="请在具体模板版本中查看布局与槽位">布局与槽位</button>
+        </nav>
         <div class="template-filters">
           <label
             >用途<select disabled title="用途筛选尚未开放">
@@ -97,7 +95,6 @@
     <div class="template-scope-note">
       <p class="muted">
         {{ workspaceId ? '按当前团队授权预览与核验共享模板。' : '查看和管理当前账号的个人模板。' }}
-        用途、比例、风格、状态及版本筛选尚未开放。
       </p>
       <button
         v-if="session.workspaceCursor"
@@ -788,38 +785,31 @@ onBeforeUnmount(() => {
 </script>
 <style scoped>
 .template-introduction {
-  display: flex;
-  align-items: center;
-  gap: 16px;
-  padding: 16px 20px;
-  margin: 20px 0;
-  border-radius: 10px;
-  background: #eaf0ff;
-  color: #3157d5;
+  color: #52647d;
+  font-size: 14px;
+  margin: 0 0 16px;
+}
+.template-introduction summary {
+  cursor: pointer;
+  width: fit-content;
 }
 .template-introduction p {
   margin: 6px 0 0;
   color: #52647d;
   font-size: 15px;
 }
-.template-introduction-icon {
-  font-size: 26px;
-}
-.template-introduction-tag {
-  margin-left: auto;
-  padding: 6px 10px;
-  background: #fff;
-  border-radius: 5px;
-  font-size: 13px;
-  white-space: nowrap;
-}
 .template-browse-heading {
   display: flex;
-  align-items: end;
-  justify-content: space-between;
-  gap: 24px;
-  border-bottom: 1px solid #dbe3f1;
-  margin-bottom: 18px;
+  align-items: flex-end;
+  gap: 16px;
+  padding: 16px 0;
+  border-block: 1px solid #dbe3f1;
+  margin-bottom: 0;
+}
+.template-scope-field {
+  display: grid;
+  gap: 7px;
+  flex: 0 0 220px;
 }
 .template-tabs {
   flex-shrink: 0;
@@ -827,7 +817,9 @@ onBeforeUnmount(() => {
   margin: 0;
 }
 .template-browse-heading .template-search {
-  margin: 0 0 12px;
+  margin: 0;
+  padding: 0;
+  border: 0;
   flex-wrap: nowrap;
 }
 .template-search .search-field {
@@ -847,7 +839,7 @@ onBeforeUnmount(() => {
 .unavailable-filters {
   flex: 1;
   min-width: 0;
-  padding-top: 30px;
+  padding-top: 0;
 }
 .unavailable-filters summary {
   width: fit-content;
@@ -876,8 +868,8 @@ onBeforeUnmount(() => {
   display: flex;
   align-items: center;
   gap: 16px;
-  margin: 12px 0 18px;
-  font-size: 15px;
+  margin: 0 0 18px;
+  font-size: 14px;
 }
 .template-scope-note p {
   margin: 0;

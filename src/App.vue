@@ -2,8 +2,7 @@
   <div class="product-app">
     <main v-if="!session.ready" class="login-layout"><p role="status">正在读取安全会话…</p></main>
     <main v-else-if="!session.me" class="login-layout">
-      <section class="login-card">
-        <p class="eyebrow">页序 / PAGECRAFT</p>
+      <section class="login-card" aria-label="页序登录">
         <h1>从想法，到清晰表达。</h1>
         <p class="muted">在同一个工作台完成资料整理、内容创作与演示文稿编辑。</p>
         <button class="primary" @click="session.login" :disabled="session.busy">
@@ -13,13 +12,19 @@
         <p v-if="session.error" class="error" role="alert">{{ session.error }}</p>
       </section>
       <aside class="login-visual" aria-hidden="true">
-        <small>PAGECRAFT / 策略与表达</small>
         <h2>好想法，<br />值得好好表达</h2>
-        <div class="login-orb"></div>
+        <div class="login-workflow">
+          <span>整理资料</span><span>梳理内容</span><span>打磨演示</span>
+        </div>
+        <p class="login-wordmark">页序 <span>PAGECRAFT</span></p>
       </aside>
     </main>
     <div v-else class="desktop-workspace">
-      <a class="skip-link" href="#workspace-content" :inert="authoringEditing || undefined"
+      <a
+        class="skip-link"
+        href="#workspace-content"
+        @click.prevent="content?.focus()"
+        :inert="authoringEditing || undefined"
         >跳到主要内容</a
       >
       <aside class="product-sidebar" :inert="authoringEditing || undefined">
@@ -28,50 +33,58 @@
           ><span>页序<small>PAGECRAFT</small></span>
         </button>
         <div class="workspace-switch">
-          <span class="space-avatar">页</span
-          ><span
-            >我的创作空间<small>{{ management ? '工作区设置' : '个人工作区' }}</small></span
-          >
+          <span class="space-avatar">页</span><span>我的创作空间<small>个人工作区</small></span>
         </div>
         <button
           class="primary new-presentation"
+          aria-label="＋ 新建演示文稿"
           :disabled="!canCreateDeck"
           :title="canCreateDeck ? '新建演示文稿' : '当前账号没有创建演示文稿的权限'"
           @click="openCreateDeck"
         >
-          ＋ 新建演示文稿
+          <svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true">
+            <path d="M12 5v14M5 12h14" />
+          </svg>
+          新建演示文稿
         </button>
         <nav class="workspace-nav" aria-label="工作台导航">
-          <button
-            v-for="item in navigation"
-            :key="item.key"
-            @click="navigate(item.key)"
-            :aria-current="activeGroup === item.key ? 'page' : undefined"
-          >
-            <svg
-              width="19"
-              height="19"
-              viewBox="0 0 24 24"
-              fill="none"
-              stroke="currentColor"
-              stroke-width="1.6"
-              aria-hidden="true"
+          <template v-for="(item, index) in navigation" :key="item.key">
+            <span
+              v-if="index === 0 || item.group !== navigation[index - 1].group"
+              class="nav-group-label"
+              >{{ item.group }}</span
             >
-              <path :d="item.icon" /></svg
-            >{{ item.label }}
-          </button>
+            <button
+              @click="navigate(item.key)"
+              :aria-current="activeGroup === item.key ? 'page' : undefined"
+            >
+              <svg
+                width="19"
+                height="19"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="1.6"
+                aria-hidden="true"
+              >
+                <path :d="item.icon" /></svg
+              >{{ item.label }}
+            </button>
+          </template>
         </nav>
-        <div v-if="!management" class="sidebar-note">
-          <span class="note-spark" aria-hidden="true">✧</span><strong>把精力留给好想法</strong>
-          <p>整理资料、搭建叙事、打磨每一页，与你一起完成。</p>
-        </div>
         <div class="sidebar-bottom">
           <button
             class="settings-link"
+            aria-label="⚙ 管理设置"
             @click="navigate('settings')"
             :aria-current="view === 'settings' ? 'page' : undefined"
           >
-            ⚙ 管理设置
+            <svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true">
+              <path
+                d="m9 3-1 3-3 1-2 4 2 2v3l4 3 3-1 3 1 4-3v-3l2-2-2-4-3-1-1-3ZM15 12a3 3 0 1 1-6 0 3 3 0 0 1 6 0Z"
+              />
+            </svg>
+            管理设置
           </button>
           <div class="profile">
             <span class="space-avatar">{{ session.me.user.displayName.slice(0, 1) }}</span
@@ -81,16 +94,12 @@
       </aside>
       <div class="workspace-main">
         <header class="workspace-topbar" :inert="authoringEditing || undefined">
-          <span
-            >{{ management ? '工作区设置' : '我的创作空间' }}
-            <span class="breadcrumb-divider">/</span> <strong>{{ currentTitle }}</strong></span
-          ><span class="topbar-caption">{{
-            taskViews.includes(view)
-              ? '业务任务、平台队列与定时触发'
-              : aiViews.includes(view)
-                ? '配置、路由与调用记录'
-                : '让想法有序发生'
-          }}</span
+          <nav class="workspace-breadcrumb" aria-label="面包屑">
+            <button class="text-button" @click="navigate('home')">我的创作空间</button>
+            <span class="breadcrumb-divider" aria-hidden="true">/</span>
+            <strong>{{ currentTitle }}</strong>
+          </nav>
+          <span class="topbar-caption">{{ session.me.user.displayName }}</span
           ><button class="text-button" @click="session.logout" :disabled="session.busy">
             退出登录
           </button>
@@ -99,7 +108,6 @@
           <section v-show="taskViews.includes(view)" class="design-page task-workspace">
             <header class="design-heading">
               <div>
-                <p class="eyebrow">PAGECRAFT / 任务运行</p>
                 <h1>任务中心</h1>
                 <p class="muted">查看任务进度、恢复任务，管理队列与执行额度。</p>
               </div>
@@ -143,8 +151,12 @@
             @open="openConversation"
           />
           <section v-else-if="view === 'library'" class="design-page">
-            <p class="eyebrow">PAGECRAFT / 我的创作空间</p>
-            <h1>文稿筛选与管理</h1>
+            <header class="design-heading">
+              <div>
+                <h1>文稿筛选与管理</h1>
+                <p class="muted">继续创作、管理文稿，或查看已保存的版本与导出记录。</p>
+              </div>
+            </header>
             <DeckOverview
               :key="libraryRevision"
               @open="openConversation"
@@ -219,6 +231,7 @@ import WorkbenchHome from './modules/workbench/WorkbenchHome.vue'
 import DeckOverview from './modules/workbench/DeckOverview.vue'
 import DeckCreateDialog from './modules/workbench/DeckCreateDialog.vue'
 import type { Deck } from '@aippt/protocol/types'
+import { loadEditorWorkspace } from './modules/editor/load-editor-workspace'
 const TemplateCatalog = defineAsyncComponent(
   () => import('./modules/templates/TemplateCatalog.vue')
 )
@@ -237,6 +250,12 @@ const view = ref<View>('home')
 const conversationDeckId = ref<string | null>(null)
 const saveVersionRequest = ref(0)
 const authoringEditing = ref(false)
+watch([view, conversationDeckId], ([target, deckId]) => {
+  if (target === 'authoring' && deckId && session.me?.personalActions.includes('deck.edit')) {
+    // 与工作区读取并行；失败由编辑区提供恢复入口，避免预加载产生未处理拒绝。
+    void loadEditorWorkspace().catch(() => {})
+  }
+})
 const content = ref<HTMLElement>()
 const createDeckOpen = ref(false),
   createDeckTrigger = ref<HTMLElement | null>(null)
@@ -279,9 +298,6 @@ function cloudImportCompleted(deckId: string) {
 }
 const taskViews: View[] = ['tasks', 'runtime', 'schedules']
 const aiViews: View[] = ['ai', 'ai-policies']
-const management = computed(
-  () => taskViews.includes(view.value) || aiViews.includes(view.value) || view.value === 'settings'
-)
 const canTasks = computed(() => session.me?.personalActions.includes('task.read'))
 const canSchedules = computed(() => session.me?.personalActions.includes('schedule.read'))
 const canRuntime = computed(
@@ -311,16 +327,28 @@ const aiEntryView = computed<View>(() => (canScopedAi.value ? 'ai' : 'ai-policie
 const navigation = computed(() => [
   {
     key: 'home' as View,
+    group: '创作',
     label: '创作工作台',
     icon: 'M3 3h7v7H3zm11 0h7v7h-7zM3 14h7v7H3zm11 0h7v7h-7z',
   },
-  { key: 'library' as View, label: '我的演示文稿', icon: 'M3 5h7l2 3h9v12H3z' },
-  { key: 'templates' as View, label: '模板与布局', icon: 'M3 4h18v14H3zM8 22l4-4 4 4' },
-  { key: 'knowledge' as View, label: '我的知识库', icon: 'M12 5v16M3 4l9 2 9-2v15l-9 2-9-2z' },
+  { key: 'library' as View, group: '创作', label: '我的演示文稿', icon: 'M3 5h7l2 3h9v12H3z' },
+  {
+    key: 'templates' as View,
+    group: '资源',
+    label: '模板与布局',
+    icon: 'M3 4h18v14H3zM8 22l4-4 4 4',
+  },
+  {
+    key: 'knowledge' as View,
+    group: '资源',
+    label: '我的知识库',
+    icon: 'M12 5v16M3 4l9 2 9-2v15l-9 2-9-2z',
+  },
   ...(canAi.value
     ? [
         {
           key: aiEntryView.value,
+          group: '管理',
           label: 'AI 管理',
           icon: 'M8 8h8v8H8zM5 5h14v14H5zM9 2v3m6-3v3M9 19v3m6-3v3M2 9h3m-3 6h3m14-6h3m-3 6h3',
         },
@@ -330,6 +358,7 @@ const navigation = computed(() => [
     ? [
         {
           key: (canTasks.value ? 'tasks' : canRuntime.value ? 'runtime' : 'schedules') as View,
+          group: '管理',
           label: '任务与队列',
           icon: 'M8 6h13M8 12h13M8 18h13M3 6h1m-1 6h1m-1 6h1',
         },

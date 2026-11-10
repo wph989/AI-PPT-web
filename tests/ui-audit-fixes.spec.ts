@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test'
 import { draftFixture, draftIds, draftNow } from './page-draft-fixture'
-import { navigate } from './navigation'
+import { navigate, openConversation } from './navigation'
 
 test('等待浏览器转换的任务可直接打开关联文稿', async ({ page }, info) => {
   const { task, workspace } = draftFixture()
@@ -151,7 +151,7 @@ test('位置在刷新及前后退后恢复，并按新会话重新读取授权�
   await page.goto('/')
   await navigate(page, '我的演示文稿')
   await expect(page).toHaveURL(/#\/library/)
-  await page.getByRole('button', { name: '打开会话', exact: true }).click()
+  await openConversation(page)
   await expect(page).toHaveURL(new RegExp(`#/authoring\\?deck=${draftIds.deck}`))
   await expect(page.getByRole('heading', { name: workspace.deck.title, exact: true })).toBeVisible()
   await expect(page).toHaveTitle(`${workspace.deck.title} - 页序`)

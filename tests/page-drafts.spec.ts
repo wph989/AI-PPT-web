@@ -1,6 +1,6 @@
 import { expect, test, type Page } from '@playwright/test'
 import { publicValidator } from '@aippt/protocol/validate'
-import { navigate } from './navigation'
+import { navigate, openConversation } from './navigation'
 import { draftFixture, draftIds, draftNow, hash, updateDraftHashes } from './page-draft-fixture'
 
 async function recoveryCount(page: Page) {
@@ -159,7 +159,7 @@ async function routeDraft(
 async function open(page: Page) {
   await page.goto('/')
   await navigate(page, '我的演示文稿')
-  await page.getByRole('button', { name: '打开会话', exact: true }).click()
+  await openConversation(page)
 }
 
 test('候选已就绪时仍须等待任务进入页面交接，才能独立确认采用', async ({ page }, info) => {
@@ -454,7 +454,7 @@ for (const { enabled, partial, workspaceId } of [
     })
     await page.reload()
     await navigate(page, '我的演示文稿')
-    await page.getByRole('button', { name: '打开会话', exact: true }).click()
+    await openConversation(page)
     await expect(page.getByRole('img', { name: '页面草稿预览', exact: true })).toBeVisible()
     await page.getByRole('button', { name: '核对原预览上传', exact: true }).click()
     if (enabled) {
@@ -530,7 +530,7 @@ test('P05草稿从活跃任务恢复，原生对象与实际PNG保持固定尺�
     return { width: useSlidesStore().viewportSize, ratio: useSlidesStore().viewportRatio }
   })
   await navigate(page, '我的演示文稿')
-  await page.getByRole('button', { name: '打开会话', exact: true }).click()
+  await openConversation(page)
   const image = page.getByRole('img', { name: '页面草稿预览', exact: true })
   await expect(image).toBeVisible()
   await expect(page.locator('#card')).toHaveCount(0)
@@ -596,14 +596,14 @@ test('不支持转换返回局部诊断，5xx和重开反馈使用原身份，�
   expect(publicValidator.check('ConversionDiagnosticInput', requests[0].body)).toEqual([])
   await page.reload()
   await navigate(page, '我的演示文稿')
-  await page.getByRole('button', { name: '打开会话', exact: true }).click()
+  await openConversation(page)
   await page.getByRole('button', { name: '核对原反馈', exact: true }).click()
   expect(requests[1]).toEqual(requests[0])
   await expect(page.getByText('转换问题已反馈，等待后台修复。')).toBeVisible()
   fixture.task.state = 'paused'
   fixture.task.waitReason = null
   await page.getByRole('button', { name: '返回文稿列表', exact: true }).click()
-  await page.getByRole('button', { name: '打开会话', exact: true }).click()
+  await openConversation(page)
   await expect(page.getByRole('button', { name: '反馈转换问题', exact: true })).toBeDisabled()
 })
 test('SVG安全、身份、比例、有限坐标和几何保护均拒绝静默降级', async ({ page }) => {
@@ -741,7 +741,7 @@ test('非零viewBox、局部变换与弧/曲线保持原生命令，锁定几何
   expect(result.lockCode).toBe('OUT_OF_SCOPE')
 })
 
-test('草稿迟到响应不覆盖重开后的新页，撤权清除原生预览与PNG', async ({ page }) => {
+test('草稿迟到响应不覆盖重开后的新页，撤权清除原生预览与PNG', async ({ page }, info) => {
   const fixture = draftFixture(),
     previous = structuredClone(fixture.envelope)
   await routeDraft(page, fixture)
@@ -751,11 +751,21 @@ test('草稿迟到响应不覆盖重开后的新页，撤权清除原生预览�
   const delayed = new Promise<void>((resolve) => {
     release = resolve
   })
+  let markDraftRequested!: () => void
+  const draftRequested = new Promise<void>((resolve) => {
+    markDraftRequested = resolve
+  })
+  let markDraftDelivered!: () => void
+  const draftDelivered = new Promise<void>((resolve) => {
+    markDraftDelivered = resolve
+  })
   await page.route('**/page-draft', async (route) => {
     if (first) {
       first = false
+      markDraftRequested()
       await delayed
       await route.fulfill({ json: previous })
+      markDraftDelivered()
     } else
       await route.fulfill({
         status: deny ? 403 : 200,
@@ -764,13 +774,19 @@ test('草稿迟到响应不覆盖重开后的新页，撤权清除原生预览�
   })
   await open(page)
   await expect(page.getByText('正在读取后台页面草稿…')).toBeVisible()
+  // 加载提示会先于步骤读取完成出现，须确认旧草稿请求确已发出才验证迟到响应隔离。
+  await draftRequested
   await page.getByRole('button', { name: '返回文稿列表', exact: true }).click()
   fixture.envelope.draft.svgMarkup = fixture.envelope.draft.svgMarkup.replace('x="20"', 'x="400"')
   updateDraftHashes(fixture.envelope)
-  await page.getByRole('button', { name: '打开会话', exact: true }).click()
+  await openConversation(page)
   const image = page.getByRole('img', { name: '页面草稿预览', exact: true })
-  await expect(image).toBeVisible()
-  release()
+  try {
+    await expect(image).toBeVisible()
+  } finally {
+    release()
+  }
+  await draftDelivered
   const pixel = await image.evaluate((node) => {
     const canvas = document.createElement('canvas'),
       img = node as HTMLImageElement
@@ -781,6 +797,12 @@ test('草稿迟到响应不覆盖重开后的新页，撤权清除原生预览�
     return Array.from(ctx.getImageData(420, 60, 1, 1).data)
   })
   expect(pixel).toEqual([49, 87, 213, 255])
+  await expect(page.getByText('页面渲染尺寸尚未就绪')).toHaveCount(0)
+  await image.scrollIntoViewIfNeeded()
+  await page.screenshot({
+    path: info.outputPath('draft-reopened-preview-1440.png'),
+    fullPage: true,
+  })
   deny = true
   await page.getByRole('button', { name: '刷新草稿', exact: true }).click()
   await expect(page.getByText('页面读取权限已撤销')).toBeVisible()

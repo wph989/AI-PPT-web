@@ -274,6 +274,8 @@ test('恢复响应丢失后，状态变化仍保留原请求核对入口', async
   await expect(dialog.getByRole('button', { name: '核对原请求' })).toBeEnabled()
   await page.reload()
   await navigate(page, '我的演示文稿')
+  // 筛选会在刷新后恢复；未知恢复已改变服务器状态，先查看全部文稿再核对原请求。
+  await page.getByRole('button', { name: '全部', exact: true }).click()
   dialog = await action(page, '核对恢复')
   await dialog.getByRole('button', { name: '核对原请求' }).click()
   await expect(page.getByText('文稿已恢复，旧任务保持终结。', { exact: true })).toBeVisible()

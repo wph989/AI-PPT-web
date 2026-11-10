@@ -1,8 +1,7 @@
-﻿<template>
+<template>
   <section class="design-page" aria-labelledby="catalog-title">
     <header class="design-heading">
       <div>
-        <p class="eyebrow">PAGECRAFT / 我的创作空间</p>
         <h1 id="catalog-title">{{ templates ? '模板与布局' : '我的知识库' }}</h1>
         <p class="muted">
           {{

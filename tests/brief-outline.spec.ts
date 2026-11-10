@@ -2,7 +2,7 @@ import { expect, test, type Page } from '@playwright/test'
 import type { BriefRevision, OutlineRevision } from '@aippt/protocol/types'
 import { publicValidator } from '@aippt/protocol/validate'
 import { draftFixture, draftIds, draftNow } from './page-draft-fixture'
-import { navigate } from './navigation'
+import { navigate, openConversation } from './navigation'
 
 async function fixture(
   page: Page,
@@ -169,7 +169,7 @@ async function fixture(
   })
   await page.goto('/')
   await navigate(page, '我的演示文稿')
-  await page.getByRole('button', { name: '打开会话', exact: true }).click()
+  await openConversation(page)
   const panel = page.getByRole('region', { name: '创作简报与大纲' })
   await expect(panel.getByText('关键进展', { exact: true })).toBeVisible()
   await panel.locator('summary').filter({ hasText: '创作简报 ·' }).click()
@@ -184,7 +184,7 @@ test('简报未知写入刷新后核对原正文与ETag，大纲顺序编辑不�
   await expect(panel.getByRole('alert')).toContainText('待核对')
   await page.reload()
   await navigate(page, '我的演示文稿')
-  await page.getByRole('button', { name: '打开会话', exact: true }).click()
+  await openConversation(page)
   await expect(panel.getByLabel('主题', { exact: true })).toHaveValue('下一季度经营重点')
   await panel.getByRole('button', { name: '核对原保存请求' }).click()
   await expect(panel.getByText('已保存并读取当前内容。')).toBeVisible()

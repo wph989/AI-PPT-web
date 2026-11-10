@@ -2,7 +2,6 @@
   <section class="agent-budgets" aria-labelledby="agent-budget-title">
     <header>
       <div>
-        <p class="budget-eyebrow">AI 管理 / 平台运行</p>
         <h2 id="agent-budget-title">Agent 预算</h2>
         <p>设置新任务的调用、上下文和执行上限。已有任务继续使用固定预算。</p>
       </div>
@@ -216,13 +215,6 @@ onMounted(() => void load())
   gap: 24px;
   align-items: flex-start;
   margin-bottom: 24px;
-}
-.budget-eyebrow {
-  margin: 0 0 6px;
-  color: #6c7d99;
-  font-size: 12px;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
 }
 .agent-budgets header h2 {
   margin-top: 0;

@@ -462,7 +462,7 @@ test('未知知识库创建刷新后恢复原正文和原键，退出清理恢�
   expect(bodies[1]).toEqual(bodies[0])
   // 未知创建保持模态关闭保护；刷新退出编辑后仍保留原请求，登出必须清理这份记录。
   await page.reload()
-  await expect(page.getByRole('heading', { name: '今天，想讲一个什么故事？' })).toBeVisible()
+  await expect(page.getByRole('heading', { name: '我的知识库', exact: true })).toBeVisible()
   await page.getByRole('button', { name: /退出/ }).click()
   await expect
     .poll(() =>
@@ -1258,9 +1258,10 @@ test('资料关联任务不在首批列表也能查看确切详情，已清理�
   })
   const panel = await sources(page)
   await panel.getByRole('button', { name: '查看解析任务' }).click()
-  await expect(
-    page.getByRole('dialog', { name: '关联任务详情' }).getByText('当前任务尝试', { exact: false })
-  ).toBeVisible()
+  const taskDialog = page.getByRole('dialog', { name: '关联任务详情' })
+  // 诊断按需展开，关联任务的身份和尝试信息仍可通过原生键盘入口核对。
+  await taskDialog.getByText('执行诊断与检查点', { exact: true }).click()
+  await expect(taskDialog.getByText('当前任务尝试', { exact: false })).toBeVisible()
   await page.getByRole('button', { name: '关闭任务详情' }).click()
   await expect(panel.getByRole('button', { name: '查看解析任务' })).toBeFocused()
   gone = true

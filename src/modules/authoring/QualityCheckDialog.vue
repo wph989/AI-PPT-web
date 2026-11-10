@@ -7,7 +7,6 @@
   >
     <header>
       <div>
-        <p class="eyebrow">PAGECRAFT / 内容质量</p>
         <h2 id="quality-check-title" ref="heading" tabindex="-1">检查已保存版本</h2>
         <p class="muted">固定版本 {{ deckVersionId }} · 整份文稿</p>
       </div>
@@ -477,7 +476,7 @@ footer {
   grid-template-columns: 52px 1fr;
   gap: 10px;
   padding: 10px 12px;
-  border-left: 3px solid #f0b429;
+  border: 1px solid #ecdfbe;
   background: #fffaf0;
 }
 

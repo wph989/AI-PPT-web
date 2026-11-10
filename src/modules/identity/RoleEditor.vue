@@ -8,7 +8,6 @@
   >
     <header class="editor-topline">
       <div>
-        <p class="editor-eyebrow">账号与权限 / 角色编辑</p>
         <h3 id="role-editor-title" ref="heading" tabindex="-1">
           编辑角色 · {{ current?.name ?? roleId }}
         </h3>

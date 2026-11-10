@@ -433,7 +433,14 @@ async function load() {
   }
 }
 async function renderPreview() {
-  if (busy.value || !converted.value || !envelope.value || !nativePreview.value?.canvas) return
+  if (
+    busy.value ||
+    !converted.value ||
+    !envelope.value ||
+    !nativePreview.value?.canvas ||
+    !nativePreview.value.ready
+  )
+    return
   const current = epoch,
     hash = envelope.value.draft.draftHash
   busy.value = true
@@ -799,13 +806,13 @@ watch(canRead, (allowed) => {
   } else start()
 })
 watch(
-  [nativePreview, () => envelope.value?.draft.draftHash, busy, loading],
+  [() => nativePreview.value?.ready, () => envelope.value?.draft.draftHash, busy, loading],
   () => {
     // 转换后自动准备实际画面，用户无需操作中间渲染步骤；失败才显示重试入口。
     if (
       active &&
       canRead.value &&
-      nativePreview.value?.canvas &&
+      nativePreview.value?.ready &&
       converted.value &&
       !previewUrl.value &&
       !busy.value &&
@@ -856,7 +863,7 @@ onBeforeUnmount(stop)
   padding: 12px;
   margin-top: 8px;
   background: #fff5ec;
-  border-left: 3px solid #bd6320;
+  border: 1px solid #ecd8c8;
   overflow-wrap: anywhere;
 }
 .conversion-issues p {
@@ -869,11 +876,12 @@ onBeforeUnmount(stop)
   display: block;
   width: 100%;
   margin-top: 16px;
-  border: 1px solid #d7e0ef;
+  /* 描边不参与图像尺寸，窄资料栏里也保持原始页面比例。 */
+  outline: 1px solid #d7e0ef;
 }
 .pending-notice {
   padding: 12px;
-  border-left: 3px solid #3157d5;
+  border: 1px solid #d7e0ef;
   background: #eef2ff;
 }
 .review-options {

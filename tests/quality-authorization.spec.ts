@@ -2,7 +2,7 @@ import { expect, test, type Page } from '@playwright/test'
 import type { Accepted, QualityCheck } from '@aippt/protocol/types'
 import { publicValidator } from '@aippt/protocol/validate'
 import { draftFixture, draftIds, draftNow } from './page-draft-fixture'
-import { navigate } from './navigation'
+import { navigate, openConversation } from './navigation'
 
 const actions = ['deck.read', 'authoring.read', 'quality.run', 'quality.read']
 const dialogFor = (page: Page) => page.getByRole('dialog', { name: '检查已保存版本', exact: true })
@@ -119,7 +119,7 @@ async function fixture(page: Page) {
   })
   await page.goto('/')
   await navigate(page, '我的演示文稿')
-  await page.getByRole('button', { name: '打开会话', exact: true }).click()
+  await openConversation(page)
   await page.getByRole('button', { name: '内容检查', exact: true }).click()
   await dialogFor(page).getByRole('button', { name: '开始检查', exact: true }).click()
   await expect(

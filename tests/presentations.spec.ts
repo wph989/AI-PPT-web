@@ -160,14 +160,14 @@ test('P10六状态与标题搜索交集、清除筛选、三档卡片和列表�
   }
 })
 
-test('P10标题、封面与打开会话均交接确切文稿，回收站及待处理保持禁用', async ({ page }) => {
+test('P10标题、封面与打开文稿均交接确切文稿，回收站及待处理保持禁用', async ({ page }) => {
   await fixture(page)
   for (const index of [3, 4]) {
     const card = page.locator(`[data-deck-id="${decks[index].id}"]`)
     await expect(card.getByRole('button', { name: decks[index].title, exact: true })).toBeDisabled()
-    await expect(card.getByRole('button', { name: '打开会话', exact: true })).toBeDisabled()
+    await expect(card.getByRole('button', { name: '打开文稿', exact: true })).toBeDisabled()
   }
-  for (const name of [decks[0].title, `打开文稿：${decks[0].title}`, '打开会话']) {
+  for (const name of [decks[0].title, `打开文稿：${decks[0].title}`, '打开文稿']) {
     const trigger = page.locator('.deck-card').first().getByRole('button', { name, exact: true })
     await trigger.focus()
     await page.keyboard.press('Enter')

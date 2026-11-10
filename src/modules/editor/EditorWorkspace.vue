@@ -12,10 +12,12 @@
         v-if="embedded"
         class="editor-brand"
         :disabled="busy"
-        aria-label="返回会话"
+        aria-label="返回文稿列表"
         @click="close"
       >
-        ← <strong>页序</strong>
+        <svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true">
+          <path d="M19 12H5m5-5-5 5 5 5" /></svg
+        ><strong>页序</strong>
       </button>
       <div>
         <h2 id="editor-title" ref="heading" :title="title" tabindex="-1">
@@ -42,7 +44,11 @@
         </div>
         <div class="row-actions" role="group" aria-label="演示与工具">
           <button v-if="embedded" :disabled="busy || !view" @click="enterScreening">播放</button>
-          <button v-if="embedded" @click="emit('panel', 'AI助手')">✧ AI 助手</button>
+          <button v-if="embedded" aria-label="✧ AI 助手" @click="emit('panel', 'AI助手')">
+            <svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true">
+              <path d="m12 3 2.5 6.5L21 12l-6.5 2.5L12 21l-2.5-6.5L3 12l6.5-2.5Z" /></svg
+            >AI 助手
+          </button>
           <button
             v-if="embedded"
             :disabled="busy || !canExport"
@@ -71,7 +77,9 @@
     <div class="editor-feedback" :class="{ 'embedded-feedback': embedded }">
       <p v-if="error" class="editor-message error" role="alert">{{ error }}</p>
       <p v-if="notice" class="editor-message" role="status">{{ notice }}</p>
-      <p v-if="loading" class="editor-message" role="status">正在读取正文与本地草稿…</p>
+    </div>
+    <div v-if="loading" class="editor-loading" role="status" aria-busy="true">
+      正在读取正文与本地草稿…
     </div>
     <EditorConflictPanel
       v-if="conflict && canEdit"
@@ -167,6 +175,8 @@ const props = defineProps<{
   /** 嵌入会话工作区时沿用同一套保存与恢复逻辑，不再另起遮罩层。 */
   embedded?: boolean
   serverRevision?: number
+  /** 仅消费本次入口已授权的快照，避免正文启动时重复请求；后续仍按SSE核对。 */
+  initialSnapshot?: WorkspaceSnapshot
   canExport?: boolean
   deckVersionId?: string | null
   canQuality?: boolean
@@ -441,7 +451,7 @@ watch(
     void checkControl()
   }
 )
-async function close() {
+async function prepareClose() {
   if (busy.value) return false
   // Esc关闭同样可能发生在富文本输入中，先触发PPTist的失焦冲刷再落本地草稿。
   ;(document.activeElement as HTMLElement | null)?.blur()
@@ -452,6 +462,10 @@ async function close() {
     error.value = '当前编辑尚未保存为本地草稿，请先撤销不支持的动作后返回。'
     return false
   }
+  return true
+}
+async function close() {
+  if (!(await prepareClose())) return false
   if (!props.embedded) (dialog.value as HTMLDialogElement | undefined)?.close()
   emit('close')
   return true
@@ -475,11 +489,13 @@ onMounted(async () => {
   heading.value?.focus()
   window.addEventListener('beforeunload', unloading)
   try {
-    const snapshot = (
-      await api.request<WorkspaceSnapshot>(`/decks/${props.deckId}/workspace`, {
-        schema: 'WorkspaceSnapshot',
-      })
-    ).data
+    const snapshot =
+      props.initialSnapshot ??
+      (
+        await api.request<WorkspaceSnapshot>(`/decks/${props.deckId}/workspace`, {
+          schema: 'WorkspaceSnapshot',
+        })
+      ).data
     if (!eligible()) return
     if (snapshot.deck.id !== props.deckId || snapshot.deck.ownerId !== ownerId)
       throw new Error('文稿归属不一致')
@@ -498,8 +514,14 @@ onMounted(async () => {
       eligible
     )
     viewBasis = initial.projected
-    await loadDocumentFonts(initial.projected, eligible, (release) => fontReleases.add(release))
-    const images = await loadEditorImages(initial.projected, eligible, (url) => imageUrls.add(url))
+    // 字体与图片没有先后依赖；两组都收束后再处理失败，确保迟到资源也能完整释放。
+    const resources = await Promise.allSettled([
+      loadDocumentFonts(initial.projected, eligible, (release) => fontReleases.add(release)),
+      loadEditorImages(initial.projected, eligible, (url) => imageUrls.add(url)),
+    ])
+    if (resources[0].status === 'rejected') throw resources[0].reason
+    if (resources[1].status === 'rejected') throw resources[1].reason
+    const images = resources[1].value
     if (!eligible()) return
     view.value = toPptistDocument(initial.projected, images)
     viewProjection = view.value
@@ -554,7 +576,7 @@ async function locate(pageId: string, objectIds: string[]) {
   }
   return false
 }
-defineExpose({ requestClose: close, locate, focusSaveVersion })
+defineExpose({ requestClose: prepareClose, locate, focusSaveVersion })
 </script>
 <style scoped>
 .editor-workspace {
@@ -617,6 +639,18 @@ defineExpose({ requestClose: close, locate, focusSaveVersion })
   height: 100%;
 }
 .editor-workspace.embedded .editor-empty {
+  grid-column: 1;
+  grid-row: 3;
+}
+.editor-loading {
+  display: grid;
+  place-items: center;
+  flex: 1;
+  padding: 32px;
+  background: #edf0f6;
+  color: #52647d;
+}
+.editor-workspace.embedded .editor-loading {
   grid-column: 1;
   grid-row: 3;
 }

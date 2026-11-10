@@ -1,0 +1,408 @@
+{
+  "schemaVersion": 2,
+  "generatedAt": "2026-11-08T16:20:24.470Z",
+  "title": "Design System: 页序 PAGECRAFT",
+  "extensions": {
+    "colorMeta": {
+      "brand": {
+        "role": "primary",
+        "displayName": "创作蓝",
+        "canonical": "#3157d5",
+        "tonalRamp": [
+          "oklch(15% 0.0721 266.4)",
+          "oklch(26% 0.1157 266.4)",
+          "oklch(38% 0.1476 266.4)",
+          "oklch(50% 0.1587 266.4)",
+          "oklch(62% 0.1476 266.4)",
+          "oklch(74% 0.1157 266.4)",
+          "oklch(86% 0.0676 266.4)",
+          "oklch(95% 0.0248 266.4)"
+        ]
+      },
+      "brand-hover": {
+        "role": "primary",
+        "displayName": "操作深蓝",
+        "canonical": "#2649bd",
+        "tonalRamp": [
+          "oklch(15% 0.0677 266.0)",
+          "oklch(26% 0.1088 266.0)",
+          "oklch(38% 0.1387 266.0)",
+          "oklch(50% 0.1492 266.0)",
+          "oklch(62% 0.1387 266.0)",
+          "oklch(74% 0.1088 266.0)",
+          "oklch(86% 0.0635 266.0)",
+          "oklch(95% 0.0233 266.0)"
+        ]
+      },
+      "text": {
+        "role": "neutral",
+        "displayName": "深墨正文",
+        "canonical": "#172949",
+        "tonalRamp": [
+          "oklch(15% 0.0232 261.1)",
+          "oklch(26% 0.0372 261.1)",
+          "oklch(38% 0.0474 261.1)",
+          "oklch(50% 0.0510 261.1)",
+          "oklch(62% 0.0474 261.1)",
+          "oklch(74% 0.0372 261.1)",
+          "oklch(86% 0.0217 261.1)",
+          "oklch(95% 0.0080 261.1)"
+        ]
+      },
+      "muted": {
+        "role": "neutral",
+        "displayName": "蓝灰说明",
+        "canonical": "#52647d",
+        "tonalRamp": [
+          "oklch(15% 0.0166 256.7)",
+          "oklch(26% 0.0267 256.7)",
+          "oklch(38% 0.0341 256.7)",
+          "oklch(50% 0.0366 256.7)",
+          "oklch(62% 0.0341 256.7)",
+          "oklch(74% 0.0267 256.7)",
+          "oklch(86% 0.0156 256.7)",
+          "oklch(95% 0.0057 256.7)"
+        ]
+      },
+      "border": {
+        "role": "neutral",
+        "displayName": "区域细边",
+        "canonical": "#e5e9f1",
+        "tonalRamp": [
+          "oklch(15% 0.0042 264.5)",
+          "oklch(26% 0.0068 264.5)",
+          "oklch(38% 0.0086 264.5)",
+          "oklch(50% 0.0093 264.5)",
+          "oklch(62% 0.0086 264.5)",
+          "oklch(74% 0.0068 264.5)",
+          "oklch(86% 0.0040 264.5)",
+          "oklch(95% 0.0015 264.5)"
+        ]
+      },
+      "field-border": {
+        "role": "neutral",
+        "displayName": "表单描边",
+        "canonical": "#ccd5e3",
+        "tonalRamp": [
+          "oklch(15% 0.0079 259.2)",
+          "oklch(26% 0.0126 259.2)",
+          "oklch(38% 0.0161 259.2)",
+          "oklch(50% 0.0173 259.2)",
+          "oklch(62% 0.0161 259.2)",
+          "oklch(74% 0.0126 259.2)",
+          "oklch(86% 0.0074 259.2)",
+          "oklch(95% 0.0027 259.2)"
+        ]
+      },
+      "surface": {
+        "role": "neutral",
+        "displayName": "工作区浅灰",
+        "canonical": "#f4f6fa",
+        "tonalRamp": [
+          "oklch(15% 0.0021 264.5)",
+          "oklch(26% 0.0033 264.5)",
+          "oklch(38% 0.0043 264.5)",
+          "oklch(50% 0.0046 264.5)",
+          "oklch(62% 0.0043 264.5)",
+          "oklch(74% 0.0033 264.5)",
+          "oklch(86% 0.0020 264.5)",
+          "oklch(95% 0.0007 264.5)"
+        ]
+      },
+      "white": {
+        "role": "neutral",
+        "displayName": "内容白",
+        "canonical": "#ffffff",
+        "tonalRamp": [
+          "oklch(15% 0.0000 0.0)",
+          "oklch(26% 0.0000 0.0)",
+          "oklch(38% 0.0000 0.0)",
+          "oklch(50% 0.0000 0.0)",
+          "oklch(62% 0.0000 0.0)",
+          "oklch(74% 0.0000 0.0)",
+          "oklch(86% 0.0000 0.0)",
+          "oklch(95% 0.0000 0.0)"
+        ]
+      },
+      "selected-bg": {
+        "role": "primary",
+        "displayName": "选中浅蓝",
+        "canonical": "#eaf0ff",
+        "tonalRamp": [
+          "oklch(15% 0.0077 268.4)",
+          "oklch(26% 0.0123 268.4)",
+          "oklch(38% 0.0157 268.4)",
+          "oklch(50% 0.0169 268.4)",
+          "oklch(62% 0.0157 268.4)",
+          "oklch(74% 0.0123 268.4)",
+          "oklch(86% 0.0072 268.4)",
+          "oklch(95% 0.0026 268.4)"
+        ]
+      },
+      "chip-bg": {
+        "role": "primary",
+        "displayName": "标记浅蓝",
+        "canonical": "#eef3ff",
+        "tonalRamp": [
+          "oklch(15% 0.0062 267.8)",
+          "oklch(26% 0.0099 267.8)",
+          "oklch(38% 0.0126 267.8)",
+          "oklch(50% 0.0136 267.8)",
+          "oklch(62% 0.0126 267.8)",
+          "oklch(74% 0.0099 267.8)",
+          "oklch(86% 0.0058 267.8)",
+          "oklch(95% 0.0021 267.8)"
+        ]
+      },
+      "hover-bg": {
+        "role": "neutral",
+        "displayName": "悬停近白",
+        "canonical": "#f9faff",
+        "tonalRamp": [
+          "oklch(15% 0.0024 277.2)",
+          "oklch(26% 0.0039 277.2)",
+          "oklch(38% 0.0050 277.2)",
+          "oklch(50% 0.0054 277.2)",
+          "oklch(62% 0.0050 277.2)",
+          "oklch(74% 0.0039 277.2)",
+          "oklch(86% 0.0023 277.2)",
+          "oklch(95% 0.0008 277.2)"
+        ]
+      },
+      "failed-text": {
+        "role": "semantic",
+        "displayName": "失败文字",
+        "canonical": "#ad3f32",
+        "tonalRamp": [
+          "oklch(15% 0.0533 29.6)",
+          "oklch(26% 0.0855 29.6)",
+          "oklch(38% 0.1091 29.6)",
+          "oklch(50% 0.1173 29.6)",
+          "oklch(62% 0.1091 29.6)",
+          "oklch(74% 0.0855 29.6)",
+          "oklch(86% 0.0500 29.6)",
+          "oklch(95% 0.0184 29.6)"
+        ]
+      },
+      "failed-bg": {
+        "role": "semantic",
+        "displayName": "失败浅底",
+        "canonical": "#fff0ed",
+        "tonalRamp": [
+          "oklch(15% 0.0061 31.1)",
+          "oklch(26% 0.0098 31.1)",
+          "oklch(38% 0.0125 31.1)",
+          "oklch(50% 0.0134 31.1)",
+          "oklch(62% 0.0125 31.1)",
+          "oklch(74% 0.0098 31.1)",
+          "oklch(86% 0.0057 31.1)",
+          "oklch(95% 0.0021 31.1)"
+        ]
+      },
+      "applied-text": {
+        "role": "semantic",
+        "displayName": "已采用文字",
+        "canonical": "#17613a",
+        "tonalRamp": [
+          "oklch(15% 0.0348 155.4)",
+          "oklch(26% 0.0559 155.4)",
+          "oklch(38% 0.0713 155.4)",
+          "oklch(50% 0.0767 155.4)",
+          "oklch(62% 0.0713 155.4)",
+          "oklch(74% 0.0559 155.4)",
+          "oklch(86% 0.0327 155.4)",
+          "oklch(95% 0.0120 155.4)"
+        ]
+      },
+      "applied-bg": {
+        "role": "semantic",
+        "displayName": "已采用浅底",
+        "canonical": "#e5f5eb",
+        "tonalRamp": [
+          "oklch(15% 0.0078 158.6)",
+          "oklch(26% 0.0125 158.6)",
+          "oklch(38% 0.0160 158.6)",
+          "oklch(50% 0.0172 158.6)",
+          "oklch(62% 0.0160 158.6)",
+          "oklch(74% 0.0125 158.6)",
+          "oklch(86% 0.0073 158.6)",
+          "oklch(95% 0.0027 158.6)"
+        ]
+      }
+    },
+    "typographyMeta": {
+      "headline": {
+        "displayName": "页面标题",
+        "purpose": "常规页面一级标题。"
+      },
+      "title": {
+        "displayName": "区块标题",
+        "purpose": "同一页面内的主要内容分区。"
+      },
+      "body": {
+        "displayName": "正文",
+        "purpose": "中文正文和默认输入内容。"
+      },
+      "action": {
+        "displayName": "操作文字",
+        "purpose": "按钮、导航、表单标签和表格。"
+      },
+      "muted": {
+        "displayName": "常规说明",
+        "purpose": "段落式辅助说明。"
+      },
+      "supporting": {
+        "displayName": "紧凑辅助",
+        "purpose": "时间、分组和次要元数据。"
+      }
+    },
+    "shadows": [
+      {
+        "name": "resource-dialog",
+        "value": "0 24px 70px #17294926",
+        "purpose": "资源模态。"
+      },
+      {
+        "name": "management-panel",
+        "value": "0 12px 48px #17294926",
+        "purpose": "身份管理侧面板。"
+      },
+      {
+        "name": "deck-menu",
+        "value": "0 8px 24px #17294918",
+        "purpose": "文稿卡片操作菜单。"
+      }
+    ],
+    "motion": [
+      {
+        "name": "control-feedback",
+        "value": "160ms ease-out",
+        "purpose": "按钮背景、边框和文字颜色反馈。"
+      },
+      {
+        "name": "reduced-motion",
+        "value": "@media (prefers-reduced-motion: reduce) { transition: none; }",
+        "purpose": "减少动态效果时直接显示按钮最终状态。"
+      }
+    ],
+    "breakpoints": [
+      {
+        "name": "runtime-two-column",
+        "value": "1440px"
+      }
+    ]
+  },
+  "components": [
+    {
+      "name": "主要按钮",
+      "kind": "button",
+      "refersTo": "button-primary",
+      "description": "创建、保存等当前主要操作。",
+      "html": "<button class=\"ds-button-primary\" type=\"button\"><svg width=\"18\" height=\"18\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.7\" stroke-linecap=\"round\" aria-hidden=\"true\"><path d=\"M12 5v14M5 12h14\"/></svg>新建演示文稿</button>",
+      "css": ".ds-button-primary{display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:var(--ui-control-height,44px);padding:8px 15px;border:1px solid var(--ui-border,#e5e9f1);border-radius:7px;font:15px/1.5 'Microsoft YaHei', 'PingFang SC', sans-serif;white-space:nowrap;cursor:pointer;transition:background-color 160ms ease-out,border-color 160ms ease-out,color 160ms ease-out;background:var(--ui-brand,#3157d5);color:#fff;border-color:var(--ui-brand,#3157d5)}.ds-button-primary:hover:enabled{background:#2649bd;border-color:#2649bd}.ds-button-primary:disabled{opacity:.5;cursor:not-allowed}.ds-button-primary:focus-visible{outline:3px solid var(--ui-focus,#3157d5);outline-offset:3px}@media(prefers-reduced-motion:reduce){.ds-button-primary{transition:none}}"
+    },
+    {
+      "name": "次要按钮",
+      "kind": "button",
+      "refersTo": "button-secondary",
+      "description": "并列的次级操作，保留边界与可见焦点。",
+      "html": "<button class=\"ds-button-secondary\" type=\"button\">查看历史版本</button>",
+      "css": ".ds-button-secondary{display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:var(--ui-control-height,44px);padding:8px 15px;border:1px solid var(--ui-border,#e5e9f1);border-radius:7px;font:15px/1.5 'Microsoft YaHei', 'PingFang SC', sans-serif;white-space:nowrap;cursor:pointer;transition:background-color 160ms ease-out,border-color 160ms ease-out,color 160ms ease-out;background:#fff;color:var(--ui-text,#172949)}.ds-button-secondary:hover{background:#f9faff;border-color:#aebee5}.ds-button-secondary:disabled{opacity:.5;cursor:not-allowed}.ds-button-secondary:focus-visible{outline:3px solid var(--ui-focus,#3157d5);outline-offset:3px}@media(prefers-reduced-motion:reduce){.ds-button-secondary{transition:none}}"
+    },
+    {
+      "name": "文字按钮",
+      "kind": "button",
+      "refersTo": "button-text",
+      "description": "面包屑和轻量内容操作。",
+      "html": "<button class=\"ds-button-text\" type=\"button\">我的创作空间</button>",
+      "css": ".ds-button-text{display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:var(--ui-control-height,44px);padding:8px 15px;border:1px solid var(--ui-border,#e5e9f1);border-radius:7px;font:15px/1.5 'Microsoft YaHei', 'PingFang SC', sans-serif;white-space:nowrap;cursor:pointer;transition:background-color 160ms ease-out,border-color 160ms ease-out,color 160ms ease-out;min-height:28px;padding:0;border:0;background:transparent;color:var(--ui-brand,#3157d5)}.ds-button-text:hover{background:#f9faff}.ds-button-text:disabled{opacity:.5;cursor:not-allowed}.ds-button-text:focus-visible{outline:3px solid var(--ui-focus,#3157d5);outline-offset:3px}@media(prefers-reduced-motion:reduce){.ds-button-text{transition:none}}"
+    },
+    {
+      "name": "文本输入",
+      "kind": "input",
+      "refersTo": "input",
+      "description": "有持续可见标签的标准表单字段。",
+      "html": "<label class=\"ds-field\">文稿名称<input class=\"ds-field-input\" type=\"text\" placeholder=\"输入文稿名称\"/></label>",
+      "css": ".ds-field{display:flex;flex-direction:column;gap:7px;color:var(--ui-muted,#52647d);font:15px/1.6 'Microsoft YaHei', 'PingFang SC', sans-serif;width:280px;max-width:100%}.ds-field-input{min-width:0;padding:9px 12px;border:1px solid #ccd5e3;border-radius:6px;background:#fff;color:#26384d;caret-color:var(--ui-brand,#3157d5);font:16px/1.6 'Microsoft YaHei', 'PingFang SC', sans-serif}.ds-field-input::placeholder{color:#62728a;opacity:1}.ds-field-input:focus-visible{outline:3px solid var(--ui-focus,#3157d5);outline-offset:3px}"
+    },
+    {
+      "name": "侧栏当前项",
+      "kind": "nav",
+      "refersTo": "navigation-current",
+      "description": "分组侧栏以内联SVG和当前页语义显示位置。",
+      "html": "<nav class=\"ds-navigation\" aria-label=\"工作台导航\"><button class=\"ds-navigation-item\" type=\"button\" aria-current=\"page\"><svg width=\"19\" height=\"19\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.6\" aria-hidden=\"true\"><path d=\"M3 3h7v7H3zm11 0h7v7h-7zM3 14h7v7H3zm11 0h7v7h-7z\"/></svg>创作工作台</button><button class=\"ds-navigation-item\" type=\"button\">我的演示文稿</button></nav>",
+      "css": ".ds-navigation{display:flex;flex-direction:column;gap:4px;width:184px}.ds-navigation-item{display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:var(--ui-control-height,44px);padding:8px 15px;border:1px solid var(--ui-border,#e5e9f1);border-radius:7px;font:15px/1.5 'Microsoft YaHei', 'PingFang SC', sans-serif;white-space:nowrap;cursor:pointer;transition:background-color 160ms ease-out,border-color 160ms ease-out,color 160ms ease-out;justify-content:flex-start;gap:12px;padding:10px 12px;border:0;background:#fff;color:var(--ui-muted,#52647d)}.ds-navigation-item:hover{background:#f9faff}.ds-navigation-item[aria-current=page]{background:#eaf0ff;color:var(--ui-brand,#3157d5);font-weight:600}.ds-navigation-item:focus-visible{outline:3px solid var(--ui-focus,#3157d5);outline-offset:3px}@media(prefers-reduced-motion:reduce){.ds-navigation-item{transition:none}}"
+    },
+    {
+      "name": "状态标签",
+      "kind": "chip",
+      "refersTo": "chip",
+      "description": "标签以文字和底色共同表达状态。",
+      "html": "<div class=\"ds-chips\"><span class=\"ds-chip\">处理中</span><span class=\"ds-chip ds-chip-failed\">处理失败</span></div>",
+      "css": ".ds-chips{display:flex;gap:8px;align-items:center}.ds-chip{display:inline-block;padding:3px 8px;border-radius:5px;background:#eef3ff;color:var(--ui-brand,#3157d5);font:15px/1.6 'Microsoft YaHei', 'PingFang SC', sans-serif;white-space:nowrap}.ds-chip-failed{background:#fff0ed;color:#ad3f32}"
+    },
+    {
+      "name": "内容面板",
+      "kind": "card",
+      "refersTo": "card",
+      "description": "用白底和细边框容纳同一任务内容。",
+      "html": "<section class=\"ds-card\"><h2 class=\"ds-card-title\">文稿资料</h2><p class=\"ds-card-copy\">整理当前文稿使用的参考资料。</p><button class=\"ds-card-action\" type=\"button\">查看资料</button></section>",
+      "css": ".ds-card{min-width:0;padding:24px;border:1px solid #e1e7ef;border-radius:var(--ui-radius,12px);background:#fff;color:var(--ui-text,#172949);font:16px/1.6 'Microsoft YaHei', 'PingFang SC', sans-serif}.ds-card-title{margin:0 0 12px;font:700 21px/1.5 'Microsoft YaHei', 'PingFang SC', sans-serif}.ds-card-copy{margin:0 0 12px;color:var(--ui-muted,#52647d);font:15px/1.7 'Microsoft YaHei', 'PingFang SC', sans-serif}.ds-card-action{display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:var(--ui-control-height,44px);padding:8px 15px;border:1px solid var(--ui-border,#e5e9f1);border-radius:7px;font:15px/1.5 'Microsoft YaHei', 'PingFang SC', sans-serif;white-space:nowrap;cursor:pointer;transition:background-color 160ms ease-out,border-color 160ms ease-out,color 160ms ease-out;min-height:28px;padding:0;border:0;background:transparent;color:var(--ui-brand,#3157d5)}.ds-card-action:hover{background:#f9faff}.ds-card-action:focus-visible{outline:3px solid var(--ui-focus,#3157d5);outline-offset:3px}@media(prefers-reduced-motion:reduce){.ds-card-action{transition:none}}"
+    },
+    {
+      "name": "工作流分区导航",
+      "kind": "nav",
+      "refersTo": "workflow-tab-current",
+      "description": "横向分区以文字、下划线和当前页语义指示位置。",
+      "html": "<nav class=\"ds-tabs\" aria-label=\"任务管理分区\"><button class=\"ds-tab\" type=\"button\" aria-current=\"page\">业务任务</button><button class=\"ds-tab\" type=\"button\">平台队列与并发</button></nav>",
+      "css": ".ds-tabs{display:flex;gap:24px;border-bottom:1px solid #e1e7ef}.ds-tab{display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:var(--ui-control-height,44px);padding:8px 15px;border:1px solid var(--ui-border,#e5e9f1);border-radius:7px;font:15px/1.5 'Microsoft YaHei', 'PingFang SC', sans-serif;white-space:nowrap;cursor:pointer;transition:background-color 160ms ease-out,border-color 160ms ease-out,color 160ms ease-out;padding:10px 0 14px;border:0;border-bottom:2px solid transparent;border-radius:0;background:transparent;color:var(--ui-muted,#52647d)}.ds-tab:hover{background:#f9faff}.ds-tab[aria-current=page]{color:var(--ui-brand,#3157d5);border-bottom-color:var(--ui-brand,#3157d5);font-weight:600}.ds-tab:focus-visible{outline:3px solid var(--ui-focus,#3157d5);outline-offset:3px}@media(prefers-reduced-motion:reduce){.ds-tab{transition:none}}"
+    },
+    {
+      "name": "会话输入区",
+      "kind": "custom",
+      "description": "会话面板底部的固定输入区域；预览呈现输入与发送层级。",
+      "html": "<section class=\"ds-composer\"><label class=\"ds-composer-label\" for=\"ds-conversation-input\">继续梳理文稿内容</label><textarea id=\"ds-conversation-input\" class=\"ds-composer-input\" placeholder=\"描述你希望调整的内容\"></textarea><div class=\"ds-composer-actions\"><button class=\"ds-composer-send\" type=\"button\">发送</button></div></section>",
+      "css": ".ds-composer{max-width:560px;flex-shrink:0;padding:16px 24px 20px;border-top:1px solid var(--ui-border,#e5e9f1);background:#fff;color:var(--ui-text,#172949);font:16px/1.6 'Microsoft YaHei', 'PingFang SC', sans-serif}.ds-composer-label{display:block;margin:0 0 6px;color:var(--ui-muted,#52647d);font:15px/1.6 'Microsoft YaHei', 'PingFang SC', sans-serif}.ds-composer-input{box-sizing:border-box;display:block;width:100%;min-width:0;min-height:88px;max-height:200px;resize:vertical;padding:9px 12px;border:1px solid #ccd5e3;border-radius:6px;background:#fff;color:#26384d;caret-color:var(--ui-brand,#3157d5);font:16px/1.6 'Microsoft YaHei', 'PingFang SC', sans-serif}.ds-composer-input::placeholder{color:#62728a;opacity:1}.ds-composer-actions{display:flex;justify-content:flex-end;margin-top:12px}.ds-composer-send{display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:var(--ui-control-height,44px);padding:8px 15px;border:1px solid var(--ui-border,#e5e9f1);border-radius:7px;font:15px/1.5 'Microsoft YaHei', 'PingFang SC', sans-serif;white-space:nowrap;cursor:pointer;transition:background-color 160ms ease-out,border-color 160ms ease-out,color 160ms ease-out;background:var(--ui-brand,#3157d5);color:#fff;border-color:var(--ui-brand,#3157d5)}.ds-composer-send:hover:enabled{background:#2649bd;border-color:#2649bd}.ds-composer-send:disabled{opacity:.5;cursor:not-allowed}.ds-composer-input:focus-visible{outline:3px solid var(--ui-focus,#3157d5);outline-offset:3px}.ds-composer-send:focus-visible{outline:3px solid var(--ui-focus,#3157d5);outline-offset:3px}@media(prefers-reduced-motion:reduce){.ds-composer-send{transition:none}}"
+    }
+  ],
+  "narrative": {
+    "northStar": "专注创作台",
+    "overview": "页序把资料、会话和演示文稿放在同一个办公工作区。蓝色定位主要操作与当前选择，白色承载内容，浅色工作区和细分隔线建立区域关系。页面优先展示当前任务和操作入口，说明随上下文出现。\n\n界面使用清晰的中文系统字体和适合长时间工作的中等密度。侧栏与面包屑提供稳定方向；对话历史、输入区和文稿上下文各有位置。在线编辑延续固定版本 PPTist 的原生组件与画布行为。",
+    "keyCharacteristics": [
+      "蓝白办公配色，以品牌蓝标识主要操作和当前选择。",
+      "分组导航、统一页眉与流动留白构成稳定工作区。",
+      "正文与操作文字清晰可读，辅助信息通过层级收敛。",
+      "内容区域以浅底、白面板和细边框分隔，浮层承担遮罩与阴影。",
+      "长会话保留可达输入区，在线编辑连续接入原生 PPTist。"
+    ],
+    "rules": [
+      {
+        "name": "The 蓝色定位 Rule",
+        "body": "常规工作区中的品牌蓝指向可执行动作和当前选择；登录介绍面板沿用已实现的大面积品牌蓝。",
+        "section": "colors"
+      },
+      {
+        "name": "The 可读层级 Rule",
+        "body": "正文维持（16px），主要操作、导航、表单和表格维持（15px）；辅助文字以（13px）为下限。",
+        "section": "typography"
+      },
+      {
+        "name": "The 浮层深度 Rule",
+        "body": "常驻面板依靠底色和边界分区；临时菜单、模态和侧面板使用对应层级的阴影。",
+        "section": "elevation"
+      }
+    ],
+    "dos": [
+      "**Do** 保留页序 / PAGECRAFT 品牌和蓝白办公配色，按动作、当前选择和状态分配强调色。",
+      "**Do** 让页眉与主内容共享 `max(32px, 5%)` 留白，在 1440、1920、2560px 桌面宽度核对密度与横向溢出。",
+      "**Do** 沿用正文16px、操作15px、辅助13—15px层级，并提供可见键盘焦点与文字状态。",
+      "**Do** 保持长会话输入可达、上下文独立滚动，使用固定版本 PPTist 的原生组件连续完成编辑。"
+    ],
+    "donts": [
+      "**Don't** 用固定内容限宽、贴边铺满或拉长筛选控件替代工作区的流动留白与明确分区。",
+      "**Don't** 用标题上方的装饰标签制造重复层级，或以固定比例裁切登录信息面板的正文。",
+      "**Don't** 用颜色单独表达权限、选中、失败和已采用等状态。",
+      "**Don't** 为新页面引入另一套字体、图标字体或重复实现 PPTist 已有的编辑控件。"
+    ]
+  }
+}

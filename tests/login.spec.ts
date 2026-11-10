@@ -36,8 +36,20 @@ test('桌面登录页可键盘操作且没有水平溢出', async ({ page }, tes
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(
     true
   )
-  await page.evaluate(() => window.scrollTo(0, 0))
-  await page.screenshot({ path: testInfo.outputPath('login.png'), fullPage: true })
+  for (const width of [1440, 1920, 2560]) {
+    await page.setViewportSize({ width, height: 1000 })
+    // 信息面板按真实内容撑开，流程和品牌都应完整落在面板边界内。
+    const visual = page.locator('.login-visual')
+    const panelBounds = (await visual.boundingBox())!
+    for (const content of [visual.locator('.login-workflow'), visual.locator('.login-wordmark')]) {
+      const bounds = (await content.boundingBox())!
+      expect(bounds.y).toBeGreaterThanOrEqual(panelBounds.y)
+      expect(bounds.y + bounds.height).toBeLessThanOrEqual(panelBounds.y + panelBounds.height)
+    }
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
+    await page.evaluate(() => window.scrollTo(0, 0))
+    await page.screenshot({ path: testInfo.outputPath(`login-${width}.png`), fullPage: true })
+  }
   await testInfo.attach('browser-version', {
     body: page.context().browser()!.version(),
     contentType: 'text/plain',

@@ -2,27 +2,27 @@
   <section class="workbench-home" aria-labelledby="workbench-title">
     <header class="workbench-heading">
       <div>
-        <p class="eyebrow">每个好想法，都值得被看见</p>
         <h1 id="workbench-title">今天，想讲一个什么故事？</h1>
+        <p class="subcopy">从一个主题开始，或继续打磨已有的演示文稿。</p>
       </div>
-      <span class="heading-note">创作，从这里开始 ✧</span>
     </header>
 
     <section class="creation-hero" aria-labelledby="creation-title">
       <div class="creation-form">
-        <p id="creation-title" class="hero-kicker">✦ 和 AI 一起，把想法变成演示</p>
+        <h2 id="creation-title">和 AI 一起，把想法变成演示</h2>
         <label class="sr-only" for="creation-topic">演示主题</label>
         <textarea
           id="creation-topic"
           v-model="topic"
           :disabled="busy || !!pending || invalidRecovery"
           maxlength="20000"
-          rows="4"
+          rows="3"
           placeholder="例如：为团队制作一份 2026 品牌增长策略，重点分析市场机会与行动计划……"
         />
         <div class="creation-actions">
           <button
             class="text-action"
+            :aria-label="`＋ 添加资料或知识库${sourceCount ? `（已选 ${sourceCount}）` : ''}`"
             type="button"
             :disabled="
               busy || (!!pending && !pending.sourceRejected) || invalidRecovery || !canChooseSources
@@ -32,7 +32,10 @@
             title="选择后会随主题一起交接到文稿会话"
             @click="openSources"
           >
-            ＋ 添加资料或知识库{{ sourceCount ? `（已选 ${sourceCount}）` : '' }}
+            <svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true">
+              <path d="M12 5v14M5 12h14" />
+            </svg>
+            添加资料或知识库{{ sourceCount ? `（已选 ${sourceCount}）` : '' }}
           </button>
           <button
             class="primary-action"
@@ -56,7 +59,9 @@
                     ? '核对原创作请求'
                     : '开始创作'
             }}
-            <span aria-hidden="true">→</span>
+            <svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true">
+              <path d="M5 12h14m-5-5 5 5-5 5" />
+            </svg>
           </button>
         </div>
         <p id="creation-availability" class="availability">
@@ -110,22 +115,6 @@
             {{ suggestion }}
           </button>
         </div>
-      </div>
-      <div class="hero-preview" aria-label="演示文稿设计示意，并非用户文稿" role="img">
-        <span class="preview-label">从一个想法，到一整套表达</span>
-        <div class="back-slide">
-          <small>PAGECRAFT / 策略与表达</small><strong>看见值得投入的机会</strong>
-          <div class="preview-cards"><i>看见变化</i><i>找到机会</i><i>采取行动</i></div>
-        </div>
-        <div class="front-slide">
-          <small>PAGECRAFT / 策略与表达</small>
-          <div class="cover-panel"></div>
-          <div class="cover-orb"></div>
-          <div class="cover-stripe"></div>
-          <strong>好想法，<br />值得好好表达</strong>
-          <p>从信息到洞察，让每一页都有观点。<br />品牌研究 · 团队共创 / 2026</p>
-        </div>
-        <span class="preview-tag">设计示意</span>
       </div>
     </section>
 
@@ -571,263 +560,115 @@ onBeforeUnmount(() => {
 <style scoped>
 .workbench-home {
   width: 100%;
-  margin: 0;
-  padding: 33px var(--workspace-gutter) 32px;
+  padding: 32px var(--workspace-gutter) 40px;
 }
-.workbench-heading,
-.section-heading {
-  display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: 24px;
+.workbench-heading {
+  margin-bottom: 24px;
 }
 .workbench-heading h1 {
-  margin: 8px 0 10px;
+  margin: 0 0 10px;
   font-size: 32px;
   letter-spacing: -0.03em;
 }
 .subcopy {
-  margin: 0;
   color: #52647d;
-}
-.eyebrow {
   margin: 0;
-  color: #3157d5;
-  font-size: 15px;
-  font-weight: 500;
-  letter-spacing: 1.4px;
-}
-.quiet-button,
-.text-action {
-  border: 0;
-  background: transparent;
-  color: #3157d5;
-  cursor: pointer;
-  padding: 9px 4px;
 }
 .creation-hero {
-  display: grid;
-  grid-template-columns: 1.12fr 1fr;
-  gap: 0;
-  margin-top: 20px;
-  min-height: 300px;
-  overflow: hidden;
   border: 1px solid #dce4f2;
-  border-radius: 12px;
+  border-radius: 14px;
   background: #fff;
 }
 .creation-form {
-  padding: 22px 24px;
-  min-width: 0;
+  padding: 24px;
 }
-.hero-kicker {
+.creation-form h2 {
+  font-size: 18px;
   margin: 0 0 16px;
-  color: #3157d5;
-  font-weight: 700;
 }
 .creation-form textarea {
-  font: inherit;
   display: block;
   width: 100%;
-  resize: none;
-  /* 显示输入边界，让空白主题区可以一眼辨认，保留原有原生键盘交互。 */
-  height: 108px;
-  padding: 12px 14px;
-  border: 1px solid #ccd5e3;
+  min-height: 112px;
+  resize: vertical;
+  padding: 14px 16px;
+  background: #f8faff;
+  border-color: #dce4f2;
   border-radius: 8px;
-  background: #f7f9fd;
-  color: #172949;
   line-height: 1.7;
-}
-textarea:focus-visible,
-button:focus-visible {
-  outline: 3px solid #8da4f0;
-  outline-offset: 3px;
 }
 .creation-actions,
 .suggestions {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 14px;
+  gap: 12px;
   margin-top: 16px;
 }
 .creation-actions {
   justify-content: space-between;
 }
-.primary-action {
+.quiet-button,
+.text-action {
   border: 0;
-  border-radius: 6px;
-  background: #3157d5;
-  color: white;
-  padding: 11px 18px;
-  cursor: pointer;
+  background: transparent;
+  color: #3157d5;
+  padding: 8px 0;
 }
-.primary-action:disabled {
-  opacity: 0.5;
-  cursor: default;
+.primary-action {
+  background: #3157d5;
+  border-color: #3157d5;
+  color: white;
+  min-width: 140px;
+}
+.primary-action:hover:enabled {
+  background: #2649bd;
+  color: white;
 }
 .suggestions {
+  padding-top: 16px;
+  border-top: 1px solid #edf0f6;
   color: #52647d;
-  font-size: 15px;
+  font-size: 14px;
 }
 .suggestions button {
-  padding: 6px 10px;
-  border: 1px solid #dce4f2;
-  border-radius: 999px;
-  background: #f7f9fd;
-  color: #3157d5;
-  cursor: pointer;
-}
-
-/* P01使用原型的白底叠页与品牌圆环，不用另造的深色卡片替代主视觉。 */
-.hero-preview {
-  position: relative;
-  min-height: 300px;
-  overflow: hidden;
-  background: #f0f4fc;
-}
-.preview-label {
-  position: absolute;
-  top: 25px;
-  left: 30px;
-  color: #52647d;
-  font-size: 15px;
-}
-.front-slide,
-.back-slide {
-  position: absolute;
-  aspect-ratio: 16 / 9;
-  background: white;
-  border: 1px solid #dfe6f2;
-  box-shadow: 0 13px 35px #27365924;
-  container-type: inline-size;
-}
-.front-slide {
-  left: 50%;
-  top: 50%;
-  width: min(76%, 480px);
-  /* 表单说明精简后高度缩短，按中心定位防止宽屏封面下沿被裁切。 */
-  transform: translate(-50%, -50%) rotate(-5deg);
-}
-.back-slide {
-  right: 6%;
-  top: 45%;
-  width: min(70%, 440px);
-  transform: translateY(-45%) rotate(7deg);
-  padding: 5%;
-}
-.front-slide small,
-.back-slide small {
-  color: #3157d5;
-  font-size: 1.5cqw;
-  letter-spacing: 0.1em;
-}
-.front-slide small {
-  position: absolute;
-  top: 10%;
-  left: 6%;
-}
-.front-slide strong {
-  position: absolute;
-  top: 35%;
-  left: 6%;
-  font-size: 5cqw;
-  line-height: 1.4;
-}
-.front-slide p {
-  position: absolute;
-  bottom: 12%;
-  left: 6%;
-  font-size: 1.6cqw;
-  line-height: 1.8;
+  min-height: 32px;
+  padding: 4px 12px;
+  font-size: 14px;
+  background: #f4f6fb;
+  border-color: transparent;
   color: #52647d;
 }
-.back-slide strong {
-  display: block;
-  font-size: 4cqw;
-  margin-top: 12%;
-}
-.cover-panel {
-  position: absolute;
-  inset: 0 0 0 auto;
-  width: 37%;
-  background: #e9eefb;
-}
-.cover-orb {
-  position: absolute;
-  width: 30%;
-  aspect-ratio: 1;
-  right: 3.5%;
-  top: 20%;
-  border: 7cqw solid #3157d5;
-  border-radius: 50%;
-}
-.cover-stripe {
-  position: absolute;
-  right: 0;
-  top: 74%;
-  height: 2%;
-  width: 37%;
-  background: #3157d5;
-}
-.preview-cards {
-  display: flex;
-  gap: 8px;
-  margin-top: 12%;
-}
-.preview-cards i {
-  flex: 1;
-  background: #eaf0ff;
-  padding: 10px;
-  font-size: 2cqw;
-}
-.preview-tag {
-  position: absolute;
-  right: 24px;
-  bottom: 18px;
-  padding: 6px 10px;
-  color: #3157d5;
-  background: white;
-  font-size: 15px;
-  border-radius: 4px;
-}
-.heading-note {
-  color: #52647d;
-  font-size: 15px;
-  margin-top: 30px;
-}
+/* 资源入口使用工具行，避免与主要创作区域形成三张同权重卡片。 */
 .quick-actions {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 16px;
-  margin-top: 22px;
+  display: flex;
+  align-items: stretch;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 16px 0 32px;
 }
 .quick-actions button {
+  flex: 1;
   display: flex;
   align-items: center;
-  gap: 12px;
-  border: 1px solid #dfe6f2;
-  border-radius: 9px;
-  background: white;
-  color: #172949;
-  padding: 18px;
-  text-align: left;
   justify-content: flex-start;
-  cursor: pointer;
+  gap: 12px;
+  padding: 12px 16px;
+  border: 1px solid transparent;
+  background: transparent;
+  text-align: left;
+  min-width: 240px;
+}
+.quick-actions button:hover:enabled {
+  background: #eaf0ff;
 }
 .quick-actions button > span:first-child {
-  display: grid;
-  place-items: center;
-  width: 38px;
-  height: 38px;
-  background: #eaf0ff;
   color: #3157d5;
-  border-radius: 8px;
   flex-shrink: 0;
 }
 .quick-actions strong {
   font-size: 15px;
+  font-weight: 500;
 }
 .quick-actions svg {
   width: 22px;
@@ -838,22 +679,15 @@ button:focus-visible {
   stroke-linecap: round;
   stroke-linejoin: round;
 }
-.quick-actions button > span:last-child {
-  margin-left: auto;
-}
 .quick-actions small {
   display: block;
-  font-size: 15px;
+  margin-top: 3px;
+  font-size: 13px;
   color: #52647d;
-  margin-top: 6px;
+  white-space: normal;
 }
-.quick-actions button:disabled {
-  cursor: default;
-  opacity: 0.55;
-}
-.recent-section {
-  position: relative;
-  margin-top: 32px;
+.quick-actions button > span:last-child {
+  margin-left: auto;
 }
 .recent-section h2 {
   margin: 0;
@@ -863,8 +697,9 @@ button:focus-visible {
   margin: 12px 0 0;
   font-size: 14px;
   color: #52647d;
-  line-height: 1.8;
+  line-height: 1.7;
 }
+
 .source-selection-dialog {
   width: min(760px, calc(100vw - 80px));
 }

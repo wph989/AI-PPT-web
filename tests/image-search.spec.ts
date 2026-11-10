@@ -9,7 +9,7 @@ import type {
 import { applyDocumentChanges } from '@aippt/protocol/operations'
 import { createHash } from 'node:crypto'
 import { draftFixture, draftIds, draftNow, hash } from './page-draft-fixture'
-import { navigate } from './navigation'
+import { navigate, openConversation } from './navigation'
 async function fixture(
   page: Page,
   options: {
@@ -424,7 +424,7 @@ async function fixture(
   )
   await page.goto('/')
   await navigate(page, '我的演示文稿')
-  await page.getByRole('button', { name: '打开会话', exact: true }).click()
+  await openConversation(page)
   await page.getByText('资料与配图来源', { exact: true }).click()
   return {
     calls,
@@ -464,7 +464,7 @@ test('来源保存未知刷新后保留正文ETag与原键，明确核对前不�
   await expect(page.getByRole('button', { name: '核对原来源保存请求' })).toBeVisible()
   await page.reload()
   await navigate(page, '我的演示文稿')
-  await page.getByRole('button', { name: '打开会话', exact: true }).click()
+  await openConversation(page)
   await page.getByText('资料与配图来源', { exact: true }).click()
   await expect(page.getByLabel('联网搜索配图', { exact: true })).toBeChecked()
   await expect(page.getByRole('button', { name: '核对原来源保存请求' })).toBeVisible()
@@ -489,7 +489,7 @@ test('未知搜索与选图刷新复用原身份，许可风险确认、下载�
   await expect(page.getByRole('button', { name: '核对原配图请求' })).toBeVisible()
   await page.reload()
   await navigate(page, '我的演示文稿')
-  await page.getByRole('button', { name: '打开会话', exact: true }).click()
+  await openConversation(page)
   await page.getByText('资料与配图来源', { exact: true }).click()
   await page.getByRole('button', { name: '核对原配图请求' }).click()
   await expect(page.getByText('森林全景', { exact: true })).toBeVisible()
@@ -518,7 +518,7 @@ test('未知搜索与选图刷新复用原身份，许可风险确认、下载�
   await expect(page.getByRole('button', { name: '核对原图片插入' })).toBeVisible()
   await page.reload()
   await navigate(page, '我的演示文稿')
-  await page.getByRole('button', { name: '打开会话', exact: true }).click()
+  await openConversation(page)
   await page.getByText('资料与配图来源', { exact: true }).click()
   await page.getByRole('button', { name: '刷新配图状态' }).click()
   await page.getByRole('button', { name: '核对原图片插入' }).click()
@@ -533,7 +533,7 @@ test('未知搜索与选图刷新复用原身份，许可风险确认、下载�
     await page.setViewportSize({ width, height: 1000 })
     await page.screenshot({ path: `test-results/image-insert-editor-${width}.png` })
   }
-  await editor.getByRole('button', { name: '返回会话', exact: true }).click()
+  await page.getByRole('button', { name: '展开对话', exact: true }).click()
 })
 test('插入受理未知跨刷新只重放原正文，核对前不发第二次写入', async ({ page }) => {
   const f = await fixture(page, { unacceptedApply: true })
@@ -547,7 +547,7 @@ test('插入受理未知跨刷新只重放原正文，核对前不发第二次�
   expect(f.applied()).toBe(false)
   await page.reload()
   await navigate(page, '我的演示文稿')
-  await page.getByRole('button', { name: '打开会话', exact: true }).click()
+  await openConversation(page)
   await page.getByText('资料与配图来源', { exact: true }).click()
   await page.getByRole('button', { name: '刷新配图状态' }).click()
   expect(f.calls.filter((call) => call.path.endsWith('/application'))).toHaveLength(1)
@@ -624,7 +624,7 @@ test('替换图片固定用途、目标与基准，未知结果刷新只核对�
   })
   await page.reload()
   await navigate(page, '我的演示文稿')
-  await page.getByRole('button', { name: '打开会话', exact: true }).click()
+  await openConversation(page)
   await page.getByText('资料与配图来源', { exact: true }).click()
   expect(f.calls.filter((c) => c.path.endsWith('/application'))).toHaveLength(1)
   await page.getByRole('button', { name: '刷新配图状态', exact: true }).click()
@@ -639,7 +639,7 @@ test('替换图片固定用途、目标与基准，未知结果刷新只核对�
   await expect(
     editor.locator('.center-body .editable-element-image img[alt="替换后的森林配图"]')
   ).toBeVisible()
-  await editor.getByRole('button', { name: '返回会话', exact: true }).click()
+  await page.getByRole('button', { name: '展开对话', exact: true }).click()
 })
 
 test('替换页面没有图片时明确空状态，不能提交替换', async ({ page }) => {

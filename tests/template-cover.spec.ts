@@ -90,9 +90,7 @@ for (const pageHeight of [405, 540]) {
     for (const width of [1440, 1920, 2560]) {
       await page.setViewportSize({ width, height: 1000 })
       await page.evaluate(() => window.scrollTo(0, 0))
-      const introduction = (await page
-        .getByRole('complementary', { name: '模板与布局说明' })
-        .boundingBox())!
+      const introduction = (await page.locator('.template-introduction').boundingBox())!
       const browser = (await page.locator('.template-browse-heading').boundingBox())!
       const filters = (await page.locator('.template-filters').boundingBox())!
       const cards = (await page.locator('.catalog-cards').boundingBox())!

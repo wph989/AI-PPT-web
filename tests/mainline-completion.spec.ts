@@ -1,7 +1,7 @@
 import { expect, test, type Page } from '@playwright/test'
 import type { TemplateVersion } from '@aippt/protocol/types'
 import { draftFixture, draftIds, draftNow } from './page-draft-fixture'
-import { navigate } from './navigation'
+import { navigate, openConversation } from './navigation'
 import { checkDesktopDialog } from './desktop-dialog'
 
 async function fixture(page: Page) {
@@ -143,7 +143,7 @@ test('团队换模板只填入整稿要求，发送未知后刷新仍保留确�
 }, info) => {
   const f = await fixture(page)
   await navigate(page, '我的演示文稿')
-  await page.getByRole('button', { name: '打开会话', exact: true }).click()
+  await openConversation(page)
   const trigger = page.getByRole('button', { name: '更换模板', exact: true })
   await expect(trigger).toBeEnabled()
   await trigger.click()
@@ -178,7 +178,7 @@ test('团队换模板只填入整稿要求，发送未知后刷新仍保留确�
   expect(f.sends[0].body.intentHint).toBe('revise')
   await page.reload()
   await navigate(page, '我的演示文稿')
-  await page.getByRole('button', { name: '打开会话', exact: true }).click()
+  await openConversation(page)
   await page.getByRole('button', { name: '核对上次消息', exact: true }).click()
   await expect.poll(() => f.sends.length).toBe(2)
   expect(f.sends[1]).toEqual(f.sends[0])

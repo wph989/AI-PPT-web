@@ -935,7 +935,6 @@ onUnmounted(() => {
 
 <style scoped>
 .task-detail {
-  border-left: 3px solid #3157d5;
   scroll-margin-top: 24px;
 }
 .task-detail-id {
@@ -1023,6 +1022,32 @@ onUnmounted(() => {
 .task-filters {
   flex-wrap: wrap;
   gap: 14px 12px;
+}
+/* 列表与详情在宽屏并排呈现，普通桌面保留完整表格和原有焦点交接。 */
+@media (min-width: 1920px) {
+  .task-center:has(.task-detail):has(.task-list) {
+    display: grid;
+    grid-template-columns: minmax(0, 1.1fr) minmax(0, 0.9fr);
+    gap: 24px;
+    align-items: start;
+  }
+  .task-center > p,
+  .task-center > .task-notice {
+    grid-column: 1 / -1;
+  }
+  .task-center > .task-list {
+    grid-column: 1;
+  }
+  .task-center > .task-layout {
+    grid-column: 2;
+    min-width: 0;
+  }
+  .task-detail header {
+    flex-wrap: wrap;
+  }
+  .checkpoint-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
 }
 .task-filter-fields {
   display: contents;

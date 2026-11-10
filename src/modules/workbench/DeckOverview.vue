@@ -35,9 +35,12 @@
         {{ name }}
       </button>
     </nav>
-    <p v-if="!recent" class="muted">
-      历史版本与正式导出长期保留，归档不清理；移入回收站后可恢复，永久删除前需要确认。
-    </p>
+    <details v-if="!recent" class="deck-lifecycle-help">
+      <summary>归档与回收说明</summary>
+      <p class="muted">
+        历史版本与正式导出长期保留，归档不清理；移入回收站后可恢复，永久删除前需要确认。
+      </p>
+    </details>
     <div class="deck-toolbar">
       <div v-if="recent" class="recent-heading">
         <slot name="heading" /><span v-if="!busy && !error && canRead" class="muted">{{
@@ -162,7 +165,7 @@
                 :title="canAuthoring ? undefined : '当前账号没有会话读取权限'"
                 @click="emit('open', item.id)"
               >
-                打开会话
+                打开文稿
               </button>
               <button
                 :disabled="!canExportRead || item.status === 'trashed'"
@@ -790,10 +793,23 @@ watch(canExportRead, (allowed) => {
   margin: 14px 0 10px;
 }
 .deck-overview:not(.recent-overview) .deck-toolbar {
-  border: 1px solid #e1e7ef;
-  background: white;
-  border-radius: 10px;
-  padding: 16px 20px;
+  padding: 16px 0;
+  border-bottom: 1px solid #e1e7ef;
+}
+.deck-overview > .page-actions {
+  justify-content: flex-end;
+  margin-top: -4px;
+}
+.deck-lifecycle-help {
+  font-size: 14px;
+  color: #52647d;
+}
+.deck-lifecycle-help summary {
+  cursor: pointer;
+  width: fit-content;
+}
+.deck-lifecycle-help p {
+  margin-top: 8px;
 }
 .deck-overview:not(.recent-overview) .deck-search {
   margin: 0;
@@ -834,7 +850,7 @@ watch(canExportRead, (allowed) => {
 .deck-card {
   position: relative;
   border: 1px solid #e1e7ef;
-  border-radius: 10px;
+  border-radius: 12px;
   background: white;
   overflow: visible;
 }
@@ -999,7 +1015,22 @@ watch(canExportRead, (allowed) => {
   display: block;
 }
 .as-list .deck-card {
-  margin-bottom: 12px;
+  margin-bottom: 0;
+  border-radius: 0;
+  border: 0;
+  border-bottom: 1px solid #e1e7ef;
+}
+.as-list {
+  border: 1px solid #e1e7ef;
+  border-radius: 12px;
+  background: #fff;
+}
+.as-list .deck-card:first-child {
+  border-radius: 12px 12px 0 0;
+}
+.as-list .deck-card:last-child {
+  border-bottom: 0;
+  border-radius: 0 0 12px 12px;
 }
 .as-list .deck-info {
   display: grid;
@@ -1101,7 +1132,7 @@ watch(canExportRead, (allowed) => {
   font-size: 13px;
 }
 .recent-overview .deck-search {
-  width: 340px;
+  width: 300px;
   margin: 0;
 }
 .recent-overview .deck-toolbar {
@@ -1130,7 +1161,7 @@ watch(canExportRead, (allowed) => {
   display: none;
 }
 .recent-overview .search-line input {
-  height: 35px;
+  height: 40px;
   font-size: 15px;
 }
 .recent-overview .deck-grid {
@@ -1141,11 +1172,11 @@ watch(canExportRead, (allowed) => {
 }
 .recent-overview .deck-info {
   position: relative;
-  padding: 8px 16px 14px;
+  padding: 8px 16px 16px;
 }
 .recent-overview .deck-info h3 {
   font-size: 15px;
-  margin: 0 38px 10px 0;
+  margin: 0 38px 8px 0;
 }
 .deck-title {
   display: block;

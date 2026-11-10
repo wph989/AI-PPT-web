@@ -6,7 +6,6 @@
   >
     <header class="page-heading">
       <div>
-        <p class="eyebrow">PAGECRAFT / 账号与权限</p>
         <h1 id="identity-title">管理设置</h1>
         <p class="muted">管理团队成员、系统账号与角色，按当前授权分配访问范围。</p>
       </div>
@@ -85,10 +84,10 @@
             <path d="m12 2 8 4v6c0 5-8 10-8 10S4 17 4 12V6zM9 12l2 2 4-4" /></svg
           ><span>角色与权限<small aria-hidden="true">访问能力与授权范围</small></span>
         </button>
-        <div class="navigation-note">
-          <strong>按当前授权管理</strong>
+        <details class="navigation-note">
+          <summary>权限说明</summary>
           <p>个人、团队与平台权限分别生效。平台角色不会自动获得个人文稿访问权限。</p>
-        </div>
+        </details>
       </nav>
       <div class="settings-content">
         <div class="settings-grid">
@@ -318,7 +317,6 @@
               @keydown.esc.stop="!busy && !memberUnknown && closeEditor('member')"
             >
               <div class="editor-topline">
-                <p class="editor-eyebrow">团队成员 / 访问设置</p>
                 <button :disabled="busy || memberUnknown" @click="closeEditor('member')">
                   关闭成员编辑
                 </button>

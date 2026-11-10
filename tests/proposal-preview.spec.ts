@@ -2,7 +2,7 @@ import { expect, test } from '@playwright/test'
 import type { Proposal, ProposalPreview } from '@aippt/protocol/types'
 import { applyDocumentChanges } from '@aippt/protocol/operations'
 import { draftFixture, draftIds, draftNow, hash } from './page-draft-fixture'
-import { navigate } from './navigation'
+import { navigate, openConversation } from './navigation'
 
 test('多页提案须预览全部PPTist画面，过期确认被拒后重新核对，不拆分请求', async ({ page }, info) => {
   test.setTimeout(90000)
@@ -168,7 +168,7 @@ test('多页提案须预览全部PPTist画面，过期确认被拒后重新核�
   })
   await page.goto('/')
   await navigate(page, '我的演示文稿')
-  await page.getByRole('button', { name: '打开会话', exact: true }).click()
+  await openConversation(page)
   const confirm = page.getByRole('button', { name: '确认应用', exact: true })
   await expect(confirm).toBeDisabled()
   await page.getByRole('button', { name: '预览所有修改页面' }).click()
@@ -195,7 +195,7 @@ test('多页提案须预览全部PPTist画面，过期确认被拒后重新核�
   ])
   await page.reload()
   await navigate(page, '我的演示文稿')
-  await page.getByRole('button', { name: '打开会话', exact: true }).click()
+  await openConversation(page)
   const retry = page.getByRole('button', { name: '核对并完成原操作', exact: true })
   await expect(retry).toBeEnabled()
   await retry.click()

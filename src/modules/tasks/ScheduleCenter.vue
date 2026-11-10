@@ -2,8 +2,8 @@
   <section class="schedule-center" aria-labelledby="schedule-title">
     <header class="page-heading">
       <div>
-        <p class="muted">停用只阻止后续触发，已经受理的任务继续执行。</p>
         <h2 id="schedule-title">定时任务</h2>
+        <p class="muted">停用只阻止后续触发，已经受理的任务继续执行。</p>
       </div>
       <button :disabled="busy" @click="refresh">刷新</button>
     </header>
@@ -1000,6 +1000,23 @@ onBeforeUnmount(() => {
   gap: 16px;
   margin-bottom: 16px;
 }
+.schedule-layout {
+  display: grid;
+  gap: 24px;
+  align-items: start;
+}
+.schedule-layout > .panel {
+  margin: 0;
+  min-width: 0;
+}
+@media (min-width: 1920px) {
+  .schedule-layout {
+    grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr);
+  }
+  .schedule-layout > .history {
+    grid-column: 1 / -1;
+  }
+}
 .panel {
   border: 1px solid #e1e7ef;
   background: white;
@@ -1088,9 +1105,6 @@ label {
 }
 .design-table td:first-child {
   max-width: 230px;
-}
-.history {
-  border-left: 3px solid #3157d5;
 }
 .sr-only {
   position: absolute;

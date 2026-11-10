@@ -8,7 +8,6 @@
   >
     <header class="editor-topline">
       <div>
-        <p class="editor-eyebrow">账号与权限 / 角色分配</p>
         <h3 ref="heading" id="bindings-title" tabindex="-1">分配角色</h3>
       </div>
       <button :disabled="busy || unknown" @click="emit('close')">关闭角色分配</button>

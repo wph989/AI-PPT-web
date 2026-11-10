@@ -272,7 +272,7 @@ for (const mode of ['unknown', 'committed', 'conflict', 'rejected'] as const) {
     } else {
       await page.getByRole('button', { name: '核对原创作请求', exact: true }).click()
     }
-    await expect(page.getByRole('heading', { level: 1, name: '可恢复的知识创作' })).toBeVisible()
+    await expect(page.getByRole('heading', { name: '可恢复的知识创作' })).toBeVisible()
     expect(f.creates).toHaveLength(1)
     expect(f.messages).toHaveLength(0)
     if (mode === 'committed') expect(f.policies).toHaveLength(1)
@@ -350,7 +350,7 @@ test('首页资料及整库范围随主题保存，刷新保留选择，发送�
   await expect(add).toContainText('已选 2')
   await expect(page.getByLabel('演示主题')).toHaveValue('年度经营复盘')
   await page.getByRole('button', { name: '开始创作', exact: true }).click()
-  await expect(page.getByRole('heading', { level: 1, name: '年度经营复盘' })).toBeVisible()
+  await expect(page.getByRole('heading', { name: '年度经营复盘' })).toBeVisible()
   const saved = await page.evaluate(
     (key) => JSON.parse(sessionStorage.getItem(key)!),
     `aippt:conversation:${id}:${id}`
@@ -571,7 +571,7 @@ test('首页空库新建、上传未知后刷新恢复、解析后选择版本�
   await picker.getByRole('button', { name: '确认选择', exact: true }).click()
   await page.getByLabel('演示主题').fill('基于新上传原件创作')
   await page.getByRole('button', { name: '开始创作', exact: true }).click()
-  await expect(page.getByRole('heading', { name: '基于新上传原件创作', level: 1 })).toBeVisible()
+  await expect(page.getByRole('heading', { name: '基于新上传原件创作' })).toBeVisible()
   expect(f.policies).toHaveLength(1)
   expect(f.messages).toHaveLength(0)
 })
@@ -668,7 +668,8 @@ test('P01桌面工作台默认入口、真实摘要与P10设计层级', async ({
   await expect(page.getByRole('heading', { name: deck.title })).toBeVisible()
   await expect(page.getByRole('button', { name: '开始创作' })).toBeDisabled()
   await expect(page.getByText('季度经营分析', { exact: true })).toHaveCount(0)
-  await expect(page.getByRole('img', { name: '演示文稿设计示意，并非用户文稿' })).toBeVisible()
+  // 首页将创作输入和真实文稿前移，首屏不再放置装饰性的幻灯片示意。
+  await expect(page.getByRole('textbox', { name: '演示主题' })).toBeVisible()
   await page.evaluate(() => window.scrollTo(0, 0))
   await page.screenshot({
     path: info.outputPath('workbench.png'),
@@ -686,8 +687,11 @@ test('P01桌面工作台默认入口、真实摘要与P10设计层级', async ({
       .getByRole('navigation', { name: '文稿状态' })
       .getByRole('button', { name: '已完成', exact: true })
   ).toBeEnabled()
+  await page.getByText('归档与回收说明', { exact: true }).click()
   await expect(
-    page.getByText('归档会保留正文、历史版本和导出文件；移入回收站后可恢复，永久删除前需要确认。')
+    page.getByText(
+      '历史版本与正式导出长期保留，归档不清理；移入回收站后可恢复，永久删除前需要确认。'
+    )
   ).toBeVisible()
   await expect(page.getByRole('heading', { name: '文稿筛选与管理' })).toBeVisible()
   await page.getByRole('button', { name: '列表', exact: true }).click()
@@ -718,13 +722,13 @@ test('最近文稿封面支持键盘打开，未授权时保持禁用', async ({
   )
   await cover.focus()
   await page.keyboard.press('Enter')
-  await expect(page.getByRole('heading', { level: 1, name: deck.title })).toBeVisible()
+  await expect(page.getByRole('heading', { name: deck.title })).toBeVisible()
   await expect(page.getByRole('button', { name: '返回文稿列表', exact: true })).toBeVisible()
   await navigate(page, '创作工作台')
   const title = page.getByRole('button', { name: deck.title, exact: true })
   await title.focus()
   await page.keyboard.press('Enter')
-  await expect(page.getByRole('heading', { level: 1, name: deck.title })).toBeVisible()
+  await expect(page.getByRole('heading', { name: deck.title })).toBeVisible()
 })
 
 test('P01三张真实封面、长标题与菜单在三档桌面不重叠', async ({ page }, info) => {

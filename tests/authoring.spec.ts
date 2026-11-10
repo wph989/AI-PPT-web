@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test'
-import { navigate } from './navigation'
+import { navigate, openConversation } from './navigation'
 import { publicValidator } from '@aippt/protocol/validate'
 import { draftFixture, draftIds } from './page-draft-fixture'
 const id = '00000000-0000-4000-8000-000000000001',
@@ -330,7 +330,7 @@ for (const workspaceId of [undefined, '00000000-0000-4000-8000-000000000099'])
       )
     await page.goto('/')
     await navigate(page, '我的演示文稿')
-    await page.getByRole('button', { name: '打开会话', exact: true }).click()
+    await openConversation(page)
     await expect(page.getByRole('heading', { name: '年度经营汇报', exact: true })).toBeVisible()
     await expect(page.getByText('面向管理层，解释经营数据', { exact: true })).toBeVisible()
     await expect(page.getByLabel('本次创作方式')).toBeVisible()
@@ -360,11 +360,11 @@ for (const workspaceId of [undefined, '00000000-0000-4000-8000-000000000099'])
     model.contentRevision = 9
     model.pages[0].elements[0].elementRevision = 3
     await page.getByRole('button', { name: '返回文稿列表' }).click()
-    await page.getByRole('button', { name: '打开会话', exact: true }).click()
+    await openConversation(page)
     await expect(page.getByLabel('消息', { exact: true })).toHaveValue('解释第一页面向管理层的内容')
     await page.reload()
     await navigate(page, '我的演示文稿')
-    await page.getByRole('button', { name: '打开会话', exact: true }).click()
+    await openConversation(page)
     await expect(page.getByRole('button', { name: '核对上次消息', exact: true })).toBeVisible()
     await page.getByRole('button', { name: '核对上次消息', exact: true }).click()
     await expect(page.getByText('经营数据应结合实际来源解释。', { exact: true })).toBeVisible()
@@ -385,7 +385,7 @@ for (const workspaceId of [undefined, '00000000-0000-4000-8000-000000000099'])
     task.state = 'running'
     await page.reload()
     await navigate(page, '我的演示文稿')
-    await page.getByRole('button', { name: '打开会话', exact: true }).click()
+    await openConversation(page)
     await page.getByLabel('消息', { exact: true }).fill('保留前两页，后续减少技术细节')
     await expect(page.getByRole('button', { name: '追加要求', exact: true })).toBeEnabled()
     await page.getByRole('button', { name: '追加要求', exact: true }).click()
@@ -409,7 +409,7 @@ for (const workspaceId of [undefined, '00000000-0000-4000-8000-000000000099'])
     expect(publicValidator.check('AgentPlanSummary', plan)).toEqual([])
     await page.reload()
     await navigate(page, '我的演示文稿')
-    await page.getByRole('button', { name: '打开会话', exact: true }).click()
+    await openConversation(page)
     await expect(page.getByRole('region', { name: '助手待确认问题' })).toBeVisible()
     await page.getByLabel('消息', { exact: true }).fill('稍后补充的文字，不应丢失')
     for (const width of [1440, 1920, 2560]) {
@@ -429,7 +429,7 @@ for (const workspaceId of [undefined, '00000000-0000-4000-8000-000000000099'])
     })
     await page.reload()
     await navigate(page, '我的演示文稿')
-    await page.getByRole('button', { name: '打开会话', exact: true }).click()
+    await openConversation(page)
     await page.getByRole('button', { name: '核对上次消息', exact: true }).click()
     await expect(page.getByRole('button', { name: '准备替换提案', exact: true })).toHaveCount(0)
     await expect(page.getByLabel('消息', { exact: true })).toHaveValue('稍后补充的文字，不应丢失')

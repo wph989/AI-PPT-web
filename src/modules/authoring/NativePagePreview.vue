@@ -37,6 +37,8 @@ const container = ref<HTMLElement | null>(null),
   canvas = ref<HTMLElement | null>(null),
   available = ref(0)
 const scale = computed(() => available.value / props.page.width)
+// 资料页签隐藏时没有可用布局；容器重新显示后再触发PNG生成，避免依赖下一轮接口轮询。
+const ready = computed(() => available.value > 0)
 const scaledHeight = computed(() => props.page.height * scale.value)
 const background = computed(() =>
   props.page.slide.background?.type === 'solid' ? props.page.slide.background.color : '#ffffff'
@@ -54,7 +56,7 @@ onMounted(() => {
   if (container.value) observer.observe(container.value)
 })
 onBeforeUnmount(() => observer?.disconnect())
-defineExpose({ canvas })
+defineExpose({ canvas, ready })
 </script>
 <style scoped>
 .native-preview {

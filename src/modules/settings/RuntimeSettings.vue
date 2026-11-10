@@ -7,7 +7,7 @@
       </div>
     </header>
     <!-- 分区标题使用 tabindex=-1，让原生锚点同时交接焦点，又不增加日常 Tab 停靠。 -->
-    <nav class="runtime-navigation" aria-label="运行设置分区">
+    <nav class="runtime-navigation" aria-label="运行设置分区" @click="focusSetting">
       <a v-if="canReadStatus" href="#basic-status-heading">基本状态</a>
       <a v-if="canReadQueues" href="#queue-overview-heading">队列状态</a>
       <a v-if="canManageRetention" href="#retention-heading">数据保留期限</a>
@@ -124,6 +124,16 @@ type Panel = {
   error: string
 }
 const session = useSession()
+function focusSetting(event: MouseEvent) {
+  const link = (event.target as Element).closest('a')
+  if (!link?.hash) return
+  const target = document.getElementById(link.hash.slice(1))
+  if (!target) return
+  // 应用使用 hash 保存路由；区内定位只移动视口与焦点，避免锚点覆盖当前页面地址。
+  event.preventDefault()
+  target.scrollIntoView({ block: 'start' })
+  target.focus({ preventScroll: true })
+}
 const ownerId = session.me?.user.id
 let active = true,
   epoch = 0
@@ -437,15 +447,41 @@ onBeforeUnmount(() => {
 .runtime-navigation {
   display: flex;
   flex-wrap: wrap;
-  gap: 12px;
+  gap: 8px 20px;
   margin-bottom: 24px;
 }
 .runtime-navigation a {
-  padding: 9px 14px;
-  border: 1px solid #dbe3f1;
-  border-radius: 6px;
+  padding: 8px 0;
   color: #3157d5;
-  background: #fff;
+  text-underline-offset: 5px;
+}
+.runtime-navigation a:hover {
+  text-decoration: underline;
+}
+/* 设置页使用就地目录，长表单中仍可快速跳到另一配置区域。 */
+@media (min-width: 1440px) {
+  .runtime-settings {
+    display: grid;
+    grid-template-columns: 168px minmax(0, 1fr);
+    gap: 0 24px;
+    align-items: start;
+  }
+  .runtime-settings > * {
+    grid-column: 2;
+    min-width: 0;
+  }
+  .runtime-settings > .settings-heading {
+    grid-column: 1 / -1;
+  }
+  .runtime-navigation {
+    grid-column: 1;
+    grid-row: 2 / span 10;
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    position: sticky;
+    top: 24px;
+  }
 }
 .policy-panel h2 {
   scroll-margin-top: 24px;
