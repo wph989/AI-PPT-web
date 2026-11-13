@@ -8,7 +8,7 @@
   >
     <header>
       <h2 id="template-editor-title" ref="heading" tabindex="-1">导入模板</h2>
-      <button :disabled="busy" @click="close">关闭</button>
+      <ElButton :disabled="busy" @click="close" native-type="button">关闭</ElButton>
     </header>
     <p v-if="error" class="error" role="alert">{{ error }}</p>
     <p v-if="notice" role="status">{{ notice }}</p>
@@ -40,25 +40,30 @@
         </select></label
       >
       <div class="row-actions template-import-actions">
-        <button class="primary" :disabled="busy || !!state || !file || !name.trim()">
+        <ElButton
+          class="primary"
+          :disabled="busy || !!state || !file || !name.trim()"
+          native-type="submit"
+          type="primary"
+        >
           提交验证
-        </button>
-        <button
+        </ElButton>
+        <ElButton
           v-if="state && !state.accepted && !state.templateRejected"
-          type="button"
+          native-type="button"
           :disabled="busy"
           @click="resume"
         >
           核对上次请求
-        </button>
-        <button
+        </ElButton>
+        <ElButton
           v-if="state && (!state.template || state.accepted || state.templateRejected)"
-          type="button"
+          native-type="button"
           :disabled="busy"
           @click="reset"
         >
           {{ state.accepted || state.templateRejected ? '结束本次导入' : '放弃本地导入' }}
-        </button>
+        </ElButton>
       </div>
       <p class="muted">
         先上传原件并校验摘要，再交后台隔离验证。验证通过后才创建模板；模板仍需完成布局确认与发布。
@@ -70,6 +75,8 @@
   </dialog>
 </template>
 <script setup lang="ts">
+import { ElButton } from 'element-plus'
+
 import {
   computed,
   nextTick,

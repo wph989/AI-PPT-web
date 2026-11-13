@@ -19,21 +19,24 @@
             :disabled="busy || !!command"
             placeholder="描述需要的图片内容"
         /></label>
-        <button
+        <ElButton
+          type="primary"
+          native-type="submit"
           class="primary"
           :disabled="busy || invalidRecovery || !!command || !query.trim() || !channels"
         >
           搜索配图
-        </button>
+        </ElButton>
       </form>
       <p v-if="busy" role="status">正在处理配图请求…</p>
       <p v-if="error" class="error" role="alert">{{ error }}</p>
       <p v-if="notice" role="status">{{ notice }}</p>
       <div v-if="command" class="row-actions">
-        <button :disabled="busy" @click="reconcile">
+        <ElButton native-type="submit" :disabled="busy" @click="reconcile">
           {{ command.accepted ? '刷新配图状态' : '核对原配图请求' }}
-        </button>
-        <button
+        </ElButton>
+        <ElButton
+          native-type="submit"
           v-if="
             command.kind === 'search' && result && !['queued', 'running'].includes(result.status)
           "
@@ -41,14 +44,15 @@
           @click="resetSearch"
         >
           重新搜索
-        </button>
-        <button
+        </ElButton>
+        <ElButton
+          native-type="submit"
           v-if="selection && ['preparing', 'ready'].includes(selection.state)"
           :disabled="busy || !canEdit"
           @click="cancelSelection"
         >
           取消选择
-        </button>
+        </ElButton>
       </div>
       <template v-if="result">
         <label for="image-purpose">图片用途</label>
@@ -93,7 +97,8 @@
                 :disabled="busy || command?.kind === 'selection'"
               />我已核对用途与许可，确认自行承担使用风险</label
             >
-            <button
+            <ElButton
+              native-type="submit"
               :disabled="
                 busy ||
                 !canEdit ||
@@ -105,7 +110,7 @@
               @click="select(hit)"
             >
               选择并准备此图片
-            </button>
+            </ElButton>
           </li>
         </ol>
       </template>
@@ -147,22 +152,25 @@
           <p v-if="targetModel && !targetModel.slideOrder.length" class="muted">
             文稿尚无页面，请先创建页面。
           </p>
-          <button :disabled="busy || !canEdit" @click="run(loadTargets)">
+          <ElButton native-type="submit" :disabled="busy || !canEdit" @click="run(loadTargets)">
             刷新{{ replacing ? '替换' : '插入' }}页面
-          </button>
+          </ElButton>
         </template>
         <p v-if="command?.application" class="muted">
           {{ replacing ? '替换' : '插入' }}目标和正文基准已固定，核对时不会换页或更换对象。
         </p>
         <div class="row-actions">
-          <button
+          <ElButton
+            native-type="submit"
             v-if="selection.assetId && ['ready', 'applied'].includes(selection.state)"
             :disabled="busy || !canDownload"
             @click="download"
           >
             下载图片
-          </button>
-          <button
+          </ElButton>
+          <ElButton
+            type="primary"
+            native-type="submit"
             v-if="selection.state === 'ready' || applying"
             class="primary"
             :disabled="
@@ -186,14 +194,15 @@
                   ? '替换所选图片'
                   : '插入所选页面'
             }}
-          </button>
-          <button
+          </ElButton>
+          <ElButton
+            native-type="submit"
             v-if="['applied', 'cancelled', 'failed', 'stale'].includes(selection.state)"
             :disabled="busy"
             @click="resetSearch"
           >
             继续搜索配图
-          </button>
+          </ElButton>
         </div>
         <p
           v-if="
@@ -227,6 +236,8 @@
   </section>
 </template>
 <script setup lang="ts">
+import { ElButton } from 'element-plus'
+
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import type {
   Accepted,

@@ -359,7 +359,7 @@ for (const workspaceId of [undefined, '00000000-0000-4000-8000-000000000099'])
     })
     model.contentRevision = 9
     model.pages[0].elements[0].elementRevision = 3
-    await page.getByRole('button', { name: '返回文稿列表' }).click()
+    await page.getByRole('button', { name: '返回文稿列表', exact: true }).click()
     await openConversation(page)
     await expect(page.getByLabel('消息', { exact: true })).toHaveValue('解释第一页面向管理层的内容')
     await page.reload()

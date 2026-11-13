@@ -8,9 +8,17 @@
         </p>
       </div>
       <div class="provider-page-actions">
-        <button class="text-button" :disabled="busy || !canRead" @click="clearFilters">
-          重置筛选</button
-        ><button :disabled="busy || !canRead" @click="reset">刷新记录</button>
+        <ElButton
+          class="text-button"
+          :disabled="busy || !canRead"
+          @click="clearFilters"
+          native-type="button"
+          link
+        >
+          重置筛选</ElButton
+        ><ElButton :disabled="busy || !canRead" @click="reset" native-type="button"
+          >刷新记录</ElButton
+        >
       </div>
     </header>
     <form class="call-filters" @submit.prevent="search">
@@ -36,79 +44,80 @@
       >
       <label>开始时间<input v-model="draft.from" type="datetime-local" :disabled="busy" /></label>
       <label>结束时间<input v-model="draft.to" type="datetime-local" :disabled="busy" /></label>
-      <button :disabled="busy || !canRead">查询</button>
+      <ElButton :disabled="busy || !canRead" native-type="submit">查询</ElButton>
     </form>
     <p v-if="error" class="error" role="alert">{{ error }}</p>
     <div class="ai-table-panel">
-      <table class="design-table">
-        <thead>
-          <tr>
-            <th>时间 / 功能</th>
-            <th>供应商与模型快照</th>
-            <th>请求顺序</th>
-            <th>状态 / 耗时</th>
-            <th>适用用量与费用</th>
-            <th>详情</th>
-          </tr>
-        </thead>
-        <tbody>
-          <tr v-for="call in items" :key="call.id" :data-selected="detailId === call.id">
-            <td>
-              {{ formatTime(call.createdAt) }}
-              <strong>{{
-                call.featureKey
-                  ? featureNames[call.featureKey]
-                  : call.purpose === 'discovery'
-                    ? '远端目录'
-                    : '未绑定功能'
-              }}</strong
-              ><small>{{ purposeNames[call.purpose] }}</small>
-            </td>
-            <td>
-              <strong>{{ call.modelName ?? '供应商目录' }}</strong
-              ><small>{{ call.providerName }}</small
-              ><small class="model-key">{{ call.modelKey ?? '不涉及模型' }}</small>
-            </td>
-            <td>
-              总请求 #{{ call.requestOrdinal
-              }}<small
-                >{{
-                  call.candidateOrdinal === null ? '非业务候选' : `候选 #${call.candidateOrdinal}`
-                }}
-                · 第 {{ call.retryOrdinal + 1 }} 次</small
-              >
-            </td>
-            <td>
-              <span
-                class="design-pill"
-                :class="{ failed: ['failed', 'unknown', 'canceled'].includes(call.status) }"
-                >{{ statusNames[call.status] }}</span
-              ><small>{{ physicalNames[call.physicalState] }}</small
-              ><small>{{ dispositionNames[call.resultDisposition] }}</small>
-              <small
-                v-if="call.capacityReleaseAt"
-                class="capacity-lease"
-                :class="{ released: capacityReleased(call) }"
-                >{{ capacityLeaseText(call) }}</small
-              >
-              <small>{{ call.latencyMs === null ? '耗时尚未确认' : `${call.latencyMs} ms` }}</small>
-            </td>
-            <td>
-              {{ usageText(call) }}<small v-if="call.usage.estimated">供应商用量含估算</small>
-            </td>
-            <td>
-              <button
-                class="text-button"
-                aria-label="查看详情"
-                :disabled="detailId !== null"
-                @click="open(call.id, $event)"
-              >
-                查看调用链
-              </button>
-            </td>
-          </tr>
-        </tbody>
-      </table>
+      <ElTable class="design-table" :data="items" :row-class-name="uiTableRowClass0"
+        ><UiTableColumn0 min-width="200"
+          ><template #header>时间 / 功能</template
+          ><template #default="{ row: call }">
+            {{ formatTime(call.createdAt) }}
+            <strong>{{
+              call.featureKey
+                ? featureNames[call.featureKey]
+                : call.purpose === 'discovery'
+                  ? '远端目录'
+                  : '未绑定功能'
+            }}</strong
+            ><small>{{ purposeNames[call.purpose] }}</small>
+          </template></UiTableColumn0
+        ><UiTableColumn0 min-width="160"
+          ><template #header>供应商与模型快照</template
+          ><template #default="{ row: call }">
+            <strong>{{ call.modelName ?? '供应商目录' }}</strong
+            ><small>{{ call.providerName }}</small
+            ><small class="model-key">{{ call.modelKey ?? '不涉及模型' }}</small>
+          </template></UiTableColumn0
+        ><UiTableColumn0 min-width="160"
+          ><template #header>请求顺序</template
+          ><template #default="{ row: call }">
+            总请求 #{{ call.requestOrdinal
+            }}<small
+              >{{
+                call.candidateOrdinal === null ? '非业务候选' : `候选 #${call.candidateOrdinal}`
+              }}
+              · 第 {{ call.retryOrdinal + 1 }} 次</small
+            >
+          </template></UiTableColumn0
+        ><UiTableColumn0 min-width="160"
+          ><template #header>状态 / 耗时</template
+          ><template #default="{ row: call }">
+            <span
+              class="design-pill"
+              :class="{ failed: ['failed', 'unknown', 'canceled'].includes(call.status) }"
+              >{{ statusNames[call.status] }}</span
+            ><small>{{ physicalNames[call.physicalState] }}</small
+            ><small>{{ dispositionNames[call.resultDisposition] }}</small>
+            <small
+              v-if="call.capacityReleaseAt"
+              class="capacity-lease"
+              :class="{ released: capacityReleased(call) }"
+              >{{ capacityLeaseText(call) }}</small
+            >
+            <small>{{ call.latencyMs === null ? '耗时尚未确认' : `${call.latencyMs} ms` }}</small>
+          </template></UiTableColumn0
+        ><UiTableColumn0 min-width="160"
+          ><template #header>适用用量与费用</template
+          ><template #default="{ row: call }">
+            {{ usageText(call) }}<small v-if="call.usage.estimated">供应商用量含估算</small>
+          </template></UiTableColumn0
+        ><UiTableColumn0 min-width="240"
+          ><template #header>详情</template
+          ><template #default="{ row: call }">
+            <ElButton
+              class="text-button"
+              aria-label="查看详情"
+              :disabled="detailId !== null"
+              @click="open(call.id, $event)"
+              native-type="button"
+              link
+            >
+              查看调用链
+            </ElButton>
+          </template></UiTableColumn0
+        ><template #empty><span class="table-empty-placeholder" /></template
+      ></ElTable>
       <div v-if="!items.length" class="design-empty" role="status">
         {{
           !canRead
@@ -122,25 +131,30 @@
                   : '当前范围暂无调用记录。读取远端目录后可在这里查看实际请求。'
         }}
       </div>
-      <div class="provider-pagination">
-        <span>第 {{ pageIndex + 1 }} 页 · 本页 {{ items.length }} 项</span>
-        <label
-          >每页<select v-model.number="limit" :disabled="busy" @change="reset">
-            <option :value="10">10 条</option>
-            <option :value="20">20 条</option>
-            <option :value="50">50 条</option>
-          </select></label
-        >
-        <div class="provider-page-actions">
-          <button :disabled="busy || pageIndex === 0" @click="previous">上一页</button
-          ><button :disabled="busy || !cursor" @click="next">下一页</button>
-        </div>
-      </div>
+      <CursorPager
+        id="aicalllogs-page-size"
+        :page="pageIndex + 1"
+        :count="items.length"
+        v-model:size="limit"
+        :has-next="!!cursor"
+        :disabled="busy"
+        @size="reset"
+        @previous="previous"
+        @next="next"
+      />
     </div>
     <p class="design-notice">
       未知或不适用用量不显示为零，估算费用不等于最终账单。请求成功与结果是否被采用分别显示；此处不提供提示词、私有资料或完整响应正文。
     </p>
-    <dialog
+    <ElDrawer
+      :model-value="!!detailId && drawerActive"
+      :with-header="false"
+      :show-close="false"
+      :close-on-click-modal="false"
+      :before-close="close"
+      :append-to-body="false"
+      size="760px"
+      @opened="heading?.focus()"
       v-if="detailId"
       ref="dialog"
       class="ai-provider-editor call-detail"
@@ -150,19 +164,22 @@
     >
       <header class="editor-topline">
         <h2 id="call-detail-title" ref="heading" tabindex="-1">调用详情</h2>
-        <button
+        <ElButton
           class="provider-dialog-close"
           aria-label="关闭调用详情"
           :disabled="detailBusy"
           @click="close"
+          native-type="button"
         >
           <span aria-hidden="true">×</span>
-        </button>
+        </ElButton>
       </header>
       <div class="provider-dialog-content">
         <p v-if="detailError" class="error" role="alert">{{ detailError }}</p>
         <p v-if="detailBusy" role="status">正在核对当前调用链…</p>
-        <button :disabled="detailBusy" @click="readDetail">刷新调用链</button>
+        <ElButton :disabled="detailBusy" @click="readDetail" native-type="button"
+          >刷新调用链</ElButton
+        >
         <template v-if="detail && chain">
           <p class="muted">{{ detail.providerName }} · {{ purposeNames[detail.purpose] }}</p>
           <dl class="ai-readonly-grid">
@@ -249,16 +266,20 @@
           </details>
         </template>
       </div>
-    </dialog>
+    </ElDrawer>
   </section>
 </template>
 <script setup lang="ts">
+import CursorPager from '../ui/CursorPager.vue'
+import { ElTable, ElTableColumn, ElButton, ElDrawer } from 'element-plus'
+
 import { computed, nextTick, onActivated, onDeactivated, onMounted, ref, watch } from 'vue'
 import type { AiCallLog, AiCallLogList, AiInvocation, AiFeature } from '@aippt/protocol/types'
 import { api } from '../shared/api'
 import { formatTime } from './ai-provider-view'
 import './ai-providers.css'
 const props = defineProps<{ workspaceId: string | null; actions: string[] }>()
+const drawerActive = ref(true)
 const emit = defineEmits<{ loading: [boolean]; editing: [boolean] }>()
 const featureNames: Record<AiFeature['key'], string> = {
   conversation: '创作对话',
@@ -356,7 +377,7 @@ const detailId = ref<string | null>(null),
   detail = ref<AiCallLog | null>(null),
   chain = ref<AiInvocation | null>(null),
   heading = ref<HTMLElement>(),
-  dialog = ref<HTMLDialogElement>()
+  dialog = ref<InstanceType<typeof ElDrawer>>()
 let trigger: HTMLElement | null = null
 const workspace = () => (props.workspaceId ? { workspaceId: props.workspaceId } : {})
 async function load() {
@@ -423,7 +444,6 @@ async function open(id: string, event: Event) {
   detailId.value = id
   emit('editing', true)
   await nextTick()
-  dialog.value?.showModal()
   heading.value?.focus()
   await readDetail()
 }
@@ -482,10 +502,15 @@ watch(canRead, (value) => {
   }
 })
 onMounted(load)
-onDeactivated(() => dialog.value?.close())
-onActivated(() => {
-  if (dialog.value?.isConnected && !dialog.value.open) dialog.value.showModal()
-})
+onDeactivated(() => (drawerActive.value = false))
+onActivated(() => (drawerActive.value = true))
+const uiTableRows0 = () => items.value
+type UiTableRow0 = ReturnType<typeof uiTableRows0>[number]
+function uiTableRowClass0({ row: call }: { row: UiTableRow0 }) {
+  return detailId.value === call.id ? 'is-selected' : ''
+}
+// 列组件独立于表格推导类型，显式绑定协议行类型才能保留单元格的严格检查。
+const UiTableColumn0 = ElTableColumn<UiTableRow0>
 </script>
 <style scoped>
 .call-filters {

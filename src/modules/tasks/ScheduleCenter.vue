@@ -1,12 +1,25 @@
 <template>
-  <section class="schedule-center" aria-labelledby="schedule-title">
-    <header class="page-heading">
-      <div>
-        <h2 id="schedule-title">定时任务</h2>
-        <p class="muted">停用只阻止后续触发，已经受理的任务继续执行。</p>
+  <section class="schedule-center" aria-label="定时任务">
+    <div class="schedule-toolbar">
+      <p class="muted">停用后停止后续触发，已受理任务继续执行。</p>
+      <div class="row-actions">
+        <ElButton :disabled="busy" @click="refresh">刷新列表</ElButton
+        ><ElButton
+          v-if="canManage"
+          type="primary"
+          :disabled="busy || unknown"
+          @click="newSchedule()"
+          >新建定时任务</ElButton
+        >
+        <!-- 恢复的未知请求已成为草稿基线，重新核对入口不能只依赖 dirty。 -->
+        <ElButton
+          v-if="(dirty || unknown) && !editorOpen"
+          :disabled="busy"
+          @click="editorOpen = true"
+          >{{ unknown ? '继续核对结果' : '继续编辑草稿' }}</ElButton
+        >
       </div>
-      <button :disabled="busy" @click="refresh">刷新</button>
-    </header>
+    </div>
     <p v-if="error" class="error" role="alert">{{ error }}</p>
     <p class="notice" role="status">{{ notice }}</p>
     <div class="schedule-layout">
@@ -19,24 +32,17 @@
               maxlength="200"
               type="search"
           /></label>
-          <button :disabled="busy" type="submit">搜索</button>
-          <button
+          <ElButton :disabled="busy" native-type="submit">搜索</ElButton>
+          <ElButton
             v-if="searchDraft || searchQuery"
             :disabled="busy"
-            type="button"
+            native-type="button"
             @click="clearSearch"
           >
             清除搜索
-          </button>
+          </ElButton>
         </form>
-        <button
-          v-if="canManage"
-          class="primary"
-          :disabled="busy || unknown"
-          @click="newSchedule($event)"
-        >
-          新建定时任务
-        </button>
+
         <p v-if="!items.length && !busy && !listError" class="muted">
           {{
             !canRead
@@ -47,262 +53,287 @@
           }}
         </p>
         <p v-if="busy && !items.length" role="status">正在读取定时任务…</p>
-        <table v-if="items.length" class="design-table">
-          <thead>
-            <tr>
-              <th>定时定义</th>
-              <th>规则 / 时区</th>
-              <th>下一计划</th>
-              <th>状态</th>
-              <th>操作</th>
-            </tr>
-          </thead>
-          <tbody>
-            <tr v-for="item in items" :key="item.id" :data-selected="selectedId === item.id">
-              <td>
-                <strong class="schedule-name" :title="item.name">{{ item.name }}</strong
-                ><small>修订 {{ item.revision }}</small>
-              </td>
-              <td>
-                {{ ruleDescription(item) }}<small>{{ item.timezone }}</small>
-              </td>
-              <td>{{ item.nextPlannedAt ? date(item.nextPlannedAt) : '无未来触发' }}</td>
-              <td>
-                <span class="design-pill">{{ item.enabled ? '已启用' : '已停用' }}</span>
-              </td>
-              <td>
-                <button
-                  :disabled="busy || unknown"
-                  @click="requestSelect(item.id, $event)"
-                  :aria-label="item.name + ' ' + (item.enabled ? '已启用' : '已停用')"
-                >
-                  详情 / 编辑
-                </button>
-              </td>
-            </tr>
-          </tbody>
-        </table>
+        <ElTable
+          v-if="items.length"
+          class="design-table"
+          :data="items"
+          :row-class-name="uiTableRowClass0"
+          ><UiTableColumn0 min-width="200"
+            ><template #header>定时定义</template
+            ><template #default="{ row: item }">
+              <strong class="schedule-name" :title="item.name">{{ item.name }}</strong
+              ><small>修订 {{ item.revision }}</small>
+            </template></UiTableColumn0
+          ><UiTableColumn0 min-width="160"
+            ><template #header>规则 / 时区</template
+            ><template #default="{ row: item }">
+              {{ ruleDescription(item) }}<small>{{ item.timezone }}</small>
+            </template></UiTableColumn0
+          ><UiTableColumn0 min-width="160"
+            ><template #header>下一计划</template
+            ><template #default="{ row: item }">{{
+              item.nextPlannedAt ? date(item.nextPlannedAt) : '无未来触发'
+            }}</template></UiTableColumn0
+          ><UiTableColumn0 min-width="160"
+            ><template #header>状态</template
+            ><template #default="{ row: item }">
+              <span class="design-pill">{{ item.enabled ? '已启用' : '已停用' }}</span>
+            </template></UiTableColumn0
+          ><UiTableColumn0 min-width="240"
+            ><template #header>操作</template
+            ><template #default="{ row: item }">
+              <ElButton
+                :disabled="busy || unknown"
+                @click="requestSelect(item.id)"
+                :aria-label="item.name + ' ' + (item.enabled ? '已启用' : '已停用')"
+                native-type="button"
+              >
+                详情 / 编辑
+              </ElButton>
+            </template></UiTableColumn0
+          ><template #empty><span class="table-empty-placeholder" /></template
+        ></ElTable>
         <p v-if="listError" class="error" role="alert">{{ listError }}</p>
-        <div class="design-pager">
-          <span
-            >第 {{ pageHistory.length + 1 }} 页 ·
-            {{ total === null ? '总数待统计' : `共 ${total} 个定时任务` }}</span
-          ><label
-            >每页定时任务<select v-model.number="limit" :disabled="busy" @change="resetPage">
-              <option :value="10">10</option>
-              <option :value="20">20</option>
-              <option :value="50">50</option>
-            </select></label
-          ><button :disabled="busy || !pageHistory.length" @click="previousPage">上一页</button
-          ><button :disabled="busy || !cursor" @click="more">下一页</button>
-        </div>
+        <CursorPager
+          id="schedule-page-size"
+          :page="pageHistory.length + 1"
+          :count="items.length"
+          :total="total"
+          v-model:size="limit"
+          :has-next="!!cursor"
+          :disabled="busy"
+          @size="resetPage"
+          @previous="previousPage"
+          @next="more"
+        />
       </section>
-      <section class="panel" aria-labelledby="schedule-edit-title">
-        <h2 id="schedule-edit-title" ref="heading" tabindex="-1">
-          {{ canManage ? (selectedId ? '编辑定时任务' : '新建定时任务') : '定时任务详情' }}
-        </h2>
-        <p v-if="canRead && !canManage" class="design-notice" role="status">
-          当前账号可查看定时任务，修改需要定时任务管理权限。
-        </p>
-        <p v-if="dirty && canManage" class="design-notice" role="status">
-          有未保存的修改；切换定义前请保存或放弃草稿。
-        </p>
-        <p v-if="!session.me?.personalActions.includes('deck.read')" class="muted">
-          没有读取文稿的权限，无法选择目标文稿。
-        </p>
-        <p v-if="unknown" class="error">
-          保存结果尚未确认。请{{ selectedId ? '核对当前规则' : '重试原创建请求' }}后继续。
-        </p>
-        <form @submit.prevent="save">
-          <fieldset :disabled="busy || unknown || !canManage">
-            <legend class="sr-only">定时规则</legend>
-            <label>任务名称<input v-model="draft.name" maxlength="120" required /></label>
-            <label
-              >目标文稿<select v-model="draft.payload.deckId" required>
-                <option value="" disabled>选择我的文稿</option>
-                <option v-for="deck in decks" :key="deck.id" :value="deck.id">
-                  {{ deck.title }}
-                </option>
-              </select></label
-            >
-            <button v-if="deckCursor" type="button" :disabled="busy" @click="moreDecks">
-              加载更多文稿
-            </button>
-            <div class="form-grid">
+    </div>
+    <ElDrawer
+      v-model="editorOpen"
+      :with-header="false"
+      :show-close="false"
+      :close-on-click-modal="false"
+      :before-close="closeEditor"
+      :append-to-body="false"
+      size="min(900px, calc(100vw - 80px))"
+      aria-labelledby="schedule-edit-title"
+      @opened="heading?.focus()"
+      ><div class="schedule-editor">
+        <header>
+          <h2 id="schedule-edit-title" class="sr-only">定时任务编辑</h2>
+          <div class="row-actions">
+            <ElButton :disabled="busy" @click="refresh">刷新</ElButton>
+            <ElButton :disabled="busy" @click="closeEditor">关闭</ElButton>
+          </div>
+        </header>
+        <section class="panel" aria-labelledby="schedule-edit-heading">
+          <h2 id="schedule-edit-heading" ref="heading" tabindex="-1">
+            {{ canManage ? (selectedId ? '编辑定时任务' : '新建定时任务') : '定时任务详情' }}
+          </h2>
+          <p v-if="canRead && !canManage" class="design-notice" role="status">
+            当前账号可查看定时任务，修改需要定时任务管理权限。
+          </p>
+          <p v-if="dirty && canManage" class="design-notice" role="status">
+            有未保存的修改；切换定义前请保存或放弃草稿。
+          </p>
+          <p v-if="!session.me?.personalActions.includes('deck.read')" class="muted">
+            没有读取文稿的权限，无法选择目标文稿。
+          </p>
+          <p v-if="unknown" class="error">
+            保存结果尚未确认。请{{ selectedId ? '核对当前规则' : '重试原创建请求' }}后继续。
+          </p>
+          <form @submit.prevent="save">
+            <fieldset :disabled="busy || unknown || !canManage">
+              <legend class="sr-only">定时规则</legend>
+              <label>任务名称<input v-model="draft.name" maxlength="120" required /></label>
               <label
-                >任务功能<select v-model="draft.payload.capability">
-                  <option value="quality.check">内容检查</option>
-                  <option value="ppt.author">AI 创作</option>
+                >目标文稿<select v-model="draft.payload.deckId" required>
+                  <option value="" disabled>选择我的文稿</option>
+                  <option v-for="deck in decks" :key="deck.id" :value="deck.id">
+                    {{ deck.title }}
+                  </option>
                 </select></label
               >
-              <label
-                >执行类型<select v-model="draft.kind">
-                  <option value="cron">周期执行</option>
-                  <option value="once">执行一次</option>
-                </select></label
-              >
-            </div>
-            <div v-if="draft.kind === 'cron'" class="form-grid">
-              <label
-                >重复规则<select v-model="repeatRule" @change="applyRepeat">
-                  <option value="weekdays">每个工作日</option>
-                  <option value="daily">每天</option>
-                  <option value="weekly">每周一</option>
-                  <option value="custom">高级 Cron 规则</option>
-                </select></label
-              >
-              <label v-if="repeatRule !== 'custom'"
-                >执行时刻<input v-model="repeatTime" type="time" required @input="applyRepeat"
-              /></label>
-            </div>
-            <label v-if="draft.kind === 'cron' && repeatRule === 'custom'"
-              >Cron 规则<input v-model="cron" placeholder="0 9 * * 1-5" required /><small
-                >依次为分钟、小时、日、月、星期；示例为工作日 09:00。</small
-              ></label
-            >
-            <label v-if="draft.kind === 'once'"
-              >执行时间（本机时区）<input
-                v-model="localRunAt"
-                type="datetime-local"
-                step="1"
-                required
-              /><small>{{ browserTimezone }}；保存时转换为带时区的时间。</small></label
-            >
-            <label
-              >周期规则时区<input
-                v-model="draft.timezone"
-                list="schedule-timezones"
-                placeholder="Asia/Shanghai"
-                required
-              /><small
-                >周期规则按此时区计算；夏令时重复时刻执行一次，缺失时刻记录跳过。</small
-              ></label
-            >
-            <datalist id="schedule-timezones">
-              <option value="Asia/Shanghai">中国标准时间</option>
-              <option value="Asia/Singapore">新加坡时间</option>
-              <option value="Asia/Tokyo">日本时间</option>
-              <option value="Europe/London">伦敦时间</option>
-              <option value="America/New_York">纽约时间</option>
-              <option value="UTC">协调世界时</option>
-            </datalist>
-            <details :open="!!startsAt || !!endsAt">
-              <summary>高级规则：生效边界与冲突处理</summary>
+              <ElButton v-if="deckCursor" native-type="button" :disabled="busy" @click="moreDecks">
+                加载更多文稿
+              </ElButton>
               <div class="form-grid">
                 <label
-                  >开始边界（可选）<input v-model="startsAt" placeholder="2026-10-10T00:00:00Z"
-                /></label>
-                <label
-                  >结束边界（可选）<input v-model="endsAt" placeholder="2026-12-31T23:59:59Z"
-                /></label>
-                <label
-                  >漏跑处理<select v-model="draft.misfirePolicy">
-                    <option value="skip">跳过已错过的触发</option>
-                    <option value="run_once">恢复时补最近一次</option>
+                  >任务功能<select v-model="draft.payload.capability">
+                    <option value="quality.check">内容检查</option>
+                    <option value="ppt.author">AI 创作</option>
                   </select></label
                 >
                 <label
-                  >前次未结束时<select v-model="draft.overlapPolicy">
-                    <option value="skip">跳过本次</option>
-                    <option value="queue_one">保留一个待执行任务</option>
+                  >执行类型<select v-model="draft.kind">
+                    <option value="cron">周期执行</option>
+                    <option value="once">执行一次</option>
                   </select></label
                 >
               </div>
-            </details>
-            <label
-              >作用范围<select v-model="targetScope">
-                <option value="deck">整份文稿</option>
-                <option value="page">指定页面</option>
-                <option value="object">指定对象</option>
-              </select></label
-            >
-            <label v-if="targetScope !== 'deck' && targetModel"
-              >选择页面<select multiple v-model="selectedPageIds">
-                <option v-for="(id, index) in targetModel.slideOrder" :key="id" :value="id">
-                  第 {{ index + 1 }} 页
-                </option>
-              </select></label
-            >
-            <label v-if="targetScope === 'object' && targetModel"
-              >选择对象<select multiple v-model="selectedObjectIds">
-                <option v-for="item in targetObjects" :key="item.id" :value="item.id">
-                  {{ item.label }}
-                </option>
-              </select></label
-            >
-            <p v-if="targetReadError" class="muted" role="status">{{ targetReadError }}</p>
-            <details v-if="targetScope !== 'deck'">
-              <summary>高级目标身份</summary>
-              <label>页面 ID（用逗号分隔）<input v-model="pageIds" required /></label>
-              <label v-if="targetScope === 'object'"
-                >对象 ID（用逗号分隔）<input v-model="objectIds" required
-              /></label>
-            </details>
-            <label
-              >任务指令<textarea
-                v-model="prompt"
-                rows="3"
-                placeholder="例如：核对数据单位与图表说明"
-              />
-            </label>
-            <label class="checkbox"
-              ><input v-model="draft.enabled" type="checkbox" />启用未来触发</label
-            >
-            <p class="muted">停用不取消已经受理的任务。每次触发读取当前资料范围并重新检查权限。</p>
-          </fieldset>
-          <div class="actions">
-            <button
-              v-if="canManage"
-              class="primary"
-              :disabled="busy || unknown || (!!selectedId && !etag)"
-            >
-              {{ selectedId ? '保存定时规则' : '创建定时任务' }}
-            </button>
-            <button
-              v-if="unknown && !selectedId"
-              type="button"
-              :disabled="busy"
-              @click="retryCreate"
-            >
-              重试原创建请求
-            </button>
-            <button v-if="selectedId" type="button" :disabled="busy" @click="readCurrent">
-              {{ unknown ? '核对当前规则' : '读取当前规则并保留草稿' }}
-            </button>
+              <div v-if="draft.kind === 'cron'" class="form-grid">
+                <label
+                  >重复规则<select v-model="repeatRule" @change="applyRepeat">
+                    <option value="weekdays">每个工作日</option>
+                    <option value="daily">每天</option>
+                    <option value="weekly">每周一</option>
+                    <option value="custom">高级 Cron 规则</option>
+                  </select></label
+                >
+                <label v-if="repeatRule !== 'custom'"
+                  >执行时刻<input v-model="repeatTime" type="time" required @input="applyRepeat"
+                /></label>
+              </div>
+              <label v-if="draft.kind === 'cron' && repeatRule === 'custom'"
+                >Cron 规则<input v-model="cron" placeholder="0 9 * * 1-5" required /><small
+                  >依次为分钟、小时、日、月、星期；示例为工作日 09:00。</small
+                ></label
+              >
+              <label v-if="draft.kind === 'once'"
+                >执行时间（本机时区）<input
+                  v-model="localRunAt"
+                  type="datetime-local"
+                  step="1"
+                  required
+                /><small>{{ browserTimezone }}；保存时转换为带时区的时间。</small></label
+              >
+              <label
+                >周期规则时区<input
+                  v-model="draft.timezone"
+                  list="schedule-timezones"
+                  placeholder="Asia/Shanghai"
+                  required
+                /><small
+                  >周期规则按此时区计算；夏令时重复时刻执行一次，缺失时刻记录跳过。</small
+                ></label
+              >
+              <datalist id="schedule-timezones">
+                <option value="Asia/Shanghai">中国标准时间</option>
+                <option value="Asia/Singapore">新加坡时间</option>
+                <option value="Asia/Tokyo">日本时间</option>
+                <option value="Europe/London">伦敦时间</option>
+                <option value="America/New_York">纽约时间</option>
+                <option value="UTC">协调世界时</option>
+              </datalist>
+              <details :open="!!startsAt || !!endsAt">
+                <summary>高级规则：生效边界与冲突处理</summary>
+                <div class="form-grid">
+                  <label
+                    >开始边界（可选）<input v-model="startsAt" placeholder="2026-10-10T00:00:00Z"
+                  /></label>
+                  <label
+                    >结束边界（可选）<input v-model="endsAt" placeholder="2026-12-31T23:59:59Z"
+                  /></label>
+                  <label
+                    >漏跑处理<select v-model="draft.misfirePolicy">
+                      <option value="skip">跳过已错过的触发</option>
+                      <option value="run_once">恢复时补最近一次</option>
+                    </select></label
+                  >
+                  <label
+                    >前次未结束时<select v-model="draft.overlapPolicy">
+                      <option value="skip">跳过本次</option>
+                      <option value="queue_one">保留一个待执行任务</option>
+                    </select></label
+                  >
+                </div>
+              </details>
+              <label
+                >作用范围<select v-model="targetScope">
+                  <option value="deck">整份文稿</option>
+                  <option value="page">指定页面</option>
+                  <option value="object">指定对象</option>
+                </select></label
+              >
+              <label v-if="targetScope !== 'deck' && targetModel"
+                >选择页面<select multiple v-model="selectedPageIds">
+                  <option v-for="(id, index) in targetModel.slideOrder" :key="id" :value="id">
+                    第 {{ index + 1 }} 页
+                  </option>
+                </select></label
+              >
+              <label v-if="targetScope === 'object' && targetModel"
+                >选择对象<select multiple v-model="selectedObjectIds">
+                  <option v-for="item in targetObjects" :key="item.id" :value="item.id">
+                    {{ item.label }}
+                  </option>
+                </select></label
+              >
+              <p v-if="targetReadError" class="muted" role="status">{{ targetReadError }}</p>
+              <details v-if="targetScope !== 'deck'">
+                <summary>高级目标身份</summary>
+                <label>页面 ID（用逗号分隔）<input v-model="pageIds" required /></label>
+                <label v-if="targetScope === 'object'"
+                  >对象 ID（用逗号分隔）<input v-model="objectIds" required
+                /></label>
+              </details>
+              <label
+                >任务指令<textarea
+                  v-model="prompt"
+                  rows="3"
+                  placeholder="例如：核对数据单位与图表说明"
+                />
+              </label>
+              <label class="checkbox"
+                ><input v-model="draft.enabled" type="checkbox" />启用未来触发</label
+              >
+              <p class="muted">
+                停用不取消已经受理的任务。每次触发读取当前资料范围并重新检查权限。
+              </p>
+            </fieldset>
+            <div class="actions">
+              <ElButton
+                v-if="canManage"
+                class="primary"
+                :disabled="busy || unknown || (!!selectedId && !etag)"
+                native-type="submit"
+                type="primary"
+              >
+                {{ selectedId ? '保存定时规则' : '创建定时任务' }}
+              </ElButton>
+              <ElButton
+                v-if="unknown && !selectedId"
+                native-type="button"
+                :disabled="busy"
+                @click="retryCreate"
+              >
+                重试原创建请求
+              </ElButton>
+              <ElButton
+                v-if="selectedId"
+                native-type="button"
+                :disabled="busy"
+                @click="readCurrent"
+              >
+                {{ unknown ? '核对当前规则' : '读取当前规则并保留草稿' }}
+              </ElButton>
+            </div>
+          </form>
+          <div v-if="current" class="calculation">
+            <p>
+              当前规则：{{ current.name }} · {{ current.enabled ? '已启用' : '已停用' }} ·
+              {{ ruleDescription(current) }}
+            </p>
+            <p>
+              下次本地时间：{{
+                current.calculation.nextLocalTime?.replace('T', ' ') ?? '无未来触发'
+              }}（{{ current.timezone }}）
+            </p>
           </div>
-        </form>
-        <div v-if="current" class="calculation">
-          <p>
-            当前规则：{{ current.name }} · {{ current.enabled ? '已启用' : '已停用' }} ·
-            {{ ruleDescription(current) }}
-          </p>
-          <p>
-            下次本地时间：{{
-              current.calculation.nextLocalTime?.replace('T', ' ') ?? '无未来触发'
-            }}（{{ current.timezone }}）
-          </p>
-        </div>
-      </section>
-      <section v-if="selectedId" class="panel history" aria-labelledby="schedule-history-title">
-        <header class="page-heading">
-          <h2 id="schedule-history-title">触发记录</h2>
-          <button :disabled="busy" @click="readHistory">刷新触发记录</button>
-        </header>
-        <p v-if="!occurrences.length && !historyError" class="muted">尚无触发记录。</p>
-        <p v-if="historyError" class="error" role="alert">{{ historyError }}</p>
-        <table v-if="occurrences.length" class="design-table">
-          <thead>
-            <tr>
-              <th>实例 / 任务</th>
-              <th>计划触发</th>
-              <th>实际投递</th>
-              <th>开始执行</th>
-              <th>状态</th>
-            </tr>
-          </thead>
-          <tbody>
-            <tr v-for="item in occurrences" :key="item.id">
-              <td>
+        </section>
+        <section v-if="selectedId" class="panel history" aria-labelledby="schedule-history-title">
+          <header class="page-heading">
+            <h2 id="schedule-history-title">触发记录</h2>
+            <ElButton :disabled="busy" @click="readHistory" native-type="button"
+              >刷新触发记录</ElButton
+            >
+          </header>
+          <p v-if="!occurrences.length && !historyError" class="muted">尚无触发记录。</p>
+          <p v-if="historyError" class="error" role="alert">{{ historyError }}</p>
+          <ElTable v-if="occurrences.length" class="design-table" :data="occurrences"
+            ><UiTableColumn1 min-width="200"
+              ><template #header>实例 / 任务</template
+              ><template #default="{ row: item }">
                 <strong class="record-id">{{ item.id }}</strong
                 ><small>任务：{{ item.taskId }}</small>
                 <TaskLink
@@ -310,27 +341,40 @@
                   :task-id="item.taskId"
                   :can-read="!!session.me?.personalActions.includes('task.read')"
                   label="查看触发任务"
-                />
-              </td>
-              <td>
+                /> </template></UiTableColumn1
+            ><UiTableColumn1 min-width="160"
+              ><template #header>计划触发</template
+              ><template #default="{ row: item }">
                 {{ item.localPlannedAt }}<small>{{ item.timezone }}</small
                 ><small v-if="item.coveredFrom"
                   >覆盖：{{ date(item.coveredFrom) }} — {{ date(item.coveredTo) }}</small
                 >
-              </td>
-              <td>{{ item.dispatchedAt ? date(item.dispatchedAt) : '尚未投递' }}</td>
-              <td>{{ item.startedAt ? date(item.startedAt) : '尚未执行' }}</td>
-              <td>
+              </template></UiTableColumn1
+            ><UiTableColumn1 min-width="160"
+              ><template #header>实际投递</template
+              ><template #default="{ row: item }">{{
+                item.dispatchedAt ? date(item.dispatchedAt) : '尚未投递'
+              }}</template></UiTableColumn1
+            ><UiTableColumn1 min-width="160"
+              ><template #header>开始执行</template
+              ><template #default="{ row: item }">{{
+                item.startedAt ? date(item.startedAt) : '尚未执行'
+              }}</template></UiTableColumn1
+            ><UiTableColumn1 min-width="240"
+              ><template #header>状态</template
+              ><template #default="{ row: item }">
                 <span class="design-pill">{{ states[item.status] }}</span
                 ><small>{{ decisions[item.decision] }}</small
                 ><small v-if="item.mergedIntoId">合并至：{{ item.mergedIntoId }}</small>
-              </td>
-            </tr>
-          </tbody>
-        </table>
-        <button v-if="historyCursor" :disabled="busy" @click="moreHistory">加载更多触发记录</button>
-      </section>
-    </div>
+              </template></UiTableColumn1
+            ><template #empty><span class="table-empty-placeholder" /></template
+          ></ElTable>
+          <ElButton v-if="historyCursor" :disabled="busy" @click="moreHistory" native-type="button"
+            >加载更多触发记录</ElButton
+          >
+        </section>
+      </div></ElDrawer
+    >
     <dialog
       v-if="discardTarget !== undefined"
       ref="discardDialog"
@@ -343,13 +387,16 @@
       </h2>
       <p>当前草稿尚未保存，切换定义会丢弃这些修改。</p>
       <div class="actions">
-        <button @click="dismissDiscard">继续编辑</button
-        ><button @click="discardAndSwitch">放弃草稿并切换</button>
+        <ElButton @click="dismissDiscard" native-type="button">继续编辑</ElButton
+        ><ElButton @click="discardAndSwitch" native-type="button">放弃草稿并切换</ElButton>
       </div>
     </dialog>
   </section>
 </template>
 <script setup lang="ts">
+import { ElTable, ElTableColumn, ElButton, ElDrawer } from 'element-plus'
+import CursorPager from '../ui/CursorPager.vue'
+
 import {
   computed,
   nextTick,
@@ -381,6 +428,12 @@ import {
 } from './schedule-create-recovery'
 const session = useSession()
 const ownerId = session.me?.user.id
+const editorOpen = ref(false)
+function closeEditor() {
+  if (busy.value) return
+  // 未知创建已持久化原请求，收起不会换键；切换规则仍须核对原结果。
+  editorOpen.value = false
+}
 let alive = true,
   accessEpoch = 0,
   mounted = false
@@ -559,7 +612,6 @@ const baseline = ref(''),
 const discardTarget = ref<string | null | undefined>(undefined),
   discardDialog = ref<HTMLDialogElement>(),
   discardHeading = ref<HTMLElement>()
-let switchTrigger: HTMLElement | null = null
 watch(
   canRead,
   (allowed) => {
@@ -590,6 +642,7 @@ function restoreCreation() {
     etag.value = null
     occurrences.value = []
     historyCursor.value = null
+    editorOpen.value = true
     sent = saved
     setDraft(saved.body)
     unknown.value = true
@@ -607,8 +660,7 @@ function protectExit(event: BeforeUnloadEvent) {
     event.returnValue = ''
   }
 }
-async function requestSelect(id: string, event: Event) {
-  switchTrigger = event.currentTarget as HTMLElement
+async function requestSelect(id: string) {
   if (dirty.value && canManage.value) await confirmDiscard(id)
   else await select(id)
 }
@@ -622,7 +674,9 @@ async function dismissDiscard() {
   discardDialog.value?.close()
   discardTarget.value = undefined
   await nextTick()
-  switchTrigger?.focus()
+  editorOpen.value = true
+  await nextTick()
+  heading.value?.focus()
 }
 async function discardAndSwitch() {
   const target = discardTarget.value
@@ -822,13 +876,13 @@ async function history(append = false) {
 }
 const readHistory = () => run(() => history()),
   moreHistory = () => run(() => history(true))
-async function newSchedule(event?: Event) {
+async function newSchedule() {
   if (busy.value || unknown.value) return
-  if (event?.currentTarget instanceof HTMLElement) switchTrigger = event.currentTarget
   if (dirty.value && canManage.value) {
     await confirmDiscard(null)
     return
   }
+  editorOpen.value = true
   selectedId.value = null
   current.value = null
   etag.value = null
@@ -846,6 +900,7 @@ async function select(id: string) {
     const result = await api.request<Schedule>(`/schedules/${id}`, { schema: 'Schedule' })
     if (!valid(epoch)) return
     if (result.data.id !== id) throw new Error('定时定义回执身份不一致。')
+    editorOpen.value = true
     selectedId.value = id
     current.value = result.data
     etag.value = result.etag
@@ -991,6 +1046,16 @@ onBeforeUnmount(() => {
   discardDialog.value?.close()
   window.removeEventListener('beforeunload', protectExit)
 })
+const uiTableRows0 = () => items.value
+type UiTableRow0 = ReturnType<typeof uiTableRows0>[number]
+const uiTableRows1 = () => occurrences.value
+type UiTableRow1 = ReturnType<typeof uiTableRows1>[number]
+function uiTableRowClass0({ row: item }: { row: UiTableRow0 }) {
+  return selectedId.value === item.id ? 'is-selected' : ''
+}
+// 列组件独立于表格推导类型，显式绑定协议行类型才能保留单元格的严格检查。
+const UiTableColumn0 = ElTableColumn<UiTableRow0>
+const UiTableColumn1 = ElTableColumn<UiTableRow1>
 </script>
 <style scoped>
 .page-heading {
@@ -1008,14 +1073,6 @@ onBeforeUnmount(() => {
 .schedule-layout > .panel {
   margin: 0;
   min-width: 0;
-}
-@media (min-width: 1920px) {
-  .schedule-layout {
-    grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr);
-  }
-  .schedule-layout > .history {
-    grid-column: 1 / -1;
-  }
 }
 .panel {
   border: 1px solid #e1e7ef;
@@ -1112,5 +1169,25 @@ label {
   height: 1px;
   overflow: hidden;
   clip-path: inset(50%);
+}
+.schedule-toolbar {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 20px;
+  margin-bottom: 20px;
+}
+.schedule-toolbar p {
+  margin: 0;
+}
+.schedule-editor > header {
+  display: flex;
+  justify-content: flex-end;
+  padding-top: 20px;
+}
+.schedule-editor > .panel {
+  padding: 20px 0;
+  border: 0;
+  margin: 0;
 }
 </style>

@@ -7,7 +7,7 @@
   >
     <header>
       <h2 id="deck-metadata-title" ref="heading" tabindex="-1">{{ label }}</h2>
-      <button :disabled="busy" @click="close">关闭</button>
+      <ElButton :disabled="busy" @click="close" native-type="button">关闭</ElButton>
     </header>
     <p class="muted">{{ deck.title }}</p>
     <form @submit.prevent="save">
@@ -33,17 +33,30 @@
         </dl>
       </div>
       <footer>
-        <button v-if="unknown" type="button" :disabled="busy || !canManage" @click="reconcile">
+        <ElButton
+          v-if="unknown"
+          native-type="button"
+          :disabled="busy || !canManage"
+          @click="reconcile"
+        >
           核对当前状态
-        </button>
-        <button v-else class="primary" :disabled="busy || !canManage || !current">
+        </ElButton>
+        <ElButton
+          v-else
+          class="primary"
+          :disabled="busy || !canManage || !current"
+          native-type="submit"
+          type="primary"
+        >
           {{ review ? '确认基于当前状态保存' : '确认' + label }}
-        </button>
+        </ElButton>
       </footer>
     </form>
   </dialog>
 </template>
 <script setup lang="ts">
+import { ElButton } from 'element-plus'
+
 import { computed, nextTick, onBeforeUnmount, onMounted, ref } from 'vue'
 import type { Deck, DeckPatch } from '@aippt/protocol/types'
 import { api, ApiError } from '../shared/api'

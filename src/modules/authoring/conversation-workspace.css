@@ -9,7 +9,7 @@
 }
 .conversation-columns {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(340px, 32%);
+  grid-template-columns: minmax(0, 1.3fr) minmax(360px, 1fr);
   gap: 24px;
   align-items: stretch;
   flex: 1;
@@ -17,7 +17,7 @@
 }
 .conversation-workspace:not(.editing) {
   /* 对话和上下文独立滚动，长会话中输入框和文稿操作始终可达。 */
-  height: calc(100dvh - 70px);
+  height: calc(100dvh - 56px);
   display: flex;
   flex-direction: column;
   padding-top: 24px;
@@ -159,25 +159,11 @@
   padding: 5px 10px;
   font-size: 14px;
 }
-.context-navigation {
-  display: flex;
-  gap: 14px;
-  flex-wrap: wrap;
-  margin: 16px 0 0;
-  padding: 12px 0;
-  border-block: 1px solid #e5e9f1;
-}
-.context-navigation button {
-  min-height: 28px;
-  padding: 0;
-  border: 0;
-  background: transparent;
-  color: #3157d5;
-  font-size: 14px;
+.context-tabs {
+  margin-top: 14px;
 }
 .context-section {
-  padding: 18px 0;
-  border-bottom: 1px solid #e5e9f1;
+  padding: 10px 0;
   scroll-margin-top: 16px;
 }
 .document-summary :deep(.brief-outline-panel),
@@ -496,4 +482,16 @@ form .row-actions {
 .page-list button[aria-pressed='true'] {
   border-color: #3157d5;
   color: #3157d5;
+}
+
+.proposal-panel {
+  padding: 0;
+  border: 0;
+  background: transparent;
+}
+.proposal-card {
+  border: 0;
+  border-radius: 0;
+  padding: 16px 0;
+  border-top: 1px solid var(--ui-border);
 }

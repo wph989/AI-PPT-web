@@ -5,40 +5,38 @@
         <h2 id="concurrency-heading" tabindex="-1">平台队列与并发</h2>
         <p>调整立即约束新的任务执行。调低限额会等待当前任务释放占用，已运行任务继续执行。</p>
       </div>
-      <button :disabled="loading || rows.some((row) => row.busy)" @click="load()">刷新占用</button>
+      <ElButton
+        native-type="submit"
+        :disabled="loading || rows.some((row) => row.busy)"
+        @click="load()"
+        >刷新占用</ElButton
+      >
     </header>
     <p v-if="error" role="alert" class="failure">{{ error }}</p>
     <p v-if="loading" role="status">正在读取并发配置…</p>
     <p v-else-if="!rows.length && !error">当前没有可用的任务并发配置。</p>
     <p v-if="error && rows.length" role="status">当前为上次读取的配置与占用，请刷新后核对。</p>
-    <table v-if="rows.length" class="design-table config-table">
-      <thead>
-        <tr>
-          <th>作用域</th>
-          <th>保存上限</th>
-          <th>当前占用</th>
-          <th>配置版本</th>
-          <th>操作</th>
-        </tr>
-      </thead>
-      <tbody>
-        <tr
-          v-for="row in rows"
-          :key="row.config.id"
-          :data-selected="(selectedConfig ?? rows[0]?.config.id) === row.config.id"
-        >
-          <td>{{ name(row.config) }}</td>
-          <td>{{ row.config.value.maxConcurrency }}</td>
-          <td>{{ row.config.occupancy }}</td>
-          <td>v{{ row.config.revision }}</td>
-          <td>
-            <button @click="selectRow(row.config.id)">
-              {{ canManage ? '编辑配置' : '查看配置' }}
-            </button>
-          </td>
-        </tr>
-      </tbody>
-    </table>
+    <ElTable
+      v-if="rows.length"
+      :data="rows"
+      class="design-table config-table"
+      :row-class-name="uiTableRowClass0"
+      ><UiTableColumn0 label="作用域" min-width="220"
+        ><template #default="{ row }">{{ name(row.config) }}</template></UiTableColumn0
+      ><UiTableColumn0 label="保存上限" min-width="130"
+        ><template #default="{ row }">{{
+          row.config.value.maxConcurrency
+        }}</template></UiTableColumn0
+      ><UiTableColumn0 label="当前占用" min-width="130"
+        ><template #default="{ row }">{{ row.config.occupancy }}</template></UiTableColumn0
+      ><UiTableColumn0 label="配置版本" min-width="130"
+        ><template #default="{ row }">v{{ row.config.revision }}</template></UiTableColumn0
+      ><UiTableColumn0 label="操作" min-width="160"
+        ><template #default="{ row }"
+          ><ElButton @click="selectRow(row.config.id)">查看与调整</ElButton></template
+        ></UiTableColumn0
+      ></ElTable
+    >
     <p class="muted">
       此处显示已保存的执行限额与有效执行占用。队列取件状态另需队列读取权限，与并发配置分别核对。
     </p>
@@ -75,20 +73,30 @@
             :disabled="row.busy || row.unknown"
         /></label>
         <div class="row-actions">
-          <button v-if="canManage" class="primary" :disabled="row.busy || row.unknown || row.stale">
-            保存并发</button
-          ><button type="button" :disabled="row.busy" @click="read(row)">
+          <ElButton
+            type="primary"
+            native-type="submit"
+            v-if="canManage"
+            class="primary"
+            :disabled="row.busy || row.unknown || row.stale"
+          >
+            保存并发</ElButton
+          ><ElButton native-type="button" :disabled="row.busy" @click="read(row)">
             {{ row.unknown ? '核对保存结果' : '读取当前值' }}
-          </button>
+          </ElButton>
         </div>
       </form>
       <p v-if="row.message" role="status" class="notice">{{ row.message }}</p>
       <p v-if="row.error" role="alert" class="failure">{{ row.error }}</p>
     </section>
-    <button v-if="cursor" :disabled="loading" @click="load(true)">加载更多配置</button>
+    <ElButton native-type="submit" v-if="cursor" :disabled="loading" @click="load(true)"
+      >加载更多配置</ElButton
+    >
   </article>
 </template>
 <script setup lang="ts">
+import { ElTable, ElTableColumn, ElButton } from 'element-plus'
+
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import type { ConfigList, RuntimeConfig, RuntimeSetting } from '@aippt/protocol/types'
 import { api, ApiError } from '../shared/api'
@@ -291,6 +299,13 @@ onBeforeUnmount(() => {
   active = false
   epoch++
 })
+const uiTableRows0 = () => rows.value
+type UiTableRow0 = ReturnType<typeof uiTableRows0>[number]
+function uiTableRowClass0({ row: row }: { row: UiTableRow0 }) {
+  return (selectedConfig.value ?? rows.value[0]?.config.id) === row.config.id ? 'is-selected' : ''
+}
+// 列组件独立于表格推导类型，显式绑定协议行类型才能保留单元格的严格检查。
+const UiTableColumn0 = ElTableColumn<UiTableRow0>
 </script>
 <style scoped>
 header {

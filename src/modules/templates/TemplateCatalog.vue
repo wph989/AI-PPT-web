@@ -1,29 +1,30 @@
 <template>
   <section class="design-page" aria-labelledby="template-title">
-    <header class="design-heading">
-      <div>
-        <h1 id="template-title">模板与布局</h1>
-        <p class="muted">预览真实模板，在线调整并保存自己的模板版本。</p>
-      </div>
-      <button
-        ref="importButton"
-        aria-label="＋ 导入模板"
-        class="primary"
-        :disabled="!canCreate || busy"
-        :title="
-          workspaceId
-            ? '当前导入入口用于个人模板，请切换到我的模板'
-            : canCreate
-              ? '上传本地PPTX模板'
-              : '需要个人模板创建、资产创建和上传管理权限'
-        "
-        @click="openCreate"
-      >
-        <svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true">
-          <path d="M12 16V3m-5 5 5-5 5 5M4 15v5h16v-5" /></svg
-        >导入模板
-      </button>
-    </header>
+    <PageHeader
+      id="template-title"
+      title="模板与布局"
+      description="选择模板作为创作起点，管理个人与团队的品牌版式。"
+      ><template #actions>
+        <button
+          ref="importButton"
+          aria-label="＋ 导入模板"
+          class="primary"
+          :disabled="!canCreate || busy"
+          :title="
+            workspaceId
+              ? '当前导入入口用于个人模板，请切换到我的模板'
+              : canCreate
+                ? '上传本地PPTX模板'
+                : '需要个人模板创建、资产创建和上传管理权限'
+          "
+          @click="openCreate"
+        >
+          <svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true">
+            <path d="M12 16V3m-5 5 5-5 5 5M4 15v5h16v-5" /></svg
+          >导入模板
+        </button>
+      </template></PageHeader
+    >
     <details class="template-introduction">
       <summary>模板与布局使用说明</summary>
       <p>模板管理配色与品牌，布局承载封面、观点、数据和行动计划。</p>
@@ -47,62 +48,30 @@
           ><span class="sr-only">搜索模板</span
           ><input v-model="queryDraft" maxlength="200" placeholder="搜索模板名称" :disabled="busy"
         /></label>
-        <button :disabled="busy || !canRead">查询</button>
-        <button v-if="query || queryDraft" type="button" :disabled="busy" @click="clearSearch">
+        <ElButton :disabled="busy || !canRead" native-type="submit">查询</ElButton>
+        <ElButton
+          v-if="query || queryDraft"
+          native-type="button"
+          :disabled="busy"
+          @click="clearSearch"
+        >
           清除
-        </button>
-        <button type="button" :disabled="busy" @click="refreshCatalog">刷新列表</button>
+        </ElButton>
+        <ElButton native-type="button" :disabled="busy" @click="refreshCatalog">刷新列表</ElButton>
       </form>
-    </div>
-    <!-- 可用范围优先显示；未开放筛选渐进展开，避免把整排灰色控件当作可用能力。 -->
-    <div class="template-filter-bar">
-      <details class="unavailable-filters">
-        <summary>更多筛选 · 尚未开放</summary>
-        <nav class="line-tabs template-tabs" aria-label="模板浏览分类">
-          <button aria-current="page">全部模板</button>
-          <button disabled title="按上传者分类尚未开放">我的上传</button>
-          <button disabled title="请在具体模板版本中查看布局与槽位">布局与槽位</button>
-        </nav>
-        <div class="template-filters">
-          <label
-            >用途<select disabled title="用途筛选尚未开放">
-              <option>全部用途</option>
-            </select></label
-          >
-          <label
-            >比例<select disabled title="比例筛选尚未开放">
-              <option>全部比例</option>
-            </select></label
-          >
-          <label
-            >风格<select disabled title="风格筛选尚未开放">
-              <option>全部风格</option>
-            </select></label
-          >
-          <label
-            >状态<select disabled title="状态筛选尚未开放">
-              <option>全部状态</option>
-            </select></label
-          >
-          <label
-            >版本<select disabled title="版本筛选尚未开放">
-              <option>全部版本</option>
-            </select></label
-          >
-        </div>
-      </details>
     </div>
     <div class="template-scope-note">
       <p class="muted">
         {{ workspaceId ? '按当前团队授权预览与核验共享模板。' : '查看和管理当前账号的个人模板。' }}
       </p>
-      <button
+      <ElButton
         v-if="session.workspaceCursor"
         :disabled="session.busy || detailPending || editor"
         @click="session.moreWorkspaces"
+        native-type="button"
       >
         加载更多团队
-      </button>
+      </ElButton>
     </div>
     <p v-if="error" class="error" role="alert">{{ error }}</p>
     <p v-if="notice" role="status">{{ notice }}</p>
@@ -111,90 +80,111 @@
         {{ total === null ? `本页 ${items.length} 套模板 · 总数待统计` : `找到 ${total} 套模板` }}
       </p>
       <div class="view-toggle">
-        <button
+        <ElButton
           :disabled="detailPending"
           :aria-pressed="layout === 'cards'"
           @click="layout = 'cards'"
+          native-type="button"
         >
-          卡片</button
-        ><button
+          卡片</ElButton
+        ><ElButton
           :disabled="detailPending"
           :aria-pressed="layout === 'list'"
           @click="layout = 'list'"
+          native-type="button"
         >
           列表
-        </button>
+        </ElButton>
       </div>
     </div>
-    <table v-if="layout === 'list'" class="design-table">
-      <thead>
-        <tr>
-          <th>模板</th>
-          <th>状态</th>
-          <th>范围</th>
-          <th>操作</th>
-        </tr>
-      </thead>
-      <tbody>
-        <tr v-for="item in items" :key="item.id">
-          <td>
-            <button
-              class="template-name"
-              :title="item.name"
-              :disabled="detailPending || detailDirty"
-              @click="openPreview(item, $event)"
-            >
-              {{ item.name }}</button
-            ><small>{{ item.id }}</small>
-          </td>
-          <td>{{ names[item.status] }}</td>
-          <td>{{ item.visibility === 'private' ? '个人' : '团队共享' }}</td>
-          <td>
-            <button :disabled="detailPending || detailDirty" @click="openPreview(item, $event)">
-              在线预览
-            </button>
-            <button :disabled="detailPending || detailDirty" @click="openVersions(item, $event)">
-              查看版本
-            </button>
-          </td>
-        </tr>
-      </tbody>
-    </table>
+    <ElTable v-if="layout === 'list'" class="design-table" :data="items"
+      ><UiTableColumn0 min-width="200"
+        ><template #header>模板</template
+        ><template #default="{ row: item }">
+          <ElButton
+            class="template-name"
+            link
+            :title="item.name"
+            :disabled="detailPending || detailDirty"
+            @click="openPreview(item, $event)"
+            native-type="button"
+          >
+            {{ item.name }}</ElButton
+          ><small>{{ item.id }}</small>
+        </template></UiTableColumn0
+      ><UiTableColumn0 min-width="160"
+        ><template #header>状态</template
+        ><template #default="{ row: item }">{{ names[item.status] }}</template></UiTableColumn0
+      ><UiTableColumn0 min-width="160"
+        ><template #header>范围</template
+        ><template #default="{ row: item }">{{
+          item.visibility === 'private' ? '个人' : '团队共享'
+        }}</template></UiTableColumn0
+      ><UiTableColumn0 min-width="240"
+        ><template #header>操作</template
+        ><template #default="{ row: item }">
+          <ElButton
+            :disabled="detailPending || detailDirty"
+            @click="openPreview(item, $event)"
+            native-type="button"
+          >
+            在线预览
+          </ElButton>
+          <ElButton
+            :disabled="detailPending || detailDirty"
+            @click="openVersions(item, $event)"
+            native-type="button"
+          >
+            查看版本
+          </ElButton>
+        </template></UiTableColumn0
+      ><template #empty><span class="table-empty-placeholder" /></template
+    ></ElTable>
     <div v-else class="catalog-cards">
       <article v-for="item in items" :key="item.id">
-        <button
+        <ElButton
           class="template-cover-trigger"
+          text
           :disabled="detailPending || detailDirty"
           :aria-label="`预览${item.name}`"
           @click="openPreview(item, $event)"
+          native-type="button"
         >
           <TemplateCover :template="item" :workspace-id="workspaceId" :can-read="canRead" />
-        </button>
+        </ElButton>
         <div class="template-card-body">
           <h3>
-            <button
+            <ElButton
               class="template-name"
+              link
               :title="item.name"
               :disabled="detailPending || detailDirty"
               @click="openPreview(item, $event)"
+              native-type="button"
             >
               {{ item.name }}
-            </button>
+            </ElButton>
           </h3>
           <p>
             {{ names[item.status] }} · {{ item.visibility === 'private' ? '个人' : '团队共享' }}
           </p>
           <div class="template-card-actions">
-            <button
+            <ElButton
               class="primary"
               :disabled="detailPending || detailDirty"
               @click="openPreview(item, $event)"
+              native-type="button"
+              type="primary"
             >
               在线预览
-            </button>
-            <button :disabled="detailPending || detailDirty" @click="openVersions(item, $event)">
+            </ElButton>
+            <ElButton
+              :disabled="detailPending || detailDirty"
+              @click="openVersions(item, $event)"
+              native-type="button"
+            >
               查看版本
-            </button>
+            </ElButton>
           </div>
         </div>
       </article>
@@ -212,21 +202,18 @@
           : '当前范围没有读取模板的权限。'
       }}
     </p>
-    <div class="design-pager">
-      <span
-        >第 {{ pageHistory.length + 1 }} 页 ·
-        {{ total === null ? '总数待统计' : `共 ${total} 个模板` }}</span
-      >
-      <label
-        >每页模板<select v-model.number="limit" :disabled="busy" @change="resetPage">
-          <option :value="10">10</option>
-          <option :value="20">20</option>
-          <option :value="50">50</option>
-        </select></label
-      >
-      <button :disabled="busy || !pageHistory.length" @click="previousPage">上一页</button
-      ><button :disabled="busy || !cursor" @click="nextPage">下一页</button>
-    </div>
+    <CursorPager
+      id="template-page-size"
+      :page="pageHistory.length + 1"
+      :count="items.length"
+      :total="total"
+      v-model:size="limit"
+      :has-next="!!cursor"
+      :disabled="busy"
+      @size="resetPage"
+      @previous="previousPage"
+      @next="nextPage"
+    />
     <TemplateImportPanel v-if="editor" @close="closeImport" @accepted="importAccepted" />
     <TemplateWorkspace
       v-if="previewTemplate"
@@ -251,7 +238,12 @@
         <h2 id="template-version-title" ref="versionHeading" tabindex="-1">
           {{ selected.name }} · 版本
         </h2>
-        <button :disabled="detailPending || detailDirty" @click="closeVersions">关闭</button>
+        <ElButton
+          :disabled="detailPending || detailDirty"
+          @click="closeVersions"
+          native-type="button"
+          >关闭</ElButton
+        >
       </header>
       <TemplateLifecyclePanel
         :key="selected.id"
@@ -267,56 +259,57 @@
       <p v-if="versionBusy" role="status">正在读取模板版本…</p>
       <p v-else-if="versionError" class="error" role="alert">{{ versionError }}</p>
       <p v-else-if="!versions.length" role="status">当前暂无模板版本。</p>
-      <table v-else class="design-table">
-        <thead>
-          <tr>
-            <th>版本</th>
-            <th>状态</th>
-            <th>生成就绪</th>
-            <th>操作</th>
-          </tr>
-        </thead>
-        <tbody>
-          <tr
-            v-for="version in versions"
-            :key="version.id"
-            :class="{ 'selected-version': detail?.id === version.id }"
-          >
-            <td>{{ version.id }}</td>
-            <td>{{ versionNames[version.status] }}</td>
-            <td>{{ readinessNames[version.generationReadiness.state] }}</td>
-            <td class="version-controls">
-              <button
-                :disabled="detailPending || detailDirty"
-                :aria-pressed="detail?.id === version.id"
-                @click="detail = version"
-              >
-                查看报告与布局
-              </button>
-              <button
-                class="primary"
-                :disabled="detailPending || detailDirty || !canStart(version)"
-                :title="
-                  canStart(version)
-                    ? selectionMode === 'change'
-                      ? '为当前文稿选择此确切版本'
-                      : '使用此确切版本起稿'
-                    : '需要文稿创建权限，以及已发布、可用于生成的模板版本'
-                "
-                @click="emit('start', version.id, $event.currentTarget as HTMLElement, workspaceId)"
-              >
-                {{ selectionMode === 'change' ? '选择此版本换模板' : '使用此版本创作' }}
-              </button>
-            </td>
-          </tr>
-        </tbody>
-      </table>
-      <button
+      <ElTable v-else class="design-table" :data="versions"
+        ><UiTableColumn1 min-width="200"
+          ><template #header>版本</template
+          ><template #default="{ row: version }">{{ version.id }}</template></UiTableColumn1
+        ><UiTableColumn1 min-width="160"
+          ><template #header>状态</template
+          ><template #default="{ row: version }">{{
+            versionNames[version.status]
+          }}</template></UiTableColumn1
+        ><UiTableColumn1 min-width="160"
+          ><template #header>生成就绪</template
+          ><template #default="{ row: version }">{{
+            readinessNames[version.generationReadiness.state]
+          }}</template></UiTableColumn1
+        ><UiTableColumn1 min-width="240"
+          ><template #header>操作</template
+          ><template #default="{ row: version }">
+            <ElButton
+              :disabled="detailPending || detailDirty"
+              :aria-pressed="detail?.id === version.id"
+              @click="detail = version"
+              native-type="button"
+            >
+              查看报告与布局
+            </ElButton>
+            <ElButton
+              class="primary"
+              :disabled="detailPending || detailDirty || !canStart(version)"
+              :title="
+                canStart(version)
+                  ? selectionMode === 'change'
+                    ? '为当前文稿选择此确切版本'
+                    : '使用此确切版本起稿'
+                  : '需要文稿创建权限，以及已发布、可用于生成的模板版本'
+              "
+              @click="emit('start', version.id, $event.currentTarget as HTMLElement, workspaceId)"
+              native-type="button"
+              type="primary"
+            >
+              {{ selectionMode === 'change' ? '选择此版本换模板' : '使用此版本创作' }}
+            </ElButton>
+          </template></UiTableColumn1
+        ><template #empty><span class="table-empty-placeholder" /></template
+      ></ElTable>
+      <ElButton
         :disabled="detailPending || versionBusy || !versionCursor"
         @click="showVersions(selected, true)"
+        native-type="button"
       >
         加载更多模板版本
-      </button>
+      </ElButton>
       <TemplateVersionDetails
         v-if="detail"
         :key="`${workspaceId ?? 'personal'}:${detail.id}`"
@@ -334,6 +327,10 @@
   </section>
 </template>
 <script setup lang="ts">
+import PageHeader from '../ui/PageHeader.vue'
+import CursorPager from '../ui/CursorPager.vue'
+import { ElTable, ElTableColumn, ElButton } from 'element-plus'
+
 import {
   computed,
   defineAsyncComponent,
@@ -782,6 +779,13 @@ onBeforeUnmount(() => {
   versionRequest++
   scopeRequest++
 })
+const uiTableRows0 = () => items.value
+type UiTableRow0 = ReturnType<typeof uiTableRows0>[number]
+const uiTableRows1 = () => versions.value
+type UiTableRow1 = ReturnType<typeof uiTableRows1>[number]
+// 列组件独立于表格推导类型，显式绑定协议行类型才能保留单元格的严格检查。
+const UiTableColumn0 = ElTableColumn<UiTableRow0>
+const UiTableColumn1 = ElTableColumn<UiTableRow1>
 </script>
 <style scoped>
 .template-introduction {
@@ -803,8 +807,8 @@ onBeforeUnmount(() => {
   align-items: flex-end;
   gap: 16px;
   padding: 16px 0;
-  border-block: 1px solid #dbe3f1;
-  margin-bottom: 0;
+
+  margin-bottom: 18px;
 }
 .template-scope-field {
   display: grid;
@@ -915,7 +919,7 @@ onBeforeUnmount(() => {
 .template-card-actions {
   display: flex;
   gap: 12px;
-  margin-top: auto;
+  margin-top: 12px;
 }
 .template-cover-trigger {
   display: block;
@@ -948,9 +952,9 @@ onBeforeUnmount(() => {
 }
 .template-card-body h3 {
   width: 100%;
-  min-height: 54px;
+  min-height: 0;
   margin: 0;
-  font-size: 18px;
+  font-size: 16px;
   overflow-wrap: anywhere;
 }
 .template-card-body .template-name {
@@ -990,5 +994,17 @@ onBeforeUnmount(() => {
 .design-table small {
   display: block;
   overflow-wrap: anywhere;
+}
+.template-cover-trigger {
+  height: auto;
+}
+.template-cover-trigger :deep(> span) {
+  display: block;
+  width: 100%;
+}
+.template-card-body p {
+  margin: 10px 0 0;
+  color: var(--ui-muted);
+  font-size: 13px;
 }
 </style>

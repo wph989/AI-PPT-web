@@ -27,18 +27,27 @@
     <p v-if="error" class="error" role="alert">{{ error }}</p>
     <p v-if="notice" class="design-notice" role="status">{{ notice }}</p>
     <div class="editor-actions">
-      <button
+      <ElButton
         v-if="canTest && model?.kind !== 'image_generation'"
         :disabled="busy || unknown || blocked || !!taskId || !resource.enabled"
         @click="start"
+        native-type="button"
       >
         {{ model ? '测试已保存模型' : '测试已保存供应商' }}
-      </button>
+      </ElButton>
       <button v-if="unknown" ref="retryButton" :disabled="busy" @click="send">
         核对测试受理结果
       </button>
-      <button v-if="taskId" :disabled="busy" @click="readTask">刷新测试状态</button>
-      <button v-if="taskId && terminal" :disabled="busy" @click="taskId = null">返回测试</button>
+      <ElButton v-if="taskId" :disabled="busy" @click="readTask" native-type="button"
+        >刷新测试状态</ElButton
+      >
+      <ElButton
+        v-if="taskId && terminal"
+        :disabled="busy"
+        @click="taskId = null"
+        native-type="button"
+        >返回测试</ElButton
+      >
     </div>
     <p v-if="taskId" class="muted">
       任务 {{ taskId }}。{{
@@ -50,6 +59,8 @@
   </section>
 </template>
 <script setup lang="ts">
+import { ElButton } from 'element-plus'
+
 import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue'
 import type {
   Accepted,

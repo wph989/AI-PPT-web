@@ -24,6 +24,7 @@
     "crypto-js": "4.2.0",
     "dexie": "4.0.11",
     "echarts": "6.0.0",
+    "element-plus": "2.14.8",
     "file-saver": "2.0.5",
     "hfmath": "0.0.2",
     "html-to-image": "1.11.13",

@@ -10,7 +10,7 @@
         <h2 id="export-history-title" tabindex="-1" ref="heading">导出历史</h2>
         <p class="muted">{{ deck.title }}</p>
       </div>
-      <button @click="close">关闭</button>
+      <ElButton @click="close" native-type="button">关闭</ElButton>
     </header>
     <p class="muted">每份文件对应导出时的保存版本。只有已完成存储的文件可以下载。</p>
     <BrowserExportPanel
@@ -19,7 +19,7 @@
       @published="load(false)"
       @save-version="emit('saveVersion')"
     />
-    <button :disabled="busy" @click="load(false)">刷新历史</button>
+    <ElButton :disabled="busy" @click="load(false)" native-type="button">刷新历史</ElButton>
     <p v-if="busy" role="status">正在读取导出记录…</p>
     <p v-if="error" class="error" role="alert">{{ error }}</p>
     <p v-if="notice" role="status">{{ notice }}</p>
@@ -55,24 +55,29 @@
           服务器尚未收到完成登记；本地已生成的文件可从上方面板继续上传，后台不会代替浏览器生成文件。
         </p>
         <div class="row-actions">
-          <button
+          <ElButton
             :disabled="
               !item.downloadEligible || item.state !== 'completed' || downloading === item.id
             "
             @click="download(item)"
+            native-type="button"
           >
             {{ downloading === item.id ? '获取下载链接…' : '下载 PPTX' }}
-          </button>
+          </ElButton>
         </div>
       </li>
     </ol>
     <footer>
       <span>已显示 {{ items.length }} 条授权记录</span
-      ><button :disabled="busy || !cursor" @click="load(true)">加载更多</button>
+      ><ElButton :disabled="busy || !cursor" @click="load(true)" native-type="button"
+        >加载更多</ElButton
+      >
     </footer>
   </dialog>
 </template>
 <script setup lang="ts">
+import { ElButton } from 'element-plus'
+
 import { computed, defineAsyncComponent, nextTick, onMounted, onBeforeUnmount, ref } from 'vue'
 import type { Deck, ExportList, ExportRun, DownloadTicket } from '@aippt/protocol/types'
 import { api } from '../shared/api'

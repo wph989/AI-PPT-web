@@ -5,9 +5,9 @@
         <h2 id="models-title">模型</h2>
         <p class="muted">管理允许能力、请求策略和最近测试。模型使用范围继承供应商。</p>
       </div>
-      <button
+      <ElButton
         ref="createButton"
-        class="primary"
+        type="primary"
         :disabled="!canManage || busy || editorOpen"
         :title="
           !canManage
@@ -21,7 +21,7 @@
         @click="open(null, $event)"
       >
         ＋ 新增模型
-      </button>
+      </ElButton>
     </header>
     <form class="provider-toolbar" @submit.prevent="search">
       <label
@@ -30,8 +30,8 @@
           maxlength="200"
           placeholder="输入名称或模型标识"
           :disabled="busy" /></label
-      ><button :disabled="busy || !canRead">查询</button
-      ><button type="button" :disabled="busy || !canRead" @click="load">刷新列表</button>
+      ><ElButton :disabled="busy || !canRead" native-type="submit">查询</ElButton
+      ><ElButton native-type="button" :disabled="busy || !canRead" @click="load">刷新列表</ElButton>
     </form>
     <div class="model-filters" aria-label="模型筛选">
       <label
@@ -77,89 +77,86 @@
     <p v-if="error" class="error" role="alert">{{ error }}</p>
     <p v-if="message" role="status">{{ message }}</p>
     <div class="ai-table-panel">
-      <table class="design-table">
-        <thead>
-          <tr>
-            <th>模型 / 来源</th>
-            <th>种类与允许能力</th>
-            <th>状态与请求策略</th>
-            <th>最近能力测试</th>
-            <th>操作</th>
-          </tr>
-        </thead>
-        <tbody>
-          <tr
-            v-for="provider in items"
-            :key="provider.id"
-            :data-selected="editorOpen && editingId === provider.id"
-          >
-            <td>
-              <strong>{{ provider.displayName }}</strong
-              ><small class="model-key">{{ provider.modelKey }}</small>
-              <small
-                >{{ provider.providerName }} ·
-                {{ provider.scope === 'personal' ? '个人' : '团队共享' }}</small
+      <ElTable class="design-table" :data="items" :row-class-name="uiTableRowClass0"
+        ><UiTableColumn0 min-width="200"
+          ><template #header>模型 / 来源</template
+          ><template #default="{ row: provider }">
+            <strong>{{ provider.displayName }}</strong
+            ><small class="model-key">{{ provider.modelKey }}</small>
+            <small
+              >{{ provider.providerName }} ·
+              {{ provider.scope === 'personal' ? '个人' : '团队共享' }}</small
+            >
+          </template></UiTableColumn0
+        ><UiTableColumn0 min-width="160"
+          ><template #header>种类与允许能力</template
+          ><template #default="{ row: provider }">
+            {{ kindLabels[provider.kind] }}
+            <div class="model-capability-tags">
+              <span v-for="capability in provider.capabilities" :key="capability">{{
+                capabilityLabels[capability]
+              }}</span>
+            </div>
+            <small v-if="provider.kind === 'embedding'">{{
+              provider.embeddingInputType === 'multimodal' ? '文本与图片' : '纯文本'
+            }}</small>
+          </template></UiTableColumn0
+        ><UiTableColumn0 min-width="160"
+          ><template #header>状态与请求策略</template
+          ><template #default="{ row: provider }">
+            <span class="design-pill" :class="{ failed: provider.availability !== 'available' }">{{
+              availabilityLabels[provider.availability]
+            }}</span
+            ><small
+              >额外重试 {{ provider.extraRetries }} 次 · 超时
+              {{ provider.timeoutSeconds }} 秒</small
+            ><small>{{ provider.apiMode }}</small>
+          </template></UiTableColumn0
+        ><UiTableColumn0 min-width="160"
+          ><template #header>最近能力测试</template
+          ><template #default="{ row: provider }">
+            {{ testStatus(provider)
+            }}<small v-if="provider.lastTest">{{ formatTime(provider.lastTest.startedAt) }}</small>
+          </template></UiTableColumn0
+        ><UiTableColumn0 min-width="240"
+          ><template #header>操作</template
+          ><template #default="{ row: provider }">
+            <div class="provider-row-actions">
+              <ElButton
+                class="text-button"
+                :aria-label="manages(provider) ? '编辑配置' : '查看配置'"
+                :title="actionTitle('config', provider)"
+                :disabled="editorOpen"
+                @click="open(provider.id, $event)"
+                native-type="button"
+                link
               >
-            </td>
-            <td>
-              {{ kindLabels[provider.kind] }}
-              <div class="model-capability-tags">
-                <span v-for="capability in provider.capabilities" :key="capability">{{
-                  capabilityLabels[capability]
-                }}</span>
-              </div>
-              <small v-if="provider.kind === 'embedding'">{{
-                provider.embeddingInputType === 'multimodal' ? '文本与图片' : '纯文本'
-              }}</small>
-            </td>
-            <td>
-              <span
-                class="design-pill"
-                :class="{ failed: provider.availability !== 'available' }"
-                >{{ availabilityLabels[provider.availability] }}</span
-              ><small
-                >额外重试 {{ provider.extraRetries }} 次 · 超时
-                {{ provider.timeoutSeconds }} 秒</small
-              ><small>{{ provider.apiMode }}</small>
-            </td>
-            <td>
-              {{ testStatus(provider)
-              }}<small v-if="provider.lastTest">{{
-                formatTime(provider.lastTest.startedAt)
-              }}</small>
-            </td>
-            <td>
-              <div class="provider-row-actions">
-                <button
-                  class="text-button"
-                  :aria-label="manages(provider) ? '编辑配置' : '查看配置'"
-                  :title="actionTitle('config', provider)"
-                  :disabled="editorOpen"
-                  @click="open(provider.id, $event)"
-                >
-                  {{ manages(provider) ? '配置' : '查看' }}
-                </button>
-                <button
-                  class="text-button"
-                  :disabled="editorOpen || !canTest"
-                  :title="actionTitle('test', provider)"
-                  @click="open(provider.id, $event, 'test')"
-                >
-                  测试
-                </button>
-                <button
-                  class="text-button"
-                  :disabled="editorOpen || !manages(provider)"
-                  :title="actionTitle('delete', provider)"
-                  @click="open(provider.id, $event, 'delete')"
-                >
-                  删除
-                </button>
-              </div>
-            </td>
-          </tr>
-        </tbody>
-      </table>
+                {{ manages(provider) ? '配置' : '查看' }}
+              </ElButton>
+              <ElButton
+                class="text-button"
+                :disabled="editorOpen || !canTest"
+                :title="actionTitle('test', provider)"
+                @click="open(provider.id, $event, 'test')"
+                native-type="button"
+                link
+              >
+                测试
+              </ElButton>
+              <ElButton
+                class="text-button"
+                :disabled="editorOpen || !manages(provider)"
+                :title="actionTitle('delete', provider)"
+                @click="open(provider.id, $event, 'delete')"
+                native-type="button"
+                link
+              >
+                删除
+              </ElButton>
+            </div>
+          </template></UiTableColumn0
+        ><template #empty><span class="table-empty-placeholder" /></template
+      ></ElTable>
       <div v-if="!items.length" class="design-empty" role="status">
         {{
           !canRead
@@ -173,20 +170,17 @@
                   : '当前范围暂无模型，请先配置供应商，再登记模型。'
         }}
       </div>
-      <div class="provider-pagination">
-        <span>第 {{ pageIndex + 1 }} 页 · 本页 {{ items.length }} 项</span>
-        <label
-          >每页<select v-model.number="limit" :disabled="busy" @change="resetPage">
-            <option :value="10">10 条</option>
-            <option :value="20">20 条</option>
-            <option :value="50">50 条</option>
-          </select></label
-        >
-        <div class="provider-page-actions">
-          <button :disabled="busy || pageIndex === 0" @click="previous">上一页</button
-          ><button :disabled="busy || !nextCursor" @click="next">下一页</button>
-        </div>
-      </div>
+      <CursorPager
+        id="aimodels-page-size"
+        :page="pageIndex + 1"
+        :count="items.length"
+        v-model:size="limit"
+        :has-next="!!nextCursor"
+        :disabled="busy"
+        @size="resetPage"
+        @previous="previous"
+        @next="next"
+      />
     </div>
     <p class="design-notice">
       保存配置不会发起收费请求。能力声明与测试结论分别记录；目录导入的模型默认停用，测试不会自动启用或调整顺序。
@@ -205,6 +199,9 @@
   </section>
 </template>
 <script setup lang="ts">
+import CursorPager from '../ui/CursorPager.vue'
+import { ElTable, ElTableColumn, ElButton, type ButtonInstance } from 'element-plus'
+
 import { computed, nextTick, onActivated, onMounted, reactive, ref, watch } from 'vue'
 import type { AiModel, AiModelList } from '@aippt/protocol/types'
 import { api } from '../shared/api'
@@ -241,7 +238,7 @@ function changeKindFilter() {
 const editorOpen = ref(false),
   editorMode = ref<'config' | 'test' | 'delete'>('config'),
   editingId = ref<string | null>(null),
-  createButton = ref<HTMLButtonElement>()
+  createButton = ref<ButtonInstance>()
 let trigger: HTMLElement | null = null
 let restoreAfterLoad = false
 let hasBeenActivated = false
@@ -368,7 +365,7 @@ async function restoreFocus() {
   if (!restoreAfterLoad || busy.value || editorOpen.value) return
   restoreAfterLoad = false
   if (trigger?.isConnected && !(trigger as HTMLButtonElement).disabled) trigger.focus()
-  else createButton.value?.focus()
+  else createButton.value?.ref?.focus()
 }
 watch(busy, (value) => {
   emit('loading', value)
@@ -398,4 +395,11 @@ onActivated(() => {
   if (hasBeenActivated) void load()
   hasBeenActivated = true
 })
+const uiTableRows0 = () => items.value
+type UiTableRow0 = ReturnType<typeof uiTableRows0>[number]
+function uiTableRowClass0({ row: provider }: { row: UiTableRow0 }) {
+  return editorOpen.value && editingId.value === provider.id ? 'is-selected' : ''
+}
+// 列组件独立于表格推导类型，显式绑定协议行类型才能保留单元格的严格检查。
+const UiTableColumn0 = ElTableColumn<UiTableRow0>
 </script>

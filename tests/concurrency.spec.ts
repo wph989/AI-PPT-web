@@ -85,6 +85,7 @@ for (const response of ['断线', 408, 429] as const) {
     })
     await page.goto('/')
     await navigate(page, '运行设置')
+    await page.getByRole('tab', { name: '并发配置', exact: true }).click()
     const panel = page.getByRole('region', { name: '平台任务' })
     await expect(panel.getByText('当前占用 2 · 保存上限 8 · 版本 1')).toBeVisible()
     // 其他管理员更新后，未编辑输入必须同步；已有草稿则阻止直接使用新修订覆盖。

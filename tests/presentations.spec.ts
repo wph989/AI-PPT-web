@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test'
-import { navigate } from './navigation'
+import { navigate, selectPageSize } from './navigation'
 import { draftFixture } from './page-draft-fixture'
 import { checkDesktopDialog } from './desktop-dialog'
 
@@ -111,7 +111,7 @@ test('P10六状态与标题搜索交集、清除筛选、三档卡片和列表�
   for (const [index, name] of names.entries()) {
     await page
       .getByRole('navigation', { name: '文稿状态' })
-      .getByRole('button', { name, exact: true })
+      .getByRole('tab', { name, exact: true })
       .click()
     await expect(page.locator('.deck-card')).toHaveCount(1)
     expect(f.requests.at(-1)!.searchParams.get('status')).toBe(statuses[index])
@@ -132,11 +132,10 @@ test('P10六状态与标题搜索交集、清除筛选、三档卡片和列表�
     for (const layout of ['卡片', '列表']) {
       const before = f.requests.length
       await page.getByRole('button', { name: layout, exact: true }).click()
-      await expect(page.locator('.deck-grid')).toHaveClass(
-        layout === '列表' ? /as-list/ : /^(?!.*as-list)/
-      )
+      await expect(page.locator(layout === '列表' ? '.deck-table' : '.deck-grid')).toBeVisible()
       expect(f.requests).toHaveLength(before)
-      await expect(page.locator('.deck-cover-preview .proposal-slide').first()).toBeVisible()
+      if (layout === '卡片')
+        await expect(page.locator('.deck-cover-preview .proposal-slide').first()).toBeVisible()
       expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(
         true
       )
@@ -146,15 +145,15 @@ test('P10六状态与标题搜索交集、清除筛选、三档卡片和列表�
         if (layout === '列表') expect(heading.x + heading.width).toBeLessThanOrEqual(actions.x)
       }
       await page.screenshot({ path: info.outputPath(`p10-${layout}-${width}.png`), fullPage: true })
-      const summary = page.locator('.deck-card summary').last()
+      const summary = page.locator('.row-menu-trigger').last()
       await summary.scrollIntoViewIfNeeded()
       await summary.click()
-      const menu = page.locator('.deck-menu[open] .deck-menu-items')
-      await expect(menu.getByRole('button', { name: '移入回收站', exact: true })).toBeInViewport()
+      const menu = page.getByRole('menu')
+      await expect(menu.getByRole('menuitem', { name: '移入回收站', exact: true })).toBeInViewport()
       await page.screenshot({ path: info.outputPath(`p10-menu-${layout}-${width}.png`) })
       await page.keyboard.press('Escape')
       await expect(summary).toBeFocused()
-      await expect(page.locator('.deck-menu[open]')).toHaveCount(0)
+      await expect(page.getByRole('menu')).toHaveCount(0)
       await page.evaluate(() => window.scrollTo(0, 0))
     }
   }
@@ -166,8 +165,11 @@ test('P10标题、封面与打开文稿均交接确切文稿，回收站及待�
     const card = page.locator(`[data-deck-id="${decks[index].id}"]`)
     await expect(card.getByRole('button', { name: decks[index].title, exact: true })).toBeDisabled()
     await expect(card.getByRole('button', { name: '打开文稿', exact: true })).toBeDisabled()
+    const cover = card.getByRole('button', { name: `打开文稿：${decks[index].title}`, exact: true })
+    if (index === 3) await expect(cover).toHaveCount(0)
+    else await expect(cover).toBeDisabled()
   }
-  for (const name of [decks[0].title, `打开文稿：${decks[0].title}`, '打开文稿']) {
+  for (const name of [decks[0].title, `打开文稿：${decks[0].title}`]) {
     const trigger = page.locator('.deck-card').first().getByRole('button', { name, exact: true })
     await trigger.focus()
     await page.keyboard.press('Enter')
@@ -175,7 +177,7 @@ test('P10标题、封面与打开文稿均交接确切文稿，回收站及待�
       page.getByRole('heading', { level: 1, name: decks[0].title, exact: true })
     ).toBeVisible()
     await page.getByRole('button', { name: '返回文稿列表', exact: true }).click()
-    await expect(page.getByRole('heading', { name: '文稿筛选与管理', exact: true })).toBeVisible()
+    await expect(page.getByRole('heading', { name: '我的演示文稿', exact: true })).toBeVisible()
   }
 })
 
@@ -197,7 +199,7 @@ test('P10下载记录选择当前页文稿并进入真实导出历史，空页�
   await expect(dialog.getByText('此文稿还没有导出记录。')).toBeVisible()
   await page.keyboard.press('Escape')
   await expect(trigger).toBeFocused()
-  await page.getByRole('button', { name: '回收站', exact: true }).click()
+  await page.getByRole('tab', { name: '回收站', exact: true }).click()
   await expect(page.locator('.deck-card')).toHaveCount(1)
   await trigger.click()
   await expect(page.getByText('当前页没有可查看记录的文稿。回收站文稿需先恢复。')).toBeVisible()
@@ -212,22 +214,21 @@ test('P10所有目录菜单模态逐项检查焦点和三档布局', async ({ pa
   await fixture(page)
   await expect(page.locator('.deck-card')).toHaveCount(6)
   const card = page.locator('.deck-card').first(),
-    summary = card.locator('summary')
+    summary = card.locator('.row-menu-trigger')
   for (const name of ['重命名', '取消收藏', '归档', '历史版本', '复制', '移入回收站', '导出历史']) {
-    if (name !== '导出历史') await summary.click()
-    await card.getByRole('button', { name, exact: true }).click()
+    const trigger = name === '导出历史' ? card.getByRole('button', { name, exact: true }) : summary
+    await trigger.click()
+    if (name !== '导出历史') await page.getByRole('menuitem', { name, exact: true }).click()
     const dialog = page.getByRole('dialog', { name, exact: true })
     await expect(dialog.getByRole('button', { name: '关闭', exact: true })).toBeEnabled()
     await checkDesktopDialog(page, dialog, info, `p10-${name}`)
     await page.keyboard.press('Escape')
-    await expect(
-      name === '导出历史' ? card.getByRole('button', { name, exact: true }) : summary
-    ).toBeFocused()
+    await expect(trigger).toBeFocused()
   }
   const archivedCard = page.locator(`[data-deck-id="${decks[2].id}"]`)
   for (const name of ['收藏', '取消归档']) {
-    await archivedCard.locator('summary').click()
-    await archivedCard.getByRole('button', { name, exact: true }).click()
+    await archivedCard.locator('.row-menu-trigger').click()
+    await page.getByRole('menuitem', { name, exact: true }).click()
     await checkDesktopDialog(
       page,
       page.getByRole('dialog', { name, exact: true }),
@@ -235,14 +236,14 @@ test('P10所有目录菜单模态逐项检查焦点和三档布局', async ({ pa
       `p10-${name}`
     )
     await page.keyboard.press('Escape')
-    await expect(archivedCard.locator('summary')).toBeFocused()
+    await expect(archivedCard.locator('.row-menu-trigger')).toBeFocused()
   }
-  await page.getByRole('button', { name: '回收站', exact: true }).click()
+  await page.getByRole('tab', { name: '回收站', exact: true }).click()
   await expect(page.locator('.deck-card')).toHaveCount(1)
   await expect(page.getByText(/预计清理：/)).toBeVisible()
   for (const name of ['恢复', '永久删除']) {
     await summary.click()
-    await card.getByRole('button', { name, exact: true }).click()
+    await page.getByRole('menuitem', { name, exact: true }).click()
     await checkDesktopDialog(
       page,
       page.getByRole('dialog', { name, exact: true }),
@@ -280,17 +281,17 @@ test('P10游标失败重读保留页位置，每页10/20/50正确重置页码', 
   })
   await page.getByRole('button', { name: '刷新文稿', exact: true }).click()
   await expect(page.getByRole('heading', { name: '第一页', exact: true })).toBeVisible()
-  await expect(page.locator('.design-pager')).toContainText('第 1 / 3 页')
+  await expect(page.locator('.cursor-pager')).toContainText('第 1 页')
   await page.getByRole('button', { name: '下一页', exact: true }).click()
   await expect(page.getByRole('alert')).toContainText('第二页读取失败')
   await page.getByRole('button', { name: '重新读取文稿', exact: true }).click()
   await expect(page.getByRole('heading', { name: '第二页', exact: true })).toBeVisible()
   expect(requests.at(-1)!.searchParams.get('cursor')).toBe('authorized-next')
-  await expect(page.locator('.design-pager')).toContainText('第 2 / 3 页')
+  await expect(page.locator('.cursor-pager')).toContainText('第 2 页')
   await page.getByRole('button', { name: '上一页', exact: true }).click()
   await expect(page.getByRole('heading', { name: '第一页', exact: true })).toBeVisible()
   for (const limit of ['20', '50', '10']) {
-    await page.getByRole('combobox').selectOption(limit)
+    await selectPageSize(page, limit)
     await expect(page.getByRole('heading', { name: '第一页', exact: true })).toBeVisible()
     expect(requests.at(-1)!.searchParams.get('limit')).toBe(limit)
     expect(requests.at(-1)!.searchParams.has('cursor')).toBe(false)
@@ -319,7 +320,7 @@ test('P10加载、失败、无资源和筛选空态分别展示', async ({ page 
   await page.getByRole('button', { name: '重新读取文稿', exact: true }).click()
   await expect(page.getByText('还没有演示文稿', { exact: true })).toBeVisible()
   await page.screenshot({ path: info.outputPath('p10-empty.png') })
-  await page.getByRole('button', { name: '草稿', exact: true }).click()
+  await page.getByRole('tab', { name: '草稿', exact: true }).click()
   await expect(page.getByText('暂无草稿文稿', { exact: true })).toBeVisible()
 })
 

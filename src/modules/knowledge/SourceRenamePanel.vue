@@ -11,19 +11,26 @@
           required
           :disabled="busy || unknown"
       /></label>
-      <button class="primary" :disabled="busy || unknown || !etag || !title.trim()">
+      <ElButton
+        class="primary"
+        :disabled="busy || unknown || !etag || !title.trim()"
+        native-type="submit"
+        type="primary"
+      >
         保存资料名称
-      </button>
-      <button type="button" :disabled="busy" @click="emit('close')">取消重命名</button>
+      </ElButton>
+      <ElButton native-type="button" :disabled="busy" @click="emit('close')">取消重命名</ElButton>
     </form>
     <p v-if="error" class="error" role="alert">{{ error }}</p>
     <p v-if="unknown || !etag" class="design-notice">
       请先核对服务器保存的名称，再决定是否继续修改。
-      <button :disabled="busy" @click="load">核对资料名称</button>
+      <ElButton :disabled="busy" @click="load" native-type="button">核对资料名称</ElButton>
     </p>
   </section>
 </template>
 <script setup lang="ts">
+import { ElButton } from 'element-plus'
+
 import { nextTick, onBeforeUnmount, onMounted, ref } from 'vue'
 import type { SourceDocument } from '@aippt/protocol/types'
 import { api, ApiError } from '../shared/api'

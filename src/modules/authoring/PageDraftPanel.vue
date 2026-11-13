@@ -5,7 +5,7 @@
         <h3 id="page-draft-title">页面草稿</h3>
         <p class="muted">{{ stateLabel }}</p>
       </div>
-      <button :disabled="loading || busy" @click="load">刷新草稿</button>
+      <ElButton :disabled="loading || busy" @click="load" native-type="button">刷新草稿</ElButton>
     </header>
     <p v-if="error" class="error" role="alert">{{ error }}</p>
     <p v-if="notice" role="status">{{ notice }}</p>
@@ -56,20 +56,22 @@
         v-if="issues.length || pending || (converted && !previewUrl && error)"
         class="row-actions draft-actions"
       >
-        <button
+        <ElButton
           v-if="converted && !previewUrl && error"
           :disabled="busy || loading"
           @click="renderPreview"
+          native-type="button"
         >
           重试页面预览
-        </button>
-        <button
+        </ElButton>
+        <ElButton
           v-if="issues.length || pending"
           :disabled="busy || !canWrite || (!pending && !writable)"
           @click="feedback"
+          native-type="button"
         >
           {{ pending ? '核对原反馈' : '反馈转换问题' }}
-        </button>
+        </ElButton>
       </div>
       <p v-if="converted && envelope.receipt.state === 'awaiting_conversion'" class="muted">
         页面已转换，选择是否检查后提交候选，再确认采用。
@@ -81,7 +83,13 @@
         "
         class="row-actions draft-actions"
       >
-        <button class="primary" :disabled="busy || !canSubmit" @click="submitCandidate">
+        <ElButton
+          class="primary"
+          :disabled="busy || !canSubmit"
+          @click="submitCandidate"
+          native-type="button"
+          type="primary"
+        >
           {{
             pendingCandidate
               ? '核对上次候选提交'
@@ -89,16 +97,22 @@
                 ? '核对原预览上传'
                 : '提交页面候选'
           }}
-        </button>
+        </ElButton>
         <span v-if="!canSubmit" class="muted">当前账号缺少页面候选上传或编辑权限。</span>
       </div>
       <div
         v-if="pendingCandidate && envelope.receipt.state !== 'awaiting_conversion'"
         class="row-actions draft-actions"
       >
-        <button class="primary" :disabled="busy || !canSubmit" @click="submitCandidate">
+        <ElButton
+          class="primary"
+          :disabled="busy || !canSubmit"
+          @click="submitCandidate"
+          native-type="button"
+          type="primary"
+        >
           核对上次候选提交
-        </button>
+        </ElButton>
       </div>
       <p v-if="envelope.receipt.state === 'checking'" class="pending-notice" role="status">
         实际画面检查尚未完成，当前候选尚未写入正文。
@@ -114,7 +128,9 @@
         v-if="envelope.receipt.state === 'awaiting_confirmation'"
         class="row-actions draft-actions"
       >
-        <button :disabled="busy || !canAdopt" @click="adoptCandidate">确认采用此页面</button>
+        <ElButton :disabled="busy || !canAdopt" @click="adoptCandidate" native-type="button"
+          >确认采用此页面</ElButton
+        >
         <span class="muted">
           {{
             envelope.receipt.visualReviewStatus === 'skipped' ? '已跳过视觉检查，请核对预览。' : ''
@@ -144,6 +160,8 @@
   </section>
 </template>
 <script setup lang="ts">
+import { ElButton } from 'element-plus'
+
 import {
   computed,
   onActivated,

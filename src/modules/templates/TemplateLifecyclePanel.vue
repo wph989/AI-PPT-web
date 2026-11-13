@@ -17,37 +17,45 @@
         </option>
       </select></label
     >
-    <button
+    <ElButton
       :disabled="busy || !!pending || blocked || !canManage || template.ownerId !== ownerId"
       @click="start('share')"
+      native-type="button"
     >
       保存共享范围
-    </button>
-    <button
+    </ElButton>
+    <ElButton
       v-if="session.workspaceCursor"
       :disabled="session.busy || busy || !!pending"
       @click="session.moreWorkspaces"
+      native-type="button"
     >
       加载更多共享团队
-    </button>
-    <button
+    </ElButton>
+    <ElButton
       :disabled="busy || !!pending || blocked || !canManage || template.status === 'inactive'"
       @click="start('deactivate')"
+      native-type="button"
     >
       停用模板
-    </button>
-    <button
+    </ElButton>
+    <ElButton
       :disabled="busy || !!pending || blocked || !canManage || !template.publishedVersionId"
       @click="start('draft')"
+      native-type="button"
     >
       从发布版建立新草稿
-    </button>
-    <button v-if="pending" :disabled="busy" @click="reconcile">核对原模板操作</button>
+    </ElButton>
+    <ElButton v-if="pending" :disabled="busy" @click="reconcile" native-type="button"
+      >核对原模板操作</ElButton
+    >
     <p v-if="error" class="error" role="alert">{{ error }}</p>
     <p v-if="notice" role="status">{{ notice }}</p>
   </section>
 </template>
 <script setup lang="ts">
+import { ElButton } from 'element-plus'
+
 import { onBeforeUnmount, ref, watch } from 'vue'
 import type {
   Template,

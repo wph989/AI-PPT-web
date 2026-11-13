@@ -141,9 +141,9 @@ async function fixture(
   await page
     .getByText(deck.title, { exact: true })
     .locator('xpath=ancestor::article')
-    .getByText('文稿操作', { exact: true })
+    .getByRole('button', { name: /^文稿操作：/ })
     .click()
-  await page.getByRole('button', { name: '历史版本', exact: true }).click()
+  await page.getByRole('menuitem', { name: '历史版本', exact: true }).click()
   return {
     calls,
     version,
@@ -161,7 +161,7 @@ test('完整版本列表、只读权限和空历史不开放恢复', async ({ pa
   await expect(dialog.getByText('当前仅可查看历史', { exact: false })).toBeVisible()
   await expect(dialog.getByRole('button', { name: '确认恢复所选版本' })).toBeDisabled()
   await dialog.getByRole('button', { name: '关闭', exact: true }).click()
-  await expect(page.getByText('文稿操作', { exact: true })).toBeFocused()
+  await expect(page.getByRole('button', { name: /^文稿操作：/ })).toBeFocused()
 })
 test('未知恢复刷新复用原身份，等待与成功分别展示，用户确认后才写入', async ({ page }) => {
   const f = await fixture(page, { unknown: true, waiting: true })
@@ -173,8 +173,8 @@ test('未知恢复刷新复用原身份，等待与成功分别展示，用户�
   await expect(dialog.getByRole('button', { name: '核对原请求' })).toBeVisible()
   await page.reload()
   await navigate(page, '我的演示文稿')
-  await page.getByText('文稿操作', { exact: true }).click()
-  await page.getByRole('button', { name: '历史版本', exact: true }).click()
+  await page.getByRole('button', { name: /^文稿操作：/ }).click()
+  await page.getByRole('menuitem', { name: '历史版本', exact: true }).click()
   dialog = page.getByRole('dialog')
   await dialog.getByRole('button', { name: '核对原请求' }).click()
   await expect(dialog.getByText('正在等待旧任务安全终结。', { exact: true })).toBeVisible()

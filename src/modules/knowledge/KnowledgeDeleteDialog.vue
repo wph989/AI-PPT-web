@@ -7,7 +7,7 @@
   >
     <header>
       <h2 id="knowledge-delete-title" ref="heading" tabindex="-1">删除知识库</h2>
-      <button :disabled="busy" @click="close">关闭</button>
+      <ElButton :disabled="busy" @click="close" native-type="button">关闭</ElButton>
     </header>
     <p>{{ knowledge.name }}</p>
     <p>
@@ -17,7 +17,9 @@
     <p v-if="notice" role="status">{{ notice }}</p>
     <template v-if="!pending">
       <p v-if="current">当前 {{ current.documentCount }} 份资料 · 修订 {{ current.revision }}</p>
-      <button :disabled="busy || !canManage" @click="read">刷新当前版本</button>
+      <ElButton :disabled="busy || !canManage" @click="read" native-type="button"
+        >刷新当前版本</ElButton
+      >
       <label
         ><input
           v-model="confirmed"
@@ -25,21 +27,23 @@
           :disabled="busy || !current || !canManage"
         />我确认删除此知识库及其中资料，并移除引用摘录</label
       >
-      <button
+      <ElButton
         class="primary"
         :disabled="busy || blocked || !confirmed || !current || !etag || !canManage"
         @click="submit"
+        native-type="button"
+        type="primary"
       >
         确认删除知识库
-      </button>
+      </ElButton>
     </template>
     <template v-else>
       <p class="design-notice">
         删除原请求已保留。关闭页面后可以从“待核对知识库删除请求”继续，核对任务只读取状态。
       </p>
-      <button :disabled="busy || !canManage" @click="perform">
+      <ElButton :disabled="busy || !canManage" @click="perform" native-type="button">
         {{ pending.receipt ? '核对知识库清理任务' : '核对删除原请求' }}
-      </button>
+      </ElButton>
       <p v-if="pending.receipt">
         受影响引用 {{ pending.receipt.affectedCitationCount }} 条 · 任务
         {{ pending.receipt.taskId }}
@@ -48,6 +52,8 @@
   </dialog>
 </template>
 <script setup lang="ts">
+import { ElButton } from 'element-plus'
+
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import type { KnowledgeBase, SourceDeletionAccepted, Task } from '@aippt/protocol/types'
 import { api, ApiError } from '../shared/api'

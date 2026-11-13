@@ -515,7 +515,7 @@ async function setup(
   })
   await page.goto('/')
   await navigate(page, '我的演示文稿')
-  await page.getByRole('button', { name: '打开文稿', exact: true }).click()
+  await page.getByRole('button', { name: /^打开文稿：/ }).click()
   if (options.openEditor !== false) {
     // 首次进入同屏编辑会懒加载完整 PPTist；等待实际就绪，避免开发服务冷编译超出默认5秒。
     await expect(page.locator('.pptist-editor')).toBeVisible({ timeout: 20000 })
@@ -1461,6 +1461,6 @@ for (const width of [1440, 1920, 2560]) {
     await page.screenshot({ path: `test-results/editor-sources-${width}.png` })
     await page.locator('#editor-title').focus()
     await page.keyboard.press('Escape')
-    await expect(page.getByRole('heading', { name: '文稿筛选与管理', exact: true })).toBeVisible()
+    await expect(page.getByRole('heading', { name: '我的演示文稿', exact: true })).toBeVisible()
   })
 }

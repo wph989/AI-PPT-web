@@ -1,32 +1,34 @@
 <template>
-  <section class="runtime-settings" aria-labelledby="runtime-heading">
-    <header class="settings-heading">
-      <div>
-        <h2 id="runtime-heading">任务运行设置</h2>
-        <p>配置任务执行与人工等待期限。暂停的等待任务保留剩余时间。</p>
-      </div>
-    </header>
-    <!-- 分区标题使用 tabindex=-1，让原生锚点同时交接焦点，又不增加日常 Tab 停靠。 -->
-    <nav class="runtime-navigation" aria-label="运行设置分区" @click="focusSetting">
-      <a v-if="canReadStatus" href="#basic-status-heading">基本状态</a>
-      <a v-if="canReadQueues" href="#queue-overview-heading">队列状态</a>
-      <a v-if="canManageRetention" href="#retention-heading">数据保留期限</a>
-      <template v-if="canRead"
-        ><a href="#concurrency-heading">并发配置</a
-        ><a href="#search-credentials-heading">联网搜索</a
-        ><a href="#waiting-heading">人工等待期限</a
-        ><a href="#runtime-heading-policy">执行与扫描</a></template
-      >
+  <section class="runtime-settings" aria-label="平台运行">
+    <nav aria-label="运行设置分区">
+      <ElTabs v-model="activeSection"
+        ><ElTabPane
+          v-if="canReadStatus || canReadQueues"
+          label="服务与队列"
+          name="status" /><ElTabPane v-if="canRead" label="并发配置" name="capacity" /><ElTabPane
+          v-if="canRead"
+          label="联网搜索"
+          name="search" /><ElTabPane v-if="canRead" label="人工等待期限" name="waiting" /><ElTabPane
+          v-if="canRead"
+          label="执行与扫描"
+          name="runtime" /><ElTabPane
+          v-if="canManageRetention"
+          label="数据保留期限"
+          name="retention"
+      /></ElTabs>
     </nav>
-    <BasicStatus v-if="canReadStatus" />
-    <QueueOverview v-if="canReadQueues" />
-    <RetentionSettings v-if="canManageRetention" />
-    <p v-if="!canRead" role="status">当前账号没有读取运行设置的权限。</p>
+    <BasicStatus v-if="canReadStatus" v-show="activeSection === 'status'" />
+    <QueueOverview v-if="canReadQueues" v-show="activeSection === 'status'" />
+    <RetentionSettings v-if="canManageRetention" v-show="activeSection === 'retention'" />
+    <p v-if="!canRead && !canReadStatus && !canReadQueues && !canManageRetention" role="status">
+      当前账号没有读取运行设置的权限。
+    </p>
     <template v-else>
-      <ConcurrencySettings />
-      <SearchCredentials />
+      <ConcurrencySettings v-show="activeSection === 'capacity'" />
+      <SearchCredentials v-show="activeSection === 'search'" />
       <article
         v-for="panel in panels"
+        v-show="activeSection === panel.kind"
         :key="panel.kind"
         class="policy-panel"
         :aria-labelledby="
@@ -79,17 +81,18 @@
             </section>
           </fieldset>
           <div class="panel-actions">
-            <button
+            <ElButton
               v-if="canManage"
-              type="submit"
+              native-type="submit"
               class="primary"
               :disabled="panel.busy || !panel.etag || panel.unknown"
+              type="primary"
             >
               {{ panel.busy ? '正在处理…' : '保存设置' }}
-            </button>
-            <button type="button" :disabled="panel.busy" @click="load(panel)">
+            </ElButton>
+            <ElButton native-type="button" :disabled="panel.busy" @click="load(panel)">
               {{ panel.unknown ? '核对保存结果' : '读取当前设置' }}
-            </button>
+            </ElButton>
             <span v-if="!canManage">当前账号可查看设置，修改需管理权限。</span>
           </div>
         </form>
@@ -98,7 +101,9 @@
   </section>
 </template>
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, reactive, watch } from 'vue'
+import { ElButton, ElTabs, ElTabPane } from 'element-plus'
+
+import { computed, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
 import { useSession } from '../identity/session'
 import { api, ApiError } from '../shared/api'
 import ConcurrencySettings from './ConcurrencySettings.vue'
@@ -124,16 +129,9 @@ type Panel = {
   error: string
 }
 const session = useSession()
-function focusSetting(event: MouseEvent) {
-  const link = (event.target as Element).closest('a')
-  if (!link?.hash) return
-  const target = document.getElementById(link.hash.slice(1))
-  if (!target) return
-  // 应用使用 hash 保存路由；区内定位只移动视口与焦点，避免锚点覆盖当前页面地址。
-  event.preventDefault()
-  target.scrollIntoView({ block: 'start' })
-  target.focus({ preventScroll: true })
-}
+// 切换分区只隐藏面板，保留未决写入及草稿，避免重新挂载丢失核对上下文。
+const activeSection = ref('status')
+
 const ownerId = session.me?.user.id
 let active = true,
   epoch = 0
@@ -144,6 +142,19 @@ const canReadStatus = computed(() => session.me?.platformActions.includes('platf
 const canReadQueues = computed(() => session.me?.platformActions.includes('queue.read'))
 const canManage = computed(() => session.me?.platformActions.includes('runtime.manage'))
 const canManageRetention = computed(() => session.me?.platformActions.includes('platform.manage'))
+// 刷新或撤权后只选择可访问页签，避免停留在不可见的旧分区。
+watch(
+  [canReadStatus, canReadQueues, canRead, canManageRetention],
+  () => {
+    const allowed = [
+      ...(canReadStatus.value || canReadQueues.value ? ['status'] : []),
+      ...(canRead.value ? ['capacity', 'search', 'waiting', 'runtime'] : []),
+      ...(canManageRetention.value ? ['retention'] : []),
+    ]
+    if (!allowed.includes(activeSection.value)) activeSection.value = allowed[0] ?? ''
+  },
+  { immediate: true }
+)
 const field = (key: string, label: string, unit: string, min: number, max: number): Field => ({
   key,
   label,
@@ -457,31 +468,6 @@ onBeforeUnmount(() => {
 }
 .runtime-navigation a:hover {
   text-decoration: underline;
-}
-/* 设置页使用就地目录，长表单中仍可快速跳到另一配置区域。 */
-@media (min-width: 1440px) {
-  .runtime-settings {
-    display: grid;
-    grid-template-columns: 168px minmax(0, 1fr);
-    gap: 0 24px;
-    align-items: start;
-  }
-  .runtime-settings > * {
-    grid-column: 2;
-    min-width: 0;
-  }
-  .runtime-settings > .settings-heading {
-    grid-column: 1 / -1;
-  }
-  .runtime-navigation {
-    grid-column: 1;
-    grid-row: 2 / span 10;
-    display: flex;
-    flex-direction: column;
-    align-items: flex-start;
-    position: sticky;
-    top: 24px;
-  }
 }
 .policy-panel h2 {
   scroll-margin-top: 24px;

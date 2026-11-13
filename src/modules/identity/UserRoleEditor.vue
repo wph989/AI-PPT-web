@@ -1,23 +1,34 @@
 <template>
-  <dialog
+  <ElDrawer
+    v-model="panelOpen"
+    :with-header="false"
+    @opened="heading?.focus()"
+    :show-close="false"
+    :close-on-click-modal="false"
+    :before-close="() => !busy && !unknown && emit('close')"
+    :append-to-body="false"
+    size="min(760px, calc(100vw - 80px))"
     ref="dialog"
-    class="binding-editor management-editor resource-dialog"
+    class="binding-editor management-editor resource-editor-drawer"
     aria-labelledby="bindings-title"
     :aria-busy="busy"
-    @cancel.prevent="!busy && !unknown && emit('close')"
   >
     <header class="editor-topline">
       <div>
         <h3 ref="heading" id="bindings-title" tabindex="-1">分配角色</h3>
       </div>
-      <button :disabled="busy || unknown" @click="emit('close')">关闭角色分配</button>
+      <ElButton :disabled="busy || unknown" @click="emit('close')" native-type="button"
+        >关闭角色分配</ElButton
+      >
     </header>
     <p class="editor-resource">
       用户 ID <span>{{ userId }}</span>
     </p>
     <p v-if="error" role="alert">{{ error }}</p>
     <p v-if="notice" role="status">{{ notice }}</p>
-    <button v-if="!catalogReady" :disabled="busy" @click="loadCatalog">重试读取角色目录</button>
+    <ElButton v-if="!catalogReady" :disabled="busy" @click="loadCatalog" native-type="button"
+      >重试读取角色目录</ElButton
+    >
     <label
       >绑定范围<select v-model="scope" :disabled="busy || unknown" @change="load(true)">
         <option value="personal">个人业务</option>
@@ -37,22 +48,30 @@
         >
       </fieldset>
       <p>保存会完整替换当前范围的绑定。个人与平台范围分别保存。</p>
-      <button class="primary" :disabled="busy || unknown || !etag || !catalogReady">
+      <ElButton
+        class="primary"
+        :disabled="busy || unknown || !etag || !catalogReady"
+        native-type="submit"
+        type="primary"
+      >
         保存角色绑定
-      </button>
+      </ElButton>
     </form>
-    <button :disabled="busy" @click="load(false)">
+    <ElButton :disabled="busy" @click="load(false)" native-type="button">
       {{ unknown ? '核对绑定结果' : '读取当前绑定并保留草稿' }}
-    </button>
-  </dialog>
+    </ElButton>
+  </ElDrawer>
 </template>
 <script setup lang="ts">
+import { ElDrawer, ElButton } from 'element-plus'
+const panelOpen = ref(true)
+
 import { nextTick, onBeforeUnmount, onMounted, ref } from 'vue'
 import type { Role, RoleList, UserRoleList } from '@aippt/protocol/types'
 import { api, ApiError } from '../shared/api'
 const props = defineProps<{ userId: string }>()
 const emit = defineEmits<{ close: []; changed: [] }>()
-const dialog = ref<HTMLDialogElement>()
+const dialog = ref<InstanceType<typeof ElDrawer>>()
 const heading = ref<HTMLElement>(),
   scope = ref<'personal' | 'platform'>('personal'),
   selected = ref<string[]>([]),
@@ -149,10 +168,10 @@ async function loadCatalog() {
 }
 onMounted(async () => {
   await nextTick()
-  dialog.value?.showModal()
+  panelOpen.value = true
   heading.value?.focus()
   await load(true)
   await loadCatalog()
 })
-onBeforeUnmount(() => dialog.value?.close())
+onBeforeUnmount(() => (panelOpen.value = false))
 </script>

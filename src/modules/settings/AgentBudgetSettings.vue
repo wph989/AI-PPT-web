@@ -9,9 +9,9 @@
         <span v-if="revision !== null" class="budget-version-badge"
           >配置 v{{ revision }} · 生效 v{{ effectiveVersion }}</span
         >
-        <button :disabled="busy" @click="load">
+        <ElButton :disabled="busy" @click="load" native-type="button">
           {{ unknown ? '核对预算保存结果' : '读取当前预算' }}
-        </button>
+        </ElButton>
       </div>
     </header>
     <p v-if="!canManage" role="status">当前账号没有读取或管理 Agent 预算的权限。</p>
@@ -46,9 +46,14 @@
           </article>
         </fieldset>
         <div class="budget-actions">
-          <button class="primary" type="submit" :disabled="busy || !etag || unknown">
+          <ElButton
+            class="primary"
+            native-type="submit"
+            :disabled="busy || !etag || unknown"
+            type="primary"
+          >
             {{ busy ? '正在处理…' : '保存 Agent 预算' }}
-          </button>
+          </ElButton>
           <span class="muted">保存配置不会发起模型请求。</span>
         </div>
       </form>
@@ -56,6 +61,8 @@
   </section>
 </template>
 <script setup lang="ts">
+import { ElButton } from 'element-plus'
+
 import { computed, onMounted, reactive, ref } from 'vue'
 import type { AgentPolicy, AgentPolicyValues } from '@aippt/protocol/types'
 import { api, ApiError } from '../shared/api'

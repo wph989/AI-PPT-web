@@ -5,7 +5,7 @@
         <h3 id="index-title">向量索引</h3>
         <p class="muted">完整重建成功后切换有效代次；失败时保留当前索引。</p>
       </div>
-      <button :disabled="loading || busy" @click="load">刷新索引</button>
+      <ElButton :disabled="loading || busy" @click="load" native-type="button">刷新索引</ElButton>
     </header>
     <p v-if="error" class="error" role="alert">{{ error }}</p>
     <p v-if="notice" role="status">{{ notice }}</p>
@@ -20,47 +20,58 @@
           </option>
         </select></label
       >
-      <button class="primary" :disabled="busy || loading || (!pending && !modelId)">
+      <ElButton
+        class="primary"
+        :disabled="busy || loading || (!pending && !modelId)"
+        native-type="submit"
+        type="primary"
+      >
         {{ busy ? '正在核对…' : pending ? '核对原重建请求' : '完整重建索引' }}
-      </button>
+      </ElButton>
     </form>
     <p v-if="canManage && !loading && !error && !models.length" class="muted">
       尚无固定维度的可用 Embedding 功能绑定。可在模型与功能设置中配置。
     </p>
-    <table v-if="indexes.length" class="design-table">
-      <thead>
-        <tr>
-          <th>代次</th>
-          <th>状态</th>
-          <th>空间与维度</th>
-          <th>片段</th>
-          <th>说明</th>
-        </tr>
-      </thead>
-      <tbody>
-        <tr v-for="index in indexes" :key="index.id">
-          <td>
-            {{ index.generation }}{{ index.generation === activeGeneration ? '（当前有效）' : '' }}
-          </td>
-          <td>{{ states[index.state] }}</td>
-          <td>{{ index.dimensions }} 维 · 模型修订 {{ index.modelRevision }}</td>
-          <td>{{ index.completedChunkCount }} / {{ index.chunkCount }}</td>
-          <td>
-            {{
-              index.failure?.message ??
-              (index.activatedAt
-                ? new Date(index.activatedAt).toLocaleString('zh-CN')
-                : '等待完整构建')
-            }}
-          </td>
-        </tr>
-      </tbody>
-    </table>
+    <ElTable v-if="indexes.length" class="design-table" :data="indexes"
+      ><UiTableColumn0 min-width="200"
+        ><template #header>代次</template
+        ><template #default="{ row: index }">
+          {{ index.generation }}{{ index.generation === activeGeneration ? '（当前有效）' : '' }}
+        </template></UiTableColumn0
+      ><UiTableColumn0 min-width="160"
+        ><template #header>状态</template
+        ><template #default="{ row: index }">{{ states[index.state] }}</template></UiTableColumn0
+      ><UiTableColumn0 min-width="160"
+        ><template #header>空间与维度</template
+        ><template #default="{ row: index }"
+          >{{ index.dimensions }} 维 · 模型修订 {{ index.modelRevision }}</template
+        ></UiTableColumn0
+      ><UiTableColumn0 min-width="160"
+        ><template #header>片段</template
+        ><template #default="{ row: index }"
+          >{{ index.completedChunkCount }} / {{ index.chunkCount }}</template
+        ></UiTableColumn0
+      ><UiTableColumn0 min-width="240"
+        ><template #header>说明</template
+        ><template #default="{ row: index }">
+          {{
+            index.failure?.message ??
+            (index.activatedAt
+              ? new Date(index.activatedAt).toLocaleString('zh-CN')
+              : '等待完整构建')
+          }}
+        </template></UiTableColumn0
+      ><template #empty><span class="table-empty-placeholder" /></template
+    ></ElTable>
     <p v-else-if="!loading && !error" class="muted">暂无索引，检索会明确降级为中文词法召回。</p>
-    <button v-if="nextCursor" :disabled="loading" @click="more">加载更多索引</button>
+    <ElButton v-if="nextCursor" :disabled="loading" @click="more" native-type="button"
+      >加载更多索引</ElButton
+    >
   </section>
 </template>
 <script setup lang="ts">
+import { ElTable, ElTableColumn, ElButton } from 'element-plus'
+
 import { onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import type {
   Accepted,
@@ -253,6 +264,10 @@ onBeforeUnmount(() => {
   active = false
   clearTimeout(timer)
 })
+const uiTableRows0 = () => indexes.value
+type UiTableRow0 = ReturnType<typeof uiTableRows0>[number]
+// 列组件独立于表格推导类型，显式绑定协议行类型才能保留单元格的严格检查。
+const UiTableColumn0 = ElTableColumn<UiTableRow0>
 </script>
 <style scoped>
 .index-panel {

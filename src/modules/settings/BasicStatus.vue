@@ -5,7 +5,7 @@
         <h2 id="basic-status-heading" tabindex="-1">基本运行状态</h2>
         <p>查看当前服务可用性，不包含私有文稿或模型内容。</p>
       </div>
-      <button :disabled="busy" @click="load">刷新运行状态</button>
+      <ElButton :disabled="busy" @click="load" native-type="button">刷新运行状态</ElButton>
     </header>
     <p v-if="busy" role="status">正在核对各项服务…</p>
     <p v-if="error" class="failure" role="alert">{{ error }}</p>
@@ -33,6 +33,8 @@
   </article>
 </template>
 <script setup lang="ts">
+import { ElButton } from 'element-plus'
+
 import { onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import type { BasicStatus } from '@aippt/protocol/types'
 import { api, ApiError } from '../shared/api'

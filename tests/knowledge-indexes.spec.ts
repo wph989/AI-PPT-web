@@ -86,7 +86,7 @@ test('索引读取失败不冒充空结果，撤权后清空旧代次与分页',
   await page.goto('/')
   await navigate(page, '我的知识库')
   await page.getByRole('button', { name: '查看资料', exact: true }).click()
-  await page.getByRole('button', { name: '索引与模型', exact: true }).click()
+  await page.getByRole('tab', { name: '索引与模型', exact: true }).click()
   const panel = page.getByRole('region', { name: '向量索引' })
   await expect(panel.getByRole('alert')).toHaveText('索引暂时不可读')
   await expect(panel.getByText(/暂无索引/)).toHaveCount(0)
@@ -95,7 +95,7 @@ test('索引读取失败不冒充空结果，撤权后清空旧代次与分页',
   await expect(panel.getByRole('cell', { name: '1（当前有效）' })).toBeVisible()
   status = 503
   await panel.getByRole('button', { name: '刷新索引' }).click()
-  await expect(panel.getByRole('table')).toBeVisible()
+  await expect(panel.locator('.el-table')).toBeVisible()
   status = 403
   await panel.getByRole('button', { name: '刷新索引' }).click()
   await expect(panel.getByRole('alert')).toHaveText('索引权限已撤销')

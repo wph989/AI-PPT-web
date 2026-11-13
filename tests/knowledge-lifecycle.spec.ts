@@ -243,7 +243,8 @@ test('知识库只读不开放删除和批量；退出只清理当前账号原�
     },
     { owner, kbId }
   )
-  await page.getByRole('button', { name: '退出登录', exact: true }).click()
+  await page.getByRole('button', { name: '账号菜单', exact: true }).click()
+  await page.getByRole('menuitem', { name: '退出登录', exact: true }).click()
   await page.waitForTimeout(200)
   await expect
     .poll(() =>

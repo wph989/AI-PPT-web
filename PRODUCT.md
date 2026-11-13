@@ -21,14 +21,14 @@ web
 ## Capabilities and Constraints
 
 - 用户明确要求保留当前功能，在线编辑继续使用固定版本 PPTist。
-- 使用现有 Vue、Vite、Pinia 和公开协议；不引入新依赖。
+- 使用现有 Vue、Vite、Pinia 和公开协议；业务 UI 统一复用固定版本 Element Plus，图标复用已安装的 IconPark。
 - 保留现有权限、未知写入核对、幂等身份、草稿和版本保护。
 - 本阶段支持桌面 Chrome/Edge 最近两个稳定大版本；核对 1440、1920 和 2560 宽度。
 - 前端为独立仓库，内部需求、设计和完整验收记录保留在闭源根仓库。
 
 ## Brand Commitments
 
-用户允许保留整体框架和配色。此次保留页序 / PAGECRAFT 品牌、蓝白办公配色、侧栏与面包屑框架，重新组织具体页面布局和操作层级。
+2026-11-10 用户要求完全重构 UI 和操作逻辑，明确选择创作优先，允许参考成熟产品，强调 PPT 编辑继续使用 PPTist。保留页序 / PAGECRAFT 名称，重新建立统一应用框架、页面结构及组件规范。以 Dify、RAGFlow、Gamma 和成熟组织管理控制台的任务组织方式为依据；不同模块共享组件和交互规则。
 
 ## Evidence on Hand
 

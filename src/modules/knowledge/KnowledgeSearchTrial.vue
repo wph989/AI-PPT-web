@@ -6,7 +6,9 @@
     </p>
     <p v-if="!allowed" role="status">需要资料检索及文稿读取权限。</p>
     <template v-else>
-      <button :disabled="busy || !!command" @click="loadDecks()">读取可用文稿</button>
+      <ElButton :disabled="busy || !!command" @click="loadDecks()" native-type="button"
+        >读取可用文稿</ElButton
+      >
       <form @submit.prevent="search">
         <label
           >检索文稿<select v-model="deckId" aria-label="检索文稿" :disabled="busy || !!command">
@@ -14,14 +16,14 @@
             <option v-for="deck in decks" :key="deck.id" :value="deck.id">{{ deck.title }}</option>
           </select></label
         >
-        <button
+        <ElButton
           v-if="deckCursor"
-          type="button"
+          native-type="button"
           :disabled="busy || !!command"
           @click="loadDecks(true)"
         >
           加载更多文稿
-        </button>
+        </ElButton>
         <label
           >检索渠道<select v-model="kind" aria-label="检索渠道" :disabled="busy || !!command">
             <option value="knowledge">当前知识库</option>
@@ -31,18 +33,21 @@
         <label
           >检索关键词<input v-model="query" maxlength="2000" :disabled="busy || !!command"
         /></label>
-        <button :disabled="busy || !!command || !deckId || !query.trim()">试用检索</button>
+        <ElButton :disabled="busy || !!command || !deckId || !query.trim()" native-type="submit"
+          >试用检索</ElButton
+        >
       </form>
-      <button v-if="command" :disabled="busy" @click="reconcile">
+      <ElButton v-if="command" :disabled="busy" @click="reconcile" native-type="button">
         {{ command.taskId ? '刷新检索结果' : '核对原检索请求' }}
-      </button>
-      <button
+      </ElButton>
+      <ElButton
         v-if="result && !['queued', 'running'].includes(result.status)"
         :disabled="busy"
         @click="reset"
+        native-type="button"
       >
         重新检索
-      </button>
+      </ElButton>
       <p v-if="busy" role="status">正在读取检索状态…</p>
       <p v-if="error" class="error" role="alert">{{ error }}</p>
       <template v-if="result">
@@ -77,6 +82,8 @@
   </section>
 </template>
 <script setup lang="ts">
+import { ElButton } from 'element-plus'
+
 import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import type {
   KnowledgeBase,

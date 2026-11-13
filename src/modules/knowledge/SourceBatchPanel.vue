@@ -18,7 +18,9 @@
           <option value="delete">删除资料</option>
         </select></label
       >
-      <button
+      <ElButton
+        type="primary"
+        native-type="submit"
         class="primary"
         :disabled="
           busy ||
@@ -34,7 +36,7 @@
         @click="submit"
       >
         执行批量操作
-      </button>
+      </ElButton>
     </div>
     <label v-if="action === 'delete' && !pending" class="batch-confirm"
       ><input
@@ -44,12 +46,14 @@
       />确认删除所选资料并移除摘录；原件将异步清理，引用保留失效标识。</label
     >
     <p v-if="pending" class="design-notice" role="status">
-      上次批量请求共 {{ pending.body.items.length }} 项，结果待核对；原请求和各项版本已保留。<button
+      上次批量请求共
+      {{ pending.body.items.length }} 项，结果待核对；原请求和各项版本已保留。<ElButton
+        native-type="submit"
         :disabled="busy || !canManage"
         @click="perform"
       >
         核对批量原请求
-      </button>
+      </ElButton>
     </p>
     <p v-if="error" class="error" role="alert">{{ error }}</p>
     <p v-if="notice" role="status">{{ notice }}</p>
@@ -64,6 +68,8 @@
   </section>
 </template>
 <script setup lang="ts">
+import { ElButton } from 'element-plus'
+
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import type {
   KnowledgeBase,

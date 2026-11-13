@@ -35,18 +35,27 @@
         </div>
       </fieldset>
       <div class="row-actions">
-        <button class="primary" :disabled="busy || !canManage || !etag || unknown || stale">
+        <ElButton
+          class="primary"
+          :disabled="busy || !canManage || !etag || unknown || stale"
+          native-type="submit"
+          type="primary"
+        >
           保存保留期限
-        </button>
-        <button type="button" :disabled="busy || !canManage" @click="load">
+        </ElButton>
+        <ElButton native-type="button" :disabled="busy || !canManage" @click="load">
           {{ unknown ? '核对保留期限' : '读取当前保留期限' }}
-        </button>
+        </ElButton>
       </div>
     </form>
-    <button v-else-if="!busy && canManage" @click="load">重试读取保留期限</button>
+    <ElButton v-else-if="!busy && canManage" @click="load" native-type="button"
+      >重试读取保留期限</ElButton
+    >
   </article>
 </template>
 <script setup lang="ts">
+import { ElButton } from 'element-plus'
+
 import { computed, onBeforeUnmount, onMounted, ref, shallowRef, watch } from 'vue'
 import type { RetentionSetting, RetentionSettingInput } from '@aippt/protocol/types'
 import { publicValidator } from '@aippt/protocol/validate'

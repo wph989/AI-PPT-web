@@ -1,10 +1,17 @@
 <template>
-  <dialog
+  <ElDrawer
+    v-model="panelOpen"
+    :with-header="false"
+    @opened="heading?.focus()"
+    :show-close="false"
+    :close-on-click-modal="false"
+    :before-close="close"
+    :append-to-body="false"
+    size="min(760px, calc(100vw - 80px))"
     ref="dialog"
-    class="knowledge-editor resource-dialog"
+    class="knowledge-editor resource-editor-drawer"
     aria-labelledby="knowledge-editor-title"
     :aria-busy="busy"
-    @cancel.prevent="close"
   >
     <header>
       <div>
@@ -13,14 +20,16 @@
         </h2>
         <p class="muted">{{ workspaceId ? '团队共享资源' : '个人资源' }}</p>
       </div>
-      <button :disabled="busy || unknown" @click="close">关闭</button>
+      <ElButton :disabled="busy || unknown" @click="close" native-type="button">关闭</ElButton>
     </header>
     <p v-if="error" class="error" role="alert">{{ error }}</p>
     <p v-if="notice" role="status">{{ notice }}</p>
     <div v-if="discarding" class="design-notice" role="alert">
       <p>有未保存的修改，关闭将放弃这些草稿。</p>
-      <button @click="discarding = false">继续编辑</button>
-      <button :disabled="busy || unknown" @click="discardAndClose">放弃草稿并关闭</button>
+      <ElButton @click="discarding = false" native-type="button">继续编辑</ElButton>
+      <ElButton :disabled="busy || unknown" @click="discardAndClose" native-type="button"
+        >放弃草稿并关闭</ElButton
+      >
     </div>
     <form @submit.prevent="save">
       <label
@@ -45,20 +54,30 @@
         服务器名称：{{ current?.name }}。草稿已保留，请比较后再保存。
       </p>
       <div class="page-actions">
-        <button
+        <ElButton
           v-if="canManage"
           class="primary"
           :disabled="busy || unknown || needsRefresh || (!!knowledgeId && !etag)"
+          native-type="submit"
+          type="primary"
         >
-          {{ knowledgeId ? '保存知识库' : '创建知识库' }}</button
-        ><button v-if="knowledgeId || unknown" type="button" :disabled="busy" @click="recover">
+          {{ knowledgeId ? '保存知识库' : '创建知识库' }}</ElButton
+        ><ElButton
+          v-if="knowledgeId || unknown"
+          native-type="button"
+          :disabled="busy"
+          @click="recover"
+        >
           {{ unknown ? '核对知识库保存结果' : '读取当前知识库并保留草稿' }}
-        </button>
+        </ElButton>
       </div>
     </form>
-  </dialog>
+  </ElDrawer>
 </template>
 <script setup lang="ts">
+import { ElDrawer, ElButton } from 'element-plus'
+const panelOpen = ref(true)
+
 import { computed, nextTick, onMounted, onBeforeUnmount, reactive, ref, watch } from 'vue'
 import type { KnowledgeBase, KnowledgeInput, KnowledgePatch } from '@aippt/protocol/types'
 import { api, ApiError } from '../shared/api'
@@ -84,7 +103,7 @@ const session = useSession(),
   error = ref(''),
   notice = ref(''),
   heading = ref<HTMLElement>()
-const dialog = ref<HTMLDialogElement>()
+const dialog = ref<InstanceType<typeof ElDrawer>>()
 const draft = reactive({ name: '', description: '' })
 const baseline = ref(''),
   discarding = ref(false),
@@ -325,8 +344,8 @@ async function recover() {
 }
 onMounted(async () => {
   await nextTick()
-  // 原生模态隔离背景操作与焦点，避免编辑期间误切团队或打开其他资源。
-  dialog.value?.showModal()
+  // 抽屉隔离背景操作与焦点，避免编辑期间误切团队或打开其他资源。
+  panelOpen.value = true
   heading.value?.focus()
   if (props.knowledgeId) {
     busy.value = true
@@ -354,13 +373,10 @@ onMounted(async () => {
 })
 onBeforeUnmount(() => {
   active = false
-  dialog.value?.close()
+  panelOpen.value = false
 })
 </script>
 <style scoped>
-.knowledge-editor {
-  width: min(640px, calc(100vw - 96px));
-}
 .knowledge-editor header {
   display: flex;
   justify-content: space-between;

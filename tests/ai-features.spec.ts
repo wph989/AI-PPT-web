@@ -100,7 +100,7 @@ async function enter(page: Page) {
   await navigate(page, 'AI 管理')
   await page
     .getByRole('navigation', { name: 'AI 管理模块' })
-    .getByRole('button', { name: '功能绑定', exact: true })
+    .getByRole('tab', { name: '功能绑定', exact: true })
     .click()
   await expect(page.getByRole('heading', { name: '功能绑定', exact: true })).toBeVisible()
 }
@@ -347,8 +347,8 @@ for (const responseStatus of [0, 408, 429])
     await expect(
       page
         .getByRole('navigation', { name: 'AI 管理模块' })
-        .getByRole('button', { name: '模型', exact: true })
-    ).toBeDisabled()
+        .getByRole('tab', { name: '模型', exact: true })
+    ).toHaveClass(/is-disabled/)
     await navigate(page, '创作工作台')
     await navigate(page, 'AI 管理')
     await expect(panel(page).getByRole('button', { name: '核对变更结果' })).toBeVisible()

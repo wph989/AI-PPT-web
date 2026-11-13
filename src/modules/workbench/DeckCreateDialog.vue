@@ -7,7 +7,7 @@
   >
     <header>
       <h2 id="deck-create-title" ref="heading" tabindex="-1">新建演示文稿</h2>
-      <button :disabled="busy" @click="close">关闭</button>
+      <ElButton :disabled="busy" @click="close" native-type="button">关闭</ElButton>
     </header>
     <p class="muted">
       {{
@@ -26,23 +26,32 @@
         上次创建结果尚未确认。核对时复用原请求，不会再创建一份文稿。
       </p>
       <footer>
-        <button
+        <ElButton
           v-if="pending"
-          type="button"
+          native-type="button"
           class="primary"
           :disabled="busy || !canCreate || invalidRecovery"
           @click="send()"
+          type="primary"
         >
           {{ busy ? '正在核对…' : '核对上次创建' }}
-        </button>
-        <button v-else class="primary" :disabled="busy || !canCreate || invalidRecovery">
+        </ElButton>
+        <ElButton
+          v-else
+          class="primary"
+          :disabled="busy || !canCreate || invalidRecovery"
+          native-type="submit"
+          type="primary"
+        >
           {{ busy ? '正在创建…' : selectedTemplate ? '从模板创建文稿' : '创建空白文稿' }}
-        </button>
+        </ElButton>
       </footer>
     </form>
   </dialog>
 </template>
 <script setup lang="ts">
+import { ElButton } from 'element-plus'
+
 import { computed, nextTick, onBeforeUnmount, onMounted, ref } from 'vue'
 import type { CreateDeck, Deck, DeckCreated } from '@aippt/protocol/types'
 import { publicValidator } from '@aippt/protocol/validate'

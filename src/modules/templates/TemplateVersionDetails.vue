@@ -5,7 +5,9 @@
         <p class="muted">解析报告 / 布局确认 / 版本发布</p>
         <h3 id="version-detail-title" ref="reportHeading" tabindex="-1">版本解析与验证</h3>
       </div>
-      <button :disabled="busy || previewPending || blocked" @click="reload">刷新状态</button>
+      <ElButton :disabled="busy || previewPending || blocked" @click="reload" native-type="button"
+        >刷新状态</ElButton
+      >
     </header>
     <p v-if="error" class="error" role="alert">{{ error }}</p>
     <p v-if="notice" role="status">{{ notice }}</p>
@@ -105,14 +107,14 @@
                 :key="slot.objectId"
                 class="slot-fields"
               >
-                <button
-                  type="button"
+                <ElButton
+                  native-type="button"
                   class="slot-preview-button"
                   :aria-pressed="selectedSlot === slot.objectId"
                   @click="selectedSlot = slot.objectId"
                 >
                   在画面中查看槽位 {{ slotIndex + 1 }}
-                </button>
+                </ElButton>
                 <label
                   >槽位 {{ slotIndex + 1 }} 用途<select
                     v-model="slot.semantic"
@@ -180,7 +182,7 @@
               </div>
             </div>
           </fieldset>
-          <button
+          <ElButton
             v-if="canManage && editable"
             class="primary"
             :disabled="
@@ -192,17 +194,19 @@
               !mappingDirty ||
               !mapping.layouts.length
             "
+            native-type="submit"
+            type="primary"
           >
             保存布局确认
-          </button>
-          <button
+          </ElButton>
+          <ElButton
             v-if="mappingDirty"
-            type="button"
+            native-type="button"
             :disabled="busy || !!pending || previewPending || blocked"
             @click="discardMapping"
           >
             放弃未保存修改
-          </button>
+          </ElButton>
         </form>
         <TemplateMappingPreview
           :key="`${current.id}:${current.revision}`"
@@ -213,14 +217,15 @@
         />
       </div>
     </template>
-    <button
+    <ElButton
       v-if="current.parserSnapshot && current.status !== 'validating'"
       class="preview-trigger"
       :disabled="busy || !!pending || previewPending || blocked || mappingDirty"
       @click="showPreview = !showPreview"
+      native-type="button"
     >
       {{ showPreview ? '收起实际预览' : '实际预览与容量核验' }}
-    </button>
+    </ElButton>
     <TemplatePreviewPanel
       v-if="showPreview"
       :key="`${current.id}:${current.revision}`"
@@ -233,14 +238,17 @@
       @denied="emit('denied')"
     />
     <div class="version-actions" v-if="canManage">
-      <button
+      <ElButton
         :disabled="busy || !!pending || previewPending || blocked || mappingDirty || !editable"
         @click="validate"
+        native-type="button"
       >
         验证当前版本
-      </button>
-      <button v-if="pending" :disabled="busy" @click="reconcile">核对上次操作</button>
-      <button
+      </ElButton>
+      <ElButton v-if="pending" :disabled="busy" @click="reconcile" native-type="button"
+        >核对上次操作</ElButton
+      >
+      <ElButton
         :disabled="
           busy ||
           !!pending ||
@@ -252,9 +260,10 @@
           !current.validationId
         "
         @click="publish"
+        native-type="button"
       >
         发布版本
-      </button>
+      </ElButton>
     </div>
     <p v-if="current.status === 'validating'" role="status">验证进行中，刷新状态可读取最新报告。</p>
     <p v-if="validation" role="status">
@@ -263,6 +272,8 @@
   </article>
 </template>
 <script setup lang="ts">
+import { ElButton } from 'element-plus'
+
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import type {
   Accepted,
@@ -589,7 +600,7 @@ async function reconcile() {
 .draft-note {
   padding: 12px 16px;
   background: #fff8eb;
-  border-left: 3px solid #c59124;
+  border-left: 1px solid #c59124;
 }
 .slot-rule {
   grid-column: 1 / -1;

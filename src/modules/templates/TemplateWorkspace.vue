@@ -11,25 +11,31 @@
         <p role="status">{{ editing ? '编辑模板' : '模板预览' }} · {{ status }}</p>
       </div>
       <div class="row-actions">
-        <button
+        <ElButton
           v-if="!editing && !state"
           class="primary"
           :disabled="loading || !view || !canSave"
           :title="editReason"
           @click="edit"
+          native-type="button"
+          type="primary"
         >
           编辑模板
-        </button>
-        <button
+        </ElButton>
+        <ElButton
           v-if="!canReset && (editing || (state && !state.accepted))"
           class="primary"
           :disabled="busy || loading || !canSave || (!state && !dirty)"
           @click="save"
+          native-type="button"
+          type="primary"
         >
           {{ state ? '核对保存进度' : '保存为新版本' }}
-        </button>
-        <button :disabled="busy || dirty" @click="versions">查看版本与发布</button>
-        <button :disabled="busy" @click="close">关闭</button>
+        </ElButton>
+        <ElButton :disabled="busy || dirty" @click="versions" native-type="button"
+          >查看版本与发布</ElButton
+        >
+        <ElButton :disabled="busy" @click="close" native-type="button">关闭</ElButton>
       </div>
     </header>
     <div v-if="error || notice || confirmClose || state" class="workspace-feedback">
@@ -43,21 +49,28 @@
       </p>
       <div v-if="state?.accepted" class="row-actions">
         <p role="status">新版本已保存，正在解析。完成布局确认与验证后即可发布使用。</p>
-        <button @click="versions">查看新版本</button>
+        <ElButton @click="versions" native-type="button">查看新版本</ElButton>
       </div>
-      <button v-if="canReset" :disabled="busy || !view || !canSave" @click="resetSave">
+      <ElButton
+        v-if="canReset"
+        :disabled="busy || !view || !canSave"
+        @click="resetSave"
+        native-type="button"
+      >
         结束本次保存并继续调整
-      </button>
+      </ElButton>
       <div v-if="confirmClose" class="row-actions" role="alert">
         <p>模板有未保存的调整，是否放弃并关闭？</p>
-        <button class="primary" @click="confirmClose = false">继续编辑</button>
-        <button @click="finishClose">放弃调整并关闭</button>
+        <ElButton class="primary" @click="confirmClose = false" native-type="button" type="primary"
+          >继续编辑</ElButton
+        >
+        <ElButton @click="finishClose" native-type="button">放弃调整并关闭</ElButton>
       </div>
     </div>
     <div v-if="loading" class="workspace-empty" role="status">正在读取模板原件…</div>
     <div v-else-if="!view" class="workspace-empty">
       <p>模板预览暂不可用。</p>
-      <button :disabled="busy" @click="load">重新读取</button>
+      <ElButton :disabled="busy" @click="load" native-type="button">重新读取</ElButton>
     </div>
     <template v-else>
       <PptistWorkbench
@@ -77,16 +90,17 @@
         @keydown.right.prevent="select(index + 1)"
       >
         <nav class="template-thumbnails" aria-label="模板页面">
-          <button
+          <ElButton
             v-for="(slide, pageIndex) in view.slides"
             :key="slide.id"
             :aria-label="`预览第 ${pageIndex + 1} 页`"
             :aria-pressed="index === pageIndex"
             @click="select(pageIndex)"
+            native-type="button"
           >
             <ProposalPreviewSlide :slide="slide" :width="view.width" :height="view.height" />
             <span>第 {{ pageIndex + 1 }} 页</span>
-          </button>
+          </ElButton>
         </nav>
         <div class="template-preview-area">
           <div
@@ -101,11 +115,17 @@
             />
           </div>
           <nav class="template-page-controls" aria-label="预览翻页">
-            <button :disabled="index === 0" @click="select(index - 1)">上一页</button>
+            <ElButton :disabled="index === 0" @click="select(index - 1)" native-type="button"
+              >上一页</ElButton
+            >
             <span>{{ index + 1 }} / {{ view.slides.length }}</span>
-            <button :disabled="index === view.slides.length - 1" @click="select(index + 1)">
+            <ElButton
+              :disabled="index === view.slides.length - 1"
+              @click="select(index + 1)"
+              native-type="button"
+            >
               下一页
-            </button>
+            </ElButton>
           </nav>
         </div>
       </section>
@@ -127,6 +147,8 @@
   </dialog>
 </template>
 <script setup lang="ts">
+import { ElButton } from 'element-plus'
+
 import {
   computed,
   nextTick,

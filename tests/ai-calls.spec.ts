@@ -101,7 +101,7 @@ const list = (items: unknown[], nextCursor: string | null = null) => ({
 async function enter(page: Page) {
   await page.goto('/')
   await navigate(page, 'AI 管理')
-  await page.getByRole('button', { name: '调用记录', exact: true }).click()
+  await page.getByRole('tab', { name: '调用记录', exact: true }).click()
 }
 const me = (actions: string[]) => ({
   user: { id: owner, displayName: '调用管理员' },

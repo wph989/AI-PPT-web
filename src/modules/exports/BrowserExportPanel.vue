@@ -26,15 +26,26 @@
         </option>
       </select>
       <div class="row-actions">
-        <button :disabled="busy" @click="loadVersions(false)">刷新版本</button>
-        <button v-if="cursor" :disabled="busy" @click="loadVersions(true)">加载更多版本</button>
-        <button class="primary" :disabled="busy || !selected" @click="start">准备 PPTX</button>
+        <ElButton :disabled="busy" @click="loadVersions(false)" native-type="button"
+          >刷新版本</ElButton
+        >
+        <ElButton v-if="cursor" :disabled="busy" @click="loadVersions(true)" native-type="button"
+          >加载更多版本</ElButton
+        >
+        <ElButton
+          class="primary"
+          :disabled="busy || !selected"
+          @click="start"
+          native-type="button"
+          type="primary"
+          >准备 PPTX</ElButton
+        >
       </div>
       <p v-if="!busy && !versions.length" role="status">
         还没有完整保存版本，请先在编辑器保存历史版本。
-        <button type="button" :disabled="!canSaveVersion" @click="emit('saveVersion')">
+        <ElButton native-type="button" :disabled="!canSaveVersion" @click="emit('saveVersion')">
           前往保存历史版本
-        </button>
+        </ElButton>
         <span v-if="!canSaveVersion">需要文稿编辑与历史版本保存权限，请联系文稿维护者。</span>
       </p>
     </template>
@@ -44,10 +55,10 @@
         {{ run ? names[run.state] : '原导出请求待核对' }}{{ state.blob ? ' · 本地文件已保留' : '' }}
       </p>
       <div class="row-actions">
-        <button :disabled="busy" @click="resume(false)">
+        <ElButton :disabled="busy" @click="resume(false)" native-type="button">
           {{ state.blob ? '下载同一 PPTX' : '核对并准备原 PPTX' }}
-        </button>
-        <button
+        </ElButton>
+        <ElButton
           class="primary"
           :disabled="
             busy ||
@@ -57,17 +68,20 @@
             run?.state === 'canceled'
           "
           @click="resume(true)"
+          native-type="button"
+          type="primary"
         >
           {{ run?.state === 'verifying' ? '后台正在发布' : '上传并发布历史' }}
-        </button>
-        <button :disabled="busy" @click="refresh">核对发布状态</button>
-        <button
+        </ElButton>
+        <ElButton :disabled="busy" @click="refresh" native-type="button">核对发布状态</ElButton>
+        <ElButton
           v-if="run && ['completed', 'failed', 'canceled'].includes(run.state)"
           :disabled="busy"
           @click="reset"
+          native-type="button"
         >
           结束本次导出
-        </button>
+        </ElButton>
       </div>
       <p class="muted">
         关闭后保留原请求和已生成文件。后台发布成功后才可从导出历史下载；取消或失败后不会采用迟到文件。
@@ -77,6 +91,8 @@
   </section>
 </template>
 <script setup lang="ts">
+import { ElButton } from 'element-plus'
+
 import { computed, onMounted, onBeforeUnmount, ref, shallowRef, triggerRef } from 'vue'
 import type { Deck, DeckVersion, ExportRun, VersionList } from '@aippt/protocol/types'
 import { api, ApiError } from '../shared/api'

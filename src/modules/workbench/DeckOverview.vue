@@ -1,112 +1,93 @@
-﻿<template>
-  <div
-    ref="overview"
-    class="deck-overview"
-    :class="{ 'recent-overview': recent }"
-    @keydown.esc="closeMenus(true)"
-  >
-    <div v-if="!recent" class="page-actions">
-      <slot name="actions" />
-      <button
-        type="button"
-        :disabled="busy || !!error || !canExportRead"
-        :title="
-          !canExportRead ? '需要文稿和导出历史读取权限' : error ? '请先重新读取文稿' : undefined
-        "
-        @click="openDownloads"
-      >
-        下载记录
-      </button>
-    </div>
-    <nav v-if="!recent" class="deck-status-tabs" aria-label="文稿状态">
-      <button
-        :disabled="busy || !canRead"
-        @click="selectStatus('')"
-        :aria-current="status === '' ? 'page' : undefined"
-      >
-        全部</button
-      ><button
-        v-for="(name, key) in statuses"
-        :key="key"
-        :disabled="busy || !canRead"
-        @click="selectStatus(key)"
-        :aria-current="status === key ? 'page' : undefined"
-      >
-        {{ name }}
-      </button>
-    </nav>
-    <details v-if="!recent" class="deck-lifecycle-help">
-      <summary>归档与回收说明</summary>
-      <p class="muted">
-        历史版本与正式导出长期保留，归档不清理；移入回收站后可恢复，永久删除前需要确认。
-      </p>
-    </details>
-    <div class="deck-toolbar">
-      <div v-if="recent" class="recent-heading">
+<template>
+  <div ref="overview" class="deck-overview" :class="{ 'recent-overview': recent }">
+    <div v-if="recent" class="recent-heading">
+      <div>
         <slot name="heading" /><span v-if="!busy && !error && canRead" class="muted">{{
-          total === null ? `最近 ${items.length} 份` : `共 ${total} 份`
+          total === null ? '最近 ' + items.length + ' 份' : '共 ' + total + ' 份'
         }}</span>
       </div>
+      <slot name="browse" />
+    </div>
+    <ElTabs
+      v-if="!recent"
+      :model-value="status"
+      class="deck-status-tabs"
+      @tab-change="selectStatus(String($event))"
+      role="navigation"
+      aria-label="文稿状态"
+      ><ElTabPane label="全部" name="" :disabled="busy || !canRead" /><ElTabPane
+        v-for="(name, key) in statuses"
+        :key="key"
+        :label="name"
+        :name="key"
+        :disabled="busy || !canRead"
+    /></ElTabs>
+    <div class="collection-toolbar">
       <form class="deck-search" @submit.prevent="search">
-        <label for="deck-search">搜索文稿</label>
+        <label class="sr-only" for="deck-search">搜索文稿</label>
         <div class="search-line">
           <input
             id="deck-search"
             v-model="draft"
             :disabled="busy || !canRead"
             maxlength="200"
-            placeholder="按标题搜索"
-          /><button :disabled="busy || !canRead">搜索</button
-          ><button type="button" @click="refresh" :disabled="busy || !canRead">刷新文稿</button>
-          <button
-            v-if="!recent && (query || draft || status)"
-            type="button"
+            placeholder="搜索演示文稿名称"
+          /><ElButton native-type="submit" :disabled="busy || !canRead"
+            ><AppIcon name="search" />搜索</ElButton
+          ><ElButton native-type="button" @click="refresh" :disabled="busy || !canRead"
+            >刷新文稿</ElButton
+          ><ElButton
+            v-if="query || draft || status"
+            native-type="button"
             :disabled="busy || !canRead"
             @click="clearFilters"
+            >清除筛选</ElButton
           >
-            清除筛选
-          </button>
         </div>
       </form>
-      <slot v-if="recent" name="browse" />
+      <div v-if="!recent" class="collection-actions">
+        <slot name="actions" /><ElButton
+          :disabled="busy || !!error || !canExportRead"
+          :title="
+            !canExportRead ? '需要文稿和导出历史读取权限' : error ? '请先重新读取文稿' : undefined
+          "
+          @click="openDownloads"
+          >下载记录</ElButton
+        >
+        <div class="view-toggle" aria-label="文稿显示方式">
+          <ElButton @click="layout = 'cards'" :aria-pressed="layout === 'cards'">卡片</ElButton
+          ><ElButton @click="layout = 'list'" :aria-pressed="layout === 'list'">列表</ElButton>
+        </div>
+      </div>
     </div>
     <p v-if="notice" role="status">{{ notice }}</p>
     <p v-if="!canRead" role="status" class="design-notice">当前账号没有个人文稿读取权限。</p>
-    <p v-else-if="busy" role="status" class="design-notice">正在读取文稿…</p>
+    <div v-else-if="busy" class="deck-loading">
+      <ElSkeleton :rows="4" animated /><span role="status">正在读取文稿…</span>
+    </div>
     <div v-else-if="error" class="load-error">
       <p role="alert" class="error">{{ error }}，请刷新重试。</p>
-      <button type="button" @click="load">重新读取文稿</button>
+      <ElButton @click="load">重新读取文稿</ElButton>
     </div>
     <template v-else-if="canRead">
-      <div class="list-summary">
-        <span role="status"
-          >{{ total === null ? '授权资源' : `符合条件 ${total} 条` }} · 本页
-          {{ items.length }} 条</span
-        >
-        <div v-if="!recent" class="view-toggle">
-          <span>显示方式</span
-          ><button @click="layout = 'cards'" :aria-pressed="layout === 'cards'">卡片</button
-          ><button @click="layout = 'list'" :aria-pressed="layout === 'list'">列表</button>
-        </div>
-      </div>
-      <section v-if="pendingPurges.length" aria-label="待核对永久删除请求">
+      <p v-if="!recent" class="list-summary" role="status">
+        {{ total === null ? '授权资源' : '符合条件 ' + total + ' 条' }} · 本页 {{ items.length }} 条
+      </p>
+      <section v-if="pendingPurges.length" class="design-notice" aria-label="待核对永久删除请求">
         <p role="status">以下文稿已不在服务器列表中，原删除请求的结果仍待核对。</p>
-        <article v-for="pendingDeck in pendingPurges" :key="pendingDeck.id" class="deck-card">
-          <div class="deck-info">
-            <h3>{{ pendingDeck.title }}</h3>
-            <button
-              :disabled="!canLifecycle(pendingDeck, 'purge')"
-              @click="openLifecycle(pendingDeck, 'purge', $event)"
-            >
-              核对永久删除
-            </button>
-          </div>
-        </article>
+        <p v-for="pendingDeck in pendingPurges" :key="pendingDeck.id">
+          {{ pendingDeck.title }}
+          <ElButton
+            :disabled="!canLifecycle(pendingDeck, 'purge')"
+            @click="openLifecycle(pendingDeck, 'purge', $event)"
+            >核对永久删除</ElButton
+          >
+        </p>
       </section>
       <div
-        v-if="items.length"
+        v-if="items.length && (recent || layout === 'cards')"
         class="deck-grid"
-        :class="{ 'as-list': layout === 'list', 'recent-grid': recent }"
+        :class="{ 'recent-grid': recent }"
       >
         <article
           v-for="item in items"
@@ -116,12 +97,10 @@
           class="deck-card"
         >
           <button
-            v-if="recent || (layout === 'cards' && item.status !== 'trashed')"
+            v-if="item.status !== 'trashed'"
             class="recent-cover"
-            :aria-label="`打开文稿：${item.title}`"
-            :disabled="
-              !canAuthoring || item.status === 'trashed' || item.status === 'needs_attention'
-            "
+            :aria-label="'打开文稿：' + item.title"
+            :disabled="!canAuthoring || item.status === 'needs_attention'"
             @click="emit('open', item.id)"
           >
             <DeckCover
@@ -129,14 +108,11 @@
               :title="item.title"
               :updated-at="item.updatedAt"
               @loaded="pageCounts[item.id] = $event"
-            />
-            <span v-if="pageCounts[item.id] !== undefined" class="cover-page-count">
-              {{ pageCounts[item.id] }} 页
-            </span>
+            /><span v-if="pageCounts[item.id] !== undefined" class="cover-page-count"
+              >{{ pageCounts[item.id] }} 页</span
+            >
           </button>
-          <div v-else-if="!recent && layout === 'cards'" class="recent-cover unavailable-cover">
-            <span>回收站文稿<br /><small>恢复后可查看封面</small></span>
-          </div>
+          <div v-else class="unavailable-cover"><AppIcon name="file" /><span>回收站文稿</span></div>
           <div class="deck-info">
             <div class="deck-heading">
               <h3>
@@ -151,118 +127,96 @@
                   {{ item.title }}
                 </button>
               </h3>
-              <span v-if="item.favorite" class="favorite-mark">★ 已收藏</span>
+              <ActionMenu
+                :data-deck-id="item.id"
+                :label="`文稿操作：${item.title}`"
+                :items="menuItems(item)"
+                @select="(key, trigger) => selectMenu(item, key, trigger)"
+              />
             </div>
-            <p class="deck-status" :data-status="item.status">{{ statuses[item.status] }}</p>
-            <p v-if="item.status === 'trashed' && item.purgeAfter" class="muted purge-date">
-              预计清理：{{ new Date(item.purgeAfter).toLocaleString('zh-CN', { hour12: false }) }}
-            </p>
-            <div class="row-actions">
-              <button
+            <div class="deck-metadata">
+              <span class="deck-status" :data-status="item.status">{{ statuses[item.status] }}</span
+              ><span>{{ new Date(item.updatedAt).toLocaleDateString('zh-CN') }}</span
+              ><span v-if="item.favorite" class="favorite-mark">已收藏</span>
+            </div>
+            <div v-if="!recent" class="row-actions">
+              <ElButton
                 :disabled="
                   !canAuthoring || item.status === 'trashed' || item.status === 'needs_attention'
                 "
                 :title="canAuthoring ? undefined : '当前账号没有会话读取权限'"
                 @click="emit('open', item.id)"
-              >
-                打开文稿
-              </button>
-              <button
+                >打开文稿</ElButton
+              ><ElButton
                 :disabled="!canExportRead || item.status === 'trashed'"
-                :title="canExportRead ? undefined : '当前账号没有导出历史读取权限'"
                 @click="openExports(item, $event)"
-              >
-                导出历史
-              </button>
-              <details class="deck-menu" @toggle="menuToggled">
-                <summary :aria-label="recent ? `文稿操作：${item.title}` : undefined">
-                  <span v-if="recent" aria-hidden="true">⋯</span
-                  ><template v-else>文稿操作</template>
-                </summary>
-                <div class="deck-menu-items">
-                  <button
-                    v-if="recent"
-                    :disabled="!canExportRead || item.status === 'trashed'"
-                    @click="openExports(item, $event)"
-                  >
-                    导出历史
-                  </button>
-                  <button
-                    v-for="action in item.status === 'trashed' ? [] : metadataActions(item)"
-                    :key="action.key"
-                    :disabled="
-                      !canManage ||
-                      item.status === 'needs_attention' ||
-                      item.ownerId !== session.me?.user.id
-                    "
-                    @click="openMetadata(item, action.key, $event)"
-                  >
-                    {{ action.label }}
-                  </button>
-                  <button
-                    v-for="action in lifecycleActions(item)"
-                    :key="action.key"
-                    :disabled="!canLifecycle(item, action.key)"
-                    @click="openLifecycle(item, action.key, $event)"
-                  >
-                    {{ action.label }}
-                  </button>
-                </div>
-              </details>
-            </div>
-            <div class="deck-metadata">
-              <button
-                v-if="!recent && layout === 'list' && item.status !== 'trashed'"
-                type="button"
-                class="cover-placeholder"
-                :aria-label="`打开文稿：${item.title}`"
-                :disabled="!canAuthoring || item.status === 'needs_attention'"
-                @click="emit('open', item.id)"
-              >
-                <DeckCover
-                  :deck-id="item.id"
-                  :title="item.title"
-                  :updated-at="item.updatedAt"
-                  @loaded="pageCounts[item.id] = $event"
-                /></button
-              ><span v-if="!recent"
-                >{{
-                  item.status === 'trashed'
-                    ? '回收站文稿'
-                    : pageCounts[item.id] === undefined
-                      ? '页数待读取'
-                      : `${pageCounts[item.id]} 页`
-                }}
-                · 个人空间 · {{ session.me?.user.displayName
-                }}<small
-                  >更新：{{
-                    new Date(item.updatedAt).toLocaleString('zh-CN', { hour12: false })
-                  }}</small
-                ></span
-              ><span v-else
-                >编辑于
-                {{ new Date(item.updatedAt).toLocaleString('zh-CN', { hour12: false }) }}</span
+                >导出历史</ElButton
               >
             </div>
-            <p
-              v-if="!recent && ['trashed', 'needs_attention'].includes(item.status)"
-              class="retention-note"
-            >
-              {{
-                item.status === 'trashed'
-                  ? '恢复不会重启旧任务；永久删除前请核对完整标题。'
-                  : '文稿正在恢复或回收，请从文稿操作核对原请求。'
-              }}
+            <p v-if="item.status === 'trashed' && item.purgeAfter" class="retention-note">
+              预计清理：{{ new Date(item.purgeAfter).toLocaleString('zh-CN', { hour12: false }) }}
+            </p>
+            <p v-if="!recent && item.status === 'needs_attention'" class="retention-note">
+              文稿正在恢复或回收，请从文稿操作核对原请求。
             </p>
           </div>
         </article>
       </div>
-      <div v-else class="design-card design-empty">
-        <strong>{{
+      <ElTable
+        v-else-if="items.length && layout === 'list'"
+        :data="items"
+        class="deck-table"
+        row-key="id"
+        ><DeckColumn label="演示文稿" min-width="300"
+          ><template #default="{ row: item }"
+            ><div class="deck-table-title">
+              <button
+                class="deck-title"
+                :disabled="
+                  !canAuthoring || item.status === 'trashed' || item.status === 'needs_attention'
+                "
+                @click="emit('open', item.id)"
+              >
+                {{ item.title }}</button
+              ><span v-if="item.favorite" class="favorite-mark">已收藏</span>
+            </div></template
+          ></DeckColumn
+        ><DeckColumn label="状态" min-width="130"
+          ><template #default="{ row: item }"
+            ><span class="design-pill">{{ statuses[item.status] }}</span></template
+          ></DeckColumn
+        ><DeckColumn label="更新时间" min-width="190"
+          ><template #default="{ row: item }">{{
+            new Date(item.updatedAt).toLocaleString('zh-CN', { hour12: false })
+          }}</template></DeckColumn
+        ><DeckColumn label="操作" min-width="300"
+          ><template #default="{ row: item }"
+            ><div class="row-actions">
+              <ElButton
+                link
+                :disabled="
+                  !canAuthoring || item.status === 'trashed' || item.status === 'needs_attention'
+                "
+                @click="emit('open', item.id)"
+                >打开文稿</ElButton
+              ><ElButton
+                link
+                :disabled="!canExportRead || item.status === 'trashed'"
+                @click="openExports(item, $event)"
+                >导出历史</ElButton
+              ><ActionMenu
+                :data-deck-id="item.id"
+                :label="`文稿操作：${item.title}`"
+                :items="menuItems(item)"
+                @select="(key, trigger) => selectMenu(item, key, trigger)"
+              /></div></template></DeckColumn
+      ></ElTable>
+      <div v-else class="design-empty">
+        <AppIcon name="file" /><strong>{{
           query
             ? '没有匹配的演示文稿'
             : status
-              ? `暂无${statuses[status as keyof typeof statuses]}文稿`
+              ? '暂无' + statuses[status as keyof typeof statuses] + '文稿'
               : '还没有演示文稿'
         }}</strong>
         <p>
@@ -270,40 +224,32 @@
             query
               ? '试试其他名称，或清空搜索。'
               : status
-                ? '可以切换文稿状态，或清除筛选查看其他文稿。'
-                : '创建后的文稿将在这里显示。可从左侧新建空白文稿。'
+                ? '切换文稿状态，或清除筛选查看其他文稿。'
+                : '选择 AI 创作、空白文稿或导入 PPTX，开始你的第一份演示。'
           }}
         </p>
       </div>
-      <div v-if="!recent" class="design-pager">
-        <span
-          >{{ total === null ? '总数待统计' : `共 ${total} 份` }} · 第 {{ history.length + 1
-          }}{{
-            total !== null ? ` / ${Math.max(history.length + 1, Math.ceil(total / limit), 1)}` : ''
-          }}
-          页</span
-        ><label
-          >每页<select v-model.number="limit" @change="refresh">
-            <option :value="10">10</option>
-            <option :value="20">20</option>
-            <option :value="50">50</option></select
-          >份</label
-        >
-        <div class="row-actions">
-          <button :disabled="busy || !history.length" @click="previous">上一页</button
-          ><button :disabled="busy || !nextCursor" @click="next">下一页</button>
-        </div>
-      </div>
+      <CursorPager
+        v-if="!recent"
+        id="deck-page-size"
+        :page="history.length + 1"
+        :count="items.length"
+        :total="total"
+        v-model:size="limit"
+        :has-next="!!nextCursor"
+        :disabled="busy"
+        @previous="previous"
+        @next="next"
+        @size="refresh"
+      />
     </template>
-    <label class="import-button">
-      {{ recent ? '导入已有文稿 / Office 修改版' : '导入已修改的 PPTX' }}
-      <input
+    <label v-if="!recent" class="import-button"
+      >导入已修改的 PPTX<input
         class="visually-hidden"
         type="file"
         accept=".pptx,application/vnd.openxmlformats-officedocument.presentationml.presentation"
         @change="importFile"
-      />
-    </label>
+    /></label>
     <dialog
       v-if="downloadsOpen"
       ref="downloadsDialog"
@@ -313,7 +259,7 @@
     >
       <header>
         <h2 id="downloads-title" ref="downloadsHeading" tabindex="-1">下载记录</h2>
-        <button type="button" @click="closeDownloads">关闭</button>
+        <ElButton native-type="button" @click="closeDownloads">关闭</ElButton>
       </header>
       <p class="muted">
         选择当前页文稿，查看对应保存版本的正式导出和下载记录。其他文稿可在目录搜索或翻页后选择。
@@ -330,9 +276,14 @@
           </option>
         </select>
         <footer>
-          <button class="primary" :disabled="!downloadDeckId || !canExportRead">
+          <ElButton
+            class="primary"
+            :disabled="!downloadDeckId || !canExportRead"
+            native-type="submit"
+            type="primary"
+          >
             查看导出历史
-          </button>
+          </ElButton>
         </footer>
       </form>
     </dialog>
@@ -365,6 +316,11 @@
   </div>
 </template>
 <script setup lang="ts">
+import { ElButton, ElTable, ElTableColumn, ElTabs, ElTabPane, ElSkeleton } from 'element-plus'
+import AppIcon from '../ui/AppIcon.vue'
+import ActionMenu, { type MenuAction } from '../ui/ActionMenu.vue'
+import CursorPager from '../ui/CursorPager.vue'
+
 import { publicValidator } from '@aippt/protocol/validate'
 import {
   computed,
@@ -384,32 +340,6 @@ import { api } from '../shared/api'
 import { useSession } from '../identity/session'
 const props = defineProps<{ recent?: boolean }>()
 const overview = ref<HTMLElement>()
-function closeMenus(restoreFocus = false, except?: HTMLDetailsElement) {
-  overview.value?.querySelectorAll<HTMLDetailsElement>('.deck-menu[open]').forEach((menu) => {
-    if (menu === except) return
-    menu.open = false
-    if (restoreFocus) menu.querySelector('summary')?.focus()
-  })
-}
-function menuToggled(event: Event) {
-  const menu = event.currentTarget as HTMLDetailsElement
-  if (!menu.open) return
-  closeMenus(false, menu)
-  if (props.recent) return
-  menu.classList.remove('opens-up')
-  const panel = menu.querySelector<HTMLElement>('.deck-menu-items')
-  const bounds = panel?.getBoundingClientRect()
-  // 靠近页面底部时向上展开，避免必须先滚动页面才能操作最后一项。
-  if (
-    bounds &&
-    bounds.bottom > innerHeight &&
-    menu.getBoundingClientRect().top > bounds.height + 70
-  )
-    menu.classList.add('opens-up')
-}
-function outsideMenu(event: PointerEvent) {
-  if (!(event.target instanceof Element) || !event.target.closest('.deck-menu')) closeMenus()
-}
 const emit = defineEmits<{
   open: [deckId: string, saveVersion?: boolean]
   importFile: [file: File, trigger: HTMLElement]
@@ -436,20 +366,21 @@ function metadataActions(deck: Deck): { key: MetadataAction; label: string }[] {
     { key: 'archive', label: deck.status === 'archived' ? '取消归档' : '归档' },
   ]
 }
-function openMetadata(deck: Deck, action: MetadataAction, event: Event) {
+function openMetadata(deck: Deck, action: MetadataAction, event: Event | HTMLElement) {
   if (!canManage.value || deck.ownerId !== session.me?.user.id) return
   metadataDeck.value = deck
   metadataAction.value = action
-  const details = (event.currentTarget as HTMLElement).closest('details')
-  metadataTrigger.value = details?.querySelector('summary') ?? (event.currentTarget as HTMLElement)
-  details?.removeAttribute('open')
+  metadataTrigger.value =
+    event instanceof HTMLElement ? event : (event.currentTarget as HTMLElement)
 }
 async function metadataChanged(deck: Deck, message: string) {
   notice.value = message
   await refresh()
   // 列表刷新会替换原触发元素，保存成功后应定位新节点，不能向已移除的按钮返回焦点。
   await nextTick()
-  const trigger = overview.value?.querySelector<HTMLElement>(`[data-deck-id="${deck.id}"] summary`)
+  const trigger = overview.value?.querySelector<HTMLElement>(
+    `[data-deck-id="${deck.id}"] .row-menu-trigger`
+  )
   // 搜索或归档筛选可能让更新后的文稿离开当前页，焦点仍需落在可操作区域。
   ;(trigger ?? overview.value?.querySelector<HTMLInputElement>('#deck-search'))?.focus()
 }
@@ -510,20 +441,21 @@ function canLifecycle(deck: Deck, action: LifecycleAction) {
       session.me.personalActions.includes('task.read'))
   )
 }
-function openLifecycle(deck: Deck, action: LifecycleAction, event: Event) {
+function openLifecycle(deck: Deck, action: LifecycleAction, event: Event | HTMLElement) {
   if (!canLifecycle(deck, action)) return
   lifecycleDeck.value = deck
   lifecycleAction.value = action
-  const details = (event.currentTarget as HTMLElement).closest('details')
-  lifecycleTrigger.value = details?.querySelector('summary') ?? (event.currentTarget as HTMLElement)
-  details?.removeAttribute('open')
+  lifecycleTrigger.value =
+    event instanceof HTMLElement ? event : (event.currentTarget as HTMLElement)
 }
 async function lifecycleChanged(message: string) {
   const deckId = lifecycleDeck.value?.id
   notice.value = message
   await refresh()
   await nextTick()
-  const trigger = overview.value?.querySelector<HTMLElement>(`[data-deck-id="${deckId}"] summary`)
+  const trigger = overview.value?.querySelector<HTMLElement>(
+    `[data-deck-id="${deckId}"] .row-menu-trigger`
+  )
   // 回收会让卡片离开列表，找不到原文稿时仍向可见搜索框返回焦点。
   ;(trigger ?? overview.value?.querySelector<HTMLInputElement>('#deck-search'))?.focus()
 }
@@ -539,11 +471,9 @@ function openExportEditor() {
   if (exportDeck.value) emit('open', exportDeck.value.id, true)
   exportDeck.value = null
 }
-function openExports(deck: Deck, event: Event) {
+function openExports(deck: Deck, event: Event | HTMLElement) {
   if (!canExportRead.value || deck.status === 'trashed') return
-  const details = (event.currentTarget as HTMLElement).closest('details')
-  exportTrigger.value = details?.querySelector('summary') ?? (event.currentTarget as HTMLElement)
-  details?.removeAttribute('open')
+  exportTrigger.value = event instanceof HTMLElement ? event : (event.currentTarget as HTMLElement)
   exportDeck.value = deck
 }
 const downloadsOpen = ref(false),
@@ -733,14 +663,12 @@ function previous() {
 onMounted(() => {
   readListLocation()
   window.addEventListener('popstate', listPopstate)
-  document.addEventListener('pointerdown', outsideMenu)
   void load()
 })
 onBeforeUnmount(() => {
   window.removeEventListener('popstate', listPopstate)
   active = false
   downloadsDialog.value?.close()
-  document.removeEventListener('pointerdown', outsideMenu)
 })
 watch(canRead, (allowed) => {
   if (allowed) {
@@ -767,506 +695,256 @@ watch(canExportRead, (allowed) => {
     closeDownloads()
   }
 })
+function menuItems(deck: Deck): MenuAction[] {
+  return [
+    ...(props.recent
+      ? [
+          {
+            key: 'export',
+            label: '导出历史',
+            disabled: !canExportRead.value || deck.status === 'trashed',
+          },
+        ]
+      : []),
+    ...(deck.status === 'trashed'
+      ? []
+      : metadataActions(deck).map((action) => ({
+          ...action,
+          key: 'metadata:' + action.key,
+          disabled:
+            !canManage.value ||
+            deck.status === 'needs_attention' ||
+            deck.ownerId !== session.me?.user.id,
+        }))),
+    ...lifecycleActions(deck).map((action) => ({
+      ...action,
+      key: 'lifecycle:' + action.key,
+      disabled: !canLifecycle(deck, action.key),
+      danger: ['trash', 'purge'].includes(action.key),
+    })),
+  ]
+}
+function selectMenu(deck: Deck, key: string, trigger: HTMLElement) {
+  if (key === 'export') openExports(deck, trigger)
+  else if (key.startsWith('metadata:')) openMetadata(deck, key.slice(9) as MetadataAction, trigger)
+  else if (key.startsWith('lifecycle:'))
+    openLifecycle(deck, key.slice(10) as LifecycleAction, trigger)
+}
+const DeckColumn = ElTableColumn<Deck>
 </script>
 <style scoped>
-.deck-status-tabs {
-  display: flex;
-  gap: 24px;
-  margin: 20px 0 16px;
-  flex-wrap: wrap;
-  border-bottom: 1px solid #e1e7ef;
-}
-.deck-status-tabs button {
-  border: 0;
-  border-bottom: 2px solid transparent;
-  padding: 8px 0;
-  background: transparent;
-  border-radius: 0;
-  min-height: 32px;
-  color: #52647d;
-}
-.deck-status-tabs button[aria-current='page'] {
-  color: #3157d5;
-  border-bottom-color: #3157d5;
-}
-.deck-search {
-  margin: 14px 0 10px;
-}
-.deck-overview:not(.recent-overview) .deck-toolbar {
-  padding: 16px 0;
-  border-bottom: 1px solid #e1e7ef;
-}
-.deck-overview > .page-actions {
-  justify-content: flex-end;
-  margin-top: -4px;
-}
-.deck-lifecycle-help {
-  font-size: 14px;
-  color: #52647d;
-}
-.deck-lifecycle-help summary {
-  cursor: pointer;
-  width: fit-content;
-}
-.deck-lifecycle-help p {
-  margin-top: 8px;
-}
-.deck-overview:not(.recent-overview) .deck-search {
-  margin: 0;
-}
-.deck-overview:not(.recent-overview) .search-line input {
-  width: min(420px, 40vw);
-}
-.deck-search label {
-  display: block;
-  margin-bottom: 6px;
-  font-size: 15px;
-}
-.search-line {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-}
-.search-line input {
-  max-width: 420px;
-}
-.list-summary {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  color: #52647d;
-  font-size: 15px;
-  margin: 12px 0 20px;
-}
-.list-summary .view-toggle {
-  align-items: center;
-}
-.deck-grid {
-  display: grid;
-  /* 卡片以封面识别文稿，按可用宽度增列，避免宽屏仍只有两张过宽卡片。 */
-  grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));
-  gap: 20px;
-}
-.deck-card {
-  position: relative;
-  border: 1px solid #e1e7ef;
-  border-radius: 12px;
-  background: white;
-  overflow: visible;
-}
-.deck-info {
-  padding: 20px;
-}
-.deck-grid:not(.as-list):not(.recent-grid) .deck-info {
-  padding: 4px 16px 16px;
-}
-.deck-grid:not(.as-list):not(.recent-grid) .deck-heading {
-  flex-wrap: wrap;
-  gap: 4px;
-}
-.deck-grid:not(.as-list):not(.recent-grid) .deck-heading h3 {
-  flex-basis: 100%;
-}
-.deck-grid:not(.as-list):not(.recent-grid) .deck-title {
-  min-height: 48px;
-  white-space: normal;
-  display: -webkit-box;
-  -webkit-box-orient: vertical;
-  -webkit-line-clamp: 2;
-}
-.deck-grid:not(.as-list):not(.recent-grid) .favorite-mark {
-  position: absolute;
-  top: 20px;
-  right: 20px;
-  padding: 2px 8px;
-  border-radius: 4px;
-  background: #fff;
-}
-.unavailable-cover {
-  display: grid;
-  place-items: center;
-  text-align: center;
-  color: #52647d;
-}
-.unavailable-cover small {
-  font-size: 14px;
-}
-.deck-info h3 {
-  font-size: 16px;
-  margin-bottom: 12px;
-  overflow-wrap: anywhere;
-}
-.deck-overview:not(.recent-overview) .deck-info h3 {
-  flex: 1;
-  min-width: 0;
-  margin: 0;
-}
-.deck-overview:not(.recent-overview) .deck-heading {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-}
-.deck-overview:not(.recent-overview) .favorite-mark {
-  flex-shrink: 0;
-  white-space: nowrap;
-}
-.deck-overview:not(.recent-overview) .deck-status {
-  margin: 12px 0 0;
-  display: inline-flex;
-  align-items: center;
-  justify-self: start;
-  width: fit-content;
-  border-radius: 4px;
-  padding: 4px 9px;
-  color: #52647d;
-  background: #f1f4f9;
-  font-size: 14px;
-}
-.deck-overview:not(.recent-overview) .deck-status[data-status='generating'],
-.deck-overview:not(.recent-overview) .deck-status[data-status='completed'] {
-  color: #3157d5;
-  background: #edf2ff;
-}
-.deck-overview:not(.recent-overview) .deck-status[data-status='needs_attention'] {
-  color: #875215;
-  background: #fff3dc;
-}
-.favorite-mark {
-  color: #3157d5;
-  font-size: 14px;
-}
-.deck-info > p {
-  color: #52647d;
-  font-size: 15px;
-}
-.deck-info .row-actions {
-  margin: 12px 0;
-}
-.deck-info .row-actions > button {
-  min-height: 34px;
-  padding: 6px 10px;
-  font-size: 15px;
-}
-.deck-menu {
-  position: relative;
-}
-.deck-menu summary {
-  font-size: 15px;
-  color: #3157d5;
-  cursor: pointer;
-}
-.deck-menu-items {
-  position: absolute;
-  z-index: 3;
-  width: 140px;
-  top: 28px;
-  right: 0;
-  background: white;
-  padding: 8px;
-  border: 1px solid #dbe3f1;
-  border-radius: 8px;
-  box-shadow: 0 8px 24px #17294918;
-}
-.deck-menu-items button {
-  display: flex;
-  border: 0;
-  width: 100%;
-  justify-content: flex-start;
-  font-size: 15px;
-}
-.deck-overview:not(.recent-overview) .deck-menu.opens-up .deck-menu-items {
-  top: auto;
-  bottom: calc(100% + 8px);
-}
-.deck-metadata {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  margin: 12px 0;
-  font-size: 15px;
-  color: #52647d;
-}
-.deck-metadata small {
-  display: block;
-  font-size: 15px;
-}
-.cover-placeholder {
-  width: 76px;
-  height: 43px;
-  background: #f1f5ff;
-  border: 1px solid #e0e7f4;
-  color: #52647d;
-  padding: 0;
-  flex-shrink: 0;
-  overflow: hidden;
-  display: block;
-  min-height: 0;
-}
-.cover-placeholder :deep(.deck-cover-preview) {
-  min-height: 0;
-  font-size: 11px;
-}
-.deck-info .retention-note {
-  margin: 0;
-  font-size: 15px;
-  color: #52647d;
-}
-.as-list {
-  display: block;
-}
-.as-list .deck-card {
-  margin-bottom: 0;
-  border-radius: 0;
-  border: 0;
-  border-bottom: 1px solid #e1e7ef;
-}
-.as-list {
-  border: 1px solid #e1e7ef;
-  border-radius: 12px;
-  background: #fff;
-}
-.as-list .deck-card:first-child {
-  border-radius: 12px 12px 0 0;
-}
-.as-list .deck-card:last-child {
-  border-bottom: 0;
-  border-radius: 0 0 12px 12px;
-}
-.as-list .deck-info {
-  display: grid;
-  grid-template-columns: minmax(160px, 1.4fr) 88px minmax(230px, 1.2fr) minmax(260px, auto);
-  grid-template-areas: 'heading status metadata actions' 'note note metadata actions';
-  align-items: center;
-  gap: 10px 16px;
-}
-.as-list .deck-card[data-status='trashed'] .deck-info {
-  grid-template-areas: 'heading status metadata actions' 'note note metadata actions' 'date date metadata actions';
-}
-.as-list .deck-heading {
-  grid-area: heading;
-  min-width: 0;
-}
-.as-list .deck-info .deck-status {
-  grid-area: status;
-  margin: 0;
-}
-.as-list .deck-metadata {
-  grid-area: metadata;
-  min-width: 0;
-  margin: 0;
-}
-.as-list .deck-metadata > span {
-  min-width: 0;
-  overflow-wrap: anywhere;
-}
-.as-list .row-actions {
-  grid-area: actions;
-  justify-content: flex-end;
-  flex-wrap: wrap;
-}
-.as-list .purge-date {
-  grid-area: date;
-}
-.as-list .retention-note {
-  grid-area: note;
-}
-.downloads-picker {
-  width: min(640px, calc(100vw - 80px));
-}
-.downloads-picker header,
-.downloads-picker footer {
+.recent-heading {
   display: flex;
   justify-content: space-between;
   align-items: center;
   gap: 16px;
+  margin-bottom: 18px;
 }
-.downloads-picker h2 {
+.recent-heading > div {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+.recent-heading h2 {
   margin: 0;
 }
-.downloads-picker label {
-  display: block;
-  margin: 20px 0 8px;
+.recent-heading .muted {
+  font-size: 13px;
 }
-.downloads-picker select {
-  width: 100%;
+.collection-toolbar,
+.collection-actions,
+.search-line {
+  display: flex;
+  align-items: center;
+  gap: 10px;
 }
-.downloads-picker footer {
-  margin-top: 24px;
-  justify-content: flex-end;
+.collection-toolbar {
+  justify-content: space-between;
+  flex-wrap: wrap;
+  margin-bottom: 20px;
 }
-.as-list .deck-info h3,
-.as-list .deck-info p {
-  margin: 0;
+.deck-search {
+  min-width: 0;
+}
+.search-line {
+  flex-wrap: wrap;
+}
+.search-line input {
+  width: 300px;
+}
+.recent-overview .collection-toolbar {
+  display: none;
+}
+.list-summary {
+  margin-bottom: 16px;
+  color: var(--ui-muted);
+  font-size: 13px;
+}
+.deck-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(270px, 1fr));
+  gap: 22px;
 }
 .recent-grid {
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
 }
-.recent-cover {
+.deck-card {
+  min-width: 0;
+  border: 1px solid var(--ui-border);
+  border-radius: 8px;
+  background: #fff;
+}
+.deck-card .recent-cover {
   position: relative;
-  width: calc(100% - 24px);
+  display: block;
+  width: 100%;
   min-height: 0;
   padding: 0;
-  aspect-ratio: 16/9;
-  /* button 的内部网格会按绝对定位预览的最小内容宽度收缩，块级承载保证封面可见。 */
-  display: block;
-  color: #7b8ba4;
-  font-size: 15px;
-  background: #eef2f8;
-  margin: 12px;
-  border: 1px solid #dfe6f2;
+  aspect-ratio: 16 / 9;
   overflow: hidden;
-  border-radius: 6px;
+  border: 0;
+  border-bottom: 1px solid var(--ui-border);
+  border-radius: 8px 8px 0 0;
+  background: #eef1f5;
 }
-.recent-cover:focus-visible {
-  outline: 3px solid #92b0fb;
-  outline-offset: 3px;
+.recent-cover :deep(.deck-cover-preview) {
+  height: 100%;
+  min-height: 0;
 }
 .cover-page-count {
   position: absolute;
   right: 10px;
-  bottom: 10px;
-  padding: 2px 8px;
-  background: #172949d9;
-  color: white;
+  bottom: 9px;
+  padding: 2px 6px;
   border-radius: 4px;
-  font-size: 13px;
+  color: #fff;
+  background: #263547d9;
+  font-size: 12px;
 }
-.recent-overview .deck-search {
-  width: 300px;
+.deck-info {
+  padding: 16px;
+}
+.deck-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.deck-heading h3 {
+  min-width: 0;
+  flex: 1;
   margin: 0;
 }
-.recent-overview .deck-toolbar {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto auto;
-  align-items: center;
-  gap: 20px;
+.deck-card .deck-title,
+.deck-table .deck-title {
+  display: block;
+  min-height: 0;
+  max-width: 100%;
+  padding: 0;
+  overflow: hidden;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  color: var(--ui-text);
+  text-align: left;
+  font-size: 16px;
+  font-weight: 550;
+  white-space: nowrap;
+  text-overflow: ellipsis;
 }
-.recent-heading {
+.deck-card .deck-title:hover {
+  color: var(--ui-brand);
+  background: transparent;
+}
+.deck-metadata {
   display: flex;
   align-items: center;
   flex-wrap: wrap;
-  gap: 12px;
+  gap: 10px;
+  margin-top: 10px;
+  color: var(--ui-muted);
+  font-size: 13px;
 }
-.recent-heading > span {
+.deck-status {
+  padding: 1px 6px;
+  border-radius: 4px;
+  background: #f0f3f7;
+  font-size: 12px;
+}
+.deck-status[data-status='generating'] {
+  color: #2059ae;
+  background: #edf3fc;
+}
+.deck-status[data-status='completed'] {
+  color: #237658;
+  background: #edf6f1;
+}
+.row-actions {
+  margin-top: 14px;
+}
+.deck-table .row-actions {
+  margin: 0;
+}
+.retention-note {
+  margin: 12px 0 0;
+  color: var(--ui-muted);
+  font-size: 13px;
+}
+.unavailable-cover {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  aspect-ratio: 16 / 9;
+  color: var(--ui-muted);
+  background: #f0f2f5;
+  border-radius: 8px 8px 0 0;
+}
+.design-empty > .app-icon {
+  display: block;
+  width: 30px;
+  height: 30px;
+  margin: 0 auto 14px;
+  color: var(--ui-muted);
+}
+.design-empty strong {
+  display: block;
+  margin-bottom: 8px;
+  color: var(--ui-text);
+}
+.deck-loading {
+  display: grid;
+  gap: 16px;
+  padding: 24px;
+  color: var(--ui-muted);
   font-size: 14px;
 }
-.recent-overview .deck-search label {
+.favorite-mark {
+  font-size: 12px;
+  color: #94651a;
+}
+.import-button {
+  display: inline-flex;
+  padding: 8px 0;
+  margin-top: 20px;
+  color: var(--ui-brand);
+  cursor: pointer;
+}
+.visually-hidden {
   position: absolute;
   width: 1px;
   height: 1px;
   overflow: hidden;
   clip-path: inset(50%);
 }
-.recent-overview .search-line > button[type='button'] {
-  display: none;
+.downloads-picker footer {
+  display: flex;
+  justify-content: flex-end;
+  margin-top: 22px;
 }
-.recent-overview .search-line input {
-  height: 40px;
-  font-size: 15px;
-}
-.recent-overview .deck-grid {
-  margin-top: 20px;
-}
-.recent-overview .list-summary {
-  display: none;
-}
-.recent-overview .deck-info {
-  position: relative;
-  padding: 8px 16px 16px;
-}
-.recent-overview .deck-info h3 {
-  font-size: 15px;
-  margin: 0 38px 8px 0;
-}
-.deck-title {
-  display: block;
-  width: 100%;
-  border: 0;
-  padding: 0;
-  background: transparent;
-  color: #172949;
-  font: inherit;
-  font-weight: 600;
-  text-align: left;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.deck-title:hover:enabled {
-  color: #3157d5;
-}
-.deck-title:focus-visible,
-.deck-menu summary:focus-visible {
-  outline: 3px solid #92b0fb;
-  outline-offset: 3px;
-}
-.recent-overview .deck-metadata {
-  margin-bottom: 0;
-}
-.recent-overview .cover-placeholder {
-  display: none;
-}
-.recent-overview .row-actions {
-  position: absolute;
-  top: 0;
-  right: 12px;
-  margin: 0;
-}
-.recent-overview .row-actions > button {
-  display: none;
-}
-.recent-overview .deck-menu summary {
-  display: grid;
-  place-items: center;
-  width: 32px;
-  height: 32px;
-  border-radius: 6px;
-  font-size: 24px;
-  list-style: none;
-}
-.recent-overview .deck-menu summary::-webkit-details-marker {
-  display: none;
-}
-.recent-overview .deck-menu summary:hover,
-.recent-overview .deck-menu[open] summary {
-  background: #eef3ff;
-}
-/* 向封面一侧展开，避免首页底部的操作被视口裁掉；右对齐也不挤占相邻卡片。 */
-.recent-overview .deck-menu-items {
-  top: auto;
-  bottom: calc(100% + 8px);
-  right: 0;
-  width: 170px;
-}
-.load-error {
-  padding: 20px 0;
-}
-.import-button {
-  display: inline-flex;
+.deck-table-title {
+  display: flex;
   align-items: center;
-  min-height: 38px;
-  padding: 0 14px;
-  border: 1px solid #cbd6e8;
-  border-radius: 8px;
-  color: #3157d5;
-  background: #fff;
-  cursor: pointer;
-  margin-top: 28px;
-}
-.import-button:hover,
-.import-button:focus-within {
-  border-color: #3157d5;
-  background: #f6f8ff;
-}
-.visually-hidden {
-  position: absolute;
-  width: 1px;
-  height: 1px;
-  padding: 0;
-  margin: -1px;
-  overflow: hidden;
-  clip: rect(0, 0, 0, 0);
-  white-space: nowrap;
-  border: 0;
+  gap: 10px;
 }
 </style>

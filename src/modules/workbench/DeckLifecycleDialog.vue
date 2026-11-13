@@ -7,7 +7,7 @@
   >
     <header>
       <h2 id="deck-lifecycle-title" ref="heading" tabindex="-1">{{ label }}</h2>
-      <button :disabled="busy" @click="close">关闭</button>
+      <ElButton :disabled="busy" @click="close" native-type="button">关闭</ElButton>
     </header>
     <p class="muted">{{ deck.title }}</p>
     <p v-if="action === 'copy'">复制已保存的完整版本，当前未保存的编辑不会进入副本。</p>
@@ -47,21 +47,21 @@
         <p v-if="!versionsLoading && !versionsError && !versions.length" role="status">
           此文稿还没有保存版本。
         </p>
-        <button
-          type="button"
+        <ElButton
+          native-type="button"
           :disabled="busy || versionsLoading || !!pending"
           @click="loadVersions(false)"
         >
           刷新历史版本
-        </button>
-        <button
+        </ElButton>
+        <ElButton
           v-if="versionsCursor"
-          type="button"
+          native-type="button"
           :disabled="busy || versionsLoading || !!pending"
           @click="loadVersions(true)"
         >
           加载更多版本
-        </button>
+        </ElButton>
         <label v-if="!pending" class="confirmation"
           ><input
             v-model="confirmRestore"
@@ -101,24 +101,25 @@
         {{ taskMessage || '请求结果尚未确认。核对时将复用原请求，不重复执行。' }}
       </p>
       <footer>
-        <button
+        <ElButton
           v-if="!current && !pending"
-          type="button"
+          native-type="button"
           :disabled="busy || !allowed || invalidRecovery"
           @click="reload"
         >
           重新读取文稿
-        </button>
-        <button
+        </ElButton>
+        <ElButton
           v-if="pending"
-          type="button"
+          native-type="button"
           class="primary"
           :disabled="busy || !allowed || invalidRecovery"
           @click="reconcile"
+          type="primary"
         >
           {{ pending.accepted ? '核对处理状态' : '核对原请求' }}
-        </button>
-        <button
+        </ElButton>
+        <ElButton
           v-else
           class="primary"
           :disabled="
@@ -130,14 +131,18 @@
             (action === 'purge' && confirmTitle !== current.title) ||
             (action === 'version' && (!canRestoreVersion || !selectedVersion || !confirmRestore))
           "
+          native-type="submit"
+          type="primary"
         >
           {{ action === 'version' ? '确认恢复所选版本' : '确认' + label }}
-        </button>
+        </ElButton>
       </footer>
     </form>
   </dialog>
 </template>
 <script setup lang="ts">
+import { ElButton } from 'element-plus'
+
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import type {
   Accepted,

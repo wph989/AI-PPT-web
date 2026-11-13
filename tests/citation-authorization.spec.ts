@@ -105,6 +105,7 @@ test('保留deck.read时撤销source.read清屏，迟到分页不能恢复引用
   await page.goto('/')
   await navigate(page, '我的演示文稿')
   await openConversation(page)
+  await page.getByRole('tab', { name: '资料来源', exact: true }).click()
   const panel = page.getByLabel('当前引用状态', { exact: true })
   await panel.locator(':scope > summary').focus()
   await page.keyboard.press('Enter')

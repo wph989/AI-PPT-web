@@ -296,7 +296,8 @@ for (const expired of [false, true]) {
     )
     expect(result).toEqual({ isolated: [null, null, null, null], rejected: true })
     expect(await recoveryCount(page)).toBe(2)
-    await page.getByRole('button', { name: '退出登录', exact: true }).click()
+    await page.getByRole('button', { name: '账号菜单', exact: true }).click()
+    await page.getByRole('menuitem', { name: '退出登录', exact: true }).click()
     await expect.poll(() => recoveryCount(page)).toBe(1)
     expect(
       await page.evaluate(() =>

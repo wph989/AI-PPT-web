@@ -10,7 +10,7 @@
         <h2 id="quality-check-title" ref="heading" tabindex="-1">检查已保存版本</h2>
         <p class="muted">固定版本 {{ deckVersionId }} · 整份文稿</p>
       </div>
-      <button type="button" :disabled="busy" @click="close">关闭</button>
+      <ElButton native-type="button" :disabled="busy" @click="close">关闭</ElButton>
     </header>
 
     <p class="muted">
@@ -32,9 +32,14 @@
       </fieldset>
       <footer>
         <span class="muted">至少选择一项检查。</span>
-        <button class="primary" type="submit" :disabled="busy || !checks.length || !canSubmit">
+        <ElButton
+          type="primary"
+          class="primary"
+          native-type="submit"
+          :disabled="busy || !checks.length || !canSubmit"
+        >
           {{ busy ? '正在提交…' : pending ? '核对原检查请求' : '开始检查' }}
-        </button>
+        </ElButton>
       </footer>
     </form>
 
@@ -44,9 +49,9 @@
           <h3>{{ result ? statusName(result.status) : '检查任务已受理' }}</h3>
           <p class="muted">任务 {{ accepted.taskId }}</p>
         </div>
-        <button type="button" :disabled="busy || !canRead" @click="readResult(false)">
+        <ElButton native-type="button" :disabled="busy || !canRead" @click="readResult(false)">
           {{ busy ? '正在读取…' : '刷新结果' }}
-        </button>
+        </ElButton>
       </div>
       <p v-if="result?.stale" class="design-notice" role="status">
         这次结果对应旧版本，当前正文已有新保存内容，请重新发起检查。
@@ -76,26 +81,26 @@
           <p v-if="finding.suggestion" class="finding-suggestion">建议：{{ finding.suggestion }}</p>
           <div class="finding-location">
             <span class="muted">{{ location(finding).label }}</span>
-            <button
+            <ElButton
               v-if="location(finding).available"
-              type="button"
+              native-type="button"
               :disabled="busy || !canAccess || !canLocate"
               @click="locate(finding)"
             >
               查看位置
-            </button>
+            </ElButton>
           </div>
         </li>
       </ul>
-      <button
+      <ElButton
         v-if="result && result.findings && result.findings.length > 8 && !showAllFindings"
-        type="button"
+        native-type="button"
         class="findings-toggle"
         :disabled="busy"
         @click="showAllFindings = true"
       >
         展开全部问题（{{ result.findings.length }}）
-      </button>
+      </ElButton>
       <p v-else-if="result?.status === 'completed' && result.findingCount === 0" class="muted">
         当前版本没有返回内容问题。
       </p>
@@ -106,12 +111,19 @@
       <p class="muted">检查结果可在任务中心继续查看任务状态。</p>
     </section>
   </dialog>
-  <button v-if="minimized && canAccess" type="button" class="quality-return" @click="reopen">
+  <ElButton
+    v-if="minimized && canAccess"
+    native-type="button"
+    class="quality-return"
+    @click="reopen"
+  >
     返回检查结果（{{ result?.findingCount ?? 0 }}）
-  </button>
+  </ElButton>
 </template>
 
 <script setup lang="ts">
+import { ElButton } from 'element-plus'
+
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import type {
   Accepted,

@@ -220,8 +220,8 @@ async function fixture(
 }
 async function action(page: Page, name: string) {
   const card = page.locator('.deck-card').first()
-  await card.locator('summary').click()
-  await card.getByRole('button', { name, exact: true }).click()
+  await card.locator('.row-menu-trigger').click()
+  await page.getByRole('menuitem', { name, exact: true }).click()
   const dialog = page.getByRole('dialog')
   await expect(dialog.getByRole('heading', { name: /复制|移入回收站|恢复|永久删除/ })).toBeFocused()
   return dialog
@@ -257,7 +257,7 @@ test('回收等待安全终结，核对状态不重复发命令，恢复保留�
   f.finish()
   await dialog.getByRole('button', { name: '核对处理状态' }).click()
   await expect(page.getByText('文稿已移入回收站。', { exact: true })).toBeVisible()
-  await page.getByRole('button', { name: '回收站', exact: true }).click()
+  await page.getByRole('tab', { name: '回收站', exact: true }).click()
   await expect(page.getByText(/预计清理/)).toBeVisible()
   dialog = await action(page, '恢复')
   await dialog.getByRole('button', { name: '确认恢复', exact: true }).click()
@@ -268,14 +268,14 @@ test('回收等待安全终结，核对状态不重复发命令，恢复保留�
 })
 test('恢复响应丢失后，状态变化仍保留原请求核对入口', async ({ page }) => {
   const f = await fixture(page, { unknown: 'restore', initialTrashed: true })
-  await page.getByRole('button', { name: '回收站', exact: true }).click()
+  await page.getByRole('tab', { name: '回收站', exact: true }).click()
   let dialog = await action(page, '恢复')
   await dialog.getByRole('button', { name: '确认恢复', exact: true }).click()
   await expect(dialog.getByRole('button', { name: '核对原请求' })).toBeEnabled()
   await page.reload()
   await navigate(page, '我的演示文稿')
   // 筛选会在刷新后恢复；未知恢复已改变服务器状态，先查看全部文稿再核对原请求。
-  await page.getByRole('button', { name: '全部', exact: true }).click()
+  await page.getByRole('tab', { name: '全部', exact: true }).click()
   dialog = await action(page, '核对恢复')
   await dialog.getByRole('button', { name: '核对原请求' }).click()
   await expect(page.getByText('文稿已恢复，旧任务保持终结。', { exact: true })).toBeVisible()
@@ -288,7 +288,7 @@ test('旧恢复回执重放后明确当前已重新回收，不能宣称当前�
     unknown: 'restore',
     preserveReceipts: true,
   })
-  await page.getByRole('button', { name: '回收站', exact: true }).click()
+  await page.getByRole('tab', { name: '回收站', exact: true }).click()
   const dialog = await action(page, '恢复')
   await dialog.getByRole('button', { name: '确认恢复', exact: true }).click()
   await expect(dialog.getByRole('button', { name: '核对原请求' })).toBeEnabled()
@@ -318,7 +318,7 @@ test('旧回收任务已成功但文稿后来恢复，核对按当前状态展�
 for (const failureStatus of [403, 404, 503])
   test(`恢复成功后读取当前状态${failureStatus}仍保留原请求，不误报当前成功`, async ({ page }) => {
     const f = await fixture(page, { initialTrashed: true, preserveReceipts: true })
-    await page.getByRole('button', { name: '回收站', exact: true }).click()
+    await page.getByRole('tab', { name: '回收站', exact: true }).click()
     const dialog = await action(page, '恢复')
     await page.route(
       `**/api/v1/decks/${deckId}`,
@@ -367,7 +367,7 @@ test('回收响应丢失后可在回收站核对原请求，不重复创建回�
   await expect(dialog.getByRole('button', { name: '核对原请求' })).toBeEnabled()
   await page.reload()
   await navigate(page, '我的演示文稿')
-  await page.getByRole('button', { name: '回收站', exact: true }).click()
+  await page.getByRole('tab', { name: '回收站', exact: true }).click()
   dialog = await action(page, '核对移入回收站')
   await dialog.getByRole('button', { name: '核对原请求' }).click()
   await expect(page.getByText('文稿已移入回收站。', { exact: true })).toBeVisible()
@@ -385,7 +385,8 @@ test('退出仅清理当前账号的生命周期原请求', async ({ page }) => 
     },
     { ownKey, otherKey }
   )
-  await page.getByRole('button', { name: '退出登录', exact: true }).click()
+  await page.getByRole('button', { name: '账号菜单', exact: true }).click()
+  await page.getByRole('menuitem', { name: '退出登录', exact: true }).click()
   await expect(page.getByRole('button', { name: '使用组织账号登录', exact: true })).toBeVisible()
   const stored = await page.evaluate(
     ({ ownKey, otherKey }) => [sessionStorage.getItem(ownKey), sessionStorage.getItem(otherKey)],
@@ -400,14 +401,12 @@ test('没有保存版本时禁止复制，只读无专用权限时不发送生�
   await expect(dialog.getByRole('button', { name: '确认复制', exact: true })).toBeDisabled()
   expect(f.calls).toHaveLength(0)
   await page.keyboard.press('Escape')
-  await expect(page.locator('.deck-card summary')).toBeFocused()
+  await expect(page.locator('.deck-card .row-menu-trigger')).toBeFocused()
   await page.unroute('**/api/v1/**')
   f = await fixture(page, { denied: true })
-  await page.locator('.deck-card summary').click()
+  await page.locator('.deck-card .row-menu-trigger').click()
   for (const name of ['复制', '移入回收站'])
-    await expect(
-      page.locator('.deck-card').getByRole('button', { name, exact: true })
-    ).toBeDisabled()
+    await expect(page.getByRole('menuitem', { name, exact: true })).toBeDisabled()
   expect(f.calls).toHaveLength(0)
 })
 test('生命周期弹窗三档桌面可见，键盘焦点和预计清理时间可用', async ({ page }, info) => {
@@ -425,7 +424,7 @@ test('生命周期弹窗三档桌面可见，键盘焦点和预计清理时间�
       expect(rect!.x).toBeGreaterThanOrEqual(0)
       expect(rect!.x + rect!.width).toBeLessThanOrEqual(width)
       await page.keyboard.press('Escape')
-      await expect(page.locator('.deck-card summary')).toBeFocused()
+      await expect(page.locator('.deck-card .row-menu-trigger')).toBeFocused()
     }
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
   }
@@ -433,7 +432,7 @@ test('生命周期弹窗三档桌面可见，键盘焦点和预计清理时间�
 
 test('永久删除完整标题确认，响应丢失刷新后仍可原修订核对', async ({ page }) => {
   const f = await fixture(page, { initialTrashed: true, unknown: 'purge' })
-  await page.getByRole('button', { name: '回收站', exact: true }).click()
+  await page.getByRole('tab', { name: '回收站', exact: true }).click()
   let dialog = await action(page, '永久删除')
   const submit = dialog.getByRole('button', { name: '确认永久删除', exact: true })
   await expect(submit).toBeDisabled()
@@ -443,7 +442,7 @@ test('永久删除完整标题确认，响应丢失刷新后仍可原修订核�
   await expect(dialog.getByRole('button', { name: '核对原请求' })).toBeEnabled()
   await page.reload()
   await navigate(page, '我的演示文稿')
-  await page.getByRole('button', { name: '回收站', exact: true }).click()
+  await page.getByRole('tab', { name: '回收站', exact: true }).click()
   await page.getByRole('button', { name: '核对永久删除', exact: true }).click()
   dialog = page.getByRole('dialog')
   await dialog.getByRole('button', { name: '核对原请求' }).click()

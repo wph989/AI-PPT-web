@@ -1,213 +1,194 @@
-﻿<template>
-  <div class="product-app">
-    <main v-if="!session.ready" class="login-layout"><p role="status">正在读取安全会话…</p></main>
-    <main v-else-if="!session.me" class="login-layout">
-      <section class="login-card" aria-label="页序登录">
-        <h1>从想法，到清晰表达。</h1>
-        <p class="muted">在同一个工作台完成资料整理、内容创作与演示文稿编辑。</p>
-        <button class="primary" @click="session.login" :disabled="session.busy">
-          {{ session.busy ? '正在连接身份服务…' : '使用组织账号登录' }}
-        </button>
-        <p class="muted">账号由管理员开通。登录后按当前授权访问个人和团队资源。</p>
-        <p v-if="session.error" class="error" role="alert">{{ session.error }}</p>
-      </section>
-      <aside class="login-visual" aria-hidden="true">
-        <h2>好想法，<br />值得好好表达</h2>
-        <div class="login-workflow">
-          <span>整理资料</span><span>梳理内容</span><span>打磨演示</span>
-        </div>
-        <p class="login-wordmark">页序 <span>PAGECRAFT</span></p>
-      </aside>
-    </main>
-    <div v-else class="desktop-workspace">
-      <a
-        class="skip-link"
-        href="#workspace-content"
-        @click.prevent="content?.focus()"
-        :inert="authoringEditing || undefined"
-        >跳到主要内容</a
-      >
-      <aside class="product-sidebar" :inert="authoringEditing || undefined">
-        <button class="sidebar-brand" @click="navigate('home')">
-          <span class="pagecraft-symbol" aria-hidden="true"><i></i><i></i></span
-          ><span>页序<small>PAGECRAFT</small></span>
-        </button>
-        <div class="workspace-switch">
-          <span class="space-avatar">页</span><span>我的创作空间<small>个人工作区</small></span>
-        </div>
-        <button
-          class="primary new-presentation"
-          aria-label="＋ 新建演示文稿"
-          :disabled="!canCreateDeck"
-          :title="canCreateDeck ? '新建演示文稿' : '当前账号没有创建演示文稿的权限'"
-          @click="openCreateDeck"
-        >
-          <svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true">
-            <path d="M12 5v14M5 12h14" />
-          </svg>
-          新建演示文稿
-        </button>
-        <nav class="workspace-nav" aria-label="工作台导航">
-          <template v-for="(item, index) in navigation" :key="item.key">
-            <span
-              v-if="index === 0 || item.group !== navigation[index - 1].group"
-              class="nav-group-label"
-              >{{ item.group }}</span
-            >
-            <button
-              @click="navigate(item.key)"
-              :aria-current="activeGroup === item.key ? 'page' : undefined"
-            >
-              <svg
-                width="19"
-                height="19"
-                viewBox="0 0 24 24"
-                fill="none"
-                stroke="currentColor"
-                stroke-width="1.6"
-                aria-hidden="true"
-              >
-                <path :d="item.icon" /></svg
-              >{{ item.label }}
-            </button>
-          </template>
-        </nav>
-        <div class="sidebar-bottom">
-          <button
-            class="settings-link"
-            aria-label="⚙ 管理设置"
-            @click="navigate('settings')"
-            :aria-current="view === 'settings' ? 'page' : undefined"
-          >
-            <svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true">
-              <path
-                d="m9 3-1 3-3 1-2 4 2 2v3l4 3 3-1 3 1 4-3v-3l2-2-2-4-3-1-1-3ZM15 12a3 3 0 1 1-6 0 3 3 0 0 1 6 0Z"
-              />
-            </svg>
-            管理设置
-          </button>
-          <div class="profile">
-            <span class="space-avatar">{{ session.me.user.displayName.slice(0, 1) }}</span
-            ><span>{{ session.me.user.displayName }}<small>当前登录账号</small></span>
-          </div>
-        </div>
-      </aside>
-      <div class="workspace-main">
-        <header class="workspace-topbar" :inert="authoringEditing || undefined">
-          <nav class="workspace-breadcrumb" aria-label="面包屑">
-            <button class="text-button" @click="navigate('home')">我的创作空间</button>
-            <span class="breadcrumb-divider" aria-hidden="true">/</span>
-            <strong>{{ currentTitle }}</strong>
-          </nav>
-          <span class="topbar-caption">{{ session.me.user.displayName }}</span
-          ><button class="text-button" @click="session.logout" :disabled="session.busy">
-            退出登录
-          </button>
-        </header>
-        <main id="workspace-content" ref="content" tabindex="-1">
-          <section v-show="taskViews.includes(view)" class="design-page task-workspace">
-            <header class="design-heading">
-              <div>
-                <h1>任务中心</h1>
-                <p class="muted">查看任务进度、恢复任务，管理队列与执行额度。</p>
-              </div>
-            </header>
-            <nav class="workflow-tabs" aria-label="任务管理分区">
-              <button
-                v-if="canTasks"
-                @click="navigate('tasks')"
-                :aria-current="view === 'tasks' ? 'page' : undefined"
-              >
-                业务任务</button
-              ><button
-                v-if="canRuntime"
-                @click="navigate('runtime')"
-                :aria-current="view === 'runtime' ? 'page' : undefined"
-              >
-                平台队列与并发</button
-              ><button
-                v-if="canSchedules"
-                @click="navigate('schedules')"
-                :aria-current="view === 'schedules' ? 'page' : undefined"
-              >
-                定时定义
-              </button>
-            </nav>
-            <TaskCenter v-if="view === 'tasks'" @open-deck="openConversation" />
-            <RuntimeSettings v-else-if="view === 'runtime'" />
-            <!-- 未知创建命令在分区切换后保留；退出会话销毁缓存，避免跨主体复用。 -->
-            <KeepAlive><ScheduleCenter v-if="view === 'schedules'" /></KeepAlive>
-          </section>
-          <KeepAlive
-            ><AiManagement
-              v-if="aiViews.includes(view)"
-              :view="view === 'ai-policies' ? 'policies' : 'providers'"
-          /></KeepAlive>
-          <IdentitySettings v-if="view === 'settings'" />
-          <WorkbenchHome
-            @import-file="startPptxImport"
-            v-else-if="view === 'home'"
-            @navigate="navigate"
-            @open="openConversation"
+<template>
+  <ElConfigProvider :locale="zhCn">
+    <div class="product-app">
+      <main v-if="!session.ready" class="session-loading">
+        <ElSkeleton :rows="4" animated />
+        <p role="status">正在读取安全会话…</p>
+      </main>
+      <main v-else-if="!session.me" class="login-layout">
+        <section class="login-card" aria-label="页序登录">
+          <span class="login-brand"><AppIcon name="file" />页序</span>
+          <h1>让好想法，清晰呈现。</h1>
+          <p class="muted">整理资料、与 AI 协作，在同一空间完成演示文稿。</p>
+          <ElButton type="primary" size="large" :loading="session.busy" @click="session.login"
+            >{{ session.busy ? '正在连接身份服务…' : '使用组织账号登录' }}<AppIcon name="arrow"
+          /></ElButton>
+          <p class="login-account-note">使用管理员开通的组织账号，按授权访问个人和团队资源。</p>
+          <ElAlert
+            v-if="session.error"
+            :title="session.error"
+            type="error"
+            :closable="false"
+            show-icon
           />
-          <section v-else-if="view === 'library'" class="design-page">
-            <header class="design-heading">
+        </section>
+        <aside class="login-visual" aria-label="创作流程">
+          <h2>从资料到演示，<br />让思路顺畅流动。</h2>
+          <ol class="login-workflow">
+            <li>
+              <AppIcon name="book" />
               <div>
-                <h1>文稿筛选与管理</h1>
-                <p class="muted">继续创作、管理文稿，或查看已保存的版本与导出记录。</p>
+                <strong>汇集你的知识</strong>
+                <p>让团队资料成为内容依据。</p>
               </div>
-            </header>
-            <DeckOverview
-              :key="libraryRevision"
-              @open="openConversation"
-              @import-file="startPptxImport"
-            >
-              <template #actions>
-                <button
-                  class="primary"
-                  :disabled="!canCreateDeck"
-                  :title="canCreateDeck ? '新建文稿' : '当前账号没有创建演示文稿的权限'"
-                  @click="openCreateDeck"
-                >
-                  新建文稿
-                </button>
-              </template>
-            </DeckOverview>
-          </section>
-          <KeepAlive
-            ><ConversationWorkspace
-              v-if="view === 'authoring' && conversationDeckId"
-              :key="conversationDeckId"
-              :deck-id="conversationDeckId"
-              :save-version-request="saveVersionRequest"
-              @close="navigate('library')"
-              @editing="authoringEditing = $event"
-          /></KeepAlive>
-          <!-- 保留模板未知写入身份，避免分区切换后用新键重复创建。 -->
-          <KeepAlive
-            ><TemplateCatalog v-if="view === 'templates'" @start="startFromTemplate"
-          /></KeepAlive>
-          <KeepAlive><KnowledgeCatalog v-if="view === 'knowledge'" /></KeepAlive>
-        </main>
-      </div>
-      <DeckCreateDialog
-        v-if="createDeckOpen"
-        :key="session.me.user.id"
-        :trigger="createDeckTrigger"
-        :template-version-id="createTemplateVersionId"
-        :template-workspace-id="createTemplateWorkspaceId"
-        @close="createDeckOpen = false"
-        @created="deckCreated"
-      />
-      <PptxImportWorkspace
-        v-if="pendingImportFile"
-        :file="pendingImportFile"
-        :trigger="importTrigger"
-        @close="pendingImportFile = null"
-        @imported="cloudImportCompleted"
-      />
+            </li>
+            <li>
+              <AppIcon name="magic" />
+              <div>
+                <strong>与 AI 一起创作</strong>
+                <p>围绕主题梳理结构与表达。</p>
+              </div>
+            </li>
+            <li>
+              <AppIcon name="layout" />
+              <div>
+                <strong>在画布上打磨</strong>
+                <p>使用 PPTist 编辑，保存并导出 PPTX。</p>
+              </div>
+            </li>
+          </ol>
+          <span class="login-wordmark">页序 / PAGECRAFT</span>
+        </aside>
+      </main>
+      <ApplicationShell
+        v-else
+        :active="activeGroup"
+        :title="currentTitle"
+        :groups="navigationGroups"
+        :user-name="session.me.user.displayName"
+        :management="managementMode"
+        :can-create="!!canCreateDeck"
+        :can-tasks="!!canTasks"
+        :busy="session.busy"
+        :editing="authoringEditing"
+        @navigate="navigate"
+        @create="openCreationChoices"
+        @logout="session.logout"
+      >
+        <!-- 缓存随会话销毁；切换分区只隐藏容器，避免连同定时草稿一起卸载。 -->
+        <section v-show="taskViews.includes(view)" class="design-page task-workspace">
+          <PageHeader
+            :title="view === 'schedules' ? '定时任务' : '任务中心'"
+            :description="
+              view === 'schedules'
+                ? '管理定时执行规则，查看每次触发结果。'
+                : '跟踪创作与处理进度，继续等待处理的任务。'
+            "
+          />
+          <TaskCenter v-if="view === 'tasks'" @open-deck="openConversation" />
+          <KeepAlive><ScheduleCenter v-if="view === 'schedules'" /></KeepAlive>
+        </section>
+        <section v-if="view === 'runtime'" class="design-page">
+          <PageHeader
+            title="平台运行"
+            description="查看服务和队列，配置执行容量与运行策略。"
+          /><RuntimeSettings />
+        </section>
+        <KeepAlive
+          ><AiManagement v-if="aiViews.includes(view)" :view="aiTab" @navigate="navigateAi"
+        /></KeepAlive>
+        <KeepAlive
+          ><IdentitySettings
+            v-if="identityViews.includes(view)"
+            :key="session.me.user.id"
+            :view="identityTab"
+            @navigate="navigateIdentity"
+        /></KeepAlive>
+        <WorkbenchHome
+          ref="workbench"
+          v-if="view === 'home'"
+          @import-file="startPptxImport"
+          @navigate="navigate"
+          @open="openConversation"
+          @create-blank="openCreateDeck"
+        />
+        <section v-if="view === 'library'" class="design-page library-page">
+          <PageHeader title="我的演示文稿" description="继续创作，或管理文稿版本、归档与导出。"
+            ><template #actions
+              ><ElButton type="primary" :disabled="!canCreateDeck" @click="openCreationChoices"
+                ><AppIcon name="plus" />新建演示文稿</ElButton
+              ></template
+            ></PageHeader
+          >
+          <DeckOverview
+            :key="libraryRevision"
+            @open="openConversation"
+            @import-file="startPptxImport"
+          />
+        </section>
+        <KeepAlive
+          ><ConversationWorkspace
+            v-if="view === 'authoring' && conversationDeckId"
+            :key="conversationDeckId"
+            :deck-id="conversationDeckId"
+            :save-version-request="saveVersionRequest"
+            @close="navigate('library')"
+            @editing="authoringEditing = $event"
+        /></KeepAlive>
+        <KeepAlive
+          ><TemplateCatalog v-if="view === 'templates'" @start="startFromTemplate"
+        /></KeepAlive>
+        <KeepAlive><KnowledgeCatalog v-if="view === 'knowledge'" /></KeepAlive>
+        <ElDialog
+          v-model="createChoiceOpen"
+          title="新建演示文稿"
+          width="640px"
+          align-center
+          :close-on-click-modal="false"
+          class="creation-choice-dialog"
+          destroy-on-close
+        >
+          <p class="muted">选择最适合当前内容的起点。</p>
+          <div class="creation-choices">
+            <ElButton @click="startAiCreation"
+              ><AppIcon name="magic" /><span
+                ><strong>AI 创作</strong><small>输入主题，结合资料梳理并生成内容</small></span
+              ><AppIcon name="arrow"
+            /></ElButton>
+            <ElButton @click="chooseBlank"
+              ><AppIcon name="file" /><span
+                ><strong>空白文稿</strong><small>直接进入 PPTist，从空白画布开始</small></span
+              ><AppIcon name="arrow"
+            /></ElButton>
+            <ElButton @click="chooseImport"
+              ><AppIcon name="upload" /><span
+                ><strong>导入 PPTX</strong><small>继续编辑已有的演示文稿</small></span
+              ><AppIcon name="arrow"
+            /></ElButton>
+            <ElButton @click="chooseTemplate"
+              ><AppIcon name="layout" /><span
+                ><strong>使用模板</strong><small>从个人或团队模板中选择</small></span
+              ><AppIcon name="arrow"
+            /></ElButton>
+          </div>
+        </ElDialog>
+        <input
+          ref="importPicker"
+          class="sr-only"
+          type="file"
+          accept=".pptx"
+          aria-label="选择导入的PPTX"
+          @change="pickImport"
+        />
+        <DeckCreateDialog
+          v-if="createDeckOpen"
+          :key="session.me.user.id"
+          :trigger="createDeckTrigger"
+          :template-version-id="createTemplateVersionId"
+          :template-workspace-id="createTemplateWorkspaceId"
+          @close="createDeckOpen = false"
+          @created="deckCreated"
+        />
+        <PptxImportWorkspace
+          v-if="pendingImportFile"
+          :file="pendingImportFile"
+          :trigger="importTrigger"
+          @close="pendingImportFile = null"
+          @imported="cloudImportCompleted"
+        />
+      </ApplicationShell>
     </div>
-  </div>
+  </ElConfigProvider>
 </template>
 <script setup lang="ts">
 import {
@@ -241,7 +222,13 @@ const KnowledgeCatalog = defineAsyncComponent(
 const ConversationWorkspace = defineAsyncComponent(
   () => import('./modules/authoring/ConversationWorkspace.vue')
 )
-import './modules/shared/desktop-ui.css'
+import './modules/ui/workspace.css'
+import 'element-plus/theme-chalk/index.css'
+import zhCn from 'element-plus/es/locale/lang/zh-cn'
+import { ElAlert, ElButton, ElConfigProvider, ElDialog, ElSkeleton } from 'element-plus'
+import ApplicationShell, { type NavigationGroup } from './modules/ui/ApplicationShell.vue'
+import AppIcon from './modules/ui/AppIcon.vue'
+import PageHeader from './modules/ui/PageHeader.vue'
 const PptxImportWorkspace = defineAsyncComponent(
   () => import('./modules/exports/PptxImportWorkspace.vue')
 )
@@ -256,7 +243,39 @@ watch([view, conversationDeckId], ([target, deckId]) => {
     void loadEditorWorkspace().catch(() => {})
   }
 })
-const content = ref<HTMLElement>()
+const createChoiceOpen = ref(false)
+const creationTrigger = ref<HTMLElement | null>(null)
+function openCreationChoices(event: Event) {
+  creationTrigger.value = event.currentTarget as HTMLElement
+  createChoiceOpen.value = true
+}
+function chooseImport() {
+  createChoiceOpen.value = false
+  importPicker.value?.click()
+}
+function chooseTemplate() {
+  createChoiceOpen.value = false
+  void navigate('templates')
+}
+function chooseBlank() {
+  createChoiceOpen.value = false
+  createTemplateVersionId.value = undefined
+  createTemplateWorkspaceId.value = undefined
+  createDeckTrigger.value = creationTrigger.value
+  createDeckOpen.value = true
+}
+const importPicker = ref<HTMLInputElement>()
+const workbench = ref<InstanceType<typeof WorkbenchHome>>()
+async function startAiCreation() {
+  createChoiceOpen.value = false
+  await navigate('home')
+  await workbench.value?.focusAiCreation()
+}
+function pickImport(event: Event) {
+  const input = event.target as HTMLInputElement
+  if (input.files?.[0]) startPptxImport(input.files[0], input)
+  input.value = ''
+}
 const createDeckOpen = ref(false),
   createDeckTrigger = ref<HTMLElement | null>(null)
 const createTemplateVersionId = ref<string>()
@@ -287,7 +306,7 @@ function deckCreated(deck: Deck) {
 }
 function startPptxImport(file: File, trigger: HTMLElement) {
   if (!file.name.toLowerCase().endsWith('.pptx')) return
-  importTrigger.value = trigger
+  importTrigger.value = creationTrigger.value?.isConnected ? creationTrigger.value : trigger
   pendingImportFile.value = file
 }
 function cloudImportCompleted(deckId: string) {
@@ -296,8 +315,48 @@ function cloudImportCompleted(deckId: string) {
   if (session.me?.personalActions.includes('authoring.read')) openConversation(deckId)
   else void navigate('library')
 }
-const taskViews: View[] = ['tasks', 'runtime', 'schedules']
-const aiViews: View[] = ['ai', 'ai-policies']
+const taskViews: View[] = ['tasks', 'schedules']
+const identityViews: View[] = ['settings', 'settings-users', 'settings-roles']
+const identityTab = computed(() =>
+  view.value === 'settings-users' ? 'users' : view.value === 'settings-roles' ? 'roles' : 'teams'
+)
+const aiTab = computed(
+  () =>
+    (
+      ({
+        ai: 'providers',
+        'ai-models': 'models',
+        'ai-features': 'features',
+        'ai-logs': 'logs',
+        'ai-policies': 'policies',
+        'ai-budgets': 'budgets',
+      }) as const
+    )[(aiViews.includes(view.value) ? view.value : lastAiView.value) as 'ai'] ?? 'providers'
+)
+function navigateAi(tab: string) {
+  void navigate(
+    (
+      {
+        providers: 'ai',
+        models: 'ai-models',
+        features: 'ai-features',
+        logs: 'ai-logs',
+        policies: 'ai-policies',
+        budgets: 'ai-budgets',
+      } as Record<string, View>
+    )[tab] ?? 'ai'
+  )
+}
+function navigateIdentity(tab: string) {
+  void navigate(
+    tab === 'users' ? 'settings-users' : tab === 'roles' ? 'settings-roles' : 'settings'
+  )
+}
+const aiViews: View[] = ['ai', 'ai-models', 'ai-features', 'ai-logs', 'ai-policies', 'ai-budgets']
+const lastAiView = ref<View>(aiViews.includes(view.value) ? view.value : 'ai')
+watch(view, (value) => {
+  if (aiViews.includes(value)) lastAiView.value = value
+})
 const canTasks = computed(() => session.me?.personalActions.includes('task.read'))
 const canSchedules = computed(() => session.me?.personalActions.includes('schedule.read'))
 const canRuntime = computed(
@@ -324,81 +383,102 @@ const canPolicyAi = computed(
 )
 const canAi = computed(() => canScopedAi.value || canPolicyAi.value)
 const aiEntryView = computed<View>(() => (canScopedAi.value ? 'ai' : 'ai-policies'))
-const navigation = computed(() => [
-  {
-    key: 'home' as View,
-    group: '创作',
-    label: '创作工作台',
-    icon: 'M3 3h7v7H3zm11 0h7v7h-7zM3 14h7v7H3zm11 0h7v7h-7z',
-  },
-  { key: 'library' as View, group: '创作', label: '我的演示文稿', icon: 'M3 5h7l2 3h9v12H3z' },
-  {
-    key: 'templates' as View,
-    group: '资源',
-    label: '模板与布局',
-    icon: 'M3 4h18v14H3zM8 22l4-4 4 4',
-  },
-  {
-    key: 'knowledge' as View,
-    group: '资源',
-    label: '我的知识库',
-    icon: 'M12 5v16M3 4l9 2 9-2v15l-9 2-9-2z',
-  },
-  ...(canAi.value
-    ? [
+const managementMode = computed(
+  () =>
+    aiViews.includes(view.value) || identityViews.includes(view.value) || view.value === 'runtime'
+)
+const navigationGroups = computed<NavigationGroup[]>(() =>
+  managementMode.value
+    ? ([
         {
-          key: aiEntryView.value,
-          group: '管理',
-          label: 'AI 管理',
-          icon: 'M8 8h8v8H8zM5 5h14v14H5zM9 2v3m6-3v3M9 19v3m6-3v3M2 9h3m-3 6h3m14-6h3m-3 6h3',
+          label: 'AI 能力',
+          items: canAi.value ? [{ key: aiEntryView.value, label: 'AI 管理', icon: 'cpu' }] : [],
         },
-      ]
-    : []),
-  ...(canTasks.value || canSchedules.value || canRuntime.value
-    ? [
         {
-          key: (canTasks.value ? 'tasks' : canRuntime.value ? 'runtime' : 'schedules') as View,
-          group: '管理',
-          label: '任务与队列',
-          icon: 'M8 6h13M8 12h13M8 18h13M3 6h1m-1 6h1m-1 6h1',
+          label: '组织与访问',
+          items: [
+            { key: 'settings', label: '团队成员', icon: 'user' },
+            ...(session.me?.platformActions.includes('platform.identity.read')
+              ? [{ key: 'settings-users' as View, label: '系统账号', icon: 'user' as const }]
+              : []),
+            ...(session.me?.platformActions.includes('platform.roles.manage')
+              ? [{ key: 'settings-roles' as View, label: '角色与权限', icon: 'shield' as const }]
+              : []),
+          ],
         },
-      ]
-    : []),
-])
+        {
+          label: '平台',
+          items: canRuntime.value ? [{ key: 'runtime', label: '平台运行', icon: 'settings' }] : [],
+        },
+      ].filter((group) => group.items.length) as NavigationGroup[])
+    : ([
+        {
+          label: '创作',
+          items: [
+            { key: 'home', label: '创作工作台', icon: 'home' },
+            { key: 'library', label: '我的演示文稿', icon: 'folder' },
+          ],
+        },
+        {
+          label: '资源',
+          items: [
+            { key: 'knowledge', label: '我的知识库', icon: 'book' },
+            { key: 'templates', label: '模板与布局', icon: 'layout' },
+          ],
+        },
+        {
+          label: '任务',
+          items: [
+            ...(canTasks.value
+              ? [{ key: 'tasks' as View, label: '任务中心', icon: 'tasks' as const }]
+              : []),
+            ...(canSchedules.value
+              ? [{ key: 'schedules' as View, label: '定时任务', icon: 'tasks' as const }]
+              : []),
+          ],
+        },
+      ].filter((group) => group.items.length) as NavigationGroup[])
+)
 const activeGroup = computed(() =>
-  taskViews.includes(view.value)
-    ? canTasks.value
-      ? 'tasks'
-      : canRuntime.value
-        ? 'runtime'
-        : 'schedules'
-    : aiViews.includes(view.value)
-      ? aiEntryView.value
+  aiViews.includes(view.value)
+    ? aiEntryView.value
+    : view.value === 'authoring'
+      ? 'library'
       : view.value
 )
-const currentTitle = computed(() =>
-  taskViews.includes(view.value)
-    ? '任务与队列'
-    : aiViews.includes(view.value)
-      ? 'AI 管理'
-      : (
-          {
-            home: '创作工作台',
-            library: '文稿筛选与管理',
-            templates: '模板与布局',
-            knowledge: '我的知识库',
-            settings: '管理设置',
-            authoring: '文稿会话',
-          } as Record<string, string>
-        )[view.value]
+const currentTitle = computed(
+  () =>
+    (
+      ({
+        home: '创作工作台',
+        library: '我的演示文稿',
+        templates: '模板与布局',
+        knowledge: '我的知识库',
+        settings: '团队成员',
+        'settings-users': '系统账号',
+        'settings-roles': '角色与权限',
+        authoring: '文稿工作区',
+        tasks: '任务中心',
+        schedules: '定时任务',
+        runtime: '平台运行',
+        ai: '模型与连接',
+        'ai-models': '模型',
+        'ai-features': '功能绑定',
+        'ai-logs': '调用记录',
+        'ai-policies': '模型运行策略',
+        'ai-budgets': 'Agent 预算',
+      }) as Record<View, string>
+    )[view.value]
 )
 async function navigate(target: View) {
+  // 离开管理中心再返回时继续原页签，保留尚未核对的模型与绑定草稿入口。
+  if (target === 'ai' && !aiViews.includes(view.value)) target = lastAiView.value
+  if (aiViews.includes(target)) lastAiView.value = target
   if (target !== 'authoring') saveVersionRequest.value = 0
   authoringEditing.value = false
   view.value = target
   writeLocation(target, conversationDeckId.value)
   await nextTick()
-  content.value?.focus()
 }
 function openConversation(deckId: string, saveVersion = false) {
   conversationDeckId.value = deckId
@@ -413,6 +493,7 @@ watch(
     authoringEditing.value = false
     conversationDeckId.value = restored.deckId
     createDeckOpen.value = false
+    createChoiceOpen.value = false
     saveVersionRequest.value = 0
     createTemplateVersionId.value = undefined
     createTemplateWorkspaceId.value = undefined

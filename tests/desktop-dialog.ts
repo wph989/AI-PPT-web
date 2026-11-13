@@ -1,6 +1,6 @@
 import { expect, type Locator, type Page, type TestInfo } from '@playwright/test'
 
-// 模态正确性需要浏览器验证：CSS居中本身不能证明焦点隔离或长内容可达。
+// 对话框和抽屉分别遵循其定位规则，共同检查焦点隔离及长内容可达性。
 export async function checkDesktopDialog(
   page: Page,
   dialog: Locator,
@@ -8,26 +8,37 @@ export async function checkDesktopDialog(
   name: string
 ) {
   await expect(dialog).toBeVisible()
-  expect(await dialog.evaluate((node) => node.matches(':modal'))).toBe(true)
+  const drawer = await dialog.evaluate((node) => node.classList.contains('el-drawer'))
+  if (!drawer) expect(await dialog.evaluate((node) => node.matches(':modal'))).toBe(true)
   for (const width of [1440, 1920, 2560]) {
     await page.setViewportSize({ width, height: 1000 })
     const box = (await dialog.boundingBox())!
-    expect(Math.abs(box.x + box.width / 2 - width / 2)).toBeLessThanOrEqual(1)
-    expect(box.y).toBeGreaterThanOrEqual(40)
-    expect(box.y + box.height).toBeLessThanOrEqual(960)
+    if (drawer) {
+      expect(Math.abs(box.x + box.width - width)).toBeLessThanOrEqual(1)
+      expect(box.y).toBe(0)
+      expect(box.height).toBe(1000)
+    } else {
+      expect(Math.abs(box.x + box.width / 2 - width / 2)).toBeLessThanOrEqual(1)
+      expect(box.y).toBeGreaterThanOrEqual(32)
+      expect(box.y + box.height).toBeLessThanOrEqual(968)
+    }
     expect(await dialog.evaluate((node) => node.scrollWidth <= node.clientWidth)).toBe(true)
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
     await page.screenshot({ path: info.outputPath(`${name}-${width}.png`) })
   }
   await dialog.getByRole('heading').first().focus()
-  // 原生模态允许 Tab 到浏览器工具栏，但页面背景必须保持不可聚焦。
+  // 先进入键盘交互状态，验证组件库焦点陷阱和原生模态的背景隔离。
+  await page.keyboard.press('Tab')
   await page.locator('body').evaluate((body) => {
     const background = [...body.querySelectorAll<HTMLElement>('button, a, input')].find(
-      (node) => !node.closest('dialog') && node.getClientRects().length > 0
+      (node) => !node.closest('dialog, [role="dialog"]') && node.getClientRects().length > 0
     )
     background?.focus()
   })
-  expect(await dialog.evaluate((node) => node.contains(document.activeElement))).toBe(true)
+  // Element Plus 在下一事件循环恢复越界焦点，核验最终隔离结果而非同步实现细节。
+  await expect
+    .poll(() => dialog.evaluate((node) => node.contains(document.activeElement)))
+    .toBe(true)
   await page.keyboard.press('Tab')
   expect(await dialog.evaluate((node) => node.contains(document.activeElement))).toBe(true)
   await page.setViewportSize({ width: 1440, height: 1000 })

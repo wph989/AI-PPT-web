@@ -25,14 +25,18 @@
       </ul>
     </template>
     <div v-if="canRead" class="row-actions">
-      <button type="button" :aria-disabled="busy" @click="load(false)">刷新引用状态</button>
-      <button v-if="cursor" type="button" :aria-disabled="busy" @click="load(true)">
+      <ElButton native-type="button" :aria-disabled="busy" @click="load(false)"
+        >刷新引用状态</ElButton
+      >
+      <ElButton v-if="cursor" native-type="button" :aria-disabled="busy" @click="load(true)">
         加载更多引用
-      </button>
+      </ElButton>
     </div>
   </details>
 </template>
 <script setup lang="ts">
+import { ElButton } from 'element-plus'
+
 import { computed, onActivated, onBeforeUnmount, onDeactivated, onMounted, ref, watch } from 'vue'
 import type { Citation, CitationList, Workspace } from '@aippt/protocol/types'
 import { api } from '../shared/api'

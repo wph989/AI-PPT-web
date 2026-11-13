@@ -2,10 +2,12 @@
   <section class="chunk-preview" aria-label="解析片段预览" :aria-busy="busy">
     <header>
       <h3 ref="heading" tabindex="-1">第 {{ version.version }} 版 · 解析片段</h3>
-      <button @click="emit('close')">关闭片段预览</button>
+      <ElButton @click="emit('close')" native-type="button">关闭片段预览</ElButton>
     </header>
     <p v-if="error" class="error" role="alert">{{ error }}</p>
-    <button v-if="error" :disabled="busy" @click="load()">重新读取片段</button>
+    <ElButton v-if="error" :disabled="busy" @click="load()" native-type="button"
+      >重新读取片段</ElButton
+    >
     <p v-if="busy" role="status">正在读取当前版本的解析片段…</p>
     <p v-if="!busy && !error && !items.length" role="status">此版本暂无可读片段。</p>
     <article v-for="chunk in items" :key="chunk.id">
@@ -20,10 +22,14 @@
       <p class="chunk-text">{{ chunk.text }}</p>
       <small>版本 {{ chunk.versionId }} · 片段 {{ chunk.id }}</small>
     </article>
-    <button :disabled="busy || !cursor" @click="load(true)">加载更多解析片段</button>
+    <ElButton :disabled="busy || !cursor" @click="load(true)" native-type="button"
+      >加载更多解析片段</ElButton
+    >
   </section>
 </template>
 <script setup lang="ts">
+import { ElButton } from 'element-plus'
+
 import { nextTick, onMounted, onBeforeUnmount, ref, watch } from 'vue'
 import type { SourceVersion, SourceChunk, SourceChunkList } from '@aippt/protocol/types'
 import { api, ApiError } from '../shared/api'
@@ -114,7 +120,7 @@ article {
 }
 .chunk-text {
   padding: 12px 16px;
-  border-left: 3px solid #cedbf3;
+  border-left: 1px solid #cedbf3;
   background: white;
   white-space: pre-wrap;
   overflow-wrap: anywhere;

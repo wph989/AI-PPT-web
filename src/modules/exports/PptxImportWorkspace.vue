@@ -13,10 +13,18 @@
         </p>
       </div>
       <div class="row-actions">
-        <button class="primary" :disabled="busy || !!error || exporting" @click="exportPptx">
+        <ElButton
+          class="primary"
+          :disabled="busy || !!error || exporting"
+          @click="exportPptx"
+          native-type="button"
+          type="primary"
+        >
           导出 PPTX
-        </button>
-        <button :disabled="busy || exporting || cloudLocked" @click="close">关闭本地文稿</button>
+        </ElButton>
+        <ElButton :disabled="busy || exporting || cloudLocked" @click="close" native-type="button"
+          >关闭本地文稿</ElButton
+        >
       </div>
     </header>
     <p class="import-note">
@@ -42,6 +50,8 @@
   </dialog>
 </template>
 <script setup lang="ts">
+import { ElButton } from 'element-plus'
+
 import { nextTick, onBeforeUnmount, onMounted, ref } from 'vue'
 import type { DocumentModel } from '@aippt/protocol/types'
 import { useSlidesStore } from '@/store'

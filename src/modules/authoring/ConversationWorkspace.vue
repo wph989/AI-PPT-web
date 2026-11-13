@@ -20,20 +20,22 @@
         >
           在线编辑
         </button>
-        <button
+        <ElButton
+          native-type="submit"
           v-if="snapshot && !canEditDocument && canRunQuality"
           :disabled="!snapshot.deck.currentVersionId || editorUnsettled || loading"
           :title="qualityHeaderTitle"
           @click="openQualityCheck($event.currentTarget as HTMLElement)"
         >
           内容检查
-        </button>
-        <button
+        </ElButton>
+        <ElButton
+          native-type="submit"
           v-if="snapshot && canExport"
           @click="openExport($event.currentTarget as HTMLElement)"
         >
-          导出 PPTX</button
-        ><button @click="returnToLibrary">返回文稿列表</button>
+          导出 PPTX</ElButton
+        ><ElButton native-type="submit" @click="returnToLibrary">返回文稿列表</ElButton>
       </div>
     </header>
     <p v-if="error && !(editorOpen && !snapshot)" class="error" role="alert">{{ error }}</p>
@@ -52,7 +54,8 @@
       <section class="design-card conversation-panel" aria-label="对话记录">
         <div v-if="editorOpen" class="editor-side-header">
           <div class="editor-side-tabs" role="tablist" aria-label="编辑侧面板">
-            <button
+            <ElButton
+              native-type="submit"
               v-for="tab in sideTabs"
               :key="tab"
               role="tab"
@@ -64,9 +67,10 @@
               @click="sideTab = tab"
             >
               {{ tab }}
-            </button>
+            </ElButton>
           </div>
-          <button
+          <ElButton
+            native-type="submit"
             class="expand-conversation"
             aria-label="展开对话"
             title="展开对话与文稿资料"
@@ -75,7 +79,7 @@
             <svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true">
               <path d="M9 3H3v6m12 12h6v-6M3 3l7 7m11 11-7-7" />
             </svg>
-          </button>
+          </ElButton>
         </div>
         <div
           ref="history"
@@ -125,7 +129,7 @@
               <p v-else-if="task.waitReason === 'user_decision'">
                 请回答下方问题，助手将继续本次任务。
               </p>
-              <p v-else-if="!terminal(task)">任务将在后台继续；可在任务与队列中查看详情和控制。</p>
+              <p v-else-if="!terminal(task)">任务将在后台继续；可在任务中心查看详情和控制。</p>
             </div>
             <section
               v-if="decisions.length || decisionError"
@@ -141,14 +145,15 @@
               >
                 <p>{{ decision.message }}</p>
                 <div class="row-actions">
-                  <button
+                  <ElButton
+                    native-type="submit"
                     v-for="option in decision.options"
                     :key="option"
                     :disabled="sending || !!pending || !canWrite || loading || !!decisionError"
                     @click="answerDecision(decision, option)"
                   >
                     {{ option }}
-                  </button>
+                  </ElButton>
                 </div>
                 <p class="muted">也可以在下方补充新的要求；新要求会取代当前问题。</p>
               </article>
@@ -167,7 +172,9 @@
                   <p class="muted">提案只会提交受限差异，应用前会再次核对当前文稿基准。</p>
                 </div>
 
-                <button :disabled="proposalLoading" @click="loadProposals">刷新提案</button>
+                <ElButton native-type="submit" :disabled="proposalLoading" @click="loadProposals"
+                  >刷新提案</ElButton
+                >
               </header>
               <article v-for="proposal in proposals" :key="proposal.id" class="proposal-card">
                 <div class="proposal-card-header">
@@ -213,7 +220,9 @@
                   "
                   class="row-actions"
                 >
-                  <button
+                  <ElButton
+                    type="primary"
+                    native-type="submit"
                     class="primary"
                     :disabled="
                       !!proposalBusy ||
@@ -230,13 +239,14 @@
                           ? '核对并完成原操作'
                           : '确认应用'
                     }}
-                  </button>
-                  <button
+                  </ElButton>
+                  <ElButton
+                    native-type="submit"
                     :disabled="!!proposalBusy || !canApply || !!pendingProposal"
                     @click="dismissProposal(proposal)"
                   >
                     放弃提案
-                  </button>
+                  </ElButton>
                 </div>
               </article>
             </section>
@@ -253,12 +263,12 @@
           class="conversation-latest"
           role="status"
         >
-          <button type="button" @click="jumpToLatest">
+          <ElButton native-type="button" @click="jumpToLatest">
             <svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true">
               <path d="M12 4v16m-6-6 6 6 6-6" />
             </svg>
             <span>{{ hasNewMessages ? '有新消息 · 查看最新' : '回到最新消息' }}</span>
-          </button>
+          </ElButton>
         </div>
         <div v-show="!editorOpen || sideTab === 'AI助手'" class="conversation-composer">
           <form @submit.prevent="send">
@@ -299,13 +309,13 @@
               <p v-if="templateSelection" class="muted" role="status">
                 待提案模板：{{ templateSelection.versionId }} ·
                 {{ templateSelection.workspaceId ? '团队模板' : '个人模板'
-                }}<button
-                  type="button"
+                }}<ElButton
+                  native-type="button"
                   :disabled="!!pending || sending"
                   @click="templateSelection = null"
                 >
                   清除模板选择
-                </button>
+                </ElButton>
               </p>
             </div>
             <label for="conversation-input">消息</label>
@@ -318,16 +328,19 @@
               placeholder="例如：这份文稿的叙事是否清晰？"
             />
             <div class="row-actions">
-              <button
+              <ElButton
+                type="primary"
                 v-if="pending"
                 class="primary"
-                type="button"
+                native-type="button"
                 :disabled="sending || !canWrite"
                 @click="retry"
               >
                 核对上次消息
-              </button>
-              <button
+              </ElButton>
+              <ElButton
+                type="primary"
+                native-type="submit"
                 v-else
                 class="primary"
                 :disabled="
@@ -335,7 +348,7 @@
                 "
               >
                 {{ sending ? '正在发送…' : task && !terminal(task) ? '追加要求' : '发送消息' }}
-              </button>
+              </ElButton>
               <span v-if="!canWrite" class="muted">当前账号没有创作或模型使用权限。</span>
             </div>
           </form>
@@ -362,7 +375,7 @@
           aria-label="简报、大纲与来源设置"
         >
           <div class="row-actions">
-            <button :disabled="loading" @click="refresh">刷新会话</button>
+            <ElButton native-type="submit" :disabled="loading" @click="refresh">刷新会话</ElButton>
           </div>
           <div id="editor-document-tools"></div>
         </section>
@@ -395,20 +408,21 @@
             {{ snapshot.writeControl.mode === 'editable' ? '可编辑' : '正文只读' }}
           </p>
           <div v-if="!editorOpen" class="row-actions context-actions">
-            <button
+            <ElButton
+              native-type="submit"
               v-if="canEditDocument"
               :disabled="sending || !!pending || snapshot.writeControl.mode !== 'editable'"
               @click="openTemplatePicker"
             >
               更换模板
-            </button>
-            <button :disabled="loading" @click="refresh">刷新会话</button>
+            </ElButton>
+            <ElButton native-type="submit" :disabled="loading" @click="refresh">刷新会话</ElButton>
           </div>
-          <nav class="context-navigation" aria-label="文稿资料定位">
-            <button type="button" @click="focusContext('pages')">页面概览</button>
-            <button type="button" @click="focusContext('brief')">简报与大纲</button>
-            <button type="button" @click="focusContext('sources')">资料来源</button>
-          </nav>
+          <ElTabs v-model="contextTab" class="context-tabs" aria-label="文稿资料定位"
+            ><ElTabPane label="页面概览" name="pages" /><ElTabPane
+              label="简报与大纲"
+              name="brief" /><ElTabPane label="资料来源" name="sources"
+          /></ElTabs>
           <PageDraftPanel
             v-if="
               task?.capability === 'agent.execute' &&
@@ -420,7 +434,7 @@
             :task="task"
             :workspace-id="taskWorkspaceId ?? undefined"
           />
-          <div ref="briefContext" class="context-section">
+          <div v-show="contextTab === 'brief'" class="context-section">
             <BriefOutlinePanel
               :key="deckId"
               :deck-id="deckId"
@@ -429,23 +443,24 @@
               @changed="refresh"
             />
           </div>
-          <details ref="pagesContext" class="context-section page-overview" open>
+          <details v-show="contextTab === 'pages'" class="context-section page-overview" open>
             <summary>页面概览 · {{ snapshot.documentModel.slideOrder.length }} 页</summary>
             <ol class="page-list">
               <li v-for="(id, index) in snapshot.documentModel.slideOrder" :key="id">
-                <button
+                <ElButton
+                  native-type="submit"
                   :aria-pressed="targetPage === id"
                   :disabled="!!pending || sending"
                   @click="targetPage = id"
                 >
                   第 {{ index + 1 }} 页
-                </button>
+                </ElButton>
                 <p>{{ pageText(id) || '当前页没有文本内容' }}</p>
               </li>
             </ol>
             <p v-if="!snapshot.documentModel.slideOrder.length" class="muted">正文尚无页面。</p>
           </details>
-          <div ref="sourcesContext" class="context-section">
+          <div v-show="contextTab === 'sources'" class="context-section">
             <SourcePolicyPanel :key="deckId" :deck-id="deckId" @changed="refresh" />
             <CitationPanel
               v-if="!editorOpen || sideTab === '资料'"
@@ -484,6 +499,8 @@
   </section>
 </template>
 <script setup lang="ts">
+import { ElButton, ElTabs, ElTabPane } from 'element-plus'
+
 import {
   computed,
   defineAsyncComponent,
@@ -526,23 +543,7 @@ import BriefOutlinePanel from './BriefOutlinePanel.vue'
 import { restoreAttachments, type ConversationAttachment } from './conversation-attachments'
 const ConversationAttachments = defineAsyncComponent(() => import('./ConversationAttachments.vue'))
 const attachments = ref<ConversationAttachment[]>([])
-const briefContext = ref<HTMLElement>(),
-  pagesContext = ref<HTMLDetailsElement>(),
-  sourcesContext = ref<HTMLElement>()
-function focusContext(section: 'brief' | 'pages' | 'sources') {
-  const target = {
-    brief: briefContext.value,
-    pages: pagesContext.value,
-    sources: sourcesContext.value,
-  }[section]
-  if (!target) return
-  // 直接定位并展开目标内容，保持子表单挂载，切换时不会丢失草稿或未知写入身份。
-  const disclosure = target instanceof HTMLDetailsElement ? target : target.querySelector('details')
-  if (disclosure) disclosure.open = true
-  target.scrollIntoView({ block: 'start', behavior: 'instant' })
-  const focusTarget = target.querySelector<HTMLElement>('summary, button, input')
-  focusTarget?.focus({ preventScroll: true })
-}
+const contextTab = ref('brief')
 // 草稿转换/渲染只在实际页面任务中加载，避免普通问答与管理页承担编辑器渲染依赖。
 const PageDraftPanel = defineAsyncComponent(() => import('./PageDraftPanel.vue'))
 const EditorWorkspace = defineAsyncComponent({

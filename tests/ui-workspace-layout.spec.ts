@@ -113,7 +113,7 @@ test('点击文稿直接进入PPTist，返回列表后再次打开仍进入编�
   const { workspace } = await installWorkspace(page)
   await page.goto('/')
   await navigate(page, '我的演示文稿')
-  const open = page.getByRole('button', { name: '打开文稿', exact: true })
+  const open = page.getByRole('button', { name: /^打开文稿：/ })
   await open.click()
   await expect(page.locator('.pptist-editor')).toBeVisible({ timeout: 20000 })
   await expect(page.getByRole('heading', { name: workspace.deck.title, exact: true })).toBeVisible()
@@ -221,7 +221,7 @@ test('正文首次读取延迟时可返回列表，再次打开会重新读取�
     await expect(page.getByText('正在读取文稿…', { exact: true })).toBeVisible()
     await page.screenshot({ path: info.outputPath('editor-document-pending-1440.png') })
     await page.getByRole('button', { name: '返回文稿列表', exact: true }).click()
-    await page.getByRole('button', { name: '打开文稿', exact: true }).click()
+    await page.getByRole('button', { name: /^打开文稿：/ }).click()
     await expect(page.locator('.pptist-editor')).toBeVisible({ timeout: 20000 })
     await expect(page.getByRole('button', { name: '保存正文', exact: true })).toBeEnabled()
   } finally {
@@ -258,7 +258,7 @@ test('慢聊天读取中返回列表，重开补读全部消息并拒绝旧响�
     await expect.poll(() => reads).toBe(1)
     await expect(page.locator('.pptist-editor')).toBeVisible({ timeout: 20000 })
     await page.getByRole('button', { name: '返回文稿列表', exact: true }).click()
-    await page.getByRole('button', { name: '打开文稿', exact: true }).click()
+    await page.getByRole('button', { name: /^打开文稿：/ }).click()
     await expect(page.locator('.message-list li')).toHaveCount(24)
     await expect(page.getByText('正在读取对话记录…', { exact: true })).toBeHidden()
     release()
@@ -359,7 +359,7 @@ test('编辑模块延迟与加载失败都有主区反馈及返回入口', async
   const gate = new Promise<void>((resolve) => {
     release = resolve
   })
-  await page.route('**/src/modules/editor/EditorWorkspace.vue', async (route) => {
+  await page.route(/\/src\/modules\/editor\/EditorWorkspace\.vue(?:\?.*)?$/, async (route) => {
     await gate
     await route.fulfill({ status: 503, body: 'editor unavailable' })
   })
@@ -382,14 +382,14 @@ test('编辑模块延迟与加载失败都有主区反馈及返回入口', async
   await expect(page.getByRole('button', { name: '在线编辑', exact: true })).toBeFocused()
   await page.screenshot({ path: info.outputPath('editor-module-error-expanded-1440.png') })
   await page.getByRole('button', { name: '返回文稿列表', exact: true }).click()
-  await expect(page.getByRole('heading', { name: '文稿筛选与管理', exact: true })).toBeVisible()
+  await expect(page.getByRole('heading', { name: '我的演示文稿', exact: true })).toBeVisible()
 })
 
 test('完整工作区分组导航、长会话固定输入、资料定位和PPTist往返保留草稿', async ({ page }, info) => {
   await installWorkspace(page)
   await page.goto('/')
-  await expect(page.locator('.nav-group-label')).toHaveText(['创作', '资源', '管理'])
-  await expect(page.getByRole('img', { name: 'PPTist 原生候选页面' })).toBeVisible()
+  await expect(page.locator('.el-menu-item-group__title')).toHaveText(['创作', '资源', '任务'])
+  await expect(page.locator('.deck-cover-preview .proposal-slide')).toBeVisible()
   for (const width of [1440, 1920, 2560]) {
     await page.setViewportSize({ width, height: 1000 })
     await page.screenshot({ path: info.outputPath(`home-${width}.png`), fullPage: true })
@@ -409,7 +409,8 @@ test('完整工作区分组导航、长会话固定输入、资料定位和PPTis
     await expect(page.getByRole('button', { name: '发送消息', exact: true })).toBeInViewport()
     await page.screenshot({ path: info.outputPath(`conversation-${width}.png`) })
   }
-  await page.getByRole('button', { name: '资料来源', exact: true }).click()
+  await page.getByRole('tab', { name: '资料来源', exact: true }).click()
+  await page.getByText('资料与配图来源', { exact: true }).click()
   await expect(page.getByLabel('事实资料范围')).toBeVisible()
   await expect(page).toHaveURL(new RegExp(`#/authoring\\?deck=${draftIds.deck}`))
   await expect(input).toHaveValue('尚未发送的修改要求')

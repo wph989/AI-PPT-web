@@ -39,20 +39,28 @@
           </label>
         </fieldset>
         <div class="row-actions">
-          <button v-if="canManage" class="primary" :disabled="busy || !etag || unknown || stale">
+          <ElButton
+            v-if="canManage"
+            class="primary"
+            :disabled="busy || !etag || unknown || stale"
+            native-type="submit"
+            type="primary"
+          >
             保存搜索配置
-          </button>
-          <button type="button" :disabled="busy" @click="load">
+          </ElButton>
+          <ElButton native-type="button" :disabled="busy" @click="load">
             {{ unknown ? '核对搜索配置' : '读取搜索配置' }}
-          </button>
+          </ElButton>
           <span v-if="!canManage">当前账号可查看配置，修改需运行管理权限。</span>
         </div>
       </form>
     </template>
-    <button v-else-if="!busy" @click="load">重试读取搜索配置</button>
+    <ElButton v-else-if="!busy" @click="load" native-type="button">重试读取搜索配置</ElButton>
   </article>
 </template>
 <script setup lang="ts">
+import { ElButton } from 'element-plus'
+
 import { computed, onBeforeUnmount, onMounted, ref, shallowRef, watch } from 'vue'
 import type { SearchCredential, SearchCredentialPatch } from '@aippt/protocol/types'
 import { useSession } from '../identity/session'

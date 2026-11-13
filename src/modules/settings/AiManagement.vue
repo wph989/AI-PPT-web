@@ -1,59 +1,60 @@
 ﻿<template>
   <section class="design-page ai-management" aria-labelledby="ai-management-title">
-    <header class="design-heading">
-      <div>
-        <h1 id="ai-management-title">让每个功能，用对模型。</h1>
-        <p class="muted">连接供应商，安排模型顺序，追踪每次请求。</p>
-      </div>
-      <label class="scope-field"
-        >管理范围<select v-if="tab === 'policies' || tab === 'budgets'" disabled>
-          <option>{{ tab === 'budgets' || platform ? '平台策略' : '公共策略' }}</option></select
-        ><select
-          v-else
-          v-model="scope"
+    <PageHeader
+      id="ai-management-title"
+      title="模型与连接"
+      description="连接模型服务，为创作与知识检索配置合适的能力。"
+      ><template #actions
+        ><label class="scope-field"
+          >管理范围<select v-if="tab === 'policies' || tab === 'budgets'" disabled>
+            <option>{{ tab === 'budgets' || platform ? '平台策略' : '公共策略' }}</option></select
+          ><select
+            v-else
+            v-model="scope"
+            :disabled="editing || pending || scopeBusy || listBusy"
+            @change="changeScope"
+          >
+            <option value="personal">个人空间</option>
+            <option v-for="team in session.workspaces" :key="team.id" :value="team.id">
+              团队 · {{ team.name }}
+            </option>
+          </select></label
+        ></template
+      ></PageHeader
+    >
+    <nav aria-label="AI 管理模块" :aria-disabled="editing || pending || scopeBusy || listBusy">
+      <ElTabs :model-value="tab" @tab-change="changeTab"
+        ><ElTabPane
+          v-for="item in tabs"
+          :key="item.key"
+          :label="item.label"
+          :name="item.key"
           :disabled="editing || pending || scopeBusy || listBusy"
-          @change="changeScope"
-        >
-          <option value="personal">个人空间</option>
-          <option v-for="team in session.workspaces" :key="team.id" :value="team.id">
-            团队 · {{ team.name }}
-          </option>
-        </select></label
-      >
-    </header>
-    <div class="design-notice access-bar">
-      <span
-        >{{
-          tab === 'budgets'
-            ? '平台策略'
-            : tab === 'policies'
-              ? platform
-                ? '平台策略'
-                : '公共策略'
-              : scopeName
-        }}
-        · {{ canManage ? '可管理已开放配置' : '当前为只读权限' }}</span
-      ><span>资源仍按当前授权隔离</span>
-    </div>
-    <nav class="line-tabs" aria-label="AI 管理模块">
-      <button
-        v-for="item in tabs"
-        :key="item.key"
-        :disabled="editing || pending || scopeBusy || listBusy"
-        @click="tab = item.key"
-        :aria-current="tab === item.key ? 'page' : undefined"
-      >
-        {{ item.label }}
-      </button>
+      /></ElTabs>
     </nav>
+    <div class="management-context">
+      <span>{{
+        tab === 'budgets'
+          ? '平台策略'
+          : tab === 'policies'
+            ? platform
+              ? '平台策略'
+              : '公共策略'
+            : scopeName
+      }}</span
+      ><ElTag size="small" :type="canManage ? 'success' : 'info'" effect="plain">{{
+        canManage ? '可管理' : '只读'
+      }}</ElTag>
+    </div>
     <p v-if="scopeError" role="alert">{{ scopeError }}</p>
-    <button
+    <ElButton
       v-if="session.workspaceCursor"
       :disabled="editing || pending || session.busy"
       @click="session.moreWorkspaces"
+      native-type="button"
     >
       读取更多团队
-    </button>
+    </ElButton>
     <KeepAlive><AiPolicySettings v-if="tab === 'policies'" /></KeepAlive>
     <KeepAlive><AgentBudgetSettings v-if="tab === 'budgets'" /></KeepAlive>
     <KeepAlive
@@ -94,7 +95,10 @@
   </section>
 </template>
 <script setup lang="ts">
+import { ElButton, ElTabPane, ElTabs, ElTag } from 'element-plus'
+
 import { computed, ref, watch } from 'vue'
+import PageHeader from '../ui/PageHeader.vue'
 import { useSession } from '../identity/session'
 import { api } from '../shared/api'
 import type { Workspace } from '@aippt/protocol/types'
@@ -104,12 +108,26 @@ import AiModels from './AiModels.vue'
 import AiFeatures from './AiFeatures.vue'
 import AiCallLogs from './AiCallLogs.vue'
 import AgentBudgetSettings from './AgentBudgetSettings.vue'
-const props = defineProps<{ view: 'providers' | 'policies' }>()
+const props = defineProps<{ view: Tab }>()
+const emit = defineEmits<{ navigate: [tab: Tab] }>()
+function changeTab(value: string | number) {
+  if (editing.value || pending.value || scopeBusy.value || listBusy.value) return
+  tab.value = value as Tab
+  emit('navigate', tab.value)
+}
 type Tab = 'providers' | 'models' | 'features' | 'logs' | 'policies' | 'budgets'
 const tab = ref<Tab>(props.view)
 watch(
   () => props.view,
   (value) => {
+    // 浏览器历史不经过 changeTab；保留编辑中的页签，避免隐藏抽屉后留下无法解除的锁。
+    if (
+      value !== tab.value &&
+      (editing.value || pending.value || scopeBusy.value || listBusy.value)
+    ) {
+      emit('navigate', tab.value)
+      return
+    }
     tab.value = value
   }
 )
@@ -169,63 +187,21 @@ const tabs = computed<{ key: Tab; label: string }[]>(() => [
 <style scoped>
 .scope-field {
   display: grid;
-  gap: 7px;
+  gap: 6px;
   width: 220px;
 }
-.access-bar {
+.management-context {
   display: flex;
-  justify-content: space-between;
   align-items: center;
-  gap: 16px;
-  margin: 0 0 16px;
-  padding: 10px 0;
-  border: 0;
-  background: transparent;
-  font-size: 14px;
-}
-.ai-management > .line-tabs {
-  gap: 26px;
-  margin: 0 0 24px;
-  flex-wrap: wrap;
-}
-.ai-management > .line-tabs button {
-  display: inline-flex;
-  align-items: center;
-  min-height: 46px;
-  padding: 12px 2px 14px;
+  gap: 10px;
+  margin: 4px 0 24px;
   color: var(--ui-muted);
-  font-size: 15px;
-  white-space: nowrap;
+  font-size: 13px;
 }
-.ai-management > .line-tabs button[aria-current='page'] {
-  color: #3157d5;
-  border-bottom-color: #3157d5;
-  font-weight: 600;
-}
-.ai-management > .line-tabs button:focus-visible {
-  outline: 2px solid #3157d5;
-  outline-offset: 3px;
-}
-.ai-management > .design-heading h1 {
-  letter-spacing: -0.02em;
-}
-.ai-search {
-  display: grid;
-  gap: 7px;
-  width: min(420px, 100%);
-  margin-bottom: 16px;
-}
-.ai-table-panel {
-  border: 1px solid #dbe3f1;
-  background: white;
-  border-radius: 10px;
-  overflow: hidden;
-}
-.ai-search input {
-  margin-bottom: 0;
-  height: 41px;
-}
-.ai-table-panel .design-empty {
-  padding: 60px 24px;
+.ai-management :deep(.provider-toolbar) {
+  padding: 18px;
+  background: #fff;
+  border: 1px solid var(--ui-border);
+  border-radius: 8px;
 }
 </style>

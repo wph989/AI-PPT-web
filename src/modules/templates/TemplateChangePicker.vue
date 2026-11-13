@@ -7,7 +7,7 @@
   >
     <header class="panel-heading">
       <h2 id="template-change-heading" ref="heading" tabindex="-1">选择文稿的新模板</h2>
-      <button :disabled="locked" @click="close">关闭</button>
+      <ElButton :disabled="locked" @click="close" native-type="button">关闭</ElButton>
     </header>
     <p class="muted">
       选择只填入本次修改要求。发送后助手会先说明页面、槽位及手调影响，预览确认后才应用。
@@ -19,6 +19,8 @@
   </dialog>
 </template>
 <script setup lang="ts">
+import { ElButton } from 'element-plus'
+
 import { nextTick, onBeforeUnmount, onMounted, ref } from 'vue'
 import TemplateCatalog from './TemplateCatalog.vue'
 const props = defineProps<{ trigger: HTMLElement | null }>()

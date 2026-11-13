@@ -7,9 +7,13 @@
     </p>
     <p v-if="error" class="error" role="alert">{{ error }}</p>
     <p v-if="notice" class="design-notice" role="status">{{ notice }}</p>
-    <button :disabled="blocked || busy || unknown || !provider.enabled" @click="read(true)">
+    <ElButton
+      :disabled="blocked || busy || unknown || !provider.enabled"
+      @click="read(true)"
+      native-type="button"
+    >
       读取远端目录
-    </button>
+    </ElButton>
     <div v-if="loaded">
       <p class="muted">
         已读取 {{ candidates.length }} 个候选。勾选最多 100 个，筛选仅覆盖已加载目录。
@@ -36,9 +40,14 @@
       <p v-if="!filtered.length" role="status">
         {{ candidates.length ? '没有匹配的目录候选。' : '远端目录为空。' }}
       </p>
-      <button v-if="cursor" :disabled="busy || unknown || blocked" @click="read(false)">
+      <ElButton
+        v-if="cursor"
+        :disabled="busy || unknown || blocked"
+        @click="read(false)"
+        native-type="button"
+      >
         读取更多目录
-      </button>
+      </ElButton>
       <form v-if="canManage && selected.length" @submit.prevent="submit">
         <fieldset :disabled="busy || unknown || blocked">
           <details v-for="draft in selected" :key="draft.modelKey" open class="catalog-config">
@@ -80,20 +89,31 @@
             模式和允许能力</label
           >
         </fieldset>
-        <button class="primary" :disabled="busy || unknown || blocked || !confirmed || !activeEtag">
+        <ElButton
+          class="primary"
+          :disabled="busy || unknown || blocked || !confirmed || !activeEtag"
+          native-type="submit"
+          type="primary"
+        >
           导入所选模型（默认停用）
-        </button>
+        </ElButton>
       </form>
       <p v-if="!canManage" class="muted">当前仅可读取目录，不能导入模型。</p>
     </div>
     <div v-if="unknown || conflict" class="editor-actions">
-      <button :disabled="busy || blocked" @click="unknown ? replay() : refreshProvider()">
+      <ElButton
+        :disabled="busy || blocked"
+        @click="unknown ? replay() : refreshProvider()"
+        native-type="button"
+      >
         {{ unknown ? '核对原导入结果' : '读取供应商并保留勾选' }}
-      </button>
+      </ElButton>
     </div>
   </section>
 </template>
 <script setup lang="ts">
+import { ElButton } from 'element-plus'
+
 import { computed, ref, watch } from 'vue'
 import { publicValidator } from '@aippt/protocol/validate'
 import type {

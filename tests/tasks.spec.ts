@@ -129,11 +129,11 @@ test('任务通知读取快照，控制响应丢失后查回执且不重复写�
   })
   await page.goto('/')
   await navigate(page, '我的任务')
-  await expect(page.getByRole('heading', { name: '我的任务' })).toBeVisible()
+  await expect(page.getByRole('heading', { name: '任务中心' })).toBeVisible()
   await expect(page.getByRole('heading', { name: '任务中心' })).toBeVisible()
   await expect(page.getByRole('columnheader', { name: '阶段 / 执行记录' })).toBeVisible()
   await page.getByRole('button', { name: '卡片', exact: true }).click()
-  await expect(page.locator('.task-table')).toHaveClass(/as-cards/)
+  await expect(page.locator('.task-cards')).toBeVisible()
   await page.getByRole('button', { name: '列表', exact: true }).click()
   await page.getByRole('button', { name: /内容检查.*运行中/ }).click()
   await expect(page.getByRole('heading', { name: '内容检查' })).toBeVisible()
@@ -212,7 +212,7 @@ test('任务通知读取快照，控制响应丢失后查回执且不重复写�
   for (const element of [
     filters.locator('label').first(),
     search,
-    page.locator('.workspace-nav button').first(),
+    page.getByRole('navigation', { name: '工作台导航' }).getByRole('menuitem').first(),
   ]) {
     expect(
       await element.evaluate((node) => Number.parseFloat(getComputedStyle(node).fontSize))

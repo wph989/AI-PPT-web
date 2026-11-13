@@ -2,7 +2,7 @@
   <section class="template-preview" aria-labelledby="template-preview-title">
     <header>
       <h3 id="template-preview-title">实际预览与容量核验</h3>
-      <button :disabled="busy" @click="load">重新读取样本</button>
+      <ElButton :disabled="busy" @click="load" native-type="button">重新读取样本</ElButton>
     </header>
     <p>
       逐页查看原型及最大中文容量样本。文字溢出时请调整布局容量，再重新验证；确认后仍需单独发布版本。
@@ -12,13 +12,18 @@
     <p v-if="loading" role="status">正在加载固定模板与字体…</p>
     <template v-if="bundle && sample && view">
       <nav aria-label="模板核验样本">
-        <button :disabled="busy || index === 0" @click="select(index - 1)">上一个</button
+        <ElButton :disabled="busy || index === 0" @click="select(index - 1)" native-type="button"
+          >上一个</ElButton
         ><span
           >{{ index + 1 }} / {{ bundle.samples.length }} ·
           {{ sample.kind === 'capacity' ? '最大中文容量' : '原件原型' }}</span
-        ><button :disabled="busy || index === bundle.samples.length - 1" @click="select(index + 1)">
+        ><ElButton
+          :disabled="busy || index === bundle.samples.length - 1"
+          @click="select(index + 1)"
+          native-type="button"
+        >
           下一个
-        </button>
+        </ElButton>
       </nav>
       <ProposalPreviewSlide
         :key="sample.sampleId"
@@ -32,26 +37,40 @@
       <p v-if="overflow.length" class="error" role="alert">
         当前样本有 {{ overflow.length }} 个文字框溢出，无法通过容量核验。
       </p>
-      <button
+      <ElButton
         :disabled="busy || !ready || uploadStarted || !!recovery?.command || !canSubmit"
         @click="inspect"
+        native-type="button"
       >
         {{ inspected ? '重新核验当前样本' : '确认当前样本画面并核验容量' }}
-      </button>
+      </ElButton>
       <p role="status">
         已核验 {{ recovery?.samples.length ?? 0 }} / {{ bundle.samples.length }} 个样本。
       </p>
-      <button class="primary" :disabled="busy || !canSubmit || !complete" @click="submit">
+      <ElButton
+        class="primary"
+        :disabled="busy || !canSubmit || !complete"
+        @click="submit"
+        native-type="button"
+        type="primary"
+      >
         {{ recovery?.command ? '核对原核验提交' : '提交全部样本核验' }}
-      </button>
+      </ElButton>
     </template>
-    <button v-if="recovery?.command && !bundle" :disabled="busy || !canSubmit" @click="submit">
+    <ElButton
+      v-if="recovery?.command && !bundle"
+      :disabled="busy || !canSubmit"
+      @click="submit"
+      native-type="button"
+    >
       核对原核验提交
-    </button>
+    </ElButton>
     <p v-if="!canSubmit" class="muted">核验提交需要模板管理与资产上传权限。</p>
   </section>
 </template>
 <script setup lang="ts">
+import { ElButton } from 'element-plus'
+
 import { computed, onBeforeUnmount, onMounted, ref, shallowRef, triggerRef, watch } from 'vue'
 import { toBlob } from 'html-to-image'
 import type { TemplatePreviewBundle, TemplateVersion } from '@aippt/protocol/types'

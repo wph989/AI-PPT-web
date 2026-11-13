@@ -1,179 +1,194 @@
 <template>
-  <section class="workbench-home" aria-labelledby="workbench-title">
-    <header class="workbench-heading">
-      <div>
-        <h1 id="workbench-title">今天，想讲一个什么故事？</h1>
-        <p class="subcopy">从一个主题开始，或继续打磨已有的演示文稿。</p>
-      </div>
-    </header>
-
-    <section class="creation-hero" aria-labelledby="creation-title">
-      <div class="creation-form">
-        <h2 id="creation-title">和 AI 一起，把想法变成演示</h2>
-        <label class="sr-only" for="creation-topic">演示主题</label>
-        <textarea
-          id="creation-topic"
-          v-model="topic"
-          :disabled="busy || !!pending || invalidRecovery"
-          maxlength="20000"
-          rows="3"
-          placeholder="例如：为团队制作一份 2026 品牌增长策略，重点分析市场机会与行动计划……"
-        />
-        <div class="creation-actions">
-          <button
-            class="text-action"
-            :aria-label="`＋ 添加资料或知识库${sourceCount ? `（已选 ${sourceCount}）` : ''}`"
-            type="button"
+  <section class="design-page workbench-home" aria-labelledby="workbench-title">
+    <PageHeader
+      id="workbench-title"
+      title="创作工作台"
+      description="从一个想法开始，或继续打磨你的演示文稿。"
+      ><template #actions
+        ><ElButton @click="emit('navigate', 'library')"
+          >全部文稿<AppIcon name="arrow" /></ElButton></template
+    ></PageHeader>
+    <section class="creation-workspace" aria-label="创建演示文稿">
+      <ElTabs v-model="creationMode" class="creation-mode-tabs">
+        <ElTabPane name="ai"
+          ><template #label><AppIcon name="magic" />AI 创作</template></ElTabPane
+        >
+        <ElTabPane name="blank"
+          ><template #label><AppIcon name="file" />空白文稿</template></ElTabPane
+        >
+        <ElTabPane name="import"
+          ><template #label><AppIcon name="upload" />导入 PPTX</template></ElTabPane
+        >
+      </ElTabs>
+      <div v-show="creationMode === 'ai'" class="creation-columns">
+        <div class="creation-form">
+          <h2 id="creation-title">你想做一份怎样的演示？</h2>
+          <p class="muted">描述主题、面向的听众，以及希望传达的重点。</p>
+          <label class="sr-only" for="creation-topic">演示主题</label>
+          <ElInput
+            ref="topicInput"
+            id="creation-topic"
+            v-model="topic"
+            type="textarea"
+            :autosize="{ minRows: 5, maxRows: 8 }"
+            :disabled="busy || !!pending || invalidRecovery"
+            maxlength="20000"
+            placeholder="例如：为管理团队制作一份季度经营汇报，围绕业务进展、关键问题和下一步计划展开。"
+          />
+          <div class="suggestions" aria-label="创作示例">
+            <span>快速填入</span
+            ><ElButton
+              v-for="suggestion in suggestions"
+              :key="suggestion"
+              text
+              :disabled="busy || !!pending || invalidRecovery"
+              @click="selectSuggestion(suggestion)"
+              >{{ suggestion }}</ElButton
+            >
+          </div>
+          <div v-if="pending?.sourceConflict" class="design-notice" role="status">
+            <p>当前文稿已有不同的来源设置，请核对后确认是否使用本次选择。</p>
+            <p v-if="conflictPolicy">
+              当前范围：{{ conflictPolicy.knowledgeBaseIds.length }} 个知识库、{{
+                conflictPolicy.sourceVersionIds.length
+              }}
+              个资料版本；{{
+                conflictPolicy.mode === 'mixed' ? '允许联网来源' : '仅使用所选资料'
+              }}。
+            </p>
+          </div>
+          <ElAlert
+            v-if="error"
+            :title="error"
+            type="error"
+            :closable="false"
+            show-icon
+            role="alert"
+          />
+          <p v-if="pending" role="status" class="muted">原请求尚未确认，核对将复用原文稿身份。</p>
+          <p v-if="pending?.sourceRejected" role="status">
+            所选资料未被接受，可重新选择或移除；已创建的文稿会继续复用。
+          </p>
+          <div class="creation-submit-row">
+            <p id="creation-availability" class="availability">
+              {{
+                canCreate
+                  ? '先进入文稿工作区，再确认生成要求。'
+                  : '当前账号尚未获得完整创作权限，请联系工作区管理员。'
+              }}{{ !canSaveSources ? '保存资料范围需要文稿编辑和来源读取权限。' : '' }}
+            </p>
+            <ElButton
+              type="primary"
+              size="large"
+              :loading="busy"
+              :disabled="
+                busy ||
+                !canCreate ||
+                !canSaveSources ||
+                invalidRecovery ||
+                (!pending && !topic.trim())
+              "
+              @click="start"
+              aria-describedby="creation-availability"
+              >{{
+                busy
+                  ? '正在受理…'
+                  : pending?.sourceConflict
+                    ? '确认使用所选资料范围'
+                    : pending
+                      ? '核对原创作请求'
+                      : '开始创作'
+              }}<AppIcon name="arrow"
+            /></ElButton>
+          </div>
+        </div>
+        <aside class="creation-resources" aria-labelledby="creation-resources-title">
+          <h3 id="creation-resources-title">创作资料</h3>
+          <p class="muted">结合你的知识，让内容更有依据。</p>
+          <ElButton
+            class="source-picker-button"
+            :aria-label="
+              '＋ 添加资料或知识库' + (sourceCount ? '（已选 ' + sourceCount + '）' : '')
+            "
             :disabled="
               busy || (!!pending && !pending.sourceRejected) || invalidRecovery || !canChooseSources
             "
             aria-haspopup="dialog"
-            aria-describedby="creation-availability"
-            title="选择后会随主题一起交接到文稿会话"
             @click="openSources"
+            ><AppIcon name="plus" />添加资料或知识库</ElButton
           >
-            <svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true">
-              <path d="M12 5v14M5 12h14" />
-            </svg>
-            添加资料或知识库{{ sourceCount ? `（已选 ${sourceCount}）` : '' }}
-          </button>
-          <button
-            class="primary-action"
-            type="button"
-            :disabled="
-              busy ||
-              !canCreate ||
-              !canSaveSources ||
-              invalidRecovery ||
-              (!pending && !topic.trim())
-            "
-            @click="start"
-            aria-describedby="creation-availability"
-          >
-            {{
-              busy
-                ? '正在受理…'
-                : pending?.sourceConflict
-                  ? '确认使用所选资料范围'
-                  : pending
-                    ? '核对原创作请求'
-                    : '开始创作'
-            }}
-            <svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true">
-              <path d="M5 12h14m-5-5 5 5-5 5" />
-            </svg>
-          </button>
-        </div>
-        <p id="creation-availability" class="availability">
-          {{
-            canCreate
-              ? '进入会话后确认资料与生成范围，再发送主题开始生成。'
-              : '当前账号尚未获得完整创作权限，请联系工作区管理员开通。'
-          }}
-          {{
-            !canSaveSources
-              ? '保存所选资料范围需要文稿编辑和来源读取权限。'
-              : !canChooseSources
-                ? '选择资料需要知识库、资料和资产读取权限。'
-                : ''
-          }}
-        </p>
-        <p v-if="sourceCount" class="selected-sources" role="status">
-          已选 {{ libraries.length }} 个知识库、{{ attachments.length }} 个资料版本
-          <button
-            type="button"
-            class="text-action"
-            :disabled="busy || (!!pending && !pending.sourceRejected)"
-            @click="clearSources"
-          >
-            移除全部资料
-          </button>
-        </p>
-        <div v-if="pending?.sourceConflict" class="design-notice" role="status">
-          当前文稿已有不同的来源设置，请核对后确认是否使用首页选择。
-          <p v-if="conflictPolicy">
-            当前范围：{{ conflictPolicy.knowledgeBaseIds.length }} 个知识库、{{
-              conflictPolicy.sourceVersionIds.length
-            }}
-            个资料版本；{{ conflictPolicy.mode === 'mixed' ? '允许联网来源' : '仅使用所选资料' }}。
+          <p v-if="sourceCount" class="selected-sources" role="status">
+            <ElTag effect="plain">{{ libraries.length }} 个知识库</ElTag
+            ><ElTag effect="plain">{{ attachments.length }} 个资料版本</ElTag
+            ><ElButton
+              link
+              :disabled="busy || (!!pending && !pending.sourceRejected)"
+              @click="clearSources"
+              >移除全部资料</ElButton
+            >
           </p>
+          <p v-else class="resource-hint">
+            {{
+              canChooseSources
+                ? '可选择整个知识库，也可只使用指定资料。'
+                : '选择资料需要知识库、资料与资产读取权限。'
+            }}
+          </p>
+          <div class="template-entry">
+            <h3>需要统一版式？</h3>
+            <p class="muted">选择个人或团队模板，建立文稿的视觉起点。</p>
+            <ElButton link @click="emit('navigate', 'templates')"
+              ><AppIcon name="layout" />浏览模板<AppIcon name="arrow" /></ElButton
+            ><ElButton v-if="canImportTemplate" link @click="openImport"
+              ><AppIcon name="upload" />导入品牌模板</ElButton
+            >
+          </div>
+        </aside>
+      </div>
+      <div v-show="creationMode === 'blank'" class="creation-alternative">
+        <AppIcon name="file" />
+        <div>
+          <h2>从一张空白画布开始</h2>
+          <p class="muted">创建文稿后，在 PPTist 中编辑页面、文字、图表和图片。</p>
+          <ElButton
+            type="primary"
+            :disabled="!session.me?.personalActions.includes('deck.create')"
+            @click="emit('createBlank', $event)"
+            >创建空白文稿<AppIcon name="arrow"
+          /></ElButton>
         </div>
-        <p v-if="pending" role="status">原请求尚未确认，核对将复用原文稿身份。</p>
-        <p v-if="error" class="error" role="alert">{{ error }}</p>
-        <p v-if="pending?.sourceRejected" role="status">
-          所选资料未被接受，可重新选择或移除；已创建的文稿会继续复用。
-        </p>
-        <div class="suggestions" aria-label="创作示例">
-          <span>试试这些</span>
-          <button
-            v-for="suggestion in suggestions"
-            :key="suggestion"
-            type="button"
-            :disabled="busy || !!pending || invalidRecovery"
-            @click="selectSuggestion(suggestion)"
+      </div>
+      <div v-show="creationMode === 'import'" class="creation-alternative">
+        <AppIcon name="upload" />
+        <div>
+          <h2>继续完善已有演示</h2>
+          <p class="muted">上传 .pptx 文件，检查导入结果后保存到你的文稿。</p>
+          <ElUpload
+            accept=".pptx"
+            :auto-upload="false"
+            :show-file-list="false"
+            :on-change="pickDeckImport"
+            :disabled="!session.me?.personalActions.includes('deck.create')"
+            ><ElButton
+              id="home-import-trigger"
+              type="primary"
+              :disabled="!session.me?.personalActions.includes('deck.create')"
+              >选择 PPTX 文件</ElButton
+            ></ElUpload
           >
-            {{ suggestion }}
-          </button>
         </div>
       </div>
     </section>
-
-    <nav class="quick-actions" aria-label="创作快捷入口">
-      <button @click="$emit('navigate', 'templates')">
-        <span aria-hidden="true"
-          ><svg viewBox="0 0 24 24">
-            <rect x="3" y="4" width="18" height="16" rx="2" />
-            <path d="M3 10h18M10 10v10" /></svg></span
-        ><span><strong>从模板开始</strong><small>让每一页保持品牌一致</small></span
-        ><span aria-hidden="true">→</span>
-      </button>
-      <button
-        :disabled="
-          busy || (!!pending && !pending.sourceRejected) || invalidRecovery || !canChooseSources
-        "
-        @click="openSources"
-      >
-        <span aria-hidden="true"
-          ><svg viewBox="0 0 24 24">
-            <path
-              d="M12 5c-3-2-6-2-9-1v15c3-1 6-1 9 1 3-2 6-2 9-1V4c-3-1-6-1-9 1Zm0 0v15"
-            /></svg></span
-        ><span
-          ><strong>用我的知识创作</strong
-          ><small>{{
-            canChooseSources ? '选择资料或整个知识库' : '需要知识库、资料与资产读取权限'
-          }}</small></span
-        ><span aria-hidden="true">→</span>
-      </button>
-      <button
-        :disabled="!canImportTemplate"
-        :title="canImportTemplate ? '上传本地PPTX品牌模板' : '需要个人模板读取、创建及资产上传权限'"
-        @click="openImport"
-      >
-        <span aria-hidden="true"
-          ><svg viewBox="0 0 24 24"><path d="M12 16V3m-5 5 5-5 5 5M4 15v5h16v-5" /></svg></span
-        ><span
-          ><strong>导入品牌模板</strong
-          ><small>{{
-            canImportTemplate ? '上传本地PPTX，建立品牌模板' : '需要模板与资产上传权限'
-          }}</small></span
-        ><span aria-hidden="true">→</span>
-      </button>
-    </nav>
-
     <section class="recent-section" aria-labelledby="recent-title">
       <DeckOverview
         recent
         @open="emit('open', $event)"
         @import-file="(file, trigger) => emit('importFile', file, trigger)"
-      >
-        <template #heading><h2 id="recent-title">最近的演示文稿</h2></template>
-        <template #browse
-          ><button class="text-action" type="button" @click="$emit('navigate', 'library')">
-            查看全部 →
-          </button></template
-        >
-      </DeckOverview>
+        ><template #heading><h2 id="recent-title">最近文稿</h2></template
+        ><template #browse
+          ><ElButton link @click="emit('navigate', 'library')"
+            >查看全部<AppIcon name="arrow" /></ElButton></template
+      ></DeckOverview>
     </section>
     <p v-if="importNotice" role="status">{{ importNotice }}</p>
     <TemplateImportPanel
@@ -194,7 +209,9 @@
           <h2 id="source-selection-title" ref="sourceHeading" tabindex="-1">添加资料或知识库</h2>
           <p class="muted">选择整个知识库或已解析的原件版本，也可上传资料后等待解析。</p>
         </div>
-        <button type="button" :disabled="sourceLocked" @click="closeSources">关闭</button>
+        <ElButton native-type="button" :disabled="sourceLocked" @click="closeSources"
+          >关闭</ElButton
+        >
       </header>
       <ConversationAttachments
         v-model="attachments"
@@ -208,14 +225,19 @@
         <span class="muted"
           >已选择 {{ libraries.length }} 个知识库、{{ attachments.length }} 个资料版本</span
         >
-        <button class="primary" type="button" :disabled="sourceLocked" @click="closeSources">
+        <ElButton
+          class="primary"
+          native-type="button"
+          :disabled="sourceLocked"
+          @click="closeSources"
+          type="primary"
+        >
           确认选择
-        </button>
+        </ElButton>
       </footer>
     </dialog>
   </section>
 </template>
-
 <script setup lang="ts">
 import {
   computed,
@@ -239,7 +261,36 @@ import {
   type TopicCreation,
 } from './topic-creation-recovery'
 import DeckOverview from './DeckOverview.vue'
+import {
+  ElAlert,
+  ElButton,
+  ElInput,
+  ElTabPane,
+  ElTabs,
+  ElTag,
+  ElUpload,
+  type UploadFile,
+} from 'element-plus'
+import PageHeader from '../ui/PageHeader.vue'
+import AppIcon from '../ui/AppIcon.vue'
+const creationMode = ref('ai')
+const topicInput = ref<InstanceType<typeof ElInput>>()
+async function focusAiCreation() {
+  // 全局入口可能重入已挂载的工作台，先显示 AI 表单才能正确交接焦点并保留主题。
+  creationMode.value = 'ai'
+  await nextTick()
+  topicInput.value?.focus()
+}
+defineExpose({ focusAiCreation })
+function pickDeckImport(file: UploadFile) {
+  if (!file.raw || !file.name.toLowerCase().endsWith('.pptx')) {
+    importNotice.value = '请选择 PPTX 格式的演示文稿。'
+    return
+  }
+  emit('importFile', file.raw, document.getElementById('home-import-trigger') as HTMLElement)
+}
 const emit = defineEmits<{
+  createBlank: [event: MouseEvent]
   navigate: [view: 'library' | 'templates' | 'knowledge']
   open: [deckId: string]
   importFile: [file: File, trigger: HTMLElement]
@@ -558,191 +609,151 @@ onBeforeUnmount(() => {
 </script>
 
 <style scoped>
-.workbench-home {
-  width: 100%;
-  padding: 32px var(--workspace-gutter) 40px;
+.creation-workspace {
+  overflow: hidden;
+  background: #fff;
+  border: 1px solid var(--ui-border);
+  border-radius: 10px;
 }
-.workbench-heading {
-  margin-bottom: 24px;
+.creation-mode-tabs {
+  padding: 0 28px;
 }
-.workbench-heading h1 {
-  margin: 0 0 10px;
-  font-size: 32px;
-  letter-spacing: -0.03em;
-}
-.subcopy {
-  color: #52647d;
+.creation-mode-tabs :deep(.el-tabs__header) {
   margin: 0;
 }
-.creation-hero {
-  border: 1px solid #dce4f2;
-  border-radius: 14px;
-  background: #fff;
+.creation-mode-tabs :deep(.el-tabs__item) {
+  height: 58px;
+  gap: 8px;
+}
+.creation-mode-tabs :deep(.el-tabs__content) {
+  display: none;
+}
+.creation-columns {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(250px, 28%);
 }
 .creation-form {
-  padding: 24px;
+  min-width: 0;
+  padding: 28px;
 }
 .creation-form h2 {
-  font-size: 18px;
-  margin: 0 0 16px;
+  font-size: 22px;
+  margin-bottom: 6px;
 }
-.creation-form textarea {
-  display: block;
-  width: 100%;
-  min-height: 112px;
-  resize: vertical;
-  padding: 14px 16px;
-  background: #f8faff;
-  border-color: #dce4f2;
-  border-radius: 8px;
-  line-height: 1.7;
+.creation-form > .muted {
+  margin-bottom: 20px;
 }
-.creation-actions,
-.suggestions {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 12px;
-  margin-top: 16px;
-}
-.creation-actions {
-  justify-content: space-between;
-}
-.quiet-button,
-.text-action {
-  border: 0;
-  background: transparent;
-  color: #3157d5;
-  padding: 8px 0;
-}
-.primary-action {
-  background: #3157d5;
-  border-color: #3157d5;
-  color: white;
-  min-width: 140px;
-}
-.primary-action:hover:enabled {
-  background: #2649bd;
-  color: white;
+.creation-form :deep(.el-textarea__inner) {
+  padding: 15px 16px;
+  font-size: 16px;
+  line-height: 1.8;
+  background: #fcfdff;
 }
 .suggestions {
-  padding-top: 16px;
-  border-top: 1px solid #edf0f6;
-  color: #52647d;
-  font-size: 14px;
-}
-.suggestions button {
-  min-height: 32px;
-  padding: 4px 12px;
-  font-size: 14px;
-  background: #f4f6fb;
-  border-color: transparent;
-  color: #52647d;
-}
-/* 资源入口使用工具行，避免与主要创作区域形成三张同权重卡片。 */
-.quick-actions {
-  display: flex;
-  align-items: stretch;
-  flex-wrap: wrap;
-  gap: 8px;
-  margin: 16px 0 32px;
-}
-.quick-actions button {
-  flex: 1;
   display: flex;
   align-items: center;
-  justify-content: flex-start;
-  gap: 12px;
-  padding: 12px 16px;
-  border: 1px solid transparent;
-  background: transparent;
-  text-align: left;
-  min-width: 240px;
-}
-.quick-actions button:hover:enabled {
-  background: #eaf0ff;
-}
-.quick-actions button > span:first-child {
-  color: #3157d5;
-  flex-shrink: 0;
-}
-.quick-actions strong {
-  font-size: 15px;
-  font-weight: 500;
-}
-.quick-actions svg {
-  width: 22px;
-  height: 22px;
-  fill: none;
-  stroke: currentColor;
-  stroke-width: 1.6;
-  stroke-linecap: round;
-  stroke-linejoin: round;
-}
-.quick-actions small {
-  display: block;
-  margin-top: 3px;
+  flex-wrap: wrap;
+  gap: 4px 8px;
+  margin-top: 10px;
+  color: var(--ui-muted);
   font-size: 13px;
-  color: #52647d;
-  white-space: normal;
 }
-.quick-actions button > span:last-child {
-  margin-left: auto;
+.suggestions .el-button {
+  padding: 7px 9px;
+  font-size: 13px;
 }
-.recent-section h2 {
-  margin: 0;
-  font-size: 21px;
-}
-.availability {
-  margin: 12px 0 0;
-  font-size: 14px;
-  color: #52647d;
-  line-height: 1.7;
-}
-
-.source-selection-dialog {
-  width: min(760px, calc(100vw - 80px));
-}
-.source-management-dialog {
-  width: min(1160px, calc(100vw - 80px));
-}
-.source-selection-dialog > header {
+.creation-submit-row {
   display: flex;
-  align-items: flex-start;
+  align-items: center;
   justify-content: space-between;
   gap: 20px;
+  margin-top: 24px;
+  padding-top: 20px;
+  border-top: 1px solid var(--ui-border);
 }
-.source-selection-dialog > header h2 {
+.creation-submit-row .availability {
   margin: 0;
-  overflow-wrap: anywhere;
+  max-width: 48ch;
+  color: var(--ui-muted);
+  font-size: 13px;
+  line-height: 1.7;
 }
-.source-selection-dialog > header > div {
+.creation-resources {
   min-width: 0;
+  padding: 28px 24px;
+  border-left: 1px solid var(--ui-border);
+  background: #fbfcfe;
 }
-.source-selection-dialog > footer {
+.creation-resources h3 {
+  font-size: 16px;
+  margin-bottom: 7px;
+}
+.creation-resources .muted {
+  font-size: 13px;
+}
+.source-picker-button {
+  width: 100%;
+  margin-top: 7px;
+}
+.resource-hint {
+  margin-top: 12px;
+  color: var(--ui-muted);
+  font-size: 13px;
+  line-height: 1.8;
+}
+.selected-sources {
   display: flex;
-  justify-content: space-between;
   align-items: center;
-  gap: 16px;
-  margin-top: 20px;
-  padding-top: 16px;
-  border-top: 1px solid #e1e7ef;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 14px;
 }
-.source-selection-dialog :deep(.attachment-picker) {
+.template-entry {
+  display: grid;
+  justify-items: start;
+  gap: 8px;
+  padding-top: 24px;
+  margin-top: 28px;
+  border-top: 1px solid var(--ui-border);
+}
+.template-entry h3,
+.template-entry p {
   margin: 0;
-  border: 0;
-  padding: 0;
 }
-
-.sr-only {
-  position: absolute;
-  width: 1px;
-  height: 1px;
-  padding: 0;
-  margin: -1px;
-  overflow: hidden;
-  clip: rect(0, 0, 0, 0);
-  white-space: nowrap;
-  border: 0;
+.template-entry .el-button {
+  font-size: 13px;
+}
+.creation-alternative {
+  display: flex;
+  align-items: flex-start;
+  gap: 24px;
+  min-height: 330px;
+  padding: 54px 40px;
+}
+.creation-alternative > .app-icon {
+  width: 42px;
+  height: 42px;
+  color: var(--ui-brand);
+}
+.creation-alternative .el-button {
+  margin-top: 18px;
+}
+.recent-section {
+  margin-top: 34px;
+}
+.source-selection-dialog {
+  width: min(1100px, calc(100vw - 100px));
+}
+.source-management-dialog {
+  width: calc(100vw - 100px);
+}
+.source-selection-dialog footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 20px;
+  margin-top: 22px;
+  padding-top: 18px;
+  border-top: 1px solid var(--ui-border);
 }
 </style>

@@ -152,12 +152,12 @@ for (const responseStatus of [0, 408, 429])
     // Chrome先经过浏览器自身的焦点位置，再回到模态框，不能误判为页面背景获得焦点。
     await page.keyboard.press('Tab')
     await page.keyboard.press('Tab')
-    await expect(dialog.getByRole('button', { name: '关闭供应商编辑' })).toBeFocused()
+    expect(await dialog.evaluate((node) => node.contains(document.activeElement))).toBe(true)
     for (const width of [1440, 1920, 2560]) {
       await page.setViewportSize({ width, height: 1000 })
       const box = (await dialog.boundingBox())!
-      expect(Math.abs(box.x + box.width / 2 - width / 2)).toBeLessThanOrEqual(1)
-      expect(Math.abs(box.y + box.height / 2 - 500)).toBeLessThanOrEqual(1)
+      expect(Math.abs(box.x + box.width - width)).toBeLessThanOrEqual(1)
+      expect(box.y).toBe(0)
       await page.screenshot({
         path: info.outputPath(`provider-create-${width}.png`),
         fullPage: true,
@@ -173,12 +173,12 @@ for (const responseStatus of [0, 408, 429])
     await expect(
       page
         .getByRole('navigation', { name: 'AI 管理模块' })
-        .getByRole('button', { name: '模型', exact: true })
-    ).toBeDisabled()
+        .getByRole('tab', { name: '模型', exact: true })
+    ).toHaveClass(/is-disabled/)
     // 原型中的模态框必须阻止背景导航；未知写入仍在原弹窗按原键核对。
-    await expect(page.locator('.ai-provider-editor')).toHaveJSProperty('open', true)
+    await expect(page.locator('.ai-provider-editor')).toBeVisible()
     await page.keyboard.press('Escape')
-    await expect(page.locator('.ai-provider-editor')).toHaveJSProperty('open', true)
+    await expect(page.locator('.ai-provider-editor')).toBeVisible()
     await page.getByRole('button', { name: '核对创建结果' }).click()
     await expect(page.getByRole('alert')).toContainText('原创建结果仍未知')
     await expect(page.getByRole('button', { name: '关闭供应商编辑' })).toBeDisabled()

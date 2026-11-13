@@ -4,11 +4,17 @@ export const views = [
   'templates',
   'knowledge',
   'settings',
+  'settings-users',
+  'settings-roles',
   'tasks',
   'runtime',
   'schedules',
   'ai',
   'ai-policies',
+  'ai-models',
+  'ai-features',
+  'ai-logs',
+  'ai-budgets',
   'authoring',
 ] as const
 export type View = (typeof views)[number]

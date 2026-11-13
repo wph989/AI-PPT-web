@@ -1,23 +1,31 @@
 <template>
-  <dialog
+  <ElDrawer
+    v-model="panelOpen"
+    :with-header="false"
+    @opened="heading?.focus()"
+    :show-close="false"
+    :close-on-click-modal="false"
+    :before-close="close"
+    :append-to-body="false"
+    size="min(760px, calc(100vw - 80px))"
     ref="dialog"
     class="ai-provider-editor"
     aria-labelledby="provider-editor-title"
     :aria-busy="busy || catalogPending || testPending"
-    @cancel.prevent="close"
   >
     <header class="editor-topline">
       <h2 id="provider-editor-title" ref="heading" tabindex="-1">
         {{ current ? current.name : providerId ? '读取供应商' : '新增供应商' }}
       </h2>
-      <button
+      <ElButton
         class="provider-dialog-close"
         aria-label="关闭供应商编辑"
         :disabled="busy || unknown || catalogPending || testPending"
         @click="close"
+        native-type="button"
       >
         <span aria-hidden="true">×</span>
-      </button>
+      </ElButton>
     </header>
     <div class="provider-dialog-content">
       <p v-if="error" class="error" role="alert">{{ error }}</p>
@@ -126,14 +134,14 @@
             </p>
           </fieldset>
           <div class="editor-actions">
-            <button
-              type="button"
+            <ElButton
+              native-type="button"
               :disabled="busy || unknown || catalogPending || testPending"
               @click="close"
             >
               取消
-            </button>
-            <button
+            </ElButton>
+            <ElButton
               v-if="canManage"
               class="primary"
               :disabled="
@@ -144,8 +152,10 @@
                 !!current?.deletedAt ||
                 (!!providerId && !etag)
               "
+              native-type="submit"
+              type="primary"
             >
-              {{ current ? '保存供应商' : '创建供应商' }}</button
+              {{ current ? '保存供应商' : '创建供应商' }}</ElButton
             ><span v-else class="muted">当前仅可查看配置。</span>
           </div>
         </form>
@@ -191,12 +201,13 @@
               {{ reference.kind === 'index' ? '索引' : '功能绑定' }} · {{ reference.label }}
             </li>
           </ul>
-          <button
+          <ElButton
             :disabled="busy || unknown || catalogPending || testPending || !etag"
             @click="confirmDelete = true"
+            native-type="button"
           >
             删除供应商
-          </button>
+          </ElButton>
           <div
             v-if="confirmDelete"
             class="delete-confirm"
@@ -205,22 +216,28 @@
           >
             <h3 id="provider-delete-title">确认删除 {{ current.name }}？</h3>
             <p>未展示的其他授权范围引用也可能阻止删除。</p>
-            <button :disabled="busy || unknown || catalogPending || testPending" @click="remove">
-              确认删除供应商</button
-            ><button
+            <ElButton
+              :disabled="busy || unknown || catalogPending || testPending"
+              @click="remove"
+              native-type="button"
+            >
+              确认删除供应商</ElButton
+            ><ElButton
               :disabled="busy || unknown || catalogPending || testPending"
               @click="confirmDelete = false"
+              native-type="button"
             >
               返回编辑
-            </button>
+            </ElButton>
           </div>
         </div>
       </template>
       <div class="editor-actions">
-        <button
+        <ElButton
           v-if="providerId || unknown"
           :disabled="busy || catalogPending || testPending"
           @click="recover"
+          native-type="button"
         >
           {{
             unknown
@@ -229,12 +246,15 @@
                 : '核对变更结果'
               : '读取当前供应商并保留草稿'
           }}
-        </button>
+        </ElButton>
       </div>
     </div>
-  </dialog>
+  </ElDrawer>
 </template>
 <script setup lang="ts">
+import { ElDrawer, ElButton } from 'element-plus'
+const panelOpen = ref(true)
+
 import AiCatalogImport from './AiCatalogImport.vue'
 import AiResourceTest from './AiResourceTest.vue'
 import {
@@ -267,7 +287,7 @@ const emit = defineEmits<{ close: []; changed: []; pending: [boolean] }>()
 const session = useSession()
 const current = ref<AiProvider | null>(null),
   etag = ref<string | null>(null),
-  dialog = ref<HTMLDialogElement>(),
+  dialog = ref<InstanceType<typeof ElDrawer>>(),
   heading = ref<HTMLElement>()
 const catalogPending = ref(false)
 const testPending = ref(false)
@@ -527,14 +547,14 @@ function beforeUnload(event: BeforeUnloadEvent) {
 onMounted(async () => {
   window.addEventListener('beforeunload', beforeUnload)
   await nextTick()
-  dialog.value?.showModal()
+  panelOpen.value = true
   heading.value?.focus()
   await load(true)
 })
 // 原生模态框隔离背景焦点；缓存页面隐藏时退出顶层，重新进入后继续核对原请求。
-onDeactivated(() => dialog.value?.close())
+onDeactivated(() => (panelOpen.value = false))
 onActivated(() => {
-  if (dialog.value?.isConnected && !dialog.value.open) dialog.value.showModal()
+  panelOpen.value = true
 })
 onBeforeUnmount(() => {
   window.removeEventListener('beforeunload', beforeUnload)

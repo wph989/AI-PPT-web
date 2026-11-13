@@ -4,91 +4,51 @@
     class="identity-settings design-page"
     aria-labelledby="identity-title"
   >
-    <header class="page-heading">
-      <div>
-        <h1 id="identity-title">管理设置</h1>
-        <p class="muted">管理团队成员、系统账号与角色，按当前授权分配访问范围。</p>
-      </div>
-      <div class="heading-actions">
-        <span class="design-pill">{{ canManageRoles ? '管理员设置' : '当前授权范围' }}</span
-        ><button @click="load" :disabled="busy || memberUnknown">刷新</button>
-      </div>
-    </header>
-    <p v-if="error && !(section === 'teams' && memberDraft)" class="error-banner" role="alert">
+    <PageHeader
+      id="identity-title"
+      :title="section === 'users' ? '系统账号' : section === 'roles' ? '角色与权限' : '团队成员'"
+      :description="
+        section === 'users'
+          ? '管理组织账号的状态和角色分配。'
+          : section === 'roles'
+            ? '将权限组织成角色，按业务与平台范围分配。'
+            : '管理团队信息、成员与访问权限。'
+      "
+      ><template #actions
+        ><ElButton @click="load" :disabled="busy || checkingAuthorization"
+          ><AppIcon name="arrow" />{{ authorizationFailed ? '重新核对权限' : '刷新' }}</ElButton
+        ></template
+      ></PageHeader
+    >
+    <p
+      v-if="error && (authorizationFailed || !(section === 'teams' && memberDraft))"
+      class="error-banner"
+      role="alert"
+    >
       {{ error }}
     </p>
     <p v-if="session.error" class="error-banner" role="alert">{{ session.error }}</p>
-    <div v-if="pendingCreate" class="error-banner" role="alert">
+    <div v-if="pendingCreate" v-show="!authorizationBlocked" class="error-banner" role="alert">
       <p>创建结果尚未确认，已保留原请求。重试使用相同内容和幂等键。</p>
-      <button :disabled="busy" @click="retryCreate">重试原创建请求</button>
+      <ElButton :disabled="busy || !canRetryCreate" @click="retryCreate" native-type="button"
+        >重试原创建请求</ElButton
+      >
     </div>
-    <div v-if="unknownMutation" class="error-banner" role="alert">
+    <div v-if="unknownMutation" v-show="!authorizationBlocked" class="error-banner" role="alert">
       <p>
         尚未确认{{
           unknownMutation.kind === 'user' ? '账号状态变更' : '成员移除'
         }}结果，请读取当前状态后再操作。
       </p>
-      <button :disabled="busy" @click="verifyMutation">核对当前状态</button>
+      <ElButton :disabled="busy || !canVerifyMutation" @click="verifyMutation" native-type="button"
+        >核对当前状态</ElButton
+      >
     </div>
-    <p class="status" role="status">{{ busy ? '正在同步当前权限…' : notice }}</p>
-    <div class="settings-layout">
-      <nav class="settings-navigation" aria-label="身份管理分区">
-        <p class="navigation-caption">组织与访问</p>
-        <button
-          aria-label="团队成员"
-          @click="section = 'teams'"
-          :aria-current="section === 'teams' ? 'page' : undefined"
-        >
-          <svg
-            class="navigation-icon"
-            viewBox="0 0 24 24"
-            fill="none"
-            stroke="currentColor"
-            stroke-width="1.6"
-            aria-hidden="true"
-          >
-            <path
-              d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2m20 0v-2a4 4 0 0 0-3-3.87M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8m8-7a4 4 0 0 1 0 7"
-            /></svg
-          ><span>团队成员<small aria-hidden="true">团队信息与成员访问</small></span></button
-        ><button
-          v-if="canReadUsers"
-          aria-label="系统账号"
-          @click="section = 'users'"
-          :aria-current="section === 'users' ? 'page' : undefined"
-        >
-          <svg
-            class="navigation-icon"
-            viewBox="0 0 24 24"
-            fill="none"
-            stroke="currentColor"
-            stroke-width="1.6"
-            aria-hidden="true"
-          >
-            <path d="M20 21v-2a7 7 0 0 0-14 0v2m7-10a4 4 0 1 0 0-8 4 4 0 0 0 0 8" /></svg
-          ><span>系统账号<small aria-hidden="true">账号状态与角色分配</small></span></button
-        ><button
-          v-if="canManageRoles"
-          aria-label="角色与权限"
-          @click="section = 'roles'"
-          :aria-current="section === 'roles' ? 'page' : undefined"
-        >
-          <svg
-            class="navigation-icon"
-            viewBox="0 0 24 24"
-            fill="none"
-            stroke="currentColor"
-            stroke-width="1.6"
-            aria-hidden="true"
-          >
-            <path d="m12 2 8 4v6c0 5-8 10-8 10S4 17 4 12V6zM9 12l2 2 4-4" /></svg
-          ><span>角色与权限<small aria-hidden="true">访问能力与授权范围</small></span>
-        </button>
-        <details class="navigation-note">
-          <summary>权限说明</summary>
-          <p>个人、团队与平台权限分别生效。平台角色不会自动获得个人文稿访问权限。</p>
-        </details>
-      </nav>
+    <p class="status" role="status">
+      {{ checkingAuthorization ? '正在核对当前权限…' : busy ? '正在同步当前权限…' : notice }}
+    </p>
+    <!-- 隐藏并隔离缓存而不卸载编辑器，核对成功后仍能继续草稿和原请求。 -->
+    <div v-show="!authorizationBlocked" class="settings-layout" :inert="authorizationBlocked">
       <div class="settings-content">
         <div class="settings-grid">
           <section v-show="section === 'teams'" class="panel" aria-labelledby="teams-title">
@@ -124,19 +84,26 @@
                 <form @submit.prevent="createTeam">
                   <label for="team-name">团队名称</label>
                   <div class="form-row">
-                    <input id="team-name" v-model="teamName" maxlength="120" required /><button
+                    <input id="team-name" v-model="teamName" maxlength="120" required /><ElButton
                       :disabled="busy || !!pendingCreate || !teamName.trim()"
                       class="primary"
+                      native-type="submit"
+                      type="primary"
                     >
                       创建团队
-                    </button>
+                    </ElButton>
                   </div>
                 </form>
               </div>
             </details>
-            <button v-if="session.workspaceCursor" :disabled="busy" @click="session.moreWorkspaces">
+            <ElButton
+              v-if="session.workspaceCursor"
+              :disabled="busy"
+              @click="session.moreWorkspaces"
+              native-type="button"
+            >
               加载更多团队
-            </button>
+            </ElButton>
           </section>
           <section
             v-if="selectedTeam"
@@ -150,21 +117,24 @@
                 <p class="muted">团队授权仅在该团队内生效。</p>
               </div>
               <div class="heading-actions">
-                <button
+                <ElButton
                   v-if="selectedTeam.actions.includes('workspace.manage')"
                   :aria-expanded="showTeamSettings"
                   @click="showTeamSettings = !showTeamSettings"
+                  native-type="button"
                 >
-                  团队信息</button
-                ><button
+                  团队信息</ElButton
+                ><ElButton
                   v-if="canManageMembers"
                   class="primary"
                   :aria-expanded="showAddMember"
                   :disabled="busy || !!pendingCreate"
                   @click="showAddMember = !showAddMember"
+                  native-type="button"
+                  type="primary"
                 >
                   ＋ 添加团队成员
-                </button>
+                </ElButton>
               </div>
             </div>
             <form
@@ -174,9 +144,12 @@
               @submit.prevent="renameTeam"
             >
               <label>团队名称修改<input v-model="teamDraftName" maxlength="120" required /></label>
-              <button :disabled="busy || !!unknownMutation || !teamDraftName.trim()">
+              <ElButton
+                :disabled="busy || !!unknownMutation || !teamDraftName.trim()"
+                native-type="submit"
+              >
                 保存团队名称
-              </button>
+              </ElButton>
             </form>
             <p v-if="teamLoading" role="status">正在读取团队成员…</p>
             <form
@@ -195,13 +168,13 @@
                   placeholder="至少输入 2 个字符"
                   maxlength="120"
                   :disabled="candidateBusy || !!pendingCreate"
-                /><button
-                  type="button"
+                /><ElButton
+                  native-type="button"
                   :disabled="candidateBusy || candidateQuery.trim().length < 2 || !!pendingCreate"
                   @click="searchCandidates(false)"
                 >
                   查找
-                </button>
+                </ElButton>
               </div>
               <p v-if="candidateError" class="error" role="alert">{{ candidateError }}</p>
               <p v-if="candidateSearched && !candidates.length && !candidateBusy" role="status">
@@ -223,14 +196,14 @@
                   {{ candidate.displayName }} · {{ candidate.userId }}
                 </option>
               </select>
-              <button
+              <ElButton
                 v-if="candidateCursor"
-                type="button"
+                native-type="button"
                 :disabled="candidateBusy"
                 @click="searchCandidates(true)"
               >
                 加载更多候选
-              </button>
+              </ElButton>
               <fieldset>
                 <legend>允许分配的角色</legend>
                 <label v-for="role in assignableRoles" :key="role.id" class="checkbox"
@@ -239,9 +212,14 @@
                   }}</label
                 >
               </fieldset>
-              <button :disabled="busy || !teamReady || !!pendingCreate" class="primary">
+              <ElButton
+                :disabled="busy || !teamReady || !!pendingCreate"
+                class="primary"
+                native-type="submit"
+                type="primary"
+              >
                 添加成员
-              </button>
+              </ElButton>
             </form>
             <div class="list-toolbar">
               <label
@@ -256,50 +234,51 @@
               role="region"
               aria-label="团队成员，可横向滚动查看"
             >
-              <table>
-                <thead>
-                  <tr>
-                    <th>成员</th>
-                    <th>状态</th>
-                    <th>角色</th>
-                    <th>操作</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  <tr v-for="member in filteredMembers" :key="member.userId">
-                    <td>
-                      <strong>{{ member.displayName || '未命名成员' }}</strong>
-                      <details>
-                        <summary>账号身份</summary>
-                        {{ member.userId }}
-                      </details>
-                    </td>
-                    <td>
-                      <span class="state-badge" :class="{ disabled: member.status !== 'active' }">{{
-                        member.status === 'active' ? '已启用' : '已停用'
-                      }}</span>
-                    </td>
-                    <td>{{ member.roleIds.map(roleName).join('、') || '无角色' }}</td>
-                    <td>
-                      <button
-                        v-if="canManageMembers"
-                        :data-editor-trigger="'member:' + member.userId"
-                        @click="editMember(member, $event)"
-                        :disabled="busy || !teamReady || !!unknownMutation"
-                      >
-                        编辑成员
-                      </button>
-                      <button
-                        v-if="canManageMembers"
-                        @click="removeMember(member)"
-                        :disabled="busy || !teamReady"
-                      >
-                        移除
-                      </button>
-                    </td>
-                  </tr>
-                </tbody>
-              </table>
+              <ElTable :data="filteredMembers"
+                ><UiTableColumn0 min-width="200"
+                  ><template #header>成员</template
+                  ><template #default="{ row: member }">
+                    <strong>{{ member.displayName || '未命名成员' }}</strong>
+                    <details>
+                      <summary>账号身份</summary>
+                      {{ member.userId }}
+                    </details>
+                  </template></UiTableColumn0
+                ><UiTableColumn0 min-width="160"
+                  ><template #header>状态</template
+                  ><template #default="{ row: member }">
+                    <span class="state-badge" :class="{ disabled: member.status !== 'active' }">{{
+                      member.status === 'active' ? '已启用' : '已停用'
+                    }}</span>
+                  </template></UiTableColumn0
+                ><UiTableColumn0 min-width="160"
+                  ><template #header>角色</template
+                  ><template #default="{ row: member }">{{
+                    member.roleIds.map(roleName).join('、') || '无角色'
+                  }}</template></UiTableColumn0
+                ><UiTableColumn0 min-width="240"
+                  ><template #header>操作</template
+                  ><template #default="{ row: member }">
+                    <ElButton
+                      v-if="canManageMembers"
+                      :data-editor-trigger="'member:' + member.userId"
+                      @click="editMember(member, $event)"
+                      :disabled="busy || !teamReady || !!unknownMutation"
+                      native-type="button"
+                    >
+                      编辑成员
+                    </ElButton>
+                    <ElButton
+                      v-if="canManageMembers"
+                      @click="removeMember(member)"
+                      :disabled="busy || !teamReady"
+                      native-type="button"
+                    >
+                      移除
+                    </ElButton>
+                  </template></UiTableColumn0
+                ><template #empty><span class="table-empty-placeholder" /></template
+              ></ElTable>
               <p
                 v-if="section === 'teams' && !filteredMembers.length && !teamLoading"
                 class="empty"
@@ -307,19 +286,28 @@
                 暂无符合条件的已加载成员。
               </p>
             </div>
-            <button v-if="memberCursor" :disabled="busy || teamLoading" @click="moreMembers">
+            <ElButton
+              v-if="memberCursor"
+              :disabled="busy || teamLoading"
+              @click="moreMembers"
+              native-type="button"
+            >
               加载更多成员
-            </button>
+            </ElButton>
             <section
-              v-if="memberDraft"
+              v-if="memberDraft && canManageMembers"
               class="member-edit management-editor"
               aria-labelledby="member-edit-title"
               @keydown.esc.stop="!busy && !memberUnknown && closeEditor('member')"
             >
               <div class="editor-topline">
-                <button :disabled="busy || memberUnknown" @click="closeEditor('member')">
+                <ElButton
+                  :disabled="busy || memberUnknown"
+                  @click="closeEditor('member')"
+                  native-type="button"
+                >
                   关闭成员编辑
-                </button>
+                </ElButton>
               </div>
               <h3 id="member-edit-title" ref="memberHeading" tabindex="-1">编辑成员</h3>
               <p class="editor-resource">
@@ -346,13 +334,18 @@
                   >
                 </fieldset>
                 <p class="muted">停用会清除该团队角色；重新启用时请明确选择角色。</p>
-                <button class="primary" :disabled="busy || memberUnknown || !memberEtag">
+                <ElButton
+                  class="primary"
+                  :disabled="busy || memberUnknown || !memberEtag"
+                  native-type="submit"
+                  type="primary"
+                >
                   保存成员
-                </button>
+                </ElButton>
               </form>
-              <button :disabled="busy" @click="readMemberDraft(false)">
+              <ElButton :disabled="busy" @click="readMemberDraft(false)" native-type="button">
                 {{ memberUnknown ? '核对成员结果' : '读取当前成员并保留草稿' }}
-              </button>
+              </ElButton>
             </section>
           </section>
           <section
@@ -363,7 +356,7 @@
           >
             <div class="panel-heading">
               <div>
-                <h2 id="users-title">系统账号</h2>
+                <h2 id="users-title">账号列表</h2>
                 <p class="muted">账号由身份服务开通，在这里管理启停状态和角色。</p>
               </div>
               <span class="design-pill">{{ canManageUsers ? '可管理' : '只读' }}</span>
@@ -388,72 +381,74 @@
               role="region"
               aria-label="系统账号，可横向滚动查看"
             >
-              <table>
-                <thead>
-                  <tr>
-                    <th>账号</th>
-                    <th>用户 ID</th>
-                    <th>状态</th>
-                    <th>平台权限</th>
-                    <th>操作</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  <tr v-for="user in filteredUsers" :key="user.id">
-                    <td>
-                      <div class="account-name">
-                        <span class="account-avatar" aria-hidden="true">{{
-                          user.displayName.slice(0, 1)
-                        }}</span
-                        ><strong>{{ user.displayName }}</strong>
-                      </div>
-                    </td>
-                    <td>{{ user.id }}</td>
-                    <td>
-                      <span class="state-badge" :class="{ disabled: user.status !== 'active' }">{{
-                        user.status === 'active' ? '已启用' : '已停用'
-                      }}</span>
-                    </td>
-                    <td>
-                      <details v-if="user.platformActions.length" class="permission-summary">
-                        <summary>{{ user.platformActions.length }} 项平台权限</summary>
-                        <ul>
-                          <li v-for="action in user.platformActions" :key="action">
-                            {{ actionLabel(action) }}
-                          </li>
-                        </ul>
-                      </details>
-                      <span v-else class="muted">未授予平台权限</span>
-                    </td>
-                    <td>
-                      <button
-                        v-if="canManageUsers"
-                        @click="toggleUser(user)"
-                        :disabled="busy || !!unknownMutation || !userStatusReason.trim()"
-                      >
-                        {{ user.status === 'active' ? '停用' : '启用' }}
-                      </button>
-                      <button
-                        v-if="canAssignUsers && canManageRoles"
-                        :data-editor-trigger="'user:' + user.id"
-                        @click="openEditor('user', user.id, $event)"
-                        :disabled="busy || !!editingUser"
-                      >
-                        分配角色
-                      </button>
-                    </td>
-                  </tr>
-                </tbody>
-              </table>
+              <ElTable :data="filteredUsers"
+                ><UiTableColumn1 min-width="200"
+                  ><template #header>账号</template
+                  ><template #default="{ row: user }">
+                    <div class="account-name">
+                      <span class="account-avatar" aria-hidden="true">{{
+                        user.displayName.slice(0, 1)
+                      }}</span
+                      ><strong>{{ user.displayName }}</strong>
+                    </div>
+                  </template></UiTableColumn1
+                ><UiTableColumn1 min-width="160"
+                  ><template #header>用户 ID</template
+                  ><template #default="{ row: user }">{{ user.id }}</template></UiTableColumn1
+                ><UiTableColumn1 min-width="160"
+                  ><template #header>状态</template
+                  ><template #default="{ row: user }">
+                    <span class="state-badge" :class="{ disabled: user.status !== 'active' }">{{
+                      user.status === 'active' ? '已启用' : '已停用'
+                    }}</span>
+                  </template></UiTableColumn1
+                ><UiTableColumn1 min-width="160"
+                  ><template #header>平台权限</template
+                  ><template #default="{ row: user }">
+                    <details v-if="user.platformActions.length" class="permission-summary">
+                      <summary>{{ user.platformActions.length }} 项平台权限</summary>
+                      <ul>
+                        <li v-for="action in user.platformActions" :key="action">
+                          {{ actionLabel(action) }}
+                        </li>
+                      </ul>
+                    </details>
+                    <span v-else class="muted">未授予平台权限</span>
+                  </template></UiTableColumn1
+                ><UiTableColumn1 min-width="240"
+                  ><template #header>操作</template
+                  ><template #default="{ row: user }">
+                    <ElButton
+                      v-if="canManageUsers"
+                      @click="toggleUser(user)"
+                      :disabled="busy || !!unknownMutation || !userStatusReason.trim()"
+                      native-type="button"
+                    >
+                      {{ user.status === 'active' ? '停用' : '启用' }}
+                    </ElButton>
+                    <ElButton
+                      v-if="canAssignUsers && canManageRoles"
+                      :data-editor-trigger="'user:' + user.id"
+                      @click="openEditor('user', user.id, $event)"
+                      :disabled="busy || !!editingUser"
+                      native-type="button"
+                    >
+                      分配角色
+                    </ElButton>
+                  </template></UiTableColumn1
+                ><template #empty><span class="table-empty-placeholder" /></template
+              ></ElTable>
               <p v-if="!filteredUsers.length && !busy" class="empty">暂无符合条件的已加载账号。</p>
             </div>
-            <button v-if="userCursor" :disabled="busy" @click="moreUsers">加载更多账号</button>
+            <ElButton v-if="userCursor" :disabled="busy" @click="moreUsers" native-type="button"
+              >加载更多账号</ElButton
+            >
             <UserRoleEditor
               v-if="editingUser && canAssignUsers && canManageRoles"
               :key="editingUser"
               :user-id="editingUser"
               @close="closeEditor('user')"
-              @changed="load"
+              @changed="refreshAfterEditorChange"
             />
           </section>
           <section
@@ -464,7 +459,7 @@
           >
             <div class="panel-heading">
               <div>
-                <h2 id="roles-title">角色与权限</h2>
+                <h2 id="roles-title">角色列表</h2>
                 <p class="muted">用角色组织访问能力，再分配给账号或团队成员。</p>
               </div>
               <span class="count-label">已加载 {{ roles.length }} 个角色</span>
@@ -488,58 +483,58 @@
               role="region"
               aria-label="角色列表，可横向滚动查看"
             >
-              <table>
-                <thead>
-                  <tr>
-                    <th>角色</th>
-                    <th>范围</th>
-                    <th>权限</th>
-                    <th>操作</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  <tr v-for="role in filteredRoles" :key="role.id">
-                    <td>
-                      <strong>{{ role.name }}</strong
-                      ><small class="entity-code"
-                        >{{ role.code }}{{ role.system ? ' · 系统内置' : '' }}</small
-                      >
-                    </td>
-                    <td>
-                      <span class="badge">{{ role.scope === 'platform' ? '平台' : '业务' }}</span>
-                    </td>
-                    <td>
-                      <div class="permission-tags">
-                        <span
-                          v-for="permissionId in role.permissionIds.slice(0, 3)"
-                          :key="permissionId"
-                          >{{ permissionName(permissionId) }}</span
-                        ><span v-if="role.permissionIds.length > 3"
-                          >另 {{ role.permissionIds.length - 3 }} 项</span
-                        ><span v-if="!role.permissionIds.length" class="muted">尚未分配权限</span>
-                      </div>
-                    </td>
-                    <td>
-                      <button
-                        :disabled="busy || !!editingRole"
-                        :data-editor-trigger="'role:' + role.id"
-                        @click="openEditor('role', role.id, $event)"
-                      >
-                        编辑角色
-                      </button>
-                    </td>
-                  </tr>
-                </tbody>
-              </table>
+              <ElTable :data="filteredRoles"
+                ><UiTableColumn2 min-width="200"
+                  ><template #header>角色</template
+                  ><template #default="{ row: role }">
+                    <strong>{{ role.name }}</strong
+                    ><small class="entity-code"
+                      >{{ role.code }}{{ role.system ? ' · 系统内置' : '' }}</small
+                    >
+                  </template></UiTableColumn2
+                ><UiTableColumn2 min-width="160"
+                  ><template #header>范围</template
+                  ><template #default="{ row: role }">
+                    <span class="badge">{{ role.scope === 'platform' ? '平台' : '业务' }}</span>
+                  </template></UiTableColumn2
+                ><UiTableColumn2 min-width="160"
+                  ><template #header>权限</template
+                  ><template #default="{ row: role }">
+                    <div class="permission-tags">
+                      <span
+                        v-for="permissionId in role.permissionIds.slice(0, 3)"
+                        :key="permissionId"
+                        >{{ permissionName(permissionId) }}</span
+                      ><span v-if="role.permissionIds.length > 3"
+                        >另 {{ role.permissionIds.length - 3 }} 项</span
+                      ><span v-if="!role.permissionIds.length" class="muted">尚未分配权限</span>
+                    </div>
+                  </template></UiTableColumn2
+                ><UiTableColumn2 min-width="240"
+                  ><template #header>操作</template
+                  ><template #default="{ row: role }">
+                    <ElButton
+                      :disabled="busy || !!editingRole"
+                      :data-editor-trigger="'role:' + role.id"
+                      @click="openEditor('role', role.id, $event)"
+                      native-type="button"
+                    >
+                      编辑角色
+                    </ElButton>
+                  </template></UiTableColumn2
+                ><template #empty><span class="table-empty-placeholder" /></template
+              ></ElTable>
               <p v-if="!filteredRoles.length && !busy" class="empty">暂无符合条件的已加载角色。</p>
             </div>
-            <button v-if="roleCursor" :disabled="busy" @click="moreRoles">加载更多角色</button>
+            <ElButton v-if="roleCursor" :disabled="busy" @click="moreRoles" native-type="button"
+              >加载更多角色</ElButton
+            >
             <RoleEditor
               v-if="editingRole"
               :key="editingRole"
               :role-id="editingRole"
               @close="closeEditor('role')"
-              @changed="load"
+              @changed="refreshAfterEditorChange"
             />
             <details class="role-create create-disclosure">
               <summary>创建自定义角色</summary>
@@ -554,22 +549,21 @@
                     </select></label
                   >
                 </div>
-                <fieldset>
-                  <legend>选择已注册权限</legend>
-                  <label
-                    v-for="permission in permissions.filter((p) => p.scope === newRole.scope)"
-                    :key="permission.id"
-                    class="checkbox"
-                    ><input
-                      type="checkbox"
-                      :value="permission.id"
-                      v-model="newRole.permissionIds"
-                    />{{ permission.name }}<small>{{ permission.code }}</small></label
-                  >
-                </fieldset>
-                <button :disabled="busy || !!pendingCreate || !permissionsReady" class="primary">
+                <PermissionPicker
+                  id="new-role-permission-search"
+                  v-model="newRole.permissionIds"
+                  :permissions="permissions.filter((item) => item.scope === newRole.scope)"
+                  :disabled="busy || !!pendingCreate || !permissionsReady"
+                  search-label="筛选新角色权限"
+                />
+                <ElButton
+                  :disabled="busy || !!pendingCreate || !permissionsReady"
+                  class="primary"
+                  native-type="submit"
+                  type="primary"
+                >
                   创建角色
-                </button>
+                </ElButton>
               </form>
             </details>
           </section>
@@ -579,7 +573,19 @@
   </section>
 </template>
 <script setup lang="ts">
-import { computed, nextTick, onMounted, onUnmounted, reactive, ref, watch } from 'vue'
+import { ElTable, ElTableColumn, ElButton } from 'element-plus'
+
+import {
+  computed,
+  nextTick,
+  onActivated,
+  onDeactivated,
+  onMounted,
+  onUnmounted,
+  reactive,
+  ref,
+  watch,
+} from 'vue'
 import type {
   Membership,
   MemberCandidate,
@@ -597,12 +603,26 @@ import type {
 import { api, ApiError } from '../shared/api'
 import { useSession } from './session'
 import RoleEditor from './RoleEditor.vue'
+import PermissionPicker from '../ui/PermissionPicker.vue'
 import UserRoleEditor from './UserRoleEditor.vue'
 import './identity-management.css'
+import PageHeader from '../ui/PageHeader.vue'
+import AppIcon from '../ui/AppIcon.vue'
 
 const session = useSession()
 const settingsRoot = ref<HTMLElement>()
-const section = ref<'teams' | 'users' | 'roles'>('teams')
+const props = withDefaults(defineProps<{ view?: 'teams' | 'users' | 'roles' }>(), { view: 'teams' })
+const emit = defineEmits<{ navigate: [view: 'teams' | 'users' | 'roles'] }>()
+const section = ref<'teams' | 'users' | 'roles'>(props.view)
+watch(
+  () => props.view,
+  (value) => {
+    section.value = value
+  }
+)
+watch(section, (value) => {
+  if (value !== props.view) emit('navigate', value)
+})
 const showTeamSettings = ref(false),
   showAddMember = ref(false)
 const userSearch = ref(''),
@@ -618,6 +638,14 @@ const busy = ref(false),
   notice = ref(''),
   teamName = ref(''),
   memberId = ref('')
+const checkingAuthorization = ref(true),
+  authorizationFailed = ref(false)
+const authorizationBlocked = computed(
+  () => checkingAuthorization.value || authorizationFailed.value
+)
+let active = true
+let authorizationEpoch = 0
+let authorizationPending = false
 const teamDraftName = ref('')
 const selectedTeam = ref<Workspace | null>(null),
   members = ref<Membership[]>([]),
@@ -663,6 +691,20 @@ const canManageMembers = computed(
     selectedTeam.value?.actions.includes('workspace.members.manage') &&
     selectedTeam.value?.actions.includes('workspace.roles.assign')
 )
+const canRetryCreate = computed(() => {
+  const command = pendingCreate.value
+  if (!command || authorizationBlocked.value) return false
+  if (command.kind === 'team') return session.me?.personalActions.includes('workspace.create')
+  if (command.kind === 'role') return canManageRoles.value
+  return command.workspaceId === selectedTeam.value?.id && canManageMembers.value
+})
+const canVerifyMutation = computed(() => {
+  const command = unknownMutation.value
+  if (!command || authorizationBlocked.value) return false
+  return command.kind === 'user'
+    ? canReadUsers.value
+    : command.workspaceId === selectedTeam.value?.id && canManageMembers.value
+})
 const candidateQuery = ref(''),
   candidateTerm = ref(''),
   candidateCursor = ref<string | null>(null),
@@ -796,13 +838,12 @@ function restoreEditorFocus(kind: 'role' | 'user' | 'member') {
       : null
   if (current?.getClientRects().length && !current.matches(':disabled')) current.focus()
   else
-    settingsRoot.value
-      ?.querySelector<HTMLElement>('.settings-navigation [aria-current="page"]')
-      ?.focus()
+    // 原操作因撤权被移除后，回到当前页标题，使键盘用户仍有明确位置。
+    settingsRoot.value?.querySelector<HTMLElement>('#identity-title')?.focus()
 }
 
-async function run(action: () => Promise<void>) {
-  if (busy.value) return
+async function run(action: () => Promise<void>, checking = false) {
+  if (busy.value || (authorizationBlocked.value && !checking)) return
   busy.value = true
   error.value = ''
   notice.value = ''
@@ -866,59 +907,100 @@ async function refreshOwnTeam(workspaceId: string, message: string, focusBefore:
     }
   }
 }
-async function load() {
-  if (memberUnknown.value) return
+function load() {
+  requestAuthorization(true)
+}
+function refreshAfterEditorChange() {
+  // 同页保存后的后台刷新保留抽屉关闭入口和焦点；缓存返回仍必须隔离旧工作区。
+  requestAuthorization(false)
+}
+function requestAuthorization(isolate: boolean) {
+  checkingAuthorization.value ||= isolate
+  authorizationFailed.value = false
+  authorizationEpoch += 1
+  authorizationPending = true
+  candidateEpoch += 1
+  candidateBusy.value = false
+  void synchronizeAuthorization()
+}
+// 返回时可能仍有原写请求在途；等它结束再读授权，不自动重放写入或丢弃原请求。
+watch(busy, (value) => {
+  if (!value) void synchronizeAuthorization()
+})
+async function synchronizeAuthorization() {
+  if (!active || busy.value || !authorizationPending) return
+  authorizationPending = false
+  const epoch = authorizationEpoch
+  const current = () => active && epoch === authorizationEpoch
   await run(async () => {
-    await session.restore()
-    // 刷新后重新读取当前团队，撤权后不保留旧允许动作或旧成员。
-    if (selectedTeam.value) {
-      try {
-        const team = (
-          await api.request<Workspace>(`/workspaces/${selectedTeam.value.id}`, {
-            workspaceId: selectedTeam.value.id,
-            schema: 'Workspace',
+    try {
+      await session.restore()
+      if (!current() || !session.me) return
+      // 只刷新授权快照；相同团队的草稿、ETag及未确认请求需要继续核对。
+      if (selectedTeam.value) {
+        const workspaceId = selectedTeam.value.id
+        try {
+          const team = (
+            await api.request<Workspace>(`/workspaces/${workspaceId}`, {
+              workspaceId,
+              schema: 'Workspace',
+            })
+          ).data
+          if (!current()) return
+          await readTeam(team, true)
+        } catch (failure) {
+          if (!current()) return
+          if (!(failure instanceof ApiError) || ![403, 404].includes(failure.status)) throw failure
+          clearSelectedTeam()
+          session.workspaces = session.workspaces.filter((team) => team.id !== workspaceId)
+        }
+      }
+      if (!current()) return
+      users.value = []
+      userCursor.value = null
+      roles.value = []
+      roleCursor.value = null
+      permissions.value = []
+      permissionsReady.value = false
+      if (canReadUsers.value) {
+        const result = (
+          await api.request<PlatformUserStatusList>('/platform/users', {
+            schema: 'PlatformUserStatusList',
           })
         ).data
-        await readTeam(team)
-      } catch {
-        clearSelectedTeam()
+        if (!current()) return
+        users.value = result.items
+        userCursor.value = result.nextCursor
       }
+      if (canManageRoles.value) {
+        const result = (await api.request<RoleList>('/roles', { schema: 'RoleList' })).data
+        if (!current()) return
+        roles.value = result.items
+        roleCursor.value = result.nextCursor
+        let cursor: string | null = null
+        do {
+          const page: { data: PermissionList } = await api.request<PermissionList>(
+            `/permissions${cursor ? `?cursor=${encodeURIComponent(cursor)}` : ''}`,
+            { schema: 'PermissionList' }
+          )
+          if (!current()) return
+          permissions.value.push(...page.data.items)
+          cursor = page.data.nextCursor
+        } while (cursor)
+        permissionsReady.value = true
+      }
+      notice.value = '已按当前权限更新'
+    } catch (failure) {
+      if (!current()) return
+      authorizationFailed.value = true
+      error.value = failure instanceof Error ? failure.message : '权限核对失败，请重试。'
+    } finally {
+      if (current()) checkingAuthorization.value = false
     }
-    users.value = []
-    userCursor.value = null
-    roles.value = []
-    roleCursor.value = null
-    permissions.value = []
-    permissionsReady.value = false
-    if (canReadUsers.value) {
-      const result = (
-        await api.request<PlatformUserStatusList>('/platform/users', {
-          schema: 'PlatformUserStatusList',
-        })
-      ).data
-      users.value = result.items
-      userCursor.value = result.nextCursor
-    }
-    if (canManageRoles.value) {
-      const result = (await api.request<RoleList>('/roles', { schema: 'RoleList' })).data
-      roles.value = result.items
-      roleCursor.value = result.nextCursor
-      let cursor: string | null = null
-      do {
-        const page: { data: PermissionList } = await api.request<PermissionList>(
-          `/permissions${cursor ? `?cursor=${encodeURIComponent(cursor)}` : ''}`,
-          { schema: 'PermissionList' }
-        )
-        permissions.value.push(...page.data.items)
-        cursor = page.data.nextCursor
-      } while (cursor)
-      permissionsReady.value = true
-    }
-    notice.value = '已按当前权限更新'
-  })
+  }, true)
 }
 async function createTeam() {
-  if (busy.value || pendingCreate.value) return
+  if (busy.value || authorizationBlocked.value || pendingCreate.value) return
   pendingCreate.value = {
     kind: 'team',
     path: '/workspaces',
@@ -928,7 +1010,7 @@ async function createTeam() {
   await retryCreate()
 }
 async function retryCreate() {
-  if (!pendingCreate.value || busy.value) return
+  if (!pendingCreate.value || busy.value || !canRetryCreate.value) return
   await run(async () => {
     const command = pendingCreate.value!
     let data: unknown
@@ -974,19 +1056,22 @@ async function retryCreate() {
     }
   })
 }
-async function readTeam(team: Workspace) {
+async function readTeam(team: Workspace, preserveDraft = false) {
   const epoch = ++teamRequestEpoch
   selectedTeam.value = team
-  teamDraftName.value = team.name
-  memberDraft.value = null
-  memberEtag.value = null
-  memberUnknown.value = false
-  memberNotice.value = ''
+  if (!preserveDraft) {
+    teamDraftName.value = team.name
+    memberDraft.value = null
+    memberEtag.value = null
+    memberUnknown.value = false
+    memberSent = null
+    memberNotice.value = ''
+    selectedRoleIds.value = []
+    memberId.value = ''
+  }
   memberCursor.value = null
   members.value = []
   assignableRoles.value = []
-  selectedRoleIds.value = []
-  memberId.value = ''
   teamLoading.value = true
   teamReady.value = false
   error.value = ''
@@ -1009,6 +1094,7 @@ async function readTeam(team: Workspace) {
     teamReady.value = true
   } catch (failure) {
     if (epoch !== teamRequestEpoch) return
+    if (preserveDraft) throw failure
     error.value = failure instanceof Error ? failure.message : '团队成员读取失败'
   } finally {
     if (epoch === teamRequestEpoch) teamLoading.value = false
@@ -1028,7 +1114,7 @@ async function readAssignableRoles(workspaceId: string) {
   return { data: { items } }
 }
 async function selectTeam(team: Workspace) {
-  if (busy.value || memberUnknown.value || pendingCreate.value) return
+  if (busy.value || authorizationBlocked.value || memberUnknown.value || pendingCreate.value) return
   await readTeam(team)
 }
 async function renameTeam() {
@@ -1297,9 +1383,30 @@ async function createRole() {
   }
   await retryCreate()
 }
-onMounted(load)
-onUnmounted(() => {
+function deactivate() {
+  active = false
+  checkingAuthorization.value = true
+  authorizationEpoch += 1
   teamRequestEpoch += 1
   candidateEpoch += 1
+}
+onMounted(load)
+onActivated(() => {
+  // 首次激活已经由mounted初始化；仅缓存返回需要另开核对代次。
+  if (active) return
+  active = true
+  load()
 })
+onDeactivated(deactivate)
+onUnmounted(deactivate)
+const uiTableRows0 = () => filteredMembers.value
+type UiTableRow0 = ReturnType<typeof uiTableRows0>[number]
+const uiTableRows1 = () => filteredUsers.value
+type UiTableRow1 = ReturnType<typeof uiTableRows1>[number]
+const uiTableRows2 = () => filteredRoles.value
+type UiTableRow2 = ReturnType<typeof uiTableRows2>[number]
+// 列组件独立于表格推导类型，显式绑定协议行类型才能保留单元格的严格检查。
+const UiTableColumn0 = ElTableColumn<UiTableRow0>
+const UiTableColumn1 = ElTableColumn<UiTableRow1>
+const UiTableColumn2 = ElTableColumn<UiTableRow2>
 </script>

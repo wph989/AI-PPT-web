@@ -51,12 +51,42 @@ const list = (items: unknown[], nextCursor: string | null = null) => ({
   snapshotAt: now,
 })
 
+test('定时草稿跨创作与管理页面往返仍可继续编辑', async ({ page }, info) => {
+  await fixture(page, async () => false)
+  await page.getByRole('button', { name: /工作日内容检查/ }).click()
+  await page.getByLabel('任务名称', { exact: true }).fill('跨页面保留的定时草稿')
+  await page.getByLabel('任务指令', { exact: true }).fill('核对数据单位并保留修改要求')
+  await page
+    .getByRole('dialog', { name: '定时任务编辑' })
+    .getByRole('button', { name: '关闭', exact: true })
+    .click()
+  await navigate(page, '创作工作台')
+  await navigate(page, '管理设置')
+  await navigate(page, '定时任务')
+  await page.getByRole('button', { name: '继续编辑草稿', exact: true }).click()
+  await expect(page.getByLabel('任务名称', { exact: true })).toHaveValue('跨页面保留的定时草稿')
+  await expect(page.getByLabel('任务指令', { exact: true })).toHaveValue(
+    '核对数据单位并保留修改要求'
+  )
+  await expect(page.getByRole('button', { name: '保存定时规则', exact: true })).toBeEnabled()
+  await expect(page.getByRole('heading', { name: '编辑定时任务', exact: true })).toBeFocused()
+  for (const width of [1440, 1920, 2560]) {
+    await page.setViewportSize({ width, height: 1000 })
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
+    await page.screenshot({ path: info.outputPath(`schedule-cached-draft-${width}.png`) })
+  }
+})
+
 test('定时草稿切换需确认，刷新和重读保留草稿，三档规则界面无溢出', async ({ page }, info) => {
   await fixture(page, async () => false)
   await page.getByRole('button', { name: /工作日内容检查/ }).click()
   await page.getByLabel('任务名称', { exact: true }).fill('未保存的定时草稿')
   await page.getByRole('button', { name: '读取当前规则并保留草稿' }).click()
   await expect(page.getByLabel('任务名称', { exact: true })).toHaveValue('未保存的定时草稿')
+  await page
+    .getByRole('dialog', { name: '定时任务编辑' })
+    .getByRole('button', { name: '关闭', exact: true })
+    .click()
   await page.getByRole('button', { name: '新建定时任务', exact: true }).click()
   const dialog = page.getByRole('dialog', { name: '放弃未保存的定时规则？' })
   await checkDesktopDialog(page, dialog, info, 'schedule-discard')
@@ -70,6 +100,10 @@ test('定时草稿切换需确认，刷新和重读保留草稿，三档规则�
       fullPage: true,
     })
   }
+  await page
+    .getByRole('dialog', { name: '定时任务编辑' })
+    .getByRole('button', { name: '关闭', exact: true })
+    .click()
   await page.getByRole('button', { name: '新建定时任务', exact: true }).click()
   await dialog.getByRole('button', { name: '放弃草稿并切换' }).click()
   await expect(page.getByLabel('任务名称', { exact: true })).toHaveValue('')
@@ -107,7 +141,7 @@ test('指定页面与对象范围支持逗号空格，读取后原身份可再�
   await expect.poll(() => writes).toBe(2)
 })
 
-test('定时创建429和未知重放422保留原请求，浏览器刷新仍能核对', async ({ page }) => {
+test('定时创建429和未知重放422保留原请求，浏览器刷新仍能核对', async ({ page }, info) => {
   const requests: { key?: string; body: unknown }[] = []
   await fixture(page, async (route, path) => {
     if (path !== '/schedules' || route.request().method() !== 'POST') return false
@@ -129,6 +163,7 @@ test('定时创建429和未知重放422保留原请求，浏览器刷新仍能�
     )
     return true
   })
+  await page.getByRole('button', { name: '新建定时任务', exact: true }).click()
   await page.getByLabel('任务名称', { exact: true }).fill('不能重复安排的检查')
   await page.getByLabel('目标文稿').selectOption(deck.id)
   await page.getByRole('button', { name: '创建定时任务', exact: true }).click()
@@ -139,6 +174,25 @@ test('定时创建429和未知重放422保留原请求，浏览器刷新仍能�
   page.on('dialog', (dialog) => dialog.accept())
   await page.reload()
   await navigate(page, '定时任务')
+  await expect(page.getByLabel('任务名称', { exact: true })).toHaveValue('不能重复安排的检查')
+  await expect(page.getByLabel('任务名称', { exact: true })).toBeDisabled()
+  await page
+    .getByRole('dialog', { name: '定时任务编辑' })
+    .getByRole('button', { name: '关闭', exact: true })
+    .click()
+  await page.getByRole('button', { name: '刷新列表', exact: true }).click()
+  const resume = page.getByRole('button', { name: '继续核对结果', exact: true })
+  await expect(resume).toBeEnabled()
+  await expect(page.getByRole('button', { name: '新建定时任务', exact: true })).toBeDisabled()
+  // 恢复请求的基线与正文相同；收起后仍须能用键盘回到核对入口。
+  await resume.focus()
+  await expect(resume).toBeFocused()
+  for (const width of [1440, 1920, 2560]) {
+    await page.setViewportSize({ width, height: 1000 })
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
+    await page.screenshot({ path: info.outputPath(`schedule-recovery-entry-${width}.png`) })
+  }
+  await resume.press('Enter')
   await expect(page.getByLabel('任务名称', { exact: true })).toHaveValue('不能重复安排的检查')
   await expect(page.getByLabel('任务名称', { exact: true })).toBeDisabled()
   await page.getByRole('button', { name: '重试原创建请求' }).click()
@@ -166,6 +220,7 @@ test('定时读取和管理权限恢复后，未知创建仍核对原键及正�
     )
     return true
   })
+  await page.getByRole('button', { name: '新建定时任务', exact: true }).click()
   await page.getByLabel('任务名称', { exact: true }).fill('权限恢复后核对的定时任务')
   await page.getByLabel('目标文稿').selectOption(deck.id)
   await page.getByRole('button', { name: '创建定时任务', exact: true }).click()
@@ -336,6 +391,7 @@ test('定时创建响应丢失重放原命令，桌面历史表格分页与DST�
     true,
     ['task.read', 'authoring.read']
   )
+  await page.getByRole('button', { name: '新建定时任务', exact: true }).click()
   await page.getByLabel('任务名称', { exact: true }).fill('每日检查')
   await page.getByLabel('目标文稿').selectOption(deck.id)
   await page.getByRole('button', { name: '创建定时任务', exact: true }).click()
@@ -344,9 +400,15 @@ test('定时创建响应丢失重放原命令，桌面历史表格分页与DST�
   await page.getByRole('button', { name: '刷新', exact: true }).click()
   await expect(page.getByLabel('任务名称', { exact: true })).toBeDisabled()
   // 页面切换不能丢失未知创建的原命令，否则返回后会换键重复受理。
+  await page
+    .getByRole('dialog', { name: '定时任务编辑' })
+    .getByRole('button', { name: '关闭', exact: true })
+    .click()
   await navigate(page, '管理设置')
-  await expect(page.getByRole('heading', { name: '管理设置', exact: true })).toBeVisible()
+  await expect(page.getByRole('heading', { name: '团队成员', exact: true })).toBeVisible()
   await navigate(page, '定时任务')
+  // 收起的面板跨分区仍保持收起，通过恢复入口显式继续原操作。
+  await page.getByRole('button', { name: '继续核对结果', exact: true }).click()
   await expect(page.getByRole('button', { name: '重试原创建请求' })).toBeVisible()
   await expect(page.getByRole('button', { name: '创建定时任务', exact: true })).toBeDisabled()
   await expect(page.getByLabel('任务名称', { exact: true })).toHaveValue('每日检查')

@@ -21,12 +21,14 @@
             required
             :disabled="busy || conflict || invalidRecovery"
         /></label>
-        <button
+        <ElButton
           class="primary"
           :disabled="busy || conflict || invalidRecovery || !modelReady || !title.trim()"
+          native-type="submit"
+          type="primary"
         >
           上传并创建云端文稿
-        </button>
+        </ElButton>
       </form>
       <div v-if="conflict && conflictState" class="design-notice" role="status">
         <p>
@@ -34,11 +36,15 @@
             conflictState.input.filename
           }}）。请先选择原文件继续；本次不会覆盖那份恢复记录。
         </p>
-        <button :disabled="busy" @click="discardConflict">清除另一份本地导入记录</button>
+        <ElButton :disabled="busy" @click="discardConflict" native-type="button"
+          >清除另一份本地导入记录</ElButton
+        >
       </div>
       <div v-if="invalidRecovery" class="design-notice" role="alert">
         <p>本地 Office 导入恢复记录已损坏，无法继续核对原请求。</p>
-        <button :disabled="busy" @click="discardInvalidRecovery">清除无效的本地恢复记录</button>
+        <ElButton :disabled="busy" @click="discardInvalidRecovery" native-type="button"
+          >清除无效的本地恢复记录</ElButton
+        >
       </div>
       <p v-if="notice" role="status">{{ notice }}</p>
       <p v-if="error" class="error" role="alert">{{ error }}</p>
@@ -51,25 +57,33 @@
           {{ state.title }} · {{ state.run ? stateNames[state.run.state] : '原请求待核对' }}
         </p>
         <div class="row-actions">
-          <button :disabled="busy" @click="resume">刷新导入状态</button>
-          <button
+          <ElButton :disabled="busy" @click="resume" native-type="button">刷新导入状态</ElButton>
+          <ElButton
             v-if="state.run?.state === 'completed' && state.run.resultDeckId"
             class="primary"
             :disabled="busy"
             @click="openDeck"
+            native-type="button"
+            type="primary"
           >
             打开云端文稿
-          </button>
-          <button
+          </ElButton>
+          <ElButton
             v-if="state.run && ['completed', 'failed', 'cancelled'].includes(state.run.state)"
             :disabled="busy"
             @click="finish"
+            native-type="button"
           >
             清除本地导入记录
-          </button>
-          <button v-if="state.terminal || blockedImport" :disabled="busy" @click="finish">
+          </ElButton>
+          <ElButton
+            v-if="state.terminal || blockedImport"
+            :disabled="busy"
+            @click="finish"
+            native-type="button"
+          >
             清除本地导入记录
-          </button>
+          </ElButton>
         </div>
         <p v-if="phase" class="muted">{{ phase }}</p>
         <p v-if="state.run?.failure" class="error" role="alert">
@@ -131,7 +145,7 @@
           <p v-else-if="requiredObjectIds.length" class="muted">
             已选择 {{ removeObjects.length }} / {{ requiredObjectIds.length }} 个必选对象。
           </p>
-          <button
+          <ElButton
             class="primary"
             :disabled="
               busy ||
@@ -142,15 +156,19 @@
                   blockedImport))
             "
             @click="confirmRemoveObjects"
+            native-type="button"
+            type="primary"
           >
             {{ decisionPending ? '核对原导入决策' : '确认全部选中对象并继续' }}
-          </button>
+          </ElButton>
         </template>
       </template>
     </template>
   </section>
 </template>
 <script setup lang="ts">
+import { ElButton } from 'element-plus'
+
 import { computed, onBeforeUnmount, onMounted, ref, toRaw } from 'vue'
 import type { DocumentModel, ImportDecision } from '@aippt/protocol/types'
 import { useSession } from '../identity/session'

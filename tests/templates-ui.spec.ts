@@ -1,7 +1,7 @@
 import { expect, test, type Page, type TestInfo } from '@playwright/test'
 import type { Template, TemplateVersion, TemplatePreviewBundle } from '@aippt/protocol/types'
 import { publicValidator } from '@aippt/protocol/validate'
-import { navigate } from './navigation'
+import { navigate, selectPageSize } from './navigation'
 import { draftFixture } from './page-draft-fixture'
 
 const owner = '00000000-0000-4000-8000-000000000001',
@@ -315,13 +315,7 @@ test('P07目录卡片、列表、长标题、搜索清除及游标分页', async
   const f = await fixture(page)
   await expect(page.locator('.catalog-cards article')).toHaveCount(6)
   await screenshots(page, info, 'p07-catalog')
-  const filters = page.locator('.unavailable-filters')
-  await filters.locator('summary').focus()
-  await page.keyboard.press('Enter')
-  await expect(page.getByRole('combobox', { name: '用途', exact: true })).toBeDisabled()
-  await screenshots(page, info, 'p07-unavailable-filters')
-  await filters.locator('summary').press('Enter')
-  await expect(page.getByRole('combobox', { name: '用途', exact: true })).not.toBeVisible()
+  await expect(page.locator('.unavailable-filters')).toHaveCount(0)
   await page.getByRole('button', { name: '查看版本', exact: true }).first().focus()
   await page.keyboard.press('Enter')
   const region = page.getByRole('region', { name: '经营分析品牌模板 · 版本' })
@@ -338,12 +332,12 @@ test('P07目录卡片、列表、长标题、搜索清除及游标分页', async
   await expect(page.locator('.design-table tbody tr')).toHaveCount(6)
   await page.getByRole('button', { name: '下一页', exact: true }).click()
   await expect(page.getByRole('button', { name: '第二页模板', exact: true })).toBeVisible()
-  await expect(page.locator('.design-pager')).toContainText('第 2 页')
+  await expect(page.locator('.cursor-pager')).toContainText('第 2 页')
   expect(f.requests.at(-1)!.searchParams.get('cursor')).toBe('next-template-page')
   await page.getByRole('button', { name: '上一页', exact: true }).click()
   await expect(page.locator('.design-table tbody tr')).toHaveCount(6)
   for (const limit of ['20', '50', '10']) {
-    await page.getByRole('combobox', { name: '每页模板', exact: true }).selectOption(limit)
+    await selectPageSize(page, limit)
     await expect(page.locator('.design-table tbody tr')).toHaveCount(6)
     expect(f.requests.at(-1)!.searchParams.get('limit')).toBe(limit)
     expect(f.requests.at(-1)!.searchParams.has('cursor')).toBe(false)
@@ -521,7 +515,7 @@ test('P07加载、失败快照、查询空、资源空和无权限分别呈现',
   f.mode = 'failure'
   await page.getByRole('button', { name: '下一页', exact: true }).click()
   await expect(page.getByRole('alert')).toContainText('上次成功读取的快照')
-  await expect(page.locator('.design-pager')).toContainText('第 1 页')
+  await expect(page.locator('.cursor-pager')).toContainText('第 1 页')
   await expect(page.locator('.catalog-cards article')).toHaveCount(6)
   f.mode = 'normal'
   await page.getByRole('textbox', { name: '搜索模板', exact: true }).fill('无匹配')

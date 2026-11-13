@@ -1,8 +1,8 @@
 <template>
   <section class="proposal-preview" aria-label="整组页面修改预览">
-    <button :disabled="loading || disabled" @click="load">
+    <ElButton :disabled="loading || disabled" @click="load" native-type="button">
       {{ loading ? '正在准备预览…' : preview ? '重新核对页面预览' : '预览所有修改页面' }}
-    </button>
+    </ElButton>
     <p v-if="error" role="alert" class="error">{{ error }}</p>
     <template v-if="preview && view">
       <p class="muted">共 {{ view.slides.length }} 页，将作为一次操作全部应用。</p>
@@ -24,6 +24,8 @@
   </section>
 </template>
 <script setup lang="ts">
+import { ElButton } from 'element-plus'
+
 import { onBeforeUnmount, ref, shallowRef, watch } from 'vue'
 import type { DocumentModel, Proposal, ProposalPreview } from '@aippt/protocol/types'
 import { api } from '../shared/api'

@@ -5,7 +5,7 @@
         <h2 id="queue-overview-heading" tabindex="-1">队列运行概览</h2>
         <p>查看取件状态与消息计数。业务任务的进度、暂停和取消请在任务中心操作。</p>
       </div>
-      <button :disabled="loading" @click="load()">刷新队列状态</button>
+      <ElButton :disabled="loading" @click="load()" native-type="button">刷新队列状态</ElButton>
     </header>
     <p v-if="loading" role="status">正在读取队列状态…</p>
     <p v-if="error" class="failure" role="alert">{{ error }}</p>
@@ -33,41 +33,46 @@
           <dd>{{ items.reduce((sum, item) => sum + item.runningTasks, 0) }}</dd>
         </div>
       </dl>
-      <table class="design-table">
-        <thead>
-          <tr>
-            <th>队列</th>
-            <th>取件状态</th>
-            <th>等待消息</th>
-            <th>活跃消息</th>
-            <th>运行任务</th>
-            <th>最老等待</th>
-          </tr>
-        </thead>
-        <tbody>
-          <tr v-for="item in items" :key="item.id">
-            <td>
-              <strong>{{ item.id }}</strong>
-            </td>
-            <td>{{ states[item.state] }}</td>
-            <td>{{ item.waitingJobs }}</td>
-            <td>{{ item.activeJobs }}</td>
-            <td>{{ item.runningTasks }}</td>
-            <td>{{ item.oldestWaitingSeconds }} 秒</td>
-          </tr>
-        </tbody>
-      </table>
+      <ElTable class="design-table" :data="items"
+        ><UiTableColumn0 min-width="200"
+          ><template #header>队列</template
+          ><template #default="{ row: item }">
+            <strong>{{ item.id }}</strong>
+          </template></UiTableColumn0
+        ><UiTableColumn0 min-width="160"
+          ><template #header>取件状态</template
+          ><template #default="{ row: item }">{{ states[item.state] }}</template></UiTableColumn0
+        ><UiTableColumn0 min-width="160"
+          ><template #header>等待消息</template
+          ><template #default="{ row: item }">{{ item.waitingJobs }}</template></UiTableColumn0
+        ><UiTableColumn0 min-width="160"
+          ><template #header>活跃消息</template
+          ><template #default="{ row: item }">{{ item.activeJobs }}</template></UiTableColumn0
+        ><UiTableColumn0 min-width="160"
+          ><template #header>运行任务</template
+          ><template #default="{ row: item }">{{ item.runningTasks }}</template></UiTableColumn0
+        ><UiTableColumn0 min-width="240"
+          ><template #header>最老等待</template
+          ><template #default="{ row: item }"
+            >{{ item.oldestWaitingSeconds }} 秒</template
+          ></UiTableColumn0
+        ><template #empty><span class="table-empty-placeholder" /></template
+      ></ElTable>
       <p class="muted">
         消息是任务执行的唤醒通知，可能重复；消息数与业务任务数分别统计。无取件连接时显示待恢复，不推断任务已停止。
       </p>
       <p class="design-notice">
         当前开放队列状态观测。暂停取件和工作单元管理暂未开放；暂停、恢复或取消业务任务请使用任务详情。
       </p>
-      <button v-if="cursor" :disabled="loading" @click="load(true)">读取更多队列</button>
+      <ElButton v-if="cursor" :disabled="loading" @click="load(true)" native-type="button"
+        >读取更多队列</ElButton
+      >
     </template>
   </article>
 </template>
 <script setup lang="ts">
+import { ElTable, ElTableColumn, ElButton } from 'element-plus'
+
 import { onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import type { Queue, QueueList } from '@aippt/protocol/types'
 import { api, ApiError } from '../shared/api'
@@ -143,6 +148,10 @@ onBeforeUnmount(() => {
   active = false
   epoch++
 })
+const uiTableRows0 = () => items.value
+type UiTableRow0 = ReturnType<typeof uiTableRows0>[number]
+// 列组件独立于表格推导类型，显式绑定协议行类型才能保留单元格的严格检查。
+const UiTableColumn0 = ElTableColumn<UiTableRow0>
 </script>
 <style scoped>
 .queue-overview {

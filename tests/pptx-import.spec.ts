@@ -289,7 +289,7 @@ test('工作台导入Office修改版由PPTist原生显示和再次导出，不�
   const { writes } = await setup(page, true)
   // 用现有PPTist导出器生成真实PPTX容器，再从业务入口导入；不模拟解析器或画布。
   const bytes = await createPptx(page)
-  await page.locator('input[type=file]').setInputFiles({
+  await page.getByLabel('选择导入的PPTX', { exact: true }).setInputFiles({
     name: '外部修改.pptx',
     mimeType: 'application/vnd.openxmlformats-officedocument.presentationml.presentation',
     buffer: bytes,
@@ -308,15 +308,15 @@ test('工作台导入Office修改版由PPTist原生显示和再次导出，不�
   expect((await download).suggestedFilename()).toBe('外部修改.pptx')
   await dialog.getByRole('button', { name: '关闭本地文稿' }).click()
   await expect(dialog).not.toBeVisible()
-  await expect(page.locator('.import-button input')).toBeFocused()
-  await expect(page.getByRole('heading', { name: '今天，想讲一个什么故事？' })).toBeVisible()
+  await expect(page.getByLabel('选择导入的PPTX', { exact: true })).toBeFocused()
+  await expect(page.getByRole('heading', { name: '创作工作台' })).toBeVisible()
   expect(writes).toEqual([])
   expect(errors).toEqual([])
 })
 
 test('PPTX解析失败显示失败并允许键盘返回，不伪造导入成功', async ({ page }) => {
   await setup(page)
-  await page.locator('input[type=file]').setInputFiles({
+  await page.getByLabel('选择导入的PPTX', { exact: true }).setInputFiles({
     name: '损坏.pptx',
     mimeType: 'application/vnd.openxmlformats-officedocument.presentationml.presentation',
     buffer: Buffer.from('broken'),
@@ -326,7 +326,7 @@ test('PPTX解析失败显示失败并允许键盘返回，不伪造导入成功'
   await expect(dialog.getByRole('button', { name: '导出 PPTX' })).toBeDisabled()
   await page.keyboard.press('Escape')
   await expect(dialog).not.toBeVisible()
-  await expect(page.locator('input[type=file]')).toBeFocused()
+  await expect(page.getByLabel('选择导入的PPTX', { exact: true })).toBeFocused()
 })
 
 test('Office 修改版可从本地工作区创建云端独立文稿并读取完成状态', async ({ page }) => {
@@ -338,7 +338,7 @@ test('Office 修改版可从本地工作区创建云端独立文稿并读取完�
   )
   await page.evaluate(() => indexedDB.deleteDatabase('aippt-deck-import-recovery'))
   const bytes = await createPptx(page, '云端规范化验证')
-  await page.locator('input[type=file]').setInputFiles({
+  await page.getByLabel('选择导入的PPTX', { exact: true }).setInputFiles({
     name: '云端修改版.pptx',
     mimeType: 'application/vnd.openxmlformats-officedocument.presentationml.presentation',
     buffer: bytes,
@@ -386,7 +386,7 @@ test('导入决策响应丢失后重开回填原选择，并重放冻结请求�
     mimeType: 'application/vnd.openxmlformats-officedocument.presentationml.presentation',
     buffer: await createPptx(page, '决策恢复验证'),
   }
-  await page.locator('input[type=file]').setInputFiles(file)
+  await page.getByLabel('选择导入的PPTX', { exact: true }).setInputFiles(file)
   const dialog = page.getByRole('dialog', { name: '决策恢复.pptx' })
   const cloud = dialog.getByRole('region', { name: '创建云端独立文稿' })
   await cloud.getByLabel('新文稿名称').fill('决策恢复文稿')
@@ -401,7 +401,7 @@ test('导入决策响应丢失后重开回填原选择，并重放冻结请求�
   await expect(cloud.getByRole('alert')).toBeVisible()
 
   await page.reload()
-  await page.locator('input[type=file]').setInputFiles(file)
+  await page.getByLabel('选择导入的PPTX', { exact: true }).setInputFiles(file)
   const reopened = page.getByRole('dialog', { name: '决策恢复.pptx' })
   const recovered = reopened.getByRole('region', { name: '创建云端独立文稿' })
   await expect(recovered.getByRole('checkbox')).toBeChecked()
@@ -424,7 +424,7 @@ test('导入失败仍展示后台能力报告，不能确认绕过阻断或打�
     { failedReport: true }
   )
   const bytes = await createPptx(page, '失败报告验证')
-  await page.locator('input[type=file]').setInputFiles({
+  await page.getByLabel('选择导入的PPTX', { exact: true }).setInputFiles({
     name: '失败报告.pptx',
     mimeType: 'application/vnd.openxmlformats-officedocument.presentationml.presentation',
     buffer: bytes,

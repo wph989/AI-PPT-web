@@ -1,24 +1,32 @@
 <template>
-  <dialog
+  <ElDrawer
+    v-model="panelOpen"
+    :with-header="false"
+    @opened="heading?.focus()"
+    :show-close="false"
+    :close-on-click-modal="false"
+    :before-close="close"
+    :append-to-body="false"
+    size="min(760px, calc(100vw - 80px))"
     ref="dialog"
     class="ai-provider-editor ai-model-editor"
     aria-labelledby="model-editor-title"
     :aria-busy="busy || testPending"
-    @cancel.prevent="close"
     @keydown.esc.prevent="close"
   >
     <header class="editor-topline">
       <h2 id="model-editor-title" ref="heading" tabindex="-1">
         {{ current?.displayName ?? (modelId ? '读取模型' : '新增模型') }}
       </h2>
-      <button
+      <ElButton
         class="provider-dialog-close"
         aria-label="关闭模型编辑"
         :disabled="busy || unknown || testPending"
         @click="close"
+        native-type="button"
       >
         <span aria-hidden="true">×</span>
-      </button>
+      </ElButton>
     </header>
     <div class="provider-dialog-content">
       <p v-if="error" class="error" role="alert">{{ error }}</p>
@@ -74,14 +82,14 @@
                 </option>
               </select></label
             >
-            <button
+            <ElButton
               v-if="!current && (providerCursor || providerError)"
-              type="button"
+              native-type="button"
               :disabled="providerBusy"
               @click="loadProviders"
             >
               {{ providerCursor ? '读取更多供应商' : '重试读取供应商' }}
-            </button>
+            </ElButton>
             <p v-if="providerError" class="error provider-full" role="alert">{{ providerError }}</p>
             <p v-else-if="!current && !providers.length" class="muted provider-full">
               {{ providerBusy ? '正在读取供应商…' : '暂无可管理供应商，请先在供应商页配置连接。' }}
@@ -184,10 +192,14 @@
             >
           </fieldset>
           <div class="editor-actions">
-            <button type="button" :disabled="busy || unknown || testPending" @click="close">
+            <ElButton
+              native-type="button"
+              :disabled="busy || unknown || testPending"
+              @click="close"
+            >
               取消
-            </button>
-            <button
+            </ElButton>
+            <ElButton
               v-if="canManage"
               class="primary"
               :disabled="
@@ -198,8 +210,10 @@
                 (!!modelId && !etag) ||
                 (!modelId && (!draft.providerId || providerBusy))
               "
+              native-type="submit"
+              type="primary"
             >
-              {{ current ? '保存模型' : '创建模型' }}</button
+              {{ current ? '保存模型' : '创建模型' }}</ElButton
             ><span v-else class="muted">当前仅可查看配置。</span>
           </div>
         </form>
@@ -232,21 +246,38 @@
               {{ reference.label }}
             </li>
           </ul>
-          <button :disabled="busy || unknown || testPending || !etag" @click="confirmDelete = true">
+          <ElButton
+            :disabled="busy || unknown || testPending || !etag"
+            @click="confirmDelete = true"
+            native-type="button"
+          >
             删除模型
-          </button>
+          </ElButton>
           <div v-if="confirmDelete" class="delete-confirm" role="group" aria-label="确认删除模型">
             <h3>确认删除 {{ current.displayName }}？</h3>
             <p>未展示的其他范围引用也可能阻止删除。</p>
-            <button :disabled="busy || unknown || testPending" @click="remove">确认删除模型</button
-            ><button :disabled="busy || unknown || testPending" @click="confirmDelete = false">
+            <ElButton
+              :disabled="busy || unknown || testPending"
+              @click="remove"
+              native-type="button"
+              >确认删除模型</ElButton
+            ><ElButton
+              :disabled="busy || unknown || testPending"
+              @click="confirmDelete = false"
+              native-type="button"
+            >
               返回编辑
-            </button>
+            </ElButton>
           </div>
         </div>
       </template>
       <div class="editor-actions">
-        <button v-if="modelId || unknown" :disabled="busy || testPending" @click="recover">
+        <ElButton
+          v-if="modelId || unknown"
+          :disabled="busy || testPending"
+          @click="recover"
+          native-type="button"
+        >
           {{
             unknown
               ? sent?.kind === 'create'
@@ -254,12 +285,15 @@
                 : '核对变更结果'
               : '读取当前模型并保留草稿'
           }}
-        </button>
+        </ElButton>
       </div>
     </div>
-  </dialog>
+  </ElDrawer>
 </template>
 <script setup lang="ts">
+import { ElDrawer, ElButton } from 'element-plus'
+const panelOpen = ref(true)
+
 import {
   computed,
   nextTick,
@@ -295,7 +329,7 @@ const session = useSession()
 const current = ref<AiModel | null>(null),
   etag = ref<string | null>(null),
   heading = ref<HTMLElement>(),
-  dialog = ref<HTMLDialogElement>()
+  dialog = ref<InstanceType<typeof ElDrawer>>()
 const busy = ref(false),
   unknown = ref(false),
   error = ref(''),
@@ -585,15 +619,15 @@ onMounted(async () => {
   window.addEventListener('beforeunload', beforeUnload)
   await nextTick()
   // 原生模态窗口隔离背景焦点，避免编辑期间误操作工作区导航。
-  dialog.value?.showModal()
+  panelOpen.value = true
   heading.value?.focus()
   if (props.modelId) await load(true)
   else await loadProviders()
 })
 // 缓存页面离开顶层后不遮挡其他模块，返回时仍保留原草稿和请求身份。
-onDeactivated(() => dialog.value?.close())
+onDeactivated(() => (panelOpen.value = false))
 onActivated(() => {
-  if (dialog.value?.isConnected && !dialog.value.open) dialog.value.showModal()
+  panelOpen.value = true
 })
 onBeforeUnmount(() => {
   window.removeEventListener('beforeunload', beforeUnload)

@@ -215,10 +215,14 @@ test('离开页面后旧授权迟到不覆盖新一轮权限，核对期间禁�
   f.holdTeam()
   await navigate(page, '我的知识库')
   try {
-    await expect(page.locator('[aria-labelledby="knowledge-title"]')).toHaveAttribute('inert', '')
+    // 资料模式由唯一资料标题命名，授权核对仍须隔离整个外层页面。
+    await expect(page.locator('.design-page[aria-labelledby="sources-title"]')).toHaveAttribute(
+      'inert',
+      ''
+    )
     await page
       .getByRole('navigation', { name: '工作台导航' })
-      .getByRole('button', { name: '创作工作台', exact: true })
+      .getByRole('menuitem', { name: '创作工作台', exact: true })
       .click()
     f.setRole(reader)
     await navigate(page, '我的知识库')

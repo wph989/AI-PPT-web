@@ -1,10 +1,17 @@
 <template>
-  <dialog
+  <ElDrawer
+    v-model="panelOpen"
+    :with-header="false"
+    @opened="heading?.focus()"
+    :show-close="false"
+    :close-on-click-modal="false"
+    :before-close="closeOnEscape"
+    :append-to-body="false"
+    size="min(760px, calc(100vw - 80px))"
     ref="dialog"
-    class="role-editor management-editor resource-dialog"
+    class="role-editor management-editor resource-editor-drawer"
     aria-labelledby="role-editor-title"
     :aria-busy="busy"
-    @cancel.prevent="closeOnEscape"
   >
     <header class="editor-topline">
       <div>
@@ -12,11 +19,15 @@
           编辑角色 · {{ current?.name ?? roleId }}
         </h3>
       </div>
-      <button :disabled="busy || unknown" @click="emit('close')">关闭角色编辑</button>
+      <ElButton :disabled="busy || unknown" @click="emit('close')" native-type="button"
+        >关闭角色编辑</ElButton
+      >
     </header>
     <p v-if="error" role="alert">{{ error }}</p>
     <p v-if="notice" role="status">{{ notice }}</p>
-    <button v-if="!catalogReady" :disabled="busy" @click="loadCatalog">重试读取权限目录</button>
+    <ElButton v-if="!catalogReady" :disabled="busy" @click="loadCatalog" native-type="button"
+      >重试读取权限目录</ElButton
+    >
     <template v-if="current">
       <form @submit.prevent="save('name')">
         <label
@@ -25,69 +36,70 @@
             required
             maxlength="120"
             :disabled="busy || unknown" /></label
-        ><button class="primary" :disabled="busy || unknown || !etag">保存名称</button>
+        ><ElButton
+          class="primary"
+          :disabled="busy || unknown || !etag"
+          native-type="submit"
+          type="primary"
+          >保存名称</ElButton
+        >
       </form>
       <form @submit.prevent="save('permissions')">
-        <label
-          >筛选角色权限<input
-            v-model="permissionSearch"
-            :disabled="busy || unknown"
-            placeholder="按权限名称或代码查找"
-        /></label>
-        <p class="muted">已选择 {{ draftPermissions.length }} 项权限。筛选不会改变选择。</p>
-        <fieldset :disabled="busy || unknown">
-          <legend>角色权限</legend>
-          <label v-for="permission in visiblePermissions" :key="permission.id"
-            ><input v-model="draftPermissions" type="checkbox" :value="permission.id" />{{
-              permission.name
-            }}
-            <small>{{ permission.code }}</small></label
-          >
-        </fieldset>
-        <button class="primary" :disabled="busy || unknown || !etag || !catalogReady">
+        <PermissionPicker
+          id="role-permission-search"
+          v-model="draftPermissions"
+          :permissions="catalog.filter((item) => item.scope === current?.scope)"
+          :disabled="busy || unknown"
+        />
+        <ElButton
+          class="primary"
+          :disabled="busy || unknown || !etag || !catalogReady"
+          native-type="submit"
+          type="primary"
+        >
           保存权限
-        </button>
+        </ElButton>
       </form>
       <p v-if="current.system">系统角色不可删除，内置管理员的最小权限由服务器保护。</p>
       <template v-else
-        ><button :disabled="busy || unknown || !etag" @click="confirmDelete = true">
+        ><ElButton
+          :disabled="busy || unknown || !etag"
+          @click="confirmDelete = true"
+          native-type="button"
+        >
           删除角色
-        </button>
+        </ElButton>
         <div v-if="confirmDelete" role="alertdialog" aria-labelledby="delete-role-title">
           <h4 id="delete-role-title">删除 {{ current.name }}？</h4>
           <p>已有绑定的角色须先重新分配，服务器会拒绝删除。</p>
-          <button :disabled="busy" @click="remove">确认删除</button
-          ><button :disabled="busy" @click="confirmDelete = false">返回</button>
+          <ElButton :disabled="busy" @click="remove" native-type="button">确认删除</ElButton
+          ><ElButton :disabled="busy" @click="confirmDelete = false" native-type="button"
+            >返回</ElButton
+          >
         </div></template
       >
     </template>
     <div class="editor-actions">
-      <button :disabled="busy" @click="reload(false)">
+      <ElButton :disabled="busy" @click="reload(false)" native-type="button">
         {{ unknown ? '核对变更结果' : '读取当前角色并保留草稿' }}
-      </button>
+      </ElButton>
     </div>
-  </dialog>
+  </ElDrawer>
 </template>
 <script setup lang="ts">
-import { computed, nextTick, onBeforeUnmount, onMounted, ref } from 'vue'
+import { ElDrawer, ElButton } from 'element-plus'
+const panelOpen = ref(true)
+
+import { nextTick, onBeforeUnmount, onMounted, ref } from 'vue'
 import type { Role, Permission, PermissionList } from '@aippt/protocol/types'
 import { api, ApiError } from '../shared/api'
+import PermissionPicker from '../ui/PermissionPicker.vue'
 const props = defineProps<{ roleId: string }>()
 const emit = defineEmits<{ close: []; changed: [] }>()
 const heading = ref<HTMLElement>(),
   current = ref<Role | null>(null),
   catalog = ref<Permission[]>([]),
   catalogReady = ref(false)
-const permissionSearch = ref('')
-const visiblePermissions = computed(() =>
-  catalog.value.filter(
-    (item) =>
-      item.scope === current.value?.scope &&
-      (item.name + ' ' + item.code)
-        .toLocaleLowerCase()
-        .includes(permissionSearch.value.trim().toLocaleLowerCase())
-  )
-)
 const draftName = ref(''),
   draftPermissions = ref<string[]>([]),
   etag = ref<string | null>(null),
@@ -96,7 +108,7 @@ const draftName = ref(''),
   confirmDelete = ref(false),
   error = ref(''),
   notice = ref('')
-const dialog = ref<HTMLDialogElement>()
+const dialog = ref<InstanceType<typeof ElDrawer>>()
 function closeOnEscape() {
   if (busy.value || unknown.value) return
   if (confirmDelete.value) confirmDelete.value = false
@@ -221,10 +233,10 @@ async function loadCatalog() {
 onMounted(async () => {
   await nextTick()
   // 与资源编辑一致使用原生模态，权限修改期间背景账号和团队列表不可误操作。
-  dialog.value?.showModal()
+  panelOpen.value = true
   heading.value?.focus()
   await reload(true)
   await loadCatalog()
 })
-onBeforeUnmount(() => dialog.value?.close())
+onBeforeUnmount(() => (panelOpen.value = false))
 </script>

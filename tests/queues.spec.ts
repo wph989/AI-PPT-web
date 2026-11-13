@@ -80,7 +80,8 @@ test('队列概览独立权限、真实状态区分、读取失败保留快照�
   await expect(card.getByRole('cell', { name: '正在取件' })).toBeVisible()
   await expect(card.getByRole('cell', { name: '待恢复取件' })).toBeVisible()
   await expect(card.getByRole('cell', { name: '7', exact: true })).toBeVisible()
-  await expect(page.getByText('当前账号没有读取运行设置的权限。')).toBeVisible()
+  await expect(page.getByRole('tab', { name: '并发配置', exact: true })).toHaveCount(0)
+  await expect(page.getByRole('tab', { name: '联网搜索', exact: true })).toHaveCount(0)
   expect(reads).toBe(1)
   for (const width of [1440, 1920, 2560]) {
     await page.setViewportSize({ width, height: 1000 })

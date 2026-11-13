@@ -37,9 +37,9 @@
         <p v-if="draft.sourceVersionIds.length" class="muted">
           已固定 {{ draft.sourceVersionIds.length }} 个资料版本，本次更改保留原版本选择。
         </p>
-        <button v-if="libraryCursor" type="button" @click="loadLibraries(true)">
+        <ElButton v-if="libraryCursor" native-type="button" @click="loadLibraries(true)">
           加载更多知识库
-        </button>
+        </ElButton>
       </fieldset>
       <fieldset :disabled="!canEdit || busy || !!pending">
         <legend>独立渠道</legend>
@@ -67,13 +67,25 @@
         <p class="muted">事实资料与两种图片渠道分别控制；许可不明的图片仍需手动确认。</p>
       </fieldset>
       <div class="row-actions">
-        <button type="button" :disabled="busy" @click="load">
+        <ElButton native-type="button" :disabled="busy" @click="load">
           {{ pending ? '核对原来源设置' : '刷新来源设置' }}
-        </button>
-        <button v-if="pending && frozen" type="button" :disabled="busy || !canEdit" @click="save">
+        </ElButton>
+        <ElButton
+          v-if="pending && frozen"
+          native-type="button"
+          :disabled="busy || !canEdit"
+          @click="save"
+        >
           核对原来源保存请求
-        </button>
-        <button v-if="!pending" class="primary" :disabled="busy || !canEdit">保存来源范围</button>
+        </ElButton>
+        <ElButton
+          v-if="!pending"
+          class="primary"
+          :disabled="busy || !canEdit"
+          native-type="submit"
+          type="primary"
+          >保存来源范围</ElButton
+        >
       </div>
       <p v-if="pending" role="status" class="design-notice">
         保存结果待核对，原选择和请求身份已保留；可读取当前设置或按原身份核对保存请求。
@@ -89,6 +101,8 @@
   </details>
 </template>
 <script setup lang="ts">
+import { ElButton } from 'element-plus'
+
 import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import type {
   KnowledgeBase,

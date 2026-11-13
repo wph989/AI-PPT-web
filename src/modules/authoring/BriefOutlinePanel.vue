@@ -2,7 +2,7 @@
   <section class="brief-outline-panel" aria-label="创作简报与大纲">
     <header class="panel-heading">
       <h3>创作简报与大纲</h3>
-      <button :disabled="busy" @click="load">读取最新</button>
+      <ElButton :disabled="busy" @click="load" native-type="button">读取最新</ElButton>
     </header>
     <p v-if="busy" role="status">正在核对简报与大纲…</p>
     <p v-if="error" class="error" role="alert">{{ error }}</p>
@@ -10,13 +10,19 @@
     <p v-if="readonly" class="muted">生成期间只读，可在对话中调整要求。</p>
     <p v-if="editing && !pending && !editEtag" class="pending-notice" role="status">
       编辑内容已保留。请比较最新状态，再决定是否按当前修订重新提交。
-      <button :disabled="busy || !canEdit || readonly" @click="confirmRevision">
+      <ElButton
+        :disabled="busy || !canEdit || readonly"
+        @click="confirmRevision"
+        native-type="button"
+      >
         使用当前修订继续编辑
-      </button>
+      </ElButton>
     </p>
     <p v-if="pending" class="pending-notice" role="status">
       原保存请求待核对，已保留原内容与修订，不会自动覆盖新内容。
-      <button :disabled="busy || !canEdit" @click="reconcile">核对原保存请求</button>
+      <ElButton :disabled="busy || !canEdit" @click="reconcile" native-type="button"
+        >核对原保存请求</ElButton
+      >
     </p>
     <details :open="editing === 'brief'">
       <summary ref="briefSummary">创作简报{{ brief ? ` · 修订 ${brief.revision}` : '' }}</summary>
@@ -42,8 +48,8 @@
             <label>语气<input v-model="briefDraft.tone" required maxlength="200" /></label>
             <label>附加约束（每行一项）<textarea v-model="constraints" rows="3" /></label>
             <div class="row-actions">
-              <button class="primary">保存简报</button
-              ><button type="button" @click="cancelEdit">取消编辑</button>
+              <ElButton class="primary" native-type="submit" type="primary">保存简报</ElButton
+              ><ElButton native-type="button" @click="cancelEdit">取消编辑</ElButton>
             </div>
           </fieldset>
         </form>
@@ -63,12 +69,13 @@
           <ul v-if="brief.content.constraints.length">
             <li v-for="(item, index) in brief.content.constraints" :key="index">{{ item }}</li>
           </ul>
-          <button
+          <ElButton
             :disabled="!canEdit || readonly || busy || !!pending || !!editing"
             @click="edit('brief')"
+            native-type="button"
           >
             编辑简报
-          </button>
+          </ElButton>
         </template>
       </template>
       <p v-else class="muted">暂未读取到创作简报。</p>
@@ -97,23 +104,25 @@
                 />
               </label>
               <div class="row-actions">
-                <button type="button" :disabled="index === 0" @click="move(index, -1)">上移</button>
-                <button
-                  type="button"
+                <ElButton native-type="button" :disabled="index === 0" @click="move(index, -1)"
+                  >上移</ElButton
+                >
+                <ElButton
+                  native-type="button"
                   :disabled="index === outlineDraft.pages.length - 1"
                   @click="move(index, 1)"
                 >
                   下移
-                </button>
-                <button type="button" @click="outlineDraft.pages.splice(index, 1)">
+                </ElButton>
+                <ElButton native-type="button" @click="outlineDraft.pages.splice(index, 1)">
                   移除此大纲项
-                </button>
+                </ElButton>
               </div>
             </article>
             <div class="row-actions">
-              <button type="button" @click="addPage">添加大纲项</button
-              ><button class="primary">保存大纲</button
-              ><button type="button" @click="cancelEdit">取消编辑</button>
+              <ElButton native-type="button" @click="addPage">添加大纲项</ElButton
+              ><ElButton class="primary" native-type="submit" type="primary">保存大纲</ElButton
+              ><ElButton native-type="button" @click="cancelEdit">取消编辑</ElButton>
             </div>
           </fieldset>
         </form>
@@ -128,12 +137,13 @@
             </li>
           </ol>
           <p v-else class="muted">尚无大纲，可以先在对话中生成。</p>
-          <button
+          <ElButton
             :disabled="!canEdit || readonly || busy || !!pending || !!editing"
             @click="edit('outline')"
+            native-type="button"
           >
             编辑大纲
-          </button>
+          </ElButton>
         </template>
       </template>
       <p v-else class="muted">暂未读取到当前大纲。</p>
@@ -141,6 +151,8 @@
   </section>
 </template>
 <script setup lang="ts">
+import { ElButton } from 'element-plus'
+
 import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue'
 import type {
   Accepted,

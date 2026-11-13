@@ -9,7 +9,7 @@
             ><span class="sr-only">筛选已加载功能</span
             ><input v-model="query" maxlength="100" placeholder="筛选功能"
           /></label>
-          <button
+          <ElButton
             :disabled="busy || !canRead"
             :title="
               !canRead
@@ -20,9 +20,10 @@
             "
             aria-label="刷新功能"
             @click="load"
+            native-type="button"
           >
             刷新
-          </button>
+          </ElButton>
         </div>
         <div
           v-for="feature in filtered"
@@ -30,15 +31,16 @@
           :data-feature-key="feature.key"
           :data-selected="editingKey === feature.key"
         >
-          <button
+          <ElButton
             :aria-label="`${manages(feature) ? '编辑' : '查看'}功能绑定：${feature.name}`"
             :disabled="editorLocked && editingKey !== feature.key"
             :aria-current="editingKey === feature.key ? 'page' : undefined"
             @click="open(feature.key, $event)"
+            native-type="button"
           >
             <strong>{{ feature.name }}</strong
             ><small>{{ feature.bindings.length }} 个已绑定</small>
-          </button>
+          </ElButton>
         </div>
         <p v-if="!filtered.length" role="status">
           {{
@@ -77,6 +79,8 @@
   </section>
 </template>
 <script setup lang="ts">
+import { ElButton } from 'element-plus'
+
 import { computed, nextTick, onMounted, ref, watch } from 'vue'
 import type { AiFeature, AiFeatureList } from '@aippt/protocol/types'
 import { api } from '../shared/api'

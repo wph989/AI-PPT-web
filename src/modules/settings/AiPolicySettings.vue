@@ -64,17 +64,18 @@
           </component>
         </fieldset>
         <div class="policy-actions">
-          <button
+          <ElButton
             v-if="canManage"
             class="primary"
-            type="submit"
+            native-type="submit"
             :disabled="panel.busy || !panel.etag || panel.unknown"
+            type="primary"
           >
             保存策略
-          </button>
-          <button type="button" :disabled="panel.busy" @click="load(panel)">
+          </ElButton>
+          <ElButton native-type="button" :disabled="panel.busy" @click="load(panel)">
             {{ panel.unknown ? '核对保存结果' : '读取当前策略' }}
-          </button>
+          </ElButton>
           <span v-if="!canManage">当前账号仅可查看。</span>
           <span v-else-if="panel.etag && isDirty(panel)" role="status">有未保存修改</span>
         </div>
@@ -83,6 +84,8 @@
   </section>
 </template>
 <script setup lang="ts">
+import { ElButton } from 'element-plus'
+
 import { computed, onMounted, reactive } from 'vue'
 import { useSession } from '../identity/session'
 import { api, ApiError } from '../shared/api'

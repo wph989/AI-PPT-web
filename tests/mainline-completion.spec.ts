@@ -132,7 +132,7 @@ test('真实正文封面经PPTist显示，页数及已完成筛选可用，三�
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
   }
   await navigate(page, '我的演示文稿')
-  await page.getByRole('button', { name: '已完成', exact: true }).click()
+  await page.getByRole('tab', { name: '已完成', exact: true }).click()
   await expect(page.locator('.deck-card .proposal-canvas')).toBeVisible()
   expect(f.reads).toContain('completed')
   expect(f.errors).toEqual([])

@@ -85,23 +85,18 @@ for (const pageHeight of [405, 540]) {
     await expect(cover.getByRole('img', { name: 'PPTist 原生候选页面' })).toBeVisible()
     await expect(page.getByLabel('草稿封面的封面')).toContainText('封面暂不可用，请查看版本')
     await expect(cover.locator('.proposal-canvas > :not(.proposal-background)')).toHaveCount(1)
-    // 未开放筛选默认折叠，先按实际入口展开，才能核对控件禁用和宽屏布局。
-    await page.getByText('更多筛选 · 尚未开放', { exact: true }).click()
     for (const width of [1440, 1920, 2560]) {
       await page.setViewportSize({ width, height: 1000 })
       await page.evaluate(() => window.scrollTo(0, 0))
-      const introduction = (await page.locator('.template-introduction').boundingBox())!
-      const browser = (await page.locator('.template-browse-heading').boundingBox())!
-      const filters = (await page.locator('.template-filters').boundingBox())!
+      const heading = (await page
+        .getByRole('region', { name: '模板与布局', exact: true })
+        .locator('.page-header')
+        .boundingBox())!
+      const filters = (await page.locator('.template-browse-heading').boundingBox())!
       const cards = (await page.locator('.catalog-cards').boundingBox())!
-      expect(introduction.y + introduction.height).toBeLessThanOrEqual(browser.y)
-      expect(browser.y + browser.height).toBeLessThan(filters.y)
+      expect(heading.y + heading.height).toBeLessThan(filters.y)
       expect(filters.y + filters.height).toBeLessThan(cards.y)
-      const filterRows = await page
-        .locator('.template-filters select')
-        .evaluateAll((elements) => elements.map((element) => element.getBoundingClientRect().y))
-      expect(Math.max(...filterRows) - Math.min(...filterRows)).toBeLessThanOrEqual(1)
-      await expect(page.getByRole('combobox', { name: '用途', exact: true })).toBeDisabled()
+      await expect(page.getByRole('combobox', { name: '用途', exact: true })).toHaveCount(0)
       await expect(page.getByRole('combobox', { name: '模板范围', exact: true })).toBeEnabled()
       const box = (await cover.boundingBox())!
       expect(box.width).toBeLessThan(500)

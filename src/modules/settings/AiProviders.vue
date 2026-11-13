@@ -30,99 +30,99 @@
           maxlength="200"
           placeholder="输入名称或供应商 ID"
           :disabled="busy" /></label
-      ><button :disabled="busy || !canRead">查询</button
-      ><button type="button" :disabled="busy || !canRead" @click="load">刷新列表</button>
+      ><ElButton :disabled="busy || !canRead" native-type="submit">查询</ElButton
+      ><ElButton native-type="button" :disabled="busy || !canRead" @click="load">刷新列表</ElButton>
     </form>
     <p v-if="error" class="error" role="alert">{{ error }}</p>
     <p v-if="message" role="status">{{ message }}</p>
     <div class="ai-table-panel">
-      <table class="design-table">
-        <thead>
-          <tr>
-            <th>供应商</th>
-            <th>协议 / API 根地址</th>
-            <th>凭证状态</th>
-            <th>最近目录测试</th>
-            <th>操作</th>
-          </tr>
-        </thead>
-        <tbody>
-          <tr
-            v-for="provider in items"
-            :key="provider.id"
-            :data-selected="editorOpen && editingId === provider.id"
-          >
-            <td>
-              <strong>{{ provider.name }}</strong
-              ><span class="provider-status" :class="{ enabled: provider.enabled }">{{
-                provider.enabled ? '已启用' : '已停用'
-              }}</span>
-              <small
-                >配置 v{{ provider.revision }} ·
-                {{ provider.scope === 'personal' ? '个人' : '团队共享' }}</small
+      <ElTable class="design-table" :data="items" :row-class-name="uiTableRowClass0"
+        ><UiTableColumn0 min-width="200"
+          ><template #header>供应商</template
+          ><template #default="{ row: provider }">
+            <strong>{{ provider.name }}</strong
+            ><span class="provider-status" :class="{ enabled: provider.enabled }">{{
+              provider.enabled ? '已启用' : '已停用'
+            }}</span>
+            <small
+              >配置 v{{ provider.revision }} ·
+              {{ provider.scope === 'personal' ? '个人' : '团队共享' }}</small
+            >
+          </template></UiTableColumn0
+        ><UiTableColumn0 min-width="160"
+          ><template #header>协议 / API 根地址</template
+          ><template #default="{ row: provider }">
+            {{ protocols[provider.protocol]
+            }}<small class="provider-endpoint">{{ provider.baseUrl }}</small>
+          </template></UiTableColumn0
+        ><UiTableColumn0 min-width="160"
+          ><template #header>凭证状态</template
+          ><template #default="{ row: provider }">
+            <span
+              :class="{ 'provider-credential-error': provider.credentialState === 'unreadable' }"
+              >{{ credentialLabels[provider.credentialState] }}</span
+            ><small v-if="provider.apiKeyHint">{{ provider.apiKeyHint }}</small>
+            <small>{{
+              provider.apiKeyUpdatedAt
+                ? '更新于 ' + formatTime(provider.apiKeyUpdatedAt)
+                : '尚无密钥更新时间'
+            }}</small>
+          </template></UiTableColumn0
+        ><UiTableColumn0 min-width="160"
+          ><template #header>最近目录测试</template
+          ><template #default="{ row: provider }">
+            {{ testStatus(provider)
+            }}<small v-if="provider.lastTest">{{ formatTime(provider.lastTest.startedAt) }}</small>
+          </template></UiTableColumn0
+        ><UiTableColumn0 min-width="240"
+          ><template #header>操作</template
+          ><template #default="{ row: provider }">
+            <div class="provider-row-actions">
+              <ElButton
+                class="text-button"
+                :aria-label="manages(provider) ? '编辑配置' : '查看配置'"
+                :title="actionTitle('config', provider)"
+                :disabled="editorOpen"
+                @click="open(provider.id, $event)"
+                native-type="button"
+                link
               >
-            </td>
-            <td>
-              {{ protocols[provider.protocol]
-              }}<small class="provider-endpoint">{{ provider.baseUrl }}</small>
-            </td>
-            <td>
-              <span
-                :class="{ 'provider-credential-error': provider.credentialState === 'unreadable' }"
-                >{{ credentialLabels[provider.credentialState] }}</span
-              ><small v-if="provider.apiKeyHint">{{ provider.apiKeyHint }}</small>
-              <small>{{
-                provider.apiKeyUpdatedAt
-                  ? '更新于 ' + formatTime(provider.apiKeyUpdatedAt)
-                  : '尚无密钥更新时间'
-              }}</small>
-            </td>
-            <td>
-              {{ testStatus(provider)
-              }}<small v-if="provider.lastTest">{{
-                formatTime(provider.lastTest.startedAt)
-              }}</small>
-            </td>
-            <td>
-              <div class="provider-row-actions">
-                <button
-                  class="text-button"
-                  :aria-label="manages(provider) ? '编辑配置' : '查看配置'"
-                  :title="actionTitle('config', provider)"
-                  :disabled="editorOpen"
-                  @click="open(provider.id, $event)"
-                >
-                  {{ manages(provider) ? '配置' : '查看' }}
-                </button>
-                <button
-                  class="text-button"
-                  :disabled="editorOpen || !canTest"
-                  :title="actionTitle('test', provider)"
-                  @click="open(provider.id, $event, 'test')"
-                >
-                  测试目录
-                </button>
-                <button
-                  class="text-button"
-                  :disabled="editorOpen"
-                  :title="actionTitle('catalog', provider)"
-                  @click="open(provider.id, $event, 'catalog')"
-                >
-                  远端模型
-                </button>
-                <button
-                  class="text-button"
-                  :disabled="editorOpen || !manages(provider)"
-                  :title="actionTitle('delete', provider)"
-                  @click="open(provider.id, $event, 'delete')"
-                >
-                  删除
-                </button>
-              </div>
-            </td>
-          </tr>
-        </tbody>
-      </table>
+                {{ manages(provider) ? '配置' : '查看' }}
+              </ElButton>
+              <ElButton
+                class="text-button"
+                :disabled="editorOpen || !canTest"
+                :title="actionTitle('test', provider)"
+                @click="open(provider.id, $event, 'test')"
+                native-type="button"
+                link
+              >
+                测试目录
+              </ElButton>
+              <ElButton
+                class="text-button"
+                :disabled="editorOpen"
+                :title="actionTitle('catalog', provider)"
+                @click="open(provider.id, $event, 'catalog')"
+                native-type="button"
+                link
+              >
+                远端模型
+              </ElButton>
+              <ElButton
+                class="text-button"
+                :disabled="editorOpen || !manages(provider)"
+                :title="actionTitle('delete', provider)"
+                @click="open(provider.id, $event, 'delete')"
+                native-type="button"
+                link
+              >
+                删除
+              </ElButton>
+            </div>
+          </template></UiTableColumn0
+        ><template #empty><span class="table-empty-placeholder" /></template
+      ></ElTable>
       <div v-if="!items.length" class="design-empty" role="status">
         {{
           !canRead
@@ -136,20 +136,17 @@
                   : '当前范围暂无供应商，可新增连接后配置模型。'
         }}
       </div>
-      <div class="provider-pagination">
-        <span>第 {{ pageIndex + 1 }} 页 · 本页 {{ items.length }} 项</span>
-        <label
-          >每页<select v-model.number="limit" :disabled="busy" @change="resetPage">
-            <option :value="10">10 条</option>
-            <option :value="20">20 条</option>
-            <option :value="50">50 条</option>
-          </select></label
-        >
-        <div class="provider-page-actions">
-          <button :disabled="busy || pageIndex === 0" @click="previous">上一页</button
-          ><button :disabled="busy || !nextCursor" @click="next">下一页</button>
-        </div>
-      </div>
+      <CursorPager
+        id="aiproviders-page-size"
+        :page="pageIndex + 1"
+        :count="items.length"
+        v-model:size="limit"
+        :has-next="!!nextCursor"
+        :disabled="busy"
+        @size="resetPage"
+        @previous="previous"
+        @next="next"
+      />
     </div>
     <p class="design-notice">
       保存连接不会发起收费请求。可在供应商面板测试目录连接、读取目录并导入停用模型；能力测试在模型面板单独发起。
@@ -168,6 +165,9 @@
   </section>
 </template>
 <script setup lang="ts">
+import CursorPager from '../ui/CursorPager.vue'
+import { ElTable, ElTableColumn, ElButton } from 'element-plus'
+
 import { computed, nextTick, onMounted, ref, watch } from 'vue'
 import type { AiProvider, AiProviderList } from '@aippt/protocol/types'
 import { api } from '../shared/api'
@@ -339,4 +339,11 @@ watch(
   }
 )
 onMounted(load)
+const uiTableRows0 = () => items.value
+type UiTableRow0 = ReturnType<typeof uiTableRows0>[number]
+function uiTableRowClass0({ row: provider }: { row: UiTableRow0 }) {
+  return editorOpen.value && editingId.value === provider.id ? 'is-selected' : ''
+}
+// 列组件独立于表格推导类型，显式绑定协议行类型才能保留单元格的严格检查。
+const UiTableColumn0 = ElTableColumn<UiTableRow0>
 </script>

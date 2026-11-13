@@ -6,7 +6,8 @@
   >
     <p v-if="error" role="alert" class="error">{{ error }}</p>
     <p v-if="recoveryError" role="alert" class="error">
-      {{ recoveryError }}<button @click="syncRecoveries">重新读取控制记录</button>
+      {{ recoveryError
+      }}<ElButton @click="syncRecoveries" native-type="button">重新读取控制记录</ElButton>
     </p>
     <p v-if="notice" role="status" class="task-notice">{{ notice }}</p>
     <p v-if="canRead && !canControl" role="status" class="task-notice">
@@ -18,30 +19,33 @@
       aria-label="待核对任务控制"
     >
       <p>上次控制结果尚未确认，请按原任务身份核对。</p>
-      <button
+      <ElButton
         v-for="saved in recoveries"
         :key="saved.taskId"
         :disabled="controlling || detailLoading || !!pending"
         @click="selectTask(saved.taskId, true)"
+        native-type="button"
       >
         核对任务 {{ saved.taskId }}
-      </button>
+      </ElButton>
     </section>
-    <section
-      v-if="!detailOnly"
-      class="design-card task-list"
-      aria-label="任务列表"
-      :aria-busy="loading"
-    >
+    <section v-if="!detailOnly" class="task-list" aria-label="任务列表" :aria-busy="loading">
       <header class="design-heading">
         <div>
-          <h2 id="tasks-heading">我的任务</h2>
-          <p class="muted">从列表暂停、恢复或重试，详情保留执行记录、检查点和控制记录。</p>
+          <h2 id="tasks-heading" class="sr-only">任务列表</h2>
+          <p class="muted">已加载 {{ items.length }} 项任务</p>
         </div>
         <div class="view-toggle">
-          <button @click="layout = 'cards'" :aria-pressed="layout === 'cards'">卡片</button
-          ><button @click="layout = 'list'" :aria-pressed="layout === 'list'">列表</button
-          ><button @click="refreshList" :disabled="loading || !canRead">刷新</button>
+          <ElButton
+            @click="layout = 'cards'"
+            :aria-pressed="layout === 'cards'"
+            native-type="button"
+            >卡片</ElButton
+          ><ElButton @click="layout = 'list'" :aria-pressed="layout === 'list'" native-type="button"
+            >列表</ElButton
+          ><ElButton @click="refreshList" :disabled="loading || !canRead" native-type="button"
+            >刷新</ElButton
+          >
         </div>
       </header>
       <form class="resource-toolbar task-filters" @submit.prevent="reload">
@@ -79,86 +83,144 @@
             </div>
             <p class="muted">日期包含起止当天，按 UTC+08:00 筛选。</p>
           </details>
-          <button :disabled="loading">查询</button>
-          <button v-if="hasFilters" type="button" @click="clearFilters">清除筛选</button>
+          <ElButton :disabled="loading" native-type="submit">查询</ElButton>
+          <ElButton v-if="hasFilters" native-type="button" @click="clearFilters">清除筛选</ElButton>
         </fieldset>
       </form>
       <p v-if="loading" role="status">正在读取任务…</p>
       <p v-if="listError" role="alert" class="error">
         {{ listError }}{{ items.length ? '；当前为上次成功读取的快照。' : '' }}
       </p>
-      <table
-        v-if="items.length"
+      <ElTable
+        v-if="items.length && layout === 'list'"
         class="design-table task-table"
-        :class="{ 'as-cards': layout === 'cards' }"
-      >
-        <thead>
-          <tr>
-            <th>任务 / 能力</th>
-            <th>状态</th>
-            <th>阶段 / 执行记录</th>
-            <th>创建时间</th>
-            <th>操作</th>
-          </tr>
-        </thead>
-        <tbody>
-          <tr v-for="task in items" :key="task.id" :data-selected="selected?.id === task.id">
-            <td>
-              <strong class="task-capability">{{ capability(task.capability) }}</strong>
-              <span class="task-id">{{ task.id }}</span>
-            </td>
-            <td>
-              <span class="design-pill" :class="{ failed: task.state === 'failed' }">{{
-                states[task.state]
-              }}</span>
-            </td>
-            <td>
-              {{ task.waitReason ? waits[task.waitReason] : states[task.state]
-              }}<small
-                >已完成 {{ task.progress.completedUnits }} /
-                {{ task.progress.totalUnits ?? '待确定' }} 执行记录</small
+        :data="items"
+        :row-class-name="uiTableRowClass0"
+        ><UiTableColumn0 min-width="200"
+          ><template #header>任务 / 能力</template
+          ><template #default="{ row: task }">
+            <strong class="task-capability">{{ capability(task.capability) }}</strong>
+            <span class="task-id">{{ task.id }}</span>
+          </template></UiTableColumn0
+        ><UiTableColumn0 min-width="160"
+          ><template #header>状态</template
+          ><template #default="{ row: task }">
+            <span class="design-pill" :class="{ failed: task.state === 'failed' }">{{
+              states[task.state]
+            }}</span>
+          </template></UiTableColumn0
+        ><UiTableColumn0 min-width="160"
+          ><template #header>阶段 / 执行记录</template
+          ><template #default="{ row: task }">
+            {{ task.waitReason ? waits[task.waitReason] : states[task.state]
+            }}<small
+              >已完成 {{ task.progress.completedUnits }} /
+              {{ task.progress.totalUnits ?? '待确定' }} 执行记录</small
+            >
+          </template></UiTableColumn0
+        ><UiTableColumn0 min-width="160"
+          ><template #header>创建时间</template
+          ><template #default="{ row: task }"
+            ><span class="task-card-label">创建时间</span>{{ date(task.createdAt) }}</template
+          ></UiTableColumn0
+        ><UiTableColumn0 min-width="240"
+          ><template #header>操作</template
+          ><template #default="{ row: task }">
+            <div class="row-actions">
+              <ElButton
+                @click="selectTask(task.id, true, $event)"
+                :disabled="controlling || detailLoading || !!pending || confirmCancel"
+                :aria-label="capability(task.capability) + ' ' + states[task.state] + ' 详情'"
+                native-type="button"
               >
-            </td>
-            <td><span class="task-card-label">创建时间</span>{{ date(task.createdAt) }}</td>
-            <td>
-              <div class="row-actions">
-                <button
-                  @click="selectTask(task.id, true, $event)"
-                  :disabled="controlling || detailLoading || !!pending || confirmCancel"
-                  :aria-label="capability(task.capability) + ' ' + states[task.state] + ' 详情'"
-                >
-                  详情</button
-                ><button
-                  v-for="action in task.allowedActions"
-                  :key="action"
-                  :disabled="
-                    controlling ||
-                    !!pending ||
-                    detailLoading ||
-                    !canControl ||
-                    confirmCancel ||
-                    !!recoveryError
-                  "
-                  :title="
-                    !canControl
-                      ? '需要任务控制权限'
-                      : pending
-                        ? '请先核对上次控制结果'
-                        : recoveryError
-                          ? '请先重新读取控制记录'
-                          : controlling || detailLoading
-                            ? '正在处理，请稍候'
-                            : shortActions[action]
-                  "
-                  @click="rowControl(task.id, action, $event)"
-                >
-                  {{ shortActions[action] }}
-                </button>
-              </div>
-            </td>
-          </tr>
-        </tbody>
-      </table>
+                详情</ElButton
+              ><ElButton
+                v-for="action in task.allowedActions"
+                :key="action"
+                :disabled="
+                  controlling ||
+                  !!pending ||
+                  detailLoading ||
+                  !canControl ||
+                  confirmCancel ||
+                  !!recoveryError
+                "
+                :title="
+                  !canControl
+                    ? '需要任务控制权限'
+                    : pending
+                      ? '请先核对上次控制结果'
+                      : recoveryError
+                        ? '请先重新读取控制记录'
+                        : controlling || detailLoading
+                          ? '正在处理，请稍候'
+                          : shortActions[action]
+                "
+                @click="rowControl(task.id, action, $event)"
+                native-type="button"
+              >
+                {{ shortActions[action] }}
+              </ElButton>
+            </div>
+          </template></UiTableColumn0
+        ><template #empty><span class="table-empty-placeholder" /></template
+      ></ElTable>
+      <div v-else-if="items.length" class="task-cards">
+        <article
+          v-for="task in items"
+          :key="task.id"
+          :class="{ 'is-selected': selected?.id === task.id }"
+        >
+          <header>
+            <h3>{{ capability(task.capability) }}</h3>
+            <span class="design-pill" :class="{ failed: task.state === 'failed' }">{{
+              states[task.state]
+            }}</span>
+          </header>
+          <p class="muted">{{ task.waitReason ? waits[task.waitReason] : states[task.state] }}</p>
+          <p class="task-progress">
+            已完成 {{ task.progress.completedUnits }} /
+            {{ task.progress.totalUnits ?? '待确定' }} 执行记录
+          </p>
+          <time>{{ date(task.createdAt) }}</time>
+          <div class="row-actions">
+            <ElButton
+              @click="selectTask(task.id, true, $event)"
+              :disabled="controlling || detailLoading || !!pending || confirmCancel"
+              :aria-label="capability(task.capability) + ' ' + states[task.state] + ' 详情'"
+              native-type="button"
+            >
+              详情</ElButton
+            ><ElButton
+              v-for="action in task.allowedActions"
+              :key="action"
+              :disabled="
+                controlling ||
+                !!pending ||
+                detailLoading ||
+                !canControl ||
+                confirmCancel ||
+                !!recoveryError
+              "
+              :title="
+                !canControl
+                  ? '需要任务控制权限'
+                  : pending
+                    ? '请先核对上次控制结果'
+                    : recoveryError
+                      ? '请先重新读取控制记录'
+                      : controlling || detailLoading
+                        ? '正在处理，请稍候'
+                        : shortActions[action]
+              "
+              @click="rowControl(task.id, action, $event)"
+              native-type="button"
+            >
+              {{ shortActions[action] }}
+            </ElButton>
+          </div>
+        </article>
+      </div>
       <p v-else-if="!loading && !listError" class="design-empty">
         {{
           canRead
@@ -166,22 +228,18 @@
             : '当前没有读取任务的权限。'
         }}
       </p>
-      <div class="design-pager">
-        <span
-          >第 {{ pageHistory.length + 1 }} 页 ·
-          {{ totalCount === null ? '总数待统计' : '共 ' + totalCount + ' 条' }}</span
-        ><label
-          >每页<select v-model.number="pageSize" :disabled="loading || !canRead" @change="reload">
-            <option :value="10">10</option>
-            <option :value="20">20</option>
-            <option :value="50">50</option></select
-          >条</label
-        >
-        <div class="row-actions">
-          <button :disabled="loading || !pageHistory.length" @click="previousPage">上一页</button
-          ><button :disabled="loading || !nextCursor" @click="nextPage">下一页</button>
-        </div>
-      </div>
+      <CursorPager
+        id="task-page-size"
+        :page="pageHistory.length + 1"
+        :count="items.length"
+        :total="totalCount"
+        v-model:size="pageSize"
+        :has-next="!!nextCursor"
+        :disabled="loading || !canRead"
+        @size="reload"
+        @previous="previousPage"
+        @next="nextPage"
+      />
     </section>
     <div class="task-layout">
       <p v-if="detailLoading" role="status">正在核对任务详情…</p>
@@ -197,10 +255,19 @@
             </details>
           </div>
           <div class="row-actions">
-            <button :disabled="detailLoading || controlling" @click="refreshSelected()">
-              刷新任务详情</button
-            ><button v-if="!detailOnly" :disabled="controlling || !!pending" @click="closeDetail">
-              收起任务详情</button
+            <ElButton
+              :disabled="detailLoading || controlling"
+              @click="refreshSelected()"
+              native-type="button"
+            >
+              刷新任务详情</ElButton
+            ><ElButton
+              v-if="!detailOnly"
+              :disabled="controlling || !!pending"
+              @click="closeDetail"
+              native-type="button"
+            >
+              收起任务详情</ElButton
             ><span class="design-pill" :class="{ failed: selected.state === 'failed' }">{{
               states[selected.state]
             }}</span>
@@ -245,13 +312,15 @@
         </p>
         <p v-if="detailError" class="error" role="alert">{{ detailError }}</p>
         <p v-if="selected.waitReason" class="task-notice">{{ waits[selected.waitReason] }}</p>
-        <button
+        <ElButton
           v-if="selected.deckId && canOpenDeck"
           class="primary"
           @click="emit('openDeck', selected.deckId)"
+          native-type="button"
+          type="primary"
         >
           打开关联文稿
-        </button>
+        </ElButton>
         <div v-if="selected.waitEpisode" class="task-notice" role="status">
           <p v-if="selected.waitEpisode.clockState === 'suspended'">
             等待计时已暂停，恢复后继续使用剩余时间。
@@ -268,7 +337,7 @@
         </div>
         <p v-if="selected.error" class="error">{{ selected.error.message }}</p>
         <p v-if="pending" class="task-notice">
-          上次控制结果待确认。先核对回执，再继续操作。<button
+          上次控制结果待确认。先核对回执，再继续操作。<ElButton
             @click="retryPending"
             :disabled="
               controlling || detailLoading || !canControl || !!detailError || !!recoveryError
@@ -284,12 +353,13 @@
                       ? '正在处理，请稍候'
                       : '核对并重试原控制请求'
             "
+            native-type="button"
           >
             核对并重试
-          </button>
+          </ElButton>
         </p>
         <div v-else class="task-actions">
-          <button
+          <ElButton
             v-for="action in selected.allowedActions"
             :key="action"
             @click="requestControl(action, $event.currentTarget)"
@@ -307,9 +377,10 @@
                       ? '正在处理，请稍候'
                       : actions[action]
             "
+            native-type="button"
           >
             {{ actions[action] }}
-          </button>
+          </ElButton>
         </div>
         <dialog
           v-if="confirmCancel"
@@ -322,16 +393,21 @@
         >
           <h3 id="cancel-heading">取消这个任务？</h3>
           <p>已保存的内容会保留，尚未完成的执行将停止。</p>
-          <button @click="control('cancel')" :disabled="controlling">确认取消</button
-          ><button @click="dismissCancel">返回</button>
+          <ElButton @click="control('cancel')" :disabled="controlling" native-type="button"
+            >确认取消</ElButton
+          ><ElButton @click="dismissCancel" native-type="button">返回</ElButton>
         </dialog>
         <h3 class="execution-heading">执行记录</h3>
         <p v-if="stepsLoading" role="status">正在读取执行记录…</p>
         <p v-if="stepsError" role="alert" class="error">
           {{ stepsError }}
-          <button :disabled="stepsLoading || detailLoading" @click="refreshSelected()">
+          <ElButton
+            :disabled="stepsLoading || detailLoading"
+            @click="refreshSelected()"
+            native-type="button"
+          >
             重新读取执行记录
-          </button>
+          </ElButton>
         </p>
         <p v-if="!steps.length && !stepsError && !stepsLoading && !detailLoading" class="muted">
           当前尚无执行记录。
@@ -343,9 +419,14 @@
             ><small v-if="step.error">{{ step.error.message }}</small>
           </li>
         </ol>
-        <button v-if="stepsCursor" @click="moreSteps" :disabled="stepsLoading || detailLoading">
+        <ElButton
+          v-if="stepsCursor"
+          @click="moreSteps"
+          :disabled="stepsLoading || detailLoading"
+          native-type="button"
+        >
           加载更多执行记录
-        </button>
+        </ElButton>
         <h3 class="execution-heading">控制记录</h3>
         <p v-if="!selected.controlReceipts.length" class="muted">暂无控制记录。</p>
         <!-- 幂等重放必须保留原回执，不能把受理时状态当作当前执行状态展示。 -->
@@ -370,6 +451,9 @@
 </template>
 
 <script setup lang="ts">
+import { ElTable, ElTableColumn, ElButton } from 'element-plus'
+import CursorPager from '../ui/CursorPager.vue'
+
 import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue'
 import type {
   Task,
@@ -931,6 +1015,13 @@ onUnmounted(() => {
   if (timer) clearTimeout(timer)
   cancelDialog.value?.close()
 })
+const uiTableRows0 = () => items.value
+type UiTableRow0 = ReturnType<typeof uiTableRows0>[number]
+function uiTableRowClass0({ row: task }: { row: UiTableRow0 }) {
+  return selected.value?.id === task.id ? 'is-selected' : ''
+}
+// 列组件独立于表格推导类型，显式绑定协议行类型才能保留单元格的严格检查。
+const UiTableColumn0 = ElTableColumn<UiTableRow0>
 </script>
 
 <style scoped>
@@ -1023,32 +1114,6 @@ onUnmounted(() => {
   flex-wrap: wrap;
   gap: 14px 12px;
 }
-/* 列表与详情在宽屏并排呈现，普通桌面保留完整表格和原有焦点交接。 */
-@media (min-width: 1920px) {
-  .task-center:has(.task-detail):has(.task-list) {
-    display: grid;
-    grid-template-columns: minmax(0, 1.1fr) minmax(0, 0.9fr);
-    gap: 24px;
-    align-items: start;
-  }
-  .task-center > p,
-  .task-center > .task-notice {
-    grid-column: 1 / -1;
-  }
-  .task-center > .task-list {
-    grid-column: 1;
-  }
-  .task-center > .task-layout {
-    grid-column: 2;
-    min-width: 0;
-  }
-  .task-detail header {
-    flex-wrap: wrap;
-  }
-  .checkpoint-grid {
-    grid-template-columns: minmax(0, 1fr);
-  }
-}
 .task-filter-fields {
   display: contents;
 }
@@ -1112,34 +1177,38 @@ onUnmounted(() => {
 .cancel-confirm button {
   margin-right: 8px;
 }
-.as-cards thead {
-  display: none;
-}
-.as-cards tbody {
+.task-cards {
   display: grid;
-  /* 任务卡片按内容宽度增列，保留完整身份，避免宽屏仍有大块空白。 */
-  grid-template-columns: repeat(auto-fill, minmax(320px, 1fr));
-  gap: 16px;
+  grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));
+  gap: 18px;
 }
-.as-cards tr {
-  display: grid;
-  gap: 8px;
-  padding: 18px;
-  border: 1px solid #e1e7ef;
-  border-radius: 10px;
+.task-cards article {
+  padding: 22px;
+  border: 1px solid var(--ui-border);
+  border-radius: 8px;
+  background: #fff;
 }
-.as-cards td {
-  display: block;
-  border: 0;
-  padding: 0;
-  width: auto !important;
+.task-cards article.is-selected {
+  border-color: var(--ui-brand);
 }
-.as-cards .task-id {
-  max-width: none;
+.task-cards header {
+  display: flex;
+  gap: 14px;
+  justify-content: space-between;
+  align-items: start;
 }
-.as-cards .task-card-label {
-  display: block;
-  font-size: 13px;
-  color: #52647d;
+.task-cards h3 {
+  margin: 0;
+}
+.task-cards time,
+.task-progress {
+  font-size: 14px;
+  color: var(--ui-muted);
+}
+.task-cards .row-actions {
+  margin-top: 20px;
+}
+.task-center :deep(.el-table .is-selected) {
+  --el-table-tr-bg-color: var(--el-color-primary-light-9);
 }
 </style>

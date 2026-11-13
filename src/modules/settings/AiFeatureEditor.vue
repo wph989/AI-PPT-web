@@ -12,7 +12,9 @@
           {{ current?.name ?? '读取功能绑定' }}
         </h2>
       </div>
-      <button :disabled="busy || unknown || modelBusy" @click="close">关闭功能编辑</button>
+      <ElButton native-type="submit" :disabled="busy || unknown || modelBusy" @click="close"
+        >关闭功能编辑</ElButton
+      >
     </div>
     <p v-if="error" class="error" role="alert">{{ error }}</p>
     <p v-if="notice" class="design-notice" role="status">{{ notice }}</p>
@@ -46,9 +48,15 @@
           /></label>
         </fieldset>
         <div class="editor-actions">
-          <button v-if="canManage" class="primary" :disabled="busy || unknown || !etag">
+          <ElButton
+            type="primary"
+            native-type="submit"
+            v-if="canManage"
+            class="primary"
+            :disabled="busy || unknown || !etag"
+          >
             保存调用上限
-          </button>
+          </ElButton>
         </div>
       </form>
       <section class="request-preview" aria-label="调用请求预算预览">
@@ -98,27 +106,27 @@
                 {{ availabilityLabels[binding.availability] }}
               </span>
               <div class="binding-controls">
-                <button
-                  type="button"
+                <ElButton
+                  native-type="button"
                   :disabled="index === 0"
                   :aria-label="`上移 ${binding.modelName}`"
                   @click="move(index, -1)"
                 >
-                  上移</button
-                ><button
-                  type="button"
+                  上移</ElButton
+                ><ElButton
+                  native-type="button"
                   :disabled="index === draftBindings.length - 1"
                   :aria-label="`下移 ${binding.modelName}`"
                   @click="move(index, 1)"
                 >
-                  下移</button
-                ><button
-                  type="button"
+                  下移</ElButton
+                ><ElButton
+                  native-type="button"
                   :aria-label="`移除 ${binding.modelName}`"
                   @click="draftBindings.splice(index, 1)"
                 >
                   移除
-                </button>
+                </ElButton>
               </div>
             </li>
           </ol>
@@ -133,10 +141,16 @@
                   placeholder="模型名称或标识"
               /></label>
               <div class="editor-actions">
-                <button type="button" :disabled="modelBusy" @click="searchModels">查询模型</button
-                ><button v-if="modelCursor" type="button" :disabled="modelBusy" @click="loadModels">
+                <ElButton native-type="button" :disabled="modelBusy" @click="searchModels"
+                  >查询模型</ElButton
+                ><ElButton
+                  v-if="modelCursor"
+                  native-type="button"
+                  :disabled="modelBusy"
+                  @click="loadModels"
+                >
                   读取更多模型
-                </button>
+                </ElButton>
               </div>
             </div>
             <p v-if="modelError" class="error" role="alert">{{ modelError }}</p>
@@ -151,13 +165,13 @@
                     {{ model.displayName }} · {{ model.providerName }}
                   </option>
                 </select></label
-              ><button
-                type="button"
+              ><ElButton
+                native-type="button"
                 :disabled="!selected || draftBindings.length >= 10 || modelBusy"
                 @click="add"
               >
                 添加到候选末尾
-              </button>
+              </ElButton>
             </div>
             <p v-if="!eligibleModels.length && !modelBusy && !modelError" class="muted">
               当前已加载集合中没有匹配候选。可调整查询或读取下一页；请先配置供应商和模型。
@@ -188,8 +202,14 @@
           </p>
         </details>
         <div class="editor-actions">
-          <button v-if="canManage" class="primary" :disabled="busy || unknown || !etag">
-            保存完整绑定顺序</button
+          <ElButton
+            type="primary"
+            native-type="submit"
+            v-if="canManage"
+            class="primary"
+            :disabled="busy || unknown || !etag"
+          >
+            保存完整绑定顺序</ElButton
           ><span v-else class="muted">当前仅可查看绑定。</span>
         </div>
       </form>
@@ -207,6 +227,8 @@
   </section>
 </template>
 <script setup lang="ts">
+import { ElButton } from 'element-plus'
+
 import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
 import type {
   AiBinding,

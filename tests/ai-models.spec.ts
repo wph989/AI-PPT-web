@@ -69,7 +69,7 @@ async function enter(page: import('@playwright/test').Page) {
   await expect(page.getByRole('heading', { name: '供应商', exact: true })).toBeVisible()
   await page
     .getByRole('navigation', { name: 'AI 管理模块' })
-    .getByRole('button', { name: '模型', exact: true })
+    .getByRole('tab', { name: '模型', exact: true })
     .click()
   await expect(page.getByRole('heading', { name: '模型', exact: true })).toBeVisible()
 }
@@ -115,6 +115,46 @@ const modelList = (items: AiModel[]) => ({
   nextCursor: null,
   totalCount: null,
   snapshotAt: now,
+})
+
+test('模型编辑中浏览器后退保留抽屉和草稿，关闭后恢复页签导航', async ({ page }, info) => {
+  await page.route('**/api/v1/**', async (route) => {
+    const path = new URL(route.request().url()).pathname.replace('/api/v1', '')
+    const bodies: Record<string, unknown> = {
+      '/me': me(['deck.read', 'ai.use', 'ai.manage']),
+      '/workspaces': list([]),
+      '/ai/providers': list([provider()]),
+      [`/ai/providers/${providerId}`]: provider(),
+      '/ai/models': modelList([model()]),
+      [`/ai/models/${modelId}`]: model(),
+    }
+    await route.fulfill({ json: bodies[path] ?? list([]), headers: { etag: '"1"' } })
+  })
+  await enter(page)
+  await page.getByRole('button', { name: '编辑配置', exact: true }).click()
+  const drawer = page.locator('.ai-model-editor')
+  const name = drawer.getByLabel('展示名称', { exact: true })
+  await name.fill('后退时保留的模型草稿')
+  await page.goBack()
+  await expect(page).toHaveURL(/#\/ai-models$/)
+  await expect(drawer).toBeVisible()
+  await expect(name).toHaveValue('后退时保留的模型草稿')
+  for (const width of [1440, 1920, 2560]) {
+    await page.setViewportSize({ width, height: 1000 })
+    await page.screenshot({
+      path: info.outputPath(`model-history-draft-${width}.png`),
+      animations: 'disabled',
+    })
+  }
+  await drawer.getByRole('button', { name: '关闭模型编辑', exact: true }).click()
+  await page.goBack()
+  await expect(page).toHaveURL(/#\/ai$/)
+  await expect(page.getByRole('heading', { name: '供应商', exact: true })).toBeVisible()
+  await page.getByRole('tab', { name: '模型', exact: true }).click()
+  await expect(page.getByRole('heading', { name: '模型', exact: true })).toBeVisible()
+  await page.goBack()
+  await page.goForward()
+  await expect(page).toHaveURL(/#\/ai-models$/)
 })
 
 for (const responseStatus of [0, 408, 429])
@@ -397,7 +437,7 @@ for (const responseStatus of [0, 408, 429])
     await page.keyboard.press('Escape')
     await expect(editor).toBeVisible()
     // 模态窗口隔离背景导航；未知结果只能在原窗口用原请求身份核对。
-    expect(await editor.evaluate((element) => element.matches(':modal'))).toBe(true)
+    await expect(editor).toHaveAttribute('aria-modal', 'true')
     await page.getByRole('button', { name: '核对创建结果' }).click()
     await expect(page.getByRole('alert')).toContainText('原创建结果仍未知')
     await page.getByRole('button', { name: '核对创建结果' }).click()
@@ -421,7 +461,7 @@ for (const responseStatus of [0, 408, 429])
       await page.setViewportSize({ width, height: 1000 })
       const box = await page.getByRole('dialog').boundingBox()
       expect(box).not.toBeNull()
-      expect(Math.abs(box!.x + box!.width / 2 - width / 2)).toBeLessThanOrEqual(2)
+      expect(Math.abs(box!.x + box!.width - width)).toBeLessThanOrEqual(2)
       expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(
         true
       )
@@ -555,7 +595,7 @@ test('共享模型管理员可编辑，普通成员只读，无权限不发起�
   await navigate(page, 'AI 管理')
   await page
     .getByRole('navigation', { name: 'AI 管理模块' })
-    .getByRole('button', { name: '模型', exact: true })
+    .getByRole('tab', { name: '模型', exact: true })
     .click()
   await page.getByLabel('管理范围').selectOption(team)
   await page.getByRole('button', { name: '查看配置', exact: true }).click()
@@ -571,7 +611,7 @@ test('共享模型管理员可编辑，普通成员只读，无权限不发起�
   await navigate(page, 'AI 管理')
   await page
     .getByRole('navigation', { name: 'AI 管理模块' })
-    .getByRole('button', { name: '模型', exact: true })
+    .getByRole('tab', { name: '模型', exact: true })
     .click()
   await expect(page.getByText('当前范围没有读取模型的权限。')).toBeVisible()
   expect(reads).toBe(before)
