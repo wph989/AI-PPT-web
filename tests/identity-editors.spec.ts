@@ -95,7 +95,7 @@ test('本地账号创建响应丢失时保留同键请求，关闭和Escape不�
   expect(requests[1]).toEqual(requests[0])
 })
 
-test('本地凭据读取失败可重读，写入修订冲突后核对并清空密码再继续', async ({ page }) => {
+test('本地凭据读取失败可重读，写入修订冲突后核对并清空密码再继续', async ({ page }, info) => {
   let reads = 0
   const writes: { etag: string | undefined; body: Record<string, unknown> }[] = []
   await fixture(page, async (route, path) => {
@@ -130,6 +130,26 @@ test('本地凭据读取失败可重读，写入修订冲突后核对并清空�
   await navigate(page, '系统账号')
   await page.getByRole('button', { name: '本地登录', exact: true }).click()
   const drawer = page.getByRole('dialog')
+  await expect(drawer).toContainText('可恢复该用户的登录身份，并以该身份访问其资料')
+  for (const viewport of [
+    { width: 1440, height: 1000 },
+    { width: 1920, height: 1000 },
+    { width: 2560, height: 1000 },
+    { width: 1440, height: 800 },
+  ]) {
+    await page.setViewportSize(viewport)
+    // 等待抽屉入场定位完成，避免把过渡动画截成控件被裁切的证据。
+    await expect
+      .poll(async () => {
+        const box = await drawer.boundingBox()
+        return box ? Math.abs(box.x + box.width - viewport.width) : Infinity
+      })
+      .toBeLessThanOrEqual(1)
+    await page.screenshot({
+      path: info.outputPath(`identity-recovery-${viewport.width}x${viewport.height}.png`),
+    })
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
+  }
   await expect(drawer.getByRole('alert')).toHaveText('读取暂不可用')
   await drawer.getByRole('button', { name: '重新读取登录设置', exact: true }).click()
   await expect(drawer.getByLabel('登录账号', { exact: true })).toHaveValue('local-admin')

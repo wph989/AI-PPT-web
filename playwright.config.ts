@@ -9,9 +9,10 @@ export default defineConfig({
   use: {
     baseURL,
     trace: 'retain-on-failure',
-    // 本地复用已安装的受控浏览器，CI仍默认安装Playwright固定浏览器版本。
-    launchOptions: process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE
-      ? { executablePath: process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE }
+    channel: 'chrome',
+    // 自定义位置也须指向Google Chrome，验收沿唯一浏览器范围执行。
+    launchOptions: process.env.PLAYWRIGHT_CHROME_EXECUTABLE
+      ? { executablePath: process.env.PLAYWRIGHT_CHROME_EXECUTABLE }
       : {},
   },
   projects: [

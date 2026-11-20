@@ -169,7 +169,7 @@ async function save() {
     const response = await api.request<AgentPolicy>('/agent/policy', {
       method: 'PATCH',
       etag: etag.value,
-      // 已移除的旧字段不再随可见配置保存，避免恢复旧草稿时覆盖无消费方的历史值。
+      // 只提交可见预算，避免旧草稿覆盖兼容字段。
       body: Object.fromEntries(keys.map((key) => [key, sent![key]])),
       schema: 'AgentPolicy',
     })
@@ -218,14 +218,14 @@ onMounted(() => void load())
 }
 .budget-version-badge {
   padding: 5px 9px;
-  border-radius: 5px;
-  background: #eef3ff;
-  color: #3157d5;
+  border-radius: 6px;
+  background: var(--el-color-primary-light-9);
+  color: var(--el-color-primary);
   font-size: 13px;
   white-space: nowrap;
 }
 .agent-budgets header p {
-  color: #52647d;
+  color: var(--el-text-color-secondary);
   font-size: 15px;
 }
 .agent-budgets article {
@@ -237,13 +237,13 @@ onMounted(() => void load())
   font-size: 21px;
 }
 .agent-budgets article:nth-of-type(1) {
-  border-top: 3px solid #7b8fe8;
+  border-top: 3px solid var(--el-color-primary-light-3);
 }
 .agent-budgets article:nth-of-type(2) {
-  border-top: 3px solid #5c9fbd;
+  border-top: 3px solid var(--el-color-primary-light-3);
 }
 .agent-budgets article:nth-of-type(3) {
-  border-top: 3px solid #79a477;
+  border-top: 3px solid var(--el-color-primary-light-3);
 }
 .budget-fields {
   display: grid;
@@ -256,7 +256,7 @@ onMounted(() => void load())
   font-size: 15px;
 }
 .budget-fields small {
-  color: #52647d;
+  color: var(--el-text-color-secondary);
   font-size: 15px;
 }
 .budget-actions {

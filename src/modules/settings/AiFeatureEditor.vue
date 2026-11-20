@@ -31,7 +31,11 @@
       <SurfaceCard as="form" variant="inline" class="feature-budget" @submit.prevent="saveBudget">
         <h3 class="sr-only">调用上限</h3>
         <p class="muted">
-          分别保存上限和候选顺序。新文本调用固定上限，重试和未知请求计入总数；在途调用不会增加预算。
+          {{
+            isAuthoring
+              ? '整稿创作的请求总量和执行期限由“Agent 预算”统一设置。这里设置候选范围与顺序，保存后用于新任务。'
+              : '分别保存上限和候选顺序。新调用固定预算，重试和未知请求计入总数。'
+          }}
         </p>
         <fieldset :disabled="busy || unknown || !canManage">
           <label
@@ -41,7 +45,7 @@
               min="1"
               max="10"
               required /></label
-          ><label
+          ><label v-if="!isAuthoring"
             >逻辑调用请求总上限<input
               v-model.number="budget.maxTotalRequests"
               type="number"
@@ -169,8 +173,10 @@
             </li>
           </ol>
           <p>
-            上限对照：候选 {{ current.failoverLimit }} → {{ budget.failoverLimit }} · 总请求
-            {{ current.maxTotalRequests }} → {{ budget.maxTotalRequests }}
+            上限对照：候选 {{ current.failoverLimit }} → {{ budget.failoverLimit }}
+            <template v-if="!isAuthoring">
+              · 总请求 {{ current.maxTotalRequests }} → {{ budget.maxTotalRequests }}</template
+            >
           </p>
           <p>
             当前草稿：{{
@@ -197,7 +203,9 @@
       </form>
 
       <p class="design-notice">
-        保存绑定不会调用模型或自动收费测试。文本模型只能用于文字检查，实际画面检查还需图片输入能力。未验证同空间的向量模型不能互为候选。
+        保存绑定不会调用模型或自动收费测试。
+        <template v-if="featureKey === 'content_review'">实际画面检查还需图片输入能力。</template>
+        <template v-else-if="featureKey === 'embedding'">向量候选必须通过同空间兼容验证。</template>
       </p>
     </template>
     <div class="editor-actions">
@@ -242,6 +250,7 @@ const busy = ref(false),
   error = ref(''),
   notice = ref(''),
   draftBindings = ref<AiBinding[]>([])
+const isAuthoring = computed(() => props.featureKey === 'conversation')
 const budget = reactive({ failoverLimit: 3, maxTotalRequests: 6 }),
   models = ref<AiModel[]>([]),
   modelCursor = ref<string | null>(null),
@@ -255,7 +264,7 @@ const dirty = computed(
   () =>
     !!current.value &&
     (budget.failoverLimit !== current.value.failoverLimit ||
-      budget.maxTotalRequests !== current.value.maxTotalRequests ||
+      (!isAuthoring.value && budget.maxTotalRequests !== current.value.maxTotalRequests) ||
       JSON.stringify(draftBindings.value.map((binding) => binding.modelId)) !==
         JSON.stringify(current.value.bindings.map((binding) => binding.modelId)))
 )
@@ -397,7 +406,8 @@ async function load(initial: boolean) {
             ) === JSON.stringify(sent.body.bindings)
           : sent?.kind === 'budget'
             ? result.data.failoverLimit === sent.body.failoverLimit &&
-              result.data.maxTotalRequests === sent.body.maxTotalRequests
+              (sent.body.maxTotalRequests === undefined ||
+                result.data.maxTotalRequests === sent.body.maxTotalRequests)
             : false
       notice.value = matched
         ? '当前保存配置与本次请求一致。草稿已保留。'
@@ -476,7 +486,10 @@ async function saveBindings() {
   })
 }
 async function saveBudget() {
-  await send({ kind: 'budget', body: { ...budget } })
+  await send({
+    kind: 'budget',
+    body: isAuthoring.value ? { failoverLimit: budget.failoverLimit } : { ...budget },
+  })
 }
 function beforeUnload(event: BeforeUnloadEvent) {
   if (busy.value || unknown.value) {
@@ -520,7 +533,7 @@ onBeforeUnmount(() => {
   align-items: center;
   gap: 8px 14px;
   margin: 14px 0 4px;
-  color: #52647d;
+  color: var(--el-text-color-secondary);
   font-size: 13px;
 }
 .feature-version-badge,
@@ -528,19 +541,19 @@ onBeforeUnmount(() => {
   display: inline-flex;
   align-items: center;
   padding: 3px 8px;
-  border-radius: 5px;
-  background: #eef3ff;
-  color: #3157d5;
-  font-size: 12px;
+  border-radius: 6px;
+  background: var(--el-color-primary-light-9);
+  color: var(--el-color-primary);
+  font-size: 13px;
   white-space: nowrap;
 }
 .binding-state.available {
   background: #e8f5ee;
-  color: #23776c;
+  color: var(--el-color-success);
 }
 .binding-state.unavailable {
   background: #fff0ed;
-  color: #ad3f32;
+  color: var(--el-color-danger);
 }
 .feature-bindings > h3 {
   font-size: 21px;
@@ -592,7 +605,7 @@ onBeforeUnmount(() => {
   background: transparent;
 }
 .feature-bindings > fieldset {
-  border: 1px solid #dbe3f1;
+  border: 1px solid var(--el-border-color-light);
   border-radius: 8px;
   background: #fff;
   padding: 0 18px 18px;
@@ -601,7 +614,7 @@ onBeforeUnmount(() => {
   margin-top: 18px;
   padding: 16px 18px;
   background: #fff;
-  border: 1px dashed #c6d4ed;
+  border: 1px dashed var(--el-border-color);
   border-radius: 6px;
   font-size: 13px;
 }
@@ -619,7 +632,7 @@ onBeforeUnmount(() => {
   padding: 12px;
   border: 1px solid #edddbe;
   border-radius: 6px;
-  color: #86612b;
+  color: var(--el-color-warning);
   background: #fff9ee;
 }
 .binding-draft {
@@ -635,8 +648,8 @@ onBeforeUnmount(() => {
   border-bottom: 1px solid #e5eaf1;
 }
 .binding-priority {
-  font-size: 19px;
-  color: #94a3b8;
+  font-size: 17px;
+  color: var(--el-text-color-secondary);
   font-variant-numeric: tabular-nums;
 }
 .binding-description {
@@ -658,7 +671,7 @@ onBeforeUnmount(() => {
 .binding-draft small {
   display: block;
   margin: 6px 0;
-  color: #52647d;
+  color: var(--el-text-color-secondary);
   font-size: 13px;
 }
 .binding-controls {

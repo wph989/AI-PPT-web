@@ -156,7 +156,8 @@ test('功能首次读取失败后重试初始化绑定和预算，后续读取�
   await page.getByRole('button', { name: '读取当前功能并保留草稿' }).click()
   await expect(panel(page).getByRole('button', { name: '移除 主模型' })).toBeVisible()
   await expect(panel(page).getByLabel('最多尝试不同可用候选')).toHaveValue('2')
-  await expect(panel(page).getByLabel('逻辑调用请求总上限')).toHaveValue('4')
+  await expect(panel(page).getByLabel('逻辑调用请求总上限')).toHaveCount(0)
+  await expect(panel(page)).toContainText('由“Agent 预算”统一设置')
   await panel(page).getByRole('button', { name: '保存完整绑定顺序' }).click()
   await expect(panel(page).getByRole('status')).toContainText('完整绑定顺序已保存')
   // 最新快照撤销模型授权后，草稿行必须同步服务端元数据。
@@ -202,7 +203,6 @@ test('重新读取绑定更新模型元数据，同时保留候选排序和预�
   await expect(panel(page).locator('.binding-draft > li')).toHaveCount(2)
   await panel(page).getByRole('button', { name: '上移 备选模型', exact: true }).click()
   await panel(page).getByLabel('最多尝试不同可用候选').fill('5')
-  await panel(page).getByLabel('逻辑调用请求总上限').fill('9')
   current.revision++
   current.bindings[0].modelName = '主模型新名称'
   current.bindings[0].providerName = '新供应商名称'
@@ -217,7 +217,7 @@ test('重新读取绑定更新模型元数据，同时保留候选排序和预�
   await expect(draft.nth(1)).toContainText('额外重试 0 次')
   await expect(draft.nth(0)).toContainText('额外重试 0 次')
   await expect(panel(page).getByLabel('最多尝试不同可用候选')).toHaveValue('5')
-  await expect(panel(page).getByLabel('逻辑调用请求总上限')).toHaveValue('9')
+  await expect(panel(page).getByLabel('逻辑调用请求总上限')).toHaveCount(0)
 })
 
 for (const responseStatus of [0, 408, 429])
@@ -326,7 +326,7 @@ for (const responseStatus of [0, 408, 429])
     await editor.getByRole('button', { name: '查询模型', exact: true }).click()
     await expect.poll(() => queries.some((q) => q.includes('query=%E4%B8%AD%E6%96%87'))).toBe(true)
     expect(queries.some((q) => q.includes('cursor=next-page'))).toBe(true)
-    await editor.getByLabel('逻辑调用请求总上限').fill('10')
+    await editor.getByLabel('最多尝试不同可用候选').fill('10')
     await page.evaluate(() => window.scrollTo(0, 0))
     await page.screenshot({ path: info.outputPath('ai-feature-editor-1440.png') })
     await editor.evaluate((element) => {
@@ -352,12 +352,12 @@ for (const responseStatus of [0, 408, 429])
     await expect(editor.getByRole('button', { name: '读取当前功能并保留草稿' })).toBeFocused()
     expect(putCount).toBe(1)
     expect(state[0].bindings.map((b) => b.modelId)).toEqual([ids[1], ids[0]])
-    await expect(editor.getByLabel('逻辑调用请求总上限')).toHaveValue('10')
+    await expect(editor.getByLabel('最多尝试不同可用候选')).toHaveValue('10')
     await editor.getByRole('button', { name: '移除 主模型' }).click()
     await editor.getByRole('button', { name: '保存调用上限' }).click()
     await expect(editor.getByRole('alert')).toContainText('另一窗口')
     await editor.getByRole('button', { name: '读取当前功能并保留草稿' }).click()
-    await expect(editor.getByLabel('逻辑调用请求总上限')).toHaveValue('10')
+    await expect(editor.getByLabel('最多尝试不同可用候选')).toHaveValue('10')
     await expect(editor.getByRole('button', { name: '移除 主模型' })).toHaveCount(0)
     await editor.getByRole('button', { name: '保存调用上限' }).click()
     await editor.getByRole('button', { name: '核对变更结果' }).click()
@@ -434,7 +434,7 @@ test('团队管理员可维护、成员只读及无权限不查功能；撤权�
     .click()
   await expect(row(page).getByRole('button')).toHaveAccessibleName('查看功能绑定：创作 Agent')
   await expect(panel(page).getByRole('button', { name: '保存完整绑定顺序' })).toHaveCount(0)
-  await expect(panel(page).getByLabel('逻辑调用请求总上限')).toBeDisabled()
+  await expect(panel(page).getByLabel('最多尝试不同可用候选')).toBeDisabled()
   expect(modelReads).toBe(beforeModels)
   actions = []
   const before = reads
@@ -548,5 +548,5 @@ test('功能工作区保持左导航和预算层级，干净配置可直接切�
   await row(page)
     .getByRole('button', { name: /编辑功能绑定：/ })
     .click()
-  await expect(panel(page).getByLabel('逻辑调用请求总上限')).toHaveValue('6')
+  await expect(panel(page).getByLabel('逻辑调用请求总上限')).toHaveCount(0)
 })

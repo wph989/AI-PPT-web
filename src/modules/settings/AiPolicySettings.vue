@@ -25,7 +25,7 @@
         {{
           panel.kind === 'test'
             ? '控制能力测试证明多久需要重新验证，避免长期使用过期能力。'
-            : '控制单次请求、重试退避和未知结果核对的时间边界。'
+            : '控制单次请求、普通逻辑调用、重试和结果核对的时间。整稿创作期限在“Agent 预算”设置。'
         }}
       </p>
       <p v-if="panel.message" role="status">{{ panel.message }}</p>
@@ -251,7 +251,7 @@ onMounted(() => {
 </script>
 <style scoped>
 .ai-policies > p {
-  color: #52647d;
+  color: var(--el-text-color-secondary);
   font-size: 15px;
 }
 .policy-page-heading {
@@ -266,16 +266,16 @@ onMounted(() => {
 }
 .policy-page-heading > div > p:last-child {
   margin: 8px 0 0;
-  color: #52647d;
+  color: var(--el-text-color-secondary);
 }
 .policy-scope-badge,
 .policy-version-badge {
   display: inline-flex;
   align-items: center;
   padding: 5px 9px;
-  border-radius: 5px;
-  background: #eef3ff;
-  color: #3157d5;
+  border-radius: 6px;
+  background: var(--el-color-primary-light-9);
+  color: var(--el-color-primary);
   font-size: 13px;
   white-space: nowrap;
 }
@@ -287,7 +287,7 @@ onMounted(() => {
   margin: 16px 0;
 }
 .ai-policies article > p {
-  color: #52647d;
+  color: var(--el-text-color-secondary);
   font-size: 15px;
 }
 .policy-panel-heading {
@@ -298,7 +298,7 @@ onMounted(() => {
 }
 .policy-panel-heading h2 {
   margin: 0;
-  font-size: 20px;
+  font-size: 21px;
 }
 .policy-panel-intro {
   margin-top: 10px;
@@ -322,7 +322,7 @@ onMounted(() => {
   margin-top: 20px;
 }
 .policy-actions span {
-  color: #52647d;
+  color: var(--el-text-color-secondary);
   font-size: 15px;
 }
 legend {

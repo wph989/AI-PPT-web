@@ -10,10 +10,6 @@ const values = {
   taskMaxSearchItems: 100,
   taskDeadlineSeconds: 7200,
   qualityRepairLimit: 1,
-  maxParallelPageSteps: 2,
-  summaryAfterMessageCount: 20,
-  summaryMaxTokens: 2000,
-  minimumIntentConfidence: 0.8,
 }
 test('Agent预算未知保存核对、CAS冲突保留草稿及桌面布局', async ({ page }, info) => {
   let saved = { revision: 1, effectiveVersion: 1, values: { ...values }, updatedAt: now },

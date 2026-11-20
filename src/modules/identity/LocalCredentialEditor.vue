@@ -46,7 +46,9 @@
       <ElCheckbox v-if="userId" v-model="enabled" :disabled="busy || unknown"
         >启用本地登录</ElCheckbox
       >
-      <p v-if="userId">保存后该账号的现有登录会话将退出。</p>
+      <p v-if="userId">
+        此操作可恢复该用户的登录身份，并以该身份访问其资料。保存后现有登录会话将退出。
+      </p>
       <div class="credential-actions">
         <ElButton @click="close" :disabled="busy || unknown">关闭</ElButton
         ><ElButton
@@ -179,7 +181,7 @@ onMounted(verify)
 }
 .credential-form .muted {
   margin-top: -8px;
-  font-size: 14px;
+  font-size: 15px;
 }
 .credential-form :deep(.el-input__inner) {
   font-size: 16px;
