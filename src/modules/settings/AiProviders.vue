@@ -3,7 +3,6 @@
     <header class="design-heading">
       <div>
         <h2 id="providers-title">供应商</h2>
-        <p class="muted">密钥只写不回显。目录测试与模型能力测试分别记录。</p>
       </div>
       <button
         ref="createButton"
@@ -35,8 +34,8 @@
     </form>
     <p v-if="error" class="error" role="alert">{{ error }}</p>
     <p v-if="message" role="status">{{ message }}</p>
-    <div class="ai-table-panel">
-      <ElTable class="design-table" :data="items" :row-class-name="uiTableRowClass0"
+    <SurfaceCard as="div" variant="resource" class="ai-table-panel">
+      <ResourceTable class="design-table" :data="items" :row-class-name="uiTableRowClass0"
         ><UiTableColumn0 min-width="200"
           ><template #header>供应商</template
           ><template #default="{ row: provider }">
@@ -69,7 +68,7 @@
             }}</small>
           </template></UiTableColumn0
         ><UiTableColumn0 min-width="160"
-          ><template #header>最近目录测试</template
+          ><template #header>最近测试</template
           ><template #default="{ row: provider }">
             {{ testStatus(provider)
             }}<small v-if="provider.lastTest">{{ formatTime(provider.lastTest.startedAt) }}</small>
@@ -97,7 +96,7 @@
                 native-type="button"
                 link
               >
-                测试目录
+                测试
               </ElButton>
               <ElButton
                 class="text-button"
@@ -107,7 +106,7 @@
                 native-type="button"
                 link
               >
-                远端模型
+                拉取模型
               </ElButton>
               <ElButton
                 class="text-button"
@@ -122,7 +121,7 @@
             </div>
           </template></UiTableColumn0
         ><template #empty><span class="table-empty-placeholder" /></template
-      ></ElTable>
+      ></ResourceTable>
       <div v-if="!items.length" class="design-empty" role="status">
         {{
           !canRead
@@ -147,10 +146,14 @@
         @previous="previous"
         @next="next"
       />
-    </div>
-    <p class="design-notice">
-      保存连接不会发起收费请求。可在供应商面板测试目录连接、读取目录并导入停用模型；能力测试在模型面板单独发起。
-    </p>
+    </SurfaceCard>
+    <details class="provider-help">
+      <summary>连接、密钥与测试说明</summary>
+      <p class="muted">密钥只写不回显。连接测试与模型能力测试分别记录。</p>
+      <p class="muted">
+        保存连接不会发起收费请求。可在供应商面板测试连接、拉取模型并导入所选模型；能力测试在模型面板单独发起。
+      </p>
+    </details>
     <AiProviderEditor
       v-if="editorOpen"
       :key="editingId ?? 'new'"
@@ -165,8 +168,10 @@
   </section>
 </template>
 <script setup lang="ts">
+import SurfaceCard from '../ui/SurfaceCard.vue'
+import ResourceTable from '../ui/ResourceTable.vue'
 import CursorPager from '../ui/CursorPager.vue'
-import { ElTable, ElTableColumn, ElButton } from 'element-plus'
+import { ElTableColumn, ElButton } from 'element-plus'
 
 import { computed, nextTick, onMounted, ref, watch } from 'vue'
 import type { AiProvider, AiProviderList } from '@aippt/protocol/types'
@@ -218,15 +223,15 @@ function manages(provider: AiProvider) {
 function actionTitle(action: 'config' | 'test' | 'catalog' | 'delete', provider: AiProvider) {
   // 禁用按钮无法用键盘聚焦，悬停说明需覆盖编辑器占用、测试权限与资源归属三种原因。
   if (editorOpen.value) return '请先关闭当前供应商编辑器'
-  if (action === 'test' && !canTest.value) return '需要目录测试权限'
+  if (action === 'test' && !canTest.value) return '需要测试权限'
   if (action === 'delete') {
     if (!canManage.value) return '需要供应商管理权限才能删除'
     if (!manages(provider)) return '只能管理本人创建的供应商，团队共享供应商需团队管理员操作'
   }
   return {
     config: manages(provider) ? '编辑供应商配置' : '查看供应商配置',
-    test: '测试供应商目录',
-    catalog: '查看供应商远端模型',
+    test: '测试供应商连接',
+    catalog: '拉取供应商模型列表',
     delete: '删除供应商',
   }[action]
 }
@@ -240,7 +245,7 @@ function testStatus(provider: AiProvider) {
     running: '测试中',
     succeeded: '测试通过',
     failed: '测试失败',
-    unsupported: '不支持目录测试',
+    unsupported: '不支持连接测试',
   }[test.status]
 }
 async function load() {

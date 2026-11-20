@@ -1,5 +1,6 @@
 <template>
   <div class="svg-path-editor">
+    <h2 class="editor-title">路径绘制</h2>
     <div class="container">
       <div
         class="svg-canvas"
@@ -261,10 +262,10 @@
     </div>
 
     <div class="footer">
-      <div class="tooltips">Tips: 双击追加直线，右键追加线段或删除点；拖动端点和控制点调整路径。</div>
+      <div class="tooltips">双击网格追加点，选择线段类型；拖动端点和控制点调整路径。</div>
       <div class="footer-actions">
-        <Button @click="emit('close')">关闭</Button>
-        <Button type="primary" :disabled="!canInsert" @click="insert()">确认</Button>
+        <Button @click="emit('close')">取消</Button>
+        <Button type="primary" :disabled="!canInsert" @click="insert()">插入形状</Button>
       </div>
     </div>
   </div>
@@ -633,9 +634,16 @@ onUnmounted(() => {
   display: flex;
   gap: 16px;
 }
+.editor-title {
+  margin: 0 0 16px;
+  font-size: 21px;
+  font-weight: 600;
+}
 .svg-canvas {
-  width: 500px;
-  height: 500px;
+  // 保持网格坐标比例，短窗口同时缩小绘图区并保留确认按钮。
+  width: min(500px, calc(100vh - 240px));
+  height: min(500px, calc(100vh - 240px));
+  flex-shrink: 0;
   border: 1px solid $borderColor;
   border-radius: $borderRadius;
   user-select: none;
@@ -688,7 +696,8 @@ onUnmounted(() => {
 }
 .svg-panel {
   flex: 1;
-  height: 500px;
+  height: min(500px, calc(100vh - 240px));
+  min-width: 0;
   overflow: auto;
 }
 .section-title {
@@ -753,9 +762,8 @@ onUnmounted(() => {
 }
 .tooltips {
   flex: 1;
-  color: #888;
-  font-style: italic;
-  font-size: 12px;
+  color: #5f6c7b;
+  font-size: 13px;
 }
 .footer-actions {
   display: flex;

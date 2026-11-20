@@ -2,7 +2,6 @@
   <article class="version-details" aria-labelledby="version-detail-title">
     <header>
       <div>
-        <p class="muted">解析报告 / 布局确认 / 版本发布</p>
         <h3 id="version-detail-title" ref="reportHeading" tabindex="-1">版本解析与验证</h3>
       </div>
       <ElButton :disabled="busy || previewPending || blocked" @click="reload" native-type="button"
@@ -15,22 +14,15 @@
       原件尚未完成解析，完成后可查看布局和对象报告。
     </p>
     <template v-else>
-      <dl class="version-facts">
-        <div>
-          <dt>解析器</dt>
-          <dd>{{ current.parserSnapshot.parserId }}</dd>
-        </div>
-        <div>
-          <dt>待解决问题</dt>
-          <dd>{{ current.blockingIssueCount }} 项</dd>
-        </div>
-        <div>
-          <dt>已保存确认布局</dt>
-          <dd>
-            {{ current.mapping?.layouts.filter((layout) => layout.confirmed).length ?? 0 }} 个
-          </dd>
-        </div>
-      </dl>
+      <p class="version-summary">
+        已确认
+        {{ current.mapping?.layouts.filter((layout) => layout.confirmed).length ?? 0 }} 个布局 ·
+        {{ current.blockingIssueCount }} 项待解决问题
+      </p>
+      <details class="parser-details">
+        <summary>解析信息</summary>
+        <p>解析器：{{ current.parserSnapshot.parserId }}</p>
+      </details>
       <ul v-if="current.generationReadiness.issues.length" class="version-issues">
         <li v-for="(issue, index) in current.generationReadiness.issues" :key="index">
           {{ issue.message }}
@@ -631,25 +623,14 @@ form > button + button {
 .preview-trigger {
   margin-top: 16px;
 }
-.version-facts {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 16px;
-  margin: 20px 0;
-}
-.version-facts > div {
-  padding: 16px;
-  background: #f7f9fc;
-  border: 1px solid #e1e7ef;
-  border-radius: 8px;
-}
-.version-facts dt {
-  color: #556174;
+.version-summary,
+.parser-details {
+  margin: 16px 0;
+  color: var(--ui-muted);
   font-size: 15px;
 }
-.version-facts dd {
-  margin: 6px 0 0;
-  overflow-wrap: anywhere;
+.parser-details summary {
+  cursor: pointer;
 }
 .version-issues {
   background: #fff8eb;

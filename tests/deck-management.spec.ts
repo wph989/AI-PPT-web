@@ -121,6 +121,7 @@ async function action(page: Page, label: string) {
 for (const mode of ['503', 'invalid'] as const) {
   test(`新建${mode}响应保留原请求，刷新后核对不重复创建`, async ({ page }) => {
     const f = await fixture(page, { createUnknown: mode })
+    await navigate(page, '我的演示文稿')
     await page.getByRole('button', { name: '＋ 新建演示文稿', exact: true }).click()
     await page.getByRole('button', { name: /空白文稿.*从空白画布开始/ }).click()
     await page.getByLabel('文稿名称').fill('新季度计划')
@@ -128,6 +129,7 @@ for (const mode of ['503', 'invalid'] as const) {
     await expect(page.getByRole('button', { name: '核对上次创建', exact: true })).toBeEnabled()
     await expect(page.getByLabel('文稿名称')).toBeDisabled()
     await page.reload()
+    await navigate(page, '我的演示文稿')
     await page.getByRole('button', { name: '＋ 新建演示文稿', exact: true }).click()
     await page.getByRole('button', { name: /空白文稿.*从空白画布开始/ }).click()
     await expect(page.getByLabel('文稿名称')).toHaveValue('新季度计划')
@@ -210,10 +212,10 @@ for (const status of [503, 408, 429])
   })
 test('只读权限禁止新建和元数据动作，退出清理待核对请求', async ({ page }) => {
   const f = await fixture(page, { denied: true })
+  await navigate(page, '我的演示文稿')
   const createButton = page.getByRole('button', { name: '＋ 新建演示文稿', exact: true })
   await expect(createButton).toBeDisabled()
   await expect(createButton).toHaveAttribute('title', '需要创建文稿权限')
-  await navigate(page, '我的演示文稿')
   await page.locator('.deck-card .row-menu-trigger').click()
   for (const name of ['重命名', '收藏', '归档'])
     await expect(page.getByRole('menuitem', { name, exact: true })).toBeDisabled()
@@ -240,7 +242,7 @@ test('新建和文稿操作沿用桌面风格，弹窗焦点与三档布局可�
   await navigate(page, '我的演示文稿')
   for (const width of [1440, 1920, 2560]) {
     await page.setViewportSize({ width, height: 1000 })
-    const trigger = page.getByRole('button', { name: '新建演示文稿', exact: true })
+    const trigger = page.getByRole('button', { name: '＋ 新建演示文稿', exact: true })
     await trigger.click()
     await page.getByRole('button', { name: /空白文稿.*从空白画布开始/ }).click()
     await expect(

@@ -5,6 +5,12 @@ export const kindLabels: Record<AiModel['kind'], string> = {
   rerank: '重排模型',
   image_generation: '生图模型',
 }
+// 尚无生图业务消费方；历史模型继续展示，新建与导入仅提供已接通的种类。
+export const activeKindLabels = {
+  language: kindLabels.language,
+  embedding: kindLabels.embedding,
+  rerank: kindLabels.rerank,
+}
 export const capabilityLabels: Record<AiModel['capabilities'][number], string> = {
   text_input: '文本输入',
   image_input: '图片输入',

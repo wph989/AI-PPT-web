@@ -33,6 +33,7 @@
           :type="elementInfo.chartType"
           :data="elementInfo.data"
           :themeColors="elementInfo.themeColors"
+          :seriesColors="elementInfo.seriesColors"
           :textColor="elementInfo.textColor"
           :lineColor="elementInfo.lineColor"
           :options="elementInfo.options"

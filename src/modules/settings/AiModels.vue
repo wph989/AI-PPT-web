@@ -76,8 +76,8 @@
     </div>
     <p v-if="error" class="error" role="alert">{{ error }}</p>
     <p v-if="message" role="status">{{ message }}</p>
-    <div class="ai-table-panel">
-      <ElTable class="design-table" :data="items" :row-class-name="uiTableRowClass0"
+    <SurfaceCard as="div" variant="resource" class="ai-table-panel">
+      <ResourceTable class="design-table" :data="items" :row-class-name="uiTableRowClass0"
         ><UiTableColumn0 min-width="200"
           ><template #header>模型 / 来源</template
           ><template #default="{ row: provider }">
@@ -156,7 +156,7 @@
             </div>
           </template></UiTableColumn0
         ><template #empty><span class="table-empty-placeholder" /></template
-      ></ElTable>
+      ></ResourceTable>
       <div v-if="!items.length" class="design-empty" role="status">
         {{
           !canRead
@@ -181,7 +181,7 @@
         @previous="previous"
         @next="next"
       />
-    </div>
+    </SurfaceCard>
     <p class="design-notice">
       保存配置不会发起收费请求。能力声明与测试结论分别记录；目录导入的模型默认停用，测试不会自动启用或调整顺序。
     </p>
@@ -199,8 +199,10 @@
   </section>
 </template>
 <script setup lang="ts">
+import SurfaceCard from '../ui/SurfaceCard.vue'
+import ResourceTable from '../ui/ResourceTable.vue'
 import CursorPager from '../ui/CursorPager.vue'
-import { ElTable, ElTableColumn, ElButton, type ButtonInstance } from 'element-plus'
+import { ElTableColumn, ElButton, type ButtonInstance } from 'element-plus'
 
 import { computed, nextTick, onActivated, onMounted, reactive, ref, watch } from 'vue'
 import type { AiModel, AiModelList } from '@aippt/protocol/types'

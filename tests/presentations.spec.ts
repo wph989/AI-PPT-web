@@ -61,7 +61,7 @@ async function fixture(page: Page, denied = false) {
           identityCheckedAt: now,
         },
       }
-    else if (path === '/workspaces') data = list([])
+    else if (path === '/workspaces' || path === '/exports') data = list([])
     else if (path === '/decks') {
       requests.push(url)
       if (mode === 'failure') {
@@ -80,6 +80,9 @@ async function fixture(page: Page, denied = false) {
               )
         )
       }
+    } else if (/^\/decks\/[^/]+\/cover$/.test(path)) {
+      const deck = decks.find((item) => path.includes(item.id))!
+      data = { ...workspace.documentModel, deckId: deck.id }
     } else if (/^\/decks\/[^/]+\/workspace$/.test(path)) {
       const deck = decks.find((item) => path.includes(item.id))!
       data = {
@@ -159,12 +162,20 @@ test('P10六状态与标题搜索交集、清除筛选、三档卡片和列表�
   }
 })
 
-test('P10标题、封面与打开文稿均交接确切文稿，回收站及待处理保持禁用', async ({ page }) => {
+test('P10标题和封面交接确切文稿，回收站直接恢复且待处理保持禁用', async ({ page }) => {
   await fixture(page)
   for (const index of [3, 4]) {
     const card = page.locator(`[data-deck-id="${decks[index].id}"]`)
-    await expect(card.getByRole('button', { name: decks[index].title, exact: true })).toBeDisabled()
-    await expect(card.getByRole('button', { name: '打开文稿', exact: true })).toBeDisabled()
+    if (index === 3) {
+      await expect(card.locator('h3')).toHaveText(decks[index].title)
+      await expect(card.getByRole('button', { name: '恢复', exact: true })).toBeEnabled()
+      await expect(card.getByRole('button', { name: '打开文稿', exact: true })).toHaveCount(0)
+    } else {
+      await expect(
+        card.getByRole('button', { name: decks[index].title, exact: true })
+      ).toBeDisabled()
+      await expect(card.getByRole('button', { name: '打开文稿', exact: true })).toBeDisabled()
+    }
     const cover = card.getByRole('button', { name: `打开文稿：${decks[index].title}`, exact: true })
     if (index === 3) await expect(cover).toHaveCount(0)
     else await expect(cover).toBeDisabled()
@@ -181,33 +192,26 @@ test('P10标题、封面与打开文稿均交接确切文稿，回收站及待�
   }
 })
 
-test('P10下载记录选择当前页文稿并进入真实导出历史，空页和回收站有明确提示', async ({
-  page,
-}, info) => {
-  const f = await fixture(page)
-  await expect(page.locator('.deck-card')).toHaveCount(6)
-  const trigger = page.getByRole('button', { name: '下载记录', exact: true })
-  await trigger.click()
-  let dialog = page.getByRole('dialog', { name: '下载记录', exact: true })
-  await expect(dialog.getByRole('heading')).toBeFocused()
-  await expect(dialog.getByRole('button', { name: '查看导出历史' })).toBeDisabled()
-  await expect(dialog.locator('option')).toHaveCount(6)
-  await checkDesktopDialog(page, dialog, info, 'p10-download-picker')
-  await dialog.getByLabel('演示文稿').selectOption(decks[0].id)
-  await dialog.getByRole('button', { name: '查看导出历史' }).click()
-  dialog = page.getByRole('dialog', { name: '导出历史', exact: true })
-  await expect(dialog.getByText('此文稿还没有导出记录。')).toBeVisible()
-  await page.keyboard.press('Escape')
-  await expect(trigger).toBeFocused()
+test('P10下载记录独立于当前页，返回保留筛选和键盘焦点', async ({ page }) => {
+  await fixture(page)
   await page.getByRole('tab', { name: '回收站', exact: true }).click()
-  await expect(page.locator('.deck-card')).toHaveCount(1)
-  await trigger.click()
-  await expect(page.getByText('当前页没有可查看记录的文稿。回收站文稿需先恢复。')).toBeVisible()
-  await page.keyboard.press('Escape')
+  const trigger = page.getByRole('button', { name: '下载记录', exact: true })
+  await trigger.focus()
+  await trigger.press('Enter')
+  await expect(page.getByRole('heading', { name: '下载记录', exact: true })).toBeVisible()
+  await expect(page.getByText('还没有已发布的文件', { exact: true })).toBeVisible()
+  await page.getByRole('button', { name: '返回文稿列表', exact: true }).click()
+  await expect(page.getByRole('tab', { name: '回收站', exact: true })).toHaveAttribute(
+    'aria-selected',
+    'true'
+  )
   await expect(trigger).toBeFocused()
-  f.setMode('empty')
-  await page.getByRole('button', { name: '清除筛选', exact: true }).click()
-  await expect(page.getByText('还没有演示文稿', { exact: true })).toBeVisible()
+  await trigger.click()
+  await page.goBack()
+  await expect(page.getByRole('tab', { name: '回收站', exact: true })).toHaveAttribute(
+    'aria-selected',
+    'true'
+  )
 })
 
 test('P10所有目录菜单模态逐项检查焦点和三档布局', async ({ page }, info) => {
@@ -242,8 +246,9 @@ test('P10所有目录菜单模态逐项检查焦点和三档布局', async ({ pa
   await expect(page.locator('.deck-card')).toHaveCount(1)
   await expect(page.getByText(/预计清理：/)).toBeVisible()
   for (const name of ['恢复', '永久删除']) {
-    await summary.click()
-    await page.getByRole('menuitem', { name, exact: true }).click()
+    const trigger = name === '恢复' ? page.getByRole('button', { name, exact: true }) : summary
+    await trigger.click()
+    if (name !== '恢复') await page.getByRole('menuitem', { name, exact: true }).click()
     await checkDesktopDialog(
       page,
       page.getByRole('dialog', { name, exact: true }),
@@ -251,7 +256,7 @@ test('P10所有目录菜单模态逐项检查焦点和三档布局', async ({ pa
       `p10-${name}`
     )
     await page.keyboard.press('Escape')
-    await expect(summary).toBeFocused()
+    await expect(trigger).toBeFocused()
   }
 })
 
@@ -336,7 +341,11 @@ test('P10无读取权限不请求文稿，不显示示例数据或开放下载�
 test('P10撤权关闭私有弹层、丢弃迟到目录，恢复权限重新读取', async ({ page }) => {
   await fixture(page)
   await expect(page.locator('.deck-card')).toHaveCount(6)
-  await page.getByRole('button', { name: '下载记录', exact: true }).click()
+  await page
+    .locator('.deck-card')
+    .first()
+    .getByRole('button', { name: '导出历史', exact: true })
+    .click()
   // 通过现有会话状态模拟服务端重新核对后的授权变化，不增加产品调试入口。
   const setActions = async (actions: string[]) =>
     page.evaluate(async (value) => {

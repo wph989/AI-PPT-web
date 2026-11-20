@@ -11,12 +11,6 @@
   flex: 1;
   max-width: 560px;
 }
-.ai-providers .ai-table-panel {
-  border: 1px solid #dbe3f1;
-  background: white;
-  border-radius: 10px;
-  overflow: hidden;
-}
 .ai-providers .design-table td {
   overflow-wrap: anywhere;
 }

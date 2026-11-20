@@ -1,6 +1,10 @@
 <template>
   <div 
     class="image-clip-handler" 
+    ref="clipRef"
+    tabindex="0"
+    role="group"
+    aria-label="图片裁剪区域：方向键移动，Shift加方向键调整大小，Enter确认，Esc取消"
     :style="clipWrapperPositionStyle" 
     v-click-outside="handleClip"
   >
@@ -66,7 +70,7 @@
 </template>
 
 <script lang="ts" setup>
-import { computed, onMounted, onUnmounted, ref } from 'vue'
+import { computed, onMounted, onUnmounted, ref, useTemplateRef, nextTick } from 'vue'
 import { storeToRefs } from 'pinia'
 import { useMainStore, useKeyboardStore } from '@/store'
 import { KEYS } from '@/configs/hotkey'
@@ -97,6 +101,8 @@ const clipWrapperPositionStyle = ref({
 })
 const isSettingClipRange = ref(false)
 const currentRange = ref<ImageClipDataRange | null>(null)
+const clipRef = useTemplateRef<HTMLElement>('clipRef')
+let returnFocus: HTMLElement | null = null
 
 // 获取裁剪区域信息（裁剪区域占原图的宽高比例，处在原图中的位置）
 const getClipDataTransformInfo = () => {
@@ -208,39 +214,56 @@ const handleClip = () => {
 
 // 快捷键监听：回车确认裁剪
 const keyboardListener = (e: KeyboardEvent) => {
+  const directions: Record<string, [number, number]> = {
+    ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1],
+  }
+  const direction = directions[e.key]
+  if (direction && e.target === clipRef.value) {
+    e.preventDefault()
+    e.stopImmediatePropagation()
+    const [dx, dy] = direction
+    const frame = topImgWrapperPosition.value
+    const image = imgPosition.value
+    // 沿用原生百分比坐标和边界，键盘调整与鼠标裁剪共享同一份范围数据。
+    if (e.shiftKey) {
+      frame.width = Math.max(Math.min(20 / props.width * 100, image.width), Math.min(image.width - frame.left, frame.width + dx))
+      frame.height = Math.max(Math.min(20 / props.height * 100, image.height), Math.min(image.height - frame.top, frame.height + dy))
+    }
+    else {
+      frame.left = Math.max(0, Math.min(image.width - frame.width, frame.left + dx))
+      frame.top = Math.max(0, Math.min(image.height - frame.height, frame.top + dy))
+    }
+    updateRange()
+    return
+  }
   const key = e.key.toUpperCase()
+  if (key !== KEYS.ENTER && key !== KEYS.ESC) return
+  // 裁剪先消费确认／取消，避免同一次按键又触发画布删除选区或比例按钮。
+  e.preventDefault()
+  e.stopImmediatePropagation()
   if (key === KEYS.ENTER) handleClip()
+  else emit('clip', null)
 }
 
 onMounted(() => {
   initClipPosition()
-  document.addEventListener('keydown', keyboardListener)
+  returnFocus = document.activeElement instanceof HTMLElement ? document.activeElement : null
+  void nextTick(() => clipRef.value?.focus())
+  document.addEventListener('keydown', keyboardListener, true)
 })
 onUnmounted(() => {
-  document.removeEventListener('keydown', keyboardListener)
+  document.removeEventListener('keydown', keyboardListener, true)
+  if (returnFocus?.isConnected) returnFocus.focus()
 })
 
 // 计算并更新裁剪区域范围数据
 const updateRange = () => {
-  const retPosition = {
-    left: parseInt(topImgPositionStyle.value.left),
-    top: parseInt(topImgPositionStyle.value.top),
-    width: parseInt(topImgPositionStyle.value.width),
-    height: parseInt(topImgPositionStyle.value.height),
-  }
-
-  const widthScale = 100 / retPosition.width
-  const heightScale = 100 / retPosition.height
-
-  const start: [number, number] = [
-    -retPosition.left * widthScale,
-    -retPosition.top * heightScale,
-  ]
-  const end: [number, number] = [
-    widthScale * 100 + start[0],
-    heightScale * 100 + start[1],
-  ]
-
+  const frame = topImgWrapperPosition.value
+  const image = imgPosition.value
+  const percent = (value: number, total: number) => Math.max(0, Math.min(100, value / total * 100))
+  // 直接换算原生坐标，CSS字符串取整会让裁剪比例与框尺寸不同，导致实际拖动无法保存。
+  const start: [number, number] = [percent(frame.left, image.width), percent(frame.top, image.height)]
+  const end: [number, number] = [percent(frame.left + frame.width, image.width), percent(frame.top + frame.height, image.height)]
   currentRange.value = [start, end]
 }
 

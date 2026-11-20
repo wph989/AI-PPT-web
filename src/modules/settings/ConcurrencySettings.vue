@@ -1,5 +1,9 @@
 <template>
-  <article class="concurrency-panel design-card" aria-labelledby="concurrency-heading">
+  <SurfaceCard
+    as="article"
+    class="concurrency-panel design-card"
+    aria-labelledby="concurrency-heading"
+  >
     <header>
       <div>
         <h2 id="concurrency-heading" tabindex="-1">平台队列与并发</h2>
@@ -16,7 +20,7 @@
     <p v-if="loading" role="status">正在读取并发配置…</p>
     <p v-else-if="!rows.length && !error">当前没有可用的任务并发配置。</p>
     <p v-if="error && rows.length" role="status">当前为上次读取的配置与占用，请刷新后核对。</p>
-    <ElTable
+    <ResourceTable
       v-if="rows.length"
       :data="rows"
       class="design-table config-table"
@@ -35,7 +39,7 @@
         ><template #default="{ row }"
           ><ElButton @click="selectRow(row.config.id)">查看与调整</ElButton></template
         ></UiTableColumn0
-      ></ElTable
+      ></ResourceTable
     >
     <p class="muted">
       此处显示已保存的执行限额与有效执行占用。队列取件状态另需队列读取权限，与并发配置分别核对。
@@ -89,13 +93,16 @@
       <p v-if="row.message" role="status" class="notice">{{ row.message }}</p>
       <p v-if="row.error" role="alert" class="failure">{{ row.error }}</p>
     </section>
-    <ElButton native-type="submit" v-if="cursor" :disabled="loading" @click="load(true)"
-      >加载更多配置</ElButton
+    <LoadMoreButton native-type="submit" v-if="cursor" :disabled="loading" @click="load(true)"
+      >加载更多配置</LoadMoreButton
     >
-  </article>
+  </SurfaceCard>
 </template>
 <script setup lang="ts">
-import { ElTable, ElTableColumn, ElButton } from 'element-plus'
+import LoadMoreButton from '../ui/LoadMoreButton.vue'
+import SurfaceCard from '../ui/SurfaceCard.vue'
+import ResourceTable from '../ui/ResourceTable.vue'
+import { ElTableColumn, ElButton } from 'element-plus'
 
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import type { ConfigList, RuntimeConfig, RuntimeSetting } from '@aippt/protocol/types'

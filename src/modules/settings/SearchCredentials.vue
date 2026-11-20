@@ -1,5 +1,9 @@
 <template>
-  <article class="search-credentials design-card" aria-labelledby="search-credentials-heading">
+  <SurfaceCard
+    as="article"
+    class="search-credentials design-card"
+    aria-labelledby="search-credentials-heading"
+  >
     <header>
       <div>
         <h2 id="search-credentials-heading" tabindex="-1">联网搜索</h2>
@@ -56,9 +60,10 @@
       </form>
     </template>
     <ElButton v-else-if="!busy" @click="load" native-type="button">重试读取搜索配置</ElButton>
-  </article>
+  </SurfaceCard>
 </template>
 <script setup lang="ts">
+import SurfaceCard from '../ui/SurfaceCard.vue'
 import { ElButton } from 'element-plus'
 
 import { computed, onBeforeUnmount, onMounted, ref, shallowRef, watch } from 'vue'

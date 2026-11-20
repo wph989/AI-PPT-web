@@ -1,5 +1,9 @@
 <template>
-  <article class="design-card queue-overview" aria-labelledby="queue-overview-heading">
+  <SurfaceCard
+    as="article"
+    class="design-card queue-overview"
+    aria-labelledby="queue-overview-heading"
+  >
     <header>
       <div>
         <h2 id="queue-overview-heading" tabindex="-1">队列运行概览</h2>
@@ -33,7 +37,7 @@
           <dd>{{ items.reduce((sum, item) => sum + item.runningTasks, 0) }}</dd>
         </div>
       </dl>
-      <ElTable class="design-table" :data="items"
+      <ResourceTable class="design-table" :data="items"
         ><UiTableColumn0 min-width="200"
           ><template #header>队列</template
           ><template #default="{ row: item }">
@@ -57,21 +61,22 @@
             >{{ item.oldestWaitingSeconds }} 秒</template
           ></UiTableColumn0
         ><template #empty><span class="table-empty-placeholder" /></template
-      ></ElTable>
+      ></ResourceTable>
       <p class="muted">
         消息是任务执行的唤醒通知，可能重复；消息数与业务任务数分别统计。无取件连接时显示待恢复，不推断任务已停止。
       </p>
-      <p class="design-notice">
-        当前开放队列状态观测。暂停取件和工作单元管理暂未开放；暂停、恢复或取消业务任务请使用任务详情。
-      </p>
-      <ElButton v-if="cursor" :disabled="loading" @click="load(true)" native-type="button"
-        >读取更多队列</ElButton
+      <p class="design-notice">暂停、恢复或取消任务请使用任务详情。</p>
+      <LoadMoreButton v-if="cursor" :disabled="loading" @click="load(true)" native-type="button"
+        >读取更多队列</LoadMoreButton
       >
     </template>
-  </article>
+  </SurfaceCard>
 </template>
 <script setup lang="ts">
-import { ElTable, ElTableColumn, ElButton } from 'element-plus'
+import LoadMoreButton from '../ui/LoadMoreButton.vue'
+import SurfaceCard from '../ui/SurfaceCard.vue'
+import ResourceTable from '../ui/ResourceTable.vue'
+import { ElTableColumn, ElButton } from 'element-plus'
 
 import { onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import type { Queue, QueueList } from '@aippt/protocol/types'

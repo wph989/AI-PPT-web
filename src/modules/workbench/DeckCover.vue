@@ -5,14 +5,20 @@
       :slide="view.slides[0]"
       :width="view.width"
       :height="view.height"
+      :fit-height="true"
       @failed="failed"
     />
-    <span v-else role="status">{{ error || (loading ? '读取封面…' : '等待预览') }}</span>
+    <div v-else class="cover-state">
+      <span role="status">{{
+        error || (loading ? '读取封面…' : empty ? '空白文稿' : '等待预览')
+      }}</span>
+      <button v-if="error && canRead" type="button" @click.stop="load">重试封面</button>
+    </div>
   </div>
 </template>
 <script setup lang="ts">
-import { onBeforeUnmount, onMounted, ref, shallowRef, watch } from 'vue'
-import type { WorkspaceSnapshot } from '@aippt/protocol/types'
+import { computed, onBeforeUnmount, onMounted, ref, shallowRef, watch } from 'vue'
+import type { DocumentModel } from '@aippt/protocol/types'
 import { api } from '../shared/api'
 import { useSession } from '../identity/session'
 import { toPptistDocument, type PptistDocument } from '../editor/pptist-adapter'
@@ -26,7 +32,11 @@ const session = useSession(),
 const host = ref<HTMLElement>(),
   view = shallowRef<PptistDocument | null>(null)
 const loading = ref(false),
-  error = ref('')
+  error = ref(''),
+  empty = ref(false)
+const canRead = computed(
+  () => ownerId === session.me?.user.id && !!session.me?.personalActions.includes('deck.read')
+)
 let observer: IntersectionObserver | undefined,
   active = true,
   visible = false,
@@ -47,8 +57,10 @@ function failed(message: string) {
   error.value = message
 }
 async function load() {
+  if (!canRead.value || loading.value) return
   clear()
   error.value = ''
+  empty.value = false
   loading.value = true
   const current = generation
   const valid = () =>
@@ -57,17 +69,15 @@ async function load() {
     ownerId === session.me?.user.id &&
     !!session.me?.personalActions.includes('deck.read')
   try {
-    const { data } = await api.request<WorkspaceSnapshot>(`/decks/${props.deckId}/workspace`, {
-      schema: 'WorkspaceSnapshot',
+    const { data: model } = await api.request<DocumentModel>(`/decks/${props.deckId}/cover`, {
+      schema: 'DocumentModel',
     })
     if (!valid()) return
-    if (data.deck.id !== props.deckId || data.documentModel.deckId !== props.deckId)
-      throw new Error('封面文稿身份不一致')
-    const model = data.documentModel,
-      first = model.pages.find((page) => page.slideId === model.slideOrder[0])
+    if (model.deckId !== props.deckId) throw new Error('封面文稿身份不一致')
+    const first = model.pages.find((page) => page.slideId === model.slideOrder[0])
     emit('loaded', model.slideOrder.length)
     if (!first) {
-      error.value = '正文暂无页面'
+      empty.value = true
       return
     }
     const cover = { ...model, pages: [first], slideOrder: [first.slideId] }
@@ -100,6 +110,8 @@ onMounted(() => {
 watch(
   () => [props.deckId, props.updatedAt],
   () => {
+    clear()
+    loading.value = false
     if (visible) void load()
   }
 )
@@ -108,6 +120,7 @@ watch(
   () => {
     if (ownerId !== session.me?.user.id || !session.me?.personalActions.includes('deck.read'))
       failed('无权读取封面')
+    else if (visible) void load()
   }
 )
 onBeforeUnmount(() => {
@@ -124,11 +137,21 @@ onBeforeUnmount(() => {
   place-items: center;
   color: #52647d;
   background: #eef2f8;
-  font-size: 12px;
+  font-size: 13px;
   overflow: hidden;
 }
-.deck-cover-preview > span {
-  padding: 6px;
+.cover-state {
+  display: grid;
+  gap: 8px;
+  justify-items: center;
+  max-width: 100%;
+  padding: 12px;
   overflow-wrap: anywhere;
+  text-align: center;
+}
+.cover-state button {
+  min-height: 32px;
+  padding: 4px 10px;
+  font-size: 13px;
 }
 </style>

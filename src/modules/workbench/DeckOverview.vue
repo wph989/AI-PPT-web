@@ -47,17 +47,13 @@
       </form>
       <div v-if="!recent" class="collection-actions">
         <slot name="actions" /><ElButton
-          :disabled="busy || !!error || !canExportRead"
-          :title="
-            !canExportRead ? '需要文稿和导出历史读取权限' : error ? '请先重新读取文稿' : undefined
-          "
-          @click="openDownloads"
+          :disabled="!canExportRead"
+          :title="!canExportRead ? '需要文稿和导出历史读取权限' : undefined"
+          data-downloads-trigger
+          @click="emit('downloads')"
           >下载记录</ElButton
         >
-        <div class="view-toggle" aria-label="文稿显示方式">
-          <ElButton @click="layout = 'cards'" :aria-pressed="layout === 'cards'">卡片</ElButton
-          ><ElButton @click="layout = 'list'" :aria-pressed="layout === 'list'">列表</ElButton>
-        </div>
+        <CollectionViewToggle v-model="layout" label="文稿显示方式" />
       </div>
     </div>
     <p v-if="notice" role="status">{{ notice }}</p>
@@ -84,44 +80,48 @@
           >
         </p>
       </section>
-      <div
+      <ResourceGrid
+        :recent="recent"
         v-if="items.length && (recent || layout === 'cards')"
         class="deck-grid"
         :class="{ 'recent-grid': recent }"
       >
-        <article
+        <ResourceCard
           v-for="item in items"
           :key="item.id"
           :data-deck-id="item.id"
           :data-status="item.status"
           class="deck-card"
         >
-          <button
-            v-if="item.status !== 'trashed'"
-            class="recent-cover"
-            :aria-label="'打开文稿：' + item.title"
-            :disabled="!canAuthoring || item.status === 'needs_attention'"
-            @click="emit('open', item.id)"
-          >
-            <DeckCover
-              :deck-id="item.id"
-              :title="item.title"
-              :updated-at="item.updatedAt"
-              @loaded="pageCounts[item.id] = $event"
-            /><span v-if="pageCounts[item.id] !== undefined" class="cover-page-count"
-              >{{ pageCounts[item.id] }} 页</span
-            >
-          </button>
-          <div v-else class="unavailable-cover"><AppIcon name="file" /><span>回收站文稿</span></div>
+          <template #cover
+            ><div class="recent-cover">
+              <DeckCover
+                :deck-id="item.id"
+                :title="item.title"
+                :updated-at="item.updatedAt"
+                @loaded="pageCounts[item.id] = $event"
+              /><span v-if="pageCounts[item.id] !== undefined" class="cover-page-count"
+                >{{ pageCounts[item.id] }} 页</span
+              >
+              <button
+                v-if="item.status !== 'trashed'"
+                class="cover-open"
+                :aria-label="'打开文稿：' + item.title"
+                :disabled="!canAuthoring || item.status === 'needs_attention'"
+                @click="emit('open', item.id)"
+              /></div
+          ></template>
           <div class="deck-info">
             <div class="deck-heading">
               <h3>
+                <span v-if="item.status === 'trashed'" class="deck-title" :title="item.title">{{
+                  item.title
+                }}</span>
                 <button
+                  v-else
                   class="deck-title"
                   :title="item.title"
-                  :disabled="
-                    !canAuthoring || item.status === 'trashed' || item.status === 'needs_attention'
-                  "
+                  :disabled="!canAuthoring || item.status === 'needs_attention'"
                   @click="emit('open', item.id)"
                 >
                   {{ item.title }}
@@ -139,20 +139,31 @@
               ><span>{{ new Date(item.updatedAt).toLocaleDateString('zh-CN') }}</span
               ><span v-if="item.favorite" class="favorite-mark">已收藏</span>
             </div>
-            <div v-if="!recent" class="row-actions">
+            <div v-if="!recent || item.status === 'trashed'" class="row-actions">
               <ElButton
-                :disabled="
-                  !canAuthoring || item.status === 'trashed' || item.status === 'needs_attention'
-                "
-                :title="canAuthoring ? undefined : '当前账号没有会话读取权限'"
-                @click="emit('open', item.id)"
-                >打开文稿</ElButton
-              ><ElButton
-                :disabled="!canExportRead || item.status === 'trashed'"
-                @click="openExports(item, $event)"
-                >导出历史</ElButton
+                v-if="item.status === 'trashed'"
+                type="primary"
+                :disabled="!canLifecycle(item, 'restore')"
+                @click="openLifecycle(item, 'restore', $event)"
+                >恢复</ElButton
               >
+              <template v-else>
+                <ElButton
+                  :disabled="!canAuthoring || item.status === 'needs_attention'"
+                  :title="canAuthoring ? undefined : '当前账号没有会话读取权限'"
+                  @click="emit('open', item.id)"
+                  >打开文稿</ElButton
+                ><ElButton :disabled="!canExportRead" @click="openExports(item, $event)"
+                  >导出历史</ElButton
+                >
+              </template>
             </div>
+            <p
+              v-if="item.status === 'trashed' && !canLifecycle(item, 'restore')"
+              class="retention-note"
+            >
+              当前账号没有恢复此文稿的权限，请联系管理员恢复访问权限。
+            </p>
             <p v-if="item.status === 'trashed' && item.purgeAfter" class="retention-note">
               预计清理：{{ new Date(item.purgeAfter).toLocaleString('zh-CN', { hour12: false }) }}
             </p>
@@ -160,9 +171,9 @@
               文稿正在恢复或回收，请从文稿操作核对原请求。
             </p>
           </div>
-        </article>
-      </div>
-      <ElTable
+        </ResourceCard>
+      </ResourceGrid>
+      <ResourceTable
         v-else-if="items.length && layout === 'list'"
         :data="items"
         class="deck-table"
@@ -170,11 +181,11 @@
         ><DeckColumn label="演示文稿" min-width="300"
           ><template #default="{ row: item }"
             ><div class="deck-table-title">
+              <span v-if="item.status === 'trashed'" class="deck-title">{{ item.title }}</span>
               <button
+                v-else
                 class="deck-title"
-                :disabled="
-                  !canAuthoring || item.status === 'trashed' || item.status === 'needs_attention'
-                "
+                :disabled="!canAuthoring || item.status === 'needs_attention'"
                 @click="emit('open', item.id)"
               >
                 {{ item.title }}</button
@@ -193,24 +204,38 @@
           ><template #default="{ row: item }"
             ><div class="row-actions">
               <ElButton
-                link
-                :disabled="
-                  !canAuthoring || item.status === 'trashed' || item.status === 'needs_attention'
-                "
-                @click="emit('open', item.id)"
-                >打开文稿</ElButton
-              ><ElButton
-                link
-                :disabled="!canExportRead || item.status === 'trashed'"
-                @click="openExports(item, $event)"
-                >导出历史</ElButton
-              ><ActionMenu
+                v-if="item.status === 'trashed'"
+                type="primary"
+                :disabled="!canLifecycle(item, 'restore')"
+                @click="openLifecycle(item, 'restore', $event)"
+                >恢复</ElButton
+              >
+              <template v-else>
+                <ElButton
+                  link
+                  :disabled="!canAuthoring || item.status === 'needs_attention'"
+                  @click="emit('open', item.id)"
+                  >打开文稿</ElButton
+                ><ElButton link :disabled="!canExportRead" @click="openExports(item, $event)"
+                  >导出历史</ElButton
+                >
+              </template>
+              <ActionMenu
                 :data-deck-id="item.id"
                 :label="`文稿操作：${item.title}`"
                 :items="menuItems(item)"
                 @select="(key, trigger) => selectMenu(item, key, trigger)"
-              /></div></template></DeckColumn
-      ></ElTable>
+              />
+              <span
+                v-if="item.status === 'trashed' && !canLifecycle(item, 'restore')"
+                class="retention-note"
+              >
+                当前账号没有恢复此文稿的权限，请联系管理员恢复访问权限。
+              </span>
+            </div></template
+          ></DeckColumn
+        ></ResourceTable
+      >
       <div v-else class="design-empty">
         <AppIcon name="file" /><strong>{{
           query
@@ -250,43 +275,6 @@
         accept=".pptx,application/vnd.openxmlformats-officedocument.presentationml.presentation"
         @change="importFile"
     /></label>
-    <dialog
-      v-if="downloadsOpen"
-      ref="downloadsDialog"
-      class="resource-dialog downloads-picker"
-      aria-labelledby="downloads-title"
-      @cancel.prevent="closeDownloads"
-    >
-      <header>
-        <h2 id="downloads-title" ref="downloadsHeading" tabindex="-1">下载记录</h2>
-        <ElButton native-type="button" @click="closeDownloads">关闭</ElButton>
-      </header>
-      <p class="muted">
-        选择当前页文稿，查看对应保存版本的正式导出和下载记录。其他文稿可在目录搜索或翻页后选择。
-      </p>
-      <p v-if="!downloadDecks.length" role="status">
-        当前页没有可查看记录的文稿。回收站文稿需先恢复。
-      </p>
-      <form v-else @submit.prevent="chooseDownloadDeck">
-        <label for="download-deck">演示文稿</label>
-        <select id="download-deck" v-model="downloadDeckId">
-          <option value="">请选择文稿</option>
-          <option v-for="item in downloadDecks" :key="item.id" :value="item.id">
-            {{ item.title }}
-          </option>
-        </select>
-        <footer>
-          <ElButton
-            class="primary"
-            :disabled="!downloadDeckId || !canExportRead"
-            native-type="submit"
-            type="primary"
-          >
-            查看导出历史
-          </ElButton>
-        </footer>
-      </form>
-    </dialog>
     <ExportHistory
       v-if="exportDeck"
       :key="exportDeck.id"
@@ -316,7 +304,11 @@
   </div>
 </template>
 <script setup lang="ts">
-import { ElButton, ElTable, ElTableColumn, ElTabs, ElTabPane, ElSkeleton } from 'element-plus'
+import CollectionViewToggle from '../ui/CollectionViewToggle.vue'
+import ResourceCard from '../ui/ResourceCard.vue'
+import ResourceGrid from '../ui/ResourceGrid.vue'
+import ResourceTable from '../ui/ResourceTable.vue'
+import { ElButton, ElTableColumn, ElTabs, ElTabPane, ElSkeleton } from 'element-plus'
 import AppIcon from '../ui/AppIcon.vue'
 import ActionMenu, { type MenuAction } from '../ui/ActionMenu.vue'
 import CursorPager from '../ui/CursorPager.vue'
@@ -341,6 +333,7 @@ import { useSession } from '../identity/session'
 const props = defineProps<{ recent?: boolean }>()
 const overview = ref<HTMLElement>()
 const emit = defineEmits<{
+  downloads: []
   open: [deckId: string, saveVersion?: boolean]
   importFile: [file: File, trigger: HTMLElement]
 }>()
@@ -474,34 +467,6 @@ function openExportEditor() {
 function openExports(deck: Deck, event: Event | HTMLElement) {
   if (!canExportRead.value || deck.status === 'trashed') return
   exportTrigger.value = event instanceof HTMLElement ? event : (event.currentTarget as HTMLElement)
-  exportDeck.value = deck
-}
-const downloadsOpen = ref(false),
-  downloadsDialog = ref<HTMLDialogElement>(),
-  downloadsHeading = ref<HTMLElement>(),
-  downloadDeckId = ref('')
-let downloadsTrigger: HTMLElement | null = null
-const downloadDecks = computed(() => items.value.filter((deck) => deck.status !== 'trashed'))
-async function openDownloads(event: Event) {
-  if (!canExportRead.value) return
-  downloadsTrigger = event.currentTarget as HTMLElement
-  downloadDeckId.value = ''
-  downloadsOpen.value = true
-  await nextTick()
-  downloadsDialog.value?.showModal()
-  downloadsHeading.value?.focus()
-}
-function closeDownloads() {
-  downloadsDialog.value?.close()
-  downloadsOpen.value = false
-  void nextTick(() => downloadsTrigger?.focus())
-}
-function chooseDownloadDeck() {
-  const deck = downloadDecks.value.find((item) => item.id === downloadDeckId.value)
-  if (!deck || !canExportRead.value) return
-  downloadsDialog.value?.close()
-  downloadsOpen.value = false
-  exportTrigger.value = downloadsTrigger
   exportDeck.value = deck
 }
 function importFile(event: Event) {
@@ -660,15 +625,29 @@ function previous() {
   saveListLocation()
   void load()
 }
-onMounted(() => {
+onMounted(async () => {
   readListLocation()
   window.addEventListener('popstate', listPopstate)
-  void load()
+  const returnPosition = !props.recent ? window.history.state?.library : undefined
+  await load()
+  if (!active || !canRead.value || !returnPosition) return
+  await nextTick()
+  window.scrollTo({ top: Math.max(0, Number(returnPosition.scrollTop) || 0) })
+  if (returnPosition.focusDownloads)
+    overview.value
+      ?.querySelector<HTMLElement>('[data-downloads-trigger]')
+      ?.focus({ preventScroll: true })
+  if (typeof returnPosition.focusDeckId === 'string') {
+    // 查找重新渲染的授权节点，不向已卸载的原按钮或未授权资源返回焦点。
+    const deckNode = [
+      ...(overview.value?.querySelectorAll<HTMLElement>('[data-deck-id]') ?? []),
+    ].find((node) => node.dataset.deckId === returnPosition.focusDeckId)
+    deckNode?.querySelector<HTMLElement>('button')?.focus({ preventScroll: true })
+  }
 })
 onBeforeUnmount(() => {
   window.removeEventListener('popstate', listPopstate)
   active = false
-  downloadsDialog.value?.close()
 })
 watch(canRead, (allowed) => {
   if (allowed) {
@@ -692,7 +671,6 @@ watch(canRead, (allowed) => {
 watch(canExportRead, (allowed) => {
   if (!allowed) {
     exportDeck.value = null
-    closeDownloads()
   }
 })
 function menuItems(deck: Deck): MenuAction[] {
@@ -716,12 +694,14 @@ function menuItems(deck: Deck): MenuAction[] {
             deck.status === 'needs_attention' ||
             deck.ownerId !== session.me?.user.id,
         }))),
-    ...lifecycleActions(deck).map((action) => ({
-      ...action,
-      key: 'lifecycle:' + action.key,
-      disabled: !canLifecycle(deck, action.key),
-      danger: ['trash', 'purge'].includes(action.key),
-    })),
+    ...lifecycleActions(deck)
+      .filter((action) => deck.status !== 'trashed' || action.key !== 'restore')
+      .map((action) => ({
+        ...action,
+        key: 'lifecycle:' + action.key,
+        disabled: !canLifecycle(deck, action.key),
+        danger: ['trash', 'purge'].includes(action.key),
+      })),
   ]
 }
 function selectMenu(deck: Deck, key: string, trigger: HTMLElement) {
@@ -764,6 +744,8 @@ const DeckColumn = ElTableColumn<Deck>
   margin-bottom: 20px;
 }
 .deck-search {
+  /* 给搜索组明确的可用宽度，避免输入的弹性基准让表单按最小内容宽度收缩、动作另起一行。 */
+  flex: 1 1 600px;
   min-width: 0;
 }
 .search-line {
@@ -780,20 +762,6 @@ const DeckColumn = ElTableColumn<Deck>
   color: var(--ui-muted);
   font-size: 13px;
 }
-.deck-grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(270px, 1fr));
-  gap: 22px;
-}
-.recent-grid {
-  grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
-}
-.deck-card {
-  min-width: 0;
-  border: 1px solid var(--ui-border);
-  border-radius: 8px;
-  background: #fff;
-}
 .deck-card .recent-cover {
   position: relative;
   display: block;
@@ -803,8 +771,7 @@ const DeckColumn = ElTableColumn<Deck>
   aspect-ratio: 16 / 9;
   overflow: hidden;
   border: 0;
-  border-bottom: 1px solid var(--ui-border);
-  border-radius: 8px 8px 0 0;
+  border-radius: 0;
   background: #eef1f5;
 }
 .recent-cover :deep(.deck-cover-preview) {
@@ -821,8 +788,23 @@ const DeckColumn = ElTableColumn<Deck>
   background: #263547d9;
   font-size: 12px;
 }
-.deck-info {
-  padding: 16px;
+.cover-open {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  padding: 0;
+  border: 0;
+  background: transparent;
+}
+.cover-open:hover {
+  background: transparent;
+}
+.cover-open:disabled {
+  opacity: 1;
+}
+.recent-cover :deep(.cover-state button) {
+  position: relative;
+  z-index: 1;
 }
 .deck-heading {
   display: flex;
@@ -890,16 +872,6 @@ const DeckColumn = ElTableColumn<Deck>
   color: var(--ui-muted);
   font-size: 13px;
 }
-.unavailable-cover {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 12px;
-  aspect-ratio: 16 / 9;
-  color: var(--ui-muted);
-  background: #f0f2f5;
-  border-radius: 8px 8px 0 0;
-}
 .design-empty > .app-icon {
   display: block;
   width: 30px;
@@ -936,11 +908,6 @@ const DeckColumn = ElTableColumn<Deck>
   height: 1px;
   overflow: hidden;
   clip-path: inset(50%);
-}
-.downloads-picker footer {
-  display: flex;
-  justify-content: flex-end;
-  margin-top: 22px;
 }
 .deck-table-title {
   display: flex;

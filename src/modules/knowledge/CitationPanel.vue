@@ -28,13 +28,14 @@
       <ElButton native-type="button" :aria-disabled="busy" @click="load(false)"
         >刷新引用状态</ElButton
       >
-      <ElButton v-if="cursor" native-type="button" :aria-disabled="busy" @click="load(true)">
+      <LoadMoreButton v-if="cursor" native-type="button" :aria-disabled="busy" @click="load(true)">
         加载更多引用
-      </ElButton>
+      </LoadMoreButton>
     </div>
   </details>
 </template>
 <script setup lang="ts">
+import LoadMoreButton from '../ui/LoadMoreButton.vue'
 import { ElButton } from 'element-plus'
 
 import { computed, onActivated, onBeforeUnmount, onDeactivated, onMounted, ref, watch } from 'vue'

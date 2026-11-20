@@ -26,7 +26,9 @@
     <template v-else>
       <ConcurrencySettings v-show="activeSection === 'capacity'" />
       <SearchCredentials v-show="activeSection === 'search'" />
-      <article
+      <SurfaceCard
+        as="article"
+        variant="panel"
         v-for="panel in panels"
         v-show="activeSection === panel.kind"
         :key="panel.kind"
@@ -96,11 +98,12 @@
             <span v-if="!canManage">当前账号可查看设置，修改需管理权限。</span>
           </div>
         </form>
-      </article>
+      </SurfaceCard>
     </template>
   </section>
 </template>
 <script setup lang="ts">
+import SurfaceCard from '../ui/SurfaceCard.vue'
 import { ElButton, ElTabs, ElTabPane } from 'element-plus'
 
 import { computed, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
@@ -402,13 +405,6 @@ onBeforeUnmount(() => {
 .settings-heading p {
   color: #52647d;
   font-size: 15px;
-}
-.policy-panel {
-  padding: 20px;
-  border: 1px solid #e1e7ef;
-  border-radius: 12px;
-  background: white;
-  margin-bottom: 16px;
 }
 .panel-heading {
   display: flex;

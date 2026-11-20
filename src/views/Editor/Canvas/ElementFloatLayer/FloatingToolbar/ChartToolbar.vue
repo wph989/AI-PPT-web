@@ -4,7 +4,7 @@
       <i-icon-park-outline:edit class="icon" />
       <span>编辑数据</span>
     </button>
-    <Popover trigger="click">
+    <Popover trigger="click" :focus-content="true">
       <template #content>
         <div class="chart-type-list">
           <PopoverMenuItem
@@ -26,11 +26,10 @@
 <script lang="ts" setup>
 import { type Ref } from 'vue'
 import { storeToRefs } from 'pinia'
-import { useSlidesStore, useMainStore } from '@/store'
+import { useMainStore } from '@/store'
 import type { ChartType, PPTChartElement } from '@/types/slides'
 import { CHART_TYPE_MAP } from '@/configs/chart'
 import emitter, { EmitterEvents } from '@/utils/emitter'
-import useHistorySnapshot from '@/hooks/useHistorySnapshot'
 
 import Popover from '@/components/Popover.vue'
 import PopoverMenuItem from '@/components/PopoverMenuItem.vue'
@@ -39,14 +38,11 @@ defineProps<{
   elementInfo: PPTChartElement
 }>()
 
-const slidesStore = useSlidesStore()
-const { handleElement, handleElementId } = storeToRefs(useMainStore())
+const { handleElement } = storeToRefs(useMainStore())
 
 const handleChartElement = handleElement as Ref<PPTChartElement>
 
 const chartList: ChartType[] = ['bar', 'column', 'line', 'area', 'scatter', 'pie', 'ring', 'radar']
-
-const { addHistorySnapshot } = useHistorySnapshot()
 
 const openDataEditor = () => {
   emitter.emit(EmitterEvents.OPEN_CHART_DATA_EDITOR)
@@ -54,8 +50,8 @@ const openDataEditor = () => {
 
 const changeChartType = (type: ChartType) => {
   if (!handleChartElement.value || handleChartElement.value.chartType === type) return
-  slidesStore.updateElement({ id: handleElementId.value, props: { chartType: type } })
-  addHistorySnapshot()
+  // 类型转换需要确认数据角色和合法性，交接原数据编辑器后再统一提交历史。
+  emitter.emit(EmitterEvents.OPEN_CHART_DATA_EDITOR, type)
 }
 </script>
 
@@ -92,7 +88,7 @@ const changeChartType = (type: ChartType) => {
   }
   span {
     flex-shrink: 0;
-    font-size: 12px;
+    font-size: 15px;
     margin-left: 5px;
   }
 }

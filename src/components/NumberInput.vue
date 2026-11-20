@@ -12,6 +12,8 @@
     <div class="input-wrap">
       <input
         type="text"
+        :aria-label="label || placeholder || undefined"
+        inputmode="decimal"
         :disabled="disabled"
         v-model="number" 
         :placeholder="placeholder"
@@ -20,6 +22,8 @@
         @blur="$event => handleBlur($event)"
         @change="$event => emit('change', $event)"
         @keydown.enter="$event => handleEnter($event)"
+        @keydown.up.prevent="number = Math.min(max, Number(number) + step)"
+        @keydown.down.prevent="number = Math.max(min, Number(number) - step)"
       />
       <div class="handlers">
         <span class="handler" @click="number += step">
@@ -41,6 +45,7 @@ import { ref, watch } from 'vue'
 
 const props = withDefaults(defineProps<{
   value: number
+  label?: string
   disabled?: boolean
   placeholder?: string
   min?: number

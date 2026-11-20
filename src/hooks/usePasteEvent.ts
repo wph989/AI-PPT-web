@@ -15,6 +15,9 @@ export default () => {
    * @param e ClipboardEvent
    */
   const pasteListener = (e: ClipboardEvent) => {
+    // 弹窗和表单自行处理粘贴；残留画布焦点不能把同一份图表数据再次插入为文本对象。
+    const target = e.target instanceof Element ? e.target : null
+    if (e.defaultPrevented || target?.closest('input, textarea, select, [contenteditable="true"], [role="dialog"]')) return
     if (!editorAreaFocus.value && !thumbnailsFocus.value) return
     if (disableHotkeys.value) return
 

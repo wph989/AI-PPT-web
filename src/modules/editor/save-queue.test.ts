@@ -63,6 +63,7 @@ function fixture() {
         removedElementIds: result.removedElementIds,
         removedSlideIds: result.removedSlideIds,
         normalizedChanges: command.changes,
+        ...(command.undoRelation ? { undoRelation: command.undoRelation } : {}),
         ruleVersion: 'document-rules.v1',
       }
       expect(publicValidator.check('DocumentOperationReceipt', receipt)).toEqual([])
@@ -128,6 +129,46 @@ function fixture() {
 }
 
 describe('文稿串行保存与离线恢复', () => {
+  it('受控撤销保存空意图，丢失响应刷新后核对原回执，不应用客户端旧整稿', async () => {
+    const f = fixture(),
+      sourceId = crypto.randomUUID()
+    f.workspace.operationHistory = { undo: sourceId, redo: null }
+    const submit = f.transport.submit.getMockImplementation()!
+    f.transport.submit.mockImplementation(async (command) => {
+      expect(command.changes).toEqual([])
+      expect(command.undoRelation).toEqual({ kind: 'undo', operationId: sourceId })
+      f.workspace.documentModel.pages[0].elements[0].geometry.x = 44
+      await submit(command)
+      f.workspace.operationHistory = { undo: null, redo: command.operationId }
+      throw new ApiError(503, 'UNAVAILABLE', '响应丢失', null)
+    })
+    const initial = cloneJson(f.queue.snapshot.projected)
+    await f.queue.enqueueHistory('undo', sourceId)
+    expect(f.queue.snapshot.projected.pages[0].elements[0].geometry).toEqual(
+      initial.pages[0].elements[0].geometry
+    )
+    await expect(f.queue.flush()).rejects.toThrow('响应丢失')
+    const original = cloneJson(f.state())
+    validateEditorRecovery(original, original.ownerId, original.deckId)
+    const recovered = new DocumentSaveQueue(original, f.storage, f.transport, () => true)
+    const actual = await recovered.flush()
+    expect(actual.pages[0].elements[0].geometry.x).toBe(44)
+    expect(f.transport.submit).toHaveBeenCalledTimes(1)
+    expect(f.transport.receipt).toHaveBeenCalledWith(original.edits[0].command.operationId)
+    expect(recovered.snapshot.edits).toHaveLength(0)
+    expect(recovered.history?.redo).toBe(original.edits[0].command.operationId)
+  })
+  it('历史入口变化或仍有本地编辑时不创建新撤销请求', async () => {
+    const f = fixture(),
+      sourceId = crypto.randomUUID()
+    f.workspace.operationHistory = { undo: crypto.randomUUID(), redo: null }
+    await expect(f.queue.enqueueHistory('undo', sourceId)).rejects.toThrow('编辑历史已变化')
+    expect(f.queue.snapshot.edits).toHaveLength(0)
+    f.workspace.operationHistory.undo = sourceId
+    await f.queue.enqueue(f.moved(80), f.queue.snapshot.projected.slideOrder)
+    await expect(f.queue.enqueueHistory('undo', sourceId)).rejects.toThrow('请先核对原保存结果')
+    expect(f.transport.submit).not.toHaveBeenCalled()
+  })
   it('未发送的对象冲突可比较并明确放弃，读取最新稿后继续编辑', async () => {
     const f = fixture()
     await f.queue.enqueue(f.moved(80), f.queue.snapshot.projected.slideOrder)

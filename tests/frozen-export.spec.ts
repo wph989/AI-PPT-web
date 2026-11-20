@@ -1,5 +1,7 @@
 import { inflateRawSync } from 'node:zlib'
+import { writeFile } from 'node:fs/promises'
 import { expect, test } from '@playwright/test'
+import type { ChartType, Slide } from '../src/types/slides'
 
 // 读取实际生成包的中央目录，验证原生对象和内嵌数据，而不是用mock证明导出器调用。
 function unpack(bytes: number[]): Map<string, Buffer> {
@@ -24,6 +26,124 @@ function unpack(bytes: number[]): Map<string, Buffer> {
   }
   return files
 }
+
+test('八种图表导出的原生XML和内嵌工作簿保持数据、循环配色、系列覆盖及样式', async ({
+  page,
+}, info) => {
+  await page.route('**/api/v1/**', (route) =>
+    route.fulfill({ status: 401, json: { code: 'UNAUTHORIZED' } })
+  )
+  await page.goto('/')
+  await expect(page.getByRole('button', { name: '使用组织账号登录' })).toBeVisible()
+  const output = await page.evaluate(async () => {
+    const load = (path: string) => import(/* @vite-ignore */ path)
+    const { default: useExport } = await load('/src/hooks/useExport.ts')
+    const types: ChartType[] = ['bar', 'column', 'line', 'area', 'pie', 'ring', 'scatter', 'radar']
+    const slides: Slide[] = types.map((chartType, index) => {
+      const circular = ['pie', 'ring'].includes(chartType)
+      const series = circular
+        ? [[11, 22, 33]]
+        : [
+            [11, 22, 33],
+            [44, 55, 66],
+            [77, 88, 99],
+            [111, 122, 133],
+          ]
+      return {
+        id: `chart-page-${index}`,
+        elements: [
+          {
+            id: `chart-${index}`,
+            type: 'chart',
+            chartType,
+            left: 100,
+            top: 80,
+            width: 600,
+            height: 350,
+            rotate: 0,
+            themeColors: ['#3157d5', '#70ad47'],
+            seriesColors: circular ? undefined : ['#8844aa'],
+            textColor: '#123456',
+            lineColor: '#b0bfd0',
+            options: {
+              stack: ['bar', 'column', 'line', 'area'].includes(chartType),
+              lineSmooth: chartType === 'line',
+            },
+            data: {
+              labels: ['交付数', '采用数', '复用数'],
+              legends: series.map((_, i) => `团队${i + 1}`),
+              series: chartType === 'scatter' ? [[1, 2, 3], ...series] : series,
+            },
+          },
+        ],
+      }
+    })
+    const context = {
+      slides,
+      title: '八种图表样式验收',
+      viewportSize: 1000,
+      pageSizePt: { width: 720, height: 405 },
+      sourceSha256: 'c'.repeat(64),
+      theme: {
+        themeColors: ['#3157d5', '#70ad47'],
+        fontColor: '#123456',
+        fontName: 'Arial',
+        backgroundColor: '#ffffff',
+        shadow: { h: 0, v: 0, blur: 0, color: '#000000' },
+        outline: { width: 0, color: '#000000', style: 'solid' as const },
+      },
+    }
+    const blob = await useExport(context).exportPPTX(slides, false, false)
+    return Array.from(new Uint8Array(await blob.arrayBuffer()))
+  })
+  const files = unpack(output)
+  // 即使使用终端报告器也保留实际文件，便于后续核对和桌面软件验收。
+  const artifact = info.outputPath('native-chart-appearance.pptx')
+  await writeFile(artifact, Buffer.from(output))
+  await info.attach('native-chart-appearance.pptx', {
+    path: artifact,
+    contentType: 'application/vnd.openxmlformats-officedocument.presentationml.presentation',
+  })
+  const chartPaths = [...files.keys()]
+    .filter((path) => /^ppt\/charts\/chart\d+\.xml$/.test(path))
+    .sort((a, b) => a.localeCompare(b, undefined, { numeric: true }))
+  expect(chartPaths).toHaveLength(8)
+  const tags = [
+    'barChart',
+    'barChart',
+    'lineChart',
+    'areaChart',
+    'pieChart',
+    'doughnutChart',
+    'scatterChart',
+    'radarChart',
+  ]
+  chartPaths.forEach((path, index) => {
+    const xml = files.get(path)!.toString('utf8')
+    expect(xml).toContain(`<c:${tags[index]}`)
+    expect(xml).toContain('<c:v>33</c:v>')
+    expect(xml).toContain('123456')
+    if ([0, 1, 2, 3].includes(index)) expect(xml).toContain('<c:grouping val="stacked"')
+    if (index === 2) expect(xml).toContain('<c:smooth val="1"')
+    if (![4, 5].includes(index)) {
+      expect(xml).toContain('B0BFD0')
+      const colors = [...xml.matchAll(/<c:ser>([\s\S]*?)<\/c:ser>/g)].map((match) =>
+        match[1].match(/<a:srgbClr val="([A-Fa-f0-9]+)"/)?.[1].toUpperCase()
+      )
+      expect(colors).toEqual(['8844AA', '70AD47', '3157D5', '70AD47'])
+    } else {
+      expect(xml).toContain('3157D5')
+      expect(xml).toContain('70AD47')
+      expect(xml).toContain('<c:showCatName val="1"')
+    }
+  })
+  const workbooks = [...files.keys()].filter((path) => /^ppt\/embeddings\/[^/]+\.xlsx$/.test(path))
+  expect(workbooks).toHaveLength(8)
+  for (const path of workbooks) {
+    const workbook = unpack(Array.from(files.get(path)!))
+    expect(workbook.get('xl/worksheets/sheet1.xml')!.toString('utf8')).toContain('<v>33</v>')
+  }
+})
 
 test('冻结PPTist导出真实Blob保留原尺寸、页序、备注、原生表格图表和内嵌数据', async ({
   page,

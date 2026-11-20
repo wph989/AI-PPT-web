@@ -1,6 +1,7 @@
 export const views = [
   'home',
   'library',
+  'downloads',
   'templates',
   'knowledge',
   'settings',

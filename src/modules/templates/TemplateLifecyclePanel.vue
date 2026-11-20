@@ -24,14 +24,14 @@
     >
       保存共享范围
     </ElButton>
-    <ElButton
+    <LoadMoreButton
       v-if="session.workspaceCursor"
       :disabled="session.busy || busy || !!pending"
       @click="session.moreWorkspaces"
       native-type="button"
     >
       加载更多共享团队
-    </ElButton>
+    </LoadMoreButton>
     <ElButton
       :disabled="busy || !!pending || blocked || !canManage || template.status === 'inactive'"
       @click="start('deactivate')"
@@ -54,6 +54,7 @@
   </section>
 </template>
 <script setup lang="ts">
+import LoadMoreButton from '../ui/LoadMoreButton.vue'
 import { ElButton } from 'element-plus'
 
 import { onBeforeUnmount, ref, watch } from 'vue'

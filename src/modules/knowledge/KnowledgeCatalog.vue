@@ -32,7 +32,7 @@
       </div>
     </header>
     <div v-show="!sourceKnowledge" class="knowledge-overview">
-      <div class="catalog-scope-bar">
+      <SurfaceCard as="div" variant="inline" class="catalog-scope-bar">
         <label
           >知识库范围<select
             v-model="scope"
@@ -45,15 +45,15 @@
             </option>
           </select></label
         ><span>{{ scope === 'personal' ? '个人资料' : '团队共享资料' }}</span
-        ><ElButton
+        ><LoadMoreButton
           v-if="session.workspaceCursor"
           :disabled="session.busy || editorOpen || !!sourceKnowledge"
           @click="session.moreWorkspaces"
-          >加载更多团队</ElButton
+          >加载更多团队</LoadMoreButton
         ><ElButton v-if="authorizationFailed" @click="refreshCurrentScope"
           >重新核对团队权限</ElButton
         >
-      </div>
+      </SurfaceCard>
       <p
         v-if="canRead && (!canCreate || !actions.includes('source.read'))"
         class="design-notice"
@@ -88,19 +88,10 @@
         <p class="muted">
           本页 {{ items.length }} 个知识库 · {{ total === null ? '总数待统计' : `共 ${total} 个` }}
         </p>
-        <div class="view-toggle" aria-label="知识库显示方式">
-          <ElButton
-            :aria-pressed="layout === 'cards'"
-            @click="layout = 'cards'"
-            native-type="button"
-            >卡片</ElButton
-          ><ElButton :aria-pressed="layout === 'list'" @click="layout = 'list'" native-type="button"
-            >列表</ElButton
-          >
-        </div>
+        <CollectionViewToggle v-model="layout" label="知识库显示方式" />
       </div>
-      <div v-if="layout === 'cards'" class="catalog-cards">
-        <article v-for="item in items" :key="item.id">
+      <ResourceGrid v-if="layout === 'cards'" class="catalog-cards">
+        <ResourceCard v-for="item in items" :key="item.id">
           <div class="knowledge-card-heading">
             <span class="knowledge-card-icon" aria-hidden="true">
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6">
@@ -152,10 +143,10 @@
               删除知识库
             </ElButton>
           </div>
-        </article>
-      </div>
+        </ResourceCard>
+      </ResourceGrid>
       <div v-if="layout === 'list' || !items.length" class="knowledge-table">
-        <ElTable
+        <ResourceTable
           v-if="layout === 'list'"
           class="design-table"
           :data="items"
@@ -232,7 +223,7 @@
               </div>
             </template></UiTableColumn0
           ><template #empty><span class="table-empty-placeholder" /></template
-        ></ElTable>
+        ></ResourceTable>
         <div v-if="!items.length" class="design-empty" role="status">
           {{
             !canRead
@@ -319,7 +310,13 @@
   </section>
 </template>
 <script setup lang="ts">
-import { ElTable, ElTableColumn, ElButton } from 'element-plus'
+import SurfaceCard from '../ui/SurfaceCard.vue'
+import LoadMoreButton from '../ui/LoadMoreButton.vue'
+import CollectionViewToggle from '../ui/CollectionViewToggle.vue'
+import ResourceCard from '../ui/ResourceCard.vue'
+import ResourceGrid from '../ui/ResourceGrid.vue'
+import ResourceTable from '../ui/ResourceTable.vue'
+import { ElTableColumn, ElButton } from 'element-plus'
 
 import { computed, nextTick, onActivated, onBeforeUnmount, onDeactivated, ref, watch } from 'vue'
 import type { KnowledgeBase, KnowledgeList, Workspace } from '@aippt/protocol/types'
@@ -332,7 +329,7 @@ import KnowledgeDeleteDialog from './KnowledgeDeleteDialog.vue'
 import { pendingKnowledgeDeletions } from './knowledge-command-recovery'
 const session = useSession()
 const sourceLocked = ref(false)
-const layout = ref('list'),
+const layout = ref<'cards' | 'list'>('list'),
   limit = ref(10),
   total = ref<number | null>(null),
   pageCursor = ref<string | null>(null),
@@ -686,11 +683,7 @@ const UiTableColumn0 = ElTableColumn<UiTableRow0>
   display: flex;
   align-items: center;
   gap: 16px;
-  padding: 18px 20px;
   margin-bottom: 24px;
-  border: 1px solid var(--ui-border);
-  border-radius: 8px;
-  background: #fff;
 }
 .catalog-scope-bar label {
   display: flex;
@@ -741,20 +734,6 @@ const UiTableColumn0 = ElTableColumn<UiTableRow0>
 }
 .knowledge-row-actions .el-button--danger {
   color: var(--el-color-danger);
-}
-.catalog-cards {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(290px, 1fr));
-  gap: 20px;
-}
-.catalog-cards article {
-  display: flex;
-  flex-direction: column;
-  min-width: 0;
-  padding: 22px;
-  border: 1px solid var(--ui-border);
-  border-radius: 8px;
-  background: #fff;
 }
 .knowledge-card-heading {
   display: flex;

@@ -333,7 +333,7 @@ for (const workspaceId of [undefined, '00000000-0000-4000-8000-000000000099'])
     await openConversation(page)
     await expect(page.getByRole('heading', { name: '年度经营汇报', exact: true })).toBeVisible()
     await expect(page.getByText('面向管理层，解释经营数据', { exact: true })).toBeVisible()
-    await expect(page.getByLabel('本次创作方式')).toBeVisible()
+    await expect(page.getByLabel('本次创作方式')).toHaveCount(0)
     await expect(page.getByRole('button', { name: '选择或上传附件', exact: true })).toBeHidden()
     await page.locator('.message-options summary').focus()
     await page.keyboard.press('Enter')
@@ -343,13 +343,14 @@ for (const workspaceId of [undefined, '00000000-0000-4000-8000-000000000099'])
     await page.getByRole('button', { name: '附加此版本', exact: true }).click()
     await expect(page.getByText(/经营旧版.pdf · 版本 1/)).toBeVisible()
     expect(await page.locator('form form').count()).toBe(0)
-    await page.getByLabel('本次对话目标').selectOption(pageId)
+    await expect(page.getByLabel('本次对话目标')).toHaveCount(0)
     await page.getByLabel('消息', { exact: true }).fill('解释第一页面向管理层的内容')
     await page.getByRole('button', { name: '发送消息', exact: true }).click()
     await expect(page.getByRole('button', { name: '核对上次消息', exact: true })).toBeVisible()
     expect(submissions[0].body).toMatchObject({
       attachmentIds: [id],
-      target: { scope: 'page', pageIds: [pageId] },
+      target: { scope: 'deck' },
+      intentHint: 'auto',
       basis: {
         contentRevision: 7,
         structureRevision: 2,

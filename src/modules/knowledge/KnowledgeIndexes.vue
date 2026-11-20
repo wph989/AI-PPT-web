@@ -32,7 +32,7 @@
     <p v-if="canManage && !loading && !error && !models.length" class="muted">
       尚无固定维度的可用 Embedding 功能绑定。可在模型与功能设置中配置。
     </p>
-    <ElTable v-if="indexes.length" class="design-table" :data="indexes"
+    <ResourceTable v-if="indexes.length" class="design-table" :data="indexes"
       ><UiTableColumn0 min-width="200"
         ><template #header>代次</template
         ><template #default="{ row: index }">
@@ -62,15 +62,17 @@
           }}
         </template></UiTableColumn0
       ><template #empty><span class="table-empty-placeholder" /></template
-    ></ElTable>
+    ></ResourceTable>
     <p v-else-if="!loading && !error" class="muted">暂无索引，检索会明确降级为中文词法召回。</p>
-    <ElButton v-if="nextCursor" :disabled="loading" @click="more" native-type="button"
-      >加载更多索引</ElButton
+    <LoadMoreButton v-if="nextCursor" :disabled="loading" @click="more" native-type="button"
+      >加载更多索引</LoadMoreButton
     >
   </section>
 </template>
 <script setup lang="ts">
-import { ElTable, ElTableColumn, ElButton } from 'element-plus'
+import LoadMoreButton from '../ui/LoadMoreButton.vue'
+import ResourceTable from '../ui/ResourceTable.vue'
+import { ElTableColumn, ElButton } from 'element-plus'
 
 import { onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import type {

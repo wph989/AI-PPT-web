@@ -16,14 +16,14 @@
             <option v-for="deck in decks" :key="deck.id" :value="deck.id">{{ deck.title }}</option>
           </select></label
         >
-        <ElButton
+        <LoadMoreButton
           v-if="deckCursor"
           native-type="button"
           :disabled="busy || !!command"
           @click="loadDecks(true)"
         >
           加载更多文稿
-        </ElButton>
+        </LoadMoreButton>
         <label
           >检索渠道<select v-model="kind" aria-label="检索渠道" :disabled="busy || !!command">
             <option value="knowledge">当前知识库</option>
@@ -82,6 +82,7 @@
   </section>
 </template>
 <script setup lang="ts">
+import LoadMoreButton from '../ui/LoadMoreButton.vue'
 import { ElButton } from 'element-plus'
 
 import { computed, onBeforeUnmount, ref, watch } from 'vue'

@@ -1,9 +1,11 @@
 import { debounce, throttle} from 'lodash'
 import { useSnapshotStore } from '@/store'
-import { onBeforeUnmount } from 'vue'
+import { inject, onBeforeUnmount } from 'vue'
+import { cloudHistoryKey } from '@/modules/editor/pptist-context'
 
 export default () => {
   const snapshotStore = useSnapshotStore()
+  const cloudHistory = inject(cloudHistoryKey, null)
 
   // 添加历史快照(历史记录)
   const addHistorySnapshot = debounce(function() {
@@ -12,12 +14,14 @@ export default () => {
 
   // 重做
   const redo = throttle(function() {
-    snapshotStore.reDo()
+    if (cloudHistory) cloudHistory.redo()
+    else snapshotStore.reDo()
   }, 100, { leading: true, trailing: false })
 
   // 撤销
   const undo = throttle(function() {
-    snapshotStore.unDo()
+    if (cloudHistory) cloudHistory.undo()
+    else snapshotStore.unDo()
   }, 100, { leading: true, trailing: false })
 
   // 上游动作栈只属于本次工作台；卸载后不能由迟到防抖回调写入下一份文稿。

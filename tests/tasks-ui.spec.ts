@@ -56,6 +56,69 @@ async function screenshot(page: Page, info: TestInfo, name: string) {
   await page.setViewportSize({ width: 1440, height: 1000 })
 }
 
+test('任务列表与详情分别占据主区，返回保留筛选和键盘入口', async ({ page }, info) => {
+  await fixture(page, async () => false)
+  await page.goto('/')
+  await navigate(page, '我的任务')
+  await expect(page.locator('.task-detail')).toHaveCount(0)
+  await page.getByLabel('搜索任务', { exact: true }).fill('内容检查')
+  await page.getByRole('button', { name: '查询', exact: true }).click()
+  const trigger = page.getByRole('button', { name: /内容检查.*详情/ })
+  await trigger.focus()
+  await trigger.press('Enter')
+  await expect(page.locator('.task-list')).toBeHidden()
+  await expect(page.locator('#detail-heading')).toBeFocused()
+  await screenshot(page, info, 'task-detail-main')
+  await page.getByRole('button', { name: '返回任务列表', exact: true }).click()
+  await expect(page.locator('.task-list')).toBeVisible()
+  await expect(page.getByLabel('搜索任务', { exact: true })).toHaveValue('内容检查')
+  await expect(trigger).toBeFocused()
+  await screenshot(page, info, 'task-list-main')
+})
+
+for (const mode of ['allowed', 'denied', 'unlinked'] as const)
+  test(`任务正文等待提示与${mode}入口一致`, async ({ page }) => {
+    const task = await fixture(page, async (route, path) => {
+      if (path !== '/me') return false
+      await route.fulfill({
+        json: {
+          user: { id: draftFixture().task.ownerId, displayName: '任务核验员' },
+          csrfToken: 'test',
+          personalActions: [
+            'task.read',
+            ...(mode === 'denied' ? [] : ['deck.read', 'authoring.read']),
+          ],
+          platformActions: [],
+          session: {
+            createdAt: draftNow,
+            idleExpiresAt: draftNow,
+            absoluteExpiresAt: draftNow,
+            authorizationRevision: 1,
+            identityCheckedAt: draftNow,
+          },
+        },
+      })
+      return true
+    })
+    task.state = 'waiting'
+    task.waitReason = 'frontend_conversion'
+    if (mode === 'unlinked') task.deckId = null
+    await page.goto('/')
+    await navigate(page, '我的任务')
+    const message =
+      mode === 'allowed'
+        ? '请打开文稿，完成页面转换。'
+        : mode === 'denied'
+          ? '此任务需要在文稿中继续处理。当前账号缺少文稿或会话读取权限，请联系管理员恢复访问权限。'
+          : '任务缺少关联文稿，无法继续处理。请联系管理员核对任务关联。'
+    await expect(page.locator('.task-list')).toContainText(message)
+    await page.getByRole('button', { name: /内容检查.*详情/ }).click()
+    await expect(page.locator('.task-detail')).toContainText(message)
+    const open = page.getByRole('button', { name: '打开关联文稿', exact: true })
+    if (mode === 'allowed') await expect(open).toBeEnabled()
+    else await expect(open).toHaveCount(0)
+  })
+
 test('已取消任务的有效检查点不承诺恢复，旧控制回执明确为受理时状态', async ({ page }) => {
   const task = await fixture(page, async () => false)
   Object.assign(task, {
@@ -146,7 +209,7 @@ test('任务分页失败保持页码、条件失败清空旧快照，卡片和�
   await page.keyboard.press('Escape')
   await expect(cancel).toHaveCount(0)
   await expect(
-    page.locator('.task-cards').getByRole('button', { name: '取消', exact: true })
+    page.locator('.task-detail').getByRole('button', { name: '取消任务', exact: true })
   ).toBeFocused()
   await screenshot(page, info, 'p36-detail')
 })

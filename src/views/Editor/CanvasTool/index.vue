@@ -43,21 +43,23 @@
           <span class="arrow"><i-icon-park-outline:down /></span>
         </Popover>
       </div>
-      <div class="insert-handler-item group-btn" :class="{ 'active': creatingCustomShape || creatingElement?.type === 'shape' }" v-tooltip="'插入形状'" :offset="10" :inert="cloudEditor || undefined" :aria-disabled="cloudEditor" title="形状库尚未完成完整保存映射">
-        <Popover trigger="click" style="height: 100%;" v-model:value="shapePoolVisible" :offset="10">
+      <div class="insert-handler-item group-btn" :class="{ 'active': creatingCustomShape || creatingElement?.type === 'shape' }" v-tooltip="'插入形状'">
+        <Popover trigger="manual" style="height: 100%;" v-model:value="shapePoolVisible" :offset="10">
           <template #content>
-            <ShapePool @select="shape => drawShape(shape)" />
+            <ShapePool @select="shape => drawShape(shape)" @close="closeShapePool" />
           </template>
-          <div class="group-btn-main"><i-icon-park-outline:graphic-design class="icon" /> <span class="text">形状</span></div>
+          <button ref="shapeTrigger" type="button" class="group-btn-main" aria-label="插入形状" :aria-expanded="shapePoolVisible" @click="shapePoolVisible = !shapePoolVisible" @keydown.esc.stop.prevent="closeShapePool"><i-icon-park-outline:graphic-design class="icon" /> <span class="text">形状</span></button>
         </Popover>
         
-        <Popover trigger="click" v-model:value="shapeMenuVisible" style="height: 100%;" :offset="10">
+        <Popover trigger="manual" v-model:value="shapeMenuVisible" style="height: 100%;" :offset="10">
           <template #content>
-            <PopoverMenuItem center @click="shapeMenuVisible = false; shapePoolVisible = true"><i-icon-park-outline:graphic-design class="icon" />预设形状</PopoverMenuItem>
-            <PopoverMenuItem center @click="() => { svgPathEditorVisible = true; shapeMenuVisible = false }"><i-icon-park-outline:connection class="icon" />路径绘制</PopoverMenuItem>
-            <PopoverMenuItem center @click="() => { drawCustomShape(); shapeMenuVisible = false }"><i-icon-park-outline:writing-fluently class="icon" />自由绘制</PopoverMenuItem>
+            <div class="shape-actions" role="group" aria-label="形状工具" @keydown.esc.stop.prevent="closeShapeMenu">
+              <button type="button" @click="shapeMenuVisible = false; shapePoolVisible = true"><i-icon-park-outline:graphic-design class="icon" />预设形状</button>
+              <button type="button" @click="() => { svgPathEditorVisible = true; shapeMenuVisible = false }"><i-icon-park-outline:connection class="icon" />路径绘制</button>
+              <button type="button" @click="() => { drawCustomShape(); shapeMenuVisible = false }"><i-icon-park-outline:writing-fluently class="icon" />自由绘制</button>
+            </div>
           </template>
-          <span class="arrow"><i-icon-park-outline:down /></span>
+          <button ref="shapeMoreTrigger" type="button" class="arrow" aria-label="更多形状工具" :aria-expanded="shapeMenuVisible" @click="shapeMenuVisible = !shapeMenuVisible" @keydown.esc.stop.prevent="closeShapeMenu"><i-icon-park-outline:down /></button>
         </Popover>
       </div>
       <div class="insert-handler-item group-btn" v-tooltip="'插入图片'" :inert="cloudEditor || undefined" :aria-disabled="cloudEditor" title="请在会话的配图面板选择图片并插入页面">
@@ -75,32 +77,33 @@
           <span class="arrow"><i-icon-park-outline:down /></span>
         </Popover>
       </div>
-      <Popover trigger="click" v-model:value="linePoolVisible" :offset="10" :inert="cloudEditor || undefined" :aria-disabled="cloudEditor" title="新增线条暂未开放云端保存">
+      <Popover trigger="manual" v-model:value="linePoolVisible" :offset="10">
         <template #content>
-          <LinePool @select="line => drawLine(line)" />
+          <LinePool ref="linePool" @select="line => drawLine(line)" @close="closeLinePool" />
         </template>
-        <div class="insert-handler-item" :class="{ 'active': creatingElement?.type === 'line' }" v-tooltip="'插入线条'">
+        <button ref="lineTrigger" type="button" class="insert-handler-item" :class="{ 'active': creatingElement?.type === 'line' }" aria-label="插入线条" :aria-expanded="linePoolVisible" @click="linePoolVisible = !linePoolVisible" @keydown.esc.stop.prevent="closeLinePool" v-tooltip="'插入线条'">
           <i-icon-park-outline:connection class="icon" /> <span class="text">线条</span>
-        </div>
+        </button>
       </Popover>
-      <Popover trigger="click" v-model:value="chartPoolVisible" :offset="10" :inert="cloudEditor || undefined" :aria-disabled="cloudEditor" title="新增图表暂未开放；现有图表数据可编辑">
+      <Popover trigger="click" v-model:value="chartPoolVisible" :offset="10" :focus-content="true">
         <template #content>
           <ChartPool @select="chart => { createChartElement(chart); chartPoolVisible = false }" />
         </template>
-        <div class="insert-handler-item" v-tooltip="'插入图表'">
+        <button type="button" class="insert-handler-item" aria-label="插入图表" :aria-expanded="chartPoolVisible" v-tooltip="'插入图表'">
           <i-icon-park-outline:chart-proportion class="icon" /> <span class="text">图表</span>
-        </div>
+        </button>
       </Popover>
-      <Popover trigger="click" v-model:value="tableGeneratorVisible" :offset="10" :inert="cloudEditor || undefined" :aria-disabled="cloudEditor" title="新增表格暂未开放；现有表格数据可编辑">
+      <Popover trigger="manual" v-model:value="tableGeneratorVisible" :offset="10">
         <template #content>
           <TableGenerator
-            @close="tableGeneratorVisible = false"
-            @insert="({ row, col }) => { createTableElement(row, col); tableGeneratorVisible = false }"
+            ref="tableGenerator"
+            @close="closeTableGenerator"
+            @insert="({ row, col }) => { createTableElement(row, col); tableGeneratorVisible = false; focusDrawingCanvas() }"
           />
         </template>
-        <div class="insert-handler-item" v-tooltip="'插入表格'">
+        <button ref="tableTrigger" type="button" class="insert-handler-item" aria-label="插入表格" :aria-expanded="tableGeneratorVisible" @click="tableGeneratorVisible = !tableGeneratorVisible" @keydown.esc.stop.prevent="closeTableGenerator" v-tooltip="'插入表格'">
           <i-icon-park-outline:insert-table class="icon" /> <span class="text">表格</span>
-        </div>
+        </button>
       </Popover>
       <div class="insert-handler-item" v-tooltip="'插入公式'" @click="latexEditorVisible = true" :inert="cloudEditor || undefined" :aria-disabled="cloudEditor" title="公式暂未开放云端保存">
         <i-icon-park-outline:formula class="icon" /> <span class="text">公式</span>
@@ -161,9 +164,12 @@
     <Modal
       v-model:visible="svgPathEditorVisible"
       :width="800"
+      title="路径绘制"
+      :content-style="{ maxWidth: 'calc(100vw - 64px)', maxHeight: 'calc(100vh - 64px)', overflow: 'auto' }"
+      @closed="closeSvgPathEditor"
     >
       <SVGPathEditor
-        @close="svgPathEditorVisible = false"
+        @close="closeSvgPathEditor"
         @insert="path => insertSvgPath(path)"
       />
     </Modal>
@@ -171,8 +177,8 @@
 </template>
 
 <script lang="ts" setup>
-import { ref, inject } from 'vue'
-import { cloudEditorKey } from '@/modules/editor/pptist-context'
+import { computed, ref, inject, nextTick, watch } from 'vue'
+import { cloudEditorKey, cloudHistoryKey } from '@/modules/editor/pptist-context'
 import { storeToRefs } from 'pinia'
 import { useMainStore, useSlidesStore, useSnapshotStore } from '@/store'
 import { getImageDataURL } from '@/utils/image'
@@ -202,7 +208,10 @@ const mainStore = useMainStore()
 const cloudEditor = inject(cloudEditorKey, false)
 const slidesStore = useSlidesStore()
 const { creatingElement, creatingCustomShape, showSelectPanel, showSearchPanel, showNotesPanel, showSymbolPanel } = storeToRefs(mainStore)
-const { canUndo, canRedo } = storeToRefs(useSnapshotStore())
+const nativeHistory = storeToRefs(useSnapshotStore())
+const cloudHistory = inject(cloudHistoryKey, null)
+const canUndo = computed(() => cloudHistory?.canUndo.value ?? nativeHistory.canUndo.value)
+const canRedo = computed(() => cloudHistory?.canRedo.value ?? nativeHistory.canRedo.value)
 const { theme, viewportRatio, viewportSize } = storeToRefs(slidesStore)
 
 const { redo, undo } = useHistorySnapshot()
@@ -239,9 +248,47 @@ const insertImageElement = (files: FileList) => {
 }
 
 const shapePoolVisible = ref(false)
+const shapeTrigger = ref<HTMLButtonElement>()
+const shapeMoreTrigger = ref<HTMLButtonElement>()
+function closeShapePool() {
+  shapePoolVisible.value = false
+  shapeTrigger.value?.focus()
+}
+function closeShapeMenu() {
+  shapeMenuVisible.value = false
+  shapeMoreTrigger.value?.focus()
+}
+async function focusDrawingCanvas() {
+  // 工具栏被传送到功能区后，必须回到当前画布，避免输入继续落在弹层按钮上。
+  await nextTick()
+  document.querySelector<HTMLElement>('.pptist-editor .center-body.canvas')?.focus()
+}
 const linePoolVisible = ref(false)
+const lineTrigger = ref<HTMLButtonElement>()
+const linePool = ref<{ focusFirst: () => void }>()
+watch(linePoolVisible, async visible => {
+  if (!visible) return
+  // 快速关闭再打开时内容可能未卸载，不能只依赖选项组件的首次mounted。
+  await nextTick()
+  linePool.value?.focusFirst()
+})
+function closeLinePool() {
+  linePoolVisible.value = false
+  lineTrigger.value?.focus()
+}
 const chartPoolVisible = ref(false)
 const tableGeneratorVisible = ref(false)
+const tableTrigger = ref<HTMLButtonElement>()
+const tableGenerator = ref<{ focusFirst: () => void }>()
+watch(tableGeneratorVisible, async visible => {
+  if (!visible) return
+  await nextTick()
+  tableGenerator.value?.focusFirst()
+})
+function closeTableGenerator() {
+  tableGeneratorVisible.value = false
+  tableTrigger.value?.focus()
+}
 const mediaInputVisible = ref(false)
 const latexEditorVisible = ref(false)
 const svgPathEditorVisible = ref(false)
@@ -265,11 +312,18 @@ const drawShape = (shape: ShapePoolItem) => {
     data: shape,
   })
   shapePoolVisible.value = false
+  focusDrawingCanvas()
 }
 // 绘制自定义任意多边形
 const drawCustomShape = () => {
+  mainStore.setCreatingElement(null)
   mainStore.setCreatingCustomShapeState(true)
   shapePoolVisible.value = false
+  focusDrawingCanvas()
+}
+function closeSvgPathEditor() {
+  svgPathEditorVisible.value = false
+  shapeMoreTrigger.value?.focus()
 }
 // 根据路径插入形状
 const insertSvgPath = (path: string) => {
@@ -298,6 +352,7 @@ const insertSvgPath = (path: string) => {
     viewBox: [width, height],
   }, supplement)
   svgPathEditorVisible.value = false
+  focusDrawingCanvas()
 }
 
 // 绘制线条路径
@@ -307,6 +362,7 @@ const drawLine = (line: LinePoolItem) => {
     data: line,
   })
   linePoolVisible.value = false
+  focusDrawingCanvas()
 }
 
 // 打开选择面板
@@ -337,6 +393,16 @@ const openImageLibPanel = () => {
 
 <style lang="scss" scoped>
 button.handler-item, button.insert-handler-item { border: 0; background: transparent; color: inherit; padding: 0 6px; min-height: 28px; border-radius: 3px; }
+button.group-btn-main, button.arrow { border: 0; background: transparent; color: inherit; font: inherit; cursor: pointer; }
+button.group-btn-main:focus-visible, button.arrow:focus-visible { outline: 2px solid $themeColor; outline-offset: -2px; }
+.shape-actions {
+  display: grid;
+  gap: 2px;
+  button { display: flex; align-items: center; gap: 8px; min-height: 36px; padding: 6px 12px; border: 0; border-radius: 4px; background: transparent; color: #344054; font: inherit; text-align: left; cursor: pointer; }
+  button:hover:not(:disabled) { background: #f2f4f7; }
+  button:focus-visible { outline: 2px solid $themeColor; outline-offset: -2px; }
+  button:disabled { color: #98a2b3; cursor: not-allowed; }
+}
 .canvas-tool {
   position: relative;
   border-bottom: 1px solid $borderColor;

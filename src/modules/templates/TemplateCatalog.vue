@@ -1,6 +1,7 @@
 <template>
-  <section class="design-page" aria-labelledby="template-title">
+  <section class="design-page" aria-label="模板库">
     <PageHeader
+      v-show="!selected && !previewTemplate"
       id="template-title"
       title="模板与布局"
       description="选择模板作为创作起点，管理个人与团队的品牌版式。"
@@ -25,317 +26,459 @@
         </button>
       </template></PageHeader
     >
-    <details class="template-introduction">
-      <summary>模板与布局使用说明</summary>
-      <p>模板管理配色与品牌，布局承载封面、观点、数据和行动计划。</p>
-    </details>
-    <div class="template-browse-heading">
-      <label class="template-scope-field"
-        >模板范围<select
-          ref="scopeSelect"
-          v-model="scope"
-          :disabled="detailPending || detailDirty || editor"
-          @change="changeScope"
-        >
-          <option value="personal">我的模板</option>
-          <option v-for="team in session.workspaces" :key="team.id" :value="team.id">
-            {{ team.name }}
-          </option>
-        </select>
-      </label>
-      <form class="resource-toolbar template-search" @submit.prevent="search">
-        <label class="search-field"
-          ><span class="sr-only">搜索模板</span
-          ><input v-model="queryDraft" maxlength="200" placeholder="搜索模板名称" :disabled="busy"
-        /></label>
-        <ElButton :disabled="busy || !canRead" native-type="submit">查询</ElButton>
-        <ElButton
-          v-if="query || queryDraft"
-          native-type="button"
-          :disabled="busy"
-          @click="clearSearch"
-        >
-          清除
-        </ElButton>
-        <ElButton native-type="button" :disabled="busy" @click="refreshCatalog">刷新列表</ElButton>
-      </form>
+    <p v-if="checkingAuthorization" role="status">正在核对当前团队权限…</p>
+    <div v-if="authorizationFailed" role="alert">
+      <p>{{ authorizationError }}</p>
+      <ElButton @click="refreshTeamAuthorization">重新核对权限</ElButton>
     </div>
-    <div class="template-scope-note">
-      <p class="muted">
-        {{ workspaceId ? '按当前团队授权预览与核验共享模板。' : '查看和管理当前账号的个人模板。' }}
-      </p>
-      <ElButton
-        v-if="session.workspaceCursor"
-        :disabled="session.busy || detailPending || editor"
-        @click="session.moreWorkspaces"
-        native-type="button"
-      >
-        加载更多团队
-      </ElButton>
-    </div>
-    <p v-if="error" class="error" role="alert">{{ error }}</p>
-    <p v-if="notice" role="status">{{ notice }}</p>
-    <div class="template-results-heading">
-      <p>
-        {{ total === null ? `本页 ${items.length} 套模板 · 总数待统计` : `找到 ${total} 套模板` }}
-      </p>
-      <div class="view-toggle">
-        <ElButton
-          :disabled="detailPending"
-          :aria-pressed="layout === 'cards'"
-          @click="layout = 'cards'"
-          native-type="button"
-        >
-          卡片</ElButton
-        ><ElButton
-          :disabled="detailPending"
-          :aria-pressed="layout === 'list'"
-          @click="layout = 'list'"
-          native-type="button"
-        >
-          列表
-        </ElButton>
-      </div>
-    </div>
-    <ElTable v-if="layout === 'list'" class="design-table" :data="items"
-      ><UiTableColumn0 min-width="200"
-        ><template #header>模板</template
-        ><template #default="{ row: item }">
-          <ElButton
-            class="template-name"
-            link
-            :title="item.name"
-            :disabled="detailPending || detailDirty"
-            @click="openPreview(item, $event)"
-            native-type="button"
-          >
-            {{ item.name }}</ElButton
-          ><small>{{ item.id }}</small>
-        </template></UiTableColumn0
-      ><UiTableColumn0 min-width="160"
-        ><template #header>状态</template
-        ><template #default="{ row: item }">{{ names[item.status] }}</template></UiTableColumn0
-      ><UiTableColumn0 min-width="160"
-        ><template #header>范围</template
-        ><template #default="{ row: item }">{{
-          item.visibility === 'private' ? '个人' : '团队共享'
-        }}</template></UiTableColumn0
-      ><UiTableColumn0 min-width="240"
-        ><template #header>操作</template
-        ><template #default="{ row: item }">
-          <ElButton
-            :disabled="detailPending || detailDirty"
-            @click="openPreview(item, $event)"
-            native-type="button"
-          >
-            在线预览
-          </ElButton>
-          <ElButton
-            :disabled="detailPending || detailDirty"
-            @click="openVersions(item, $event)"
-            native-type="button"
-          >
-            查看版本
-          </ElButton>
-        </template></UiTableColumn0
-      ><template #empty><span class="table-empty-placeholder" /></template
-    ></ElTable>
-    <div v-else class="catalog-cards">
-      <article v-for="item in items" :key="item.id">
-        <ElButton
-          class="template-cover-trigger"
-          text
-          :disabled="detailPending || detailDirty"
-          :aria-label="`预览${item.name}`"
-          @click="openPreview(item, $event)"
-          native-type="button"
-        >
-          <TemplateCover :template="item" :workspace-id="workspaceId" :can-read="canRead" />
-        </ElButton>
-        <div class="template-card-body">
-          <h3>
-            <ElButton
-              class="template-name"
-              link
-              :title="item.name"
-              :disabled="detailPending || detailDirty"
-              @click="openPreview(item, $event)"
-              native-type="button"
-            >
-              {{ item.name }}
-            </ElButton>
-          </h3>
-          <p>
-            {{ names[item.status] }} · {{ item.visibility === 'private' ? '个人' : '团队共享' }}
-          </p>
-          <div class="template-card-actions">
-            <ElButton
-              class="primary"
-              :disabled="detailPending || detailDirty"
-              @click="openPreview(item, $event)"
-              native-type="button"
-              type="primary"
-            >
-              在线预览
-            </ElButton>
-            <ElButton
-              :disabled="detailPending || detailDirty"
-              @click="openVersions(item, $event)"
-              native-type="button"
-            >
-              查看版本
-            </ElButton>
-          </div>
-        </div>
-      </article>
-    </div>
-    <p v-if="!items.length" class="design-empty" role="status">
-      {{
-        canRead
-          ? busy
-            ? '正在读取模板…'
-            : error
-              ? '模板读取失败，请重试。'
-              : query
-                ? '没有匹配的模板，请调整查询。'
-                : '当前暂无可用模板。'
-          : '当前范围没有读取模板的权限。'
-      }}
-    </p>
-    <CursorPager
-      id="template-page-size"
-      :page="pageHistory.length + 1"
-      :count="items.length"
-      :total="total"
-      v-model:size="limit"
-      :has-next="!!cursor"
-      :disabled="busy"
-      @size="resetPage"
-      @previous="previousPage"
-      @next="nextPage"
-    />
-    <TemplateImportPanel v-if="editor" @close="closeImport" @accepted="importAccepted" />
-    <TemplateWorkspace
-      v-if="previewTemplate"
-      :key="`${workspaceId ?? 'personal'}:${previewTemplate.id}`"
-      :template="previewTemplate"
-      :workspace-id="workspaceId"
-      :can-manage="canManageTemplate(previewTemplate)"
-      :actions="actions"
-      :trigger="previewTrigger"
-      @close="previewTemplate = null"
-      @versions="previewVersions"
-      @saved="templateSaved"
-      @denied="authorizationLost"
-    />
-    <aside
-      v-if="selected"
-      class="resource-editor"
-      role="region"
-      aria-labelledby="template-version-title"
+    <!-- 保留版本面板实例；临时核对失败时隐藏旧内容，恢复后继续原草稿和待核对操作。 -->
+    <div
+      class="template-catalog-content"
+      v-show="!authorizationBlocked"
+      :inert="authorizationBlocked"
     >
-      <header>
-        <h2 id="template-version-title" ref="versionHeading" tabindex="-1">
-          {{ selected.name }} · 版本
-        </h2>
-        <ElButton
-          :disabled="detailPending || detailDirty"
-          @click="closeVersions"
-          native-type="button"
-          >关闭</ElButton
+      <!-- 列表留在原实例中，预览和版本替换主区，返回后仍在原来的搜索与分页位置。 -->
+      <div v-show="!selected && !previewTemplate">
+        <details class="template-introduction">
+          <summary>模板与布局使用说明</summary>
+          <p>模板管理配色与品牌，布局承载封面、观点、数据和行动计划。</p>
+        </details>
+        <div class="template-browse-heading">
+          <label class="template-scope-field"
+            >模板范围<select
+              ref="scopeSelect"
+              v-model="scope"
+              :disabled="detailPending || detailDirty || editor"
+              @change="changeScope"
+            >
+              <option value="personal">我的模板</option>
+              <option v-for="team in session.workspaces" :key="team.id" :value="team.id">
+                {{ team.name }}
+              </option>
+            </select>
+          </label>
+          <form class="resource-toolbar template-search" @submit.prevent="search">
+            <label class="search-field"
+              ><span class="sr-only">搜索模板</span
+              ><input
+                v-model="queryDraft"
+                maxlength="200"
+                placeholder="搜索模板名称"
+                :disabled="busy"
+            /></label>
+            <ElButton :disabled="busy || !canRead" native-type="submit">查询</ElButton>
+            <ElButton
+              v-if="query || queryDraft || hasFilters || hasDraftFilters"
+              native-type="button"
+              :disabled="busy"
+              @click="clearSearch"
+            >
+              清除
+            </ElButton>
+            <ElButton
+              native-type="button"
+              :aria-expanded="filtersExpanded"
+              aria-controls="template-catalog-filters"
+              @click="filtersExpanded = !filtersExpanded"
+            >
+              筛选{{ hasFilters ? ' · 已应用' : '' }}
+            </ElButton>
+            <ElButton native-type="button" :disabled="busy" @click="refreshCatalog"
+              >刷新列表</ElButton
+            >
+          </form>
+        </div>
+        <form
+          v-show="filtersExpanded"
+          id="template-catalog-filters"
+          class="template-catalog-filters"
+          @submit.prevent="search"
         >
-      </header>
-      <TemplateLifecyclePanel
-        :key="selected.id"
-        :template="selected"
-        :can-manage="canManage"
+          <div class="template-filter-fields">
+            <label
+              >用途<input
+                v-model="filtersDraft.purpose"
+                maxlength="200"
+                placeholder="用途关键词"
+                :disabled="busy"
+            /></label>
+            <label
+              >页面比例<select v-model="filtersDraft.aspectRatio" :disabled="busy">
+                <option value="">全部比例</option>
+                <option value="16:9">16:9 宽屏</option>
+                <option value="4:3">4:3 标准</option>
+              </select></label
+            >
+            <label
+              >风格<input
+                v-model="filtersDraft.style"
+                maxlength="200"
+                placeholder="风格关键词"
+                :disabled="busy"
+            /></label>
+            <label
+              >所有者<input
+                v-model="filtersDraft.ownerQuery"
+                maxlength="200"
+                placeholder="所有者名称"
+                :disabled="busy"
+            /></label>
+            <label
+              >状态<select v-model="filtersDraft.status" :disabled="busy">
+                <option value="">全部状态</option>
+                <option value="draft">草稿</option>
+                <option value="published">已发布</option>
+                <option value="inactive">已停用</option>
+              </select></label
+            >
+            <label
+              >目录版本号<input
+                v-model="filtersDraft.versionNumber"
+                type="number"
+                min="1"
+                max="100000"
+                step="1"
+                placeholder="全部版本号"
+                :disabled="busy"
+            /></label>
+          </div>
+          <div class="template-filter-actions">
+            <p class="muted">比例与版本号按当前发布版筛选；没有发布版时使用最新版本。</p>
+            <ElButton native-type="submit" type="primary" :disabled="busy || !canRead"
+              >应用筛选</ElButton
+            >
+          </div>
+        </form>
+        <div class="template-scope-note">
+          <p class="muted">
+            {{
+              workspaceId ? '按当前团队授权预览与核验共享模板。' : '查看和管理当前账号的个人模板。'
+            }}
+          </p>
+          <LoadMoreButton
+            v-if="session.workspaceCursor"
+            :disabled="session.busy || detailPending || editor"
+            @click="session.moreWorkspaces"
+            native-type="button"
+          >
+            加载更多团队
+          </LoadMoreButton>
+        </div>
+        <p v-if="error" class="error" role="alert">{{ error }}</p>
+        <p v-if="notice" role="status">{{ notice }}</p>
+        <div class="template-results-heading">
+          <p>
+            {{
+              total === null ? `本页 ${items.length} 套模板 · 总数待统计` : `找到 ${total} 套模板`
+            }}
+          </p>
+          <CollectionViewToggle v-model="layout" label="显示方式" :disabled="detailPending">
+          </CollectionViewToggle>
+        </div>
+        <ResourceTable v-if="layout === 'list'" class="design-table" :data="items"
+          ><UiTableColumn0 min-width="200"
+            ><template #header>模板</template
+            ><template #default="{ row: item }">
+              <ElButton
+                class="template-name"
+                link
+                :title="item.name"
+                :disabled="detailPending || detailDirty"
+                @click="openPreview(item, $event)"
+                native-type="button"
+              >
+                {{ item.name }}</ElButton
+              >
+            </template></UiTableColumn0
+          ><UiTableColumn0 min-width="160"
+            ><template #header>状态</template
+            ><template #default="{ row: item }">{{ names[item.status] }}</template></UiTableColumn0
+          ><UiTableColumn0 min-width="160"
+            ><template #header>范围</template
+            ><template #default="{ row: item }">{{
+              item.visibility === 'private' ? '个人' : '团队共享'
+            }}</template></UiTableColumn0
+          ><UiTableColumn0 min-width="200"
+            ><template #header>用途与风格</template>
+            <template #default="{ row: item }"
+              ><span :title="catalogLabels(item)">{{
+                catalogLabels(item) || '未填写'
+              }}</span></template
+            > </UiTableColumn0
+          ><UiTableColumn0 min-width="240"
+            ><template #header>操作</template
+            ><template #default="{ row: item }">
+              <ElButton
+                :disabled="detailPending || detailDirty"
+                @click="openPreview(item, $event)"
+                native-type="button"
+              >
+                在线预览
+              </ElButton>
+              <ElButton
+                :disabled="detailPending || detailDirty"
+                @click="openVersions(item, $event)"
+                native-type="button"
+              >
+                查看版本
+              </ElButton>
+            </template></UiTableColumn0
+          ><template #empty><span class="table-empty-placeholder" /></template
+        ></ResourceTable>
+        <ResourceGrid v-else class="catalog-cards">
+          <ResourceCard v-for="item in items" :key="item.id">
+            <template #cover
+              ><ElButton
+                class="template-cover-trigger"
+                text
+                :disabled="detailPending || detailDirty"
+                :aria-label="`预览${item.name}`"
+                @click="openPreview(item, $event)"
+                native-type="button"
+              >
+                <TemplateCover
+                  :template="item"
+                  :workspace-id="workspaceId"
+                  :can-read="canRead"
+                /> </ElButton
+            ></template>
+            <div class="template-card-body">
+              <h3>
+                <ElButton
+                  class="template-name"
+                  link
+                  :title="item.name"
+                  :disabled="detailPending || detailDirty"
+                  @click="openPreview(item, $event)"
+                  native-type="button"
+                >
+                  {{ item.name }}
+                </ElButton>
+              </h3>
+              <p>
+                {{ names[item.status] }} · {{ item.visibility === 'private' ? '个人' : '团队共享' }}
+              </p>
+              <p
+                v-if="catalogLabels(item)"
+                class="template-catalog-labels"
+                :title="catalogLabels(item)"
+              >
+                {{ catalogLabels(item) }}
+              </p>
+              <div class="template-card-actions">
+                <ElButton
+                  class="primary"
+                  :disabled="detailPending || detailDirty"
+                  @click="openPreview(item, $event)"
+                  native-type="button"
+                  type="primary"
+                >
+                  在线预览
+                </ElButton>
+                <ElButton
+                  :disabled="detailPending || detailDirty"
+                  @click="openVersions(item, $event)"
+                  native-type="button"
+                >
+                  查看版本
+                </ElButton>
+              </div>
+            </div>
+          </ResourceCard>
+        </ResourceGrid>
+        <p v-if="!items.length" class="design-empty" role="status">
+          {{
+            canRead
+              ? busy
+                ? '正在读取模板…'
+                : error
+                  ? '模板读取失败，请重试。'
+                  : query || hasFilters
+                    ? '没有匹配的模板，请调整查询。'
+                    : '当前暂无可用模板。'
+              : '当前范围没有读取模板的权限。'
+          }}
+        </p>
+        <CursorPager
+          id="template-page-size"
+          :page="pageHistory.length + 1"
+          :count="items.length"
+          :total="total"
+          v-model:size="limit"
+          :has-next="!!cursor"
+          :disabled="busy"
+          @size="resetPage"
+          @previous="previousPage"
+          @next="nextPage"
+        />
+      </div>
+      <TemplateImportPanel v-if="editor" @close="closeImport" @accepted="importAccepted" />
+      <TemplateWorkspace
+        ref="previewWorkspace"
+        v-if="previewTemplate"
+        :key="`${workspaceId ?? 'personal'}:${previewTemplate.id}`"
+        :template="previewTemplate"
         :workspace-id="workspaceId"
-        :blocked="versionPending || detailDirty"
-        @pending="lifecyclePending = $event"
-        @updated="templateUpdated"
-        @changed="showVersions(selected)"
+        :can-manage="canManageTemplate(previewTemplate)"
+        :actions="actions"
+        :trigger="previewTrigger"
+        embedded
+        @close="closeTemplateDetail"
+        @versions="previewVersions"
+        @saved="templateSaved"
         @denied="authorizationLost"
       />
-      <p v-if="versionBusy" role="status">正在读取模板版本…</p>
-      <p v-else-if="versionError" class="error" role="alert">{{ versionError }}</p>
-      <p v-else-if="!versions.length" role="status">当前暂无模板版本。</p>
-      <ElTable v-else class="design-table" :data="versions"
-        ><UiTableColumn1 min-width="200"
-          ><template #header>版本</template
-          ><template #default="{ row: version }">{{ version.id }}</template></UiTableColumn1
-        ><UiTableColumn1 min-width="160"
-          ><template #header>状态</template
-          ><template #default="{ row: version }">{{
-            versionNames[version.status]
-          }}</template></UiTableColumn1
-        ><UiTableColumn1 min-width="160"
-          ><template #header>生成就绪</template
-          ><template #default="{ row: version }">{{
-            readinessNames[version.generationReadiness.state]
-          }}</template></UiTableColumn1
-        ><UiTableColumn1 min-width="240"
-          ><template #header>操作</template
-          ><template #default="{ row: version }">
+      <SurfaceCard
+        as="aside"
+        v-if="selected"
+        v-show="!previewTemplate"
+        class="resource-editor"
+        role="region"
+        aria-labelledby="template-version-title"
+      >
+        <header>
+          <h1 id="template-version-title" ref="versionHeading" tabindex="-1">
+            {{ selected.name }} · 版本
+          </h1>
+          <div class="row-actions">
             <ElButton
               :disabled="detailPending || detailDirty"
-              :aria-pressed="detail?.id === version.id"
-              @click="detail = version"
+              @click="openPreview(selected, $event)"
               native-type="button"
-            >
-              查看报告与布局
-            </ElButton>
-            <ElButton
-              class="primary"
-              :disabled="detailPending || detailDirty || !canStart(version)"
-              :title="
-                canStart(version)
-                  ? selectionMode === 'change'
-                    ? '为当前文稿选择此确切版本'
-                    : '使用此确切版本起稿'
-                  : '需要文稿创建权限，以及已发布、可用于生成的模板版本'
-              "
-              @click="emit('start', version.id, $event.currentTarget as HTMLElement, workspaceId)"
+              >在线预览</ElButton
+            ><ElButton
+              :disabled="detailPending || detailDirty"
+              @click="closeVersions"
               native-type="button"
-              type="primary"
+              >返回模板列表</ElButton
             >
-              {{ selectionMode === 'change' ? '选择此版本换模板' : '使用此版本创作' }}
-            </ElButton>
-          </template></UiTableColumn1
-        ><template #empty><span class="table-empty-placeholder" /></template
-      ></ElTable>
-      <ElButton
-        :disabled="detailPending || versionBusy || !versionCursor"
-        @click="showVersions(selected, true)"
-        native-type="button"
-      >
-        加载更多模板版本
-      </ElButton>
-      <TemplateVersionDetails
-        v-if="detail"
-        :key="`${workspaceId ?? 'personal'}:${detail.id}`"
-        :version="detail"
-        :can-manage="canManage"
-        :workspace-id="workspaceId"
-        :actions="actions"
-        :blocked="lifecyclePending"
-        @updated="updateVersion"
-        @pending="versionPending = $event"
-        @dirty="detailDirty = $event"
-        @denied="authorizationLost"
-      />
-    </aside>
+          </div>
+        </header>
+        <details
+          class="template-management"
+          :open="managementExpanded"
+          @toggle="managementExpanded = ($event.target as HTMLDetailsElement).open"
+        >
+          <summary>共享与模板管理</summary>
+          <TemplateLifecyclePanel
+            :key="selected.id"
+            :template="selected"
+            :can-manage="canManage"
+            :workspace-id="workspaceId"
+            :blocked="versionPending || detailDirty || metadataPending"
+            @pending="lifecyclePending = $event"
+            @updated="templateUpdated"
+            @changed="showVersions(selected)"
+            @denied="authorizationLost"
+          />
+          <TemplateCatalogMetadataPanel
+            :key="`${workspaceId ?? 'personal'}:${selected.id}`"
+            :template="selected"
+            :workspace-id="workspaceId"
+            :can-manage="canManage"
+            :blocked="versionPending || lifecyclePending || detailDirty"
+            @pending="metadataPending = $event"
+            @updated="templateUpdated"
+            @denied="authorizationLost"
+          />
+        </details>
+        <p v-if="versionBusy" role="status">正在读取模板版本…</p>
+        <p v-else-if="versionError" class="error" role="alert">{{ versionError }}</p>
+        <p v-else-if="!versions.length" role="status">当前暂无模板版本。</p>
+        <ResourceTable v-else class="design-table" :data="versions"
+          ><UiTableColumn1 min-width="200"
+            ><template #header>版本</template
+            ><template #default="{ row: version }"
+              ><div class="template-version-number" :data-version-id="version.id">
+                <strong>版本 {{ version.id.slice(-8) }}</strong>
+                <details>
+                  <summary>版本编号</summary>
+                  {{ version.id }}
+                </details>
+              </div></template
+            ></UiTableColumn1
+          ><UiTableColumn1 min-width="160"
+            ><template #header>状态</template
+            ><template #default="{ row: version }">{{
+              versionNames[version.status]
+            }}</template></UiTableColumn1
+          ><UiTableColumn1 min-width="160"
+            ><template #header>生成就绪</template
+            ><template #default="{ row: version }">{{
+              readinessNames[version.generationReadiness.state]
+            }}</template></UiTableColumn1
+          ><UiTableColumn1 min-width="240"
+            ><template #header>操作</template
+            ><template #default="{ row: version }">
+              <ElButton
+                :disabled="detailPending || detailDirty"
+                :aria-pressed="detail?.id === version.id"
+                @click="detail = version"
+                native-type="button"
+              >
+                查看报告与布局
+              </ElButton>
+              <ElButton
+                class="primary"
+                :disabled="detailPending || detailDirty || !canStart(version)"
+                :title="
+                  canStart(version)
+                    ? selectionMode === 'change'
+                      ? '为当前文稿选择此确切版本'
+                      : '使用此确切版本起稿'
+                    : '需要文稿创建权限，以及已发布、可用于生成的模板版本'
+                "
+                @click="emit('start', version.id, $event.currentTarget as HTMLElement, workspaceId)"
+                native-type="button"
+                type="primary"
+              >
+                {{ selectionMode === 'change' ? '选择此版本换模板' : '使用此版本创作' }}
+              </ElButton>
+            </template></UiTableColumn1
+          ><template #empty><span class="table-empty-placeholder" /></template
+        ></ResourceTable>
+        <LoadMoreButton
+          v-if="versionCursor"
+          :disabled="detailPending || versionBusy || !versionCursor"
+          @click="showVersions(selected, true)"
+          native-type="button"
+        >
+          加载更多模板版本
+        </LoadMoreButton>
+        <TemplateVersionDetails
+          v-if="detail"
+          :key="`${workspaceId ?? 'personal'}:${detail.id}`"
+          :version="detail"
+          :can-manage="canManage"
+          :workspace-id="workspaceId"
+          :actions="actions"
+          :blocked="lifecyclePending || metadataPending"
+          @updated="updateVersion"
+          @pending="versionPending = $event"
+          @dirty="detailDirty = $event"
+          @denied="authorizationLost"
+        />
+      </SurfaceCard>
+    </div>
   </section>
 </template>
 <script setup lang="ts">
+import CollectionViewToggle from '../ui/CollectionViewToggle.vue'
+import ResourceCard from '../ui/ResourceCard.vue'
+import SurfaceCard from '../ui/SurfaceCard.vue'
+import ResourceGrid from '../ui/ResourceGrid.vue'
+import LoadMoreButton from '../ui/LoadMoreButton.vue'
+import ResourceTable from '../ui/ResourceTable.vue'
 import PageHeader from '../ui/PageHeader.vue'
 import CursorPager from '../ui/CursorPager.vue'
-import { ElTable, ElTableColumn, ElButton } from 'element-plus'
+import { ElTableColumn, ElButton } from 'element-plus'
 
 import {
   computed,
   defineAsyncComponent,
   nextTick,
   onActivated,
+  onDeactivated,
   onBeforeUnmount,
   onMounted,
   ref,
@@ -354,8 +497,15 @@ import { useSession } from '../identity/session'
 import TemplateVersionDetails from './TemplateVersionDetails.vue'
 import TemplateImportPanel from './TemplateImportPanel.vue'
 import TemplateLifecyclePanel from './TemplateLifecyclePanel.vue'
+import TemplateCatalogMetadataPanel from './TemplateCatalogMetadataPanel.vue'
 import TemplateCover from './TemplateCover.vue'
 const TemplateWorkspace = defineAsyncComponent(() => import('./TemplateWorkspace.vue'))
+const previewWorkspace = ref<InstanceType<typeof TemplateWorkspace>>()
+function requestLeave() {
+  // 主区预览可直接离开；已有未保存的模板编辑由原工作区显示放弃确认，保护原生画布草稿。
+  return previewWorkspace.value?.requestClose() ?? true
+}
+defineExpose({ requestLeave })
 import { removeTemplateEdit } from './template-edit-save'
 const props = defineProps<{ selectionMode?: 'create' | 'change' }>()
 const emit = defineEmits<{
@@ -386,8 +536,32 @@ const previewTemplate = ref<Template | null>(null),
   previewTrigger = ref<HTMLElement | null>(null)
 const versionPending = ref(false),
   lifecyclePending = ref(false),
-  detailDirty = ref(false)
-const detailPending = computed(() => versionPending.value || lifecyclePending.value)
+  detailDirty = ref(false),
+  metadataPending = ref(false)
+const detailPending = computed(
+  () => versionPending.value || lifecyclePending.value || metadataPending.value
+)
+const emptyFilters = () => ({
+  purpose: '',
+  style: '',
+  ownerQuery: '',
+  aspectRatio: '',
+  status: '',
+  versionNumber: '',
+})
+const filters = ref(emptyFilters()),
+  filtersDraft = ref(emptyFilters()),
+  filtersExpanded = ref(false)
+const hasFilters = computed(() => Object.values(filters.value).some(Boolean))
+const hasDraftFilters = computed(() => Object.values(filtersDraft.value).some(Boolean))
+const managementExpanded = ref(false)
+watch(
+  () => lifecyclePending.value || metadataPending.value,
+  (pending) => {
+    // 未确认的共享或停用必须保持核对入口可见，确认结束后仍保留用户展开状态和焦点。
+    if (pending) managementExpanded.value = true
+  }
+)
 watch(
   () => detailPending.value || detailDirty.value || editor.value || !!previewTemplate.value,
   (value) => emit('locked', value),
@@ -396,8 +570,46 @@ watch(
 const scopeSelect = ref<HTMLSelectElement>()
 const ownerId = session.me?.user.id
 const accessLost = ref(false)
+const checkingAuthorization = ref(false),
+  authorizationFailed = ref(false),
+  authorizationError = ref('')
+const authorizationBlocked = computed(
+  () => checkingAuthorization.value || authorizationFailed.value
+)
+let authorizationEpoch = 0,
+  visible = true
+async function refreshTeamAuthorization() {
+  const workspace = workspaceId.value
+  if (!workspace) {
+    await refreshCatalog()
+    return
+  }
+  const epoch = ++authorizationEpoch
+  const current = () =>
+    active && visible && epoch === authorizationEpoch && workspaceId.value === workspace
+  checkingAuthorization.value = true
+  authorizationFailed.value = false
+  authorizationError.value = ''
+  try {
+    const result = await api.request<Workspace>(`/workspaces/${workspace}`, {
+      workspaceId: workspace,
+      schema: 'Workspace',
+    })
+    if (!current()) return
+    teamActions.value = result.data.actions
+    if (!teamActions.value.includes('template.read')) authorizationLost()
+    else await refreshCatalog()
+  } catch (failure) {
+    if (!current()) return
+    authorizationFailed.value = true
+    authorizationError.value =
+      failure instanceof Error ? failure.message : '团队权限核对失败，请重试。'
+  } finally {
+    if (current()) checkingAuthorization.value = false
+  }
+}
 let active = true
-const layout = ref('cards'),
+const layout = ref<'cards' | 'list'>('cards'),
   limit = ref(10),
   total = ref<number | null>(null),
   pageCursor = ref<string | null>(null),
@@ -432,7 +644,13 @@ function templateUpdated(value: Template) {
     versionCursor.value = null
     resetPage()
     void nextTick(() => scopeSelect.value?.focus())
+  } else if (hasFilters.value || query.value) {
+    // 标签、状态或发布版本变化可能使记录离开筛选结果，返回时重新读取真实总数与第一页。
+    resetPage()
   }
+}
+function catalogLabels(item: Template) {
+  return [item.catalogMetadata?.purpose, item.catalogMetadata?.style].filter(Boolean).join(' · ')
 }
 const importButton = ref<HTMLButtonElement>()
 function canStart(version: TemplateVersion) {
@@ -557,6 +775,8 @@ async function load(targetCursor: string | null = pageCursor.value) {
   error.value = ''
   try {
     const params = new URLSearchParams({ limit: String(limit.value), query: query.value })
+    for (const [key, value] of Object.entries(filters.value))
+      if (value) params.set(key, String(value))
     if (targetCursor) params.set('cursor', targetCursor)
     const data = (
       await api.request<TemplateList>(`/templates?${params}`, {
@@ -595,6 +815,9 @@ async function load(targetCursor: string | null = pageCursor.value) {
 }
 async function changeScope() {
   if (detailDirty.value || detailPending.value) return
+  authorizationEpoch++
+  checkingAuthorization.value = false
+  authorizationFailed.value = false
   accessLost.value = false
   const request = ++scopeRequest,
     workspace = workspaceId.value
@@ -615,6 +838,8 @@ async function changeScope() {
   teamActions.value = []
   query.value = ''
   queryDraft.value = ''
+  filters.value = emptyFilters()
+  filtersDraft.value = emptyFilters()
   notice.value = ''
   error.value = ''
   busy.value = true
@@ -639,12 +864,26 @@ async function changeScope() {
 }
 function search() {
   if (busy.value || !canRead.value) return
+  const versionNumber = String(filtersDraft.value.versionNumber).trim()
+  if (
+    versionNumber &&
+    (!Number.isInteger(Number(versionNumber)) ||
+      Number(versionNumber) < 1 ||
+      Number(versionNumber) > 100000)
+  ) {
+    error.value = '目录版本号须为1—100000之间的整数。'
+    return
+  }
+  filters.value = Object.fromEntries(
+    Object.entries(filtersDraft.value).map(([key, value]) => [key, String(value).trim()])
+  ) as ReturnType<typeof emptyFilters>
   query.value = queryDraft.value.trim()
   resetPage()
 }
 function clearSearch() {
   if (busy.value) return
   queryDraft.value = ''
+  filtersDraft.value = emptyFilters()
   search()
 }
 async function refreshCatalog() {
@@ -654,10 +893,14 @@ async function refreshCatalog() {
 }
 const versionHeading = ref<HTMLElement>(),
   versionTrigger = ref<HTMLElement | null>(null)
+let catalogScrollTop = 0
 function openPreview(item: Template, event: Event) {
   if (detailPending.value || detailDirty.value || !canRead.value) return
+  if (!selected.value && !previewTemplate.value) catalogScrollTop = window.scrollY
+  if (!selected.value) versionTrigger.value = null
   previewTrigger.value = event.currentTarget as HTMLElement
   previewTemplate.value = item
+  window.scrollTo({ top: 0 })
 }
 async function previewVersions() {
   const item = previewTemplate.value
@@ -676,13 +919,18 @@ function templateSaved() {
 }
 async function openVersions(item: Template, event: Event) {
   if (detailPending.value || detailDirty.value || !canRead.value) return
+  if (!selected.value && !previewTemplate.value) catalogScrollTop = window.scrollY
   versionTrigger.value = event.currentTarget as HTMLElement
   const loading = showVersions(item)
   await nextTick()
-  // 原型详情在独立区域；正式目录可能很长，显式交接焦点使键盘用户立即到达版本区。
+  // 详情替换主内容，保持焦点随工作上下文切换，返回时仍交还原列表入口。
   versionHeading.value?.focus({ preventScroll: true })
   versionHeading.value?.scrollIntoView({ block: 'start' })
   await loading
+}
+function closeTemplateDetail() {
+  previewTemplate.value = null
+  closeVersions()
 }
 function closeVersions() {
   if (detailPending.value || detailDirty.value) return
@@ -693,7 +941,10 @@ function closeVersions() {
   versionCursor.value = null
   versionError.value = ''
   versionBusy.value = false
-  void nextTick(() => versionTrigger.value?.focus())
+  void nextTick(() => {
+    window.scrollTo({ top: catalogScrollTop })
+    ;(versionTrigger.value ?? previewTrigger.value)?.focus({ preventScroll: true })
+  })
 }
 function openCreate() {
   if (!canCreate.value || busy.value) return
@@ -757,8 +1008,13 @@ onMounted(() => {
   void load()
 })
 onActivated(() => {
+  visible = true
   if (firstActivation) firstActivation = false
-  else void refreshCatalog()
+  else void refreshTeamAuthorization()
+})
+onDeactivated(() => {
+  visible = false
+  authorizationEpoch++
 })
 watch(
   // 分别比较授权字段；普通会话刷新会替换me对象，但不能因此销毁草稿或未知请求。
@@ -775,6 +1031,7 @@ watch(
 )
 onBeforeUnmount(() => {
   active = false
+  authorizationEpoch++
   listRequest++
   versionRequest++
   scopeRequest++
@@ -788,6 +1045,50 @@ const UiTableColumn0 = ElTableColumn<UiTableRow0>
 const UiTableColumn1 = ElTableColumn<UiTableRow1>
 </script>
 <style scoped>
+.template-catalog-filters {
+  padding: 20px;
+  margin: 16px 0;
+  background: var(--ui-surface-muted, #f4f6f8);
+  border-radius: 12px;
+}
+.template-catalog-labels {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow-wrap: anywhere;
+}
+.template-filter-fields {
+  display: grid;
+  /* 六项条件使用完整行，避免桌面窄屏自动排成五项加孤立的一项。 */
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 16px;
+}
+@media (min-width: 1800px) {
+  .template-filter-fields {
+    grid-template-columns: repeat(6, minmax(0, 1fr));
+  }
+}
+.template-filter-fields label {
+  display: grid;
+  gap: 6px;
+  min-width: 0;
+}
+.template-filter-fields input,
+.template-filter-fields select {
+  width: 100%;
+  min-width: 0;
+}
+.template-filter-actions {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 20px;
+  margin-top: 16px;
+}
+.template-filter-actions p {
+  margin: 0;
+}
 .template-introduction {
   color: #52647d;
   font-size: 14px;
@@ -895,26 +1196,11 @@ const UiTableColumn1 = ElTableColumn<UiTableRow1>
   overflow: hidden;
   clip-path: inset(50%);
 }
-.catalog-cards {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
-  gap: 20px;
-  margin-top: 20px;
-}
-.catalog-cards article {
-  display: flex;
-  flex-direction: column;
-  overflow: hidden;
-  background: white;
-  border: 1px solid #dbe3f1;
-  border-radius: 10px;
-}
 .template-card-body {
   display: flex;
   flex: 1;
   flex-direction: column;
   align-items: flex-start;
-  padding: 20px;
 }
 .template-card-actions {
   display: flex;
@@ -970,12 +1256,19 @@ const UiTableColumn1 = ElTableColumn<UiTableRow1>
   margin: 4px 8px 4px 0;
 }
 .resource-editor {
-  background: #fff;
-  border: 1px solid #dbe3f1;
-  border-radius: 10px;
-  padding: 24px;
-  margin-top: 24px;
+  /* 版本区与其它完整面板共用外观，仅保留返回列表所需的滚动定位。 */
+  margin-top: 0;
   scroll-margin-top: 24px;
+}
+.template-management {
+  margin: 20px 0;
+  padding: 12px 0;
+  border-block: 1px solid var(--ui-border);
+}
+.template-management > summary {
+  cursor: pointer;
+  color: var(--ui-muted);
+  font-size: 15px;
 }
 .resource-editor form {
   display: grid;

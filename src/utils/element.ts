@@ -1,6 +1,32 @@
 import tinycolor from 'tinycolor2'
 import { nanoid } from 'nanoid'
 import type { LinePoint, PPTElement, PPTLineElement, Slide } from '@/types/slides'
+import type { LinePoolItem } from '@/configs/lines'
+
+/** 插入与替换共用控制点；水平、竖直线也要有弯折，不能把曲线控制点放在端点连线上。 */
+export const getLineElementControls = (
+  start: [number, number],
+  end: [number, number],
+  type: Pick<LinePoolItem, 'isBroken' | 'isBroken2' | 'isCurve' | 'isCubic'>
+): Partial<Pick<PPTLineElement, 'broken' | 'broken2' | 'broken2Direction' | 'curve' | 'cubic'>> => {
+  const dx = end[0] - start[0], dy = end[1] - start[1]
+  const midpoint: [number, number] = [(start[0] + end[0]) / 2, (start[1] + end[1]) / 2]
+  const axial = Math.abs(dx) < 1e-8 || Math.abs(dy) < 1e-8
+  const bend: [number, number] = axial ? [midpoint[0] - dy / 4, midpoint[1] + dx / 4] : [start[0], end[1]]
+  if (type.isBroken) return { broken: bend }
+  if (type.isBroken2) {
+    return axial
+      ? { broken2: bend, broken2Direction: Math.abs(dx) >= Math.abs(dy) ? 'vertical' : 'horizontal' }
+      : { broken2: midpoint }
+  }
+  if (type.isCurve) return { curve: bend }
+  if (type.isCubic) {
+    return { cubic: axial
+      ? [[start[0] + dx / 3 - dy / 4, start[1] + dy / 3 + dx / 4], [start[0] + 2 * dx / 3 + dy / 4, start[1] + 2 * dy / 3 - dx / 4]]
+      : [[end[0], start[1]], [start[0], end[1]]] }
+  }
+  return {}
+}
 
 interface RotatedElementData {
   left: number

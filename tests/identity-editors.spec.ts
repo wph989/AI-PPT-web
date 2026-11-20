@@ -50,6 +50,102 @@ const platformActions = [
   'platform.roles.manage',
 ]
 
+test('本地账号创建响应丢失时保留同键请求，关闭和Escape不丢失核对内容', async ({ page }) => {
+  const requests: { key: string | undefined; body: unknown }[] = []
+  await fixture(page, async (route, path) => {
+    if (path !== '/platform/users' || route.request().method() !== 'POST') return false
+    requests.push({
+      key: route.request().headers()['idempotency-key'],
+      body: route.request().postDataJSON(),
+    })
+    expect(publicValidator.check('LocalAccountInput', requests.at(-1)!.body)).toEqual([])
+    if (requests.length === 1) await route.abort('failed')
+    else
+      await reply(
+        route,
+        {
+          id: id(8),
+          displayName: '本地成员',
+          status: 'active',
+          revision: 1,
+          authorizationRevision: 1,
+          roleIds: [],
+          platformActions: [],
+        },
+        201
+      )
+    return true
+  })
+  await navigate(page, '系统账号')
+  await page.getByRole('button', { name: '创建本地账号', exact: true }).click()
+  const drawer = page.getByRole('dialog')
+  await drawer.getByLabel('姓名', { exact: true }).fill('本地成员')
+  await drawer.getByLabel('登录账号', { exact: true }).fill('local-member')
+  await drawer.getByLabel('密码', { exact: true }).fill('Local-password-2026')
+  await drawer.getByRole('button', { name: '创建账号', exact: true }).click()
+  await expect(drawer.getByRole('button', { name: '重试原创建请求', exact: true })).toBeEnabled()
+  await expect(drawer.getByRole('button', { name: '关闭', exact: true })).toBeDisabled()
+  await expect(drawer.getByLabel('登录账号', { exact: true })).toBeDisabled()
+  await page.keyboard.press('Escape')
+  await expect(drawer).toBeVisible()
+  await drawer.getByRole('button', { name: '重试原创建请求', exact: true }).click()
+  await expect(drawer).not.toBeVisible()
+  expect(requests).toHaveLength(2)
+  expect(requests[0].key).toBeTruthy()
+  expect(requests[1]).toEqual(requests[0])
+})
+
+test('本地凭据读取失败可重读，写入修订冲突后核对并清空密码再继续', async ({ page }) => {
+  let reads = 0
+  const writes: { etag: string | undefined; body: Record<string, unknown> }[] = []
+  await fixture(page, async (route, path) => {
+    if (path !== `/platform/users/${id(1)}/local-login`) return false
+    if (route.request().method() === 'GET') {
+      reads++
+      if (reads === 1) await reply(route, { code: 'UNAVAILABLE', message: '读取暂不可用' }, 503)
+      else
+        await reply(
+          route,
+          { userId: id(1), loginName: 'local-admin', enabled: true, revision: reads - 1 },
+          200,
+          reads - 1
+        )
+    } else {
+      writes.push({
+        etag: route.request().headers()['if-match'],
+        body: route.request().postDataJSON(),
+      })
+      if (writes.length === 1)
+        await reply(route, { code: 'REVISION_CONFLICT', message: '请核对当前修订' }, 412)
+      else
+        await reply(
+          route,
+          { userId: id(1), loginName: 'local-admin', enabled: true, revision: 3 },
+          200,
+          3
+        )
+    }
+    return true
+  })
+  await navigate(page, '系统账号')
+  await page.getByRole('button', { name: '本地登录', exact: true }).click()
+  const drawer = page.getByRole('dialog')
+  await expect(drawer.getByRole('alert')).toHaveText('读取暂不可用')
+  await drawer.getByRole('button', { name: '重新读取登录设置', exact: true }).click()
+  await expect(drawer.getByLabel('登录账号', { exact: true })).toHaveValue('local-admin')
+  await drawer.getByLabel('设置新密码', { exact: true }).fill('Local-password-2026')
+  await drawer.getByRole('button', { name: '保存登录设置', exact: true }).click()
+  await expect(drawer.getByRole('button', { name: '核对登录设置', exact: true })).toBeVisible()
+  await expect(drawer.getByRole('button', { name: '保存登录设置', exact: true })).toBeDisabled()
+  await drawer.getByRole('button', { name: '核对登录设置', exact: true }).click()
+  await expect(drawer.getByLabel('设置新密码', { exact: true })).toHaveValue('')
+  await drawer.getByRole('button', { name: '保存登录设置', exact: true }).click()
+  await expect(drawer).not.toBeVisible()
+  expect(writes[0].etag).toBe('"1"')
+  expect(writes[1].etag).toBe('"2"')
+  expect(writes[1].body).not.toHaveProperty('password')
+})
+
 test('权限树整组选中只提交注册权限 ID，创建后保留角色作用域', async ({ page }) => {
   const writes: { permissionIds: string[]; scope: string }[] = []
   await fixture(page, async (route, path) => {

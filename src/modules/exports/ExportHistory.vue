@@ -27,7 +27,7 @@
       此文稿还没有导出记录。
     </p>
     <ol v-if="items.length" class="export-records">
-      <li v-for="item in items" :key="item.id">
+      <li v-for="item in items" :key="item.id" :data-export-id="item.id">
         <div class="record-heading">
           <strong>{{ names[item.state] }}</strong
           ><span>{{ item.isHistorical ? '历史保存版本' : '当前保存版本' }}</span>
@@ -69,13 +69,14 @@
     </ol>
     <footer>
       <span>已显示 {{ items.length }} 条授权记录</span
-      ><ElButton :disabled="busy || !cursor" @click="load(true)" native-type="button"
-        >加载更多</ElButton
+      ><LoadMoreButton :disabled="busy || !cursor" @click="load(true)" native-type="button"
+        >加载更多</LoadMoreButton
       >
     </footer>
   </dialog>
 </template>
 <script setup lang="ts">
+import LoadMoreButton from '../ui/LoadMoreButton.vue'
 import { ElButton } from 'element-plus'
 
 import { computed, defineAsyncComponent, nextTick, onMounted, onBeforeUnmount, ref } from 'vue'

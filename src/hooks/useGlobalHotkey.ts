@@ -128,11 +128,15 @@ export default () => {
   const keydownListener = (e: KeyboardEvent) => {
     const { ctrlKey, shiftKey, altKey, metaKey } = e
     const ctrlOrMetaKeyActive = ctrlKey || metaKey
+    // 修饰键属于当前按键状态，先记录再过滤控件命令，才能从属性按钮或输入框直接回画布多选。
+    if (ctrlOrMetaKeyActive && !ctrlKeyState.value) keyboardStore.setCtrlKeyState(true)
+    if (shiftKey && !shiftKeyState.value) keyboardStore.setShiftKeyState(true)
+    // 表单和按钮保留浏览器原生键盘行为；画布焦点状态可能尚未清除，不能吞掉弹窗里的Enter或方向键。
+    const target = e.target instanceof Element ? e.target : null
+    if (e.defaultPrevented || target?.closest('input, textarea, select, button, a[href], [contenteditable="true"]')) return
     
     const key = e.key.toUpperCase()
 
-    if (ctrlOrMetaKeyActive && !ctrlKeyState.value) keyboardStore.setCtrlKeyState(true)
-    if (shiftKey && !shiftKeyState.value) keyboardStore.setShiftKeyState(true)
     if (!disableHotkeys.value && key === KEYS.SPACE) keyboardStore.setSpaceKeyState(true)
 
     

@@ -8,7 +8,7 @@
     @change="$event => handleChange($event)"
   >
     <span class="checkbox-input"></span>
-    <input class="checkbox-original" type="checkbox" :checked="value">
+    <input class="checkbox-original" type="checkbox" :checked="value" :disabled="disabled">
     <span class="checkbox-label">
       <slot></slot>
     </span>
@@ -35,6 +35,10 @@ const handleChange = (e: Event) => {
 
 <style lang="scss" scoped>
 .checkbox {
+  &:focus-within {
+    outline: 2px solid $themeColor;
+    outline-offset: 3px;
+  }
   height: 20px;
   display: flex;
   align-items: center;

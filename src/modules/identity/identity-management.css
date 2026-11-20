@@ -30,11 +30,8 @@
   gap: 20px;
 }
 .identity-settings .panel {
-  border: 1px solid #e1e7ef;
-  background: white;
-  border-radius: 12px;
-  padding: 24px;
-  min-width: 0;
+  /* 网格已提供区域间距，不叠加基础卡片的页间距。 */
+  margin-bottom: 0;
 }
 .identity-settings .panel-heading {
   align-items: flex-start;
@@ -99,9 +96,6 @@
 }
 .identity-settings .form-surface {
   background: #f7f9fc;
-  border: 1px solid #e1e7ef;
-  border-radius: 9px;
-  padding: 20px;
   margin: 18px 0;
 }
 .identity-settings .form-row {

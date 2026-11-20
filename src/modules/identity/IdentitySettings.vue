@@ -9,7 +9,7 @@
       :title="section === 'users' ? '系统账号' : section === 'roles' ? '角色与权限' : '团队成员'"
       :description="
         section === 'users'
-          ? '管理组织账号的状态和角色分配。'
+          ? '管理本地和组织账号、登录设置与角色分配。'
           : section === 'roles'
             ? '将权限组织成角色，按业务与平台范围分配。'
             : '管理团队信息、成员与访问权限。'
@@ -51,7 +51,13 @@
     <div v-show="!authorizationBlocked" class="settings-layout" :inert="authorizationBlocked">
       <div class="settings-content">
         <div class="settings-grid">
-          <section v-show="section === 'teams'" class="panel" aria-labelledby="teams-title">
+          <SurfaceCard
+            as="section"
+            variant="panel"
+            v-show="section === 'teams'"
+            class="panel"
+            aria-labelledby="teams-title"
+          >
             <div class="panel-heading">
               <div>
                 <h2 id="teams-title">我的团队</h2>
@@ -79,7 +85,7 @@
               class="create-disclosure"
             >
               <summary>新建团队</summary>
-              <div class="form-surface">
+              <SurfaceCard as="div" variant="inline" class="form-surface">
                 <p class="muted">创建一个独立的团队空间，随后添加已有账号。</p>
                 <form @submit.prevent="createTeam">
                   <label for="team-name">团队名称</label>
@@ -94,18 +100,20 @@
                     </ElButton>
                   </div>
                 </form>
-              </div>
+              </SurfaceCard>
             </details>
-            <ElButton
+            <LoadMoreButton
               v-if="session.workspaceCursor"
               :disabled="busy"
               @click="session.moreWorkspaces"
               native-type="button"
             >
               加载更多团队
-            </ElButton>
-          </section>
-          <section
+            </LoadMoreButton>
+          </SurfaceCard>
+          <SurfaceCard
+            as="section"
+            variant="panel"
             v-if="selectedTeam"
             v-show="section === 'teams'"
             class="panel"
@@ -137,7 +145,9 @@
                 </ElButton>
               </div>
             </div>
-            <form
+            <SurfaceCard
+              as="form"
+              variant="inline"
               v-if="selectedTeam.actions.includes('workspace.manage')"
               v-show="showTeamSettings"
               class="form-surface team-settings"
@@ -150,9 +160,11 @@
               >
                 保存团队名称
               </ElButton>
-            </form>
+            </SurfaceCard>
             <p v-if="teamLoading" role="status">正在读取团队成员…</p>
-            <form
+            <SurfaceCard
+              as="form"
+              variant="inline"
               v-if="canManageMembers"
               v-show="showAddMember || pendingCreate?.kind === 'member'"
               class="form-surface member-add"
@@ -196,14 +208,14 @@
                   {{ candidate.displayName }} · {{ candidate.userId }}
                 </option>
               </select>
-              <ElButton
+              <LoadMoreButton
                 v-if="candidateCursor"
                 native-type="button"
                 :disabled="candidateBusy"
                 @click="searchCandidates(true)"
               >
                 加载更多候选
-              </ElButton>
+              </LoadMoreButton>
               <fieldset>
                 <legend>允许分配的角色</legend>
                 <label v-for="role in assignableRoles" :key="role.id" class="checkbox"
@@ -220,7 +232,7 @@
               >
                 添加成员
               </ElButton>
-            </form>
+            </SurfaceCard>
             <div class="list-toolbar">
               <label
                 >筛选已加载成员<input
@@ -234,7 +246,7 @@
               role="region"
               aria-label="团队成员，可横向滚动查看"
             >
-              <ElTable :data="filteredMembers"
+              <ResourceTable :data="filteredMembers"
                 ><UiTableColumn0 min-width="200"
                   ><template #header>成员</template
                   ><template #default="{ row: member }">
@@ -278,7 +290,7 @@
                     </ElButton>
                   </template></UiTableColumn0
                 ><template #empty><span class="table-empty-placeholder" /></template
-              ></ElTable>
+              ></ResourceTable>
               <p
                 v-if="section === 'teams' && !filteredMembers.length && !teamLoading"
                 class="empty"
@@ -286,14 +298,14 @@
                 暂无符合条件的已加载成员。
               </p>
             </div>
-            <ElButton
+            <LoadMoreButton
               v-if="memberCursor"
               :disabled="busy || teamLoading"
               @click="moreMembers"
               native-type="button"
             >
               加载更多成员
-            </ElButton>
+            </LoadMoreButton>
             <section
               v-if="memberDraft && canManageMembers"
               class="member-edit management-editor"
@@ -347,8 +359,10 @@
                 {{ memberUnknown ? '核对成员结果' : '读取当前成员并保留草稿' }}
               </ElButton>
             </section>
-          </section>
-          <section
+          </SurfaceCard>
+          <SurfaceCard
+            as="section"
+            variant="panel"
             v-if="canReadUsers"
             v-show="section === 'users'"
             class="panel wide"
@@ -357,9 +371,16 @@
             <div class="panel-heading">
               <div>
                 <h2 id="users-title">账号列表</h2>
-                <p class="muted">账号由身份服务开通，在这里管理启停状态和角色。</p>
+                <p class="muted">组织与本地账号共用用户身份、启停状态和角色。</p>
               </div>
-              <span class="design-pill">{{ canManageUsers ? '可管理' : '只读' }}</span>
+              <ElButton
+                v-if="canManageUsers"
+                type="primary"
+                @click="localEditor = {}"
+                :disabled="busy"
+                >创建本地账号</ElButton
+              >
+              <span v-else class="design-pill">只读</span>
             </div>
             <div class="list-toolbar">
               <label
@@ -381,7 +402,7 @@
               role="region"
               aria-label="系统账号，可横向滚动查看"
             >
-              <ElTable :data="filteredUsers"
+              <ResourceTable :data="filteredUsers"
                 ><UiTableColumn1 min-width="200"
                   ><template #header>账号</template
                   ><template #default="{ row: user }">
@@ -435,13 +456,23 @@
                     >
                       分配角色
                     </ElButton>
+                    <ElButton
+                      v-if="canManageUsers"
+                      @click="localEditor = { userId: user.id }"
+                      :disabled="busy"
+                      >本地登录</ElButton
+                    >
                   </template></UiTableColumn1
                 ><template #empty><span class="table-empty-placeholder" /></template
-              ></ElTable>
+              ></ResourceTable>
               <p v-if="!filteredUsers.length && !busy" class="empty">暂无符合条件的已加载账号。</p>
             </div>
-            <ElButton v-if="userCursor" :disabled="busy" @click="moreUsers" native-type="button"
-              >加载更多账号</ElButton
+            <LoadMoreButton
+              v-if="userCursor"
+              :disabled="busy"
+              @click="moreUsers"
+              native-type="button"
+              >加载更多账号</LoadMoreButton
             >
             <UserRoleEditor
               v-if="editingUser && canAssignUsers && canManageRoles"
@@ -450,8 +481,16 @@
               @close="closeEditor('user')"
               @changed="refreshAfterEditorChange"
             />
-          </section>
-          <section
+            <LocalCredentialEditor
+              v-if="localEditor && canManageUsers"
+              :user-id="localEditor.userId"
+              @close="localEditor = null"
+              @changed="refreshAfterEditorChange"
+            />
+          </SurfaceCard>
+          <SurfaceCard
+            as="section"
+            variant="panel"
             v-if="canManageRoles"
             v-show="section === 'roles'"
             class="panel wide"
@@ -483,7 +522,7 @@
               role="region"
               aria-label="角色列表，可横向滚动查看"
             >
-              <ElTable :data="filteredRoles"
+              <ResourceTable :data="filteredRoles"
                 ><UiTableColumn2 min-width="200"
                   ><template #header>角色</template
                   ><template #default="{ row: role }">
@@ -523,11 +562,15 @@
                     </ElButton>
                   </template></UiTableColumn2
                 ><template #empty><span class="table-empty-placeholder" /></template
-              ></ElTable>
+              ></ResourceTable>
               <p v-if="!filteredRoles.length && !busy" class="empty">暂无符合条件的已加载角色。</p>
             </div>
-            <ElButton v-if="roleCursor" :disabled="busy" @click="moreRoles" native-type="button"
-              >加载更多角色</ElButton
+            <LoadMoreButton
+              v-if="roleCursor"
+              :disabled="busy"
+              @click="moreRoles"
+              native-type="button"
+              >加载更多角色</LoadMoreButton
             >
             <RoleEditor
               v-if="editingRole"
@@ -538,7 +581,12 @@
             />
             <details class="role-create create-disclosure">
               <summary>创建自定义角色</summary>
-              <form class="form-surface" @submit.prevent="createRole">
+              <SurfaceCard
+                as="form"
+                variant="inline"
+                class="form-surface"
+                @submit.prevent="createRole"
+              >
                 <div class="form-row">
                   <label>角色代码<input v-model="newRole.code" required maxlength="80" /></label
                   ><label>角色名称<input v-model="newRole.name" required maxlength="120" /></label
@@ -564,16 +612,19 @@
                 >
                   创建角色
                 </ElButton>
-              </form>
+              </SurfaceCard>
             </details>
-          </section>
+          </SurfaceCard>
         </div>
       </div>
     </div>
   </section>
 </template>
 <script setup lang="ts">
-import { ElTable, ElTableColumn, ElButton } from 'element-plus'
+import SurfaceCard from '../ui/SurfaceCard.vue'
+import LoadMoreButton from '../ui/LoadMoreButton.vue'
+import ResourceTable from '../ui/ResourceTable.vue'
+import { ElTableColumn, ElButton } from 'element-plus'
 
 import {
   computed,
@@ -605,6 +656,7 @@ import { useSession } from './session'
 import RoleEditor from './RoleEditor.vue'
 import PermissionPicker from '../ui/PermissionPicker.vue'
 import UserRoleEditor from './UserRoleEditor.vue'
+import LocalCredentialEditor from './LocalCredentialEditor.vue'
 import './identity-management.css'
 import PageHeader from '../ui/PageHeader.vue'
 import AppIcon from '../ui/AppIcon.vue'
@@ -671,6 +723,7 @@ const pendingCreate = ref<{
 } | null>(null)
 const editingRole = ref<string | null>(null),
   editingUser = ref<string | null>(null)
+const localEditor = ref<{ userId?: string } | null>(null)
 const userCursor = ref<string | null>(null),
   roleCursor = ref<string | null>(null),
   memberCursor = ref<string | null>(null)

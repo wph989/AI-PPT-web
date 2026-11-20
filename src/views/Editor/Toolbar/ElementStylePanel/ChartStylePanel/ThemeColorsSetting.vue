@@ -5,7 +5,7 @@
     <div class="list">
       <div class="row" v-for="(item, index) in themeColors" :key="index">
         <div class="label" style="width: 40%;">主题配色{{ index + 1 }}：</div>
-        <Popover trigger="click" style="width: 60%;">
+        <Popover trigger="click" :focus-content="true" style="width: 60%;">
           <template #content>
             <ColorPicker
               :modelValue="item"
@@ -13,8 +13,8 @@
             />
           </template>
           <div class="color-btn-wrap" style="width: 100%;">
-            <ColorButton :color="item" />
-            <div class="delete-color-btn" v-tooltip="'删除'" @click.stop="deleteThemeColor(index)" v-if="index !== 0"><i-icon-park-outline:close-small /></div>
+            <ColorButton :aria-label="`图表颜色${index + 1}`" :color="item" />
+            <button type="button" class="delete-color-btn" :aria-label="`删除图表颜色${index + 1}`" @click.stop="deleteThemeColor(index)" v-if="index !== 0"><i-icon-park-outline:close-small /></button>
           </div>
         </Popover>
       </div>
@@ -84,7 +84,7 @@ const deleteThemeColor = (index: number) => {
   margin-bottom: 10px;
 }
 .label {
-  font-size: 13px;
+  font-size: 15px;
 }
 .btn {
   width: 100%;
@@ -103,6 +103,8 @@ const deleteThemeColor = (index: number) => {
   justify-content: center;
   align-items: center;
   background-color: #fff;
+  border: 0;
+  &:focus-visible { outline: 2px solid $themeColor; }
   cursor: pointer;
 }
 </style>

@@ -1,13 +1,22 @@
 <template>
-  <dialog
+  <component
+    :is="embedded ? 'section' : 'dialog'"
     ref="dialog"
     class="template-workspace"
+    :class="{ 'embedded-workspace': embedded }"
     aria-labelledby="template-workspace-title"
     @cancel.prevent="close"
+    @keydown.esc="closeFromHeading"
   >
     <header class="workspace-heading">
       <div class="workspace-title">
-        <h2 id="template-workspace-title" ref="heading" tabindex="-1">{{ template.name }}</h2>
+        <component
+          :is="embedded ? 'h1' : 'h2'"
+          id="template-workspace-title"
+          ref="heading"
+          tabindex="-1"
+          >{{ template.name }}</component
+        >
         <p role="status">{{ editing ? '编辑模板' : '模板预览' }} · {{ status }}</p>
       </div>
       <div class="row-actions">
@@ -35,7 +44,9 @@
         <ElButton :disabled="busy || dirty" @click="versions" native-type="button"
           >查看版本与发布</ElButton
         >
-        <ElButton :disabled="busy" @click="close" native-type="button">关闭</ElButton>
+        <ElButton :disabled="busy" @click="close" native-type="button">{{
+          embedded ? '返回模板列表' : '关闭'
+        }}</ElButton>
       </div>
     </header>
     <div v-if="error || notice || confirmClose || state" class="workspace-feedback">
@@ -144,7 +155,7 @@
             : editReason
       }}</span>
     </footer>
-  </dialog>
+  </component>
 </template>
 <script setup lang="ts">
 import { ElButton } from 'element-plus'
@@ -191,6 +202,7 @@ const props = defineProps<{
   canManage: boolean
   actions: string[]
   trigger: HTMLElement | null
+  embedded?: boolean
 }>()
 const emit = defineEmits<{ close: []; versions: []; saved: [Accepted]; denied: [] }>()
 const session = useSession(),
@@ -434,16 +446,21 @@ async function resetSave() {
   heading.value?.focus()
 }
 function close() {
-  if (busy.value) return
+  if (busy.value) return false
   changed()
   if (dirty.value) {
     confirmClose.value = true
-    return
+    return false
   }
   finishClose()
+  return true
+}
+function closeFromHeading(event: KeyboardEvent) {
+  // 编辑画布会使用 Escape 取消对象选择，仅在详情页头处理返回，避免打断原生编辑。
+  if (props.embedded && (event.target as HTMLElement).closest('.workspace-heading')) close()
 }
 function finishClose() {
-  dialog.value?.close()
+  if (!props.embedded) dialog.value?.close()
   emit('close')
 }
 function versions() {
@@ -460,7 +477,7 @@ watch(canRead, (value) => {
     void failure(new ApiError(403, 'PERMISSION_DENIED', '模板访问资格已变化。', null))
 })
 onMounted(async () => {
-  dialog.value?.showModal()
+  if (!props.embedded) dialog.value?.showModal()
   heading.value?.focus()
   window.addEventListener('beforeunload', beforeUnload)
   await load()
@@ -470,11 +487,12 @@ onBeforeUnmount(() => {
   generation++
   clearTimeout(poll)
   fontReleases.splice(0).forEach((release) => release())
-  dialog.value?.close()
+  if (!props.embedded) dialog.value?.close()
   window.removeEventListener('beforeunload', beforeUnload)
   if (state.value?.accepted) void removeTemplateEdit(ownerId, props.template.id)
-  props.trigger?.focus()
+  if (!props.embedded) props.trigger?.focus()
 })
+defineExpose({ requestClose: close })
 </script>
 <style scoped>
 .template-workspace {
@@ -493,6 +511,16 @@ onBeforeUnmount(() => {
 .template-workspace[open] {
   display: flex;
 }
+/* 目录详情沿用主区；只有独立调用才需要模态隔离，减少预览与版本之间的上下文跳转。 */
+.template-workspace.embedded-workspace {
+  display: flex;
+  width: 100%;
+  height: calc(100dvh - 128px);
+  min-height: 560px;
+  border-color: var(--ui-border);
+  border-radius: 8px;
+  color: var(--ui-text);
+}
 .template-workspace::backdrop {
   background: #17294966;
 }
@@ -507,6 +535,7 @@ onBeforeUnmount(() => {
 .workspace-title {
   min-width: 0;
 }
+h1,
 h2 {
   margin: 0;
   font-size: 21px;
@@ -554,6 +583,8 @@ h2 {
   display: block;
   flex-shrink: 0;
   width: 100%;
+  height: auto;
+  margin-left: 0;
   padding: 6px;
   border: 2px solid transparent;
   background: transparent;
@@ -562,7 +593,12 @@ h2 {
   border-color: #3157d5;
   background: #eaf0ff;
 }
-.template-thumbnails span {
+.template-thumbnails > button :deep(> span) {
+  /* Element Plus 默认横向包装会收窄原生预览，必须给缩略图完整的按钮内容宽度。 */
+  display: block;
+  width: 100%;
+}
+.template-thumbnails > button :deep(> span > span) {
   display: block;
   margin-top: 8px;
   font-size: 13px;

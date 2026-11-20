@@ -25,8 +25,8 @@ import type { PptistDocument } from './modules/editor/pptist-adapter'
 import { cloudEditorKey, cloudOverlayKey } from './modules/editor/pptist-context'
 import Editor from './views/Editor/index.vue'
 import Screen from './views/Screen/index.vue'
-const props = defineProps<{ document: PptistDocument; disabled?: boolean; local?: boolean; toolbarTarget?: string; ribbonTarget?: string }>()
-const emit = defineEmits<{ ready: []; changed: []; save: []; unsupported: [message: string] }>()
+const props = defineProps<{ document: PptistDocument; disabled?: boolean; local?: boolean; toolbarTarget?: string; ribbonTarget?: string; initialSlideId?: string }>()
+const emit = defineEmits<{ ready: []; dirty: []; changed: []; save: []; unsupported: [message: string] }>()
 provide(cloudEditorKey, !props.local)
 const host = ref<HTMLElement>()
 const overlays = ref<HTMLElement>()
@@ -57,7 +57,8 @@ slidesStore.setViewportSize(props.document.width)
 slidesStore.setViewportRatio(props.document.height / props.document.width)
 slidesStore.setTheme(structuredClone(props.document.theme))
 slidesStore.setSlides(structuredClone(props.document.slides))
-slidesStore.updateSlideIndex(0)
+// 后台采用或受控撤销刷新画面时保留正在查看的页面，避免每次操作跳回第一页。
+slidesStore.updateSlideIndex(Math.max(0, props.document.slides.findIndex(slide => slide.id === props.initialSlideId)))
 function capture(): PptistDocument {
   return JSON.parse(
     JSON.stringify({
@@ -83,6 +84,8 @@ watch(
   ],
   () => {
     dirty = true
+    // 立即通知未保存状态，撤销入口不能在防抖落盘前误用上一笔云端操作。
+    if (ready.value) emit('dirty')
     clearTimeout(timer)
     timer = setTimeout(notify, 600)
   },
@@ -99,24 +102,13 @@ function up() {
   }
 }
 function contextMenu(event: MouseEvent) {
-  // 本地导入直接使用原生菜单；云端仍须阻止没有受限保存映射的动作绕过门禁。
-  if (props.local) return
+  // 单元格菜单已具备稳定身份和受控保存；仅开放这个原生范围，避免其他菜单绕过业务入口。
+  const target = event.target instanceof Element ? event.target : null
+  if (props.local || (!props.disabled && target?.closest('.editable-table [data-cell-index]') && !target.closest('.editable-element-table.lock'))) return
   event.preventDefault()
   event.stopPropagation()
 }
 function keys(event: KeyboardEvent) {
-  if (
-    !props.local && (
-      ((event.ctrlKey || event.metaKey) && ['g', 'l'].includes(event.key.toLowerCase())) ||
-    (event.altKey && ['f', 'b'].includes(event.key.toLowerCase()))
-    )
-  ) {
-    // 分组、锁定和层级还没有安全的受限差异映射，不能让快捷键绕过界面门禁。
-    event.preventDefault()
-    event.stopImmediatePropagation()
-    emit('unsupported', '分组、锁定及对象层级调整暂未开放云端保存。')
-    return
-  }
   if ((event.ctrlKey || event.metaKey) && ['s', 'p'].includes(event.key.toLowerCase())) {
     // 云端保存与正式导出须经过确切版本，不能让上游快捷键打开活动store的本地导出。
     event.preventDefault()
@@ -138,7 +130,7 @@ onMounted(async () => {
   if (!active) return
   ready.value = true
   emit('ready')
-  mainStore.setDisableHotkeysState(false)
+  mainStore.setDisableHotkeysState(!!props.disabled)
   window.addEventListener('keydown', keys, true)
   window.addEventListener('mousedown', down, true)
   window.addEventListener('mouseup', up, true)

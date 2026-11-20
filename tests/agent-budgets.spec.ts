@@ -41,7 +41,7 @@ test('Agent预算未知保存核对、CAS冲突保留草稿及桌面布局', asy
         ...saved,
         revision: saved.revision + 1,
         effectiveVersion: saved.revision + 1,
-        values: route.request().postDataJSON(),
+        values: { ...saved.values, ...route.request().postDataJSON() },
       }
       if (writes === 1) {
         await route.abort('failed')
@@ -79,17 +79,39 @@ test('Agent预算未知保存核对、CAS冲突保留草稿及桌面布局', asy
   const panel = page.getByRole('region', { name: 'Agent 预算' })
   const limit = panel.getByLabel('任务模型请求上限（次）')
   await expect(limit).toHaveValue('120')
+  for (const label of [
+    '摘要触发消息数（条）',
+    '摘要长度上限（token）',
+    '页面生成并行上限（页）',
+    '意图置信度阈值（0—1）',
+  ])
+    await expect(panel.getByLabel(label)).toHaveCount(0)
   await limit.focus()
   await expect(limit).toBeFocused()
   await page.getByRole('heading', { name: '模型与连接' }).click()
   await page.evaluate(() => window.scrollTo(0, 0))
-  for (const width of [1440, 1920, 2560]) {
-    await page.setViewportSize({ width, height: 1000 })
+  for (const viewport of [
+    { width: 1440, height: 1000 },
+    { width: 1920, height: 1000 },
+    { width: 2560, height: 1000 },
+    { width: 1440, height: 800 },
+  ]) {
+    await page.setViewportSize(viewport)
+    await page.evaluate(() => window.scrollTo(0, 0))
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
     await page.screenshot({
-      path: info.outputPath(`formal-agent-budget-${width}.png`),
-      fullPage: true,
+      path: info.outputPath(`formal-agent-budget-${viewport.width}x${viewport.height}.png`),
     })
+    if (viewport.width === 1440) {
+      const save = panel.getByRole('button', { name: '保存 Agent 预算', exact: true })
+      await save.scrollIntoViewIfNeeded()
+      await save.focus()
+      await expect(save).toBeInViewport()
+      await expect(save).toBeFocused()
+      await page.screenshot({
+        path: info.outputPath(`budget-save-${viewport.width}x${viewport.height}.png`),
+      })
+    }
   }
   await limit.fill('40')
   await panel.getByRole('button', { name: '保存 Agent 预算', exact: true }).click()
@@ -107,7 +129,7 @@ test('Agent预算未知保存核对、CAS冲突保留草稿及桌面布局', asy
   await expect(panel.getByRole('status')).toContainText('预算已保存')
   await panel.getByLabel('保留输出预算（token）').fill('24000')
   await panel.getByRole('button', { name: '保存 Agent 预算', exact: true }).click()
-  await expect(panel.getByRole('alert')).toContainText('容纳')
+  await expect(panel.getByRole('alert')).toContainText('小于')
   expect(writes).toBe(3)
 })
 test('普通模型用户不能读取平台Agent预算', async ({ page }) => {

@@ -1,7 +1,7 @@
 <template>
   <ul class="chart-pool">
     <li class="chart-item" v-for="(chart, index) in chartList" :key="index">
-      <div class="chart-content" @click="selectChart(chart)">
+      <button type="button" class="chart-content" @click="selectChart(chart)">
         <i-icon-park-outline:chart-line style="font-size: 24px" v-if="chart === 'line'" />
         <i-icon-park-outline:chart-histogram style="font-size: 24px" v-else-if="chart === 'bar'" />
         <i-icon-park-outline:chart-pie style="font-size: 24px" v-else-if="chart === 'pie'" />
@@ -12,7 +12,7 @@
         <i-icon-park-outline:radar-chart style="font-size: 23px" v-else-if="chart === 'radar'" />
 
         <div class="name">{{ CHART_TYPE_MAP[chart] }}</div>
-      </div>
+      </button>
     </li>
   </ul>
 </template>
@@ -34,7 +34,7 @@ const selectChart = (chart: ChartType) => {
 
 <style lang="scss" scoped>
 .chart-pool {
-  width: 240px;
+  width: 360px;
   margin-bottom: -5px;
 
   @include flex-grid-layout();
@@ -55,7 +55,13 @@ const selectChart = (chart: ChartType) => {
   flex-direction: column;
   justify-content: center;
   align-items: center;
-  color: #999;
+  width: 100%;
+  border: 0;
+  background: transparent;
+  color: #394553;
+  font-size: 15px;
+  cursor: pointer;
+  &:focus-visible { outline: 2px solid $themeColor; outline-offset: -2px; }
 
   &:hover {
     color: $themeColor;

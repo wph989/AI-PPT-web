@@ -1,14 +1,19 @@
 <template>
-  <ul class="menu-content">
+  <ul class="menu-content" role="menu">
     <template v-for="(menu, index) in menus" :key="menu.text || index">
       <li
         v-if="!menu.hide"
         class="menu-item"
+        role="none"
         @click.stop="handleClickMenuItem(menu)"
         :class="{'divider': menu.divider, 'disable': menu.disable}"
       >
         <div 
           class="menu-item-content" 
+          role="menuitem"
+          tabindex="-1"
+          :aria-disabled="!!menu.disable"
+          :aria-haspopup="menu.children?.length ? 'menu' : undefined"
           :class="{
             'has-children': menu.children,
             'has-handler': menu.handler,
@@ -66,6 +71,10 @@ $subMenuWidth: 120px;
   cursor: pointer;
 
   &:not(.disable):hover > .menu-item-content > .sub-menu {
+    display: block;
+  }
+  // 键盘焦点与鼠标悬停使用同一路径打开子菜单，不要求用户先移动鼠标。
+  &:not(.disable):focus-within > .menu-item-content > .sub-menu {
     display: block;
   }
 

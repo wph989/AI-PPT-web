@@ -21,7 +21,7 @@
         ><ElTag size="small" effect="plain">{{ management ? '设置' : '工作区' }}</ElTag>
       </div>
       <ElButton
-        v-if="!management"
+        v-if="!management && active !== 'home'"
         class="new-presentation"
         type="primary"
         :disabled="!canCreate"
@@ -30,7 +30,7 @@
         @click="emit('create', $event)"
         ><AppIcon name="plus" /><span v-if="!collapsed">新建演示文稿</span></ElButton
       >
-      <ElButton v-else class="return-workspace" @click="emit('navigate', 'home')"
+      <ElButton v-else-if="management" class="return-workspace" @click="emit('navigate', 'home')"
         ><AppIcon name="back" /><span v-if="!collapsed">返回创作空间</span></ElButton
       >
       <nav class="workspace-nav" aria-label="工作台导航">
@@ -68,7 +68,7 @@
           <button class="profile" aria-label="账号菜单" :title="userName">
             <ElAvatar :size="32">{{ userName.slice(0, 1) }}</ElAvatar
             ><span v-if="!collapsed" class="profile-name"
-              >{{ userName }}<small>组织账号</small></span
+              >{{ userName }}<small>当前账号</small></span
             ><AppIcon v-if="!collapsed" name="more" />
           </button>
           <template #dropdown
@@ -100,11 +100,6 @@
             </button></ElBreadcrumbItem
           ><ElBreadcrumbItem>{{ title }}</ElBreadcrumbItem></ElBreadcrumb
         >
-        <div class="topbar-actions">
-          <ElButton v-if="!management && canTasks" text @click="emit('navigate', 'tasks')"
-            ><AppIcon name="tasks" />任务中心</ElButton
-          ><span class="topbar-account">{{ userName }}</span>
-        </div>
       </header>
       <main id="workspace-content" ref="content" tabindex="-1"><slot /></main>
     </div>

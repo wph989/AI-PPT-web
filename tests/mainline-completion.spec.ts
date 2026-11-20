@@ -94,6 +94,7 @@ async function fixture(page: Page) {
           : []
       )
     } else if (path === `/decks/${draftIds.deck}/workspace`) data = workspace
+    else if (path === `/decks/${draftIds.deck}/cover`) data = workspace.documentModel
     else if (path === `/decks/${draftIds.deck}`) data = workspace.deck
     else if (path === '/templates')
       data = list([
@@ -197,10 +198,10 @@ test('封面读取期间撤权，迟到正文不能重新显示', async ({ page 
   const started = new Promise<void>((resolve) => {
     requested = resolve
   })
-  await page.route(`**/api/v1/decks/${draftIds.deck}/workspace`, async (route) => {
+  await page.route(`**/api/v1/decks/${draftIds.deck}/cover`, async (route) => {
     requested()
     await pending
-    await route.fulfill({ json: f.workspace })
+    await route.fulfill({ json: f.workspace.documentModel })
   })
   // 刷新列表会重新挂载惰性封面；在响应未返回时撤权，覆盖实际浏览器迟到竞态。
   await page.getByRole('button', { name: '刷新文稿', exact: true }).click()
@@ -214,7 +215,7 @@ test('封面读取期间撤权，迟到正文不能重新显示', async ({ page 
   })
   await expect(page.getByText('当前账号没有个人文稿读取权限。', { exact: true })).toBeVisible()
   const returned = page.waitForResponse((response) =>
-    response.url().endsWith(`/decks/${draftIds.deck}/workspace`)
+    response.url().endsWith(`/decks/${draftIds.deck}/cover`)
   )
   release()
   await returned

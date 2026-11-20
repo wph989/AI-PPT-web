@@ -50,8 +50,20 @@
       />
     </div>
     <p v-else-if="loading && !snapshot" role="status">正在恢复文稿与会话…</p>
-    <div v-else-if="snapshot" :class="['conversation-columns', { 'editor-open': editorOpen }]">
-      <section class="design-card conversation-panel" aria-label="对话记录">
+    <div
+      v-else-if="snapshot"
+      :class="[
+        'conversation-columns',
+        { 'editor-open': editorOpen, 'side-panel-collapsed': editorOpen && !sidePanelOpen },
+      ]"
+    >
+      <!-- 收起仅隐藏辅助面板，保留消息草稿、上传状态和原生对象工具的挂载目标。 -->
+      <SurfaceCard
+        as="section"
+        v-show="!editorOpen || sidePanelOpen"
+        class="design-card conversation-panel"
+        aria-label="对话记录"
+      >
         <div v-if="editorOpen" class="editor-side-header">
           <div class="editor-side-tabs" role="tablist" aria-label="编辑侧面板">
             <ElButton
@@ -80,6 +92,15 @@
               <path d="M9 3H3v6m12 12h6v-6M3 3l7 7m11 11-7-7" />
             </svg>
           </ElButton>
+          <ElButton
+            native-type="button"
+            class="collapse-side-panel"
+            aria-label="收起辅助面板"
+            title="扩大画布"
+            @click="closeSidePanel"
+            ><svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true">
+              <path d="m6 6 12 12M18 6 6 18" /></svg
+          ></ElButton>
         </div>
         <div
           ref="history"
@@ -93,11 +114,10 @@
           @scroll="trackScroll"
         >
           <div ref="historyContent">
-            <h2>与你一起梳理表达</h2>
-            <p class="muted">可以问答或提交修改提案；页面草稿在后台生成，采用成功后才算已保存。</p>
+            <h2 v-if="!visibleMessages.length">AI 创作助手</h2>
             <p v-if="messagesLoading" role="status">正在读取对话记录…</p>
             <ol class="message-list">
-              <li v-for="message in messages" :key="message.id" :class="message.role">
+              <li v-for="message in visibleMessages" :key="message.id" :class="message.role">
                 <header>
                   <strong>{{ roles[message.role] }}</strong
                   ><time :datetime="message.createdAt">{{ date(message.createdAt) }}</time>
@@ -108,29 +128,22 @@
                 </p>
               </li>
             </ol>
-            <p v-if="!messages.length && !loading" class="muted">
+            <ConversationOutgoingMessage
+              v-if="outgoing && !messages.some((message) => message.id === outgoing?.id)"
+              :text="outgoing.text"
+              :sending="sending"
+              :accepted="!!outgoing.id"
+              :pending="!!pending"
+            />
+            <p v-if="!visibleMessages.length && !outgoing && !loading" class="muted">
               还没有对话。可以先说明这份文稿的目标与受众。
             </p>
-            <div v-if="task" class="task-status" role="status">
-              <strong>{{ taskNames[task.state] }}</strong>
-              <p v-if="task.error" class="error">{{ task.error.message }}</p>
-              <p v-if="task.waitReason === 'external_reconciliation'">
-                模型请求结果待核对，系统不会重复发送该请求。
-              </p>
-              <p v-if="task.progress.pageProgress">
-                已保存 {{ task.progress.pageProgress.adoptedPages }} /
-                {{ task.progress.pageProgress.plannedPages }} 页 · 待转换
-                {{ task.progress.pageProgress.awaitingConversionPages }} 页 · 失败
-                {{ task.progress.pageProgress.failedPages }} 页
-              </p>
-              <p v-if="task.waitReason === 'frontend_conversion'">
-                后台已保存草稿，正在等待页面转换。
-              </p>
-              <p v-else-if="task.waitReason === 'user_decision'">
-                请回答下方问题，助手将继续本次任务。
-              </p>
-              <p v-else-if="!terminal(task)">任务将在后台继续；可在任务中心查看详情和控制。</p>
-            </div>
+            <ConversationProgress
+              :task="task"
+              :awaiting="!!outgoing?.id"
+              :sending="sending"
+              :interrupted="streamInterrupted"
+            />
             <section
               v-if="decisions.length || decisionError"
               class="proposal-panel"
@@ -138,7 +151,8 @@
             >
               <h3>需要你的决定</h3>
               <p v-if="decisionError" class="error" role="alert">{{ decisionError }}</p>
-              <article
+              <SurfaceCard
+                variant="row"
                 v-for="decision in decisions"
                 :key="decision.decisionId"
                 class="proposal-card"
@@ -156,7 +170,7 @@
                   </ElButton>
                 </div>
                 <p class="muted">也可以在下方补充新的要求；新要求会取代当前问题。</p>
-              </article>
+              </SurfaceCard>
             </section>
             <p v-if="pending" role="status" class="pending-notice">
               上次消息受理结果待确认。原消息和目标已保留，核对完成后才能发送新指令。
@@ -176,7 +190,12 @@
                   >刷新提案</ElButton
                 >
               </header>
-              <article v-for="proposal in proposals" :key="proposal.id" class="proposal-card">
+              <SurfaceCard
+                variant="row"
+                v-for="proposal in proposals"
+                :key="proposal.id"
+                class="proposal-card"
+              >
                 <div class="proposal-card-header">
                   <strong>{{ proposal.summary }}</strong>
                   <span :class="['proposal-status', proposal.status]">{{
@@ -248,7 +267,7 @@
                     放弃提案
                   </ElButton>
                 </div>
-              </article>
+              </SurfaceCard>
             </section>
             <p v-if="pendingProposal" class="pending-notice" role="status">
               提案应用结果尚未确认，已保留原操作身份；核对完成后才能应用其他提案。
@@ -273,29 +292,29 @@
         <div v-show="!editorOpen || sideTab === 'AI助手'" class="conversation-composer">
           <form @submit.prevent="send">
             <div class="composer-options">
-              <div class="composer-controls">
-                <label for="conversation-target">本次对话目标</label>
-                <select
-                  id="conversation-target"
-                  v-model="targetPage"
-                  :disabled="!!pending || sending"
+              <div class="composer-sources">
+                <ElButton
+                  id="conversation-knowledge-trigger"
+                  native-type="button"
+                  :disabled="
+                    !!pending || sending || !canEditDocument || (!!task && !terminal(task))
+                  "
+                  :title="
+                    task && !terminal(task)
+                      ? '本轮正在使用已选来源，完成后可更改知识库'
+                      : '选择生成PPT时使用的知识库'
+                  "
+                  @click="knowledgePickerOpen = true"
                 >
-                  <option value="">整份文稿</option>
-                  <option
-                    v-for="(id, index) in snapshot.documentModel.slideOrder"
-                    :key="id"
-                    :value="id"
-                  >
-                    第 {{ index + 1 }} 页
-                  </option>
-                </select>
-                <label for="conversation-intent">本次创作方式</label>
-                <select id="conversation-intent" v-model="intent" :disabled="!!pending || sending">
-                  <option value="explain">问答与讨论</option>
-                  <option value="outline_only">先生成大纲</option>
-                  <option value="generate">整稿生成</option>
-                  <option value="revise">修改所选范围</option>
-                </select>
+                  <svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true">
+                    <path d="M4 4h6v16H4zm6 0h6v16h-6zm7 1 3-1 3 15-3 1z" />
+                  </svg>
+                  {{
+                    snapshot.sourcePolicy.policy.knowledgeBaseIds.length
+                      ? `知识库 · 已选 ${snapshot.sourcePolicy.policy.knowledgeBaseIds.length} 个`
+                      : '选择知识库'
+                  }}
+                </ElButton>
               </div>
               <details class="message-options">
                 <summary>
@@ -303,9 +322,6 @@
                 </summary>
                 <ConversationAttachments v-model="attachments" :disabled="!!pending || sending" />
               </details>
-              <p v-if="intent === 'generate'" class="muted">
-                整稿生成期间正文只读；发送前请在资料区确认来源范围。
-              </p>
               <p v-if="templateSelection" class="muted" role="status">
                 待提案模板：{{ templateSelection.versionId }} ·
                 {{ templateSelection.workspaceId ? '团队模板' : '个人模板'
@@ -325,9 +341,11 @@
               rows="4"
               maxlength="20000"
               :disabled="!!pending || sending"
-              placeholder="例如：这份文稿的叙事是否清晰？"
+              placeholder="告诉我你想做什么，例如：用所选知识库生成一份产品介绍PPT"
+              @keydown="composerKeydown"
             />
             <div class="row-actions">
+              <span class="composer-key-hint muted">Enter 发送 · Shift+Enter 换行</span>
               <ElButton
                 type="primary"
                 v-if="pending"
@@ -379,8 +397,13 @@
           </div>
           <div id="editor-document-tools"></div>
         </section>
-      </section>
-      <aside v-if="editorOpen" class="design-card embedded-editor-panel" aria-label="在线编辑器">
+      </SurfaceCard>
+      <SurfaceCard
+        as="aside"
+        v-if="editorOpen"
+        class="design-card embedded-editor-panel"
+        aria-label="在线编辑器"
+      >
         <EditorWorkspace
           ref="editorWorkspace"
           :embedded="true"
@@ -391,16 +414,19 @@
           :can-export="canExport"
           :deck-version-id="snapshot.deck.currentVersionId"
           :can-quality="canRunQuality && !editorUnsettled"
+          :panel-open="sidePanelOpen"
+          :active-panel="sideTab"
           @close="closeWorkspace"
           @changed="refreshAfterEdit"
           @unsettled="editorUnsettled = $event"
-          @panel="sideTab = $event"
+          @panel="showSidePanel"
           @export="openExport"
           @quality-check="openQualityCheck"
+          @image-tools="openImageTools"
         />
-      </aside>
+      </SurfaceCard>
       <Teleport to="#editor-document-tools" :disabled="!editorOpen" defer>
-        <aside class="design-card document-summary" aria-label="当前文稿">
+        <SurfaceCard as="aside" class="design-card document-summary" aria-label="当前文稿">
           <h2>当前文稿</h2>
           <p class="muted">
             {{ snapshot.documentModel.slideOrder.length }} 页 · 内容修订
@@ -447,21 +473,20 @@
             <summary>页面概览 · {{ snapshot.documentModel.slideOrder.length }} 页</summary>
             <ol class="page-list">
               <li v-for="(id, index) in snapshot.documentModel.slideOrder" :key="id">
-                <ElButton
-                  native-type="submit"
-                  :aria-pressed="targetPage === id"
-                  :disabled="!!pending || sending"
-                  @click="targetPage = id"
-                >
-                  第 {{ index + 1 }} 页
-                </ElButton>
+                <strong>第 {{ index + 1 }} 页</strong>
                 <p>{{ pageText(id) || '当前页没有文本内容' }}</p>
               </li>
             </ol>
             <p v-if="!snapshot.documentModel.slideOrder.length" class="muted">正文尚无页面。</p>
           </details>
           <div v-show="contextTab === 'sources'" class="context-section">
-            <SourcePolicyPanel :key="deckId" :deck-id="deckId" @changed="refresh" />
+            <SourcePolicyPanel
+              v-if="!knowledgePickerOpen"
+              :key="deckId"
+              :deck-id="deckId"
+              :image-target="imageTarget"
+              @changed="refresh"
+            />
             <CitationPanel
               v-if="!editorOpen || sideTab === '资料'"
               :key="deckId"
@@ -470,9 +495,14 @@
               :workspace-id="taskWorkspaceId ?? undefined"
             />
           </div>
-        </aside>
+        </SurfaceCard>
       </Teleport>
     </div>
+    <ConversationKnowledgePicker
+      v-model="knowledgePickerOpen"
+      :deck-id="deckId"
+      @changed="refresh"
+    />
     <TemplateChangePicker
       v-if="templatePickerOpen"
       :trigger="templatePickerTrigger"
@@ -499,8 +529,12 @@
   </section>
 </template>
 <script setup lang="ts">
+import SurfaceCard from '../ui/SurfaceCard.vue'
+import ConversationProgress from './ConversationProgress.vue'
+import ConversationKnowledgePicker from './ConversationKnowledgePicker.vue'
+import ConversationOutgoingMessage from './ConversationOutgoingMessage.vue'
+import { useConversationEvents } from './use-conversation-events'
 import { ElButton, ElTabs, ElTabPane } from 'element-plus'
-
 import {
   computed,
   defineAsyncComponent,
@@ -532,11 +566,13 @@ import type {
   WorkspaceSnapshot,
 } from '@aippt/protocol/types'
 import { publicValidator } from '@aippt/protocol/validate'
+import { sourcePolicyRecoveryKey } from '../knowledge/source-policy-recovery'
 import { indexElements } from '@aippt/protocol/model'
+import { useImageTools } from './image-tools'
 import { api, ApiError } from '../shared/api'
 import { tabKeydown } from '../shared/tab-keyboard'
 import { findingLocation, firstFindingTarget } from './finding-location'
-import { useConversationHistory } from './use-conversation-history'
+import { hasMessageContent, useConversationHistory } from './use-conversation-history'
 import { createScopedReader } from '../shared/resource-scope'
 import { useSession } from '../identity/session'
 import BriefOutlinePanel from './BriefOutlinePanel.vue'
@@ -634,6 +670,7 @@ const TemplateChangePicker = defineAsyncComponent(
 const templatePickerOpen = ref(false),
   templatePickerTrigger = ref<HTMLElement | null>(null)
 const templateSelection = ref<{ versionId: string; workspaceId?: string } | null>(null)
+const knowledgePickerOpen = ref(false)
 const proposalPreviews = ref<Record<string, { candidateSha256: string; etag: string } | null>>({})
 const props = defineProps<{ deckId: string; saveVersionRequest?: number }>(),
   emit = defineEmits<{ close: []; editing: [boolean] }>()
@@ -650,6 +687,20 @@ const editorWorkspace = ref<InstanceType<typeof EditorWorkspace>>(),
   editorUnsettled = ref(false)
 const sideTabs = ['AI助手', '对象', '资料'] as const
 const sideTab = ref<(typeof sideTabs)[number]>('AI助手')
+const sidePanelOpen = ref(true)
+const { imageTarget, openImageTools } = useImageTools(contextTab, () => showSidePanel('资料'))
+function showSidePanel(tab: (typeof sideTabs)[number]) {
+  sideTab.value = tab
+  sidePanelOpen.value = true
+  // 面板切换后重算原生画布尺寸，避免仍按收起前的宽度缩放。
+  void nextTick(() => window.dispatchEvent(new Event('resize')))
+}
+async function closeSidePanel() {
+  sidePanelOpen.value = false
+  await nextTick()
+  document.getElementById('editor-assistant-trigger')?.focus()
+  window.dispatchEvent(new Event('resize'))
+}
 watch(
   editorOpen,
   async (opened) => {
@@ -674,10 +725,18 @@ async function expandConversation() {
   editorTrigger.value?.focus()
 }
 async function returnToLibrary() {
-  if (editorOpen.value && editorWorkspace.value && !(await editorWorkspace.value.requestClose()))
-    return
+  if (!(await requestLeave())) return
   closeWorkspace()
 }
+async function requestLeave() {
+  // 壳层导航和浏览器后退都必须先安全落盘，再卸载原生画布与全局快捷键。
+  if (editorOpen.value && editorWorkspace.value && !(await editorWorkspace.value.requestClose()))
+    return false
+  editorOpen.value = false
+  await nextTick()
+  return true
+}
+defineExpose({ requestLeave })
 function closeWorkspace() {
   // 先卸载原生画布再离开缓存工作区，避免隐藏编辑器继续保留快捷键和状态轮询。
   editorOpen.value = false
@@ -690,6 +749,7 @@ function openEditor(event: Event) {
   if (!canEditDocument.value) return
   editorTrigger.value = event.currentTarget as HTMLElement
   sideTab.value = 'AI助手'
+  sidePanelOpen.value = true
   editorOpen.value = true
 }
 function openTemplatePicker(event: Event) {
@@ -698,8 +758,6 @@ function openTemplatePicker(event: Event) {
 }
 function chooseTemplate(versionId: string, workspaceId: string | undefined) {
   templateSelection.value = { versionId, workspaceId }
-  intent.value = 'revise'
-  targetPage.value = ''
   draft.value = `请将整份文稿更换为模板版本 ${versionId}。保留原正文、来源、锁定对象和手工覆盖，先说明页面、固定元素、槽位及手调影响，生成提案供我预览确认。`
   templatePickerOpen.value = false
   persist()
@@ -722,6 +780,7 @@ const snapshot = ref<WorkspaceSnapshot | null>(null),
   messages = ref<Message[]>([]),
   task = ref<Task | null>(null),
   proposals = ref<Proposal[]>([])
+const visibleMessages = computed(() => messages.value.filter(hasMessageContent))
 const {
   history,
   content: historyContent,
@@ -731,7 +790,7 @@ const {
   scrollToLatest,
   jumpToLatest,
 } = useConversationHistory(
-  computed(() => messages.value[messages.value.length - 1]?.id),
+  computed(() => visibleMessages.value[visibleMessages.value.length - 1]?.id),
   computed(() => !editorOpen.value || sideTab.value === 'AI助手')
 )
 watch(
@@ -745,9 +804,8 @@ const loading = ref(false),
   sending = ref(false),
   error = ref(''),
   notice = ref(''),
-  draft = ref(''),
-  targetPage = ref('')
-const intent = ref<NonNullable<MessageInput['intentHint']>>('explain')
+  draft = ref('')
+const outgoing = ref<{ id?: string; text: string } | null>(null)
 interface Pending {
   key: string
   body: MessageInput
@@ -769,20 +827,6 @@ const proposalLoading = ref(false),
   proposalBusy = ref<string | null>(null)
 const storageKey = `aippt:conversation:${session.me?.user.id}:${props.deckId}`
 const roles = { user: '你', assistant: '创作助手', system: '系统' }
-const taskNames = {
-  queued: '等待处理',
-  running: '助手正在处理',
-  pause_requested: '正在暂停',
-  pausing: '正在暂停',
-  paused: '已暂停',
-  cancel_requested: '正在取消',
-  cancelling: '正在取消',
-  waiting: '等待所需条件',
-  succeeded: '本次处理完成',
-  failed: '本次处理失败',
-  cancelled: '已取消',
-  skipped: '已跳过',
-}
 const proposalNames: Record<Proposal['status'], string> = {
   preparing: '准备中',
   awaiting_confirmation: '待确认',
@@ -798,6 +842,19 @@ let generation = 0,
 let refreshQueued = false
 let messagesLoaded = false
 let polling = false
+let pollQueued = false
+const {
+  interrupted: streamInterrupted,
+  connect: watchTask,
+  disconnect: closeTaskStream,
+} = useConversationEvents(
+  () => acceptedTaskId.value,
+  () => active && canRead.value,
+  () => {
+    if (polling) pollQueued = true
+    else void poll()
+  }
+)
 const terminal = (value: Task) =>
   ['succeeded', 'failed', 'cancelled', 'skipped'].includes(value.state)
 function date(value: string) {
@@ -812,8 +869,6 @@ function persist() {
       taskId: acceptedTaskId.value,
       taskWorkspaceId: taskWorkspaceId.value,
       draft: draft.value,
-      targetPage: targetPage.value,
-      intent: intent.value,
       attachments: attachments.value,
       pendingProposal: pendingProposal.value,
       templateSelection: templateSelection.value,
@@ -831,6 +886,7 @@ function failure(value: unknown) {
     task.value = null
     decisions.value = []
     decisionError.value = ''
+    closeTaskStream()
   }
 }
 async function refreshAfterEdit() {
@@ -1153,6 +1209,8 @@ async function poll() {
       return
     }
     task.value = result
+    if (terminal(result)) closeTaskStream()
+    else watchTask(id)
     decisionError.value = ''
     if (
       (!terminal(result) || taskWorkspaceId.value === undefined) &&
@@ -1196,7 +1254,8 @@ async function poll() {
   } finally {
     polling = false
     if (active && acceptedTaskId.value && (!task.value || !terminal(task.value)))
-      timer = setTimeout(() => void poll(), 5000)
+      timer = setTimeout(() => void poll(), pollQueued ? 0 : streamInterrupted.value ? 1500 : 5000)
+    pollQueued = false
   }
 }
 async function retry() {
@@ -1206,6 +1265,7 @@ async function retry() {
   sending.value = true
   error.value = ''
   notice.value = ''
+  outgoing.value = { text: command.body.text }
   try {
     const result = (
       await api.request<MessageAccepted>(`/decks/${props.deckId}/messages`, {
@@ -1220,6 +1280,7 @@ async function retry() {
     pending.value = null
     acceptedTaskId.value = result.taskId
     taskWorkspaceId.value = command.workspaceId ?? null
+    outgoing.value = { id: result.messageId, text: command.body.text }
     if (!command.body.respondsToDecisionId || draft.value === command.body.text) draft.value = ''
     if (!command.body.respondsToDecisionId) attachments.value = []
     templateSelection.value = null
@@ -1227,7 +1288,6 @@ async function retry() {
     decisions.value = []
     persist()
     if (current !== generation || !active) return
-    notice.value = '消息已受理，助手正在后台处理。'
     scrollToLatest()
     await refresh()
     if (session.me?.personalActions.includes('task.read')) {
@@ -1258,12 +1318,21 @@ async function send(answer?: { decision: AgentMissingDecision; text: string } | 
   const selected = answer && 'decision' in answer ? answer : undefined
   if (
     !snapshot.value ||
+    sending.value ||
     pending.value ||
     (acceptedTaskId.value && !task.value) ||
     !(selected?.text ?? draft.value).trim() ||
     !canWrite.value
   )
     return
+  // 来源保存结果未知时沿原请求核对，不能用旧知识库范围开始新一轮创作。
+  if (
+    session.me &&
+    sessionStorage.getItem(sourcePolicyRecoveryKey(session.me.user.id, props.deckId))
+  ) {
+    error.value = '知识库来源保存结果待核对，请打开知识库选择并完成原保存请求。'
+    return
+  }
   if (task.value && !terminal(task.value) && taskWorkspaceId.value === undefined) {
     error.value = '正在核对原任务的资源范围，请稍后刷新会话。'
     return
@@ -1275,10 +1344,6 @@ async function send(answer?: { decision: AgentMissingDecision; text: string } | 
     (templateSelection.value.workspaceId ?? null) !== taskWorkspaceId.value
   ) {
     error.value = '所选模板与当前任务的资源范围不同，请先结束当前任务。'
-    return
-  }
-  if (targetPage.value && !snapshot.value.documentModel.slideOrder.includes(targetPage.value)) {
-    error.value = '目标页面已变化，请刷新并重新选择。'
     return
   }
   const model = snapshot.value.documentModel
@@ -1298,13 +1363,10 @@ async function send(answer?: { decision: AgentMissingDecision; text: string } | 
             decisionBasisHash: selected.decision.basisHash,
           }
         : {}),
-      intentHint: intent.value,
+      // 范围和执行方式由Agent依据自然语言选择，输入区不预设只能问答或指定页面。
+      intentHint: 'auto',
       attachmentIds: selected ? [] : attachments.value.map((item) => item.assetId),
-      target: selected
-        ? { scope: 'deck' }
-        : targetPage.value && intent.value !== 'generate'
-          ? { scope: 'page', pageIds: [targetPage.value] }
-          : { scope: 'deck' },
+      target: { scope: 'deck' },
       basis: {
         contentRevision: model.contentRevision,
         // 冻结消息发送时的对象及关系基准；服务端仅保留实际补丁读取的对象，
@@ -1320,6 +1382,12 @@ async function send(answer?: { decision: AgentMissingDecision; text: string } | 
   }
   persist()
   await retry()
+}
+function composerKeydown(event: KeyboardEvent) {
+  // 中文输入法的确认键不能当作发送；Shift+Enter保留原生换行。
+  if (event.key !== 'Enter' || event.shiftKey || event.isComposing) return
+  event.preventDefault()
+  if (!sending.value && !loading.value) void send()
 }
 function pageText(id: string) {
   const read = (element: DocWriteElement): string =>
@@ -1338,7 +1406,7 @@ function pageText(id: string) {
       .join('\n') ?? ''
   )
 }
-watch([draft, targetPage, intent, attachments], persist)
+watch([draft, attachments], persist)
 watch(canRead, (allowed) => {
   if (allowed) {
     // 缓存中的隐藏工作区等到激活再读；当前工作区恢复权限后立即取得新授权快照。
@@ -1357,6 +1425,7 @@ watch(canRead, (allowed) => {
   initialEntry = true
   editorOpen.value = false
   clearTimeout(timer)
+  closeTaskStream()
 })
 let handledSaveRequest = 0
 watch(
@@ -1374,8 +1443,6 @@ onMounted(async () => {
       draft?: string
       taskId?: string
       taskWorkspaceId?: string | null
-      targetPage?: string
-      intent?: MessageInput['intentHint']
       attachments?: ConversationAttachment[]
       pendingProposal?: {
         messageId: string
@@ -1390,9 +1457,6 @@ onMounted(async () => {
     draft.value = saved?.draft ?? ''
     templateSelection.value = saved?.templateSelection ?? null
     attachments.value = restoreAttachments(saved?.attachments)
-    targetPage.value = saved?.targetPage ?? ''
-    if (saved?.intent && ['explain', 'outline_only', 'generate', 'revise'].includes(saved.intent))
-      intent.value = saved.intent
     acceptedTaskId.value = saved?.taskId ?? null
     if (
       saved?.taskWorkspaceId === null ||
@@ -1425,8 +1489,12 @@ function stop() {
   active = false
   invalidateRefresh()
   clearTimeout(timer)
+  closeTaskStream()
 }
-onDeactivated(stop)
+onDeactivated(() => {
+  editorOpen.value = false
+  stop()
+})
 onBeforeUnmount(stop)
 </script>
 <style scoped src="./conversation-workspace.css"></style>

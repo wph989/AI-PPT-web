@@ -2,8 +2,8 @@
   <div 
     class="shape-create-canvas"
     ref="shapeCanvasRef"
-    @mousedown.stop="$event => addPoint($event)"
-    @mousemove="$event => updateMousePosition($event)"
+    @mousedown.left.stop="addPoint"
+    @mousemove="!isMouseDown && updateMousePosition($event)"
     @contextmenu.stop.prevent="close()"
   >
     <svg overflow="visible">
@@ -18,12 +18,12 @@
 </template>
 
 <script lang="ts" setup>
-import { computed, onMounted, onUnmounted, ref, useTemplateRef } from 'vue'
+import { computed, onMounted, onUnmounted, ref, useTemplateRef, nextTick } from 'vue'
 import { storeToRefs } from 'pinia'
 import { useKeyboardStore, useMainStore, useSlidesStore } from '@/store'
 import type { CreateCustomShapeData } from '@/types/edit'
 import { KEYS } from '@/configs/hotkey'
-import message from '@/utils/message'
+import message, { type MessageIntance } from '@/utils/message'
 
 const emit = defineEmits<{
   (event: 'created', payload: CreateCustomShapeData): void
@@ -47,10 +47,11 @@ onMounted(() => {
 const mousePosition = ref<[number, number] | null>(null)
 const points = ref<[number, number][]>([])
 const closed = ref(false)
+let drawingHint: MessageIntance | null = null
 
 const getPoint = (e: MouseEvent, custom = false) => {
-  let pageX = e.pageX - offset.value.x
-  let pageY = e.pageY - offset.value.y
+  let pageX = e.clientX - offset.value.x
+  let pageY = e.clientY - offset.value.y
 
   if (custom) return { pageX, pageY }
 
@@ -67,7 +68,7 @@ const getPoint = (e: MouseEvent, custom = false) => {
 const updateMousePosition = (e: MouseEvent) => {
   if (isMouseDown.value) {
     const { pageX, pageY } = getPoint(e, true)
-    points.value.push([pageX, pageY])
+    appendPoint(pageX, pageY)
     mousePosition.value = null
     return
   }
@@ -75,7 +76,7 @@ const updateMousePosition = (e: MouseEvent) => {
   const { pageX, pageY } = getPoint(e)
   mousePosition.value = [pageX, pageY]
 
-  if (points.value.length >= 2) {
+  if (points.value.length >= 3) {
     const [firstPointX, firstPointY] = points.value[0]
     if (Math.abs(firstPointX - pageX) < 5 && Math.abs(firstPointY - pageY) < 5) {
       closed.value = true
@@ -119,8 +120,9 @@ const getCreateData = (close = true) => {
   if (close) path += 'Z'
 
   const start: [number, number] = [minX + offset.value.x, minY + offset.value.y]
-  const end: [number, number] = [maxX + offset.value.x, maxY + offset.value.y]
-  const viewBox: [number, number] = [maxX - minX, maxY - minY]
+  // 水平或竖直笔迹也需要有效的坐标范围；增加空白范围不改变路径端点。
+  const viewBox: [number, number] = [Math.max(1, maxX - minX), Math.max(1, maxY - minY)]
+  const end: [number, number] = [minX + viewBox[0] + offset.value.x, minY + viewBox[1] + offset.value.y]
 
   return {
     start,
@@ -135,18 +137,33 @@ const addPoint = (e: MouseEvent) => {
   isMouseDown.value = true
 
   if (closed.value) emit('created', getCreateData())
-  else points.value.push([pageX, pageY])
+  else appendPoint(pageX, pageY)
+  // 使用可清理监听，不覆盖原生画布或其他工具的鼠标释放处理。
+  document.addEventListener('mousemove', updateMousePosition)
+  document.addEventListener('mouseup', releaseMouse)
+}
 
-  document.onmouseup = () => {
-    isMouseDown.value = false
-  }
+const appendPoint = (x: number, y: number) => {
+  const last = points.value[points.value.length - 1]
+  if (last && Math.hypot(x - last[0], y - last[1]) < 1) return
+  // 留出闭合命令的预算，达到上限仍可按Enter保存当前笔迹。
+  if (points.value.length >= 9999) return
+  points.value.push([x, y])
+}
+const releaseMouse = () => {
+  isMouseDown.value = false
+  document.removeEventListener('mousemove', updateMousePosition)
+  document.removeEventListener('mouseup', releaseMouse)
 }
 
 const close = () => {
   mainStore.setCreatingCustomShapeState(false)
+  nextTick(() => document.querySelector<HTMLElement>('.pptist-editor .center-body.canvas')?.focus())
 }
 
 const create = () => {
+  // 空笔迹、单点或重复点击没有可保存路径，继续绘制而不是生成NaN对象。
+  if (points.value.length < 2) return
   emit('created', {
     ...getCreateData(false),
     fill: 'rgba(0, 0, 0, 0)',
@@ -161,18 +178,26 @@ const create = () => {
 
 const keydownListener = (e: KeyboardEvent) => {
   const key = e.key.toUpperCase()
+  if (key !== KEYS.ESC && key !== KEYS.ENTER) return
+  e.preventDefault()
+  e.stopImmediatePropagation()
   if (key === KEYS.ESC) close()
   if (key === KEYS.ENTER) create()
 }
 onMounted(() => {
-  message.success('点击绘制任意形状，首尾闭合完成绘制，按 ESC 键或鼠标右键取消，按 ENTER 键提前完成', {
+  drawingHint = message.info('点击或拖动绘制，首尾闭合完成；Enter 保留开放笔迹，Esc 或右键取消。', {
     duration: 0,
   })
-  document.addEventListener('keydown', keydownListener)
+  // 优先消费绘制的完成/取消键，避免同一次按键触发原生编辑快捷操作。
+  document.addEventListener('keydown', keydownListener, true)
+  window.addEventListener('blur', releaseMouse)
 })
 onUnmounted(() => {
-  document.removeEventListener('keydown', keydownListener)
-  message.closeAll()
+  document.removeEventListener('keydown', keydownListener, true)
+  window.removeEventListener('blur', releaseMouse)
+  releaseMouse()
+  // 只移除当前工具的操作说明，保留同时出现的保存或网络错误。
+  drawingHint?.close()
 })
 </script>
 

@@ -2,6 +2,7 @@
   <div class="editable-input">
     <input
       class="input-content"
+      aria-label="颜色十六进制值"
       :value="val"
       @input="$event => handleInput($event)"
     >
@@ -62,6 +63,10 @@ const handleInput = (e: Event) => {
   border-bottom: 1px solid #ddd;
   outline: none;
   text-align: center;
+  &:focus-visible {
+    outline: 2px solid $themeColor;
+    outline-offset: -2px;
+  }
 }
 .input-label {
   text-transform: capitalize;

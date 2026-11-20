@@ -23,7 +23,7 @@
     <p v-if="error" class="error" role="alert">{{ error }}</p>
     <p class="notice" role="status">{{ notice }}</p>
     <div class="schedule-layout">
-      <section class="panel" aria-label="定时定义列表">
+      <SurfaceCard as="section" variant="panel" class="panel" aria-label="定时定义列表">
         <form @submit.prevent="search">
           <label
             >搜索定时任务<input
@@ -53,7 +53,7 @@
           }}
         </p>
         <p v-if="busy && !items.length" role="status">正在读取定时任务…</p>
-        <ElTable
+        <ResourceTable
           v-if="items.length"
           class="design-table"
           :data="items"
@@ -92,7 +92,7 @@
               </ElButton>
             </template></UiTableColumn0
           ><template #empty><span class="table-empty-placeholder" /></template
-        ></ElTable>
+        ></ResourceTable>
         <p v-if="listError" class="error" role="alert">{{ listError }}</p>
         <CursorPager
           id="schedule-page-size"
@@ -106,7 +106,7 @@
           @previous="previousPage"
           @next="more"
         />
-      </section>
+      </SurfaceCard>
     </div>
     <ElDrawer
       v-model="editorOpen"
@@ -126,7 +126,12 @@
             <ElButton :disabled="busy" @click="closeEditor">关闭</ElButton>
           </div>
         </header>
-        <section class="panel" aria-labelledby="schedule-edit-heading">
+        <SurfaceCard
+          as="section"
+          variant="panel"
+          class="panel"
+          aria-labelledby="schedule-edit-heading"
+        >
           <h2 id="schedule-edit-heading" ref="heading" tabindex="-1">
             {{ canManage ? (selectedId ? '编辑定时任务' : '新建定时任务') : '定时任务详情' }}
           </h2>
@@ -154,9 +159,14 @@
                   </option>
                 </select></label
               >
-              <ElButton v-if="deckCursor" native-type="button" :disabled="busy" @click="moreDecks">
+              <LoadMoreButton
+                v-if="deckCursor"
+                native-type="button"
+                :disabled="busy"
+                @click="moreDecks"
+              >
                 加载更多文稿
-              </ElButton>
+              </LoadMoreButton>
               <div class="form-grid">
                 <label
                   >任务功能<select v-model="draft.payload.capability">
@@ -320,8 +330,14 @@
               }}（{{ current.timezone }}）
             </p>
           </div>
-        </section>
-        <section v-if="selectedId" class="panel history" aria-labelledby="schedule-history-title">
+        </SurfaceCard>
+        <SurfaceCard
+          as="section"
+          variant="panel"
+          v-if="selectedId"
+          class="panel history"
+          aria-labelledby="schedule-history-title"
+        >
           <header class="page-heading">
             <h2 id="schedule-history-title">触发记录</h2>
             <ElButton :disabled="busy" @click="readHistory" native-type="button"
@@ -330,7 +346,7 @@
           </header>
           <p v-if="!occurrences.length && !historyError" class="muted">尚无触发记录。</p>
           <p v-if="historyError" class="error" role="alert">{{ historyError }}</p>
-          <ElTable v-if="occurrences.length" class="design-table" :data="occurrences"
+          <ResourceTable v-if="occurrences.length" class="design-table" :data="occurrences"
             ><UiTableColumn1 min-width="200"
               ><template #header>实例 / 任务</template
               ><template #default="{ row: item }">
@@ -368,11 +384,15 @@
                 ><small v-if="item.mergedIntoId">合并至：{{ item.mergedIntoId }}</small>
               </template></UiTableColumn1
             ><template #empty><span class="table-empty-placeholder" /></template
-          ></ElTable>
-          <ElButton v-if="historyCursor" :disabled="busy" @click="moreHistory" native-type="button"
-            >加载更多触发记录</ElButton
+          ></ResourceTable>
+          <LoadMoreButton
+            v-if="historyCursor"
+            :disabled="busy"
+            @click="moreHistory"
+            native-type="button"
+            >加载更多触发记录</LoadMoreButton
           >
-        </section>
+        </SurfaceCard>
       </div></ElDrawer
     >
     <dialog
@@ -394,7 +414,10 @@
   </section>
 </template>
 <script setup lang="ts">
-import { ElTable, ElTableColumn, ElButton, ElDrawer } from 'element-plus'
+import SurfaceCard from '../ui/SurfaceCard.vue'
+import LoadMoreButton from '../ui/LoadMoreButton.vue'
+import ResourceTable from '../ui/ResourceTable.vue'
+import { ElTableColumn, ElButton, ElDrawer } from 'element-plus'
 import CursorPager from '../ui/CursorPager.vue'
 
 import {
@@ -1073,13 +1096,6 @@ const UiTableColumn1 = ElTableColumn<UiTableRow1>
 .schedule-layout > .panel {
   margin: 0;
   min-width: 0;
-}
-.panel {
-  border: 1px solid #e1e7ef;
-  background: white;
-  border-radius: 12px;
-  padding: 20px;
-  margin-bottom: 16px;
 }
 .panel > form:first-child {
   display: flex;

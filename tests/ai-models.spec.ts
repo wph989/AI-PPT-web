@@ -420,6 +420,18 @@ for (const responseStatus of [0, 408, 429])
     await enter(page)
     await page.getByRole('button', { name: '＋ 新增模型' }).click()
     await expect(page.getByRole('heading', { name: '新增模型', exact: true })).toBeFocused()
+    await expect(
+      page
+        .locator('.ai-model-editor')
+        .getByLabel('模型种类')
+        .locator('option[value="image_generation"]')
+    ).toHaveCount(0)
+    await expect(
+      page
+        .locator('.ai-model-editor')
+        .getByLabel('API 模式')
+        .locator('option[value="image_generation"]')
+    ).toHaveCount(0)
     await page.getByRole('button', { name: '读取更多供应商' }).click()
     await expect(
       page

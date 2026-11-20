@@ -3,6 +3,63 @@ import { expect, test, type Page } from '@playwright/test'
 import { navigate, selectPageSize } from './navigation'
 import { draftFixture } from './page-draft-fixture'
 import { checkDesktopDialog } from './desktop-dialog'
+;+(
+  // 实际渲染和键盘切换同时覆盖共享基础组件边界，防止迁移后插槽正常但样式或焦点丢失。
+  test('共享资源卡片和列表在三档桌面统一外观，键盘切换保留操作入口', async ({ page }, info) => {
+    await fixture(page, 'items', ['knowledge.read'])
+    for (const width of [1440, 1920, 2560]) {
+      await page.setViewportSize({ width, height: 1000 })
+      for (const view of ['我的演示文稿', '我的知识库']) {
+        await navigate(page, view)
+        const toggle = page.getByRole('group', {
+          name: view === '我的演示文稿' ? '文稿显示方式' : '知识库显示方式',
+        })
+        const cards = toggle.getByRole('button', { name: '卡片', exact: true })
+        await cards.focus()
+        await cards.press('Enter')
+        await expect(cards).toHaveAttribute('aria-pressed', 'true')
+        await expect(cards).toBeFocused()
+        const card = page.locator('.resource-card').first()
+        await expect(card).toBeVisible()
+        const appearance = await card.evaluate((element) => {
+          const style = getComputedStyle(element)
+          const body = getComputedStyle(element.querySelector('.resource-card-body')!)
+          const grid = getComputedStyle(element.parentElement!)
+          return {
+            border: style.borderLeftWidth,
+            radius: style.borderRadius,
+            padding: body.paddingLeft,
+            gap: grid.gap,
+          }
+        })
+        expect(appearance).toEqual({ border: '1px', radius: '8px', padding: '16px', gap: '20px' })
+        const list = toggle.getByRole('button', { name: '列表', exact: true })
+        await list.focus()
+        await list.press('Space')
+        await expect(list).toHaveAttribute('aria-pressed', 'true')
+        await expect(list).toBeFocused()
+        const table = page.locator('.resource-table:visible').first()
+        await expect(
+          table
+            .getByRole('row')
+            .filter({ hasText: view === '我的演示文稿' ? deck.title : '年度经营知识库' })
+        ).toBeVisible()
+        expect(await table.evaluate((element) => getComputedStyle(element).fontSize)).toBe('15px')
+        await expect(page.locator('.cursor-pager')).toBeVisible()
+        expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(
+          true
+        )
+        if (view === '我的知识库') {
+          await page.evaluate(() => window.scrollTo(0, 0))
+          await page.screenshot({
+            path: info.outputPath(`foundations-knowledge-list-${width}.png`),
+            fullPage: true,
+          })
+        }
+      }
+    }
+  })
+)
 
 const now = '2026-10-09T00:00:00Z'
 const id = '00000000-0000-4000-8000-000000000001'
@@ -127,6 +184,7 @@ async function fixture(
       '/templates': list([]),
       [`/decks/${id}`]: deck,
       [`/decks/${id}/workspace`]: workspace,
+      [`/decks/${id}/cover`]: workspace.documentModel,
       [`/decks/${id}/versions`]: list([]),
       [`/decks/${id}/exports`]: list([]),
       [`/decks/${id}/messages`]: list([]),
@@ -368,7 +426,10 @@ test('全局 AI 创作从其他创建页签返回主题输入并保留草稿', a
   await topic.fill('全局入口应保留的主题')
   for (const name of ['空白文稿', '导入 PPTX', '我的演示文稿']) {
     if (name === '我的演示文稿') await navigate(page, name)
-    else await page.getByRole('tab', { name, exact: true }).click()
+    else {
+      await page.getByRole('tab', { name, exact: true }).click()
+      await navigate(page, '我的演示文稿')
+    }
     await page.getByRole('button', { name: '＋ 新建演示文稿', exact: true }).click()
     const choices = page.getByRole('dialog', { name: '新建演示文稿', exact: true })
     await choices.getByRole('button', { name: /AI 创作.*输入主题/ }).click()
@@ -626,7 +687,10 @@ test('首页空库新建、上传未知后刷新恢复、解析后选择版本�
   }
   await page.route('**/workbench-part', async (route) => {
     expect(route.request().postDataBuffer()).toEqual(original)
-    await route.fulfill({ status: 200, headers: { etag: '"part"' } })
+    await route.fulfill({
+      status: 200,
+      headers: { etag: '"part"', 'access-control-expose-headers': 'etag' },
+    })
   })
   await page.route('**/api/v1/**', async (route) => {
     const req = route.request(),
@@ -771,6 +835,7 @@ test('工作台新建及最近文稿各类弹窗均使用模态，菜单支持�
     'task.read',
     'export.read',
   ])
+  await navigate(page, '我的演示文稿')
   const create = page.getByRole('button', { name: '＋ 新建演示文稿', exact: true })
   await create.click()
   await expect(page.getByRole('dialog', { name: '新建演示文稿' })).toBeVisible()
@@ -778,6 +843,7 @@ test('工作台新建及最近文稿各类弹窗均使用模态，菜单支持�
   await checkDesktopDialog(page, page.locator('dialog.deck-dialog'), info, 'workbench-create')
   await page.keyboard.press('Escape')
   await expect(create).toBeFocused()
+  await navigate(page, '创作工作台')
   const summary = page.locator('.recent-grid .row-menu-trigger')
   await summary.click()
   await page.getByRole('menuitem', { name: '重命名', exact: true }).focus()
@@ -813,7 +879,7 @@ test('首页最近文稿可失败重试，全部文稿支持搜索和清空', as
   )
   await page.getByRole('button', { name: '重新读取文稿', exact: true }).click()
   await expect(page.getByRole('heading', { name: deck.title })).toBeVisible()
-  await page.getByRole('button', { name: '全部文稿', exact: true }).click()
+  await page.getByRole('button', { name: '查看全部', exact: true }).click()
   await page.getByLabel('搜索文稿').fill('不存在的名称')
   await page.getByRole('button', { name: '搜索', exact: true }).click()
   await expect(page.getByText('没有匹配的演示文稿', { exact: true })).toBeVisible()
@@ -915,7 +981,18 @@ test('最近文稿封面支持键盘打开，未授权时保持禁用', async ({
 })
 
 test('P01三张真实封面、长标题与菜单在三档桌面不重叠', async ({ page }, info) => {
-  await fixture(page, 'items', ['authoring.read', 'deck.manage'])
+  await fixture(page, 'items', [
+    'authoring.read',
+    'authoring.write',
+    'ai.use',
+    'deck.create',
+    'deck.edit',
+    'deck.manage',
+    'knowledge.read',
+    'source.read',
+    'asset.read',
+    'task.read',
+  ])
   const cards = [
     deck,
     {
@@ -933,14 +1010,14 @@ test('P01三张真实封面、长标题与菜单在三档桌面不重叠', async
   await page.route('**/api/v1/decks?**', (route) =>
     route.fulfill({ json: { items: cards, totalCount: 3, nextCursor: null, snapshotAt: now } })
   )
-  await page.route('**/api/v1/decks/*/workspace', (route) => {
+  await page.route('**/api/v1/decks/*/cover', (route) => {
     const current = cards.find((card) => route.request().url().includes(card.id))!
     const { workspace, envelope } = draftFixture()
     workspace.deck = { ...workspace.deck, ...current, status: 'draft' }
     workspace.documentModel.deckId = current.id
     workspace.documentModel.pages = [envelope.draft.semanticPage]
     workspace.documentModel.slideOrder = [envelope.draft.semanticPage.slideId]
-    return route.fulfill({ json: workspace })
+    return route.fulfill({ json: workspace.documentModel })
   })
   await page.reload()
   await expect(page.locator('.recent-grid .proposal-canvas')).toHaveCount(3)
@@ -951,6 +1028,7 @@ test('P01三张真实封面、长标题与菜单在三档桌面不重叠', async
     await page.screenshot({
       path: info.outputPath(`workbench-complete-${width}.png`),
       fullPage: true,
+      animations: 'disabled',
     })
     await page.locator('.recent-grid .row-menu-trigger').nth(1).click()
     await expect(page.getByRole('menu')).toHaveCount(1)
@@ -964,9 +1042,106 @@ test('P01三张真实封面、长标题与菜单在三档桌面不重叠', async
     expect(bounds.y).toBeGreaterThanOrEqual(56)
     await page.screenshot({ path: info.outputPath(`workbench-menu-${width}.png`), fullPage: true })
     await page.keyboard.press('Escape')
+    await expect(page.getByRole('menu')).toHaveCount(0)
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
   }
 })
+test('所有文稿卡片显示实际封面，不同比例完整呈现，失败可重试且回收站只读', async ({
+  page,
+}, info) => {
+  await fixture(page, 'items', ['authoring.read', 'deck.manage'])
+  const cards = [
+    { ...deck, title: '季度经营汇报', status: 'draft' },
+    {
+      ...deck,
+      id: '00000000-0000-4000-8000-000000000011',
+      title: '已归档的项目复盘',
+      status: 'archived',
+    },
+    {
+      ...deck,
+      id: '00000000-0000-4000-8000-000000000012',
+      title: '竖版产品介绍',
+      status: 'completed',
+    },
+    {
+      ...deck,
+      id: '00000000-0000-4000-8000-000000000013',
+      title: '回收站里的原文稿',
+      status: 'trashed',
+      trashedAt: now,
+    },
+  ]
+  const models = cards.map((card, index) => {
+    const { workspace, envelope } = draftFixture()
+    const model = workspace.documentModel
+    model.deckId = card.id
+    model.pageSize =
+      index === 1
+        ? { width: 720, height: 540 }
+        : index === 2
+          ? { width: 540, height: 720 }
+          : { width: 720, height: 405 }
+    model.pages = [envelope.draft.semanticPage]
+    model.slideOrder = [envelope.draft.semanticPage.slideId]
+    // 内容放在页面下角，防止仅看顶端图形而漏掉封面被裁切的问题。
+    model.pages[0].elements[0].geometry = {
+      ...model.pages[0].elements[0].geometry,
+      x: model.pageSize.width - 190,
+      y: model.pageSize.height - 90,
+    }
+    return model
+  })
+  let failedCover = true
+  await page.route('**/api/v1/decks?**', (route) => {
+    const status = new URL(route.request().url()).searchParams.get('status')
+    const items = status === 'trashed' ? [cards[3]] : cards.slice(0, 3)
+    return route.fulfill({
+      json: { items, totalCount: items.length, nextCursor: null, snapshotAt: now },
+    })
+  })
+  await page.route('**/api/v1/decks/*/cover', (route) => {
+    const index = cards.findIndex((card) => route.request().url().includes(card.id))
+    if (index === 0 && failedCover)
+      return route.fulfill({ status: 503, json: { message: '封面暂时无法读取' } })
+    return route.fulfill({ json: models[index] })
+  })
+  await page.reload()
+  await navigate(page, '我的演示文稿')
+  const first = page.locator(`.deck-card[data-deck-id="${cards[0].id}"]`)
+  await expect(first.getByText('封面暂时无法读取')).toBeVisible()
+  failedCover = false
+  await first.getByRole('button', { name: '重试封面', exact: true }).focus()
+  await page.keyboard.press('Enter')
+  await expect(page).toHaveURL(/#\/library/)
+  await expect(page.locator('.deck-card .proposal-canvas')).toHaveCount(3)
+  for (const width of [1440, 1920, 2560]) {
+    await page.setViewportSize({ width, height: 1000 })
+    for (const card of cards.slice(0, 3)) {
+      const cover = page.locator(`.deck-card[data-deck-id="${card.id}"] .recent-cover`)
+      const bounds = (await cover.boundingBox())!
+      const canvas = (await cover.locator('.proposal-canvas').boundingBox())!
+      expect(canvas.x).toBeGreaterThanOrEqual(bounds.x - 1)
+      expect(canvas.y).toBeGreaterThanOrEqual(bounds.y - 1)
+      expect(canvas.x + canvas.width).toBeLessThanOrEqual(bounds.x + bounds.width + 2)
+      expect(canvas.y + canvas.height).toBeLessThanOrEqual(bounds.y + bounds.height + 2)
+    }
+    await page.screenshot({ path: info.outputPath(`library-covers-${width}.png`), fullPage: true })
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
+  }
+  await page.getByRole('tab', { name: '回收站', exact: true }).click()
+  const trash = page.locator('.deck-card')
+  await expect(trash.locator('.proposal-canvas')).toBeVisible()
+  await expect(trash.getByRole('button', { name: '打开文稿', exact: true })).toHaveCount(0)
+  await expect(trash.getByRole('button', { name: '恢复', exact: true })).toBeEnabled()
+  await expect(trash.locator('.cover-open')).toHaveCount(0)
+  await page.screenshot({
+    path: info.outputPath('trash-cover-2560.png'),
+    fullPage: true,
+    animations: 'disabled',
+  })
+})
+
 for (const mode of ['empty', 'denied', 'failure'] as const) {
   test(`工作台区分${mode}状态，不用示例替代资源`, async ({ page }, info) => {
     let deckReads = 0
@@ -1091,6 +1266,13 @@ test('桌面内容按比例留白，页眉对齐且分页控件不折行', async
         })
       }
       if (view === '我的演示文稿') {
+        // 宽度足够时搜索输入与动作应在同一行，避免工具栏占两行却留下大片空白。
+        const input = (await page.locator('#deck-search').boundingBox())!
+        const search = (await page
+          .locator('.deck-search')
+          .getByRole('button', { name: '搜索', exact: true })
+          .boundingBox())!
+        expect(Math.abs(input.y + input.height / 2 - search.y - search.height / 2)).toBeLessThan(2)
         const pager = page.locator('.cursor-pager-actions')
         await expect(pager).toBeVisible()
         const dimensions = await pager.evaluate((element) => ({

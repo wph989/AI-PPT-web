@@ -432,10 +432,15 @@ for (const scenario of [
     }
     await page.getByRole('button', { name: '提交全部样本核验' }).click()
     await expect(page.getByRole('alert')).toBeVisible()
-    await expect(page.getByRole('combobox', { name: '模板范围', exact: true })).toBeDisabled()
+    // 版本区替换列表后范围选择隐藏，未知请求期间仍须锁住返回后的范围切换。
+    await expect(
+      page.getByRole('combobox', { name: '模板范围', exact: true, includeHidden: true })
+    ).toBeDisabled()
     await expect(page.getByRole('button', { name: '收起实际预览', exact: true })).toBeDisabled()
     await expect(page.getByRole('button', { name: '刷新状态', exact: true })).toBeDisabled()
-    await expect(page.getByRole('button', { name: '停用模板', exact: true })).toBeDisabled()
+    await expect(
+      page.getByRole('button', { name: '停用模板', exact: true, includeHidden: true })
+    ).toBeDisabled()
     await page.getByRole('button', { name: '上一个', exact: true }).click()
     await expect(page.getByRole('button', { name: '重新核验当前样本' })).toBeDisabled()
     await page.getByRole('button', { name: '下一个', exact: true }).click()

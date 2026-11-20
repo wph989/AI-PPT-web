@@ -5,29 +5,64 @@
     </ElButton>
     <p v-if="error" role="alert" class="error">{{ error }}</p>
     <template v-if="preview && view">
-      <p class="muted">共 {{ view.slides.length }} 页，将作为一次操作全部应用。</p>
-      <figure v-for="(slide, index) in view.slides" :key="slide.id">
-        <ProposalPreviewSlide
-          :slide="slide"
-          :width="view.width"
-          :height="view.height"
-          @ready="renderedSlide"
-          @failed="previewFailed"
-        />
-        <figcaption>候选页面 {{ index + 1 }}</figcaption>
-        <details v-if="preview.pages[index].page.notes">
-          <summary>候选演讲备注</summary>
-          <p class="proposal-notes">{{ preview.pages[index].page.notes }}</p>
-        </details>
-      </figure>
+      <template v-if="preview.structure">
+        <p class="structure-summary" role="status">
+          页面总数 {{ preview.structure.beforeSlideOrder.length }} →
+          {{ preview.structure.afterSlideOrder.length }} 页；删除
+          {{ preview.structure.removedPages.length }} 页。整组修改将作为一次操作应用。
+        </p>
+        <p v-if="preview.structure.removedPages.length" class="deleted-range">
+          删除范围：{{
+            preview.structure.removedPages.map(({ page }) => originalLabel(page.slideId)).join('、')
+          }}
+        </p>
+        <p class="muted order-summary">
+          应用后顺序：{{
+            preview.structure.afterSlideOrder.map(originalLabel).join(' → ') || '文稿将没有页面'
+          }}
+        </p>
+      </template>
+      <p v-else class="muted">共 {{ view.slides.length }} 页，将作为一次操作全部应用。</p>
+      <div class="preview-pages">
+        <figure v-for="(slide, index) in view.slides" :key="slide.id">
+          <figcaption :class="{ 'deleted-range': entries[index].deleted }">
+            {{
+              entries[index].deleted
+                ? `将删除 · ${originalLabel(slide.id)}`
+                : candidateLabel(slide.id, index)
+            }}
+          </figcaption>
+          <ProposalPreviewSlide
+            :slide="slide"
+            :width="view.width"
+            :height="view.height"
+            @ready="renderedSlide"
+            @failed="previewFailed"
+          />
+          <details v-if="entries[index].page.notes">
+            <summary>{{ entries[index].deleted ? '原页演讲备注' : '候选演讲备注' }}</summary>
+            <p class="proposal-notes">{{ entries[index].page.notes }}</p>
+          </details>
+          <details v-if="entries[index].deleted && sourceBindings(entries[index].page).length">
+            <summary>
+              将随本页删除的来源绑定（{{ sourceBindings(entries[index].page).length }} 条）
+            </summary>
+            <ul>
+              <li v-for="binding in sourceBindings(entries[index].page)" :key="binding.bindingId">
+                {{ binding.locator || '未标注位置' }}
+              </li>
+            </ul>
+          </details>
+        </figure>
+      </div>
     </template>
   </section>
 </template>
 <script setup lang="ts">
 import { ElButton } from 'element-plus'
 
-import { onBeforeUnmount, ref, shallowRef, watch } from 'vue'
-import type { DocumentModel, Proposal, ProposalPreview } from '@aippt/protocol/types'
+import { computed, onBeforeUnmount, ref, shallowRef, watch } from 'vue'
+import type { DocumentModel, DocumentPage, Proposal, ProposalPreview } from '@aippt/protocol/types'
 import { api } from '../shared/api'
 import { toPptistDocument, type PptistDocument } from '../editor/pptist-adapter'
 import { loadEditorImages } from '../editor/image-resources'
@@ -42,6 +77,35 @@ const loading = ref(false),
   error = ref('')
 const preview = shallowRef<ProposalPreview | null>(null),
   view = shallowRef<PptistDocument | null>(null)
+// 被删除原页只用于核对，不能把它们作为应用后的候选正文交回服务器。
+const entries = computed(() => [
+  ...(preview.value?.structure?.removedPages ?? []).map(({ page }) => ({ page, deleted: true })),
+  ...(preview.value?.pages ?? []).map(({ page }) => ({ page, deleted: false })),
+])
+function originalLabel(slideId: string) {
+  const index = preview.value?.structure?.beforeSlideOrder.indexOf(slideId) ?? -1
+  return index < 0 ? '新增页' : `原第 ${index + 1} 页`
+}
+function candidateLabel(slideId: string, index: number) {
+  const structure = preview.value?.structure
+  return structure
+    ? `应用后第 ${structure.afterSlideOrder.indexOf(slideId) + 1} 页（${originalLabel(slideId)}）`
+    : `候选页面 ${index + 1}`
+}
+function sourceBindings(page: DocumentPage) {
+  const collect = (element: DocumentPage['elements'][number]): DocumentPage['sourceBindings'] => [
+    ...element.sourceBindings,
+    ...(element.kind === 'group' ? element.content.children.flatMap(collect) : []),
+  ]
+  return [
+    ...new Map(
+      [...page.sourceBindings, ...page.elements.flatMap(collect)].map((binding) => [
+        binding.bindingId,
+        binding,
+      ])
+    ).values(),
+  ]
+}
 let proposalEtag: string | null = null
 let generation = 0
 const urls = new Set<string>()
@@ -88,6 +152,10 @@ async function load() {
       masterBindings,
       layoutBindings,
     } = data.preview.environment
+    const previewPages = [
+      ...(data.preview.structure?.removedPages ?? []),
+      ...data.preview.pages,
+    ].map(({ page }) => page)
     const model: DocumentModel = {
       schemaVersion: 1,
       deckId: data.deckId,
@@ -101,8 +169,8 @@ async function load() {
       fontManifest,
       masterBindings,
       layoutBindings,
-      slideOrder: data.preview.pages.map(({ page }) => page.slideId),
-      pages: data.preview.pages.map(({ page }) => page),
+      slideOrder: previewPages.map((page) => page.slideId),
+      pages: previewPages,
     }
     await loadDocumentFonts(model, valid, (release) => fonts.add(release))
     const images = await loadEditorImages(model, valid, (url) => urls.add(url))
@@ -146,11 +214,30 @@ onBeforeUnmount(clear)
   margin-top: 12px;
 }
 figure {
+  margin: 0;
+  min-width: 0;
+}
+.preview-pages {
+  /* 两页候选可并列核对；限制单页放大，避免宽屏中一张预览吞掉整个会话高度。 */
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 240px), 1fr));
+  gap: 20px;
+  max-width: 1080px;
   margin: 16px 0;
 }
 figcaption {
-  margin-top: 8px;
-  color: #52647d;
+  margin-bottom: 8px;
+  color: var(--ui-text);
+  font-weight: 600;
+}
+.deleted-range {
+  color: var(--el-color-danger);
+}
+.structure-summary,
+.order-summary,
+.deleted-range,
+li {
+  overflow-wrap: anywhere;
 }
 .proposal-notes {
   white-space: pre-wrap;

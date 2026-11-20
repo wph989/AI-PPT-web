@@ -10,10 +10,11 @@
           <span class="login-brand"><AppIcon name="file" />页序</span>
           <h1>让好想法，清晰呈现。</h1>
           <p class="muted">整理资料、与 AI 协作，在同一空间完成演示文稿。</p>
-          <ElButton type="primary" size="large" :loading="session.busy" @click="session.login"
+          <LocalLoginForm />
+          <ElButton size="large" :loading="session.busy" @click="session.login"
             >{{ session.busy ? '正在连接身份服务…' : '使用组织账号登录' }}<AppIcon name="arrow"
           /></ElButton>
-          <p class="login-account-note">使用管理员开通的组织账号，按授权访问个人和团队资源。</p>
+          <p class="login-account-note">已开通组织账号时，也可使用组织身份服务登录。</p>
           <ElAlert
             v-if="session.error"
             :title="session.error"
@@ -103,21 +104,18 @@
           @create-blank="openCreateDeck"
         />
         <section v-if="view === 'library'" class="design-page library-page">
-          <PageHeader title="我的演示文稿" description="继续创作，或管理文稿版本、归档与导出。"
-            ><template #actions
-              ><ElButton type="primary" :disabled="!canCreateDeck" @click="openCreationChoices"
-                ><AppIcon name="plus" />新建演示文稿</ElButton
-              ></template
-            ></PageHeader
-          >
+          <PageHeader title="我的演示文稿" description="继续创作，或管理文稿版本、归档与导出。" />
           <DeckOverview
             :key="libraryRevision"
+            @downloads="navigate('downloads')"
             @open="openConversation"
             @import-file="startPptxImport"
           />
         </section>
+        <DownloadRecords v-if="view === 'downloads'" @back="navigate('library')" />
         <KeepAlive
           ><ConversationWorkspace
+            ref="conversationWorkspace"
             v-if="view === 'authoring' && conversationDeckId"
             :key="conversationDeckId"
             :deck-id="conversationDeckId"
@@ -126,7 +124,10 @@
             @editing="authoringEditing = $event"
         /></KeepAlive>
         <KeepAlive
-          ><TemplateCatalog v-if="view === 'templates'" @start="startFromTemplate"
+          ><TemplateCatalog
+            ref="templateCatalog"
+            v-if="view === 'templates'"
+            @start="startFromTemplate"
         /></KeepAlive>
         <KeepAlive><KnowledgeCatalog v-if="view === 'knowledge'" /></KeepAlive>
         <ElDialog
@@ -204,12 +205,14 @@ import {
 import { readLocation, writeLocation, type View } from './modules/shared/page-location'
 import { useSession } from './modules/identity/session'
 import IdentitySettings from './modules/identity/IdentitySettings.vue'
+import LocalLoginForm from './modules/identity/LocalLoginForm.vue'
 import TaskCenter from './modules/tasks/TaskCenter.vue'
 import RuntimeSettings from './modules/settings/RuntimeSettings.vue'
 import ScheduleCenter from './modules/tasks/ScheduleCenter.vue'
 import AiManagement from './modules/settings/AiManagement.vue'
 import WorkbenchHome from './modules/workbench/WorkbenchHome.vue'
 import DeckOverview from './modules/workbench/DeckOverview.vue'
+import DownloadRecords from './modules/exports/DownloadRecords.vue'
 import DeckCreateDialog from './modules/workbench/DeckCreateDialog.vue'
 import type { Deck } from '@aippt/protocol/types'
 import { loadEditorWorkspace } from './modules/editor/load-editor-workspace'
@@ -281,6 +284,9 @@ const createDeckOpen = ref(false),
 const createTemplateVersionId = ref<string>()
 const createTemplateWorkspaceId = ref<string>()
 const libraryRevision = ref(0)
+const templateCatalog = ref<InstanceType<typeof TemplateCatalog>>()
+const conversationWorkspace = ref<InstanceType<typeof ConversationWorkspace>>()
+let libraryReturn: { hash: string; state: unknown } | null = null
 const pendingImportFile = shallowRef<File | null>(null)
 const importTrigger = ref<HTMLElement | null>(null)
 const canCreateDeck = computed(() => session.me?.personalActions.includes('deck.create'))
@@ -299,6 +305,7 @@ function startFromTemplate(versionId: string, trigger: HTMLElement, workspaceId?
   createDeckOpen.value = true
 }
 function deckCreated(deck: Deck) {
+  libraryReturn = null
   libraryRevision.value++
   // 创建入口不冒充AI生成；有会话权限才打开创作，否则回到真实文稿列表。
   if (session.me?.personalActions.includes('authoring.read')) openConversation(deck.id)
@@ -310,6 +317,7 @@ function startPptxImport(file: File, trigger: HTMLElement) {
   pendingImportFile.value = file
 }
 function cloudImportCompleted(deckId: string) {
+  libraryReturn = null
   pendingImportFile.value = null
   libraryRevision.value++
   if (session.me?.personalActions.includes('authoring.read')) openConversation(deckId)
@@ -442,7 +450,7 @@ const navigationGroups = computed<NavigationGroup[]>(() =>
 const activeGroup = computed(() =>
   aiViews.includes(view.value)
     ? aiEntryView.value
-    : view.value === 'authoring'
+    : ['authoring', 'downloads'].includes(view.value)
       ? 'library'
       : view.value
 )
@@ -452,6 +460,7 @@ const currentTitle = computed(
       ({
         home: '创作工作台',
         library: '我的演示文稿',
+        downloads: '下载记录',
         templates: '模板与布局',
         knowledge: '我的知识库',
         settings: '团队成员',
@@ -471,13 +480,44 @@ const currentTitle = computed(
     )[view.value]
 )
 async function navigate(target: View) {
+  if (
+    view.value === 'authoring' &&
+    target !== 'authoring' &&
+    conversationWorkspace.value &&
+    !(await conversationWorkspace.value.requestLeave())
+  )
+    return
+  if (
+    view.value === 'templates' &&
+    target !== 'templates' &&
+    templateCatalog.value &&
+    !templateCatalog.value.requestLeave()
+  )
+    return
+  if (view.value === 'library' && ['authoring', 'downloads'].includes(target)) {
+    // 从编辑或下载记录返回原搜索页，避免重复定位文稿；列表仍重新读取当前授权。
+    libraryReturn = {
+      hash: window.location.hash,
+      state: {
+        ...window.history.state,
+        library: {
+          ...window.history.state?.library,
+          scrollTop: window.scrollY,
+          focusDeckId: target === 'authoring' ? conversationDeckId.value : null,
+          focusDownloads: target === 'downloads',
+        },
+      },
+    }
+  }
   // 离开管理中心再返回时继续原页签，保留尚未核对的模型与绑定草稿入口。
   if (target === 'ai' && !aiViews.includes(view.value)) target = lastAiView.value
   if (aiViews.includes(target)) lastAiView.value = target
   if (target !== 'authoring') saveVersionRequest.value = 0
   authoringEditing.value = false
   view.value = target
-  writeLocation(target, conversationDeckId.value)
+  if (target === 'library' && libraryReturn) {
+    window.history.pushState(libraryReturn.state, '', libraryReturn.hash)
+  } else writeLocation(target, conversationDeckId.value)
   await nextTick()
 }
 function openConversation(deckId: string, saveVersion = false) {
@@ -488,6 +528,7 @@ function openConversation(deckId: string, saveVersion = false) {
 watch(
   () => session.me?.user.id,
   (id, previous) => {
+    libraryReturn = null
     const restored = id && !previous ? readLocation() : { view: 'home' as View, deckId: null }
     view.value = restored.view
     authoringEditing.value = false
@@ -501,11 +542,31 @@ watch(
     if (!id || previous) writeLocation('home', null, true)
   }
 )
-function restoreLocation() {
+async function restoreLocation() {
   if (!session.me) return
-  saveVersionRequest.value = 0
   const location = readLocation()
+  if (
+    view.value === 'authoring' &&
+    (location.view !== 'authoring' || location.deckId !== conversationDeckId.value) &&
+    conversationWorkspace.value &&
+    !(await conversationWorkspace.value.requestLeave())
+  ) {
+    // 后退已改变地址；草稿不能安全落盘时恢复当前文稿地址，让可见页面与路由保持一致。
+    writeLocation('authoring', conversationDeckId.value, true)
+    return
+  }
+  if (
+    view.value === 'templates' &&
+    location.view !== 'templates' &&
+    templateCatalog.value &&
+    !templateCatalog.value.requestLeave()
+  ) {
+    // 浏览器后退与侧栏离开采用相同的草稿保护，避免隐藏仍有快捷键的原生模板画布。
+    writeLocation('templates', null, true)
+    return
+  }
   authoringEditing.value = false
+  saveVersionRequest.value = 0
   conversationDeckId.value = location.deckId
   view.value = location.view
 }

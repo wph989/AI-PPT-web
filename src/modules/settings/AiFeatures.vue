@@ -5,10 +5,6 @@
     <div class="feature-workspace">
       <nav class="feature-navigation" aria-label="选择AI功能">
         <div class="feature-navigation-tools">
-          <label class="feature-search"
-            ><span class="sr-only">筛选已加载功能</span
-            ><input v-model="query" maxlength="100" placeholder="筛选功能"
-          /></label>
           <ElButton
             :disabled="busy || !canRead"
             :title="
@@ -26,7 +22,7 @@
           </ElButton>
         </div>
         <div
-          v-for="feature in filtered"
+          v-for="feature in items"
           :key="feature.key"
           :data-feature-key="feature.key"
           :data-selected="editingKey === feature.key"
@@ -42,7 +38,7 @@
             ><small>{{ feature.bindings.length }} 个已绑定</small>
           </ElButton>
         </div>
-        <p v-if="!filtered.length" role="status">
+        <p v-if="!items.length" role="status">
           {{
             !canRead
               ? '当前范围没有读取功能绑定的权限。'
@@ -50,11 +46,11 @@
                 ? '正在读取功能绑定…'
                 : error
                   ? '功能读取失败，请重试。'
-                  : '没有匹配的功能。'
+                  : '当前范围没有功能配置。'
           }}
         </p>
       </nav>
-      <div v-if="editingKey" class="feature-editor-shell design-card">
+      <SurfaceCard as="div" v-if="editingKey" class="feature-editor-shell design-card">
         <AiFeatureEditor
           :key="`${workspaceId ?? 'personal'}:${editingKey}`"
           :feature-key="editingKey"
@@ -66,19 +62,20 @@
           @pending="emit('pending', $event)"
           @locked="setLocked"
         />
-      </div>
-      <section v-else class="design-card feature-overview">
-        <h3>按功能安排模型</h3>
-        <p>从左侧选择功能，查看候选模型顺序和调用上限。</p>
+      </SurfaceCard>
+      <SurfaceCard as="section" v-else class="design-card feature-overview">
+        <h3>配置创作 Agent 与资料服务</h3>
+        <p>创作 Agent 共用一套模型与预算；资料服务按需要配置。</p>
         <p class="muted">保存绑定不会发起模型请求。</p>
-      </section>
+      </SurfaceCard>
     </div>
     <p class="design-notice">
-      模型停用或撤权会保留原绑定位置。调用按候选顺序、输入能力和预算选择模型。图片生成仅供配置与测试，页面自动配图尚未开放。
+      模型停用或撤权会保留原绑定位置。调用按候选顺序、输入能力和预算选择模型。
     </p>
   </section>
 </template>
 <script setup lang="ts">
+import SurfaceCard from '../ui/SurfaceCard.vue'
 import { ElButton } from 'element-plus'
 
 import { computed, nextTick, onMounted, ref, watch } from 'vue'
@@ -93,7 +90,6 @@ const session = useSession(),
   items = ref<AiFeature[]>([]),
   busy = ref(false),
   error = ref(''),
-  query = ref(''),
   editingKey = ref<AiFeature['key'] | null>(null)
 const editorLocked = ref(false)
 // 默认展示首个授权功能；仅草稿和在途请求阻止切换，保持左侧为可直接操作的导航。
@@ -104,9 +100,6 @@ function setLocked(value: boolean) {
 }
 const canRead = computed(
   () => props.actions.includes('ai.use') || props.actions.includes('ai.manage')
-)
-const filtered = computed(() =>
-  items.value.filter((feature) => (feature.name + feature.description).includes(query.value.trim()))
 )
 let trigger: HTMLElement | null = null,
   restore = false
@@ -178,7 +171,6 @@ watch(busy, (value) => {
 watch(
   () => props.workspaceId,
   () => {
-    query.value = ''
     editingKey.value = null
     editorLocked.value = false
     autoSelect = true
@@ -240,11 +232,6 @@ onMounted(load)
   min-height: 260px;
   padding: 28px;
 }
-.feature-search {
-  display: grid;
-  gap: 7px;
-  min-width: 0;
-}
 .feature-navigation-tools {
   display: flex;
   align-items: center;
@@ -262,10 +249,6 @@ onMounted(load)
 .feature-editor-shell :deep(.editor-topline) {
   padding: 0 0 16px;
   border-bottom: 1px solid #e1e7ef;
-}
-.feature-navigation-tools input {
-  width: 100%;
-  min-width: 0;
 }
 .feature-navigation-tools button {
   width: auto;

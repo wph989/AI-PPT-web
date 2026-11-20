@@ -144,10 +144,25 @@ test('权限设置按允许动作展示，桌面团队成员表与分区', async
     true
   )
   await page.evaluate(() => window.scrollTo(0, 0))
-  await page.screenshot({ path: testInfo.outputPath('identity-settings.png'), fullPage: true })
-  await page.setViewportSize({ width: 1920, height: 1000 })
-  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
-  await page.screenshot({ path: testInfo.outputPath('identity-settings-wide.png'), fullPage: true })
+  for (const width of [1440, 1920, 2560]) {
+    await page.setViewportSize({ width, height: 1000 })
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
+    // 跨模块核对共享卡片的实际样式，避免通过类型检查却被全局重置覆盖。
+    const surface = page.locator('.identity-settings .surface-card--panel:visible').first()
+    const metrics = await surface.evaluate((element) => {
+      const style = getComputedStyle(element)
+      return {
+        padding: style.paddingLeft,
+        radius: style.borderRadius,
+        border: style.borderLeftWidth,
+      }
+    })
+    expect(metrics).toEqual({ padding: '24px', radius: '8px', border: '1px' })
+    await page.screenshot({
+      path: testInfo.outputPath(`foundations-identity-${width}.png`),
+      fullPage: true,
+    })
+  }
 })
 
 test('团队乱序响应不能串组，加载期间不可添加或移除成员', async ({ page }, testInfo) => {

@@ -148,7 +148,9 @@ function checkReceipt(
     receipt.inputRevision !== command.basis.contentRevision ||
     canonicalJson(receipt.manualContext) !== canonicalJson(command.manualContext) ||
     (receipt.status === 'committed' &&
-      canonicalJson(receipt.normalizedChanges) !== canonicalJson(command.changes))
+      (canonicalJson(receipt.normalizedChanges) !== canonicalJson(command.changes) ||
+        canonicalJson(receipt.undoRelation ?? null) !==
+          canonicalJson(command.undoRelation ?? null)))
   )
     throw new Error('保存回执与原操作不一致，已保留草稿。')
 }
@@ -160,6 +162,7 @@ export class DocumentSaveQueue {
   private flight: Promise<DocumentModel> | null = null
   private versionFlight: Promise<DeckVersion> | null = null
   private conflictSnapshot: DocumentModel | null = null
+  private currentHistory: WorkspaceSnapshot['operationHistory'] | null = null
   constructor(
     initial: EditorRecovery,
     private readonly storage: EditorRecoveryStore,
@@ -171,6 +174,9 @@ export class DocumentSaveQueue {
   }
   get snapshot(): EditorRecovery {
     return cloneJson(this.state)
+  }
+  get history(): WorkspaceSnapshot['operationHistory'] | null {
+    return this.currentHistory ? cloneJson(this.currentHistory) : null
   }
   get conflict(): EditorConflict | null {
     return this.conflictSnapshot
@@ -258,6 +264,42 @@ export class DocumentSaveQueue {
     })
     return this.flight
   }
+  async enqueueHistory(kind: 'undo' | 'redo', operationId: string): Promise<void> {
+    await this.mutations
+    if (this.flight || this.versionFlight || this.state.edits.length || this.state.saveRequest)
+      throw new Error('请先核对原保存结果，再撤销或重做。')
+    const current = await this.current()
+    if (current.writeControl.mode !== 'editable') throw new Error('生成或恢复期间正文只读。')
+    if (current.operationHistory?.[kind] !== operationId)
+      throw new Error('编辑历史已变化，请重新读取当前撤销或重做操作。')
+    await this.mutate((state) => {
+      if (state.edits.length || state.saveRequest)
+        throw new Error('编辑状态已变化，请先保存当前草稿。')
+      state.baseline = cloneJson(current.documentModel)
+      state.projected = cloneJson(current.documentModel)
+      // 只持久化原身份和撤销意图；可信逆操作由服务器核对后执行，不在客户端回放旧整稿。
+      state.edits.push({
+        sent: false,
+        command: {
+          operationId: crypto.randomUUID(),
+          schemaVersion: 1,
+          changes: [],
+          basis: {
+            contentRevision: current.documentModel.contentRevision,
+            structureRevision: current.documentModel.structureRevision,
+            environmentRevision: current.documentModel.environmentRevision,
+            elementRevisions: [],
+          },
+          manualContext: {
+            clientInstanceId: state.clientInstanceId,
+            clientSequence: state.nextSequence,
+            undoGroupId: crypto.randomUUID(),
+          },
+          undoRelation: { kind, operationId },
+        },
+      })
+    })
+  }
   saveVersion(reason: SaveInput['reason'] = 'manual'): Promise<DeckVersion> {
     if (this.versionFlight) return this.versionFlight
     this.versionFlight = this.persistVersion(reason).finally(() => {
@@ -322,6 +364,7 @@ export class DocumentSaveQueue {
       current.documentModel.contentRevision < this.state.baseline.contentRevision
     )
       throw new Error('服务器文稿快照身份或修订不一致，请保留草稿。')
+    this.currentHistory = cloneJson(current.operationHistory ?? { undo: null, redo: null })
     return current
   }
   private async drain(): Promise<DocumentModel> {
@@ -332,6 +375,10 @@ export class DocumentSaveQueue {
       const edit = cloneJson(this.state.edits[0])
       let receipt = edit.receipt
       if (receipt?.status === 'rejected') {
+        if (edit.command.undoRelation) {
+          await this.settleHistoryRejection(current)
+          throw new Error(receipt.error.message)
+        }
         this.conflictSnapshot = cloneJson(current.documentModel)
         throw new Error(receipt.error.message)
       }
@@ -349,7 +396,8 @@ export class DocumentSaveQueue {
           throw new Error('生成或恢复期间正文只读，本地草稿已保留。')
         // 重连先用最新权威稿检查对象基准，冲突时不把离线整稿覆盖到服务器。
         try {
-          applyDocumentChanges(current.documentModel, edit.command.basis, edit.command.changes)
+          if (!edit.command.undoRelation)
+            applyDocumentChanges(current.documentModel, edit.command.basis, edit.command.changes)
         } catch (failure) {
           // 只有未发送的本地拒绝才能放弃；404后的旧请求仍可能晚到，必须保留原身份。
           if (!edit.sent) this.conflictSnapshot = cloneJson(current.documentModel)
@@ -368,6 +416,10 @@ export class DocumentSaveQueue {
         state.edits[0].receipt = cloneJson(confirmed)
       })
       if (confirmed.status === 'rejected') {
+        if (edit.command.undoRelation) {
+          await this.settleHistoryRejection(current)
+          throw new Error(confirmed.error.message)
+        }
         this.conflictSnapshot = cloneJson(current.documentModel)
         throw new Error(confirmed.error.message)
       }
@@ -384,5 +436,16 @@ export class DocumentSaveQueue {
     }
     this.conflictSnapshot = null
     return cloneJson(current.documentModel)
+  }
+  private async settleHistoryRejection(current: WorkspaceSnapshot) {
+    await this.mutate((state) => {
+      if (state.edits.length !== 1 || !state.edits[0].command.undoRelation)
+        throw new Error('原撤销请求仍需核对。')
+      state.edits.shift()
+      state.nextSequence++
+      state.baseline = cloneJson(current.documentModel)
+      state.projected = cloneJson(current.documentModel)
+    })
+    this.conflictSnapshot = null
   }
 }

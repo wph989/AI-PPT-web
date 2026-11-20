@@ -131,7 +131,7 @@ test('任务通知读取快照，控制响应丢失后查回执且不重复写�
   await navigate(page, '我的任务')
   await expect(page.getByRole('heading', { name: '任务中心' })).toBeVisible()
   await expect(page.getByRole('heading', { name: '任务中心' })).toBeVisible()
-  await expect(page.getByRole('columnheader', { name: '阶段 / 执行记录' })).toBeVisible()
+  await expect(page.getByRole('columnheader', { name: '进度', exact: true })).toBeVisible()
   await page.getByRole('button', { name: '卡片', exact: true }).click()
   await expect(page.locator('.task-cards')).toBeVisible()
   await page.getByRole('button', { name: '列表', exact: true }).click()
@@ -150,16 +150,17 @@ test('任务通知读取快照，控制响应丢失后查回执且不重复写�
   await expect(page.getByRole('button', { name: '取消任务', exact: true })).toBeFocused()
   expect(writes).toBe(1)
   expect(snapshotReads).toBeGreaterThan(1)
-  // 列表控制会先异步读取任务；确认返回和Esc均需回到原行按钮，且不能发送取消。
+  // 列表控制进入详情后，确认返回和Esc交接至可见详情按钮，不发送取消。
   const rowCancel = page.locator('.task-table').getByRole('button', { name: '取消', exact: true })
   for (const method of ['escape', 'return']) {
+    await page.getByRole('button', { name: '返回任务列表', exact: true }).click()
     await rowCancel.click()
     await expect(page.getByRole('alertdialog')).toBeFocused()
     if (method === 'escape') await page.keyboard.press('Escape')
     else
       await page.getByRole('alertdialog').getByRole('button', { name: '返回', exact: true }).click()
     await expect(page.getByRole('alertdialog')).toHaveCount(0)
-    await expect(rowCancel).toBeFocused()
+    await expect(page.getByRole('button', { name: '取消任务', exact: true })).toBeFocused()
   }
   expect(writes).toBe(1)
   Object.assign(task, {
@@ -182,6 +183,7 @@ test('任务通知读取快照，控制响应丢失后查回执且不重复写�
       decisionId: null,
     },
   })
+  await page.getByRole('button', { name: '返回任务列表', exact: true }).click()
   await page.getByRole('button', { name: '刷新', exact: true }).click()
   await page.getByRole('button', { name: /内容检查.*等待条件/ }).click()
   await expect(page.getByText('等待已达到告警时间，请处理所需条件。')).toBeVisible()
@@ -195,6 +197,7 @@ test('任务通知读取快照，控制响应丢失后查回执且不重复写�
       expiryDueAt: null,
     },
   })
+  await page.getByRole('button', { name: '返回任务列表', exact: true }).click()
   await page.getByRole('button', { name: '刷新', exact: true }).click()
   await page.getByRole('button', { name: /内容检查.*已暂停/ }).click()
   await expect(page.getByText('等待计时已暂停，恢复后继续使用剩余时间。')).toBeVisible()
@@ -204,6 +207,7 @@ test('任务通知读取快照，控制响应丢失后查回执且不重复写�
   )
   await page.evaluate(() => window.scrollTo(0, 0))
   await page.screenshot({ path: testInfo.outputPath('task-center.png'), fullPage: true })
+  await page.getByRole('button', { name: '返回任务列表', exact: true }).click()
   // 宽屏不能通过拉长筛选控件补满整行，否则小字和空白会让信息更难扫描。
   await page.setViewportSize({ width: 1920, height: 1000 })
   const filters = page.locator('.task-filters')

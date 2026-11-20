@@ -29,7 +29,7 @@
         /></ElTabs>
       </nav>
     </div>
-    <div class="source-workspace-content">
+    <SurfaceCard as="div" class="source-workspace-content">
       <section
         v-if="activeTab === 'overview'"
         class="knowledge-summary"
@@ -251,7 +251,7 @@
             清除筛选</ElButton
           ><span class="muted">{{ items.length }} 份已加载资料</span>
         </form>
-        <ElTable class="design-table source-document-table" :data="items"
+        <ResourceTable class="design-table source-document-table" :data="items"
           ><UiTableColumn0 width="52" v-if="canBatchManage"
             ><template #header>
               <input
@@ -376,7 +376,7 @@
               </div>
             </template></UiTableColumn0
           ><template #empty><span class="table-empty-placeholder" /></template
-        ></ElTable>
+        ></ResourceTable>
         <SourceRenamePanel
           v-if="renaming"
           :key="renaming.id"
@@ -452,7 +452,7 @@
         <p v-if="canRead && !canDownload" class="design-notice" role="status">
           当前账号可查看版本与就绪版本的解析片段，下载原件和解析产物需要资产下载权限。
         </p>
-        <ElTable class="design-table" :data="versions"
+        <ResourceTable class="design-table" :data="versions"
           ><UiTableColumn1 min-width="200"
             ><template #header>版本/原件</template
             ><template #default="{ row: version }">
@@ -510,14 +510,14 @@
               <small v-if="!version.parseArtifactAssetId">此版本暂无可下载的解析产物。</small>
             </template></UiTableColumn1
           ><template #empty><span class="table-empty-placeholder" /></template
-        ></ElTable>
-        <ElButton
+        ></ResourceTable>
+        <LoadMoreButton
           :disabled="versionLoading || !versionCursor"
           @click="moreVersions"
           native-type="button"
         >
           加载更多版本
-        </ElButton>
+        </LoadMoreButton>
       </section>
       <SourceChunkPreview
         v-if="previewVersion && versionSource && activeTab === 'details'"
@@ -567,12 +567,15 @@
         </p>
         <slot name="settings" />
       </section>
-    </div>
+    </SurfaceCard>
   </section>
 </template>
 <script setup lang="ts">
+import SurfaceCard from '../ui/SurfaceCard.vue'
+import LoadMoreButton from '../ui/LoadMoreButton.vue'
+import ResourceTable from '../ui/ResourceTable.vue'
 import CursorPager from '../ui/CursorPager.vue'
-import { ElTable, ElTableColumn, ElButton, ElTabs, ElTabPane } from 'element-plus'
+import { ElTableColumn, ElButton, ElTabs, ElTabPane } from 'element-plus'
 
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import type {

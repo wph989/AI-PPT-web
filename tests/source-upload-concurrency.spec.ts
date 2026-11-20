@@ -42,7 +42,10 @@ test('双标签上传冲突恢复原请求，旧结束按钮不删除未知登�
   })
   // 两页共享契约夹具与真实浏览器存储，逐步推进后台验证以控制竞争时序。
   await context.route('**/part', (route) =>
-    route.fulfill({ status: 200, headers: { etag: '"part"' } })
+    route.fulfill({
+      status: 200,
+      headers: { etag: '"part"', 'access-control-expose-headers': 'etag' },
+    })
   )
   await context.route('**/api/v1/**', async (route) => {
     const request = route.request()

@@ -1,6 +1,11 @@
 <template>
-  <details class="source-policy-panel" @toggle="opened">
-    <summary>资料与配图来源</summary>
+  <details
+    class="source-policy-panel"
+    ref="details"
+    :open="initialOpen || undefined"
+    @toggle="opened"
+  >
+    <summary>{{ factsOnly ? '知识库与资料范围' : '资料与配图来源' }}</summary>
     <p v-if="!canRead" role="status">当前账号没有文稿来源读取权限。</p>
     <p v-if="busy" role="status">正在核对资料范围…</p>
     <p v-if="error" class="error" role="alert">{{ error }}</p>
@@ -37,11 +42,11 @@
         <p v-if="draft.sourceVersionIds.length" class="muted">
           已固定 {{ draft.sourceVersionIds.length }} 个资料版本，本次更改保留原版本选择。
         </p>
-        <ElButton v-if="libraryCursor" native-type="button" @click="loadLibraries(true)">
+        <LoadMoreButton v-if="libraryCursor" native-type="button" @click="loadLibraries(true)">
           加载更多知识库
-        </ElButton>
+        </LoadMoreButton>
       </fieldset>
-      <fieldset :disabled="!canEdit || busy || !!pending">
+      <fieldset v-if="!factsOnly" :disabled="!canEdit || busy || !!pending">
         <legend>独立渠道</legend>
         <label class="checkbox"
           ><input
@@ -92,18 +97,20 @@
       </p>
     </form>
     <ImageSearchPanel
-      v-if="current"
+      v-if="current && !factsOnly"
       :key="deckId"
       :deck-id="deckId"
       :policy="current"
+      :replacement-target="imageTarget"
       @changed="emit('changed')"
     />
   </details>
 </template>
 <script setup lang="ts">
+import LoadMoreButton from '../ui/LoadMoreButton.vue'
 import { ElButton } from 'element-plus'
 
-import { computed, onBeforeUnmount, ref, watch } from 'vue'
+import { computed, onBeforeUnmount, ref, watch, nextTick } from 'vue'
 import type {
   KnowledgeBase,
   KnowledgeList,
@@ -118,7 +125,12 @@ import {
   sourcePolicyRecoveryKey,
   type SourcePolicyRequest,
 } from './source-policy-recovery'
-const props = defineProps<{ deckId: string }>(),
+const props = defineProps<{
+    deckId: string
+    imageTarget?: { slideId: string; elementId: string; altText: string }
+    initialOpen?: boolean
+    factsOnly?: boolean
+  }>(),
   emit = defineEmits<{ changed: [] }>(),
   session = useSession(),
   owner = session.me!.user.id
@@ -135,6 +147,21 @@ const current = ref<SourcePolicyRevision | null>(null),
   libraries = ref<KnowledgeBase[]>([]),
   libraryCursor = ref<string | null>(null),
   knowledgeError = ref('')
+const details = ref<HTMLDetailsElement>()
+watch(
+  [() => props.imageTarget, current],
+  async ([target]) => {
+    if (!target) return
+    await nextTick()
+    if (details.value) details.value.open = true
+    if (current.value) {
+      const input = details.value?.querySelector<HTMLInputElement>('.image-search-panel input')
+      input?.focus()
+      input?.scrollIntoView({ block: 'nearest' })
+    }
+  },
+  { immediate: true }
+)
 const frozen = ref<SourcePolicyRequest | null>(null)
 let recoveryError = ''
 try {
@@ -304,6 +331,17 @@ form {
 form > label {
   display: grid;
   gap: 8px;
+}
+select {
+  /* 选择器也在全局Drawer中使用，不能依赖页面壳层的表单样式来保证可读与可点击尺寸。 */
+  width: 100%;
+  min-height: 40px;
+  padding: 6px 10px;
+  border: 1px solid var(--el-border-color);
+  border-radius: 6px;
+  background: var(--el-bg-color, #fff);
+  color: var(--el-text-color-primary);
+  font: inherit;
 }
 fieldset {
   border: 1px solid #dbe3f1;

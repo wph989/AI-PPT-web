@@ -183,6 +183,20 @@ export class BrowserExport {
       ).data
       this.check()
     }
+    const deadline = Date.now() + 30000
+    // 上传核验由Worker异步完成；等待期间只读取原上传，避免正常核验中断发布流程。
+    while (upload.status === 'verifying' && Date.now() < deadline) {
+      await new Promise<void>((resolve) => setTimeout(resolve, 500))
+      this.check()
+      upload = (
+        await api.request<UploadSession>(`/uploads/${command.uploadId}`, {
+          schema: 'UploadSession',
+        })
+      ).data
+      this.check()
+      if (upload.id !== command.uploadId || upload.purpose !== 'deck_export')
+        throw new Error('导出上传回执不一致。')
+    }
     if (upload.status !== 'ready')
       throw new Error(
         upload.failure?.message ?? '文件仍在后台验证，请稍后核对；无需重新生成或上传。'

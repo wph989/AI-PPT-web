@@ -1,9 +1,5 @@
 <template>
-  <section
-    class="task-center"
-    :aria-labelledby="detailOnly ? undefined : 'tasks-heading'"
-    :aria-label="detailOnly ? '当前关联任务' : undefined"
-  >
+  <section class="task-center" :aria-label="detailOnly ? '当前关联任务' : '任务中心'">
     <p v-if="error" role="alert" class="error">{{ error }}</p>
     <p v-if="recoveryError" role="alert" class="error">
       {{ recoveryError
@@ -14,7 +10,7 @@
       当前账号可查看任务，暂停、恢复、重试或取消需要任务控制权限。
     </p>
     <section
-      v-if="recoveries.length && !detailOnly"
+      v-if="recoveries.length && !detailOnly && !selected"
       class="task-notice"
       aria-label="待核对任务控制"
     >
@@ -29,29 +25,29 @@
         核对任务 {{ saved.taskId }}
       </ElButton>
     </section>
-    <section v-if="!detailOnly" class="task-list" aria-label="任务列表" :aria-busy="loading">
+    <!-- 保留列表实例和筛选值，详情返回时才能恢复原页与键盘入口。 -->
+    <section
+      v-if="!detailOnly"
+      v-show="!selected && !detailLoading"
+      class="task-list"
+      aria-label="任务列表"
+      :aria-busy="loading"
+    >
       <header class="design-heading">
         <div>
           <h2 id="tasks-heading" class="sr-only">任务列表</h2>
           <p class="muted">已加载 {{ items.length }} 项任务</p>
         </div>
-        <div class="view-toggle">
-          <ElButton
-            @click="layout = 'cards'"
-            :aria-pressed="layout === 'cards'"
-            native-type="button"
-            >卡片</ElButton
-          ><ElButton @click="layout = 'list'" :aria-pressed="layout === 'list'" native-type="button"
-            >列表</ElButton
-          ><ElButton @click="refreshList" :disabled="loading || !canRead" native-type="button"
+        <CollectionViewToggle v-model="layout" label="显示方式">
+          <ElButton @click="refreshList" :disabled="loading || !canRead" native-type="button"
             >刷新</ElButton
           >
-        </div>
+        </CollectionViewToggle>
       </header>
       <form class="resource-toolbar task-filters" @submit.prevent="reload">
         <fieldset :disabled="loading || !canRead" class="task-filter-fields">
           <label class="search-field"
-            >搜索任务<input v-model="search" placeholder="任务身份、能力或工作单元" maxlength="200"
+            >搜索任务<input v-model="search" placeholder="搜索任务类型或编号" maxlength="200"
           /></label>
           <label
             >状态<select v-model="state">
@@ -62,8 +58,8 @@
             </select></label
           >
           <label
-            >能力<select v-model="capabilityFilter">
-              <option value="">全部能力</option>
+            >任务类型<select v-model="capabilityFilter">
+              <option value="">全部类型</option>
               <option value="ppt.author">演示文稿生成</option>
               <option value="agent.execute">AI 创作与修改</option>
               <option value="source.parse">资料解析</option>
@@ -91,16 +87,16 @@
       <p v-if="listError" role="alert" class="error">
         {{ listError }}{{ items.length ? '；当前为上次成功读取的快照。' : '' }}
       </p>
-      <ElTable
+      <ResourceTable
         v-if="items.length && layout === 'list'"
         class="design-table task-table"
         :data="items"
         :row-class-name="uiTableRowClass0"
         ><UiTableColumn0 min-width="200"
-          ><template #header>任务 / 能力</template
+          ><template #header>任务</template
           ><template #default="{ row: task }">
             <strong class="task-capability">{{ capability(task.capability) }}</strong>
-            <span class="task-id">{{ task.id }}</span>
+            <span class="task-id" :title="task.id">编号 {{ task.id.slice(0, 8) }}</span>
           </template></UiTableColumn0
         ><UiTableColumn0 min-width="160"
           ><template #header>状态</template
@@ -110,9 +106,9 @@
             }}</span>
           </template></UiTableColumn0
         ><UiTableColumn0 min-width="160"
-          ><template #header>阶段 / 执行记录</template
+          ><template #header>进度</template
           ><template #default="{ row: task }">
-            {{ task.waitReason ? waits[task.waitReason] : states[task.state]
+            {{ waitMessage(task)
             }}<small
               >已完成 {{ task.progress.completedUnits }} /
               {{ task.progress.totalUnits ?? '待确定' }} 执行记录</small
@@ -164,20 +160,16 @@
             </div>
           </template></UiTableColumn0
         ><template #empty><span class="table-empty-placeholder" /></template
-      ></ElTable>
-      <div v-else-if="items.length" class="task-cards">
-        <article
-          v-for="task in items"
-          :key="task.id"
-          :class="{ 'is-selected': selected?.id === task.id }"
-        >
+      ></ResourceTable>
+      <ResourceGrid v-else-if="items.length" class="task-cards">
+        <ResourceCard v-for="task in items" :key="task.id" :selected="selected?.id === task.id">
           <header>
             <h3>{{ capability(task.capability) }}</h3>
             <span class="design-pill" :class="{ failed: task.state === 'failed' }">{{
               states[task.state]
             }}</span>
           </header>
-          <p class="muted">{{ task.waitReason ? waits[task.waitReason] : states[task.state] }}</p>
+          <p class="muted">{{ waitMessage(task) }}</p>
           <p class="task-progress">
             已完成 {{ task.progress.completedUnits }} /
             {{ task.progress.totalUnits ?? '待确定' }} 执行记录
@@ -219,8 +211,8 @@
               {{ shortActions[action] }}
             </ElButton>
           </div>
-        </article>
-      </div>
+        </ResourceCard>
+      </ResourceGrid>
       <p v-else-if="!loading && !listError" class="design-empty">
         {{
           canRead
@@ -243,7 +235,12 @@
     </section>
     <div class="task-layout">
       <p v-if="detailLoading" role="status">正在核对任务详情…</p>
-      <section v-if="selected" class="design-card task-detail" aria-labelledby="detail-heading">
+      <SurfaceCard
+        as="section"
+        v-if="selected"
+        class="design-card task-detail"
+        aria-labelledby="detail-heading"
+      >
         <header>
           <div>
             <h2 id="detail-heading" ref="detailHeading" tabindex="-1">
@@ -267,7 +264,7 @@
               @click="closeDetail"
               native-type="button"
             >
-              收起任务详情</ElButton
+              返回任务列表</ElButton
             ><span class="design-pill" :class="{ failed: selected.state === 'failed' }">{{
               states[selected.state]
             }}</span>
@@ -311,7 +308,7 @@
           实时通知已断开，仍定期按原任务身份核对；可刷新任务详情。
         </p>
         <p v-if="detailError" class="error" role="alert">{{ detailError }}</p>
-        <p v-if="selected.waitReason" class="task-notice">{{ waits[selected.waitReason] }}</p>
+        <p v-if="selected.waitReason" class="task-notice">{{ waitMessage(selected) }}</p>
         <ElButton
           v-if="selected.deckId && canOpenDeck"
           class="primary"
@@ -362,6 +359,7 @@
           <ElButton
             v-for="action in selected.allowedActions"
             :key="action"
+            :data-task-action="action"
             @click="requestControl(action, $event.currentTarget)"
             :disabled="
               controlling || detailLoading || !canControl || !!detailError || !!recoveryError
@@ -419,14 +417,14 @@
             ><small v-if="step.error">{{ step.error.message }}</small>
           </li>
         </ol>
-        <ElButton
+        <LoadMoreButton
           v-if="stepsCursor"
           @click="moreSteps"
           :disabled="stepsLoading || detailLoading"
           native-type="button"
         >
           加载更多执行记录
-        </ElButton>
+        </LoadMoreButton>
         <h3 class="execution-heading">控制记录</h3>
         <p v-if="!selected.controlReceipts.length" class="muted">暂无控制记录。</p>
         <!-- 幂等重放必须保留原回执，不能把受理时状态当作当前执行状态展示。 -->
@@ -442,16 +440,19 @@
             <p v-if="receipt.reason">{{ receipt.reason }}</p>
           </li>
         </ul>
-      </section>
-      <aside v-else-if="!detailOnly" class="design-card design-empty">
-        选择一个任务，查看进度和可用操作。
-      </aside>
+      </SurfaceCard>
     </div>
   </section>
 </template>
 
 <script setup lang="ts">
-import { ElTable, ElTableColumn, ElButton } from 'element-plus'
+import CollectionViewToggle from '../ui/CollectionViewToggle.vue'
+import ResourceCard from '../ui/ResourceCard.vue'
+import ResourceGrid from '../ui/ResourceGrid.vue'
+import LoadMoreButton from '../ui/LoadMoreButton.vue'
+import SurfaceCard from '../ui/SurfaceCard.vue'
+import ResourceTable from '../ui/ResourceTable.vue'
+import { ElTableColumn, ElButton } from 'element-plus'
 import CursorPager from '../ui/CursorPager.vue'
 
 import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue'
@@ -528,6 +529,20 @@ const waits = {
   frontend_conversion: '请打开文稿，完成页面转换。',
   browser_export: '请打开文稿，完成浏览器导出。',
 }
+function waitMessage(task: Task) {
+  if (!task.waitReason) return states[task.state]
+  // 涉及正文操作的等待提示必须与实际入口权限一致，避免让用户寻找不存在的继续按钮。
+  if (
+    ['user_decision', 'missing_material', 'frontend_conversion', 'browser_export'].includes(
+      task.waitReason
+    )
+  ) {
+    if (!task.deckId) return '任务缺少关联文稿，无法继续处理。请联系管理员核对任务关联。'
+    if (!canOpenDeck.value)
+      return '此任务需要在文稿中继续处理。当前账号缺少文稿或会话读取权限，请联系管理员恢复访问权限。'
+  }
+  return waits[task.waitReason]
+}
 const capability = (value: string) =>
   ({
     'ppt.author': '文稿创作',
@@ -587,6 +602,7 @@ const hasFilters = computed(
 )
 let detailTrigger: HTMLElement | null = null,
   listEpoch = 0
+let listScrollTop = 0
 let lastControlButton: HTMLElement | null = null
 let stream: EventSource | undefined, timer: ReturnType<typeof setTimeout> | undefined
 let stopped = false,
@@ -731,9 +747,18 @@ async function rowControl(id: string, action: TaskAction, event: Event) {
   // 事件派发结束后currentTarget会被清空，必须在读取任务快照前保存触发元素。
   const trigger = event.currentTarget
   if (!canControl.value) return
-  if (!(await selectTask(id))) return
-  if (selected.value?.id === id && !pending.value && selected.value.allowedActions.includes(action))
-    requestControl(action, trigger)
+  if (!(await selectTask(id, true, event))) return
+  if (
+    selected.value?.id === id &&
+    !pending.value &&
+    selected.value.allowedActions.includes(action)
+  ) {
+    // 列表已被详情替换，取消确认应返回当前详情操作，不能聚焦隐藏的列表按钮。
+    const detailButton = detailHeading.value
+      ?.closest('.task-detail')
+      ?.querySelector<HTMLElement>(`[data-task-action="${action}"]`)
+    requestControl(action, detailButton ?? detailHeading.value ?? trigger)
+  }
 }
 
 async function refreshSelected(includeSteps = true, background = false) {
@@ -819,6 +844,7 @@ async function selectTask(id: string, reveal = false, event?: Event) {
     return false
   }
   if (event?.currentTarget instanceof HTMLElement) detailTrigger = event.currentTarget
+  if (!selected.value && !props.detailOnly) listScrollTop = window.scrollY
   selectionEpoch += 1
   stream?.close()
   steps.value = []
@@ -848,14 +874,14 @@ async function selectTask(id: string, reveal = false, event?: Event) {
   }
   syncRecoveries()
   pending.value = recoveries.value.find((value) => value.taskId === id) ?? null
-  const loaded = await refreshSelected()
-  if (!valid() || selected.value?.id !== id || !loaded) return false
   if (reveal) {
-    // 详情位于分页列表之后，显式打开时滚动并聚焦，避免点击后误以为没有响应。
+    // 详情替换主内容后交接焦点，键盘与鼠标用户都能立即确认进入了新工作上下文。
     await nextTick()
     detailHeading.value?.focus({ preventScroll: true })
     detailHeading.value?.scrollIntoView({ block: 'start' })
   }
+  const loaded = await refreshSelected()
+  if (!valid() || selected.value?.id !== id || !loaded) return false
   stream = new EventSource(`/api/v1/tasks/${id}/events`, { withCredentials: true })
   // 通知内容不是状态权威；丢事件、重连和周期核对均读取服务端快照。
   stream.addEventListener('snapshot', () => {
@@ -874,7 +900,8 @@ async function closeDetail() {
   if (pending.value || controlling.value) return
   clearDetail()
   await nextTick()
-  detailTrigger?.focus()
+  window.scrollTo({ top: listScrollTop })
+  detailTrigger?.focus({ preventScroll: true })
 }
 
 async function moreSteps() {
@@ -1176,20 +1203,6 @@ const UiTableColumn0 = ElTableColumn<UiTableRow0>
 }
 .cancel-confirm button {
   margin-right: 8px;
-}
-.task-cards {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));
-  gap: 18px;
-}
-.task-cards article {
-  padding: 22px;
-  border: 1px solid var(--ui-border);
-  border-radius: 8px;
-  background: #fff;
-}
-.task-cards article.is-selected {
-  border-color: var(--ui-brand);
 }
 .task-cards header {
   display: flex;

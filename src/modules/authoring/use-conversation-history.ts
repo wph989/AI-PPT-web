@@ -7,6 +7,12 @@ import {
   watch,
   type ComputedRef,
 } from 'vue'
+import type { Message } from '@aippt/protocol/types'
+
+export function hasMessageContent(message: Message): boolean {
+  // 工具调用先产生空助手记录；进度已有独立展示，正文或提案状态出现后再显示消息。
+  return message.role !== 'assistant' || message.text.trim().length > 0 || !!message.proposal
+}
 
 export function useConversationHistory(
   latestMessageId: ComputedRef<string | undefined>,

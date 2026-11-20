@@ -253,6 +253,74 @@ async function openReport(page: Page) {
   await expect(page.getByRole('heading', { name: '版本解析与验证', exact: true })).toBeFocused()
 }
 
+test('缓存返回团队模板核对权限，撤权只读且失败重试保留版本工作区', async ({ page }, info) => {
+  const f = await fixture(page)
+  let currentActions = [
+    ...actions,
+    'workspace.read',
+    'workspace.manage',
+    'workspace.members.manage',
+    'workspace.roles.assign',
+  ]
+  let teamReads = 0
+  let failed = false
+  await page.route(`**/api/v1/workspaces/${teamId}`, async (route) => {
+    teamReads++
+    if (failed)
+      return route.fulfill({
+        status: 503,
+        json: { code: 'UNAVAILABLE', message: '团队权限暂不可读，请重试。' },
+      })
+    await route.fulfill({
+      json: { id: teamId, name: '品牌团队', revision: 1, actions: currentActions },
+    })
+  })
+  f.template = { ...f.template, workspaceId: teamId, visibility: 'workspace' }
+  f.entries = [f.template]
+  await page.getByLabel('模板范围').selectOption(teamId)
+  await page.getByRole('button', { name: '查看版本', exact: true }).click()
+  await page.getByText('共享与模板管理', { exact: true }).click()
+  await expect(page.getByRole('button', { name: '停用模板', exact: true })).toBeEnabled()
+  const initialReads = teamReads
+  await navigate(page, '创作工作台')
+  currentActions = ['workspace.read', 'template.read']
+  await navigate(page, '模板与布局')
+  await expect(page.getByRole('button', { name: '停用模板', exact: true })).toBeDisabled()
+  await expect(
+    page.getByRole('heading', { name: `${f.template.name} · 版本`, exact: true })
+  ).toBeVisible()
+  expect(teamReads).toBeGreaterThan(initialReads)
+  expect(f.writes).toHaveLength(0)
+  for (const width of [1440, 1920, 2560]) {
+    await page.setViewportSize({ width, height: 1000 })
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
+    await page.screenshot({
+      path: info.outputPath(`template-readonly-${width}.png`),
+      fullPage: true,
+    })
+  }
+  await navigate(page, '创作工作台')
+  failed = true
+  await navigate(page, '模板与布局')
+  const retry = page.getByRole('button', { name: '重新核对权限', exact: true })
+  await expect(retry).toBeVisible()
+  await expect(page.locator('.template-catalog-content')).toBeHidden()
+  await expect(page.locator('.template-catalog-content')).toHaveAttribute('inert', '')
+  await expect(page.getByRole('button', { name: '停用模板', exact: true })).toBeHidden()
+  await page.screenshot({
+    path: info.outputPath('template-permission-retry-2560.png'),
+    fullPage: true,
+  })
+  failed = false
+  await retry.focus()
+  await retry.press('Enter')
+  await expect(
+    page.getByRole('heading', { name: `${f.template.name} · 版本`, exact: true })
+  ).toBeVisible()
+  await expect(page.getByRole('button', { name: '停用模板', exact: true })).toBeDisabled()
+  expect(f.writes).toHaveLength(0)
+})
+
 test('布局映射并置真实PPTist预览，槽位高亮随布局切换', async ({ page }, info) => {
   const f = await fixture(page)
   const samples = f.version.mapping!.layouts.map((layout) => {
@@ -319,10 +387,20 @@ test('P07目录卡片、列表、长标题、搜索清除及游标分页', async
   await page.getByRole('button', { name: '查看版本', exact: true }).first().focus()
   await page.keyboard.press('Enter')
   const region = page.getByRole('region', { name: '经营分析品牌模板 · 版本' })
-  await expect(region.getByRole('heading', { level: 2 })).toBeFocused()
-  await region.getByRole('button', { name: '关闭', exact: true }).click()
+  await expect(region.getByRole('heading', { level: 1 })).toBeFocused()
+  await region.getByRole('button', { name: '返回模板列表', exact: true }).click()
   await expect(page.getByRole('button', { name: '查看版本', exact: true }).first()).toBeFocused()
   await page.getByRole('button', { name: '列表', exact: true }).click()
+  // 检查实际点击区域的间距，防止共享表格迁移后多个独立操作贴成一组按钮。
+  for (const width of [1440, 1920, 2560]) {
+    await page.setViewportSize({ width, height: 1000 })
+    const actions = page.locator('.resource-table tbody tr').first().getByRole('cell').last()
+    const preview = await actions.getByRole('button', { name: '在线预览' }).boundingBox()
+    const versions = await actions.getByRole('button', { name: '查看版本' }).boundingBox()
+    expect(preview).not.toBeNull()
+    expect(versions).not.toBeNull()
+    expect(versions!.x - preview!.x - preview!.width).toBeGreaterThanOrEqual(8)
+  }
   await screenshots(page, info, 'p07-list')
   await page.getByRole('textbox', { name: '搜索模板', exact: true }).fill('  季度  ')
   await page.getByRole('button', { name: '查询', exact: true }).click()
@@ -349,22 +427,22 @@ test('P09逐布局编辑、重新确认、草稿保护、加载更多及修订�
   await openReport(page)
   await page.getByLabel('最大字数', { exact: true }).fill('48')
   await expect(page.getByLabel('确认布局 1 的槽位语义')).not.toBeChecked()
-  await expect(page.getByRole('combobox', { name: '模板范围', exact: true })).toBeDisabled()
-  await expect(page.getByRole('button', { name: '关闭', exact: true })).toBeDisabled()
+  await expect(page.locator('.template-scope-field select')).toBeDisabled()
+  await expect(page.getByRole('button', { name: '返回模板列表', exact: true })).toBeDisabled()
   await expect(page.getByRole('button', { name: '验证当前版本', exact: true })).toBeDisabled()
   await page.getByRole('combobox', { name: '当前布局', exact: true }).selectOption('1')
   await expect(page.getByLabel('最大字数', { exact: true })).toHaveValue('160')
   await page.getByLabel('固定内容', { exact: true }).check()
   await expect(page.getByLabel('确认布局 2 的槽位语义')).not.toBeChecked()
   await page.getByRole('button', { name: '加载更多模板版本', exact: true }).click()
-  await expect(page.getByRole('cell', { name: secondVersionId, exact: true })).toBeVisible()
+  await expect(page.locator(`[data-version-id="${secondVersionId}"]`)).toBeVisible()
   await expect(page.getByLabel('固定内容', { exact: true })).toBeChecked()
   await page.getByRole('button', { name: '刷新状态', exact: true }).click()
   await expect(page.getByLabel('固定内容', { exact: true })).toBeChecked()
   await navigate(page, '创作工作台')
   await navigate(page, '模板与布局')
   await expect(page.getByLabel('固定内容', { exact: true })).toBeChecked()
-  await expect(page.getByRole('button', { name: '关闭', exact: true })).toBeDisabled()
+  await expect(page.getByRole('button', { name: '返回模板列表', exact: true })).toBeDisabled()
   await screenshots(page, info, 'p09-layout', '.version-details')
   await page.getByRole('combobox', { name: '当前布局', exact: true }).selectOption('0')
   await expect(page.getByLabel('最大字数', { exact: true })).toHaveValue('48')
@@ -409,7 +487,7 @@ test('P09权限不变的会话刷新保留布局草稿、焦点及未知保存�
   await refreshSession()
   await expect(page.getByLabel('最大字数', { exact: true })).toHaveValue('123')
   await expect(page.getByLabel('最大字数', { exact: true })).toBeFocused()
-  await expect(page.getByRole('button', { name: '关闭', exact: true })).toBeDisabled()
+  await expect(page.getByRole('button', { name: '返回模板列表', exact: true })).toBeDisabled()
   await screenshots(page, info, 'p09-session-draft', '.version-details')
   await page.getByLabel('确认布局 1 的槽位语义').check()
   f.failures.push(503)
@@ -447,7 +525,7 @@ for (const status of [408, 429]) {
     await expect(page.getByRole('alert')).toContainText('尚未确认')
     await page.getByRole('button', { name: '核对上次操作', exact: true }).click()
     await expect.poll(() => f.writes.length).toBe(2)
-    await expect(page.getByRole('button', { name: '关闭', exact: true })).toBeDisabled()
+    await expect(page.getByRole('button', { name: '返回模板列表', exact: true })).toBeDisabled()
     await page.getByRole('button', { name: '核对上次操作', exact: true }).click()
     await expect(page.getByText(/验证已受理，任务/)).toBeVisible()
     expect(f.writes[1]).toEqual(f.writes[0])
@@ -471,6 +549,7 @@ test('P28发布后读取权威模板状态，停用与新草稿未知请求保�
   await expect(page.getByRole('button', { name: '使用此版本创作', exact: true })).toBeEnabled()
   expect(f.templateReads).toBeGreaterThan(0)
   await screenshots(page, info, 'p28-published', '.resource-editor')
+  await page.getByText('共享与模板管理', { exact: true }).click()
   f.failures = [429, 412]
   await page.getByRole('button', { name: '从发布版建立新草稿', exact: true }).click()
   await expect(page.getByRole('button', { name: '核对原模板操作', exact: true })).toBeVisible()
@@ -497,6 +576,7 @@ test('P28发布后读取权威模板状态，停用与新草稿未知请求保�
 test('P07共享成功移出原范围并可在目标团队继续查看', async ({ page }, info) => {
   const f = await fixture(page)
   await page.getByRole('button', { name: '查看版本', exact: true }).first().click()
+  await page.getByText('共享与模板管理', { exact: true }).click()
   await page.getByRole('combobox', { name: '共享范围', exact: true }).selectOption(teamId)
   await screenshots(page, info, 'p28-sharing', '.resource-editor')
   await page.getByRole('button', { name: '保存共享范围', exact: true }).click()
@@ -555,6 +635,7 @@ test('P07撤权清除私有版本、拒绝迟到列表，管理读取中撤权�
   const reading = page.waitForRequest(
     (req) => new URL(req.url()).pathname === `/api/v1/templates/${templateId}`
   )
+  await page.getByText('共享与模板管理', { exact: true }).click()
   await page.getByRole('button', { name: '停用模板', exact: true }).click()
   await reading
   await setActions(page, ['template.read'])

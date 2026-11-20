@@ -69,6 +69,80 @@ async function enter(page: Page) {
   await expect(page.getByRole('heading', { name: '供应商', exact: true })).toBeVisible()
 }
 
+test('缓存返回团队AI管理核对权限，撤权只读且失败重试保留编辑草稿', async ({ page }, info) => {
+  let currentActions = [...teamActions]
+  let teamReads = 0
+  let failed = false
+  const resource = {
+    ...provider(),
+    scope: 'workspace' as const,
+    visibility: 'workspace' as const,
+    workspaceId: team,
+    ownerId: '00000000-0000-4000-8000-000000000002',
+  }
+  await page.route('**/api/v1/**', async (route) => {
+    const path = new URL(route.request().url()).pathname.replace('/api/v1', '')
+    const workspace = { id: team, name: '设计团队', revision: 1, actions: currentActions }
+    if (path === `/workspaces/${team}`) {
+      teamReads++
+      if (failed)
+        return route.fulfill({
+          status: 503,
+          json: { code: 'UNAVAILABLE', message: '团队权限暂不可读，请重试。' },
+        })
+    }
+    await route.fulfill({
+      json:
+        path === '/me'
+          ? me(['ai.use'])
+          : path === '/workspaces'
+            ? { ...list([]), items: [workspace] }
+            : path === `/workspaces/${team}`
+              ? workspace
+              : path === `/ai/providers/${providerId}`
+                ? resource
+                : path.startsWith('/ai/providers')
+                  ? list([resource])
+                  : list([]),
+    })
+  })
+  await enter(page)
+  await page.getByLabel('管理范围').selectOption(team)
+  await expect(page.getByRole('button', { name: '编辑配置', exact: true })).toBeVisible()
+  const initialReads = teamReads
+  await navigate(page, '创作工作台')
+  currentActions = ['workspace.read', 'ai.use']
+  await navigate(page, 'AI 管理')
+  await expect(page.getByRole('button', { name: '查看配置', exact: true })).toBeVisible()
+  await expect(page.getByRole('button', { name: '编辑配置', exact: true })).toHaveCount(0)
+  await expect(page.getByRole('button', { name: '＋ 新增供应商', exact: true })).toBeDisabled()
+  expect(teamReads).toBeGreaterThan(initialReads)
+  for (const width of [1440, 1920, 2560]) {
+    await page.setViewportSize({ width, height: 1000 })
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
+    await page.screenshot({ path: info.outputPath(`ai-readonly-${width}.png`), fullPage: true })
+  }
+  await page.getByLabel('管理范围').selectOption('personal')
+  currentActions = [...teamActions]
+  await page.getByLabel('管理范围').selectOption(team)
+  await page.getByRole('button', { name: '＋ 新增供应商', exact: true }).click()
+  await page.getByLabel('供应商名称', { exact: true }).fill('保留我的供应商草稿')
+  await page.goBack()
+  failed = true
+  await navigate(page, 'AI 管理')
+  const retry = page.getByRole('button', { name: '重新核对权限', exact: true })
+  await expect(retry).toBeVisible()
+  await expect(page.locator('.ai-resource-workspace')).toBeHidden()
+  await expect(page.locator('.ai-resource-workspace')).toHaveAttribute('inert', '')
+  await expect(page.getByLabel('供应商名称', { exact: true })).toBeHidden()
+  failed = false
+  await retry.focus()
+  await retry.press('Enter')
+  await expect(page.getByLabel('供应商名称', { exact: true })).toHaveValue('保留我的供应商草稿')
+  await expect(page.getByLabel('供应商名称', { exact: true })).toBeVisible()
+  await page.getByRole('button', { name: '关闭供应商编辑', exact: true }).click()
+})
+
 test('供应商首次读取失败后重试初始化字段，后续读取保留草稿', async ({ page }) => {
   const resource = provider()
   let reads = 0
@@ -301,11 +375,11 @@ test('列表测试入口打开独立弹窗，明确确认前不提交测试请�
     })
   })
   await enter(page)
-  const trigger = page.getByRole('button', { name: '测试目录', exact: true })
+  const trigger = page.getByRole('button', { name: '测试', exact: true })
   await trigger.click()
   const dialog = page.getByRole('dialog')
-  await expect(dialog.getByRole('heading', { name: '目录连接测试' })).toBeVisible()
-  await expect(dialog.getByRole('button', { name: '测试已保存供应商' })).toBeVisible()
+  await expect(dialog.getByRole('heading', { name: '连接测试' })).toBeVisible()
+  await expect(dialog.getByRole('button', { name: '开始测试' })).toBeVisible()
   await expect(dialog.getByLabel('供应商名称', { exact: true })).toHaveCount(0)
   await page.keyboard.press('Escape')
   await expect(dialog).toHaveCount(0)
@@ -365,7 +439,7 @@ test('团队范围重新读权限，普通成员能使用但不能管理其他�
     '请先关闭当前供应商编辑器'
   )
   // 模态编辑期间所有行操作都被锁定，悬停说明必须给出同一业务原因。
-  for (const name of ['查看配置', '测试目录', '远端模型', '删除']) {
+  for (const name of ['查看配置', '测试', '拉取模型', '删除']) {
     const action = page.getByRole('button', { name, exact: true })
     await expect(action).toBeDisabled()
     await expect(action).toHaveAttribute('title', '请先关闭当前供应商编辑器')
@@ -376,9 +450,9 @@ test('团队范围重新读权限，普通成员能使用但不能管理其他�
   // 不能编辑他人的共享配置，不代表不能在当前团队创建自己的配置。
   await page.getByRole('button', { name: '关闭供应商编辑' }).click()
   await expect(page.getByRole('button', { name: '＋ 新增供应商', exact: true })).toBeEnabled()
-  const testAction = page.getByRole('button', { name: '测试目录', exact: true })
+  const testAction = page.getByRole('button', { name: '测试', exact: true })
   await expect(testAction).toBeDisabled()
-  await expect(testAction).toHaveAttribute('title', '需要目录测试权限')
+  await expect(testAction).toHaveAttribute('title', '需要测试权限')
   const deleteAction = page.getByRole('button', { name: '删除', exact: true })
   await expect(deleteAction).toBeDisabled()
   await expect(deleteAction).toHaveAttribute(

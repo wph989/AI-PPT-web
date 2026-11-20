@@ -71,14 +71,14 @@
           <option value="">请选择知识库</option>
           <option v-for="item in libraries" :key="item.id" :value="item.id">{{ item.name }}</option>
         </select>
-        <ElButton
+        <LoadMoreButton
           v-if="libraryCursor"
           native-type="button"
           :disabled="busy || disabled || uploadLocked"
           @click="loadLibraries(true)"
         >
           加载更多知识库
-        </ElButton>
+        </LoadMoreButton>
         <template v-if="library">
           <label v-if="selectedLibraries" class="library-scope">
             <input
@@ -118,14 +118,14 @@
               </ElButton>
             </li>
           </ul>
-          <ElButton
+          <LoadMoreButton
             v-if="sourceCursor"
             native-type="button"
             :disabled="disabled || busy"
             @click="loadSources(true)"
           >
             加载更多资料
-          </ElButton>
+          </LoadMoreButton>
           <p v-if="!sources.length && !busy" class="muted">暂无资料，可先上传并完成解析。</p>
         </template>
         <div v-if="versionSource">
@@ -153,14 +153,14 @@
               </ElButton>
             </li>
           </ul>
-          <ElButton
+          <LoadMoreButton
             v-if="versionCursor"
             native-type="button"
             :disabled="disabled || busy"
             @click="loadVersions(versionSource, true)"
           >
             加载更多版本
-          </ElButton>
+          </LoadMoreButton>
         </div>
         <p v-if="error" class="error" role="alert">{{ error }}</p>
         <p v-if="busy" role="status">正在读取附件…</p>
@@ -187,6 +187,7 @@
   </section>
 </template>
 <script setup lang="ts">
+import LoadMoreButton from '../ui/LoadMoreButton.vue'
 import { ElButton } from 'element-plus'
 
 import {

@@ -33,6 +33,7 @@ async function installWorkspace(page: Page, omitActions: string[] = []) {
     const path = new URL(route.request().url()).pathname.replace('/api/v1', '')
     if (path.endsWith('/events'))
       return route.fulfill({ contentType: 'text/event-stream', body: '' })
+    if (path.endsWith('/cover')) return route.fulfill({ json: workspace.documentModel })
     const body =
       path === '/me'
         ? {
@@ -113,11 +114,30 @@ test('点击文稿直接进入PPTist，返回列表后再次打开仍进入编�
   const { workspace } = await installWorkspace(page)
   await page.goto('/')
   await navigate(page, '我的演示文稿')
+  await page.getByLabel('搜索文稿', { exact: true }).fill('季度')
+  await page.getByRole('button', { name: '搜索', exact: true }).click()
+  const listLocation = new URL(page.url()).hash
   const open = page.getByRole('button', { name: /^打开文稿：/ })
   await open.click()
   await expect(page.locator('.pptist-editor')).toBeVisible({ timeout: 20000 })
   await expect(page.getByRole('heading', { name: workspace.deck.title, exact: true })).toBeVisible()
   await expect(page.getByRole('button', { name: '在线编辑', exact: true })).toBeHidden()
+  await page.getByLabel('消息', { exact: true }).fill('收起面板后保留的创作要求')
+  const canvasBefore = await page.locator('.cloud-pptist').boundingBox()
+  await page.getByRole('button', { name: '收起辅助面板', exact: true }).click()
+  await expect(page.getByRole('button', { name: '✧ AI 助手', exact: true })).toBeFocused()
+  await expect(page.getByLabel('消息', { exact: true })).toBeHidden()
+  expect((await page.locator('.cloud-pptist').boundingBox())!.width).toBeGreaterThan(
+    canvasBefore!.width + 300
+  )
+  await page.setViewportSize({ width: 1440, height: 800 })
+  await page.screenshot({
+    path: info.outputPath('focused-canvas-1440.png'),
+    animations: 'disabled',
+  })
+  await page.setViewportSize({ width: 1440, height: 1000 })
+  await page.getByRole('button', { name: '✧ AI 助手', exact: true }).click()
+  await expect(page.getByLabel('消息', { exact: true })).toHaveValue('收起面板后保留的创作要求')
   for (const width of [1440, 1920, 2560]) {
     await page.setViewportSize({ width, height: 1000 })
     await expect(page.getByLabel('消息', { exact: true })).toBeInViewport()
@@ -126,6 +146,9 @@ test('点击文稿直接进入PPTist，返回列表后再次打开仍进入编�
   }
   await page.getByRole('button', { name: '返回文稿列表', exact: true }).click()
   await expect(open).toBeVisible()
+  expect(new URL(page.url()).hash).toBe(listLocation)
+  await expect(page.getByLabel('搜索文稿', { exact: true })).toHaveValue('季度')
+  await expect(open).toBeFocused()
   await open.click()
   await expect(page.locator('.pptist-editor')).toBeVisible()
   await page.goBack()
@@ -600,8 +623,7 @@ test('矮桌面附件支持Tab进入和滚动到深处，焦点轮廓完整保�
     })
     await page.screenshot({ path: info.outputPath(`${name}-1440.png`) })
   }
-  await page.getByLabel('本次创作方式').focus()
-  await page.keyboard.press('Tab')
+  await page.locator('.message-options summary').focus()
   await page.keyboard.press('Enter')
   await page.keyboard.press('Tab')
   await expect(page.getByRole('button', { name: '选择或上传附件', exact: true })).toBeFocused()
@@ -626,8 +648,7 @@ test('矮桌面附件支持Tab进入和滚动到深处，焦点轮廓完整保�
 
   await page.getByRole('button', { name: '在线编辑', exact: true }).click()
   await expect(page.locator('.cloud-pptist')).toBeVisible()
-  await page.getByLabel('本次创作方式').focus()
-  await page.keyboard.press('Tab')
+  await page.locator('.message-options summary').focus()
   await page.keyboard.press('Tab')
   await expect(page.getByRole('button', { name: '收起附件选择', exact: true })).toBeFocused()
   await captureFocus('editor-attachment-entry-focus')

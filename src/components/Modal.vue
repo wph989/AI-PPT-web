@@ -1,14 +1,14 @@
 <template>
   <Teleport :to="overlayTarget()">
     <Transition name="modal-fade">
-      <div class="modal" ref="modalRef" v-show="visible" :style="wrapStyle || {}" tabindex="-1" @keydown.esc.stop.prevent @keyup.esc.stop.prevent="onEsc()">
+      <div class="modal" ref="modalRef" v-show="visible" :style="wrapStyle || {}" role="dialog" aria-modal="true" :aria-label="title || '编辑工具'" tabindex="-1" @keydown.tab="trapFocus" @keydown.esc.stop.prevent @keyup.esc.stop.prevent="onEsc()">
         <div class="mask" @click="onClickMask()"></div>
         <Transition name="modal-zoom"
           @afterLeave="contentVisible = false"
           @before-enter="contentVisible = true"
         >
           <div class="modal-content" v-show="visible" :style="contentStyle">
-            <span class="close-btn" v-if="closeButton" @click="close()"><i-icon-park-outline:close /></span>
+            <button type="button" class="close-btn" v-if="closeButton" aria-label="关闭" @click="close()"><i-icon-park-outline:close /></button>
             <slot v-if="contentVisible"></slot>
           </div>
         </Transition>
@@ -25,6 +25,7 @@ const overlayTarget = inject(cloudOverlayKey, () => document.body)
 
 const props = withDefaults(defineProps<{
   visible: boolean
+  title?: string
   width?: number
   closeButton?: boolean
   closeOnClickMask?: boolean
@@ -46,6 +47,7 @@ const emit = defineEmits<{
 }>()
 
 const contentVisible = ref(false)
+let returnFocus: HTMLElement | null = null
 
 const contentStyle = computed(() => {
   return {
@@ -56,9 +58,34 @@ const contentStyle = computed(() => {
 
 watch(() => props.visible, () => {
   if (props.visible) {
+    returnFocus = document.activeElement instanceof HTMLElement ? document.activeElement : null
     nextTick(() => modalRef.value!.focus())
   }
+  else if (modalRef.value?.contains(document.activeElement)) {
+    // 只恢复仍在弹窗中的焦点，避免覆盖插入对象后主动交接到画布的焦点。
+    if (returnFocus?.isConnected) returnFocus.focus()
+  }
 })
+
+const trapFocus = (event: KeyboardEvent) => {
+  const focusable = [...(modalRef.value?.querySelectorAll<HTMLElement>('button, input, select, textarea, a[href], [tabindex="0"]') || [])]
+    .filter(element => !element.matches(':disabled') && !element.closest('[inert]') && element.getClientRects().length)
+  const first = focusable[0]
+  const last = focusable[focusable.length - 1]
+  if (!first) {
+    event.preventDefault()
+    return
+  }
+  if (document.activeElement === modalRef.value || (event.shiftKey && document.activeElement === first)) {
+    event.preventDefault()
+    const target = event.shiftKey ? last : first
+    target.focus()
+  }
+  else if (!event.shiftKey && document.activeElement === last) {
+    event.preventDefault()
+    first.focus()
+  }
+}
 
 const close = () => {
   emit('update:visible', false)

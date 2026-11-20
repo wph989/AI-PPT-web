@@ -1,5 +1,5 @@
 <template>
-  <article class="design-card basic-status" aria-labelledby="basic-status-heading">
+  <SurfaceCard as="article" class="design-card basic-status" aria-labelledby="basic-status-heading">
     <header>
       <div>
         <h2 id="basic-status-heading" tabindex="-1">基本运行状态</h2>
@@ -15,27 +15,19 @@
           observedAt
         }}
       </p>
-      <table class="design-table">
-        <thead>
-          <tr>
-            <th>服务</th>
-            <th>状态</th>
-          </tr>
-        </thead>
-        <tbody>
-          <tr v-for="(label, key) in labels" :key="key">
-            <th scope="row">{{ label }}</th>
-            <td>{{ states[status[key]] }}</td>
-          </tr>
-        </tbody>
-      </table>
+      <ResourceTable class="design-table" :data="tableRows">
+        <StatusColumn prop="label" label="服务" />
+        <StatusColumn prop="state" label="状态" />
+      </ResourceTable>
     </template>
-  </article>
+  </SurfaceCard>
 </template>
 <script setup lang="ts">
-import { ElButton } from 'element-plus'
+import SurfaceCard from '../ui/SurfaceCard.vue'
+import { ElButton, ElTableColumn } from 'element-plus'
+import ResourceTable from '../ui/ResourceTable.vue'
 
-import { onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import type { BasicStatus } from '@aippt/protocol/types'
 import { api, ApiError } from '../shared/api'
 import { useSession } from '../identity/session'
@@ -53,6 +45,13 @@ const labels = {
   minio: '对象存储',
 }
 const states = { healthy: '可用', degraded: '部分异常', unavailable: '不可用' }
+const tableRows = computed(() =>
+  Object.entries(labels).map(([key, label]) => ({
+    label,
+    state: status.value ? states[status.value[key as keyof typeof labels]] : '',
+  }))
+)
+const StatusColumn = ElTableColumn<{ label: string; state: string }>
 let active = true
 const allowed = () =>
   active &&
@@ -91,10 +90,6 @@ onBeforeUnmount(() => {
 })
 </script>
 <style scoped>
-.basic-status {
-  padding: 24px;
-  margin-bottom: 24px;
-}
 header {
   display: flex;
   justify-content: space-between;

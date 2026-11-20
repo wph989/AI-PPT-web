@@ -1,7 +1,7 @@
 <template>
-  <div class="popover-menu-item" :class="{ 'center': center }" @click="emit('click')">
+  <button type="button" class="popover-menu-item" :class="{ 'center': center }" @click="emit('click')">
     <slot></slot>
-  </div>
+  </button>
 </template>
 
 <script lang="ts" setup>
@@ -18,6 +18,12 @@ const emit = defineEmits<{
 
 <style lang="scss" scoped>
 .popover-menu-item {
+  display: block;
+  width: 100%;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  text-align: left;
   min-width: 80px;
   padding: 6px 10px;
   border-radius: $borderRadius;
@@ -30,6 +36,10 @@ const emit = defineEmits<{
 
   &:hover {
     background-color: #f1f1f1;
+  }
+  &:focus-visible {
+    outline: 2px solid $themeColor;
+    outline-offset: -2px;
   }
   & + .popover-menu-item {
     margin-top: 2px;

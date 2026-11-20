@@ -1,6 +1,6 @@
 <template>
   <div class="popover" :class="{ 'center': center }" ref="triggerRef">
-    <div class="popover-content" :style="contentStyle" ref="contentRef">
+    <div class="popover-content" :style="contentStyle" ref="contentRef" @keydown.esc="closeFromKeyboard">
       <slot name="content" v-if="contentVisible"></slot>
     </div>
     <slot></slot>
@@ -8,7 +8,7 @@
 </template>
 
 <script lang="ts" setup>
-import { type CSSProperties, onMounted, onUnmounted, ref, watch, computed, useTemplateRef, inject } from 'vue'
+import { type CSSProperties, onMounted, onUnmounted, ref, watch, computed, useTemplateRef, inject, nextTick } from 'vue'
 import { cloudOverlayKey } from '@/modules/editor/pptist-context'
 
 const overlayTarget = inject(cloudOverlayKey, () => document.body)
@@ -24,6 +24,7 @@ const props = withDefaults(defineProps<{
   contentStyle?: CSSProperties
   center?: boolean
   offset?: number
+  focusContent?: boolean
 }>(), {
   value: false,
   trigger: 'click',
@@ -42,6 +43,15 @@ const instance = ref<Instance>()
 const contentVisible = ref(false)
 const triggerRef = useTemplateRef<HTMLElement>('triggerRef')
 const contentRef = useTemplateRef<HTMLElement>('contentRef')
+let returnFocus: HTMLElement | null = null
+
+const closeFromKeyboard = (event: KeyboardEvent) => {
+  if (!props.focusContent) return
+  event.preventDefault()
+  event.stopPropagation()
+  instance.value?.hide()
+  returnFocus?.focus()
+}
 
 const contentStyle = computed(() => {
   return props.contentStyle || {}
@@ -71,19 +81,27 @@ onMounted(() => {
     animation: 'scale',
     theme: 'popover',
     onShow() {
+      if (props.focusContent) returnFocus = triggerRef.value?.querySelector<HTMLElement>('button') || null
       contentVisible.value = true
+      // 显示动画结束前也允许菜单项关闭弹层；否则初值仍为false，点击选择不会触发关闭。
+      emit('update:value', true)
     },
     onShown() {
-      if (!props.value) {
-        emit('update:value', true)
-        emit('show')
+      // 属性弹层进入时将键盘交给真实输入项；不改变选择器自身维护的组合框焦点。
+      if (props.focusContent) {
+        nextTick(() => {
+          if (instance.value?.state.isVisible) {
+            contentRef.value?.querySelector<HTMLElement>('input:not(:disabled), button:not(:disabled), [tabindex="0"]')?.focus()
+          }
+        })
       }
+      emit('show')
+    },
+    onHide() {
+      emit('update:value', false)
     },
     onHidden() {
-      if (props.value) {
-        emit('update:value', false)
-        emit('hide')
-      }
+      emit('hide')
       contentVisible.value = false
     },
   })

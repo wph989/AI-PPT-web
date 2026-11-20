@@ -264,7 +264,11 @@ import {
   createImageReplacement,
   insertSelectedImage,
 } from './image-insertion'
-const props = defineProps<{ deckId: string; policy: SourcePolicyRevision }>(),
+const props = defineProps<{
+    deckId: string
+    policy: SourcePolicyRevision
+    replacementTarget?: { slideId: string; elementId: string; altText: string }
+  }>(),
   session = useSession(),
   owner = session.me!.user.id
 const emit = defineEmits<{ changed: [] }>()
@@ -313,6 +317,22 @@ type Command = {
 }
 const command = ref<Command | null>(null),
   storageKey = imageSearchRecoveryKey(owner, props.deckId)
+watch(
+  () => props.replacementTarget,
+  (target) => {
+    if (!target) return
+    // 已冻结的选择与未知写入必须先核对；不能因另选画布对象改写原请求的用途或目标。
+    if (command.value?.kind === 'selection') {
+      notice.value = '请先完成或取消当前图片选择，再替换此图片。'
+      return
+    }
+    purpose.value = 'replace'
+    targetPage.value = target.slideId
+    targetElement.value = target.elementId
+    altText.value = target.altText
+  },
+  { immediate: true }
+)
 const replacing = computed(
   () =>
     (command.value?.kind === 'selection'

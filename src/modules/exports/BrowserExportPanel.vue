@@ -1,5 +1,9 @@
 <template>
-  <section class="browser-export design-card" aria-labelledby="browser-export-title">
+  <SurfaceCard
+    as="section"
+    class="browser-export design-card"
+    aria-labelledby="browser-export-title"
+  >
     <h3 id="browser-export-title">导出保存版本</h3>
     <p class="muted">
       先在编辑器保存历史版本，再选择导出。文件固定于所选版本，后续编辑不影响本次导出。
@@ -29,8 +33,12 @@
         <ElButton :disabled="busy" @click="loadVersions(false)" native-type="button"
           >刷新版本</ElButton
         >
-        <ElButton v-if="cursor" :disabled="busy" @click="loadVersions(true)" native-type="button"
-          >加载更多版本</ElButton
+        <LoadMoreButton
+          v-if="cursor"
+          :disabled="busy"
+          @click="loadVersions(true)"
+          native-type="button"
+          >加载更多版本</LoadMoreButton
         >
         <ElButton
           class="primary"
@@ -88,9 +96,11 @@
       </p>
     </template>
     <p v-if="busy" role="status">正在处理原导出请求…</p>
-  </section>
+  </SurfaceCard>
 </template>
 <script setup lang="ts">
+import LoadMoreButton from '../ui/LoadMoreButton.vue'
+import SurfaceCard from '../ui/SurfaceCard.vue'
 import { ElButton } from 'element-plus'
 
 import { computed, onMounted, onBeforeUnmount, ref, shallowRef, triggerRef } from 'vue'
@@ -256,8 +266,37 @@ async function resume(publish: boolean) {
   notice.value = ''
   try {
     const runner = controller()
-    const result = publish ? await runner.publish() : await runner.prepare()
+    const deadline = Date.now() + 30000
+    let snapshot = await runner.snapshot()
+    // 固定版本是正常后台阶段，只查询已受理的同一请求；关闭或撤权后停止等待，避免迟到生成文件。
+    while (snapshot.state === 'waiting_browser' && snapshot.phase === 'freeze') {
+      run.value = snapshot
+      notice.value = '正在准备所选历史版本…'
+      if (Date.now() >= deadline) {
+        notice.value = '所选历史版本仍在准备中，请稍后核对并准备原 PPTX。'
+        return
+      }
+      await new Promise<void>((resolve) => setTimeout(resolve, 500))
+      if (!valid()) return
+      snapshot = await runner.snapshot()
+    }
+    if (publish) notice.value = '正在上传并发布所选历史版本…'
+    let result = publish ? await runner.publish() : await runner.prepare()
     if (!valid()) return
+    if (publish && result.state === 'verifying') {
+      const publishDeadline = Date.now() + 30000
+      run.value = result
+      notice.value = '正在发布所选历史版本…'
+      // 完成登记已受理，后续只读取同一导出；让短暂后台发布直接交接到可下载历史。
+      while (result.state === 'verifying' && Date.now() < publishDeadline) {
+        await new Promise<void>((resolve) => setTimeout(resolve, 500))
+        if (!valid()) return
+        result = await runner.snapshot()
+      }
+      if (!valid()) return
+      if (result.state === 'failed' || result.state === 'canceled')
+        throw new Error(result.error?.message ?? '导出已失败或取消，请核对任务。')
+    }
     run.value = result
     triggerRef(state)
     if (publish) {

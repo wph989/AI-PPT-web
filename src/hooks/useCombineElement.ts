@@ -18,6 +18,10 @@ export default () => {
    */
   const canCombine = computed(() => {
     if (activeElementList.value.length < 2) return false
+    if (activeElementList.value.some(element => element.lock)) return false
+    // 部分选中已有组合时不能拆走成员；使用整个组合参与合并才能保留结构意图。
+    const groupIds = new Set(activeElementList.value.map(element => element.groupId).filter(Boolean))
+    if (currentSlide.value.elements.some(element => groupIds.has(element.groupId) && !activeElementIdList.value.includes(element.id))) return false
 
     const firstGroupId = activeElementList.value[0].groupId
     if (!firstGroupId) return true
@@ -25,12 +29,16 @@ export default () => {
     const inSameGroup = activeElementList.value.every(el => (el.groupId && el.groupId) === firstGroupId)
     return !inSameGroup
   })
+  const canUncombine = computed(() => {
+    const groups = new Set(activeElementList.value.map(element => element.groupId).filter(Boolean))
+    return groups.size > 0 && !currentSlide.value.elements.some(element => groups.has(element.groupId) && element.lock)
+  })
 
   /**
    * 组合当前选中的元素：给当前选中的元素赋予一个相同的分组ID
    */
   const combineElements = () => {
-    if (!activeElementList.value.length) return
+    if (!canCombine.value) return
 
     // 生成一个新元素列表进行后续操作
     let newElementList: PPTElement[] = JSON.parse(JSON.stringify(currentSlide.value.elements))
@@ -65,13 +73,15 @@ export default () => {
    * 取消组合元素：移除选中元素的分组ID
    */
   const uncombineElements = () => {
-    if (!activeElementList.value.length) return
+    if (!canUncombine.value) return
     const hasElementInGroup = activeElementList.value.some(item => item.groupId)
     if (!hasElementInGroup) return
     
     const newElementList: PPTElement[] = JSON.parse(JSON.stringify(currentSlide.value.elements))
+    const selectedGroups = new Set(activeElementList.value.map(element => element.groupId).filter(Boolean))
     for (const element of newElementList) {
-      if (activeElementIdList.value.includes(element.id) && element.groupId) delete element.groupId
+      // 在组内选中成员后取消组合仍作用于完整组合，避免留下孤立的单成员组。
+      if (selectedGroups.has(element.groupId)) delete element.groupId
     }
     slidesStore.updateSlide({ elements: newElementList })
 
@@ -85,6 +95,7 @@ export default () => {
 
   return {
     canCombine,
+    canUncombine,
     combineElements,
     uncombineElements,
   }

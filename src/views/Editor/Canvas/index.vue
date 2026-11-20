@@ -1,7 +1,12 @@
 <template>
+  <!-- 功能区动作后必须能把键盘焦点交回画布，保留当前选区供后续原生命令使用。 -->
   <div 
     class="canvas" 
     ref="canvasRef"
+    tabindex="0"
+    role="region"
+    aria-label="幻灯片编辑画布"
+    @focus="mainStore.setEditorareaFocus(true)"
     @wheel="$event => handleMousewheelCanvas($event)"
     @mousedown="$event => handleClickBlankArea($event)"
     @dblclick="$event => handleDblClick($event)"
@@ -375,6 +380,10 @@ provide(injectKeySlideScale, canvasScale)
   overflow: hidden;
   background-color: $lightGray;
   position: relative;
+}
+.canvas:focus-visible {
+  outline: 2px solid $themeColor;
+  outline-offset: -2px;
 }
 .drag-mask {
   cursor: grab;

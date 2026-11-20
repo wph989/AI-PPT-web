@@ -1,0 +1,84 @@
+<!doctype html><html lang='zh-CN'><head><meta charset='utf-8'><meta name='viewport' content='width=device-width, initial-scale=1'><title>页序 · 布局方案</title><style>* { box-sizing: border-box; }
+body { margin: 0; color: #202a36; font: 15px/1.6 'Segoe UI', 'Microsoft YaHei', sans-serif; background: #f6f7f9; }
+button, textarea, input { font: inherit; }
+button { cursor: pointer; }
+.shell { display: grid; grid-template-columns: 232px 1fr; min-height: 900px; }
+.sidebar { background: #1f2935; color: #cbd5e1; padding: 28px 16px; display: flex; flex-direction: column; }
+.brand { color: white; font-size: 23px; font-weight: 650; display: flex; align-items: center; gap: 12px; margin: 0 12px 32px; }
+.brand svg { width: 32px; height: 32px; }
+.brand small { display: block; font-size: 10px; letter-spacing: .13em; color: #a7b5c7; }
+.workspace { color: #cbd5e1; font-size: 13px; padding: 0 14px 18px; }
+.nav { border: 0; background: transparent; color: inherit; display: flex; align-items: center; gap: 12px; text-align: left; padding: 12px 14px; border-radius: 6px; margin: 3px 0; width: 100%; }
+.nav.active { background: #344761; color: white; }
+svg { width: 19px; height: 19px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; flex-shrink: 0; }
+.nav-separator { height: 1px; background: #394553; margin: 20px 14px; }
+.bottom { margin-top: auto; }
+.profile { border-top: 1px solid #394553; margin: 16px 12px 0; padding-top: 20px; display: flex; align-items: center; gap: 12px; }
+.avatar { background: #344761; width: 32px; height: 32px; border-radius: 50%; display: grid; place-items: center; }
+.topbar { height: 56px; background: white; border-bottom: 1px solid #e3e7ed; display: flex; align-items: center; gap: 16px; padding: 0 3.6%; }
+.topbar span { color: #5f6c7b; font-size: 13px; }
+.topbar b { font-weight: 500; }
+main { padding: 32px 3.6% 40px; }
+h1, h2, h3, p { margin: 0; }
+h1 { font-size: 30px; line-height: 1.4; font-weight: 650; letter-spacing: -.02em; }
+h2 { font-size: 21px; line-height: 1.5; font-weight: 600; }
+.muted { color: #5f6c7b; }
+.page-heading { display: flex; align-items: center; justify-content: space-between; margin-bottom: 26px; }
+.page-heading p { margin-top: 6px; }
+.button { display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 40px; border: 1px solid #d4dae2; background: white; border-radius: 6px; padding: 8px 14px; color: #394553; }
+.primary { background: #2563c6; color: white; border-color: #2563c6; }
+.link { background: none; border: 0; color: #2563c6; padding: 0; display: inline-flex; align-items: center; gap: 6px; }
+.tabs { display: flex; gap: 26px; border-bottom: 1px solid #e3e7ed; margin-bottom: 20px; }
+.tabs button { border: 0; background: none; color: #5f6c7b; padding: 0 0 13px; display: flex; align-items: center; gap: 8px; }
+.tabs .current { color: #2563c6; border-bottom: 2px solid #2563c6; }
+.composer { background: white; border: 1px solid #e3e7ed; border-radius: 10px; }
+textarea { width: 100%; display: block; resize: none; background: white; border: 1px solid #d4dae2; border-radius: 6px; padding: 14px 16px; color: #202a36; outline: none; }
+textarea::placeholder, input::placeholder { color: #687585; }
+.composer-title { margin-bottom: 18px; }
+.composer-title p { margin-top: 5px; }
+.composer-tools { display: flex; align-items: center; justify-content: space-between; gap: 14px; margin-top: 16px; }
+.attachments { display: flex; gap: 8px; }
+.composer-foot { margin-top: 14px; font-size: 13px; color: #5f6c7b; }
+.section-head { display: flex; align-items: center; justify-content: space-between; margin: 30px 0 18px; }
+.grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 20px; }
+.deck { background: white; border: 1px solid #e3e7ed; border-radius: 8px; overflow: hidden; }
+.cover { aspect-ratio: 16/9; padding: 22px; position: relative; overflow: hidden; }
+.cover strong { display: block; font-size: 19px; line-height: 1.5; max-width: 85%; }
+.cover small { display: block; margin-top: 10px; font-size: 10px; }
+.cover i { position: absolute; bottom: 16px; right: 16px; font-style: normal; font-size: 12px; }
+.cover.business { background: #edf3fc; color: #2059ae; }
+.cover.business::after { content: ''; position: absolute; width: 38%; height: 7px; background: #2563c6; bottom: 25px; left: 22px; }
+.cover.report { background: #233e37; color: #fff; }
+.cover.launch { background: #faf4e9; color: #574832; }
+.cover.launch::after { content: ''; position: absolute; width: 65px; height: 65px; border: 9px solid #ad8863; border-radius: 50%; right: 18px; bottom: 24px; }
+.deck-body { padding: 14px 16px; }
+.deck-body h3 { font-size: 15px; font-weight: 500; display: flex; justify-content: space-between; gap: 8px; }
+.deck-body p { font-size: 13px; color: #5f6c7b; margin-top: 5px; }
+.toolbar { display: flex; align-items: center; gap: 12px; margin: 22px 0 20px; }
+.search { display: flex; align-items: center; gap: 10px; background: white; border: 1px solid #d4dae2; border-radius: 6px; padding: 8px 12px; width: 300px; }
+.search input { border: 0; outline: none; width: 100%; background: transparent; }
+.toolbar .sort { margin-left: auto; color: #5f6c7b; }
+.sample { font-size: 12px; color: #687585; margin-top: 22px; }
+.focused .composer { padding: 24px 28px; }
+.focused textarea { height: 136px; }
+.focused .composer .tabs { margin-bottom: 22px; }
+.library .split { display: grid; grid-template-columns: minmax(0,1fr) 340px; gap: 26px; align-items: start; }
+.library .grid { grid-template-columns: repeat(2,minmax(0,1fr)); }
+.library .composer { padding: 24px; }
+.library textarea { height: 185px; }
+.library .composer-tools { flex-wrap: wrap; }
+.library .composer-tools .primary { width: 100%; margin-top: 6px; }
+.library .cover { padding: 18px; }
+.library .cover strong { font-size: 17px; }
+.library .tabs { gap: 18px; }
+.library .tabs button { font-size: 14px; }
+.library .toolbar { margin-top: 0; }
+.balanced .composer { padding: 22px 26px; }
+.balanced .composer-title { display: flex; justify-content: space-between; align-items: center; margin-bottom: 16px; }
+.balanced .mode-shortcuts { display: flex; gap: 18px; }
+.balanced textarea { height: 90px; }
+.balanced .section-head { margin-top: 28px; }
+button:hover { filter: brightness(.97); }
+button:focus-visible, input:focus-visible, textarea:focus-visible { outline: 2px solid #2563c6; outline-offset: 3px; }
+::selection { background: #dce6f6; color: #202a36; }
+</style></head><body><svg style="display:none" xmlns="http://www.w3.org/2000/svg"><symbol id="file" viewBox="0 0 24 24"><path d="M5 3h10l4 4v14H5zM15 3v5h4M8 12h8M8 16h6"/></symbol><symbol id="home" viewBox="0 0 24 24"><path d="m3 10 9-7 9 7M5 9v12h14V9M10 21v-7h4v7"/></symbol><symbol id="folder" viewBox="0 0 24 24"><path d="M3 6h7l2 3h9v12H3z"/></symbol><symbol id="book" viewBox="0 0 24 24"><path d="M3 4h6l3 2 3-2h6v15h-6l-3 2-3-2H3zM12 6v15"/></symbol><symbol id="layout" viewBox="0 0 24 24"><path d="M3 4h18v16H3zM3 9h18M10 9v11"/></symbol><symbol id="tasks" viewBox="0 0 24 24"><path d="m3 6 2 2 4-4m-6 9 2 2 4-4m-6 9 2 2 4-4M13 6h8M13 13h8M13 20h8"/></symbol><symbol id="settings" viewBox="0 0 24 24"><path d="M9 3h6l1 3 3 1 2 5-2 5-3 1-1 3H9l-1-3-3-1-2-5 2-5 3-1z"/><circle cx="12" cy="12" r="3"/></symbol><symbol id="magic" viewBox="0 0 24 24"><path d="m4 20 13-13 3 3L7 23M14 3v3M21 4l-2 2M21 12h3M6 3v4M4 5h4"/></symbol><symbol id="plus" viewBox="0 0 24 24"><path d="M12 4v16M4 12h16"/></symbol><symbol id="arrow" viewBox="0 0 24 24"><path d="M4 12h16m-6-6 6 6-6 6"/></symbol><symbol id="upload" viewBox="0 0 24 24"><path d="M12 16V3m-5 5 5-5 5 5M4 15v6h16v-6"/></symbol><symbol id="search" viewBox="0 0 24 24"><circle cx="10" cy="10" r="6"/><path d="m15 15 6 6"/></symbol><symbol id="menu" viewBox="0 0 24 24"><path d="M4 6h16M4 12h16M4 18h16"/></symbol></svg><div class='shell focused'><aside class="sidebar"><div class="brand"><svg><use href="#file"/></svg><div>页序<small>PAGECRAFT</small></div></div><div class="workspace">个人创作空间</div><nav><button class="nav active"><svg><use href="#home"/></svg>创作工作台</button><button class="nav"><svg><use href="#folder"/></svg>我的文稿</button><div class="nav-separator"></div><button class="nav"><svg><use href="#book"/></svg>知识库</button><button class="nav"><svg><use href="#layout"/></svg>模板库</button><button class="nav"><svg><use href="#tasks"/></svg>任务中心</button></nav><div class="bottom"><button class="nav"><svg><use href="#settings"/></svg>管理中心</button><div class="profile"><div class="avatar">林</div><span>林晓 · 个人工作区</span></div></div></aside><div><header class='topbar'><svg><use href='#menu'/></svg><span>创作空间</span><span>/</span><b>创作工作台</b></header><main><div class="page-heading"><div><h1>创作工作台</h1><p class="muted">从一个想法开始，继续打磨你的演示文稿。</p></div></div><section class="composer"><div class="tabs"><button class="current"><svg><use href="#magic"/></svg>AI 创作</button><button><svg><use href="#file"/></svg>空白文稿</button><button><svg><use href="#upload"/></svg>导入 PPTX</button></div><div class="composer-title"><h2>你想做一份怎样的演示？</h2><p class="muted">描述主题、听众和希望传达的重点。</p></div><textarea placeholder="例如：为管理团队制作一份季度经营汇报，围绕业务进展、关键问题和下一步计划展开。"></textarea><div class="composer-tools"><div class="attachments"><button class="button"><svg><use href="#plus"/></svg>添加资料</button><button class="button"><svg><use href="#layout"/></svg>浏览模板</button></div><button class="button primary">开始创作<svg><use href="#arrow"/></svg></button></div><p class="composer-foot">下一步：进入文稿工作区，确认生成内容。</p></section><div class="section-head"><h2>最近文稿</h2><button class="link">查看全部<svg><use href="#arrow"/></svg></button></div><div class="grid"><article class="deck"><div class="cover business"><strong>季度业务回顾<br>与行动计划</strong><small>团队经营汇报</small><i>12 页</i></div><div class="deck-body"><h3>季度业务回顾与行动计划<span>⋯</span></h3><p>今天 10:32 更新 · 草稿</p></div></article><article class="deck"><div class="cover report"><strong>用户研究<br>关键发现</strong><small>产品与体验研究</small><i>18 页</i></div><div class="deck-body"><h3>用户研究关键发现<span>⋯</span></h3><p>昨天 16:40 更新 · 已保存</p></div></article><article class="deck"><div class="cover launch"><strong>新产品发布<br>方案</strong><small>从想法到市场</small><i>10 页</i></div><div class="deck-body"><h3>新产品发布方案<span>⋯</span></h3><p>11 月 12 日更新 · 已保存</p></div></article></div><p class='sample'>布局方案 · 示例文稿仅用于展示信息密度</p></main></div></div></body></html>

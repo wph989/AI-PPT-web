@@ -62,7 +62,10 @@ test('资料上传丢响应原键核对、版本与启停、撤权清屏和桌�
     pagePreview: null,
   })
   await page.route('**/storage-part', async (route) =>
-    route.fulfill({ status: 200, headers: { etag: '"part"' } })
+    route.fulfill({
+      status: 200,
+      headers: { etag: '"part"', 'access-control-expose-headers': 'etag' },
+    })
   )
   await page.route('**/api/v1/**', async (route) => {
     const request = route.request(),

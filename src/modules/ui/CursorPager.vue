@@ -59,3 +59,24 @@ function changeSize(value: unknown) {
   emit('size', Number(value))
 }
 </script>
+<style scoped>
+.cursor-pager {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 18px 0 0;
+  color: var(--ui-muted);
+  font-size: 14px;
+  flex-wrap: wrap;
+}
+.cursor-pager-actions {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  white-space: nowrap;
+}
+.page-size {
+  width: 96px;
+}
+</style>

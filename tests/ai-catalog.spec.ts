@@ -87,7 +87,7 @@ async function enter(page: Page, cacheModels = false) {
     await expect(page.getByText('当前范围暂无模型，请先配置供应商，再登记模型。')).toBeVisible()
     await nav.getByRole('tab', { name: '供应商', exact: true }).click()
   }
-  await page.getByRole('button', { name: '远端模型', exact: true }).click()
+  await page.getByRole('button', { name: '拉取模型', exact: true }).click()
   await expect(page.getByRole('heading', { name: '中文模型服务', exact: true })).toBeVisible()
 }
 async function configure(page: Page, key: string) {
@@ -163,11 +163,19 @@ for (const responseStatus of [0, 408, 429])
     await enter(page, true)
     expect(modelReads).toBe(1)
     const editor = page.getByRole('dialog', { name: '中文模型服务' })
-    await editor.getByRole('button', { name: '读取远端目录' }).click()
-    await editor.getByRole('button', { name: '读取更多目录' }).click()
+    await expect.poll(() => reads).toBe(1)
+    await editor.getByRole('button', { name: '拉取更多' }).click()
     await editor.getByRole('checkbox', { name: '中文远端模型 actual-model-id' }).check()
     await editor.getByRole('checkbox', { name: '第二页候选 __proto__' }).check()
+    const choice = editor.locator('.catalog-candidates .catalog-choice').first()
+    const checkboxBox = (await choice.getByRole('checkbox').boundingBox())!
+    const nameBox = (await choice.locator('span').boundingBox())!
+    expect(checkboxBox.x + checkboxBox.width).toBeLessThanOrEqual(nameBox.x)
+    expect(Math.abs(checkboxBox.y - nameBox.y)).toBeLessThan(8)
     const first = await configure(page, 'actual-model-id')
+    await expect(
+      first.getByLabel('模型种类').locator('option[value="image_generation"]')
+    ).toHaveCount(0)
     await configure(page, '__proto__')
     await editor.getByRole('checkbox', { name: '已核对所选模型的种类、API 模式和允许能力' }).check()
     for (const width of [1440, 1920, 2560]) {
@@ -179,7 +187,7 @@ for (const responseStatus of [0, 408, 429])
       await page.screenshot({ path: info.outputPath(`ai-catalog-${width}.png`), fullPage: true })
     }
     await page.setViewportSize({ width: 1440, height: 1000 })
-    await editor.getByRole('button', { name: '读取远端目录' }).focus()
+    await editor.getByRole('button', { name: '重新拉取' }).focus()
     await page.screenshot({
       path: info.outputPath('ai-catalog-directory-1440.png'),
       fullPage: true,
@@ -197,7 +205,7 @@ for (const responseStatus of [0, 408, 429])
     expect(reads).toBe(2)
     await editor.getByRole('button', { name: '关闭供应商编辑' }).focus()
     await page.keyboard.press('Escape')
-    await expect(page.getByRole('button', { name: '远端模型', exact: true })).toBeFocused()
+    await expect(page.getByRole('button', { name: '拉取模型', exact: true })).toBeFocused()
     // 验证真实跨模块导入路径，返回缓存的模型页后无需用户再手动刷新。
     await page
       .getByRole('navigation', { name: 'AI 管理模块' })
@@ -253,9 +261,8 @@ test('目录异常、导入冲突保留确认草稿及只读禁止导入', async
   })
   await enter(page)
   const editor = page.getByRole('dialog', { name: '中文模型服务' })
-  await editor.getByRole('button', { name: '读取远端目录' }).click()
   await expect(editor.getByRole('alert')).toContainText('目录暂不可用')
-  await editor.getByRole('button', { name: '读取远端目录' }).click()
+  await editor.getByRole('button', { name: '重新拉取' }).click()
   await editor.locator('.catalog-choice').filter({ hasText: 'a' }).getByRole('checkbox').check()
   const draft = await configure(page, 'a')
   await draft.getByLabel('展示名称').fill('确认后的名称')
@@ -267,7 +274,6 @@ test('目录异常、导入冲突保留确认草稿及只读禁止导入', async
   expect(writes).toBe(1)
   actions = ['ai.use']
   await enter(page)
-  await editor.getByRole('button', { name: '读取远端目录' }).click()
   await expect(editor.locator('.catalog-choice').getByRole('checkbox')).toBeDisabled()
   await expect(editor.getByRole('button', { name: '导入所选模型（默认停用）' })).toHaveCount(0)
 })

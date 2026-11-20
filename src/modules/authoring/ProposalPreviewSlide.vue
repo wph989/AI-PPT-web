@@ -2,14 +2,20 @@
   <div
     ref="host"
     class="proposal-slide"
-    :style="{ height: height * scale + 'px' }"
+    :style="{ height: fitHeight ? '100%' : height * scale + 'px' }"
     role="img"
     aria-label="PPTist 原生候选页面"
   >
     <div
       ref="canvas"
       class="proposal-canvas"
-      :style="{ width: width + 'px', height: height + 'px', transform: `scale(${scale})` }"
+      :style="{
+        width: width + 'px',
+        height: height + 'px',
+        transform: `scale(${scale})`,
+        left: fitHeight ? (available - width * scale) / 2 + 'px' : 0,
+        top: fitHeight ? (availableHeight - height * scale) / 2 + 'px' : 0,
+      }"
     >
       <div class="proposal-background" :style="backgroundStyle" />
       <ThumbnailElement
@@ -27,12 +33,18 @@ import ThumbnailElement from '@/views/components/ThumbnailSlide/ThumbnailElement
 import useSlideBackgroundStyle from '@/hooks/useSlideBackgroundStyle'
 import { injectKeySlideScale } from '@/types/injectKey'
 import type { Slide } from '@/types/slides'
-const props = defineProps<{ slide: Slide; width: number; height: number }>()
+const props = defineProps<{ slide: Slide; width: number; height: number; fitHeight?: boolean }>()
 const emit = defineEmits<{ ready: [slideId: string]; failed: [message: string] }>()
 const host = ref<HTMLElement>(),
   canvas = ref<HTMLElement>(),
-  available = ref(0)
-const scale = computed(() => available.value / props.width)
+  available = ref(0),
+  availableHeight = ref(0)
+// 文稿卡片尺寸统一，4:3或竖版封面完整装入；其他原生预览继续按宽度缩放。
+const scale = computed(() =>
+  props.fitHeight
+    ? Math.min(available.value / props.width, availableHeight.value / props.height)
+    : available.value / props.width
+)
 const { backgroundStyle } = useSlideBackgroundStyle(computed(() => props.slide.background))
 // 只缩放预览外壳，不改共享slidesStore，避免预览干扰正在打开的在线编辑器。
 provide(
@@ -44,6 +56,7 @@ let observer: ResizeObserver | undefined,
 onMounted(async () => {
   observer = new ResizeObserver(([entry]) => {
     available.value = entry.contentRect.width
+    availableHeight.value = entry.contentRect.height
   })
   observer.observe(host.value!)
   try {

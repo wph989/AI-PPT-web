@@ -62,7 +62,8 @@ test('基本状态独立权限、失败保留时间快照、撤权清空和三�
   }
   await panel.getByRole('button', { name: '刷新运行状态' }).click()
   await expect(panel.getByText(/以下为上次结果/)).toBeVisible()
-  await expect(panel.getByRole('table')).toBeVisible()
+  // 共用表格将表头和正文分别渲染；直接核对旧快照的数据，避免依赖内部表格数量。
+  await expect(panel.getByRole('cell', { name: '部分异常', exact: true })).toBeVisible()
   await panel.getByRole('button', { name: '刷新运行状态' }).click()
   await expect(panel.getByRole('alert')).toHaveText('权限已撤销')
   await expect(panel.getByRole('table')).toHaveCount(0)

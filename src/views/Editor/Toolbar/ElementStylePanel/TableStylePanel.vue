@@ -1,11 +1,13 @@
 <template>
   <div class="table-style-panel">
+    <p v-if="cloudEditor" class="selection-hint">{{ selectedCells.length ? `已选 ${selectedCells.length} 个单元格` : '当前样式应用于整表；双击表格可选择单元格。' }}</p>
     <SelectGroup class="row">
       <Select
         style="width: 50%;"
         :value="textAttrs.fontname"
         search
         searchLabel="搜索字体"
+        label="表格字体"
         autofocus
         @update:value="value => updateTextAttrs({ fontname: value as string })"
         :options="FONTS"
@@ -19,6 +21,7 @@
         :value="textAttrs.fontsize"
         search
         searchLabel="搜索字号"
+        label="表格字号"
         autofocus
         @update:value="value => updateTextAttrs({ fontsize: value as string })"
         :options="fontSizeOptions.map(item => ({
@@ -32,25 +35,25 @@
     </SelectGroup>
 
     <ButtonGroup class="row" passive>
-      <Popover trigger="click" style="width: 50%;">
+      <Popover trigger="click" focus-content style="width: 50%;">
         <template #content>
           <ColorPicker
             :modelValue="textAttrs.color"
             @update:modelValue="value => updateTextAttrs({ color: value })"
           />
         </template>
-        <TextColorButton first v-tooltip="'文字颜色'" :color="textAttrs.color">
+        <TextColorButton first aria-label="表格文字颜色" v-tooltip="'文字颜色'" :color="textAttrs.color">
           <i-icon-park-outline:text />
         </TextColorButton>
       </Popover>
-      <Popover trigger="click" style="width: 50%;">
+      <Popover trigger="click" focus-content style="width: 50%;">
         <template #content>
           <ColorPicker
             :modelValue="textAttrs.backcolor"
             @update:modelValue="value => updateTextAttrs({ backcolor: value })"
           />
         </template>
-        <TextColorButton last v-tooltip="'单元格填充'" :color="textAttrs.backcolor">
+        <TextColorButton last aria-label="单元格填充" v-tooltip="'单元格填充'" :color="textAttrs.backcolor">
           <i-icon-park-outline:fill />
         </TextColorButton>
       </Popover>
@@ -60,24 +63,28 @@
       <CheckboxButton 
         style="flex: 1;"
         :checked="textAttrs.bold"
+        aria-label="表格加粗"
         v-tooltip="'加粗'"
         @click="updateTextAttrs({ bold: !textAttrs.bold })"
       ><i-icon-park-outline:text-bold /></CheckboxButton>
       <CheckboxButton 
         style="flex: 1;"
         :checked="textAttrs.em"
+        aria-label="表格斜体"
         v-tooltip="'斜体'"
         @click="updateTextAttrs({ em: !textAttrs.em })"
       ><i-icon-park-outline:text-italic /></CheckboxButton>
       <CheckboxButton 
         style="flex: 1;"
         :checked="textAttrs.underline"
+        aria-label="表格下划线"
         v-tooltip="'下划线'"
         @click="updateTextAttrs({ underline: !textAttrs.underline })"
       ><i-icon-park-outline:text-underline /></CheckboxButton>
       <CheckboxButton 
         style="flex: 1;"
         :checked="textAttrs.strikethrough"
+        aria-label="表格删除线"
         v-tooltip="'删除线'"
         @click="updateTextAttrs({ strikethrough: !textAttrs.strikethrough })"
       ><i-icon-park-outline:strikethrough /></CheckboxButton>
@@ -89,10 +96,10 @@
       :value="textAttrs.align"
       @update:value="value => updateTextAttrs({ align: value as TextAlign })"
     >
-      <RadioButton value="left" v-tooltip="'左对齐'" style="flex: 1;"><i-icon-park-outline:align-text-left /></RadioButton>
-      <RadioButton value="center" v-tooltip="'居中'" style="flex: 1;"><i-icon-park-outline:align-text-center /></RadioButton>
-      <RadioButton value="right" v-tooltip="'右对齐'" style="flex: 1;"><i-icon-park-outline:align-text-right /></RadioButton>
-      <RadioButton value="justify" v-tooltip="'两端对齐'" style="flex: 1;"><i-icon-park-outline:align-text-both /></RadioButton>
+      <RadioButton value="left" aria-label="表格左对齐" v-tooltip="'左对齐'" style="flex: 1;"><i-icon-park-outline:align-text-left /></RadioButton>
+      <RadioButton value="center" aria-label="表格水平居中" v-tooltip="'居中'" style="flex: 1;"><i-icon-park-outline:align-text-center /></RadioButton>
+      <RadioButton value="right" aria-label="表格右对齐" v-tooltip="'右对齐'" style="flex: 1;"><i-icon-park-outline:align-text-right /></RadioButton>
+      <RadioButton value="justify" aria-label="表格两端对齐" v-tooltip="'两端对齐'" style="flex: 1;"><i-icon-park-outline:align-text-both /></RadioButton>
     </RadioGroup>
 
     <RadioGroup 
@@ -101,9 +108,9 @@
       :value="textAttrs.vAlign"
       @update:value="value => updateTextAttrs({ vAlign: value as TextAlignVertical })"
     >
-      <RadioButton value="top" v-tooltip="'顶对齐'" style="flex: 1;"><i-icon-park-outline:align-text-top-one /></RadioButton>
-      <RadioButton value="middle" v-tooltip="'垂直居中'" style="flex: 1;"><i-icon-park-outline:align-text-middle-one /></RadioButton>
-      <RadioButton value="bottom" v-tooltip="'底对齐'" style="flex: 1;"><i-icon-park-outline:align-text-bottom-one /></RadioButton>
+      <RadioButton value="top" aria-label="表格顶对齐" v-tooltip="'顶对齐'" style="flex: 1;"><i-icon-park-outline:align-text-top-one /></RadioButton>
+      <RadioButton value="middle" aria-label="表格垂直居中" v-tooltip="'垂直居中'" style="flex: 1;"><i-icon-park-outline:align-text-middle-one /></RadioButton>
+      <RadioButton value="bottom" aria-label="表格底对齐" v-tooltip="'底对齐'" style="flex: 1;"><i-icon-park-outline:align-text-bottom-one /></RadioButton>
     </RadioGroup>
 
     <Divider />
@@ -116,13 +123,13 @@
       <div style="width: 40%;">操作行：</div>
       <ButtonGroup style="width: 60%;" passive>
         <Button first style="flex: 1;" @click="emitTableCommand('insert-row', 'after')">添加行</Button>
-        <Popover trigger="click">
+        <Popover trigger="click" focus-content>
           <template #content>
             <PopoverMenuItem center @click="emitTableCommand('insert-row', 'before')">上方添加</PopoverMenuItem>
             <PopoverMenuItem center @click="emitTableCommand('insert-row', 'after')">下方添加</PopoverMenuItem>
             <PopoverMenuItem center @click="emitTableCommand('delete-row')">删除行</PopoverMenuItem>
           </template>
-          <Button last class="popover-btn"><i-icon-park-outline:down /></Button>
+          <Button last class="popover-btn" aria-label="更多行操作"><i-icon-park-outline:down /></Button>
         </Popover>
       </ButtonGroup>
     </div>
@@ -130,20 +137,21 @@
       <div style="width: 40%;">操作列：</div>
       <ButtonGroup style="width: 60%;" passive>
         <Button first style="flex: 1;" @click="emitTableCommand('insert-col', 'after')">添加列</Button>
-        <Popover trigger="click">
+        <Popover trigger="click" focus-content>
           <template #content>
             <PopoverMenuItem center @click="emitTableCommand('insert-col', 'before')">左侧添加</PopoverMenuItem>
             <PopoverMenuItem center @click="emitTableCommand('insert-col', 'after')">右侧添加</PopoverMenuItem>
             <PopoverMenuItem center @click="emitTableCommand('delete-col')">删除列</PopoverMenuItem>
           </template>
-          <Button last class="popover-btn"><i-icon-park-outline:down /></Button>
+          <Button last class="popover-btn" aria-label="更多列操作"><i-icon-park-outline:down /></Button>
         </Popover>
       </ButtonGroup>
     </div>
 
     <Divider />
 
-    <div class="row theme-switch">
+    <h3 v-if="cloudEditor" class="theme-heading">主题样式</h3>
+    <div v-else class="row theme-switch">
       <div style="width: 40%;">启用主题表格：</div>
       <div class="switch-wrapper" style="width: 60%;">
         <Switch 
@@ -180,22 +188,25 @@
       </div>
       <div class="row">
         <div style="width: 40%;">主题颜色：</div>
-        <Popover trigger="click" style="width: 60%;">
+        <Popover trigger="click" focus-content style="width: 60%;">
           <template #content>
             <ColorPicker
               :modelValue="theme.color"
               @update:modelValue="value => updateTheme({ color: value })"
             />
           </template>
-          <ColorButton :color="theme.color" />
+          <ColorButton aria-label="表格主题颜色" :color="theme.color" />
         </Popover>
       </div>
+      <Button v-if="cloudEditor" class="apply-theme" @click="applyTheme">应用主题到整表</Button>
     </template>
   </div>
 </template>
 
 <script lang="ts" setup>
-import { computed, onMounted, ref, watch } from 'vue'
+import { computed, inject, ref, watch } from 'vue'
+import { cloudEditorKey } from '@/modules/editor/pptist-context'
+import { applyTableTheme } from '@/modules/editor/table-adapter'
 import { storeToRefs } from 'pinia'
 import { useMainStore, useSlidesStore } from '@/store'
 import type { PPTTableElement, TableCell, TableCellStyle, TableTheme, TextAlign, TextAlignVertical } from '@/types/slides'
@@ -221,6 +232,7 @@ import Popover from '@/components/Popover.vue'
 import PopoverMenuItem from '@/components/PopoverMenuItem.vue'
 
 const slidesStore = useSlidesStore()
+const cloudEditor = inject(cloudEditorKey, false)
 const { handleElement, handleElementId, selectedTableCells: selectedCells } = storeToRefs(useMainStore())
 const themeColor = computed(() => slidesStore.theme.themeColors[0])
 
@@ -241,11 +253,13 @@ const textAttrs = ref({
   vAlign: 'top',
 })
 
-const theme = ref<TableTheme>()
+const theme = ref<TableTheme | undefined>({ color: themeColor.value, rowHeader: true, rowFooter: false, colHeader: false, colFooter: false })
 const hasTheme = ref(false)
 
 watch(handleElement, () => {
   if (!handleElement.value || handleElement.value.type !== 'table') return
+  // 云端保存的是实际单元格样式；主题选项是待应用配色，不能伪装为持久开关。
+  if (cloudEditor) return
   
   theme.value = handleElement.value.theme
   hasTheme.value = !!theme.value
@@ -264,7 +278,7 @@ const updateTextAttrState = () => {
     rowIndex = +selectedCell.split('_')[0]
     colIndex = +selectedCell.split('_')[1]
   }
-  const style = handleElement.value.data[rowIndex][colIndex].style
+  const style = handleElement.value.data[rowIndex]?.[colIndex]?.style
 
   if (!style) {
     textAttrs.value = {
@@ -296,11 +310,8 @@ const updateTextAttrState = () => {
   }
 }
 
-onMounted(() => {
-  updateTextAttrState()
-})
-
-watch(selectedCells, updateTextAttrState)
+// 保存回执、撤销和切换表格都可能更新样式，不能只在选区变化时刷新按钮状态。
+watch([handleElement, selectedCells], updateTextAttrState, { deep: true, immediate: true })
 
 const updateElement = (props: Partial<PPTTableElement>) => {
   slidesStore.updateElement({ id: handleElementId.value, props })
@@ -329,7 +340,13 @@ const updateTextAttrs = (textAttrProp: Partial<TableCellStyle>) => {
 const updateTheme = (themeProp: Partial<TableTheme>) => {
   if (!theme.value) return
   const _theme = { ...theme.value, ...themeProp }
-  updateElement({ theme: _theme })
+  if (cloudEditor) theme.value = _theme
+  else updateElement({ theme: _theme })
+}
+
+const applyTheme = () => {
+  if (!theme.value || handleElement.value?.type !== 'table') return
+  updateElement({ data: applyTableTheme(handleElement.value, theme.value), theme: undefined })
 }
 
 // 开启/关闭表格主题
@@ -367,6 +384,19 @@ const emitTableCommand = (command: TableCommand['command'], position?: TableComm
   display: flex;
   align-items: center;
   margin-bottom: 10px;
+}
+.selection-hint {
+  margin: 0 0 14px;
+  font-size: 13px;
+  line-height: 1.6;
+  color: #4b5563;
+}
+.theme-heading {
+  margin: 0 0 14px;
+  font-size: 15px;
+}
+.apply-theme {
+  width: 100%;
 }
 .theme-switch {
   margin-bottom: 18px;

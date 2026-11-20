@@ -1,7 +1,9 @@
 import { storeToRefs } from 'pinia'
 import { nanoid } from 'nanoid'
+import tinycolor from 'tinycolor2'
 import { useMainStore, useSlidesStore } from '@/store'
 import { getImageSize } from '@/utils/image'
+import { getLineElementControls } from '@/utils/element'
 import type { PPTLineElement, PPTElement, TableCell, TableCellStyle, PPTShapeElement, ChartType, PPTVideoElement, PPTAudioElement } from '@/types/slides'
 import { type ShapePoolItem, SHAPE_PATH_FORMULAS } from '@/configs/shapes'
 import type { LinePoolItem } from '@/configs/lines'
@@ -87,18 +89,20 @@ export default () => {
    * @param chartType 图表类型
    */
   const createChartElement = (type: ChartType) => {
+    // 新图表装入页面，独立复制默认数据及主题，避免多个图表共享可变数组。
+    const size = Math.min(400, viewportSize.value * 0.8, viewportSize.value * viewportRatio.value * 0.8)
     createElement({
       type: 'chart',
       id: nanoid(10),
       chartType: type,
-      left: 300,
-      top: 81.25,
-      width: 400,
-      height: 400,
+      left: (viewportSize.value - size) / 2,
+      top: (viewportSize.value * viewportRatio.value - size) / 2,
+      width: size,
+      height: size,
       rotate: 0,
-      themeColors: theme.value.themeColors,
+      themeColors: [...theme.value.themeColors],
       textColor: theme.value.fontColor,
-      data: CHART_DEFAULT_DATA[type],
+      data: structuredClone(CHART_DEFAULT_DATA[type]),
     })
   }
   
@@ -108,26 +112,30 @@ export default () => {
    * @param col 列数
    */
   const createTableElement = (row: number, col: number) => {
+    if (![row, col].every(value => Number.isInteger(value) && value >= 1 && value <= 20)) return
+    // 大表格初始装入当前页面，避免创建时行列已落在画布外；幻灯片字号随密度调整。
+    const cellHeight = Math.min(36, viewportSize.value * viewportRatio.value * 0.85 / row)
+    const fontSize = Math.min(14, Math.max(8, (cellHeight - 10) / 1.5))
     const style: TableCellStyle = {
       fontname: theme.value.fontName,
       color: theme.value.fontColor,
+      fontsize: `${fontSize}px`,
     }
     const data: TableCell[][] = []
     for (let i = 0; i < row; i++) {
       const rowCells: TableCell[] = []
       for (let j = 0; j < col; j++) {
-        rowCells.push({ id: nanoid(10), colspan: 1, rowspan: 1, text: '', style })
+        rowCells.push({ id: nanoid(10), colspan: 1, rowspan: 1, text: '', style: { ...style, ...(i === 0 ? { bold: true, color: tinycolor.mostReadable(theme.value.themeColors[0], ['#fff', '#202a36'])!.toHexString() } : {}) } })
       }
       data.push(rowCells)
     }
 
     const DEFAULT_CELL_WIDTH = 100
-    const DEFAULT_CELL_HEIGHT = 36
 
     const colWidths: number[] = new Array(col).fill(1 / col)
 
-    const width = col * DEFAULT_CELL_WIDTH
-    const height = row * DEFAULT_CELL_HEIGHT
+    const width = Math.min(col * DEFAULT_CELL_WIDTH, viewportSize.value * 0.9)
+    const height = row * cellHeight
 
     createElement({
       type: 'table',
@@ -151,7 +159,7 @@ export default () => {
         colHeader: false,
         colFooter: false,
       },
-      cellMinHeight: 36,
+      cellMinHeight: cellHeight,
     })
   }
   
@@ -243,10 +251,7 @@ export default () => {
       style: data.style,
       width: 2,
     }
-    if (data.isBroken) newElement.broken = [(start[0] + end[0]) / 2, (start[1] + end[1]) / 2]
-    if (data.isBroken2) newElement.broken2 = [(start[0] + end[0]) / 2, (start[1] + end[1]) / 2]
-    if (data.isCurve) newElement.curve = [(start[0] + end[0]) / 2, (start[1] + end[1]) / 2]
-    if (data.isCubic) newElement.cubic = [[(start[0] + end[0]) / 2, (start[1] + end[1]) / 2], [(start[0] + end[0]) / 2, (start[1] + end[1]) / 2]]
+    Object.assign(newElement, getLineElementControls(start, end, data))
     createElement(newElement)
   }
   

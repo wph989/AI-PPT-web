@@ -15,15 +15,11 @@ const adminActions = [
   'ai.manage',
 ]
 const names: [AiFeature['key'], string][] = [
-  ['conversation', '创作对话'],
-  ['outline', '大纲规划'],
-  ['slide_generation', '页面生成'],
-  ['slide_edit', '页面修改'],
+  ['conversation', '创作 Agent'],
   ['content_review', '内容检查'],
   ['document_understanding', '资料理解'],
   ['embedding', '向量检索'],
   ['rerank', '检索重排'],
-  ['image_generation', '图片生成'],
 ]
 const features = (): AiFeature[] =>
   names.map(([key, name]) => ({
@@ -104,9 +100,9 @@ async function enter(page: Page) {
     .click()
   await expect(page.getByRole('heading', { name: '功能绑定', exact: true })).toBeVisible()
 }
-const row = (page: Page, name = '创作对话') =>
+const row = (page: Page, name = '创作 Agent') =>
   page.locator('[data-feature-key]').filter({ has: page.getByText(name, { exact: true }) })
-const panel = (page: Page) => page.getByRole('region', { name: '创作对话', exact: true })
+const panel = (page: Page) => page.getByRole('region', { name: '创作 Agent', exact: true })
 
 test('功能首次读取失败后重试初始化绑定和预算，后续读取保留草稿', async ({ page }) => {
   const current = features()[0]
@@ -163,13 +159,13 @@ test('功能首次读取失败后重试初始化绑定和预算，后续读取�
   await expect(panel(page).getByLabel('逻辑调用请求总上限')).toHaveValue('4')
   await panel(page).getByRole('button', { name: '保存完整绑定顺序' }).click()
   await expect(panel(page).getByRole('status')).toContainText('完整绑定顺序已保存')
-  // 最新快照撤销模型授权后，草稿行和预算预览必须同步服务端元数据。
+  // 最新快照撤销模型授权后，草稿行必须同步服务端元数据。
   current.bindings[0].availability = 'authorization_revoked'
   current.bindings[0].extraRetries = 0
   current.revision++
   await page.getByRole('button', { name: '读取当前功能并保留草稿' }).click()
   await expect(panel(page).getByText('授权已撤销', { exact: true })).toBeVisible()
-  await expect(panel(page).locator('.request-cards > span')).toHaveCount(0)
+  await expect(panel(page).locator('.request-cards > .surface-card')).toHaveCount(0)
   await panel(page).getByLabel('最多尝试不同可用候选').fill('5')
   await panel(page).getByRole('button', { name: '移除 主模型' }).click()
   await page.getByRole('button', { name: '读取当前功能并保留草稿' }).click()
@@ -203,7 +199,7 @@ test('重新读取绑定更新模型元数据，同时保留候选排序和预�
     })
   })
   await enter(page)
-  await expect(panel(page).locator('.request-cards > span')).toHaveCount(4)
+  await expect(panel(page).locator('.binding-draft > li')).toHaveCount(2)
   await panel(page).getByRole('button', { name: '上移 备选模型', exact: true }).click()
   await panel(page).getByLabel('最多尝试不同可用候选').fill('5')
   await panel(page).getByLabel('逻辑调用请求总上限').fill('9')
@@ -219,14 +215,13 @@ test('重新读取绑定更新模型元数据，同时保留候选排序和预�
   await expect(draft.nth(1)).toContainText('新供应商名称')
   await expect(draft.nth(1)).toContainText('授权已撤销')
   await expect(draft.nth(1)).toContainText('额外重试 0 次')
-  await expect(panel(page).locator('.request-cards > span')).toHaveCount(1)
-  await expect(panel(page).locator('.request-cards')).toContainText('备选模型')
+  await expect(draft.nth(0)).toContainText('额外重试 0 次')
   await expect(panel(page).getByLabel('最多尝试不同可用候选')).toHaveValue('5')
   await expect(panel(page).getByLabel('逻辑调用请求总上限')).toHaveValue('9')
 })
 
 for (const responseStatus of [0, 408, 429])
-  test(`九类绑定、搜索分页、排序${responseStatus || '丢响应'}核对、独立预算冲突与清空`, async ({
+  test(`统一Agent与资料绑定、搜索分页、排序${responseStatus || '丢响应'}核对、预算冲突与清空`, async ({
     page,
   }, info) => {
     const state = features()
@@ -300,7 +295,7 @@ for (const responseStatus of [0, 408, 429])
       await route.fulfill({ json: body, headers: { etag: `"${current.revision}"` } })
     })
     await enter(page)
-    await expect(page.locator('[data-feature-key]')).toHaveCount(9)
+    await expect(page.locator('[data-feature-key]')).toHaveCount(5)
     const navigation = page.getByRole('navigation', { name: '选择AI功能' })
     for (const [, name] of names) {
       await expect(
@@ -319,7 +314,7 @@ for (const responseStatus of [0, 408, 429])
     const trigger = row(page).getByRole('button', { name: /编辑功能绑定：/ })
     await trigger.click()
     const editor = panel(page)
-    await expect(editor.getByRole('heading', { name: '创作对话' })).toBeFocused()
+    await expect(editor.getByRole('heading', { name: '创作 Agent' })).toBeFocused()
     await editor.getByRole('button', { name: '读取更多模型' }).click()
     await expect(editor.getByRole('combobox')).toHaveCount(1)
     await editor.getByRole('combobox').selectOption(ids[0])
@@ -342,7 +337,7 @@ for (const responseStatus of [0, 408, 429])
     await editor.getByRole('button', { name: '保存完整绑定顺序' }).click()
     await expect(editor.getByRole('button', { name: '核对变更结果' })).toBeVisible()
     await expect(editor.getByRole('button', { name: '核对变更结果' })).toBeFocused()
-    await expect(editor.getByRole('button', { name: '关闭功能编辑' })).toBeDisabled()
+    await expect(editor.getByRole('button', { name: '放弃未保存更改' })).toBeDisabled()
     await expect(page.getByLabel('管理范围')).toBeDisabled()
     await expect(
       page
@@ -374,7 +369,8 @@ for (const responseStatus of [0, 408, 429])
     await editor.getByRole('button', { name: '保存完整绑定顺序' }).click()
     await expect(editor.getByRole('status')).toContainText('完整绑定顺序已保存')
     expect(state[0].bindings).toEqual([])
-    await editor.getByRole('button', { name: '关闭功能编辑' }).focus()
+    await expect(editor.getByRole('button', { name: '关闭功能编辑' })).toHaveCount(0)
+    await editor.getByRole('heading', { name: '创作 Agent', exact: true }).focus()
     await page.keyboard.press('Escape')
     await expect(trigger).toBeFocused()
   })
@@ -427,7 +423,8 @@ test('团队管理员可维护、成员只读及无权限不查功能；撤权�
   await expect(
     panel(page).locator('.binding-draft').getByText('共享时名称', { exact: true })
   ).toBeVisible()
-  await panel(page).getByRole('button', { name: '关闭功能编辑' }).click()
+  await panel(page).getByRole('heading', { name: '创作 Agent', exact: true }).focus()
+  await page.keyboard.press('Escape')
   actions = ['ai.use']
   const beforeModels = modelReads
   await enter(page)
@@ -435,7 +432,7 @@ test('团队管理员可维护、成员只读及无权限不查功能；撤权�
   await row(page)
     .getByRole('button', { name: /查看功能绑定：/ })
     .click()
-  await expect(row(page).getByRole('button')).toHaveAccessibleName('查看功能绑定：创作对话')
+  await expect(row(page).getByRole('button')).toHaveAccessibleName('查看功能绑定：创作 Agent')
   await expect(panel(page).getByRole('button', { name: '保存完整绑定顺序' })).toHaveCount(0)
   await expect(panel(page).getByLabel('逻辑调用请求总上限')).toBeDisabled()
   expect(modelReads).toBe(beforeModels)
@@ -443,10 +440,9 @@ test('团队管理员可维护、成员只读及无权限不查功能；撤权�
   const before = reads
   await enter(page)
   await page.getByLabel('管理范围').selectOption(team)
-  await expect(page.getByText('当前范围没有读取功能绑定的权限。')).toBeVisible()
-  const refresh = page.getByRole('button', { name: '刷新功能' })
-  await expect(refresh).toBeDisabled()
-  await expect(refresh).toHaveAttribute('title', '需要读取功能绑定的权限')
+  await expect(page.getByText('当前团队没有 AI 配置读取权限。')).toBeVisible()
+  await expect(page.getByRole('button', { name: '重新核对权限', exact: true })).toBeEnabled()
+  await expect(row(page)).toHaveCount(0)
   expect(reads).toBe(before)
 })
 
@@ -486,43 +482,66 @@ test('功能工作区保持左导航和预算层级，干净配置可直接切�
   })
   await enter(page)
   await expect(panel(page).getByLabel('最多尝试不同可用候选')).toHaveValue('3')
-  await expect(panel(page).locator('.request-cards > span')).toHaveCount(4)
-  await expect(panel(page).locator('.request-preview').getByText('不可用候选')).toHaveCount(0)
-  await expect(panel(page).locator('.binding-warning')).toContainText('不可用候选')
+  await expect(page.getByLabel('筛选已加载功能')).toHaveCount(0)
+  await expect(panel(page).locator('.feature-comparison')).toHaveCount(0)
+  await expect(panel(page).getByRole('region', { name: '调用请求预算预览' })).toHaveCount(0)
+  // 干净配置直接在候选行表达可用性，避免依赖已移除的重复对照提示。
+  await expect(panel(page).locator('.binding-state.unavailable')).toHaveText('供应商停用')
   await expect(page.getByLabel('管理范围')).toBeEnabled()
-  for (const width of [1440, 1920, 2560]) {
-    await page.setViewportSize({ width, height: 1000 })
+  for (const viewport of [
+    { width: 1440, height: 1000 },
+    { width: 1920, height: 1000 },
+    { width: 2560, height: 1000 },
+    { width: 1440, height: 800 },
+  ]) {
+    await page.setViewportSize(viewport)
     await page.evaluate(() => window.scrollTo(0, 0))
     const nav = await page.getByRole('navigation', { name: '选择AI功能' }).boundingBox()
     const editor = await panel(page).boundingBox()
     const budget = await panel(page).locator('.feature-budget').boundingBox()
-    const preview = await panel(page)
-      .getByRole('region', { name: '调用请求预算预览' })
-      .boundingBox()
     const bindings = await panel(page).locator('.feature-bindings').boundingBox()
-    expect(nav && editor && budget && preview && bindings).toBeTruthy()
+    expect(nav && editor && budget && bindings).toBeTruthy()
     expect(Math.abs(nav!.y - editor!.y)).toBeLessThanOrEqual(1)
     expect(nav!.x + nav!.width).toBeLessThan(editor!.x)
-    expect(nav!.y + nav!.height).toBeLessThan(1000)
-    expect(budget!.y + budget!.height).toBeLessThanOrEqual(preview!.y)
-    expect(preview!.y + preview!.height).toBeLessThanOrEqual(bindings!.y)
+    expect(nav!.y + nav!.height).toBeLessThan(viewport.height)
+    expect(budget!.y + budget!.height).toBeLessThanOrEqual(bindings!.y)
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
-    await page.screenshot({ path: info.outputPath('feature-workspace-' + width + '.png') })
-    if (width === 1440) {
+    await page.screenshot({
+      path: info.outputPath(`feature-workspace-${viewport.width}x${viewport.height}.png`),
+    })
+    if (viewport.width === 1440 && viewport.height === 1000) {
       await panel(page).screenshot({ path: info.outputPath('feature-editor-content-1440.png') })
     }
+    if (viewport.width === 1440) {
+      const save = panel(page).getByRole('button', { name: '保存完整绑定顺序', exact: true })
+      await save.scrollIntoViewIfNeeded()
+      await save.focus()
+      await expect(save).toBeInViewport()
+      await expect(save).toBeFocused()
+      await page.screenshot({
+        path: info.outputPath(`feature-save-${viewport.width}x${viewport.height}.png`),
+      })
+    }
   }
-  await row(page, '大纲规划')
+  await row(page, '内容检查')
     .getByRole('button', { name: /编辑功能绑定：/ })
     .click()
-  const outline = page.getByRole('region', { name: '大纲规划', exact: true })
+  const outline = page.getByRole('region', { name: '内容检查', exact: true })
   const total = outline.getByLabel('逻辑调用请求总上限')
   await expect(total).toHaveValue('6')
   await total.fill('8')
+  await expect(outline.locator('.feature-comparison')).toBeVisible()
   await expect(row(page).getByRole('button', { name: /编辑功能绑定：/ })).toBeDisabled()
   await expect(page.getByLabel('管理范围')).toBeDisabled()
   await outline.getByRole('button', { name: '读取当前功能并保留草稿' }).click()
   await expect(total).toHaveValue('8')
+  await outline.getByRole('button', { name: '放弃未保存更改' }).click()
+  await expect(row(page, '内容检查').getByRole('button')).toBeFocused()
+  await row(page, '内容检查').getByRole('button').click()
+  await expect(
+    page.getByRole('region', { name: '内容检查', exact: true }).getByLabel('逻辑调用请求总上限')
+  ).toHaveValue('6')
+  await total.fill('8')
   await total.fill('6')
   await expect(row(page).getByRole('button', { name: /编辑功能绑定：/ })).toBeEnabled()
   await expect(page.getByLabel('管理范围')).toBeEnabled()

@@ -10,10 +10,11 @@ import type {
   DocumentThemeBinding,
   DocWritePathGeometry,
   DocWriteFontReference,
+  DocWritePresetGeometry,
 } from '@aippt/protocol/types'
 import { publicValidator } from '@aippt/protocol/validate'
 import { canonicalJson, cloneJson } from '@aippt/protocol/json'
-import { documentIssues } from '@aippt/protocol/model'
+import { documentIssues, indexElements } from '@aippt/protocol/model'
 import type {
   PPTElement,
   PPTShapeElement,
@@ -21,9 +22,11 @@ import type {
   ShapeText,
   Slide,
   SlideTheme,
+  ShapePathFormulasKeys,
 } from '../../types/slides'
 import tinycolor from 'tinycolor2'
 import { SVGPathData } from 'svg-pathdata'
+import { SHAPE_PATH_FORMULAS } from '../../configs/shapes'
 import {
   escapeHtml,
   textFromHtml,
@@ -32,12 +35,15 @@ import {
   preserveTextReferences,
 } from './text-adapter'
 import { PPTIST_IMPORT_PARSER } from './pptist-import-contract'
+import { lineView, lineFromView, newLineElement } from './line-adapter'
+import { tableElementFromView, type DataIdentity } from './table-adapter'
+import { tableDataView } from './data-adapter'
 import {
   categoryChartView,
   categoryChartFromView,
-  tableDataView,
-  tableDataFromView,
-} from './data-adapter'
+  chartAppearanceFromView,
+  chartElementFromView,
+} from './chart-adapter'
 
 export interface PptistDocument {
   width: number
@@ -48,16 +54,19 @@ export interface PptistDocument {
 export interface PptistIdentityMap {
   slides: Map<string, string>
   elements: Map<string, string>
+  data: Map<string, string>
 }
 export const createPptistIdentityMap = (): PptistIdentityMap => ({
   slides: new Map(),
   elements: new Map(),
+  data: new Map(),
 })
 export { PPTIST_IMPORT_PARSER }
 export class PptistAdapterError extends Error {
   constructor(
     message: string,
-    readonly targetId?: string
+    readonly targetId?: string,
+    readonly issues: unknown[] = []
   ) {
     super(message)
     this.name = 'PptistAdapterError'
@@ -125,6 +134,8 @@ function outline(value: DocWriteObjectStyle['line'], model: DocumentModel, scale
           : ('solid' as const),
   }
 }
+// 属性输入展示物理尺寸换算后的有效数值，消除-1.9999999999999998等浮点尾差。
+const scalarToView = (value: number, scale: number) => Number((value * scale).toPrecision(12))
 function pathText(path: DocWritePathGeometry): string {
   return path.commands
     .map((command) => {
@@ -147,15 +158,59 @@ function pathText(path: DocWritePathGeometry): string {
     })
     .join('')
 }
+function shapePreset(
+  shape: Pick<PPTShapeElement, 'pathFormula' | 'keypoints' | 'viewBox' | 'path'>
+): DocWritePresetGeometry | undefined {
+  if (!shape.pathFormula) {
+    if (shape.keypoints?.length) return fail('形状调节参数缺少预设名称。')
+    return undefined
+  }
+  // 名称来自持久化文稿，只接受本库自有登记项，排除原型链属性。
+  if (!Object.prototype.hasOwnProperty.call(SHAPE_PATH_FORMULAS, shape.pathFormula))
+    return fail('形状预设未登记。')
+  const formula = SHAPE_PATH_FORMULAS[shape.pathFormula]
+  const values = shape.keypoints ?? formula.defaultValue ?? []
+  if (values.length !== (formula.editable ? formula.defaultValue!.length : 0))
+    return fail('形状调节参数数量无效。')
+  for (const [index, value] of values.entries()) {
+    const range = formula.range?.[index]
+    if (!Number.isFinite(value) || !range || value < range[0] || value > range[1])
+      return fail('形状调节参数超出有效范围。')
+  }
+  // 只保存已登记的名称和数值，实际路径保持权威；拒绝参数与路径不一致的视图。
+  const canonicalPath = (value: string) =>
+    new SVGPathData(value).toAbs().normalizeHVZ(false, true, true).normalizeST().encode()
+  const resolved = formula.formula(shape.viewBox[0], shape.viewBox[1], values)
+  if (canonicalPath(resolved) !== canonicalPath(shape.path))
+    return fail('形状调节参数与实际路径不一致。')
+  return {
+    kind: 'preset',
+    name: shape.pathFormula,
+    adjustments: values.map((value, index) => ({ name: `adj${index}`, value })),
+  }
+}
 function sourcePath(element: Extract<DocWriteElement, { kind: 'shape' }>): {
   viewBox: [number, number]
   path: string
-} {
+} & Pick<PPTShapeElement, 'pathFormula' | 'keypoints'> {
   const source = element.content.geometrySource
   if (source.kind === 'path') {
     if (source.viewBox.x || source.viewBox.y || source.fillRule !== 'nonzero')
       return fail('此路径坐标原点或填充规则尚未接通。', element.elementId)
-    return { viewBox: [source.viewBox.width, source.viewBox.height], path: pathText(source) }
+    const path = pathText(source)
+    const viewBox: [number, number] = [source.viewBox.width, source.viewBox.height]
+    if (!source.preset) return { viewBox, path }
+    if (source.preset.adjustments.some((entry, index) => entry.name !== `adj${index}`))
+      return fail('形状调节参数顺序无效。', element.elementId)
+    const pathFormula = source.preset.name as ShapePathFormulasKeys
+    const values = source.preset.adjustments.map((entry) => entry.value)
+    shapePreset({ viewBox, path, pathFormula, keypoints: values })
+    return {
+      viewBox,
+      path,
+      pathFormula,
+      ...(SHAPE_PATH_FORMULAS[pathFormula].editable ? { keypoints: values } : {}),
+    }
   }
   if (source.adjustments.length)
     return fail('带调节参数的预设形状尚未完成往返映射。', element.elementId)
@@ -183,10 +238,13 @@ function projectElement(
     width: geometry.width * scale,
     height: geometry.height * scale,
     rotate: geometry.rotation,
-    lock: Object.values(element.protection).some((value) => value === true),
+    lock:
+      !!element.protection.brandPolicyRef ||
+      Object.values(element.protection).some((value) => value === true),
   }
-  if (element.parentId || element.kind === 'group' || element.kind === 'preserved')
+  if (element.kind === 'group' || element.kind === 'preserved')
     return fail('此文稿含尚未完成可逆映射的分组或保留对象。', element.elementId)
+  if (element.kind === 'connector') return lineView(element, scale, (value) => color(value, model))
   if (element.kind === 'image') {
     const src = images.get(element.content.assetId)
     if (!src) return fail('图片需要先按当前授权读取并核对摘要。', element.elementId)
@@ -234,9 +292,9 @@ function projectElement(
       ...(element.style.shadow
         ? {
             shadow: {
-              h: element.style.shadow.offset.x * scale,
-              v: element.style.shadow.offset.y * scale,
-              blur: element.style.shadow.blur * scale,
+              h: scalarToView(element.style.shadow.offset.x, scale),
+              v: scalarToView(element.style.shadow.offset.y, scale),
+              blur: scalarToView(element.style.shadow.blur, scale),
               color: color(element.style.shadow.color, model),
             },
           }
@@ -260,14 +318,27 @@ function projectElement(
       ...chart,
       fill: fill(element.style.fill, model),
       outline: outline(element.style.line, model, scale),
-      themeColors: element.content.series.map((series, index) =>
-        series.color
-          ? color(series.color, model)
-          : color(
-              model.theme.colors.find((entry) => entry.token === `accent${(index % 6) + 1}`)!.color,
-              model
-            )
+      options: {
+        stack: element.content.appearance?.stacked ?? false,
+        lineSmooth: element.content.appearance?.smooth ?? false,
+      },
+      ...(element.content.appearance?.textColor
+        ? { textColor: color(element.content.appearance.textColor, model) }
+        : {}),
+      ...(element.content.appearance?.gridColor
+        ? { lineColor: color(element.content.appearance.gridColor, model) }
+        : {}),
+      seriesColors: element.content.series.map((series) =>
+        series.color ? color(series.color, model) : null
       ),
+      themeColors:
+        element.content.appearance?.palette?.map((value) => color(value, model)) ??
+        Array.from({ length: 6 }, (_, index) =>
+          color(
+            model.theme.colors.find((entry) => entry.token === `accent${index + 1}`)!.color,
+            model
+          )
+        ),
     }
   }
   if (element.kind === 'table') {
@@ -328,8 +399,6 @@ function projectElement(
       ...textLayout(element.content, scale),
     }
   }
-  if (element.kind !== 'shape')
-    return fail('此对象的完整编辑往返尚未接通，已保留服务器原稿。', element.elementId)
   const shape: PPTShapeElement = {
     ...common,
     type: 'shape',
@@ -415,9 +484,34 @@ export function toPptistDocument(
         byId = new Map(page.elements.map((element) => [element.elementId, element]))
       const slide: Slide = {
         id,
-        elements: page.elementOrder.map((elementId) =>
-          projectElement(byId.get(elementId)!, model, scale, images)
-        ),
+        elements: page.elementOrder.flatMap((elementId) => {
+          const element = byId.get(elementId)!
+          if (element.kind !== 'group') return [projectElement(element, model, scale, images)]
+          // 原生组只有成员标记；恒等局部空间保留成员完整几何，复杂模板组仍须专用映射。
+          if (
+            !equal(element.geometry, {
+              ...element.content.coordinateSpace,
+              rotation: 0,
+              flipX: false,
+              flipY: false,
+            }) ||
+            Object.values(element.style).some((value) => value !== null) ||
+            element.originRef ||
+            element.sourceBindings.length
+          )
+            return fail('此组合的整体变换或继承效果尚需专用映射。', element.elementId)
+          const children = new Map(
+            element.content.children.map((child) => [child.elementId, child])
+          )
+          return element.content.childOrder.map((id) => ({
+            ...projectElement(children.get(id)!, model, scale, images),
+            lock:
+              !!children.get(id)!.protection.brandPolicyRef ||
+              Object.values(children.get(id)!.protection).some((value) => value === true) ||
+              Object.values(element.protection).some((value) => value === true),
+            groupId: element.elementId,
+          }))
+        }),
         remark: notesToHtml(page.notes),
       }
       const value = background(page, model)
@@ -573,8 +667,13 @@ function normalizeShape(
   original: DocWriteElement,
   current: PPTElement,
   expected: PPTElement,
-  scale: number
+  scale: number,
+  identity: DataIdentity = () => crypto.randomUUID()
 ): DocWriteElement {
+  if (original.kind === 'table' && current.type === 'table' && expected.type === 'table')
+    return tableElementFromView(original, current, expected, scale, identity)
+  if (original.kind === 'connector' && current.type === 'line' && expected.type === 'line')
+    return lineFromView(original, current, expected, scale)
   if (original.kind === 'image' && current.type === 'image' && expected.type === 'image') {
     const known = [
       'id',
@@ -598,19 +697,25 @@ function normalizeShape(
     if (
       Object.keys(current).some((key) => !known.includes(key)) ||
       current.src !== expected.src ||
-      current.name !== expected.name ||
       current.lock !== expected.lock
     )
       return fail('图片身份、保护或效果须经专用操作。', original.elementId)
     const result = cloneJson(original)
-    result.geometry = {
-      x: current.left / scale,
-      y: current.top / scale,
-      width: current.width / scale,
-      height: current.height / scale,
-      rotation: current.rotate,
-      flipX: current.flipH ?? false,
-      flipY: current.flipV ?? false,
+    // 只换算实际修改的属性，替代文本或外观编辑不能顺带改写未编辑坐标的浮点尾数。
+    for (const [key, viewKey] of [
+      ['x', 'left'],
+      ['y', 'top'],
+      ['width', 'width'],
+      ['height', 'height'],
+    ] as const)
+      if (current[viewKey] !== expected[viewKey]) result.geometry[key] = current[viewKey] / scale
+    if (current.rotate !== expected.rotate) result.geometry.rotation = current.rotate
+    if (current.flipH !== expected.flipH) result.geometry.flipX = current.flipH ?? false
+    if (current.flipV !== expected.flipV) result.geometry.flipY = current.flipV ?? false
+    if (current.name !== expected.name) {
+      if (typeof current.name !== 'string' || current.name.length > 2000)
+        return fail('图片替代文本最长2000字。', original.elementId)
+      result.content.altText = current.name
     }
     if (!equal(current.clip, expected.clip)) {
       const range = current.clip?.range ?? [
@@ -665,67 +770,8 @@ function normalizeShape(
     result.style = changedStyle(original, shapeView(current), shapeView(expected), scale)
     return equal(current, expected) ? cloneJson(original) : result
   }
-  if (
-    (original.kind === 'chart' && current.type === 'chart' && expected.type === 'chart') ||
-    (original.kind === 'table' && current.type === 'table' && expected.type === 'table')
-  ) {
-    const result = cloneJson(original)
-    const baseKeys = ['id', 'type', 'left', 'top', 'width', 'height', 'rotate', 'lock']
-    const editableKeys =
-      current.type === 'chart'
-        ? [...baseKeys, 'chartType', 'data', 'fill', 'outline', 'themeColors']
-        : [...baseKeys, 'outline', 'cellMinHeight', 'colWidths', 'data']
-    for (const key of Object.keys(current))
-      if (!editableKeys.includes(key))
-        return fail(`此数据对象字段尚未映射：${key}`, original.elementId)
-    if (current.lock !== expected.lock) return fail('对象锁定须经受控操作。', original.elementId)
-    result.geometry = {
-      ...result.geometry,
-      x: current.left / scale,
-      y: current.top / scale,
-      width: current.width / scale,
-      height: current.height / scale,
-      rotation: current.rotate,
-    }
-    if (result.kind === 'chart' && current.type === 'chart' && expected.type === 'chart') {
-      result.content = categoryChartFromView(result.content, current.chartType, current.data)
-      if (!equal(current.themeColors, expected.themeColors)) {
-        if (current.themeColors.length !== result.content.series.length)
-          return fail('图表色板未覆盖全部系列。', original.elementId)
-        result.content.series.forEach((series, index) => {
-          series.color = storedColor(current.themeColors[index])
-        })
-      }
-      const shapeView = (value: typeof current): PPTShapeElement => ({
-        ...value,
-        type: 'shape',
-        viewBox: [1, 1],
-        path: '',
-        fill: value.fill ?? 'transparent',
-        fixedRatio: false,
-      })
-      result.style = changedStyle(original, shapeView(current), shapeView(expected), scale)
-    } else if (result.kind === 'table' && current.type === 'table' && expected.type === 'table') {
-      result.content = tableDataFromView(result.content, current.data, { scale }, expected.data)
-      if (!equal(current.outline, expected.outline))
-        return fail('表格边框样式须专用映射。', original.elementId)
-      if (
-        current.colWidths.length !== result.content.columns.length ||
-        current.colWidths.some((width) => !Number.isFinite(width) || width <= 0)
-      )
-        return fail('表格列宽无效。', original.elementId)
-      if (!equal(current.colWidths, expected.colWidths))
-        result.content.columns.forEach((column, index) => {
-          column.width = (current.colWidths[index] * current.width) / scale
-        })
-      if (current.cellMinHeight !== expected.cellMinHeight)
-        result.content.rows.forEach((row) => {
-          row.height = current.cellMinHeight / scale
-        })
-    }
-    if (equal(current, expected)) return cloneJson(original)
-    return result
-  }
+  if (original.kind === 'chart' && current.type === 'chart' && expected.type === 'chart')
+    return chartElementFromView(original, current, expected, scale, identity, changedStyle)
   if (original.kind === 'text' && current.type === 'text' && expected.type === 'text') {
     const result = cloneJson(original)
     for (const key of Object.keys(current))
@@ -854,6 +900,8 @@ function normalizeShape(
     'flipV',
     'name',
     'text',
+    'pathFormula',
+    'keypoints',
   ])
   for (const key of Object.keys(current))
     if (!known.has(key)) return fail(`对象含尚未映射的编辑字段：${key}`, original.elementId)
@@ -881,6 +929,7 @@ function normalizeShape(
   }
   result.style = changedStyle(original, current, expected, scale)
   result.content.text = normalizeShapeText(original, current, expected, scale)
+  const preset = shapePreset(current)
   if (result.content.text && (result.geometry.flipX || result.geometry.flipY))
     return fail('形状内文字翻转尚未完成可逆映射。', original.elementId)
   if (current.path !== expected.path || !equal(current.viewBox, expected.viewBox)) {
@@ -931,7 +980,11 @@ function normalizeShape(
       viewBox: { x: 0, y: 0, width: current.viewBox[0], height: current.viewBox[1] },
       commands,
       fillRule: 'nonzero',
+      ...(preset ? { preset } : {}),
     }
+  } else if (result.content.geometrySource.kind === 'path') {
+    if (preset) result.content.geometrySource.preset = preset
+    else delete result.content.geometrySource.preset
   }
   return result
 }
@@ -944,15 +997,18 @@ export function fromPptistDocument(
   projection?: PptistDocument
 ): DocumentModel {
   // 上游新对象使用短ID；仅在业务边界分配永久UUID，同次打开/撤销/重做复用相同映射。
+  const identity: DataIdentity = (key) => {
+    if (!identities) return crypto.randomUUID()
+    if (!identities.data.has(key)) identities.data.set(key, crypto.randomUUID())
+    return identities.data.get(key)!
+  }
   const view: PptistDocument = JSON.parse(JSON.stringify(input))
   const expected: PptistDocument = projection
     ? JSON.parse(JSON.stringify(projection))
     : toPptistDocument(baseline)
   if (identities) {
     const knownSlides = new Set(baseline.slideOrder)
-    const knownElements = new Set(
-      baseline.pages.flatMap((page) => page.elements.map((element) => element.elementId))
-    )
+    const knownElements = new Set(indexElements(baseline).keys())
     const stable = (id: string, known: Set<string>, mapping: Map<string, string>) => {
       if (known.has(id)) return id
       if (!mapping.has(id)) mapping.set(id, crypto.randomUUID())
@@ -960,8 +1016,19 @@ export function fromPptistDocument(
     }
     for (const slide of [...view.slides, ...expected.slides]) {
       slide.id = stable(slide.id, knownSlides, identities.slides)
-      for (const element of slide.elements)
+      for (const element of slide.elements) {
         element.id = stable(element.id, knownElements, identities.elements)
+        if (element.type === 'table') {
+          const original = indexElements(baseline).get(element.id)?.element
+          const knownCells = new Set(
+            original?.kind === 'table' ? original.content.cells.map((cell) => cell.cellId) : []
+          )
+          for (const cell of element.data.flat())
+            if (!knownCells.has(cell.id)) cell.id = identity(element.id + ':cell:' + cell.id)
+        }
+        if (element.groupId)
+          element.groupId = stable(element.groupId, knownElements, identities.elements)
+      }
     }
   }
   const result = cloneJson(baseline),
@@ -994,18 +1061,120 @@ export function fromPptistDocument(
     for (const key of Object.keys(slide))
       if (!['id', 'elements', 'remark', 'background'].includes(key))
         return fail(`页面字段尚未映射：${key}`, slide.id)
-    const originals = new Map(page.elements.map((element) => [element.elementId, element]))
+    const originals = new Map([...indexElements(result)].map(([id, entry]) => [id, entry.element]))
     const expectedElements = new Map(old.elements.map((element) => [element.id, element]))
-    page.elementOrder = slide.elements.map((element) => element.id)
-    page.elements = slide.elements.map((element) => {
+    const normalizedElements = slide.elements.map((element) => {
+      // 分组身份在结构层处理，普通对象归一化仅接收既有字段。
+      const plain = { ...element }
+      delete plain.groupId
       const original = originals.get(element.id),
         projected = expectedElements.get(element.id)
       if (!original || !projected) {
         if (!identities) return fail('新建对象尚需稳定身份适配，未保存。', element.id)
-        return newElement(element, scale)
+        const created = newElement(plain as PPTElement, scale, identity)
+        for (const scope of ['content', 'style', 'geometry', 'structure'] as const)
+          created.protection[scope] = !!element.lock
+        return created
       }
-      return normalizeShape(original, element, projected, scale)
+      // 原生只有一个锁定开关；普通锁定覆盖四类编辑保护，未改开关时保留部分保护。
+      const normalized = normalizeShape(
+        original,
+        { ...plain, lock: projected.lock } as PPTElement,
+        (() => {
+          const rest = { ...projected }
+          delete rest.groupId
+          return rest as PPTElement
+        })(),
+        scale,
+        identity
+      )
+      if (!!element.lock !== !!projected.lock) {
+        if (original.protection.brandPolicyRef)
+          return fail('品牌保护须在模板规则中管理，不能直接解锁。', original.elementId)
+        for (const scope of ['content', 'style', 'geometry', 'structure'] as const)
+          normalized.protection[scope] = !!element.lock
+      }
+      normalized.parentId = null
+      return normalized
     })
+    const byId = new Map(normalizedElements.map((element) => [element.elementId, element]))
+    const groups = new Map<string, Extract<DocWriteElement, { kind: 'group' }>>()
+    page.elements = []
+    page.elementOrder = []
+    for (const viewElement of slide.elements) {
+      const element = byId.get(viewElement.id)!,
+        groupId = viewElement.groupId
+      if (!groupId) {
+        page.elements.push(element)
+        page.elementOrder.push(element.elementId)
+        continue
+      }
+      let group = groups.get(groupId)
+      if (!group) {
+        const original = originals.get(groupId)
+        if (original && original.kind !== 'group') return fail('组合身份与现有对象冲突。', groupId)
+        const geometry = {
+          x: 0,
+          y: 0,
+          width: baseline.pageSize.width,
+          height: baseline.pageSize.height,
+          rotation: 0,
+          flipX: false,
+          flipY: false,
+        }
+        group =
+          original?.kind === 'group'
+            ? cloneJson(original)
+            : {
+                elementId: groupId,
+                elementRevision: 1,
+                parentId: null,
+                kind: 'group',
+                geometry,
+                style: {},
+                originRef: null,
+                sourceBindings: [],
+                protection: {
+                  content: false,
+                  style: false,
+                  geometry: false,
+                  structure: false,
+                  brandPolicyRef: null,
+                  revision: 1,
+                },
+                overrides: { content: false, style: false, geometry: false, layout: false },
+                content: {
+                  coordinateSpace: { x: 0, y: 0, width: geometry.width, height: geometry.height },
+                  childOrder: [],
+                  children: [],
+                },
+              }
+        group.content.childOrder = []
+        group.content.children = []
+        groups.set(groupId, group)
+        page.elements.push(group)
+        page.elementOrder.push(groupId)
+      } else if (page.elementOrder[page.elementOrder.length - 1] !== groupId)
+        return fail('组合成员的层级须连续。', groupId)
+      element.parentId = groupId
+      group.content.children.push(element)
+      group.content.childOrder.push(element.elementId)
+    }
+    if ([...groups.values()].some((group) => group.content.children.length < 2))
+      return fail('普通组合至少需要两个成员。')
+    for (const group of groups.values()) {
+      const members = slide.elements.filter((element) => element.groupId === group.elementId)
+      // 原生“解锁组合”会同时解锁全部成员；父组保护也须通过专用保护补丁解除。
+      if (
+        Object.values(group.protection).some((value) => value === true) &&
+        members.every((element) => !element.lock)
+      ) {
+        if (group.protection.brandPolicyRef)
+          return fail('品牌保护须在模板规则中管理。', group.elementId)
+        for (const scope of ['content', 'style', 'geometry', 'structure'] as const)
+          group.protection[scope] = false
+      }
+    }
     if (slide.remark !== old.remark) page.notes = notesFromHtml(slide.remark ?? '')
     if (!equal(slide.background, old.background)) {
       if (slide.background?.type !== 'solid') return fail('此页面背景尚未接通。', slide.id)
@@ -1017,12 +1186,17 @@ export function fromPptistDocument(
     return page
   })
   canonicalJson(result)
-  if (publicValidator.check('DocumentModel', result).length || documentIssues(result).length)
-    return fail('编辑结果未通过权威模型验证，已保留本地视图。')
+  const issues = [...publicValidator.check('DocumentModel', result), ...documentIssues(result)]
+  if (issues.length)
+    throw new PptistAdapterError('编辑结果未通过权威模型验证，已保留本地视图。', undefined, issues)
   return result
 }
 
-function newElement(view: PPTElement, scale: number): DocWriteElement {
+function newElement(
+  view: PPTElement,
+  scale: number,
+  identity: DataIdentity = () => crypto.randomUUID()
+): DocWriteElement {
   const common = {
     elementId: view.id,
     elementRevision: 1,
@@ -1118,6 +1292,27 @@ function newElement(view: PPTElement, scale: number): DocWriteElement {
       scale
     )
   }
+  if (view.type === 'chart') {
+    const content = categoryChartFromView(undefined, view.chartType, view.data, identity, view.id)
+    chartAppearanceFromView(content, view)
+    const base: DocWriteElement = { ...common, kind: 'chart', content }
+    return normalizeShape(
+      base,
+      view,
+      { ...view, fill: undefined, outline: undefined },
+      scale,
+      identity
+    )
+  }
+  if (view.type === 'line') return newLineElement(view, common, scale)
+  if (view.type === 'table')
+    return tableElementFromView(
+      { ...common, kind: 'table', content: { rows: [], columns: [], cells: [], merges: [] } },
+      view,
+      undefined,
+      scale,
+      identity
+    )
   return fail('此新增对象须先完成资产或原生数据登记，当前未保存。', view.id)
 }
 

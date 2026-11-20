@@ -452,6 +452,9 @@ export interface ChartData {
   labels: string[]
   legends: string[]
   series: number[][]
+  // 云端编辑保留行列身份，避免删行、重命名或撤销时把旧事实重新编号。
+  rowIds?: string[]
+  seriesIds?: string[]
 }
 
 /**
@@ -483,6 +486,8 @@ export interface PPTChartElement extends PPTBaseElement {
   options?: ChartOptions
   outline?: PPTElementOutline
   themeColors: string[]
+  // 显式系列色覆盖循环色板；保持权威模型的颜色职责，避免投影时丢掉完整色板。
+  seriesColors?: (string | null)[]
   textColor?: string
   lineColor?: string
 }

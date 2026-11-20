@@ -9,11 +9,11 @@
 
     <ButtonGroup class="row" passive>
       <Button first style="width: calc(100% - 32px);" @click="clipImage()"><i-icon-park-outline:tailoring /> 裁剪图片</Button>
-      <Popover trigger="click" v-model:value="clipPanelVisible" style="width: 32px;">
+      <Popover trigger="click" v-model:value="clipPanelVisible" style="width: 32px;" :focus-content="true">
         <template #content>
           <div class="clip">
-            <div class="title">按形状：</div>
-            <div class="shape-clip">
+            <div class="title" v-if="!cloudEditor">按形状：</div>
+            <div class="shape-clip" v-if="!cloudEditor">
               <div 
                 class="shape-clip-item" 
                 v-for="(item, key) in shapeClipPathOptions" 
@@ -37,11 +37,13 @@
             </template>
           </div>
         </template>
-        <Button last class="popover-btn"><i-icon-park-outline:down /></Button>
+        <Button last class="popover-btn" aria-label="裁剪比例"><i-icon-park-outline:down /></Button>
       </Popover>
     </ButtonGroup>
     
-    <div class="row">
+    <p v-if="mainStore.clipingImageElementId === handleElementId" class="clip-hint">方向键移动裁剪框，Shift + 方向键调整大小，Enter 确认，Esc 取消。</p>
+
+    <div class="row" v-if="!cloudEditor">
       <div style="width: 40%;">圆角半径：</div>
       <NumberInput 
         :value="handleImageElement.radius || 0" 
@@ -51,25 +53,41 @@
     </div>
 
     <Divider />
-    <ElementColorMask />
-    <Divider />
-    <ElementFilter />
+    <template v-if="!cloudEditor">
+      <ElementColorMask />
+      <Divider />
+      <ElementFilter />
+    </template>
+    <div v-else class="row">
+      <span style="width: 40%;">不透明度：</span>
+      <NumberInput label="图片不透明度（%）" style="width: 60%;" :min="0" :max="100"
+        :value="parseFloat(handleImageElement.filters?.opacity || '100%')"
+        @update:value="value => updateImage({ filters: { opacity: `${value}%` } })" />
+    </div>
     <Divider />
     <ElementOutline />
     <Divider />
     <ElementShadow />
     <Divider />
     
-    <FileInput @change="files => replaceImage(files)">
+    <template v-if="cloudEditor">
+      <label class="image-alt-label">图片替代文本
+        <textarea :value="handleImageElement.name || ''" maxlength="2000" rows="3"
+          @change="event => updateImage({ name: (event.target as HTMLTextAreaElement).value })" />
+      </label>
+      <Button class="full-width-btn" @click="imageTools?.(handleImageElement.id)"><i-icon-park-outline:transform /> 替换图片</Button>
+    </template>
+    <FileInput v-else @change="files => replaceImage(files)">
       <Button class="full-width-btn"><i-icon-park-outline:transform /> 替换图片</Button>
     </FileInput>
     <Button class="full-width-btn" @click="resetImage()"><i-icon-park-outline:undo /> 重置样式</Button>
-    <Button class="full-width-btn" @click="setBackgroundImage()"><i-icon-park-outline:theme /> 设为背景</Button>
+    <Button v-if="!cloudEditor" class="full-width-btn" @click="setBackgroundImage()"><i-icon-park-outline:theme /> 设为背景</Button>
   </div>
 </template>
 
 <script lang="ts" setup>
-import { type Ref, ref } from 'vue'
+import { type Ref, ref, inject } from 'vue'
+import { cloudEditorKey, cloudImageToolsKey } from '@/modules/editor/pptist-context'
 import { storeToRefs } from 'pinia'
 import { useMainStore, useSlidesStore } from '@/store'
 import type { PPTImageElement, SlideBackground } from '@/types/slides'
@@ -89,6 +107,8 @@ import ButtonGroup from '@/components/ButtonGroup.vue'
 import Popover from '@/components/Popover.vue'
 import NumberInput from '@/components/NumberInput.vue'
 
+const cloudEditor = inject(cloudEditorKey, false)
+const imageTools = inject(cloudImageToolsKey, undefined)
 const shapeClipPathOptions = CLIPPATHS
 const ratioClipOptions = [
   {
@@ -212,7 +232,7 @@ const presetImageClip = (shape: string, ratio = 0) => {
   else {
     const clipData = { ..._handleElement.clip, shape, range: originClipRange }
     let props: Partial<PPTImageElement> = { clip: clipData }
-    if (shape === 'rect') props = { clip: clipData, radius: 0 }
+    if (shape === 'rect' && !cloudEditor) props = { clip: clipData, radius: 0 }
     updateImage(props)
   }
   clipImage()
@@ -230,17 +250,19 @@ const resetImage = () => {
       originTop,
     } = getImageElementDataBeforeClip()
 
-    updateImage({
+    // 重置的几何与外观作为一次原生历史动作提交，避免撤销只恢复半个样式。
+    slidesStore.updateElement({ id: handleElementId.value, props: {
       left: originLeft,
       top: originTop,
       width: originWidth,
       height: originHeight,
-    })
+    } })
   }
 
   slidesStore.removeElementProps({
     id: handleElementId.value,
-    propName: ['clip', 'outline', 'flip', 'shadow', 'filters', 'colorMask', 'radius'],
+    // 云端只清除已有完整保存映射的外观，保留资产身份、来源与替代文本。
+    propName: cloudEditor ? ['clip', 'outline', 'flipH', 'flipV', 'shadow', 'filters'] : ['clip', 'outline', 'flipH', 'flipV', 'shadow', 'filters', 'colorMask', 'radius'],
   })
   addHistorySnapshot()
 }
@@ -284,14 +306,24 @@ const setBackgroundImage = () => {
   width: 100%;
   margin-bottom: 10px;
 }
+.image-alt-label {
+  display: grid;
+  gap: 8px;
+  margin-bottom: 16px;
+  textarea { width: 100%; box-sizing: border-box; resize: vertical; font: inherit; }
+}
 
 .clip {
   width: 250px;
-  font-size: 12px;
+  font-size: 15px;
 
   .title {
     margin-bottom: 5px;
   }
+}
+.clip-hint {
+  font-size: 13px;
+  line-height: 1.6;
 }
 .shape-clip {
   margin-bottom: 10px;

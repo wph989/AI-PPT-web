@@ -10,10 +10,8 @@
   padding: 0;
 }
 .source-workspace-content {
-  padding: 24px;
-  border: 1px solid var(--ui-border);
-  border-radius: 8px;
-  background: #fff;
+  /* 工作区已经在页面容器内，底部留白由页面负责，面板外观由共享组件负责。 */
+  margin-bottom: 0;
 }
 .source-workspace-heading {
   margin-bottom: 16px;

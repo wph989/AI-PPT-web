@@ -1,27 +1,30 @@
 <template>
-  <div class="tabs"
+  <div
+    class="tabs"
     :class="{
-      'card': card,
+      card: card,
       'space-around': spaceAround,
       'space-between': spaceBetween,
-    }" 
+    }"
     :style="tabsStyle || {}"
   >
     <button
       type="button"
-      class="tab" 
-      :class="{ 'active': tab.key === value, 'disabled': tab.disabled }"
-      v-for="tab in tabs" 
+      class="tab"
+      :class="{ active: tab.key === value, disabled: tab.disabled }"
+      v-for="tab in tabs"
       :key="tab.key"
       :disabled="tab.disabled"
       :aria-pressed="tab.key === value"
-      :title="tab.disabled ? `${tab.label}暂未开放` : tab.label"
+      :title="tab.disabled ? tab.disabledReason || `${tab.label}暂未开放` : tab.label"
       :style="{
         ...(tabStyle || {}),
         '--color': tab.color,
       }"
       @click="!tab.disabled && emit('update:value', tab.key)"
-    >{{tab.label}}</button>
+    >
+      {{ tab.label }}
+    </button>
   </div>
 </template>
 
@@ -33,21 +36,25 @@ interface TabItem {
   label: string
   color?: string
   disabled?: boolean
+  disabledReason?: string
 }
 
-withDefaults(defineProps<{
-  value: string
-  tabs: TabItem[]
-  card?: boolean
-  tabsStyle?: CSSProperties
-  tabStyle?: CSSProperties
-  spaceAround?: boolean
-  spaceBetween?: boolean
-}>(), {
-  card: false,
-  spaceAround: false,
-  spaceBetween: false,
-})
+withDefaults(
+  defineProps<{
+    value: string
+    tabs: TabItem[]
+    card?: boolean
+    tabsStyle?: CSSProperties
+    tabStyle?: CSSProperties
+    spaceAround?: boolean
+    spaceBetween?: boolean
+  }>(),
+  {
+    card: false,
+    spaceAround: false,
+    spaceBetween: false,
+  }
+)
 
 const emit = defineEmits<{
   (event: 'update:value', payload: string): void

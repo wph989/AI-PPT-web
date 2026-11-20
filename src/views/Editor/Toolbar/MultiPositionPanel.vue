@@ -18,15 +18,13 @@
     <Divider />
 
     <ButtonGroup class="row">
-      <Button :disabled="cloudEditor || !canCombine" @click="combineElements()" style="flex: 1;" title="分组暂未开放云端保存"><i-icon-park-outline:group style="margin-right: 3px;" />组合</Button>
-      <Button :disabled="cloudEditor || canCombine" @click="uncombineElements()" style="flex: 1;" title="分组暂未开放云端保存"><i-icon-park-outline:ungroup style="margin-right: 3px;" />取消组合</Button>
+      <Button :disabled="!canCombine" @click="combineElements()" style="flex: 1;" title="组合（Ctrl+G）"><i-icon-park-outline:group style="margin-right: 3px;" />组合</Button>
+      <Button :disabled="!canUncombine" @click="uncombineElements()" style="flex: 1;" title="取消组合（Ctrl+Shift+G）"><i-icon-park-outline:ungroup style="margin-right: 3px;" />取消组合</Button>
     </ButtonGroup>
   </div>
 </template>
 
 <script lang="ts" setup>
-import { inject } from 'vue'
-import { cloudEditorKey } from '@/modules/editor/pptist-context'
 import { ElementAlignCommands } from '@/types/edit'
 import useCombineElement from '@/hooks/useCombineElement'
 import useAlignActiveElement from '@/hooks/useAlignActiveElement'
@@ -36,8 +34,7 @@ import Divider from '@/components/Divider.vue'
 import Button from '@/components/Button.vue'
 import ButtonGroup from '@/components/ButtonGroup.vue'
 
-const { canCombine, combineElements, uncombineElements } = useCombineElement()
-const cloudEditor = inject(cloudEditorKey, false)
+const { canCombine, canUncombine, combineElements, uncombineElements } = useCombineElement()
 const { alignActiveElement } = useAlignActiveElement()
 const { alignElementToCanvas } = useAlignElementToCanvas()
 const { displayItemCount, uniformHorizontalDisplay, uniformVerticalDisplay } = useUniformDisplayElement()

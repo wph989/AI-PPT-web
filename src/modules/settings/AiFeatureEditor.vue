@@ -12,8 +12,12 @@
           {{ current?.name ?? '读取功能绑定' }}
         </h2>
       </div>
-      <ElButton native-type="submit" :disabled="busy || unknown || modelBusy" @click="close"
-        >关闭功能编辑</ElButton
+      <ElButton
+        v-if="!embedded || dirty"
+        native-type="button"
+        :disabled="busy || unknown || modelBusy"
+        @click="close"
+        >{{ embedded ? '放弃未保存更改' : '关闭功能编辑' }}</ElButton
       >
     </div>
     <p v-if="error" class="error" role="alert">{{ error }}</p>
@@ -22,10 +26,9 @@
       <p class="muted">{{ current.description }}</p>
       <div class="feature-status-line">
         <span class="feature-version-badge">已保存 v{{ current.revision }}</span>
-        <span>{{ current.managementOnly ? '仅配置与测试' : '个人或团队业务功能' }}</span>
         <span>{{ current.bindings.length }} 个候选模型</span>
       </div>
-      <form class="feature-budget" @submit.prevent="saveBudget">
+      <SurfaceCard as="form" variant="inline" class="feature-budget" @submit.prevent="saveBudget">
         <h3 class="sr-only">调用上限</h3>
         <p class="muted">
           分别保存上限和候选顺序。新文本调用固定上限，重试和未知请求计入总数；在途调用不会增加预算。
@@ -58,29 +61,7 @@
             保存调用上限
           </ElButton>
         </div>
-      </form>
-      <section class="request-preview" aria-label="调用请求预算预览">
-        <h3>请求预算预览</h3>
-        <div class="request-cards">
-          <span
-            v-for="(request, index) in requestPreview"
-            :key="index"
-            :class="`request-candidate-${request.candidate}`"
-            >请求 {{ index + 1 }}<strong>{{ request.name }}</strong
-            ><small>{{
-              request.attempt === 0 ? '首次调用' : `额外重试 ${request.attempt}`
-            }}</small></span
-          >
-        </div>
-        <p class="muted">
-          {{
-            requestPreview.length
-              ? `最多展示 ${requestPreview.length} 次请求；实际还受可用性、期限及预算限制。`
-              : '尚未添加可用候选模型。'
-          }}本预览不会发起请求。
-        </p>
-      </section>
-
+      </SurfaceCard>
       <form class="feature-bindings" @submit.prevent="saveBindings">
         <h3>候选模型顺序</h3>
         <p class="muted">优先级从上到下。最多10个候选，可移除全部绑定；完整顺序一次保存。</p>
@@ -143,14 +124,14 @@
               <div class="editor-actions">
                 <ElButton native-type="button" :disabled="modelBusy" @click="searchModels"
                   >查询模型</ElButton
-                ><ElButton
+                ><LoadMoreButton
                   v-if="modelCursor"
                   native-type="button"
                   :disabled="modelBusy"
                   @click="loadModels"
                 >
                   读取更多模型
-                </ElButton>
+                </LoadMoreButton>
               </div>
             </div>
             <p v-if="modelError" class="error" role="alert">{{ modelError }}</p>
@@ -178,7 +159,8 @@
             </p></template
           >
         </fieldset>
-        <details open class="feature-comparison">
+        <!-- 草稿和未知写入需要与已保存值对照；干净配置使用上方候选列表即可。 -->
+        <details v-if="dirty || unknown" open class="feature-comparison">
           <summary>比较当前保存配置</summary>
           <ol>
             <li v-for="binding in current.bindings" :key="binding.modelId">
@@ -227,6 +209,8 @@
   </section>
 </template>
 <script setup lang="ts">
+import SurfaceCard from '../ui/SurfaceCard.vue'
+import LoadMoreButton from '../ui/LoadMoreButton.vue'
 import { ElButton } from 'element-plus'
 
 import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
@@ -291,20 +275,6 @@ const canManage = computed(
           'workspace.members.manage',
           'workspace.roles.assign',
         ].every((action) => props.actions.includes(action))))
-)
-// 仅按当前候选及上限投影预算，预览不触发模型，也不承诺故障时一定耗尽所有请求。
-const requestPreview = computed(() =>
-  draftBindings.value
-    .filter((binding) => binding.availability === 'available')
-    .slice(0, Math.max(0, Math.min(10, budget.failoverLimit || 0)))
-    .flatMap((binding, index) =>
-      Array.from({ length: 1 + binding.extraRetries }, (_, attempt) => ({
-        name: binding.modelName,
-        attempt,
-        candidate: index + 1,
-      }))
-    )
-    .slice(0, Math.max(0, Math.min(20, budget.maxTotalRequests || 0)))
 )
 const unavailableBindings = computed(() =>
   draftBindings.value.filter((binding) => binding.availability !== 'available')
@@ -409,7 +379,7 @@ async function load(initial: boolean) {
       })
     } else {
       // 保留用户正在调整的顺序、增删草稿，同时刷新由服务端控制的名称、可用性和重试策略。
-      // 否则最新配置对照与候选状态、预算预览会相互矛盾。
+      // 否则最新配置对照与候选状态、绑定列表会相互矛盾。
       const latestByModelId = new Map(
         result.data.bindings.map((binding) => [binding.modelId, binding])
       )
@@ -572,7 +542,6 @@ onBeforeUnmount(() => {
   background: #fff0ed;
   color: #ad3f32;
 }
-.request-preview h3,
 .feature-bindings > h3 {
   font-size: 21px;
 }
@@ -590,19 +559,12 @@ onBeforeUnmount(() => {
 .feature-model-row > .editor-actions {
   margin: 0;
 }
-.feature-budget {
-  background: #fff;
-  padding: 18px;
-  border: 1px solid #dbe3f1;
-  border-radius: 8px;
-}
 .ai-provider-editor .feature-budget {
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;
   align-items: end;
   gap: 10px 18px;
   margin-top: 20px;
-  padding: 18px;
 }
 .feature-budget > p {
   grid-column: 1 / -1;
@@ -653,47 +615,12 @@ onBeforeUnmount(() => {
 .embedded-editor :deep(fieldset) {
   min-width: 0;
 }
-.request-preview {
-  padding: 18px;
-  margin: 20px 0;
-  background: #eef3ff;
-  border: 1px solid #dbe3f1;
-  border-radius: 8px;
-}
-.request-cards {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-  margin-bottom: 12px;
-}
-.request-cards > span {
-  display: grid;
-  gap: 6px;
-  padding: 12px;
-  min-width: 110px;
-  border: 1px solid #ccd8f5;
-  border-top-color: #3157d5;
-  border-radius: 6px;
-  background: white;
-  font-size: 13px;
-  overflow-wrap: anywhere;
-}
-.request-cards > .request-candidate-2 {
-  border-top-color: #23776c;
-}
-.request-cards > .request-candidate-3 {
-  border-top-color: #957531;
-}
 .binding-warning {
   padding: 12px;
   border: 1px solid #edddbe;
   border-radius: 6px;
   color: #86612b;
   background: #fff9ee;
-}
-.request-cards strong,
-.request-cards small {
-  display: block;
 }
 .binding-draft {
   list-style: none;

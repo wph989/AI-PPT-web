@@ -1,7 +1,7 @@
 <template>
   <div class="chart-style-panel">
     <Button class="full-width-btn" @click="openDataEditor()">
-      <i-icon-park-outline:edit /> 编辑图表
+      <i-icon-park-outline:edit /> 编辑数据
     </Button>
 
     <Divider />
@@ -26,73 +26,68 @@
 
     <div class="row">
       <div style="width: 40%;">背景填充：</div>
-      <Popover trigger="click" style="width: 60%;">
+      <Popover trigger="click" :focus-content="true" style="width: 60%;">
         <template #content>
           <ColorPicker
             :modelValue="fill"
             @update:modelValue="value => updateElement({ fill: value })"
           />
         </template>
-        <ColorButton :color="fill" />
+        <ColorButton aria-label="图表背景填充" :color="fill" />
       </Popover>
     </div>
     <div class="row">
       <div style="width: 40%;">坐标与文字：</div>
-      <Popover trigger="click" style="width: 60%;">
+      <Popover trigger="click" :focus-content="true" style="width: 60%;">
         <template #content>
           <ColorPicker
             :modelValue="textColor"
             @update:modelValue="value => updateElement({ textColor: value })"
           />
         </template>
-        <ColorButton :color="textColor" />
+        <ColorButton aria-label="图表坐标与文字颜色" :color="textColor" />
       </Popover>
     </div>
-    <div class="row">
+    <div class="row" v-if="!['pie', 'ring'].includes(handleChartElement.chartType)">
       <div style="width: 40%;">网格颜色：</div>
-      <Popover trigger="click" style="width: 60%;">
+      <Popover trigger="click" :focus-content="true" style="width: 60%;">
         <template #content>
           <ColorPicker
             :modelValue="lineColor"
             @update:modelValue="value => updateElement({ lineColor: value })"
           />
         </template>
-        <ColorButton :color="lineColor" />
+        <ColorButton aria-label="图表网格颜色" :color="lineColor" />
       </Popover>
     </div>
 
     <div class="row">
       <div style="width: 40%;">主题配色：</div>
-      <Popover trigger="click" v-model:value="themesVisible" style="width: 60%;">
+      <Popover trigger="click" :focus-content="true" v-model:value="themesVisible" style="width: 60%;">
         <template #content>
           <div class="themes">
             <div class="label">预置图表主题：</div>
             <div class="preset-themes">
-              <div class="preset-theme" v-for="(item, index) in CHART_PRESET_THEMES" :key="index" @click="setThemeColors(item)">
-                <div 
-                  class="preset-theme-color"
-                  v-for="color in item" 
-                  :key="color" 
-                  :style="{ backgroundColor: color }" 
-                ></div>
-              </div>
+              <button type="button" class="preset-theme" v-for="(item, index) in CHART_PRESET_THEMES" :key="index" :aria-label="`图表预置配色${index + 1}`" @click="setThemeColors(item)">
+                <span class="preset-theme-color" v-for="color in item" :key="color" :style="{ backgroundColor: color }"></span>
+              </button>
             </div>
             <div class="label">幻灯片主题：</div>
             <div class="preset-themes" :style="{ marginBottom: '-10px' }">
-              <div class="preset-theme" @click="setThemeColors(theme.themeColors)">
+              <button type="button" class="preset-theme" aria-label="使用幻灯片主题配色" @click="setThemeColors(theme.themeColors)">
                 <div 
                   class="preset-theme-color"
                   v-for="color in theme.themeColors" 
                   :key="color" 
                   :style="{ backgroundColor: color }" 
                 ></div>
-              </div>
+              </button>
             </div>
             <Divider :margin="10" />
             <Button class="full-width-btn" @click="themesVisible = false; themeColorsSettingVisible = true">自定义配色</Button>
           </div>
         </template>
-        <ColorListButton :colors="themeColors" />
+        <ColorListButton aria-label="图表配色" :colors="themeColors" />
       </Popover>
     </div>
 
@@ -187,7 +182,7 @@ const updateOptions = (optionProps: ChartOptions) => {
 
 // 使用预置主题配色
 const setThemeColors = (colors: string[]) => {
-  updateElement({ themeColors: colors })
+  updateElement({ themeColors: [...colors], seriesColors: [] })
   themesVisible.value = false
   themeColorsSettingVisible.value = false
 }
@@ -198,6 +193,7 @@ const openDataEditor = () => emitter.emit(EmitterEvents.OPEN_CHART_DATA_EDITOR)
 <style lang="scss" scoped>
 .chart-style-panel {
   user-select: none;
+  font-size: 15px;
 }
 .row {
   width: 100%;
@@ -209,7 +205,7 @@ const openDataEditor = () => emitter.emit(EmitterEvents.OPEN_CHART_DATA_EDITOR)
   width: 100%;
 }
 .label {
-  font-size: 12px;
+  font-size: 15px;
   margin-bottom: 4px;
 }
 .preset-themes {
@@ -223,6 +219,8 @@ const openDataEditor = () => emitter.emit(EmitterEvents.OPEN_CHART_DATA_EDITOR)
   cursor: pointer;
   border: 1px solid #ccc;
   padding: 2px;
+  background: #fff;
+  &:focus-visible { outline: 2px solid $themeColor; outline-offset: 2px; }
   border-radius: $borderRadius;
   @include flex-grid-layout-children(2, 48%);
 

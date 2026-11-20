@@ -1,15 +1,15 @@
-﻿<template>
+<template>
   <section class="design-page ai-management" aria-labelledby="ai-management-title">
     <PageHeader
       id="ai-management-title"
       title="模型与连接"
       description="连接模型服务，为创作与知识检索配置合适的能力。"
       ><template #actions
-        ><label class="scope-field"
-          >管理范围<select v-if="tab === 'policies' || tab === 'budgets'" disabled>
-            <option>{{ tab === 'budgets' || platform ? '平台策略' : '公共策略' }}</option></select
-          ><select
-            v-else
+        ><span v-if="tab === 'policies' || tab === 'budgets'" class="scope-field">
+          {{ tab === 'budgets' || platform ? '平台策略' : '公共策略' }}
+        </span>
+        <label v-else class="scope-field"
+          >管理范围<select
             v-model="scope"
             :disabled="editing || pending || scopeBusy || listBusy"
             @change="changeScope"
@@ -19,7 +19,27 @@
               团队 · {{ team.name }}
             </option>
           </select></label
-        ></template
+        >
+        <div class="management-context">
+          <span class="sr-only">{{
+            tab === 'budgets'
+              ? '平台策略'
+              : tab === 'policies'
+                ? platform
+                  ? '平台策略'
+                  : '公共策略'
+                : scopeName
+          }}</span
+          ><ElTag size="small" :type="canManage ? 'success' : 'info'" effect="plain">{{
+            checkingAuthorization
+              ? '核对中'
+              : authorizationFailed
+                ? '待核对'
+                : canManage
+                  ? '可管理'
+                  : '只读'
+          }}</ElTag>
+        </div></template
       ></PageHeader
     >
     <nav aria-label="AI 管理模块" :aria-disabled="editing || pending || scopeBusy || listBusy">
@@ -32,72 +52,70 @@
           :disabled="editing || pending || scopeBusy || listBusy"
       /></ElTabs>
     </nav>
-    <div class="management-context">
-      <span>{{
-        tab === 'budgets'
-          ? '平台策略'
-          : tab === 'policies'
-            ? platform
-              ? '平台策略'
-              : '公共策略'
-            : scopeName
-      }}</span
-      ><ElTag size="small" :type="canManage ? 'success' : 'info'" effect="plain">{{
-        canManage ? '可管理' : '只读'
-      }}</ElTag>
-    </div>
+
     <p v-if="scopeError" role="alert">{{ scopeError }}</p>
-    <ElButton
+    <p v-if="checkingAuthorization" role="status">正在核对当前团队权限…</p>
+    <ElButton v-if="authorizationFailed || !canReadScope" @click="checkTeamAuthorization"
+      >重新核对权限</ElButton
+    >
+    <p v-if="!checkingAuthorization && !authorizationFailed && !canReadScope" role="status">
+      当前团队没有 AI 配置读取权限。
+    </p>
+    <LoadMoreButton
       v-if="session.workspaceCursor"
       :disabled="editing || pending || session.busy"
       @click="session.moreWorkspaces"
       native-type="button"
     >
       读取更多团队
-    </ElButton>
-    <KeepAlive><AiPolicySettings v-if="tab === 'policies'" /></KeepAlive>
-    <KeepAlive><AgentBudgetSettings v-if="tab === 'budgets'" /></KeepAlive>
-    <KeepAlive
-      ><AiProviders
-        v-if="tab === 'providers' && !scopeBusy"
-        :workspace-id="scope === 'personal' ? null : scope"
-        :actions="scopeActions"
-        @editing="editing = $event"
-        @pending="pending = $event"
-        @loading="listBusy = $event"
-    /></KeepAlive>
-    <KeepAlive
-      ><AiModels
-        v-if="tab === 'models' && !scopeBusy"
-        :workspace-id="scope === 'personal' ? null : scope"
-        :actions="scopeActions"
-        @editing="editing = $event"
-        @pending="pending = $event"
-        @loading="listBusy = $event"
-    /></KeepAlive>
-    <KeepAlive
-      ><AiFeatures
-        v-if="tab === 'features' && !scopeBusy"
-        :workspace-id="scope === 'personal' ? null : scope"
-        :actions="scopeActions"
-        @editing="editing = $event"
-        @pending="pending = $event"
-        @loading="listBusy = $event"
-    /></KeepAlive>
-    <KeepAlive
-      ><AiCallLogs
-        v-if="tab === 'logs' && !scopeBusy"
-        :workspace-id="scope === 'personal' ? null : scope"
-        :actions="scopeActions"
-        @editing="editing = $event"
-        @loading="listBusy = $event"
-    /></KeepAlive>
+    </LoadMoreButton>
+    <!-- 隔离旧操作区而不卸载，避免权限核对失败丢失草稿和原请求身份。 -->
+    <div class="ai-resource-workspace" v-show="!authorizationBlocked" :inert="authorizationBlocked">
+      <KeepAlive><AiPolicySettings v-if="tab === 'policies'" /></KeepAlive>
+      <KeepAlive><AgentBudgetSettings v-if="tab === 'budgets'" /></KeepAlive>
+      <KeepAlive
+        ><AiProviders
+          v-if="tab === 'providers' && !scopeBusy"
+          :workspace-id="scope === 'personal' ? null : scope"
+          :actions="scopeActions"
+          @editing="editing = $event"
+          @pending="pending = $event"
+          @loading="listBusy = $event"
+      /></KeepAlive>
+      <KeepAlive
+        ><AiModels
+          v-if="tab === 'models' && !scopeBusy"
+          :workspace-id="scope === 'personal' ? null : scope"
+          :actions="scopeActions"
+          @editing="editing = $event"
+          @pending="pending = $event"
+          @loading="listBusy = $event"
+      /></KeepAlive>
+      <KeepAlive
+        ><AiFeatures
+          v-if="tab === 'features' && !scopeBusy"
+          :workspace-id="scope === 'personal' ? null : scope"
+          :actions="scopeActions"
+          @editing="editing = $event"
+          @pending="pending = $event"
+          @loading="listBusy = $event"
+      /></KeepAlive>
+      <KeepAlive
+        ><AiCallLogs
+          v-if="tab === 'logs' && !scopeBusy"
+          :workspace-id="scope === 'personal' ? null : scope"
+          :actions="scopeActions"
+          @editing="editing = $event"
+          @loading="listBusy = $event"
+      /></KeepAlive>
+    </div>
   </section>
 </template>
 <script setup lang="ts">
+import LoadMoreButton from '../ui/LoadMoreButton.vue'
 import { ElButton, ElTabPane, ElTabs, ElTag } from 'element-plus'
 
-import { computed, ref, watch } from 'vue'
+import { computed, onActivated, onDeactivated, onBeforeUnmount, ref, watch } from 'vue'
 import PageHeader from '../ui/PageHeader.vue'
 import { useSession } from '../identity/session'
 import { api } from '../shared/api'
@@ -139,6 +157,60 @@ const scope = ref('personal'),
   scopeBusy = ref(false),
   scopeError = ref('')
 const teamActions = ref<string[]>([])
+const checkingAuthorization = ref(false),
+  authorizationFailed = ref(false)
+const canReadScope = computed(
+  () =>
+    tab.value === 'policies' ||
+    tab.value === 'budgets' ||
+    scope.value === 'personal' ||
+    teamActions.value.some((action) => action === 'ai.use' || action === 'ai.manage')
+)
+const authorizationBlocked = computed(
+  () => checkingAuthorization.value || authorizationFailed.value || !canReadScope.value
+)
+let authorizationEpoch = 0,
+  active = true,
+  firstActivation = true
+
+async function checkTeamAuthorization() {
+  const workspace = scope.value
+  if (workspace === 'personal') return
+  const epoch = ++authorizationEpoch
+  const current = () => active && epoch === authorizationEpoch && scope.value === workspace
+  checkingAuthorization.value = true
+  authorizationFailed.value = false
+  scopeError.value = ''
+  try {
+    const result = await api.request<Workspace>(`/workspaces/${workspace}`, {
+      workspaceId: workspace,
+      schema: 'Workspace',
+    })
+    if (current()) teamActions.value = result.data.actions
+  } catch (failure) {
+    if (!current()) return
+    authorizationFailed.value = true
+    scopeError.value = failure instanceof Error ? failure.message : '团队权限核对失败，请重试。'
+  } finally {
+    if (current()) {
+      checkingAuthorization.value = false
+      scopeBusy.value = false
+    }
+  }
+}
+onActivated(() => {
+  active = true
+  if (firstActivation) firstActivation = false
+  else void checkTeamAuthorization()
+})
+onDeactivated(() => {
+  active = false
+  authorizationEpoch++
+})
+onBeforeUnmount(() => {
+  active = false
+  authorizationEpoch++
+})
 const scopeActions = computed(() =>
   scope.value === 'personal' ? (session.me?.personalActions ?? []) : teamActions.value
 )
@@ -148,21 +220,31 @@ const scopeName = computed(() =>
     : (session.workspaces.find((team) => team.id === scope.value)?.name ?? '团队空间')
 )
 async function changeScope() {
+  const epoch = ++authorizationEpoch,
+    workspace = scope.value
+  const current = () => active && epoch === authorizationEpoch && scope.value === workspace
+  checkingAuthorization.value = false
+  authorizationFailed.value = false
   scopeError.value = ''
   teamActions.value = []
-  if (scope.value === 'personal') return
+  if (workspace === 'personal') {
+    scopeBusy.value = false
+    return
+  }
   scopeBusy.value = true
   try {
-    teamActions.value = (
-      await api.request<Workspace>(`/workspaces/${scope.value}`, {
-        workspaceId: scope.value,
+    const result = (
+      await api.request<Workspace>(`/workspaces/${workspace}`, {
+        workspaceId: workspace,
         schema: 'Workspace',
       })
-    ).data.actions
+    ).data
+    // 初次切范围也可能被浏览器历史中断，旧响应不能覆盖返回后核对的新权限。
+    if (current()) teamActions.value = result.actions
   } catch (value) {
-    scopeError.value = value instanceof Error ? value.message : '团队授权读取失败'
+    if (current()) scopeError.value = value instanceof Error ? value.message : '团队授权读取失败'
   } finally {
-    scopeBusy.value = false
+    if (current()) scopeBusy.value = false
   }
 }
 const platform = computed(() => session.me?.platformActions.includes('platform.ai.read'))
@@ -194,14 +276,12 @@ const tabs = computed<{ key: Tab; label: string }[]>(() => [
   display: flex;
   align-items: center;
   gap: 10px;
-  margin: 4px 0 24px;
+  margin: 0;
   color: var(--ui-muted);
   font-size: 13px;
 }
 .ai-management :deep(.provider-toolbar) {
-  padding: 18px;
-  background: #fff;
-  border: 1px solid var(--ui-border);
-  border-radius: 8px;
+  padding: 0;
+  border: 0;
 }
 </style>

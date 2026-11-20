@@ -1,9 +1,9 @@
 ﻿<template>
   <section class="catalog-section" aria-labelledby="catalog-title">
-    <h3 id="catalog-title">目录导入</h3>
+    <h3 id="catalog-title">拉取模型</h3>
     <p class="muted">
-      目录只提供模型标识。先勾选，再明确种类、API
-      模式和允许能力；新模型默认停用，不自动绑定。目录不可用时可到模型分区手动登记。
+      供应商列表只提供模型标识。先勾选，再明确种类、API
+      模式和允许能力；新模型默认停用，不自动绑定。列表不可用时可到模型分区手动登记。
     </p>
     <p v-if="error" class="error" role="alert">{{ error }}</p>
     <p v-if="notice" class="design-notice" role="status">{{ notice }}</p>
@@ -12,19 +12,19 @@
       @click="read(true)"
       native-type="button"
     >
-      读取远端目录
+      {{ busy ? '正在拉取…' : '重新拉取' }}
     </ElButton>
     <div v-if="loaded">
       <p class="muted">
-        已读取 {{ candidates.length }} 个候选。勾选最多 100 个，筛选仅覆盖已加载目录。
+        已拉取 {{ candidates.length }} 个模型。勾选最多 100 个，筛选仅覆盖已拉取列表。
       </p>
       <label class="catalog-filter"
-        >筛选已加载目录<input
+        >筛选已拉取列表<input
           v-model="query"
           :disabled="busy || unknown || blocked"
           placeholder="模型标识或名称"
       /></label>
-      <fieldset :disabled="busy || unknown || blocked || !canManage">
+      <fieldset class="catalog-candidates" :disabled="busy || unknown || blocked || !canManage">
         <label v-for="candidate in filtered" :key="candidate.modelKey" class="catalog-choice">
           <input
             type="checkbox"
@@ -33,21 +33,23 @@
           />
           <span
             >{{ candidate.displayName ?? candidate.modelKey
-            }}<small>{{ candidate.modelKey }}</small></span
+            }}<small v-if="candidate.displayName && candidate.displayName !== candidate.modelKey">{{
+              candidate.modelKey
+            }}</small></span
           >
         </label>
       </fieldset>
       <p v-if="!filtered.length" role="status">
-        {{ candidates.length ? '没有匹配的目录候选。' : '远端目录为空。' }}
+        {{ candidates.length ? '没有匹配的模型。' : '供应商尚未返回模型。' }}
       </p>
-      <ElButton
+      <LoadMoreButton
         v-if="cursor"
         :disabled="busy || unknown || blocked"
         @click="read(false)"
         native-type="button"
       >
-        读取更多目录
-      </ElButton>
+        拉取更多
+      </LoadMoreButton>
       <form v-if="canManage && selected.length" @submit.prevent="submit">
         <fieldset :disabled="busy || unknown || blocked">
           <details v-for="draft in selected" :key="draft.modelKey" open class="catalog-config">
@@ -56,7 +58,7 @@
             <label
               >模型种类<select v-model="draft.kind" required @change="resetKind(draft)">
                 <option value="" disabled>请选择，不按名称推断</option>
-                <option v-for="(name, kind) in kindLabels" :key="kind" :value="kind">
+                <option v-for="(name, kind) in activeKindLabels" :key="kind" :value="kind">
                   {{ name }}
                 </option>
               </select></label
@@ -98,7 +100,7 @@
           导入所选模型（默认停用）
         </ElButton>
       </form>
-      <p v-if="!canManage" class="muted">当前仅可读取目录，不能导入模型。</p>
+      <p v-if="!canManage" class="muted">当前可拉取模型列表，没有导入权限。</p>
     </div>
     <div v-if="unknown || conflict" class="editor-actions">
       <ElButton
@@ -112,9 +114,10 @@
   </section>
 </template>
 <script setup lang="ts">
+import LoadMoreButton from '../ui/LoadMoreButton.vue'
 import { ElButton } from 'element-plus'
 
-import { computed, ref, watch } from 'vue'
+import { computed, onMounted, ref, watch } from 'vue'
 import { publicValidator } from '@aippt/protocol/validate'
 import type {
   AiImportInput,
@@ -125,7 +128,7 @@ import type {
   AiRemoteModelList,
 } from '@aippt/protocol/types'
 import { api, ApiError } from '../shared/api'
-import { capabilityLabels, kindLabels } from './ai-model-view'
+import { capabilityLabels, activeKindLabels } from './ai-model-view'
 const props = defineProps<{
   provider: AiProvider
   etag: string | null
@@ -222,6 +225,10 @@ function toggle(candidate: AiRemoteModel) {
     })
   else error.value = '一次最多勾选100个模型。'
 }
+// 列表入口就是拉取动作；打开后直接读取，失败时在同一面板重试。
+onMounted(() => {
+  void read(true)
+})
 async function read(first: boolean) {
   if (busy.value || unknown.value || props.blocked) return
   busy.value = true
@@ -248,7 +255,7 @@ async function read(first: boolean) {
     cursor.value = result.data.nextCursor
     loaded.value = true
   } catch (value) {
-    error.value = value instanceof Error ? value.message : '远端目录读取失败'
+    error.value = value instanceof Error ? value.message : '拉取模型失败'
   } finally {
     busy.value = false
   }
@@ -353,11 +360,39 @@ async function replay() {
   gap: 7px;
   margin: 16px 0;
 }
-.catalog-choice {
+.catalog-section fieldset > .catalog-choice {
+  /* 覆盖供应商配置表单的通用纵向label规则，复选框须与对应模型保持在同一行。 */
   display: flex;
   align-items: start;
   gap: 10px;
-  padding: 12px 0;
+  margin: 0;
+  padding: 12px;
+  cursor: pointer;
+}
+.catalog-choice > input[type='checkbox'] {
+  flex: 0 0 18px;
+  width: 18px;
+  height: 18px;
+  margin: 2px 0 0;
+}
+.catalog-choice > span {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.catalog-candidates {
+  max-height: min(42vh, 400px);
+  overflow: auto;
+  padding: 0;
+  margin: 16px 0;
+  border: 1px solid #dbe3f1;
+  border-radius: 8px;
+}
+.catalog-candidates > label + label {
+  border-top: 1px solid #e5eaf1;
+}
+.catalog-candidates > label:hover,
+.catalog-candidates > label:focus-within {
+  background: #f4f7fc;
 }
 .catalog-choice small {
   display: block;

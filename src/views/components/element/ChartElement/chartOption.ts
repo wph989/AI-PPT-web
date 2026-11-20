@@ -52,6 +52,7 @@ export interface ChartOptionPayload {
   type: ChartType
   data: ChartData
   themeColors: string[]
+  seriesColors?: (string | null)[]
   textColor?: string
   lineColor?: string
   lineSmooth?: boolean
@@ -62,6 +63,7 @@ export const getChartOption = ({
   type,
   data,
   themeColors,
+  seriesColors,
   textColor,
   lineColor,
   lineSmooth,
@@ -118,6 +120,7 @@ export const getChartOption = ({
             show: true,
           },
           itemStyle: {
+            color: seriesColors?.[index] ?? undefined,
             borderRadius: [2, 2, 0, 0],
           },
         }
@@ -152,6 +155,7 @@ export const getChartOption = ({
             show: true,
           },
           itemStyle: {
+            color: seriesColors?.[index] ?? undefined,
             borderRadius: [0, 2, 2, 0],
           },
         }
@@ -183,6 +187,8 @@ export const getChartOption = ({
           name: data.legends[index],
           type: 'line',
           smooth: lineSmooth,
+          itemStyle: { color: seriesColors?.[index] ?? undefined },
+          lineStyle: { color: seriesColors?.[index] ?? undefined },
           label: {
             show: true,
           },
@@ -207,6 +213,7 @@ export const getChartOption = ({
             color: textColor,
           } : {},
           type: 'pie',
+          itemStyle: { color: seriesColors?.[0] ?? undefined },
           radius: '70%',
           emphasis: {
             itemStyle: {
@@ -244,6 +251,7 @@ export const getChartOption = ({
           avoidLabelOverlap: false,
           itemStyle: {
             borderRadius: 4,
+            color: seriesColors?.[0] ?? undefined,
           },
           emphasis: {
             label: {
@@ -280,6 +288,8 @@ export const getChartOption = ({
           name: data.legends[index],
           type: 'line',
           areaStyle: {},
+          itemStyle: { color: seriesColors?.[index] ?? undefined },
+          lineStyle: { color: seriesColors?.[index] ?? undefined },
           label: {
             show: true,
           },
@@ -294,7 +304,8 @@ export const getChartOption = ({
     for (const item of data.series) {
       values.push(...item)
     }
-    const { max, splitNumber } = getRadarScale(Math.max(...values))
+    // 全零雷达仍需非零坐标域，否则ECharts刻度不可绘制。
+    const { max, splitNumber } = getRadarScale(Math.max(1, ...values))
 
     return {
       color: themeColors,
@@ -312,7 +323,7 @@ export const getChartOption = ({
       },
       series: [
         {
-          data: data.series.map((item, index) => ({ value: item, name: data.legends[index] })),
+          data: data.series.map((item, index) => ({ value: item, name: data.legends[index], itemStyle: { color: seriesColors?.[index] ?? undefined }, lineStyle: { color: seriesColors?.[index] ?? undefined } })),
           type: 'radar',
         },
       ],
@@ -326,6 +337,7 @@ export const getChartOption = ({
       data: xData.map((x, dataIndex) => [x, item[dataIndex]]),
       name: data.legends[index + 1],
       type: 'scatter',
+      itemStyle: { color: seriesColors?.[index] ?? undefined },
     }))
 
     return {

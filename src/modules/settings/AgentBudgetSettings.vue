@@ -18,13 +18,10 @@
     <template v-else>
       <p v-if="notice" role="status" class="design-notice">{{ notice }}</p>
       <p v-if="error" role="alert" class="error">{{ error }}</p>
-      <p v-if="revision !== null" class="budget-effective-note">
-        新任务将使用已生效预算；正在执行的任务继续使用创建时的固定版本。
-      </p>
       <form @submit.prevent="save">
         <fieldset :disabled="busy || !etag || unknown">
           <legend class="sr-only">Agent 预算设置</legend>
-          <article v-for="group in groups" :key="group.title" class="design-card">
+          <SurfaceCard as="article" v-for="group in groups" :key="group.title" class="design-card">
             <h3>{{ group.title }}</h3>
             <p class="muted">{{ group.description }}</p>
             <div class="budget-fields">
@@ -43,7 +40,7 @@
                 >
               </label>
             </div>
-          </article>
+          </SurfaceCard>
         </fieldset>
         <div class="budget-actions">
           <ElButton
@@ -61,6 +58,7 @@
   </section>
 </template>
 <script setup lang="ts">
+import SurfaceCard from '../ui/SurfaceCard.vue'
 import { ElButton } from 'element-plus'
 
 import { computed, onMounted, reactive, ref } from 'vue'
@@ -78,7 +76,7 @@ type Field = {
 }
 const groups: { title: string; description: string; fields: Field[] }[] = [
   {
-    title: '上下文与摘要',
+    title: '上下文',
     description: '超出输入预算时明确提示调整范围，保留输出空间。',
     fields: [
       {
@@ -89,8 +87,6 @@ const groups: { title: string; description: string; fields: Field[] }[] = [
         max: 1048576,
       },
       { key: 'reservedOutputTokens', label: '保留输出预算', unit: 'token', min: 128, max: 131072 },
-      { key: 'summaryAfterMessageCount', label: '摘要触发消息数', unit: '条', min: 2, max: 1000 },
-      { key: 'summaryMaxTokens', label: '摘要长度上限', unit: 'token', min: 128, max: 32768 },
     ],
   },
   {
@@ -104,20 +100,9 @@ const groups: { title: string; description: string; fields: Field[] }[] = [
     ],
   },
   {
-    title: '质量与创作控制',
-    description: '页面、检索、摘要和意图控制参数已保存；相应创作工具接入后由新任务消费。',
-    fields: [
-      { key: 'qualityRepairLimit', label: '质量修复上限', unit: '次', min: 0, max: 10 },
-      { key: 'maxParallelPageSteps', label: '页面生成并行上限', unit: '页', min: 1, max: 32 },
-      {
-        key: 'minimumIntentConfidence',
-        label: '意图置信度阈值',
-        unit: '0—1',
-        min: 0,
-        max: 1,
-        step: 0.01,
-      },
-    ],
+    title: '质量修复',
+    description: '限制质量检查失败后的自动修复次数。',
+    fields: [{ key: 'qualityRepairLimit', label: '质量修复上限', unit: '次', min: 0, max: 10 }],
   },
 ]
 const session = useSession()
@@ -174,11 +159,8 @@ async function save() {
   if (!canManage.value || !etag.value || unknown.value || busy.value) return
   error.value = ''
   notice.value = ''
-  if (
-    draft.reservedOutputTokens >= draft.contextMaxInputTokens ||
-    draft.summaryMaxTokens > draft.contextMaxInputTokens - draft.reservedOutputTokens
-  ) {
-    error.value = '保留输出和摘要须能容纳在输入上下文预算内。'
+  if (draft.reservedOutputTokens >= draft.contextMaxInputTokens) {
+    error.value = '保留输出须小于输入上下文预算。'
     return
   }
   busy.value = true
@@ -187,7 +169,8 @@ async function save() {
     const response = await api.request<AgentPolicy>('/agent/policy', {
       method: 'PATCH',
       etag: etag.value,
-      body: sent,
+      // 已移除的旧字段不再随可见配置保存，避免恢复旧草稿时覆盖无消费方的历史值。
+      body: Object.fromEntries(keys.map((key) => [key, sent![key]])),
       schema: 'AgentPolicy',
     })
     Object.assign(current, response.data.values)
@@ -261,15 +244,6 @@ onMounted(() => void load())
 }
 .agent-budgets article:nth-of-type(3) {
   border-top: 3px solid #79a477;
-}
-.budget-effective-note {
-  margin: 0 0 18px;
-  padding: 11px 14px;
-  border: 1px solid #d4e1f6;
-  border-radius: 8px;
-  background: #eef4ff;
-  color: #52647d;
-  font-size: 14px;
 }
 .budget-fields {
   display: grid;

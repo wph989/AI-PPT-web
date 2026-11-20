@@ -152,7 +152,7 @@ describe('PPTist原生表格与图表数据', () => {
     expect(changed.series[0].points[0]).toMatchObject({ pointId: id(3), value: 32 })
     expect(original.series[0].points[0].value).toBe(24)
   })
-  it('缺失数据不得变零，单位和图表结构变更尚未映射时拒绝', () => {
+  it('缺失数据不得变零，自定义单位和不完整行列拒绝', () => {
     const original = chart(),
       missing = cloneJson(original)
     missing.series[0].points[0].value = null
@@ -165,7 +165,7 @@ describe('PPTist原生表格与图表数据', () => {
     expect(() => categoryChartView(labels)).toThrow('图例、标签')
     const view = categoryChartView(original)
     view.data.series[0].push(5)
-    expect(() => categoryChartFromView(original, view.chartType, view.data)).toThrow('行列增删')
+    expect(() => categoryChartFromView(original, view.chartType, view.data)).toThrow('行列必须完整')
   })
   it('数值表格改数据保持原类型、行列及单元格身份，不把12万元解析成12', () => {
     const original = table(),

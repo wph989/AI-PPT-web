@@ -1,6 +1,6 @@
 <template>
   <section class="ai-test-section" aria-label="连接与能力测试" :aria-busy="busy">
-    <h3>{{ model ? '能力测试' : '目录连接测试' }}</h3>
+    <h3>{{ model ? '能力测试' : '连接测试' }}</h3>
     <p class="muted">测试当前已保存配置，使用固定样本，只发起一次请求。测试可能产生费用。</p>
     <p v-if="resource.lastTest" class="muted">
       最近测试：{{ labels[resource.lastTest.status] }} · {{ resource.lastTest.capability }} ·
@@ -33,7 +33,7 @@
         @click="start"
         native-type="button"
       >
-        {{ model ? '测试已保存模型' : '测试已保存供应商' }}
+        {{ model ? '测试已保存模型' : '开始测试' }}
       </ElButton>
       <button v-if="unknown" ref="retryButton" :disabled="busy" @click="send">
         核对测试受理结果

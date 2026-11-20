@@ -234,7 +234,7 @@
       </template>
       <div class="editor-actions">
         <ElButton
-          v-if="providerId || unknown"
+          v-if="unknown || (providerId && (mode === 'config' || !current || error))"
           :disabled="busy || catalogPending || testPending"
           @click="recover"
           native-type="button"

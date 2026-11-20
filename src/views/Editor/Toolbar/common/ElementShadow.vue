@@ -1,15 +1,12 @@
 <template>
   <div class="element-shadow">
     <div class="row">
-      <div style="width: 40%;">启用阴影：</div>
-      <div class="switch-wrapper" style="width: 60%;">
-        <Switch :value="hasShadow" @update:value="value => toggleShadow(value)" />
-      </div>
+      <Checkbox :value="hasShadow" @update:value="toggleShadow">启用阴影</Checkbox>
     </div>
     <template v-if="hasShadow && shadow">
       <div class="row">
         <div style="width: 40%;">水平阴影：</div>
-        <Slider 
+        <NumberInput label="水平阴影"
           style="width: 60%;"
           :min="-20" 
           :max="20" 
@@ -20,7 +17,7 @@
       </div>
       <div class="row">
         <div style="width: 40%;">垂直阴影：</div>
-        <Slider
+        <NumberInput label="垂直阴影"
           style="width: 60%;"
           :min="-20"
           :max="20"
@@ -31,7 +28,7 @@
       </div>
       <div class="row">
         <div style="width: 40%;">模糊距离：</div>
-        <Slider
+        <NumberInput label="阴影模糊距离"
           style="width: 60%;"
           :min="1"
           :max="30"
@@ -42,14 +39,14 @@
       </div>
       <div class="row">
         <div style="width: 40%;">阴影颜色：</div>
-        <Popover trigger="click" style="width: 60%;">
+        <Popover trigger="click" focus-content style="width: 60%;">
           <template #content>
             <ColorPicker
               :modelValue="shadow.color"
               @update:modelValue="value => updateShadow({ color: value })"
             />
           </template>
-          <ColorButton :color="shadow.color" />
+          <ColorButton aria-label="阴影颜色" :color="shadow.color" />
         </Popover>
       </div>
     </template>
@@ -62,11 +59,13 @@ import { storeToRefs } from 'pinia'
 import { useMainStore, useSlidesStore } from '@/store'
 import type { PPTElementShadow } from '@/types/slides'
 import useHistorySnapshot from '@/hooks/useHistorySnapshot'
+import tinycolor from 'tinycolor2'
 
 import ColorButton from '@/components/ColorButton.vue'
 import ColorPicker from '@/components/ColorPicker/index.vue'
-import Switch from '@/components/Switch.vue'
-import Slider from '@/components/Slider.vue'
+import Checkbox from '@/components/Checkbox.vue'
+// 数值输入沿用原生范围限制，并让键盘用户可以精确设置阴影偏移与模糊。
+import NumberInput from '@/components/NumberInput.vue'
 import Popover from '@/components/Popover.vue'
 
 const slidesStore = useSlidesStore()
@@ -94,7 +93,10 @@ const updateShadow = (shadowProps: Partial<PPTElementShadow>) => {
 const toggleShadow = (checked: boolean) => {
   if (!handleElement.value) return
   if (checked) {
-    const _shadow: PPTElementShadow = theme.value.shadow
+    // 云端无阴影主题投影为透明零偏移；开启效果时给出可见默认值，保留已有有效主题阴影。
+    const _shadow: PPTElementShadow = tinycolor(theme.value.shadow.color).getAlpha() > 0
+      ? { ...theme.value.shadow }
+      : { h: 3, v: 3, blur: 4, color: 'rgba(0, 0, 0, 0.25)' }
     slidesStore.updateElement({ id: handleElement.value.id, props: { shadow: _shadow } })
   }
   else {
@@ -107,12 +109,9 @@ const toggleShadow = (checked: boolean) => {
 <style lang="scss" scoped>
 .row {
   width: 100%;
-  height: 30px;
+  min-height: 38px;
   display: flex;
   align-items: center;
   margin-bottom: 10px;
-}
-.switch-wrapper {
-  text-align: right;
 }
 </style>

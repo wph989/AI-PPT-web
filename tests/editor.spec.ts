@@ -16,6 +16,1123 @@ import { createHash } from 'node:crypto'
 
 const browserErrors = new WeakMap<Page, string[]>()
 
+test('P05对象面板空状态、自动样式和方向键切换不改变正文，四档桌面可达', async ({ page }) => {
+  const f = await setup(page, false, 'chart')
+  const original = structuredClone(f.workspace.documentModel)
+  await page.getByRole('tab', { name: '对象', exact: true }).click()
+  const tools = page.locator('#editor-object-tools')
+  await expect(tools.getByRole('heading', { name: '选择一个对象', exact: true })).toBeVisible()
+  await expect(tools.locator('.tabs')).toHaveCount(0)
+  await page
+    .locator('.center-body .editable-element-chart .element-content')
+    .click({ position: { x: 20, y: 20 } })
+  await expect(tools.getByRole('heading', { name: '图表属性', exact: true })).toBeVisible()
+  await expect(page.locator('.chart-style-panel')).toBeVisible()
+  const style = tools.getByRole('button', { name: '样式', exact: true })
+  const position = tools.getByRole('button', { name: '位置', exact: true })
+  await style.focus()
+  await page.keyboard.press('ArrowRight')
+  await expect(position).toBeFocused()
+  await expect(position).toHaveAttribute('aria-pressed', 'true')
+  await page.keyboard.press('ArrowRight')
+  await expect(style).toBeFocused()
+  await page.keyboard.press('End')
+  await expect(position).toBeFocused()
+  await page.keyboard.press('Home')
+  await expect(style).toBeFocused()
+  await expect(tools.getByRole('button', { name: '动画', exact: true })).toBeDisabled()
+  for (const [width, height] of [
+    [1440, 1000],
+    [1920, 1000],
+    [2560, 1000],
+    [1440, 800],
+  ]) {
+    await page.setViewportSize({ width, height })
+    await expect(style).toBeInViewport()
+    await expect(
+      page.locator('.chart-style-panel').getByRole('button', { name: '编辑数据', exact: true })
+    ).toBeInViewport()
+    expect(await tools.evaluate((node) => node.scrollWidth <= node.clientWidth)).toBe(true)
+  }
+  await page.getByRole('button', { name: '保存正文', exact: true }).click()
+  await expect(page.getByText(/已保存 · 正文修订/).first()).toBeVisible()
+  expect(f.operations).toHaveLength(0)
+  expect(f.workspace.documentModel).toEqual(original)
+  expect(f.pageErrors).toEqual([])
+})
+
+test('P05对象面板多选保留可用位置页，回到单选恢复样式，锁定后自动退出样式', async ({ page }) => {
+  const f = await setup(page, false, false, [], false, { layerFixture: true })
+  const ids = f.workspace.documentModel.pages[0].elementOrder
+  const shape = (id: string) => page.locator(`#editable-element-${id} .element-content`)
+  await page.getByRole('tab', { name: '对象', exact: true }).click()
+  await shape(ids[0]).click({ position: { x: 20, y: 20 } })
+  const tools = page.locator('#editor-object-tools')
+  await expect(page.locator('.shape-style-panel')).toBeVisible()
+  await tools.getByRole('button', { name: '样式', exact: true }).focus()
+  await shape(ids[1]).click({ modifiers: ['Shift'], position: { x: 20, y: 20 } })
+  await expect(tools.getByRole('heading', { name: '已选中 2 个对象', exact: true })).toBeVisible()
+  await expect(tools.getByRole('button', { name: '位置（多选）', exact: true })).toHaveAttribute(
+    'aria-pressed',
+    'true'
+  )
+  await expect(tools.getByRole('button', { name: '样式（多选）', exact: true })).toHaveAttribute(
+    'title',
+    /分别选择对象/
+  )
+  await shape(ids[2]).click({ position: { x: 20, y: 20 } })
+  await expect(page.locator('.shape-style-panel')).toBeVisible()
+  await tools.getByRole('button', { name: '样式', exact: true }).focus()
+  await shape(ids[0]).click({ modifiers: ['Control'], position: { x: 20, y: 20 } })
+  await expect(tools.getByRole('heading', { name: '已选中 2 个对象', exact: true })).toBeVisible()
+  await shape(ids[1]).click({ position: { x: 20, y: 20 } })
+  const position = tools.getByRole('button', { name: '位置', exact: true })
+  await position.click()
+  await shape(ids[0]).click({ position: { x: 20, y: 20 } })
+  await expect(position).toHaveAttribute('aria-pressed', 'true')
+  await tools.getByRole('button', { name: '样式', exact: true }).click()
+  // 在既有选区上模拟运行时保护变更，覆盖“页签 key 未变而 enabled 改变”的回归。
+  await page.evaluate(async (id) => {
+    const path = '/src/store/slides.ts'
+    const element = (await import(path))
+      .useSlidesStore()
+      .currentSlide.elements.find((entry: { id: string }) => entry.id === id)
+    element.lock = true
+  }, ids[0])
+  await expect(position).toHaveAttribute('aria-pressed', 'true')
+  await expect(tools.getByRole('button', { name: '样式', exact: true })).toHaveAttribute(
+    'title',
+    /对象已锁定/
+  )
+  await expect(tools.locator('.content')).toHaveAttribute('inert', '')
+  await expect(tools.getByText('所选对象已锁定，可在“排列”中选择“解锁对象”。')).toBeVisible()
+  expect(f.operations).toHaveLength(0)
+  expect(f.pageErrors).toEqual([])
+})
+
+for (const [name, type] of [
+  ['柱状图', 'column'],
+  ['条形图', 'bar'],
+  ['折线图', 'line'],
+  ['面积图', 'area'],
+  ['饼图', 'pie'],
+  ['环形图', 'doughnut'],
+  ['散点图', 'scatter'],
+  ['雷达图', 'radar'],
+]) {
+  test(`P05新建${name}可键盘插入、保存与刷新，完整数据及身份保持`, async ({ page }) => {
+    const f = await setup(page, false, 'chart')
+    await page.getByRole('tab', { name: '插入', exact: true }).click()
+    await page.getByRole('button', { name: '插入图表', exact: true }).press('Enter')
+    const choice = page.locator('.chart-pool').getByRole('button', { name, exact: true })
+    await expect(page.locator('.chart-pool button').first()).toBeFocused()
+    await choice.press('Enter')
+    await page.getByRole('button', { name: '保存正文', exact: true }).click()
+    await expect(page.getByText(/已保存 · 正文修订/).first()).toBeVisible()
+    const added = f.workspace.documentModel.pages[0].elements.at(-1)!
+    expect(added.kind).toBe('chart')
+    if (added.kind !== 'chart') throw new Error('图表未保存')
+    expect(added.content.chartType).toBe(type)
+    expect(added.content.series[0].points.length).toBe(5)
+    expect(added.geometry.x + added.geometry.width).toBeLessThanOrEqual(
+      f.workspace.documentModel.pageSize.width
+    )
+    const saved = structuredClone(added.content)
+    await page.reload()
+    const canvas = page.locator(`#editable-element-${added.elementId} svg`)
+    await expect(canvas.first()).toBeVisible()
+    await page
+      .locator(`#editable-element-${added.elementId} .element-content`)
+      .dblclick({ position: { x: 20, y: 20 } })
+    const editor = page.locator('.chart-data-editor')
+    await expect(editor.getByLabel('图表项目数')).toHaveValue('5')
+    await expect(editor.locator('#cell-1-1')).toHaveValue('12')
+    await editor.getByRole('button', { name: '取消', exact: true }).press('Enter')
+    expect(f.workspace.documentModel.pages[0].elements.at(-1)).toMatchObject({ content: saved })
+    expect(f.pageErrors).toEqual([])
+  })
+}
+
+test('P05图表数据扩展、类型与完整配色保存复开，四档桌面弹层和属性可达', async ({ page }, info) => {
+  test.setTimeout(90000)
+  const f = await setup(page, false, 'chart')
+  const original = f.workspace.documentModel.pages[0].elements[0]
+  const chart = page.locator(`#editable-element-${original.elementId} .element-content`)
+  await chart.dblclick({ position: { x: 20, y: 20 } })
+  const editor = page.locator('.chart-data-editor')
+  await expect(editor.locator('#cell-1-1')).toBeFocused()
+  await editor.locator('#cell-1-1').evaluate((node) => {
+    const clipboardData = new DataTransfer()
+    clipboardData.setData('text/plain', '12\t20\n18\t30\n24\t40')
+    node.dispatchEvent(
+      new ClipboardEvent('paste', { clipboardData, bubbles: true, cancelable: true })
+    )
+  })
+  await expect(editor.getByLabel('图表项目数')).toHaveValue('3')
+  await expect(editor.getByLabel('图表数据列数')).toHaveValue('2')
+  await expect(editor.locator('#cell-3-2')).toHaveValue('40')
+  await editor.locator('#cell-1-1').press('Enter')
+  await expect(editor.locator('#cell-2-1')).toBeFocused()
+  await editor.getByRole('button', { name: '更换类型', exact: true }).press('Enter')
+  await page.getByRole('button', { name: '饼图', exact: true }).press('Enter')
+  await editor.getByRole('button', { name: '确认', exact: true }).press('Enter')
+  await expect(editor.getByRole('alert')).toContainText('一个非负系列')
+  await editor.getByRole('button', { name: '更换类型', exact: true }).click()
+  await page.getByRole('button', { name: '折线图', exact: true }).press('Enter')
+  for (const [width, height] of [
+    [1440, 1000],
+    [1920, 1000],
+    [2560, 1000],
+    [1440, 800],
+  ]) {
+    await page.setViewportSize({ width, height })
+    const dialog = page.getByRole('dialog', { name: '编辑图表数据', exact: true })
+    const box = (await dialog.locator('.modal-content').boundingBox())!
+    expect(box.y).toBeGreaterThanOrEqual(20)
+    expect(box.y + box.height).toBeLessThanOrEqual(height - 20)
+    expect(await dialog.evaluate((node) => node.scrollWidth <= node.clientWidth)).toBe(true)
+    await expect(editor.getByRole('button', { name: '确认', exact: true })).toBeInViewport()
+    await page.screenshot({ path: info.outputPath(`chart-data-${width}x${height}.png`) })
+  }
+  await editor.getByRole('button', { name: '确认', exact: true }).click()
+  // 数据编辑确认须保留原图表选择，且不能把粘贴内容泄漏为新的画布文本。
+  await expect(page.locator('.editable-element')).toHaveCount(1)
+  await page.getByRole('tab', { name: '对象', exact: true }).click()
+  await page
+    .locator('#editor-object-tools')
+    .getByRole('button', { name: '样式', exact: true })
+    .click()
+  const panel = page.locator('.chart-style-panel')
+  await panel.getByRole('checkbox', { name: '堆叠样式', exact: true }).press('Space')
+  await panel.getByRole('checkbox', { name: '使用平滑曲线', exact: true }).press('Space')
+  await panel.getByRole('button', { name: '图表配色', exact: true }).press('Enter')
+  await page.getByRole('button', { name: '图表预置配色1', exact: true }).press('Enter')
+  for (const [name, hex] of [
+    ['图表坐标与文字颜色', '#123456'],
+    ['图表网格颜色', '#b0bfd0'],
+  ]) {
+    await panel.getByRole('button', { name, exact: true }).press('Enter')
+    await page.getByRole('textbox', { name: '颜色十六进制值', exact: true }).fill(hex)
+    await page.keyboard.press('Escape')
+    // 弹层带退出动画，等真实关闭后再打开下一项，同时验证焦点返回原按钮。
+    await expect(page.getByRole('textbox', { name: '颜色十六进制值', exact: true })).toHaveCount(0)
+    await expect(panel.getByRole('button', { name, exact: true })).toBeFocused()
+  }
+  await page.getByRole('button', { name: '保存正文', exact: true }).click()
+  await expect(page.getByText(/已保存 · 正文修订/).first()).toBeVisible()
+  const saved = f.workspace.documentModel.pages[0].elements[0]
+  if (saved.kind !== 'chart' || !('categories' in saved.content)) throw new Error('分类图表丢失')
+  expect(saved.content.categories).toHaveLength(3)
+  expect(saved.content.series).toHaveLength(2)
+  expect(saved.content.series[0].points[0].pointId).toBe('00000000-0000-4000-8000-000000000043')
+  expect(saved.content.appearance).toMatchObject({
+    stacked: true,
+    smooth: true,
+    textColor: { value: '#123456' },
+    gridColor: { value: '#b0bfd0' },
+  })
+  expect(saved.content.appearance?.palette).toHaveLength(6)
+  await page.reload()
+  await chart.click({ position: { x: 20, y: 20 } })
+  await page.getByRole('tab', { name: '对象', exact: true }).click()
+  await page
+    .locator('#editor-object-tools')
+    .getByRole('button', { name: '样式', exact: true })
+    .click()
+  await expect(panel.getByRole('checkbox', { name: '使用平滑曲线', exact: true })).toBeChecked()
+  for (const [width, height] of [
+    [1440, 1000],
+    [1920, 1000],
+    [2560, 1000],
+    [1440, 800],
+  ]) {
+    await page.setViewportSize({ width, height })
+    await panel.getByRole('button', { name: '编辑数据', exact: true }).scrollIntoViewIfNeeded()
+    expect(await panel.evaluate((node) => node.scrollWidth <= node.clientWidth)).toBe(true)
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
+    await page.screenshot({ path: info.outputPath(`chart-properties-${width}x${height}.png`) })
+  }
+  expect(f.pageErrors).toEqual([])
+})
+
+test('P05图片属性保存裁剪、翻转、外观与替代文本，替换交接来源面板且保留画布', async ({
+  page,
+}, info) => {
+  test.setTimeout(60000)
+  const f = await setup(page, false, 'image', ['source.search'])
+  await page.route(`**/api/v1/decks/${f.workspace.deck.id}/source-policy`, (route) =>
+    route.fulfill({ json: f.workspace.sourcePolicy })
+  )
+  const original = structuredClone(f.workspace.documentModel.pages[0].elements[0])
+  if (original.kind !== 'image') throw new Error('图片夹具无效')
+  const image = page.locator(`#editable-element-${original.elementId} .element-content`)
+  await image.click()
+  await page.getByRole('tab', { name: '对象', exact: true }).click()
+  await page
+    .locator('#editor-object-tools')
+    .getByRole('button', { name: '样式', exact: true })
+    .click()
+  const panel = page.locator('.image-style-panel')
+  await panel.getByRole('button', { name: '水平翻转', exact: true }).press('Enter')
+  await panel.getByRole('textbox', { name: '图片不透明度（%）', exact: true }).fill('75')
+  await panel.getByRole('textbox', { name: '图片不透明度（%）', exact: true }).press('Enter')
+  const outline = panel.getByRole('checkbox', { name: '启用边框', exact: true })
+  await expect(outline).not.toBeChecked()
+  await outline.focus()
+  await expect(outline).toBeFocused()
+  await outline.press('Space')
+  await expect(outline).toBeChecked()
+  await panel.getByRole('textbox', { name: '边框粗细', exact: true }).fill('3')
+  await panel.getByRole('textbox', { name: '边框粗细', exact: true }).press('Enter')
+  const shadow = panel.getByRole('checkbox', { name: '启用阴影', exact: true })
+  await shadow.focus()
+  await shadow.press('Space')
+  await expect(shadow).toBeChecked()
+  const alt = panel.getByRole('textbox', { name: '图片替代文本', exact: true })
+  await alt.fill('图片中文替代说明')
+  await panel.getByRole('button', { name: '裁剪比例', exact: true }).click()
+  await page.getByRole('button', { name: '4:3', exact: true }).press('Enter')
+  await expect(page.locator('.image-clip-handler')).toBeVisible()
+  await page.keyboard.press('Enter')
+  await expect(page.locator('.image-clip-handler')).toHaveCount(0)
+  await page.getByRole('button', { name: '保存正文', exact: true }).click()
+  await expect(page.getByText(/已保存 · 正文修订/).first()).toBeVisible()
+  const saved = f.workspace.documentModel.pages[0].elements[0]
+  if (saved.kind !== 'image') throw new Error('图片身份丢失')
+  expect(saved.content).toMatchObject({
+    assetId: original.content.assetId,
+    altText: '图片中文替代说明',
+    attribution: original.content.attribution,
+    crop: { top: 0.125, bottom: 0.125 },
+  })
+  expect(saved.geometry.flipX).toBe(true)
+  expect(saved.style).toMatchObject({ opacity: 0.75, line: { width: 2.16 } })
+  expect(saved.style.shadow?.color.alpha).toBeGreaterThan(0)
+  await page.reload()
+  await expect(page.locator(`#editable-element-${original.elementId} img`).first()).toHaveAttribute(
+    'alt',
+    '图片中文替代说明'
+  )
+  await image.click()
+  await page.getByRole('tab', { name: '对象', exact: true }).click()
+  await page
+    .locator('#editor-object-tools')
+    .getByRole('button', { name: '样式', exact: true })
+    .click()
+  await expect(alt).toHaveValue('图片中文替代说明')
+  await expect(panel.getByRole('textbox', { name: '垂直阴影', exact: true })).toHaveValue('3')
+  const operationCount = f.operations.length
+  await panel.getByRole('button', { name: '裁剪图片', exact: true }).press('Enter')
+  const cropRegion = page.getByRole('group', { name: /^图片裁剪区域/ })
+  await expect(cropRegion).toBeFocused()
+  const cropFrame = cropRegion.locator('.operate')
+  const initialFrame = await cropFrame.getAttribute('style')
+  await cropRegion.press('ArrowDown')
+  await expect(cropFrame).not.toHaveAttribute('style', initialFrame!)
+  await cropRegion.press('Shift+ArrowLeft')
+  await cropRegion.press('Escape')
+  await expect(cropRegion).toHaveCount(0)
+  expect(f.operations.length).toBe(operationCount)
+  await panel.getByRole('button', { name: '裁剪图片', exact: true }).press('Enter')
+  await expect(cropRegion).toBeFocused()
+  await cropRegion.press('Shift+ArrowLeft')
+  await cropRegion.press('Enter')
+  await page.getByRole('button', { name: '保存正文', exact: true }).click()
+  await expect(page.getByText(/已保存 · 正文修订/).first()).toBeVisible()
+  const cropped = f.workspace.documentModel.pages[0].elements[0]
+  if (cropped.kind !== 'image') throw new Error('图片身份丢失')
+  expect(cropped.content.crop.right).toBeGreaterThan(saved.content.crop.right)
+  expect(cropped.geometry.width).toBeLessThan(saved.geometry.width)
+  expect(cropped.content.attribution).toEqual(original.content.attribution)
+  for (const [width, height] of [
+    [1440, 1000],
+    [1920, 1000],
+    [2560, 1000],
+    [1440, 800],
+  ]) {
+    await page.setViewportSize({ width, height })
+    await panel.getByRole('button', { name: '裁剪图片', exact: true }).scrollIntoViewIfNeeded()
+    expect(await panel.evaluate((element) => element.scrollWidth <= element.clientWidth)).toBe(true)
+    await page.screenshot({ path: info.outputPath(`image-properties-${width}x${height}.png`) })
+    await panel.getByRole('button', { name: '替换图片', exact: true }).scrollIntoViewIfNeeded()
+    await expect(panel.getByRole('button', { name: '替换图片', exact: true })).toBeInViewport()
+  }
+  await panel.getByRole('button', { name: '替换图片', exact: true }).click()
+  await expect(page.getByRole('tab', { name: '资料', exact: true })).toHaveAttribute(
+    'aria-selected',
+    'true'
+  )
+  await expect(page.locator('.source-policy-panel')).toHaveJSProperty('open', true)
+  await expect(page.getByRole('textbox', { name: '配图关键词', exact: true })).toBeFocused()
+  await expect(page.locator('.pptist-editor')).toBeVisible()
+  expect(f.pageErrors).toEqual([])
+})
+
+test('P05绑定对象的连接线可保存外观，类型和方向入口保持绑定语义', async ({ page }) => {
+  const f = await setup(page, false, false, [], false, { linkedConnectorFixture: true })
+  const original = structuredClone(f.workspace.documentModel.pages[0].elements[1])
+  if (original.kind !== 'connector') throw new Error('绑定连接线夹具无效')
+  const path = page.locator(`#editable-element-${original.elementId} .line-path`).first()
+  const point = await path.evaluate((element) => {
+    const p = (element as SVGPathElement)
+      .getPointAtLength(90)
+      .matrixTransform((element as SVGPathElement).getScreenCTM()!)
+    return { x: p.x, y: p.y }
+  })
+  await page.mouse.click(point.x, point.y)
+  await page.getByRole('tab', { name: '对象', exact: true }).click()
+  await page
+    .locator('#editor-object-tools')
+    .getByRole('button', { name: '样式', exact: true })
+    .click()
+  const panel = page.locator('.line-style-panel')
+  await expect(
+    panel.getByText('此连接线已绑定对象，可调整外观；路径与方向保持绑定。')
+  ).toBeVisible()
+  for (const button of await panel
+    .getByRole('group', { name: '线条类型', exact: true })
+    .getByRole('button')
+    .all())
+    await expect(button).toBeDisabled()
+  await expect(panel.getByRole('button', { name: '交换方向', exact: true })).toBeDisabled()
+  const width = panel.getByRole('textbox', { name: '线条宽度', exact: true })
+  await width.fill('5')
+  await width.press('Enter')
+  await page.getByRole('button', { name: '保存正文', exact: true }).click()
+  await expect(page.getByText(/已保存 · 正文修订/).first()).toBeVisible()
+  const confirmed = f.workspace.documentModel.pages[0].elements.find(
+    (element) => element.elementId === original.elementId
+  )!
+  expect(confirmed.content).toEqual(original.content)
+  expect(confirmed.geometry).toEqual(original.geometry)
+  expect(confirmed.style.line?.width).toBeCloseTo(3.6)
+  expect(f.pageErrors).toEqual([])
+})
+
+test('P05线条属性键盘操作、曲线换型、阴影及反向保存复开，四档面板可达', async ({ page }, info) => {
+  test.setTimeout(60000)
+  const f = await setup(page)
+  await page.getByRole('tab', { name: '插入', exact: true }).click()
+  await page.getByRole('button', { name: '插入线条', exact: true }).click()
+  await page
+    .getByRole('region', { name: '线条库', exact: true })
+    .getByRole('button', { name: '箭头直线', exact: true })
+    .click()
+  const bounds = (await page.locator('.center-body .viewport-wrapper').boundingBox())!
+  await page.mouse.move(bounds.x + bounds.width * 0.12, bounds.y + bounds.height * 0.15)
+  await page.mouse.down()
+  await page.mouse.move(bounds.x + bounds.width * 0.42, bounds.y + bounds.height * 0.42, {
+    steps: 10,
+  })
+  await page.mouse.up()
+  const openStyle = async () => {
+    await page.getByRole('tab', { name: '对象', exact: true }).click()
+    await page
+      .locator('#editor-object-tools')
+      .getByRole('button', { name: '样式', exact: true })
+      .click()
+  }
+  await openStyle()
+  const panel = page.locator('.line-style-panel')
+  await panel.getByRole('button', { name: '切换为二次曲线', exact: true }).press('Enter')
+  await expect(panel.getByRole('button', { name: '切换为二次曲线', exact: true })).toHaveAttribute(
+    'aria-pressed',
+    'true'
+  )
+  await panel.getByRole('button', { name: '切换为三次曲线', exact: true }).press('Space')
+  await panel.getByRole('combobox', { name: '线条样式', exact: true }).click()
+  await page.getByRole('option', { name: '虚线', exact: true }).click()
+  await panel.getByRole('button', { name: '线条颜色', exact: true }).press('Enter')
+  const color = page.getByRole('textbox', { name: '颜色十六进制值', exact: true })
+  await expect(color).toBeFocused()
+  await color.fill('0F766E')
+  await color.press('Escape')
+  await expect(panel.getByRole('button', { name: '线条颜色', exact: true })).toBeFocused()
+  await panel.getByRole('textbox', { name: '线条宽度', exact: true }).fill('4')
+  await panel.getByRole('textbox', { name: '线条宽度', exact: true }).press('Enter')
+  await panel.getByRole('combobox', { name: '起点样式', exact: true }).click()
+  await page.getByRole('option', { name: '圆点', exact: true }).click()
+  const shadow = panel.getByRole('checkbox', { name: '启用阴影', exact: true })
+  await shadow.focus()
+  await shadow.press('Space')
+  await expect(shadow).toBeChecked()
+  await panel.getByRole('textbox', { name: '水平阴影', exact: true }).fill('3')
+  await panel.getByRole('textbox', { name: '水平阴影', exact: true }).press('Enter')
+  await page.getByRole('button', { name: '保存正文', exact: true }).click()
+  await expect(page.getByText(/已保存 · 正文修订/).first()).toBeVisible()
+  const original = structuredClone(
+    f.workspace.documentModel.pages[0].elements.find((element) => element.kind === 'connector')!
+  )
+  if (original.kind !== 'connector') throw new Error('线条未保存')
+  expect(original.style).toMatchObject({
+    line: { dash: 'dash', color: { value: '#0f766e' } },
+    shadow: { offset: { x: 2.16 } },
+  })
+  expect(original.content).toMatchObject({ startMarker: 'oval', endMarker: 'triangle' })
+  expect(original.content.path.commands[1].kind).toBe('cubic')
+  await panel.getByRole('button', { name: '交换方向', exact: true }).click()
+  await page.getByRole('button', { name: '保存正文', exact: true }).click()
+  await expect(page.getByText(/已保存 · 正文修订/).first()).toBeVisible()
+  const reversed = structuredClone(
+    f.workspace.documentModel.pages[0].elements.find(
+      (element) => element.elementId === original.elementId
+    )!
+  )
+  if (reversed.kind !== 'connector') throw new Error('反向后身份丢失')
+  const before = original.content.path.commands[1],
+    after = reversed.content.path.commands[1]
+  if (before.kind !== 'cubic' || after.kind !== 'cubic') throw new Error('三次曲线类型丢失')
+  expect(after.control1).toEqual(before.control2)
+  expect(after.control2).toEqual(before.control1)
+  expect(reversed.style).toEqual(original.style)
+  await page.reload()
+  const line = page.locator(`#editable-element-${original.elementId} .line-path`).first()
+  await expect(line).toBeVisible()
+  // 点击真实笔画上的点，避免曲线包围盒中心落在空白处，不能用强制点击代替可用性。
+  const point = await line.evaluate((element) => {
+    const path = element as SVGPathElement
+    const p = path
+      .getPointAtLength(path.getTotalLength() * 0.2)
+      .matrixTransform(path.getScreenCTM()!)
+    return { x: p.x, y: p.y }
+  })
+  await page.mouse.click(point.x, point.y)
+  await openStyle()
+  await expect(panel.getByRole('button', { name: '切换为三次曲线', exact: true })).toHaveAttribute(
+    'aria-pressed',
+    'true'
+  )
+  await expect(panel.getByRole('textbox', { name: '线条宽度', exact: true })).toHaveValue('4')
+  await expect(shadow).toBeChecked()
+  for (const [width, height] of [
+    [1440, 1000],
+    [1920, 1000],
+    [2560, 1000],
+    [1440, 800],
+  ]) {
+    await page.setViewportSize({ width, height })
+    await page.locator('.editor-side-content:has(#editor-object-tools)').evaluate((element) => {
+      element.scrollTop = 0
+    })
+    await expect(
+      panel.getByRole('button', { name: '切换为三次曲线', exact: true })
+    ).toBeInViewport()
+    expect(await panel.evaluate((element) => element.scrollWidth <= element.clientWidth)).toBe(true)
+    await page.screenshot({ path: info.outputPath(`line-properties-${width}x${height}.png`) })
+    await panel.getByRole('button', { name: '阴影颜色', exact: true }).scrollIntoViewIfNeeded()
+    await expect(panel.getByRole('button', { name: '阴影颜色', exact: true })).toBeInViewport()
+  }
+  expect(f.pageErrors).toEqual([])
+})
+
+test('P05表格属性可达，单元格样式、整表主题和边框保存刷新，四档面板可滚动', async ({
+  page,
+}, info) => {
+  test.setTimeout(60000)
+  const f = await setup(page)
+  await page.getByRole('tab', { name: '插入', exact: true }).click()
+  await page.getByRole('button', { name: '插入表格', exact: true }).click()
+  await page
+    .getByRole('region', { name: '插入表格', exact: true })
+    .getByRole('button', { name: '3 行 3 列', exact: true })
+    .click()
+  const save = async () => {
+    await page.getByRole('button', { name: '保存正文', exact: true }).click()
+    await expect(page.getByText('正文已由服务器确认。')).toBeVisible()
+  }
+  const table = () => {
+    const element = f.workspace.documentModel.pages[0].elements.find(
+      (item) => item.kind === 'table'
+    )!
+    if (element.kind !== 'table') throw new Error('表格未保存')
+    return element
+  }
+  await save()
+  const original = structuredClone(table())
+  await page.reload()
+  await page.locator('.center-body .table-mask').dblclick()
+  await page.locator('.center-body [data-cell-index="1_1"]').click({ position: { x: 8, y: 8 } })
+  await page.getByRole('tab', { name: '对象', exact: true }).click()
+  await page
+    .locator('#editor-object-tools')
+    .getByRole('button', { name: '样式', exact: true })
+    .click()
+  const panel = page.locator('.table-style-panel')
+  await expect(panel).toContainText('已选 1 个单元格')
+  await panel.getByRole('button', { name: '表格加粗', exact: true }).press('Enter')
+  await panel.getByRole('button', { name: '表格水平居中', exact: true }).click()
+  await panel.getByRole('button', { name: '表格垂直居中', exact: true }).click()
+  await panel.getByRole('combobox', { name: '表格字号', exact: true }).click()
+  await page.getByRole('option', { name: '24px', exact: true }).click()
+  await panel.getByRole('button', { name: '单元格填充', exact: true }).press('Enter')
+  const color = page.getByRole('textbox', { name: '颜色十六进制值', exact: true })
+  await expect(color).toBeFocused()
+  await color.fill('AABBCC')
+  await color.press('Escape')
+  await expect(panel.getByRole('button', { name: '单元格填充', exact: true })).toBeFocused()
+  await panel.getByRole('combobox', { name: '边框样式', exact: true }).click()
+  await page.getByRole('option', { name: '虚线', exact: true }).click()
+  await panel.getByRole('textbox', { name: '边框粗细', exact: true }).fill('3')
+  await panel.getByRole('textbox', { name: '边框粗细', exact: true }).press('Enter')
+  await save()
+  const selected = table().content.cells[4]
+  expect(selected.cellId).toBe(original.content.cells[4].cellId)
+  expect(selected.style).toMatchObject({
+    fill: { color: { value: '#aabbcc' } },
+    verticalAlign: 'middle',
+  })
+  expect(selected.text.paragraphs[0]).toMatchObject({
+    paragraphStyle: { alignment: 'center' },
+    runs: [{ runStyle: { bold: true } }],
+  })
+  expect(table().content.cells[3]).toEqual(original.content.cells[3])
+  expect(table().style.line).toMatchObject({ dash: 'dash' })
+  await page.reload()
+  await page.locator('.center-body .table-mask').click()
+  await page.getByRole('tab', { name: '对象', exact: true }).click()
+  await page
+    .locator('#editor-object-tools')
+    .getByRole('button', { name: '样式', exact: true })
+    .click()
+  await panel.getByRole('button', { name: '表格主题颜色', exact: true }).click()
+  await color.fill('BB2255')
+  await color.press('Escape')
+  await panel.getByRole('checkbox', { name: '汇总行', exact: true }).focus()
+  await page.keyboard.press('Space')
+  await expect(panel.getByRole('checkbox', { name: '汇总行', exact: true })).toBeChecked()
+  await panel.getByRole('button', { name: '应用主题到整表', exact: true }).click()
+  await save()
+  expect(table().content.cells[0].style.fill).toMatchObject({ color: { value: '#bb2255' } })
+  expect(table().content.cells[8].style.fill).toMatchObject({ color: { value: '#bb2255' } })
+  const themed = structuredClone(table())
+  const savedOperations = f.operations.length
+  await page.reload()
+  await page.locator('.center-body .table-mask').dblclick()
+  await page.locator('.center-body [data-cell-index="1_1"]').click({ position: { x: 8, y: 8 } })
+  await page.getByRole('tab', { name: '对象', exact: true }).click()
+  await page
+    .locator('#editor-object-tools')
+    .getByRole('button', { name: '样式', exact: true })
+    .click()
+  await expect(panel.getByRole('button', { name: '表格加粗', exact: true })).toHaveAttribute(
+    'aria-pressed',
+    'true'
+  )
+  await expect(panel.getByRole('combobox', { name: '表格字号', exact: true })).toContainText('24px')
+  expect(table()).toEqual(themed)
+  for (const [width, height] of [
+    [1440, 1000],
+    [1920, 1000],
+    [2560, 1000],
+    [1440, 800],
+  ]) {
+    await page.setViewportSize({ width, height })
+    await panel
+      .getByRole('button', { name: '应用主题到整表', exact: true })
+      .scrollIntoViewIfNeeded()
+    await expect(
+      panel.getByRole('button', { name: '应用主题到整表', exact: true })
+    ).toBeInViewport()
+    expect(await panel.evaluate((element) => element.scrollWidth <= element.clientWidth)).toBe(true)
+    expect(
+      await page
+        .locator('.editor-workspace')
+        .evaluate((element) => element.scrollWidth <= element.clientWidth)
+    ).toBe(true)
+    await page.screenshot({ path: info.outputPath(`table-properties-${width}x${height}.png`) })
+  }
+  // 此夹具不提供服务端历史；验证刷新和四档布局测量没有追加正文，历史交接另走真实后端。
+  expect(f.operations.length).toBe(savedOperations)
+  expect(f.pageErrors).toEqual([])
+})
+
+test('P05新增表格键盘选择、正文保存与刷新，四档桌面尺寸面板', async ({ page }, info) => {
+  test.setTimeout(60000)
+  const f = await setup(page)
+  await page.getByRole('tab', { name: '插入', exact: true }).click()
+  const trigger = page.getByRole('button', { name: '插入表格', exact: true })
+  await trigger.press('Enter')
+  const panel = page.getByRole('region', { name: '插入表格', exact: true })
+  await expect(panel.getByRole('button', { name: '1 行 1 列', exact: true })).toBeFocused()
+  for (const [width, height] of [
+    [1440, 1000],
+    [1920, 1000],
+    [2560, 1000],
+    [1440, 800],
+  ]) {
+    await page.setViewportSize({ width, height })
+    await expect(panel).toBeInViewport()
+    const box = (await panel.boundingBox())!
+    expect(box.x + box.width).toBeLessThanOrEqual(width)
+    expect(box.y + box.height).toBeLessThanOrEqual(height)
+    expect(await panel.evaluate((element) => element.scrollWidth <= element.clientWidth)).toBe(true)
+    await expect(panel.getByRole('button', { name: '10 行 10 列', exact: true })).toBeInViewport()
+    await page.screenshot({ path: info.outputPath(`table-picker-${width}x${height}.png`) })
+  }
+  await page.keyboard.press('Escape')
+  await expect(trigger).toBeFocused()
+  await trigger.press('Enter')
+  await page.keyboard.press('ArrowRight')
+  await page.keyboard.press('ArrowRight')
+  await page.keyboard.press('ArrowDown')
+  await page.keyboard.press('ArrowDown')
+  await expect(panel.getByRole('button', { name: '3 行 3 列', exact: true })).toBeFocused()
+  await page.keyboard.press('Enter')
+  await expect(page.locator('.center-body.canvas')).toBeFocused()
+  await page.getByRole('button', { name: '保存正文', exact: true }).click()
+  await expect.poll(() => f.operations.length).toBe(1)
+  await expect(page.getByText(/已保存 · 正文修订/).first()).toBeVisible()
+  const table = structuredClone(
+    f.workspace.documentModel.pages[0].elements.find((element) => element.kind === 'table')!
+  )
+  if (table.kind !== 'table') throw new Error('新增表格未保存')
+  expect(table.content.cells).toHaveLength(9)
+  await page.reload()
+  await expect(page.locator(`#editable-element-${table.elementId} table`)).toBeVisible()
+  const tableView = page.locator(`#editable-element-${table.elementId}`)
+  await tableView.locator('.table-mask').dblclick()
+  await tableView.locator('[data-cell-index="0_0"]').click({ position: { x: 8, y: 8 } })
+  const cellEditor = tableView.locator('[contenteditable="true"]')
+  await cellEditor.fill('产品规划')
+  await cellEditor.press('Shift+F10')
+  const menu = page.getByRole('menu', { name: '操作菜单', exact: true })
+  await expect(menu.getByRole('menuitem', { name: '插入列', exact: false }).first()).toBeFocused()
+  await page.keyboard.press('Escape')
+  await expect(menu).toHaveCount(0)
+  await expect(cellEditor).toBeFocused()
+  await cellEditor.press('Shift+F10')
+  await page.keyboard.press('ArrowDown')
+  await page.keyboard.press('ArrowRight')
+  await expect(page.getByRole('menuitem', { name: '到上方', exact: true })).toBeFocused()
+  await page.keyboard.press('Enter')
+  await page.getByRole('button', { name: '保存正文', exact: true }).click()
+  await expect.poll(() => f.operations.length).toBe(2)
+  await expect(page.getByText(/已保存 · 正文修订/).first()).toBeVisible()
+  const updated = f.workspace.documentModel.pages[0].elements.find(
+    (element) => element.elementId === table.elementId
+  )!
+  if (updated.kind !== 'table') throw new Error('表格身份丢失')
+  expect(updated.content.rows).toHaveLength(4)
+  expect(
+    updated.content.cells.find((cell) => cell.cellId === table.content.cells[0].cellId)?.value
+  ).toEqual({ kind: 'text', value: '产品规划' })
+  await page.getByRole('tab', { name: '插入', exact: true }).click()
+  await trigger.click()
+  await panel.getByRole('button', { name: '自定义尺寸', exact: true }).click()
+  await expect(panel.getByRole('spinbutton', { name: '表格行数' })).toBeFocused()
+  await panel.getByRole('spinbutton', { name: '表格行数' }).fill('1.5')
+  await panel.getByRole('button', { name: '插入表格', exact: true }).click()
+  await expect(panel).toBeVisible()
+  expect(f.operations.length).toBe(2)
+  await panel.getByRole('spinbutton', { name: '表格行数' }).fill('2')
+  await panel.getByRole('spinbutton', { name: '表格列数' }).fill('4')
+  await page.screenshot({ path: info.outputPath('table-custom-1440x800.png') })
+  await panel.getByRole('button', { name: '插入表格', exact: true }).click()
+  await page.getByRole('button', { name: '保存正文', exact: true }).click()
+  await expect.poll(() => f.operations.length).toBe(3)
+  await expect(page.getByText(/已保存 · 正文修订/).first()).toBeVisible()
+  await page.reload()
+  await expect(page.locator('.center-body .editable-element-table table')).toHaveCount(2)
+  await page.screenshot({ path: info.outputPath('saved-tables-1440x800.png') })
+  expect(f.pageErrors).toEqual([])
+})
+
+test('P05线条库键盘选择与曲线控制点保存复开，四档桌面弹层无溢出', async ({ page }, info) => {
+  const f = await setup(page)
+  await page.getByRole('tab', { name: '插入', exact: true }).click()
+  const trigger = page.getByRole('button', { name: '插入线条', exact: true })
+  await trigger.press('Enter')
+  const pool = page.getByRole('region', { name: '线条库', exact: true })
+  await expect(pool.getByRole('button', { name: '直线', exact: true })).toBeFocused()
+  await expect(pool.getByRole('button')).toHaveCount(9)
+  for (const [width, height] of [
+    [1440, 1000],
+    [1920, 1000],
+    [2560, 1000],
+    [1440, 800],
+  ]) {
+    await page.setViewportSize({ width, height })
+    await expect(pool).toBeInViewport()
+    const bounds = (await pool.boundingBox())!
+    expect(bounds.y + bounds.height).toBeLessThanOrEqual(height)
+    expect(await pool.evaluate((element) => element.scrollWidth <= element.clientWidth)).toBe(true)
+    await page.screenshot({ path: info.outputPath(`line-pool-${width}x${height}.png`) })
+  }
+  await page.keyboard.press('Escape')
+  await expect(trigger).toBeFocused()
+  await trigger.press('Enter')
+  await expect(pool.getByRole('button', { name: '直线', exact: true })).toBeFocused()
+  await page.keyboard.press('ArrowRight')
+  await page.keyboard.press('ArrowRight')
+  await expect(pool.getByRole('button', { name: '箭头直线', exact: true })).toBeFocused()
+  await page.keyboard.press('Enter')
+  await expect(page.locator('.center-body.canvas')).toBeFocused()
+  const draw = async (offset: number) => {
+    const bounds = (await page.locator('.center-body .viewport-wrapper').boundingBox())!
+    await page.mouse.move(bounds.x + bounds.width * 0.1, bounds.y + bounds.height * offset)
+    await page.mouse.down()
+    await page.mouse.move(
+      bounds.x + bounds.width * 0.35,
+      bounds.y + bounds.height * (offset + 0.2),
+      { steps: 10 }
+    )
+    await page.mouse.up()
+  }
+  await draw(0.15)
+  await page.getByRole('button', { name: '保存正文', exact: true }).click()
+  await expect.poll(() => f.operations.length).toBe(1)
+  await expect(page.getByText(/已保存 · 正文修订/).first()).toBeVisible()
+  const created = structuredClone(
+    f.workspace.documentModel.pages[0].elements.find(
+      (element) => element.elementId !== draftIds.shape
+    )!
+  )
+  expect(created).toMatchObject({ kind: 'connector', content: { endMarker: 'triangle' } })
+  await page.reload()
+  await expect(
+    page.locator(`#editable-element-${created.elementId} .line-path`).first()
+  ).toBeVisible()
+  await page.getByRole('tab', { name: '插入', exact: true }).click()
+  await trigger.click()
+  await pool.getByRole('button', { name: '二次曲线箭头', exact: true }).click()
+  await draw(0.55)
+  const handle = page.locator('.line-element-operate .operate-resize-handler').nth(2)
+  const handleBounds = (await handle.boundingBox())!
+  await page.mouse.move(
+    handleBounds.x + handleBounds.width / 2,
+    handleBounds.y + handleBounds.height / 2
+  )
+  await page.mouse.down()
+  await page.mouse.move(handleBounds.x + 45, handleBounds.y - 45, { steps: 10 })
+  await page.mouse.up()
+  await page.getByRole('button', { name: '保存正文', exact: true }).click()
+  await expect.poll(() => f.operations.length).toBe(2)
+  await expect(page.getByText(/已保存 · 正文修订/).first()).toBeVisible()
+  const curve = structuredClone(
+    f.workspace.documentModel.pages[0].elements.find(
+      (element) => ![draftIds.shape, created.elementId].includes(element.elementId)
+    )!
+  )
+  if (curve.kind !== 'connector') throw new Error('曲线未保存')
+  expect(curve.content.path.commands[1].kind).toBe('quadratic')
+  const segment = curve.content.path.commands[1]
+  if (segment.kind !== 'quadratic') throw new Error('曲线控制点类型错误')
+  expect(segment.control.x).not.toBeCloseTo(segment.point.x / 2, 3)
+  await page.reload()
+  await expect(
+    page.locator(`#editable-element-${curve.elementId} .line-path`).first()
+  ).toBeVisible()
+  expect(f.pageErrors).toEqual([])
+})
+
+test('P05路径绘制各类曲线保存复开，模态键盘焦点和短窗口布局', async ({ page }, info) => {
+  const f = await setup(page)
+  await page.getByRole('tab', { name: '插入', exact: true }).click()
+  const more = page.getByRole('button', { name: '更多形状工具', exact: true })
+  await more.click()
+  await page.getByRole('button', { name: '路径绘制', exact: true }).press('Enter')
+  const dialog = page.getByRole('dialog', { name: '路径绘制', exact: true })
+  await expect(dialog).toBeFocused()
+  await expect(dialog.getByRole('button', { name: '插入形状', exact: true })).toBeDisabled()
+  await page.keyboard.press('Shift+Tab')
+  await expect(dialog.getByRole('button', { name: '取消', exact: true })).toBeFocused()
+  await page.keyboard.press('Tab')
+  await expect(dialog.locator('input').first()).toBeFocused()
+  await page.keyboard.press('Escape')
+  await expect(more).toBeFocused()
+  await more.click()
+  await page.getByRole('button', { name: '路径绘制', exact: true }).click()
+  const grid = dialog.locator('.svg-grid')
+  const add = async (x: number, y: number) => {
+    // 等待原生弹层进入动画结束后再计算坐标，避免用缩放中的临时尺寸落点。
+    await grid.hover()
+    const bounds = (await grid.boundingBox())!
+    await grid.dblclick({ position: { x: bounds.width * x, y: bounds.height * y } })
+  }
+  await add(0.3, 0.3)
+  await dialog.getByRole('button', { name: '曲线Q', exact: true }).click()
+  await add(0.5, 0.45)
+  await dialog.getByRole('button', { name: '曲线C', exact: true }).click()
+  await add(0.7, 0.6)
+  await dialog.getByRole('button', { name: '圆弧', exact: true }).click()
+  for (const [width, height] of [
+    [1440, 1000],
+    [1920, 1000],
+    [2560, 1000],
+    [1440, 800],
+  ]) {
+    await page.setViewportSize({ width, height })
+    const bounds = (await dialog.locator('.modal-content').boundingBox())!
+    expect(bounds.y).toBeGreaterThanOrEqual(0)
+    expect(bounds.y + bounds.height).toBeLessThanOrEqual(height)
+    await expect(dialog.getByRole('button', { name: '插入形状', exact: true })).toBeInViewport()
+    expect(await dialog.evaluate((element) => element.scrollWidth <= element.clientWidth)).toBe(
+      true
+    )
+    await page.screenshot({ path: info.outputPath(`path-editor-${width}x${height}.png`) })
+  }
+  await dialog.getByRole('button', { name: '插入形状', exact: true }).click()
+  await expect(page.locator('.center-body.canvas')).toBeFocused()
+  await page.getByRole('button', { name: '保存正文', exact: true }).click()
+  await expect.poll(() => f.operations.length).toBe(1)
+  const created = structuredClone(
+    f.workspace.documentModel.pages[0].elements.find(
+      (element) => element.elementId !== draftIds.shape
+    )!
+  )
+  if (created.kind !== 'shape' || created.content.geometrySource.kind !== 'path')
+    throw new Error('路径未保存')
+  expect(created.content.geometrySource.commands.map((command) => command.kind)).toEqual([
+    'move',
+    'quadratic',
+    'cubic',
+    'arc',
+  ])
+  await page.reload()
+  // 刷新后使用稳定身份查找实际SVG；创建过程中的原生短ID只在当前画布使用。
+  await expect(
+    page
+      .locator(`#editable-element-${created.elementId} .editable-element-shape svg g > path`)
+      .first()
+  ).toHaveAttribute('fill', 'transparent')
+  await expect(
+    page.locator(`#editable-element-${created.elementId} .editable-element-shape`)
+  ).toBeVisible()
+  expect(
+    f.workspace.documentModel.pages[0].elements.find(
+      (element) => element.elementId === created.elementId
+    )
+  ).toEqual(created)
+  expect(f.pageErrors).toEqual([])
+})
+
+test('P05自由绘制空笔迹与重复点可取消，水平笔迹完成保存及刷新', async ({ page }) => {
+  const f = await setup(page)
+  const start = async () => {
+    await page.getByRole('tab', { name: '插入', exact: true }).click()
+    await page.getByRole('button', { name: '更多形状工具', exact: true }).click()
+    await page.getByRole('button', { name: '自由绘制', exact: true }).press('Enter')
+    await expect(page.locator('.center-body.canvas')).toBeFocused()
+    await expect(page.locator('.shape-create-canvas')).toBeVisible()
+  }
+  await start()
+  await page.keyboard.press('Enter')
+  await expect(page.locator('.shape-create-canvas')).toBeVisible()
+  const canvas = page.locator('.shape-create-canvas')
+  await canvas.click({ position: { x: 160, y: 140 } })
+  await canvas.click({ position: { x: 160, y: 140 } })
+  await page.keyboard.press('Enter')
+  await expect(canvas).toBeVisible()
+  await page.keyboard.press('Escape')
+  await expect(canvas).toBeHidden()
+  expect(f.workspace.documentModel.pages[0].elements).toHaveLength(1)
+  expect(f.operations).toHaveLength(0)
+  await start()
+  await canvas.click({ position: { x: 160, y: 140 } })
+  await canvas.click({ position: { x: 300, y: 140 } })
+  await page.keyboard.press('Enter')
+  await expect(canvas).toBeHidden()
+  await expect(page.locator('.center-body.canvas')).toBeFocused()
+  await page.getByRole('button', { name: '保存正文', exact: true }).click()
+  await expect.poll(() => f.operations.length).toBe(1)
+  const created = structuredClone(
+    f.workspace.documentModel.pages[0].elements.find(
+      (element) => element.elementId !== draftIds.shape
+    )!
+  )
+  if (created.kind !== 'shape' || created.content.geometrySource.kind !== 'path')
+    throw new Error('笔迹未保存')
+  expect(created.geometry.width).toBeGreaterThan(0)
+  expect(created.geometry.height).toBeGreaterThan(0)
+  expect(created.content.geometrySource.commands.map((command) => command.kind)).toEqual([
+    'move',
+    'line',
+  ])
+  await page.reload()
+  await expect(
+    page.locator(`#editable-element-${created.elementId} .editable-element-shape`)
+  ).toBeVisible()
+  expect(f.pageErrors).toEqual([])
+})
+
+test('P05组合按钮与快捷键保存复开，成员层级和几何保持，排列区适配桌面', async ({ page }, info) => {
+  const f = await setup(page, false, false, [], false, { layerFixture: true })
+  const original = structuredClone(f.workspace.documentModel.pages[0])
+  await page.locator('.center-body.canvas').focus()
+  await page.keyboard.press('Control+a')
+  await page.getByRole('tab', { name: '排列', exact: true }).click()
+  const controls = page.getByRole('group', { name: '组合操作', exact: true })
+  await controls.getByRole('button', { name: '组合', exact: true }).press('Enter')
+  await expect(page.locator('.center-body.canvas')).toBeFocused()
+  await page.getByRole('button', { name: '保存正文', exact: true }).click()
+  await expect.poll(() => f.operations.length).toBe(1)
+  expect(f.operations[0].changes.map((change) => change.kind)).toEqual(['groupElements'])
+  const group = f.workspace.documentModel.pages[0].elements[0]
+  expect(group.kind).toBe('group')
+  if (group.kind !== 'group') throw new Error('未保存组合')
+  expect(group.content.childOrder).toEqual(original.elementOrder)
+  expect(group.content.children.map((element) => element.geometry)).toEqual(
+    original.elements.map((element) => element.geometry)
+  )
+  for (const [width, height] of [
+    [1440, 1000],
+    [1920, 1000],
+    [2560, 1000],
+    [1440, 800],
+  ]) {
+    await page.setViewportSize({ width, height })
+    expect(
+      await page
+        .locator('.office-ribbon')
+        .evaluate((element) => element.scrollWidth <= element.clientWidth)
+    ).toBe(true)
+    await page.screenshot({ path: info.outputPath(`groups-${width}x${height}.png`) })
+  }
+  await page.reload()
+  await expect(page.locator('.pptist-editor')).toBeVisible()
+  await page
+    .locator(`#editable-element-${original.elementOrder[0]} .editable-element-shape`)
+    .click({ position: { x: 30, y: 25 } })
+  await page.locator('.center-body.canvas').focus()
+  await page.keyboard.press('Control+Shift+g')
+  await page.getByRole('button', { name: '保存正文', exact: true }).click()
+  await expect.poll(() => f.operations.length).toBe(2)
+  expect(f.operations[1].changes.map((change) => change.kind)).toEqual(['ungroupElement'])
+  expect(f.workspace.documentModel.pages[0].elementOrder).toEqual(original.elementOrder)
+  expect(
+    f.workspace.documentModel.pages[0].elements.every((element) => element.parentId === null)
+  ).toBe(true)
+  expect(f.pageErrors).toEqual([])
+})
+
+test('P05组合保存丢响应沿原请求恢复，稳定组合身份只应用一次', async ({ page }) => {
+  const f = await setup(page, true, false, [], false, { layerFixture: true })
+  await page.locator('.center-body.canvas').focus()
+  await page.keyboard.press('Control+a')
+  await page.keyboard.press('Control+g')
+  await page.getByRole('button', { name: '保存正文', exact: true }).click()
+  await expect(page.getByRole('button', { name: '核对并继续保存', exact: true })).toBeVisible()
+  const command = structuredClone(f.operations[0])
+  expect(command.changes[0].kind).toBe('groupElements')
+  await page.getByRole('button', { name: '核对并继续保存', exact: true }).click()
+  await expect(page.getByText('正文已由服务器确认。')).toBeVisible()
+  expect(f.operations).toEqual([command])
+  expect(f.workspace.documentModel.contentRevision).toBe(command.basis.contentRevision + 1)
+  expect(f.workspace.documentModel.pages[0].elements.length).toBe(1)
+  expect(f.pageErrors).toEqual([])
+})
+
+test('P05形状库键盘选择、圆角调节、保存复开及桌面弹层布局', async ({ page }, info) => {
+  const f = await setup(page)
+  await page.getByRole('tab', { name: '插入', exact: true }).click()
+  const trigger = page.getByRole('button', { name: '插入形状', exact: true })
+  await trigger.press('Enter')
+  const pool = page.getByRole('region', { name: '形状库', exact: true })
+  await expect(pool.getByRole('button', { name: '矩形', exact: true })).toBeFocused()
+  await expect(pool.getByRole('button')).toHaveCount(150)
+  await page.keyboard.press('ArrowRight')
+  await expect(pool.getByRole('button', { name: '圆角矩形', exact: true })).toBeFocused()
+  for (const [width, height] of [
+    [1440, 1000],
+    [1920, 1000],
+    [2560, 1000],
+    [1440, 800],
+  ]) {
+    await page.setViewportSize({ width, height })
+    await expect(pool).toBeInViewport()
+    const bounds = (await pool.boundingBox())!
+    expect(bounds.x).toBeGreaterThanOrEqual(0)
+    expect(bounds.y + bounds.height).toBeLessThanOrEqual(height)
+    expect(await pool.evaluate((element) => element.scrollWidth <= element.clientWidth)).toBe(true)
+    await page.screenshot({ path: info.outputPath(`shape-pool-${width}x${height}.png`) })
+  }
+  await page.keyboard.press('Escape')
+  await expect(trigger).toBeFocused()
+  await expect(trigger).toHaveAttribute('aria-expanded', 'false')
+  await expect(pool).toBeHidden()
+  await trigger.press('Space')
+  await expect(pool.getByRole('button', { name: '矩形', exact: true })).toBeFocused()
+  await page.keyboard.press('ArrowRight')
+  await page.keyboard.press('Enter')
+  await expect(page.locator('.center-body.canvas')).toBeFocused()
+  const viewport = (await page.locator('.center-body .viewport').boundingBox())!
+  await page.mouse.move(viewport.x + 45, viewport.y + 50)
+  await page.mouse.down()
+  await page.mouse.move(viewport.x + 235, viewport.y + 150, { steps: 8 })
+  await page.mouse.up()
+  await expect(page.locator('.operate-keypoint-handler')).toHaveCount(1)
+  await page.getByRole('button', { name: '保存正文', exact: true }).click()
+  await expect.poll(() => f.workspace.documentModel.pages[0].elements.length).toBe(2)
+  const created = f.workspace.documentModel.pages[0].elements.find(
+    (element) => element.elementId !== draftIds.shape
+  )!
+  expect(created).toMatchObject({
+    kind: 'shape',
+    content: {
+      geometrySource: {
+        kind: 'path',
+        preset: { name: 'roundRect', adjustments: [{ name: 'adj0', value: 0.125 }] },
+      },
+    },
+  })
+  const handle = (await page.locator('.operate-keypoint-handler').boundingBox())!
+  await page.mouse.move(handle.x + handle.width / 2, handle.y + handle.height / 2)
+  await page.mouse.down()
+  await page.mouse.move(handle.x + 24, handle.y + handle.height / 2, { steps: 5 })
+  await page.mouse.up()
+  await page.getByRole('button', { name: '保存正文', exact: true }).click()
+  await expect.poll(() => f.operations.length).toBe(2)
+  const saved = structuredClone(
+    f.workspace.documentModel.pages[0].elements.find(
+      (element) => element.elementId === created.elementId
+    )!
+  )
+  expect(
+    saved.kind === 'shape' &&
+      saved.content.geometrySource.kind === 'path' &&
+      saved.content.geometrySource.preset?.adjustments[0].value
+  ).not.toBe(0.125)
+  await page.reload()
+  await expect(page.locator('.pptist-editor')).toBeVisible({ timeout: 20000 })
+  await page
+    .locator(`#editable-element-${created.elementId} .editable-element-shape`)
+    .click({ position: { x: 40, y: 25 } })
+  await expect(page.locator('.operate-keypoint-handler')).toHaveCount(1)
+  expect(
+    f.workspace.documentModel.pages[0].elements.find(
+      (element) => element.elementId === created.elementId
+    )
+  ).toEqual(saved)
+  expect(f.pageErrors).toEqual([])
+})
+
+test('P05形状创建丢响应后沿原请求恢复并保持稳定身份', async ({ page }) => {
+  const f = await setup(page, true)
+  await page.getByRole('button', { name: '插入形状', exact: true }).click()
+  await page
+    .getByRole('region', { name: '形状库' })
+    .getByRole('button', { name: '右箭头', exact: true })
+    .click()
+  const viewport = (await page.locator('.center-body .viewport').boundingBox())!
+  await page.mouse.move(viewport.x + 50, viewport.y + 50)
+  await page.mouse.down()
+  await page.mouse.move(viewport.x + 250, viewport.y + 155, { steps: 8 })
+  await page.mouse.up()
+  await page.getByRole('button', { name: '保存正文', exact: true }).click()
+  await expect(page.getByRole('alert')).toBeVisible()
+  const request = structuredClone(f.operations[0])
+  await page.getByRole('button', { name: '核对并继续保存', exact: true }).click()
+  await expect(page.getByText('正文已由服务器确认。')).toBeVisible()
+  expect(f.operations).toEqual([request])
+  expect(f.workspace.documentModel.pages[0].elements).toHaveLength(2)
+  expect(f.receiptReads()).toBeGreaterThan(0)
+  await page.reload()
+  await expect(page.locator('.pptist-editor')).toBeVisible({ timeout: 20000 })
+  expect(f.workspace.documentModel.pages[0].elements).toHaveLength(2)
+  expect(f.operations).toEqual([request])
+  expect(f.pageErrors).toEqual([])
+})
+
 test('审查修复：无版本导出首次打开编辑器并聚焦历史保存，无权限明确禁用', async ({ page }) => {
   const f = await setup(
     page,
@@ -65,6 +1182,259 @@ test('审查修复：目录导出空版本直接交接到同一文稿的历史�
   await expect(page.getByRole('button', { name: '保存历史版本', exact: true })).toBeFocused()
   expect(f.operations).toHaveLength(0)
 })
+test('P05自动云端保存保留文字焦点，失败停止重发并沿原回执恢复', async ({ page }, info) => {
+  const f = await setup(page, true, true)
+  await page.locator('.center-body .editable-element-text').dblclick({ position: { x: 50, y: 20 } })
+  const text = page.locator('.center-body .ProseMirror[contenteditable="true"]')
+  await text.fill('自动保存最后输入')
+  await expect(page.getByText('保存失败 · 本地草稿已保留').first()).toBeVisible({ timeout: 10000 })
+  await expect(text).toBeFocused()
+  expect(f.operations).toHaveLength(1)
+  await text.fill('网络恢复后继续编辑')
+  await page.waitForTimeout(3600)
+  expect(f.operations).toHaveLength(1)
+  await page.getByRole('button', { name: '核对并继续保存', exact: true }).click()
+  await expect(page.getByText('正文已由服务器确认。')).toBeVisible()
+  expect(f.operations).toHaveLength(2)
+  expect(f.receiptReads()).toBeGreaterThan(0)
+  await text.fill('恢复后自动保存')
+  await expect.poll(() => f.operations.length, { timeout: 10000 }).toBe(3)
+  await expect(page.getByText(/已保存 · 正文修订/).first()).toBeVisible()
+  await expect(text).toBeFocused()
+  expect(f.workspace.documentModel.pages[0].elements[0]).toMatchObject({
+    content: { paragraphs: [{ runs: [{ kind: 'text', text: '恢复后自动保存' }] }] },
+  })
+  for (const width of [1440, 1920, 2560]) {
+    await page.setViewportSize({ width, height: 1000 })
+    await page.screenshot({ path: info.outputPath(`autosaved-${width}.png`) })
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
+  }
+  await page.setViewportSize({ width: 1440, height: 800 })
+  await page.screenshot({ path: info.outputPath('autosaved-1440x800.png') })
+})
+
+test('P05持续输入10秒内提交已落盘内容，保存中画布可继续编辑', async ({ page }) => {
+  const f = await setup(page, false, true)
+  await page.locator('.center-body .editable-element-text').dblclick({ position: { x: 50, y: 20 } })
+  const text = page.locator('.center-body .ProseMirror[contenteditable="true"]')
+  for (let index = 0; index < 12; index++) {
+    await text.fill(`连续输入${index}`)
+    await page.waitForTimeout(900)
+  }
+  expect(f.operations.length).toBeGreaterThan(0)
+  await expect(text).toBeFocused()
+  await expect(page.locator('.cloud-pptist')).not.toHaveAttribute('inert', '')
+  await expect
+    .poll(
+      () => {
+        const element = f.workspace.documentModel.pages[0].elements[0]
+        return element.kind === 'text' && element.content.paragraphs[0].runs[0]
+      },
+      { timeout: 10000 }
+    )
+    .toMatchObject({ kind: 'text', text: '连续输入11' })
+})
+
+test('P05对象排列按钮保存，丢响应后同一原请求恢复', async ({ page }) => {
+  const f = await setup(page, true, false, [], false, { layerFixture: true })
+  const original = [...f.workspace.documentModel.pages[0].elementOrder]
+  await page
+    .locator(`.center-body #editable-element-${original[0]} .editable-element-shape`)
+    .click({ position: { x: 20, y: 20 } })
+  await page.getByRole('tab', { name: '排列', exact: true }).click()
+  const ribbon = page.locator('.editor-ribbon')
+  await expect(ribbon.getByRole('button', { name: '下移一层', exact: true })).toBeDisabled()
+  await ribbon.getByRole('button', { name: '置于顶层', exact: true }).click()
+  await page.getByRole('button', { name: '保存正文', exact: true }).click()
+  await expect(page.getByRole('alert')).toBeVisible()
+  const request = structuredClone(f.operations[0])
+  await page.getByRole('button', { name: '核对并继续保存', exact: true }).click()
+  await expect(page.getByText('正文已由服务器确认。')).toBeVisible()
+  expect(f.operations).toEqual([request])
+  expect(f.workspace.documentModel.pages[0].elementOrder).toEqual([
+    original[1],
+    original[2],
+    original[0],
+  ])
+  for (const [name, order] of [
+    ['下移一层', [original[1], original[0], original[2]]],
+    ['置于底层', original],
+    ['上移一层', [original[1], original[0], original[2]]],
+  ] as const) {
+    await ribbon.getByRole('button', { name, exact: true }).click()
+    await page.getByRole('button', { name: '保存正文', exact: true }).click()
+    await expect.poll(() => f.workspace.documentModel.pages[0].elementOrder).toEqual(order)
+  }
+  expect(
+    f.operations.every((command) =>
+      command.changes.every((change) => change.kind === 'reorderElements')
+    )
+  ).toBe(true)
+})
+
+test('P05排列快捷键以画布为目标，保存及刷新保留原对象身份', async ({ page }) => {
+  const f = await setup(page, false, false, [], false, { layerFixture: true })
+  const original = [...f.workspace.documentModel.pages[0].elementOrder]
+  await page
+    .locator(`.center-body #editable-element-${original[0]} .editable-element-shape`)
+    .click({ position: { x: 20, y: 20 } })
+  for (const [shortcut, order] of [
+    ['Alt+f', [original[1], original[2], original[0]]],
+    ['Alt+b', original],
+  ] as const) {
+    await page.locator('.center-body.canvas').focus()
+    await expect(page.locator('.center-body.canvas')).toBeFocused()
+    await page.keyboard.press(shortcut)
+    await page.getByRole('button', { name: '保存正文', exact: true }).click()
+    await expect.poll(() => f.workspace.documentModel.pages[0].elementOrder).toEqual(order)
+  }
+  expect(
+    f.operations.every((command) =>
+      command.changes.every((change) => change.kind === 'reorderElements')
+    )
+  ).toBe(true)
+  await page.reload()
+  await expect(page.locator('.pptist-editor')).toBeVisible()
+  expect(
+    await page.evaluate(async () => {
+      const path = '/src/store/slides.ts'
+      return (await import(path))
+        .useSlidesStore()
+        .currentSlide.elements.map((element: { id: string }) => element.id)
+    })
+  ).toEqual(original)
+})
+
+test('P05普通锁定键盘解锁、品牌规则和撤权入口，三档桌面及短窗不溢出', async ({ page }, info) => {
+  const f = await setup(page, false, false, [], false, { brandFixture: true })
+  const ids = [...f.workspace.documentModel.pages[0].elementOrder]
+  await page
+    .locator(`.center-body #editable-element-${ids[1]} .editable-element-shape`)
+    .click({ position: { x: 20, y: 20 } })
+  await page.locator('.center-body.canvas').focus()
+  await expect(page.locator('.center-body.canvas')).toBeFocused()
+  await page.keyboard.press('ControlOrMeta+l')
+  await page.getByRole('button', { name: '保存正文', exact: true }).click()
+  await expect
+    .poll(() => f.workspace.documentModel.pages[0].elements[1].protection.structure)
+    .toBe(true)
+  expect(f.operations[0].changes.map((change) => change.kind)).toEqual([
+    'setProtection',
+    'setProtection',
+    'setProtection',
+    'setProtection',
+  ])
+  await page.reload()
+  await expect(page.locator('.pptist-editor')).toBeVisible()
+  await page.getByRole('tab', { name: '排列', exact: true }).click()
+  const unlock = page.getByRole('button', { name: '解锁对象', exact: true })
+  for (const [width, height] of [
+    [1440, 1000],
+    [1920, 1000],
+    [2560, 1000],
+    [1440, 800],
+  ]) {
+    await page.setViewportSize({ width, height })
+    await unlock.click()
+    await expect(unlock).toHaveAttribute('aria-expanded', 'true')
+    await expect(page.getByRole('menuitem', { name: /形状 1.*品牌保护/ })).toHaveAttribute(
+      'aria-disabled',
+      'true'
+    )
+    await expect(page.getByRole('menuitem', { name: '形状 2', exact: true })).toBeInViewport()
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
+    await page.screenshot({
+      path: info.outputPath(`locked-${width}x${height}.png`),
+      animations: 'disabled',
+    })
+    await page.keyboard.press('Escape')
+    await expect(unlock).toBeFocused()
+    await expect(page.getByRole('menu')).toHaveCount(0)
+  }
+  await unlock.press('Enter')
+  const ordinary = page.getByRole('menuitem', { name: '形状 2', exact: true })
+  await ordinary.focus()
+  await ordinary.press('Enter')
+  await page.getByRole('button', { name: '保存正文', exact: true }).click()
+  await expect
+    .poll(() => f.workspace.documentModel.pages[0].elements[1].protection.structure)
+    .toBe(false)
+  expect(f.workspace.documentModel.pages[0].elements[0].protection.brandPolicyRef).toBe(
+    '00000000-0000-4000-8000-000000000099'
+  )
+  await page.evaluate(async () => {
+    const path = '/src/modules/identity/session.ts'
+    const session = (await import(path)).useSession()
+    session.me!.personalActions = session.me!.personalActions.filter(
+      (action: string) => action !== 'deck.edit'
+    )
+  })
+  await expect(page.locator('.office-ribbon')).toHaveAttribute('inert', '')
+  expect(f.operations).toHaveLength(2)
+})
+
+test('P05撤销后立即编辑使用重新显示的对象修订，不提前放开旧画布', async ({ page }) => {
+  const f = await setup(page, false, false, [], false, { layerFixture: true })
+  const sourceId = '00000000-0000-4000-8000-000000000098'
+  f.workspace.operationHistory = { undo: sourceId, redo: null }
+  let historyCommitted = false,
+    reads = 0
+  await page.route(`**/api/v1/decks/${draftIds.deck}/workspace`, async (route) => {
+    if (historyCommitted && ++reads > 1) await new Promise((resolve) => setTimeout(resolve, 600))
+    await route.fulfill({ json: f.workspace })
+  })
+  await page.route(`**/api/v1/decks/${draftIds.deck}/operations`, async (route) => {
+    const command = route.request().postDataJSON() as ManualDocumentOperationInput
+    if (!command.undoRelation) return route.fallback()
+    const model = f.workspace.documentModel,
+      element = model.pages[0].elements[0]
+    element.geometry.x = 20
+    element.elementRevision++
+    model.contentRevision++
+    f.workspace.operationHistory = { undo: null, redo: command.operationId }
+    historyCommitted = true
+    const receipt: DocumentOperationReceipt = {
+      operationId: command.operationId,
+      deckId: draftIds.deck,
+      origin: 'manual',
+      schemaVersion: 1,
+      inputRevision: command.basis.contentRevision,
+      manualContext: command.manualContext,
+      confirmedAt: draftNow,
+      writeControl: f.workspace.writeControl,
+      cursor: command.operationId,
+      status: 'committed',
+      resultRevision: model.contentRevision,
+      structureRevision: model.structureRevision,
+      environmentRevision: model.environmentRevision,
+      elementRevisions: [
+        { elementId: element.elementId, elementRevision: element.elementRevision },
+      ],
+      removedElementIds: [],
+      removedSlideIds: [],
+      normalizedChanges: [],
+      undoRelation: command.undoRelation,
+      ruleVersion: 'document-rules.v1',
+    }
+    await route.fulfill({ status: 201, json: receipt })
+  })
+  await page.reload()
+  await expect(page.locator('.pptist-editor')).toBeVisible()
+  await page.getByRole('button', { name: '撤销', exact: true }).click()
+  const save = page.getByRole('button', { name: '保存正文', exact: true })
+  await expect(save).toBeEnabled()
+  const elementId = f.workspace.documentModel.pages[0].elements[0].elementId
+  await page
+    .locator(`#editable-element-${elementId} .editable-element-shape`)
+    .click({ position: { x: 20, y: 20 } })
+  await page.keyboard.press('ArrowRight')
+  await save.click()
+  await expect(page.getByRole('alert')).toHaveCount(0)
+  await expect.poll(() => f.operations.length).toBe(1)
+  expect(f.operations[0].basis.elementRevisions).toContainEqual({ elementId, elementRevision: 2 })
+  expect(f.workspace.documentModel.pages[0].elements[0].geometry.x).toBeGreaterThan(20)
+})
+
 test.afterEach(async ({ page }) => {
   expect(browserErrors.get(page) ?? []).toEqual([])
 })
@@ -85,7 +1455,14 @@ async function setup(
     | 'image' = false,
   extraActions: string[] = [],
   quality = false,
-  options: { openEditor?: boolean; omitActions?: string[]; loseQualityOnce?: boolean } = {}
+  options: {
+    openEditor?: boolean
+    omitActions?: string[]
+    loseQualityOnce?: boolean
+    layerFixture?: boolean
+    brandFixture?: boolean
+    linkedConnectorFixture?: boolean
+  } = {}
 ) {
   const pageErrors: string[] = []
   browserErrors.set(page, pageErrors)
@@ -337,6 +1714,58 @@ async function setup(
       route.fulfill({ body: imageBytes, contentType: 'image/png' })
     )
   }
+  if (options.layerFixture || options.brandFixture) {
+    const model = workspace.documentModel,
+      base = model.pages[0].elements[0]
+    model.pages[0].elements = [0, 1, 2].map((index) => ({
+      ...structuredClone(base),
+      elementId: `00000000-0000-4000-8000-00000000007${index}`,
+      geometry: { ...base.geometry, x: 40 + index * 180, width: 120, height: 90 },
+    }))
+    model.pages[0].elementOrder = model.pages[0].elements.map((element) => element.elementId)
+    if (options.brandFixture) {
+      model.pages[0].elements[0].protection.geometry = true
+      model.pages[0].elements[0].protection.brandPolicyRef = '00000000-0000-4000-8000-000000000099'
+    }
+  }
+  if (options.linkedConnectorFixture) {
+    const pageModel = workspace.documentModel.pages[0],
+      target = pageModel.elements[0]
+    target.geometry = { ...target.geometry, x: 40, y: 80, width: 100, height: 60 }
+    const id = '00000000-0000-4000-8000-000000000079'
+    // 权威锚点和渲染路径同时存在；外观写入必须原样保留业务端点引用。
+    pageModel.elements.push({
+      ...structuredClone(target),
+      elementId: id,
+      kind: 'connector',
+      geometry: { ...target.geometry, x: 140, y: 110, width: 240, height: 80 },
+      style: {
+        line: {
+          color: { kind: 'srgb', value: '#4472c4', alpha: 1 },
+          width: 1.44,
+          dash: 'solid',
+          cap: 'butt',
+          join: 'miter',
+        },
+      },
+      content: {
+        start: { kind: 'elementAnchor', elementId: target.elementId, anchor: { x: 1, y: 0.5 } },
+        end: { kind: 'freePoint', point: { x: 380, y: 190 } },
+        startMarker: 'none',
+        endMarker: 'triangle',
+        path: {
+          kind: 'path',
+          viewBox: { x: 0, y: 0, width: 240, height: 80 },
+          fillRule: 'nonzero',
+          commands: [
+            { kind: 'move', point: { x: 0, y: 0 } },
+            { kind: 'line', point: { x: 240, y: 80 } },
+          ],
+        },
+      },
+    })
+    pageModel.elementOrder.push(id)
+  }
   const list = (items: unknown[]) => ({
     items,
     nextCursor: null,
@@ -475,6 +1904,7 @@ async function setup(
       })
       return
     }
+    if (path.endsWith('/cover')) return route.fulfill({ json: workspace.documentModel })
     const data =
       path === '/me'
         ? {
@@ -524,6 +1954,202 @@ async function setup(
   return { workspace, operations, pageErrors, qualityKeys, receiptReads: () => receiptReads }
 }
 
+for (const mode of ['delete', 'reorder'] as const) {
+  test(`P05 ${mode}采用后统一撤销入口、刷新原请求恢复、重做及三档画布定位`, async ({
+    page,
+  }, info) => {
+    const f = await setup(page),
+      sourceId = '00000000-0000-4000-8000-000000000080'
+    const model = f.workspace.documentModel,
+      original = structuredClone(model.pages[0])
+    const pages = [0, 1, 2].map((index) => {
+      const next = structuredClone(original)
+      next.slideId = `00000000-0000-4000-8000-00000000008${index + 1}`
+      next.elements[0].elementId = `00000000-0000-4000-8000-00000000009${index + 1}`
+      next.elementOrder = [next.elements[0].elementId]
+      next.notes = `原备注 ${index + 1}`
+      return next
+    })
+    const originalOrder = pages.map((item) => item.slideId)
+    model.pages = mode === 'delete' ? [structuredClone(pages[2])] : structuredClone(pages)
+    model.slideOrder =
+      mode === 'delete'
+        ? [pages[2].slideId]
+        : [pages[2].slideId, pages[0].slideId, pages[1].slideId]
+    model.contentRevision++
+    model.structureRevision++
+    f.workspace.operationHistory = { undo: sourceId, redo: null }
+    const posted: ManualDocumentOperationInput[] = [],
+      receipts = new Map<string, DocumentOperationReceipt>()
+    let lose = mode === 'delete',
+      receiptReads = 0,
+      reject = false
+    await page.route(`**/api/v1/decks/${model.deckId}/operations`, async (route) => {
+      const command = route.request().postDataJSON() as ManualDocumentOperationInput
+      if (!command.undoRelation) return route.fallback()
+      expect(publicValidator.check('ManualDocumentOperationInput', command)).toEqual([])
+      expect(command.changes).toEqual([])
+      expect(route.request().headers()['idempotency-key']).toBe(command.operationId)
+      posted.push(command)
+      const base = {
+        operationId: command.operationId,
+        deckId: model.deckId,
+        origin: 'manual' as const,
+        schemaVersion: 1 as const,
+        inputRevision: command.basis.contentRevision,
+        manualContext: command.manualContext,
+        confirmedAt: draftNow,
+        writeControl: f.workspace.writeControl,
+        cursor: command.operationId,
+      }
+      if (reject) {
+        const receipt: DocumentOperationReceipt = {
+          ...base,
+          status: 'rejected',
+          resultRevision: null,
+          error: {
+            code: 'OBJECT_REVISION_CONFLICT',
+            message: '原操作目标已变化，请保留当前内容。',
+            requestId: command.operationId,
+            retryable: false,
+          },
+        }
+        receipts.set(command.operationId, receipt)
+        await route.fulfill({ status: 200, json: receipt })
+        return
+      }
+      if (command.undoRelation.kind === 'undo') {
+        model.pages = structuredClone(pages)
+        model.slideOrder = [...originalOrder]
+        f.workspace.operationHistory = { undo: null, redo: command.operationId }
+      } else {
+        model.pages = mode === 'delete' ? [structuredClone(pages[2])] : structuredClone(pages)
+        model.slideOrder =
+          mode === 'delete'
+            ? [pages[2].slideId]
+            : [pages[2].slideId, pages[0].slideId, pages[1].slideId]
+        f.workspace.operationHistory = { undo: command.operationId, redo: null }
+      }
+      model.contentRevision++
+      model.structureRevision++
+      const receipt: DocumentOperationReceipt = {
+        ...base,
+        status: 'committed',
+        resultRevision: model.contentRevision,
+        structureRevision: model.structureRevision,
+        environmentRevision: model.environmentRevision,
+        elementRevisions: [],
+        removedElementIds: [],
+        removedSlideIds: [],
+        normalizedChanges: [],
+        undoRelation: command.undoRelation,
+        ruleVersion: 'document-rules.v1',
+      }
+      expect(publicValidator.check('DocumentOperationReceipt', receipt)).toEqual([])
+      receipts.set(command.operationId, receipt)
+      if (lose) {
+        lose = false
+        await route.fulfill({ status: 503, json: { code: 'UNAVAILABLE', message: '回执暂不可用' } })
+        return
+      }
+      await route.fulfill({ status: 201, json: receipt })
+    })
+    await page.route('**/api/v1/document-operations/*', async (route) => {
+      receiptReads++
+      const receipt = receipts.get(new URL(route.request().url()).pathname.split('/').at(-1)!)
+      await route.fulfill({
+        status: receipt ? 200 : 404,
+        json: receipt ?? { code: 'NOT_FOUND', message: '尚未受理' },
+      })
+    })
+    await page.reload()
+    await expect(page.locator('.pptist-editor')).toBeVisible()
+    const undo = page.getByRole('button', { name: '撤销', exact: true }),
+      redo = page.getByRole('button', { name: '重做', exact: true })
+    await expect(undo).toBeEnabled()
+    await expect(redo).toBeDisabled()
+    if (mode === 'reorder') {
+      await page.locator('.center-body').click({ position: { x: 10, y: 10 } })
+      await page.keyboard.press('ControlOrMeta+z')
+    } else await undo.click()
+    if (mode === 'delete') {
+      await expect(page.getByRole('alert')).toContainText('回执暂不可用')
+      await expect(page.locator('.cloud-pptist')).toHaveAttribute('inert', '')
+      const originalRequest = structuredClone(posted[0])
+      await page.reload()
+      await page.getByRole('button', { name: '核对并继续保存', exact: true }).click()
+      await expect(redo).toBeEnabled()
+      expect(posted).toEqual([originalRequest])
+      expect(receiptReads).toBeGreaterThan(0)
+    } else await expect(redo).toBeEnabled()
+    await expect(page.locator('.editor-statusbar')).toContainText('幻灯片 3 / 3')
+    for (const width of [1440, 1920, 2560]) {
+      await page.setViewportSize({ width, height: 1000 })
+      expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(
+        true
+      )
+      await expect(redo).toBeInViewport()
+      await expect(page.locator('.cloud-pptist')).toBeInViewport()
+      await page.screenshot({
+        path: info.outputPath(`undo-${mode}-${width}.png`),
+        animations: 'disabled',
+      })
+    }
+    await redo.focus()
+    await redo.press('Enter')
+    await expect(undo).toBeEnabled()
+    expect(posted[1].undoRelation).toEqual({ kind: 'redo', operationId: posted[0].operationId })
+    reject = true
+    await undo.click()
+    await expect(page.getByRole('alert')).toContainText('原操作目标已变化')
+    await expect(page.getByRole('button', { name: '保存正文', exact: true })).toBeEnabled()
+    expect(posted).toHaveLength(3)
+    expect(f.pageErrors).toEqual([])
+  })
+}
+
+test('P05未确认本地动作即时撤销重做，不发送旧云端历史操作', async ({ page }) => {
+  const f = await setup(page)
+  f.workspace.operationHistory = { undo: null, redo: null }
+  await page.reload()
+  await expect(page.locator('.pptist-editor')).toBeVisible()
+  const originalX = await page.evaluate(async () => {
+    const path = '/src/store/slides.ts'
+    return (await import(path)).useSlidesStore().slides[0].elements[0].left
+  })
+  await page.evaluate(async () => {
+    const slidesPath = '/src/store/slides.ts',
+      historyPath = '/src/store/snapshot.ts'
+    const { useSlidesStore } = await import(slidesPath)
+    const { useSnapshotStore } = await import(historyPath)
+    useSlidesStore().slides[0].elements[0].left += 80
+    await useSnapshotStore().addSnapshot()
+  })
+  const undo = page.getByRole('button', { name: '撤销', exact: true }),
+    redo = page.getByRole('button', { name: '重做', exact: true })
+  await expect(undo).toBeEnabled()
+  await undo.click()
+  await expect
+    .poll(() =>
+      page.evaluate(async () => {
+        const path = '/src/store/slides.ts'
+        return (await import(path)).useSlidesStore().slides[0].elements[0].left
+      })
+    )
+    .toBe(originalX)
+  await expect(redo).toBeEnabled()
+  await redo.click()
+  await expect
+    .poll(() =>
+      page.evaluate(async () => {
+        const path = '/src/store/slides.ts'
+        return (await import(path)).useSlidesStore().slides[0].elements[0].left
+      })
+    )
+    .toBe(originalX + 80)
+  expect(f.operations).toHaveLength(0)
+})
+
 test('P05同屏编辑保留会话草稿、来源组件和底部输入，退出回到原入口', async ({ page }) => {
   await setup(page)
   await expect(page.getByRole('button', { name: '导出 PPTX', exact: true })).toBeDisabled()
@@ -531,7 +2157,7 @@ test('P05同屏编辑保留会话草稿、来源组件和底部输入，退出�
   await expect(input).toBeVisible()
   await input.fill('请保留这一条尚未发送的要求')
   await page.locator('.message-options summary').click()
-  await page.getByLabel('本次对话目标').selectOption(draftIds.slide)
+  await expect(page.getByLabel('本次对话目标')).toHaveCount(0)
   await page.getByRole('tab', { name: '资料', exact: true }).click()
   await expect(page.getByRole('region', { name: '创作简报与大纲' })).toBeVisible()
   await expect(page.locator('.document-summary')).toHaveCount(1)
@@ -543,10 +2169,60 @@ test('P05同屏编辑保留会话草稿、来源组件和底部输入，退出�
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
   await page.getByRole('button', { name: '展开对话', exact: true }).click()
   await expect(input).toHaveValue('请保留这一条尚未发送的要求')
-  await expect(page.getByLabel('本次对话目标')).toHaveValue(draftIds.slide)
+  await expect(page.getByLabel('本次对话目标')).toHaveCount(0)
   await expect(page.getByRole('button', { name: '在线编辑', exact: true })).toBeFocused()
   await expect(page.locator('.product-sidebar')).not.toHaveAttribute('inert')
   await expect(page.locator('.document-summary')).toHaveCount(1)
+})
+
+test('正文浏览器后退先保留活动文字草稿，隐藏画布不再拦截快捷键，返回恢复', async ({ page }) => {
+  await setup(page, false, true)
+  const element = page.locator('.center-body .editable-element-text')
+  await element.dblclick({ position: { x: 50, y: 20 } })
+  await element.locator('.ProseMirror[contenteditable="true"]').fill('后退前的活动编辑')
+  await page.goBack()
+  await expect(page.getByRole('heading', { name: '我的演示文稿', exact: true })).toBeVisible()
+  await expect(page.locator('.cloud-pptist')).toHaveCount(0)
+  await page.evaluate(() => {
+    const result: { prevented: boolean }[] = []
+    Object.assign(window, { editorLeaveKeys: result })
+    window.addEventListener(
+      'keydown',
+      (event) => {
+        if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 's') {
+          result.push({ prevented: event.defaultPrevented })
+          // 只取消浏览器自身的另存网页，记录的是应用监听器处理之前的状态。
+          event.preventDefault()
+        }
+      },
+      { capture: true }
+    )
+  })
+  await page.keyboard.press('ControlOrMeta+s')
+  expect(
+    await page.evaluate(() => (window as unknown as { editorLeaveKeys: unknown[] }).editorLeaveKeys)
+  ).toEqual([{ prevented: false }])
+  await page.getByRole('button', { name: /^打开文稿：/ }).click()
+  await expect(page.locator('.center-body .element-content')).toContainText('后退前的活动编辑')
+})
+
+test('正文后退遇到本地存储失败时保留画布、文稿地址与原因', async ({ page }) => {
+  await setup(page, false, true)
+  await page.evaluate(() => {
+    const original = IDBObjectStore.prototype.put
+    IDBObjectStore.prototype.put = function (...args) {
+      if (this.transaction.db.name === 'aippt-editor-recovery')
+        throw new DOMException('fixture quota failure', 'QuotaExceededError')
+      return original.apply(this, args)
+    }
+  })
+  const element = page.locator('.center-body .editable-element-text')
+  await element.dblclick({ position: { x: 50, y: 20 } })
+  await element.locator('.ProseMirror[contenteditable="true"]').fill('必须保留的未落盘文字')
+  await page.goBack()
+  await expect(page).toHaveURL(/#\/authoring/)
+  await expect(page.locator('.center-body .element-content')).toContainText('必须保留的未落盘文字')
+  await expect(page.getByRole('alert')).toContainText('本地编辑草稿无法保存')
 })
 
 test('审查修复：页签、字体、对象子分区和缩放支持键盘，按钮有名称与选中语义', async ({
@@ -994,9 +2670,10 @@ test('未接通动作禁用，上游模板未开放，缩放弹层位于编辑�
   expect(
     await page.locator('.add-slide .select-btn').evaluate((node) => !!node.closest('[inert]'))
   ).toBe(true)
-  await page.locator('.center-body .editable-element-shape').click({ position: { x: 30, y: 30 } })
-  await page.keyboard.press('Control+g')
-  await expect(page.getByText('分组、锁定及对象层级调整暂未开放云端保存。')).toBeVisible()
+  // 已接通的路径工具可用；未登记图片和上游模板继续使用各自的真实门禁。
+  await page.getByRole('button', { name: '更多形状工具', exact: true }).click()
+  await expect(page.getByRole('button', { name: '路径绘制', exact: true })).toBeEnabled()
+  await page.keyboard.press('Escape')
   await page.locator('.right-handler .popover .text').click()
   await page
     .locator('.editor-workspace .popover-content')
@@ -1434,7 +3111,7 @@ for (const width of [1440, 1920, 2560]) {
     expect(Math.abs(canvas.y - side.y)).toBeLessThan(2)
     expect(ribbon.y).toBeGreaterThanOrEqual(heading.y + heading.height)
     expect(canvas.y).toBeGreaterThanOrEqual(ribbon.y + ribbon.height)
-    await expect(page.getByLabel('本次对话目标')).toBeVisible()
+    await expect(page.getByRole('button', { name: '选择知识库', exact: true })).toBeVisible()
     expect(
       await page
         .locator('.conversation-workspace.editing')

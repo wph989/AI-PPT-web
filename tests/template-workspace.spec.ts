@@ -128,7 +128,11 @@ async function setup(
   )
   await page.route('**/template-part', (route) => {
     f.uploaded = route.request().postDataBuffer()
-    return route.fulfill({ status: 200, headers: { etag: 'template-part' } })
+    // 签名上传跨来源，夹具必须像实际存储一样暴露 ETag，浏览器才能提交分片完成回执。
+    return route.fulfill({
+      status: 200,
+      headers: { etag: 'template-part', 'access-control-expose-headers': 'etag' },
+    })
   })
   await page.route('**/api/v1/**', async (route) => {
     const request = route.request(),
@@ -298,7 +302,7 @@ for (const ratio of ['16:9', '4:3']) {
     await page.screenshot({ path: info.outputPath('template-catalog-1440.png') })
     await trigger.focus()
     await trigger.press('Enter')
-    const dialog = page.getByRole('dialog', { name: '年度经营品牌模板' })
+    const dialog = page.getByRole('region', { name: '年度经营品牌模板' })
     await expect(dialog.locator('.template-preview-canvas')).toContainText('年度经营与增长计划')
     expect(
       f.versionQueries.every((query) => new URLSearchParams(query).get('latest') === 'true')
@@ -312,6 +316,13 @@ for (const ratio of ['16:9', '4:3']) {
       const canvas = (await dialog.locator('.template-preview-canvas').boundingBox())!
       const area = (await dialog.locator('.template-preview-area').boundingBox())!
       const controls = (await dialog.locator('.template-page-controls').boundingBox())!
+      for (const thumbnail of await dialog.locator('.template-thumbnails > button').all()) {
+        const button = (await thumbnail.boundingBox())!
+        const pageBounds = (await thumbnail.locator('.proposal-canvas').boundingBox())!
+        expect(pageBounds.width).toBeGreaterThan(100)
+        expect(pageBounds.height).toBeGreaterThan(50)
+        expect(pageBounds.y + pageBounds.height).toBeLessThan(button.y + button.height)
+      }
       expect(canvas.y).toBeGreaterThanOrEqual(area.y)
       expect(controls.y + controls.height).toBeLessThanOrEqual(area.y + area.height - 16)
       expect(
@@ -319,7 +330,7 @@ for (const ratio of ['16:9', '4:3']) {
       ).toBeLessThan(0.03)
       await page.screenshot({ path: info.outputPath(`template-preview-${width}.png`) })
     }
-    await page.keyboard.press('Escape')
+    await dialog.getByRole('button', { name: '返回模板列表', exact: true }).click()
     await expect(dialog).toHaveCount(0)
     await expect(trigger).toBeFocused()
   })
@@ -332,7 +343,7 @@ test('PPTist在线调整模板并保存新版本，丢失回执刷新后复用�
   const errors: string[] = []
   page.on('pageerror', (value) => errors.push(value.message))
   await page.getByRole('button', { name: '在线预览', exact: true }).click()
-  let dialog = page.getByRole('dialog', { name: '年度经营品牌模板' })
+  let dialog = page.getByRole('region', { name: '年度经营品牌模板' })
   await dialog.getByRole('button', { name: '编辑模板', exact: true }).click()
   const element = dialog
     .locator('.center-body .element-content')
@@ -359,7 +370,7 @@ test('PPTist在线调整模板并保存新版本，丢失回执刷新后复用�
   await page.reload()
   await navigate(page, '模板与布局')
   await page.getByRole('button', { name: '在线预览', exact: true }).click()
-  dialog = page.getByRole('dialog', { name: '年度经营品牌模板' })
+  dialog = page.getByRole('region', { name: '年度经营品牌模板' })
   await expect(dialog.getByRole('button', { name: '核对保存进度', exact: true })).toBeEnabled()
   await dialog.getByRole('button', { name: '核对保存进度', exact: true }).click()
   await expect(dialog).toContainText('新版本已保存，正在解析')
@@ -382,7 +393,7 @@ test('PPTist在线调整模板并保存新版本，丢失回执刷新后复用�
 test('未保存调整关闭前提示，撤权后清空编辑工作区', async ({ page }) => {
   await setup(page)
   await page.getByRole('button', { name: '在线预览', exact: true }).click()
-  const dialog = page.getByRole('dialog', { name: '年度经营品牌模板' })
+  const dialog = page.getByRole('region', { name: '年度经营品牌模板' })
   await dialog.getByRole('button', { name: '编辑模板', exact: true }).click()
   const element = dialog
     .locator('.center-body .element-content')
@@ -391,9 +402,21 @@ test('未保存调整关闭前提示，撤权后清空编辑工作区', async ({
   await expect(element).toBeVisible({ timeout: 15000 })
   await element.dblclick()
   await element.locator('.ProseMirror').fill('保留我的模板修改')
-  await dialog.getByRole('button', { name: '关闭', exact: true }).click()
+  await dialog.getByRole('button', { name: '返回模板列表', exact: true }).click()
   await expect(dialog.getByText('模板有未保存的调整，是否放弃并关闭？')).toBeVisible()
   await dialog.getByRole('button', { name: '继续编辑', exact: true }).click()
+  // 主区预览取消了模态背景隔离，侧栏离开也必须经过相同的草稿保护。
+  await page.getByRole('menuitem', { name: '创作工作台', exact: true }).click()
+  await expect(dialog.getByText('模板有未保存的调整，是否放弃并关闭？')).toBeVisible()
+  await expect(page).toHaveURL(/#\/templates/)
+  await dialog.getByRole('button', { name: '继续编辑', exact: true }).click()
+  await page.goBack()
+  await expect(dialog.getByText('模板有未保存的调整，是否放弃并关闭？')).toBeVisible()
+  await expect(page).toHaveURL(/#\/templates/)
+  await dialog.getByRole('button', { name: '继续编辑', exact: true }).click()
+  await expect(
+    dialog.locator('.center-body .element-content').filter({ hasText: '保留我的模板修改' }).first()
+  ).toBeVisible()
   await page.evaluate(async () => {
     const path = '/src/modules/identity/session.ts'
     const { useSession } = await import(path)
@@ -410,7 +433,7 @@ test('只有模板读取权限时仍可直接预览实际样本，无须下载�
     if (new URL(request.url()).pathname.includes('/assets/')) assets.push(request.url())
   })
   await page.getByRole('button', { name: '在线预览', exact: true }).click()
-  const dialog = page.getByRole('dialog', { name: '年度经营品牌模板' })
+  const dialog = page.getByRole('region', { name: '年度经营品牌模板' })
   await expect(
     dialog
       .locator('.template-preview-canvas')
@@ -428,7 +451,7 @@ for (const status of ['failed', 'expired'] as const) {
       const f = await setup(page)
       f.uploadStatus = status
       await page.getByRole('button', { name: '在线预览', exact: true }).click()
-      let dialog = page.getByRole('dialog', { name: '年度经营品牌模板' })
+      let dialog = page.getByRole('region', { name: '年度经营品牌模板' })
       await dialog.getByRole('button', { name: '编辑模板', exact: true }).click()
       const text = '失败恢复后保留的品牌模板'
       const element = dialog
@@ -448,7 +471,7 @@ for (const status of ['failed', 'expired'] as const) {
         await page.reload()
         await navigate(page, '模板与布局')
         await page.getByRole('button', { name: '在线预览', exact: true }).click()
-        dialog = page.getByRole('dialog', { name: '年度经营品牌模板' })
+        dialog = page.getByRole('region', { name: '年度经营品牌模板' })
         await expect(reset()).toBeEnabled()
         await expect(dialog).toContainText('保存未完成，已保留本次调整')
       }

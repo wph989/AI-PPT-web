@@ -1,5 +1,9 @@
 <template>
-  <article class="retention-settings design-card" aria-labelledby="retention-heading">
+  <SurfaceCard
+    as="article"
+    class="retention-settings design-card"
+    aria-labelledby="retention-heading"
+  >
     <header>
       <div>
         <h2 id="retention-heading" tabindex="-1">数据保留期限</h2>
@@ -51,9 +55,10 @@
     <ElButton v-else-if="!busy && canManage" @click="load" native-type="button"
       >重试读取保留期限</ElButton
     >
-  </article>
+  </SurfaceCard>
 </template>
 <script setup lang="ts">
+import SurfaceCard from '../ui/SurfaceCard.vue'
 import { ElButton } from 'element-plus'
 
 import { computed, onBeforeUnmount, onMounted, ref, shallowRef, watch } from 'vue'

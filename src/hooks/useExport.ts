@@ -12,6 +12,7 @@ import { type SvgPoints, toPoints } from '@/utils/svgPathParser'
 import { encrypt } from '@/utils/crypto'
 import { svg2Base64 } from '@/utils/svg2Base64'
 import message from '@/utils/message'
+import { completeLineChartGrouping } from '@/modules/editor/chart-export'
 
 import BaseLatexElement from '@/views/components/element/LatexElement/BaseLatexElement.vue'
 import BaseShapeElement from '@/views/components/element/ShapeElement/BaseShapeElement.vue'
@@ -507,6 +508,8 @@ export default (saved?: FrozenExportContext) => {
 
   // 导出PPTX文件
   const exportPPTX = (_slides: Slide[], masterOverwrite: boolean, ignoreMedia: boolean) => {
+    const stackedLineCharts = new Set<number>()
+    let chartIndex = 0
     exporting.value = true
     const pptx = new pptxgen()
     setPPTXLayout(pptx)
@@ -814,6 +817,8 @@ export default (saved?: FrozenExportContext) => {
         }
 
         else if (el.type === 'chart') {
+          chartIndex += 1
+          if (el.chartType === 'line' && el.options?.stack) stackedLineCharts.add(chartIndex)
           const chartData = []
           for (let i = 0; i < el.data.series.length; i++) {
             const item = el.data.series[i]
@@ -824,14 +829,10 @@ export default (saved?: FrozenExportContext) => {
             })
           }
 
-          let chartColors: string[] = []
-          if (el.themeColors.length === 10) chartColors = el.themeColors.map(color => formatColor(color).color)
-          else if (el.themeColors.length === 1) chartColors = tinycolor(el.themeColors[0]).analogous(10).map(color => formatColor(color.toHexString()).color)
-          else {
-            const len = el.themeColors.length
-            const supplement = tinycolor(el.themeColors[len - 1]).analogous(10 + 1 - len).map(color => color.toHexString())
-            chartColors = [...el.themeColors.slice(0, len - 1), ...supplement].map(color => formatColor(color).color)
-          }
+          // 导出沿用画布的循环色板及系列覆盖，不补出未选择的渐变色。
+          const palette = el.themeColors.length ? el.themeColors : ['#2563c6']
+          const count = ['pie', 'ring'].includes(el.chartType) ? el.data.labels.length : el.data.series.length - (el.chartType === 'scatter' ? 1 : 0)
+          const chartColors = Array.from({ length: count }, (_, index) => formatColor(el.seriesColors?.[['pie', 'ring'].includes(el.chartType) ? 0 : index] ?? palette[index % palette.length]).color)
           
           const options: pptxgen.IChartOpts = {
             x: el.left / ratioPx2Inch.value,
@@ -842,10 +843,21 @@ export default (saved?: FrozenExportContext) => {
           }
           // 固定版本原生视图显示数值标签，导出必须沿同一语义，不能静默隐藏已确认的数据。
           if (frozen && ['bar', 'column', 'line', 'area'].includes(el.chartType)) options.showValue = true
+          if (frozen && ['pie', 'ring'].includes(el.chartType)) options.showLabel = true
+          if (el.options?.stack && ['bar', 'column', 'line', 'area'].includes(el.chartType)) options.barGrouping = 'stacked'
 
           const textColor = formatColor(el.textColor || '#000000').color
           options.catAxisLabelColor = textColor
           options.valAxisLabelColor = textColor
+          options.catAxisLineColor = textColor
+          options.valAxisLineColor = textColor
+          options.dataLabelColor = textColor
+          if (el.lineColor) {
+            // 固定pptxgenjs的网格线直接写入XML，不经过其他颜色入口的规范化；OOXML只接受六位RGB。
+            const grid = { color: formatColor(el.lineColor).color.replace('#', '').toUpperCase() }
+            options.valGridLine = grid
+            if (el.chartType === 'scatter') options.catGridLine = grid
+          }
 
           const fontSize = 14 / ratioPx2Pt.value
           options.catAxisLabelFontSize = fontSize
@@ -865,7 +877,7 @@ export default (saved?: FrozenExportContext) => {
             options.plotArea = plotArea
           }
 
-          if ((el.data.series.length > 1 && el.chartType !== 'scatter') || el.chartType === 'pie' || el.chartType === 'ring') {
+          if ((el.data.series.length > (el.chartType === 'scatter' ? 2 : 1)) || el.chartType === 'pie' || el.chartType === 'ring') {
             options.showLegend = true
             options.legendPos = 'b'
             options.legendColor = textColor
@@ -1050,7 +1062,7 @@ export default (saved?: FrozenExportContext) => {
       return pptx.write({ outputType: 'blob' }).then(value => {
         exporting.value = false
         if (!(value instanceof Blob)) throw new Error('导出器没有返回实际PPTX文件')
-        return value
+        return completeLineChartGrouping(value, stackedLineCharts)
       }).catch(error => {
         exporting.value = false
         throw error

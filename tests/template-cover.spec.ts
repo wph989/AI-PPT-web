@@ -89,7 +89,7 @@ for (const pageHeight of [405, 540]) {
       await page.setViewportSize({ width, height: 1000 })
       await page.evaluate(() => window.scrollTo(0, 0))
       const heading = (await page
-        .getByRole('region', { name: '模板与布局', exact: true })
+        .getByRole('region', { name: '模板库', exact: true })
         .locator('.page-header')
         .boundingBox())!
       const filters = (await page.locator('.template-browse-heading').boundingBox())!

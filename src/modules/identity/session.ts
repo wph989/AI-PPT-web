@@ -1,6 +1,12 @@
 import { defineStore } from 'pinia'
 import { ref } from 'vue'
-import type { LoginContext, LoginRedirect, Me, WorkspaceList } from '@aippt/protocol/types'
+import type {
+  LoginContext,
+  LoginRedirect,
+  LocalLoginResult,
+  Me,
+  WorkspaceList,
+} from '@aippt/protocol/types'
 import { api, ApiError } from '../shared/api'
 import { clearDeckCreateRecovery } from '../workbench/deck-create-recovery'
 import { clearDeckLifecycleRecovery } from '../workbench/deck-lifecycle-recovery'
@@ -114,6 +120,27 @@ export const useSession = defineStore('product-session', () => {
       busy.value = false
     }
   }
+  async function loginLocal(loginName: string, password: string) {
+    if (busy.value) return
+    busy.value = true
+    error.value = ''
+    try {
+      const context = (
+        await api.request<LoginContext>('/auth/login-context', { schema: 'LoginContext' })
+      ).data
+      await api.request<LocalLoginResult>('/auth/local-login', {
+        method: 'POST',
+        schema: 'LocalLoginResult',
+        body: { loginName, password, loginCsrfToken: context.loginCsrfToken, returnPath: '/' },
+      })
+      // 本地登录签发同一Cookie，立即复核现有用户权限及团队，不调用组织身份服务。
+      await restore()
+    } catch (failure) {
+      error.value = failure instanceof Error ? failure.message : '账号密码登录失败'
+    } finally {
+      busy.value = false
+    }
+  }
   async function clearPrivatePreview(ownerId?: string) {
     if (!ownerId) return
     try {
@@ -142,6 +169,9 @@ export const useSession = defineStore('product-session', () => {
           clearEditorRecovery(ownerId)
         ),
         Promise.resolve().then(() => removeTemplateImport(ownerId)),
+        import('../templates/template-catalog-recovery').then(({ clearTemplateCatalogRecovery }) =>
+          clearTemplateCatalogRecovery(ownerId)
+        ),
         import('../templates/template-edit-save').then(({ clearTemplateEdits }) =>
           clearTemplateEdits(ownerId)
         ),
@@ -171,6 +201,7 @@ export const useSession = defineStore('product-session', () => {
     moreWorkspaces,
     restore,
     login,
+    loginLocal,
     logout,
   }
 })

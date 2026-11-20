@@ -21,6 +21,110 @@ function fixture() {
   return model
 }
 describe('PPTist权威模型适配', () => {
+  it('五类普通对象锁定与解锁往返，保留未操作的部分保护和品牌规则', () => {
+    const model = browserExportFixture().version.snapshot.model
+    const shape = cloneJson(fixture().pages[0].elements[0])
+    const assetId = crypto.randomUUID()
+    model.resourceManifest.push({
+      assetId,
+      sha256: 'a'.repeat(64),
+      byteLength: 42,
+      mediaType: 'image/png',
+      role: 'image',
+      licenseStatus: 'confirmed',
+    })
+    const image = {
+      ...cloneJson(shape),
+      elementId: crypto.randomUUID(),
+      kind: 'image' as const,
+      style: {},
+      geometry: { ...shape.geometry, width: 100, height: 100 },
+      content: {
+        assetId,
+        sourceWidth: 1,
+        sourceHeight: 1,
+        crop: { left: 0, right: 0, top: 0, bottom: 0 },
+        fit: 'cover' as const,
+        altText: '已登记图片',
+        attribution: {
+          sourceVersionId: null,
+          sourceUrl: null,
+          credit: '',
+          license: '',
+          licenseConfirmed: true,
+        },
+      },
+    }
+    model.pages[0].elements.push(image)
+    model.pages[0].elementOrder.push(image.elementId)
+    const images = new Map(
+      model.pages.flatMap((page) =>
+        page.elements
+          .filter((element) => element.kind === 'image')
+          .map((element) => [element.content.assetId, 'https://example.test/asset.png'] as const)
+      )
+    )
+    const view = toPptistDocument(model, images)
+    const projected = cloneJson(view)
+    for (const slide of view.slides) for (const element of slide.elements) element.lock = true
+    const lockedView = fromPptistDocument(model, view, undefined, projected)
+    const delta = diffDocumentModels(model, lockedView, { completeSlideIds: model.slideOrder })
+    const locked = applyDocumentChanges(model, delta.basis, delta.changes).model
+    expect(
+      new Set(locked.pages.flatMap((page) => page.elements.map((element) => element.kind)))
+    ).toEqual(new Set(['text', 'shape', 'image', 'table', 'chart']))
+    for (const page of locked.pages)
+      for (const element of page.elements)
+        expect(element.protection).toMatchObject({
+          content: true,
+          style: true,
+          geometry: true,
+          structure: true,
+        })
+    const unlockView = toPptistDocument(locked, images),
+      unlockProjection = cloneJson(unlockView)
+    for (const slide of unlockView.slides)
+      for (const element of slide.elements) element.lock = false
+    const unlockDelta = diffDocumentModels(
+      locked,
+      fromPptistDocument(locked, unlockView, undefined, unlockProjection),
+      { completeSlideIds: locked.slideOrder }
+    )
+    const unlocked = applyDocumentChanges(locked, unlockDelta.basis, unlockDelta.changes).model
+    for (const page of unlocked.pages)
+      for (const element of page.elements)
+        expect(element.protection).toMatchObject({
+          content: false,
+          style: false,
+          geometry: false,
+          structure: false,
+        })
+    model.pages[0].elements[0].protection.geometry = true
+    const partialView = toPptistDocument(model, images)
+    expect(fromPptistDocument(model, partialView, undefined, partialView)).toEqual(model)
+    model.pages[0].elements[0].protection.brandPolicyRef = '00000000-0000-4000-8000-000000000099'
+    const brandView = toPptistDocument(model, images)
+    const brandProjection = cloneJson(brandView)
+    brandView.slides[0].elements[0].lock = false
+    expect(() => fromPptistDocument(model, brandView, undefined, brandProjection)).toThrow(
+      '品牌保护'
+    )
+  })
+  it('新建对象立即锁定仍保持稳定身份和四类保护', () => {
+    const model = fixture(),
+      view = toPptistDocument(model)
+    const element = { ...cloneJson(view.slides[0].elements[0]), id: 'local-locked', lock: true }
+    view.slides[0].elements.push(element)
+    const normalized = fromPptistDocument(model, view, createPptistIdentityMap())
+    const delta = diffDocumentModels(model, normalized, { completeSlideIds: model.slideOrder })
+    const saved = applyDocumentChanges(model, delta.basis, delta.changes).model
+    expect(saved.pages[0].elements.at(-1)?.protection).toMatchObject({
+      content: true,
+      style: true,
+      geometry: true,
+      structure: true,
+    })
+  })
   it('只改文本内边距时保留原浮点位置及被原生省略的默认左对齐', () => {
     const model = browserExportFixture().version.snapshot.model
     model.pageSize = { width: 960, height: 540 }
@@ -275,6 +379,36 @@ describe('PPTist权威模型适配', () => {
     target.width *= 2
     expect(() => fromPptistDocument(model, edited, undefined, view)).toThrow('比例不一致')
     expect(() => toPptistDocument(model)).toThrow('当前授权')
+    const accessible = cloneJson(view)
+    const captioned = accessible.slides[0].elements[0]
+    if (captioned.type !== 'image') throw new Error('图片视图丢失')
+    captioned.name = '新的中文替代文本'
+    const annotated = fromPptistDocument(model, accessible, undefined, view)
+    const captionDelta = diffDocumentModels(model, annotated, {
+      completeSlideIds: model.slideOrder,
+    })
+    expect(captionDelta.changes.map((change) => change.kind)).toEqual(['setImage'])
+    expect(annotated.pages[0].elements[0].geometry).toEqual(model.pages[0].elements[0].geometry)
+    if (annotated.pages[0].elements[0].kind !== 'image') throw new Error('图片身份丢失')
+    expect(annotated.pages[0].elements[0].content).toEqual({
+      ...model.pages[0].elements[0].content,
+      altText: captioned.name,
+    })
+    captioned.filters = { opacity: '75%' }
+    captioned.outline = { width: 3, color: '#0f766e', style: 'dashed' }
+    captioned.shadow = { h: 3, v: -2, blur: 6, color: '#00000066' }
+    const styled = fromPptistDocument(model, accessible, undefined, view)
+    const styleDelta = diffDocumentModels(model, styled, { completeSlideIds: model.slideOrder })
+    const locked = cloneJson(model)
+    locked.pages[0].elements[0].protection.geometry = true
+    const confirmed = applyDocumentChanges(locked, styleDelta.basis, styleDelta.changes).model
+    const reopened = toPptistDocument(confirmed, new Map([[assetId, image.src]]))
+    expect(reopened.slides[0].elements[0]).toMatchObject({
+      name: captioned.name,
+      filters: { opacity: '75%' },
+      outline: { style: 'dashed' },
+    })
+    expect(fromPptistDocument(confirmed, reopened, undefined, reopened)).toEqual(confirmed)
   })
   it('PPTist短ID新页与形状连续保存、删除和重做保持同一永久身份', () => {
     const model = fixture(),

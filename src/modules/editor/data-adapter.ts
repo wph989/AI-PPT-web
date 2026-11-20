@@ -1,5 +1,4 @@
 import type {
-  DocWriteChartContent,
   DocWriteColor,
   DocWriteFontReference,
   DocWriteTableContent,
@@ -8,7 +7,7 @@ import type {
 } from '@aippt/protocol/types'
 import { cloneJson, canonicalJson } from '@aippt/protocol/json'
 import tinycolor from 'tinycolor2'
-import type { ChartData, ChartType, TableCell } from '../../types/slides'
+import type { TableCell } from '../../types/slides'
 
 const fail = (message: string): never => {
   throw new Error(`原生数据适配失败：${message}`)
@@ -20,95 +19,7 @@ export const logicalText = (text: DocWriteTextContent): string =>
     )
     .join('\n')
 
-export function categoryChartView(content: DocWriteChartContent): {
-  chartType: ChartType
-  data: ChartData
-} {
-  if (!('categories' in content)) return fail('散点和气泡图须使用专用数据适配。')
-  // 原生视图按系列数显示底部图例并固定显示数值，尚未映射的语义不能被默认样式掩盖。
-  if (
-    !['bar', 'column', 'line', 'area'].includes(content.chartType) ||
-    content.legend.visible !== content.series.length > 1 ||
-    content.legend.position !== 'bottom' ||
-    !content.labels.visible ||
-    !content.labels.showValue ||
-    content.labels.showSeries ||
-    content.labels.showCategory ||
-    content.labels.showPercent
-  )
-    return fail('此图例、标签或图表类型尚未完成原生往返映射。')
-  if (
-    content.unit ||
-    !['', 'General'].includes(content.numberFormat) ||
-    content.axes.some(
-      (axis) =>
-        axis.title ||
-        axis.min !== null ||
-        axis.max !== null ||
-        axis.scale !== 'linear' ||
-        !axis.visible
-    )
-  )
-    return fail('自定义单位、坐标轴和数值格式尚未完成视觉映射。')
-  const types: Record<typeof content.chartType, ChartType> = {
-    bar: 'column',
-    column: 'bar',
-    line: 'line',
-    area: 'area',
-    pie: 'pie',
-    doughnut: 'ring',
-    radar: 'radar',
-  }
-  return {
-    chartType: types[content.chartType],
-    data: {
-      labels: content.categories.map((category) => category.label),
-      legends: content.series.map((series) => series.name),
-      series: content.series.map((series) =>
-        content.categories.map((category) => {
-          const point = series.points.find((value) => value.categoryId === category.categoryId)
-          if (!point || point.value === null) return fail('缺失数值不能在编辑器中伪装为零。')
-          return point.value
-        })
-      ),
-    },
-  }
-}
-
-/** 位置对应编辑器表格的同一数据行列；结构变化单独拒绝，不能为旧事实悄悄重新分配身份。 */
-export function categoryChartFromView(
-  original: DocWriteChartContent,
-  chartType: ChartType,
-  data: ChartData
-): DocWriteChartContent {
-  if (!('categories' in original)) return fail('此图表尚未接通。')
-  const result = cloneJson(original),
-    expected = categoryChartView(original)
-  if (chartType !== expected.chartType) return fail('图表类型变化须专用转换。')
-  if (
-    data.labels.length !== original.categories.length ||
-    data.legends.length !== original.series.length ||
-    data.series.length !== original.series.length ||
-    data.series.some(
-      (series) =>
-        series.length !== original.categories.length ||
-        series.some((value) => !Number.isFinite(value))
-    )
-  )
-    return fail('图表行列增删或非有限数值尚未完成身份映射。')
-  result.categories.forEach((category, index) => {
-    category.label = data.labels[index]
-  })
-  result.series.forEach((series, index) => {
-    series.name = data.legends[index]
-    for (const point of series.points)
-      point.value =
-        data.series[index][
-          original.categories.findIndex((category) => category.categoryId === point.categoryId)
-        ]
-  })
-  return result
-}
+export { categoryChartView, categoryChartFromView } from './chart-adapter'
 
 type TableViewOptions = {
   scale?: number

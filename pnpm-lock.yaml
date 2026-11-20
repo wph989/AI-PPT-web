@@ -9,8 +9,8 @@ importers:
   .:
     dependencies:
       '@aippt/protocol':
-        specifier: file:vendor\aippt-protocol-0.3.18.tgz
-        version: file:vendor/aippt-protocol-0.3.18.tgz
+        specifier: file:vendor\aippt-protocol-0.3.33.tgz
+        version: file:vendor/aippt-protocol-0.3.33.tgz
       animate.css:
         specifier: 4.1.1
         version: 4.1.1
@@ -192,9 +192,9 @@ importers:
 
 packages:
 
-  '@aippt/protocol@file:vendor/aippt-protocol-0.3.18.tgz':
-    resolution: {integrity: sha512-JSjX0dAhXml2jkcUsWG1WenYORdRO94L3Ro/EB6KyXFyWX/VCOdCMoMYYyCGRPcuj5NBiAtz2Rg53NyFhXJ1Fg==, tarball: file:vendor/aippt-protocol-0.3.18.tgz}
-    version: 0.3.18
+  '@aippt/protocol@file:vendor/aippt-protocol-0.3.33.tgz':
+    resolution: {integrity: sha512-q+vlCdE2S7xjPyx51iMAFTBX5gUGo3/9k1UBnKZfwCy8a8Dp9YDM9JuW+V/YJQekg7Qj1sj/lLqWhDGJwmQ9aQ==, tarball: file:vendor/aippt-protocol-0.3.33.tgz}
+    version: 0.3.33
 
   '@antfu/install-pkg@1.1.0':
     resolution: {integrity: sha512-MGQsmw10ZyI+EJo45CdSER4zEb+p31LpDAFp2Z3gkSd1yqVZGi0Ebx++YTEMonJy4oChEMLsxZ64j8FH6sSqtQ==}
@@ -2318,7 +2318,7 @@ packages:
 
 snapshots:
 
-  '@aippt/protocol@file:vendor/aippt-protocol-0.3.18.tgz':
+  '@aippt/protocol@file:vendor/aippt-protocol-0.3.33.tgz':
     dependencies:
       ajv: 8.20.0
       ajv-formats: 3.0.1(ajv@8.20.0)

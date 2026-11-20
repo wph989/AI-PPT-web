@@ -11,7 +11,7 @@
       <button
         v-if="embedded"
         class="editor-brand"
-        :disabled="busy"
+        :disabled="busy || autoSaving"
         aria-label="返回文稿列表"
         @click="close"
       >
@@ -29,14 +29,14 @@
         <div class="row-actions" role="group" aria-label="文稿保存">
           <button
             class="primary"
-            :disabled="busy || !queue || !canEdit || !editable"
+            :disabled="busy || autoSaving || historyViewPending || !queue || !canEdit || !editable"
             @click="save(false)"
           >
             {{ pending ? '核对并继续保存' : '保存正文' }}
           </button>
           <button
             ref="saveVersionButton"
-            :disabled="busy || !queue || !canSave || !editable"
+            :disabled="busy || autoSaving || historyViewPending || !queue || !canSave || !editable"
             @click="save(true)"
           >
             {{ versionPending ? '核对原历史保存' : '保存历史版本' }}
@@ -44,10 +44,23 @@
         </div>
         <div class="row-actions" role="group" aria-label="演示与工具">
           <button v-if="embedded" :disabled="busy || !view" @click="enterScreening">播放</button>
-          <button v-if="embedded" aria-label="✧ AI 助手" @click="emit('panel', 'AI助手')">
+          <button
+            v-if="embedded"
+            id="editor-assistant-trigger"
+            aria-label="✧ AI 助手"
+            :aria-pressed="panelOpen && activePanel === 'AI助手'"
+            @click="emit('panel', 'AI助手')"
+          >
             <svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true">
               <path d="m12 3 2.5 6.5L21 12l-6.5 2.5L12 21l-2.5-6.5L3 12l6.5-2.5Z" /></svg
             >AI 助手
+          </button>
+          <button
+            v-if="embedded"
+            :aria-pressed="panelOpen && activePanel === '资料'"
+            @click="emit('panel', '资料')"
+          >
+            资料
           </button>
           <button
             v-if="embedded"
@@ -58,7 +71,7 @@
             导出 PPTX
           </button>
           <button
-            v-if="embedded"
+            v-if="embedded && canQuality"
             :disabled="busy || !canQuality || !deckVersionId"
             :title="qualityCheckTitle"
             @click="emit('qualityCheck', $event.currentTarget as HTMLElement)"
@@ -71,7 +84,7 @@
     </header>
     <EditorRibbon
       v-if="embedded"
-      :disabled="busy || !view || !editable || !canEdit"
+      :disabled="busy || historyPending || historyViewPending || !view || !editable || !canEdit"
       @panel="emit('panel', $event)"
     />
     <div class="editor-feedback" :class="{ 'embedded-feedback': embedded }">
@@ -92,10 +105,12 @@
       :key="viewEpoch"
       ref="workbench"
       :document="view"
-      :disabled="busy"
+      :disabled="busy || historyPending || historyViewPending"
       :toolbar-target="embedded ? '#editor-object-tools' : undefined"
       :ribbon-target="embedded ? '#editor-ribbon-tools' : undefined"
+      :initial-slide-id="initialSlideId"
       @changed="changed"
+      @dirty="markDirty"
       @save="save(false)"
       @unsupported="(message) => (notice = message)"
     />
@@ -141,10 +156,20 @@
   </component>
 </template>
 <script setup lang="ts">
-import { computed, nextTick, onBeforeUnmount, onMounted, ref, shallowRef, watch } from 'vue'
+import {
+  computed,
+  nextTick,
+  onBeforeUnmount,
+  onMounted,
+  provide,
+  ref,
+  shallowRef,
+  watch,
+} from 'vue'
 import type { DocumentModel, WorkspaceSnapshot } from '@aippt/protocol/types'
 import { diffDocumentModels } from '@aippt/protocol/diff'
 import { applyDocumentChanges } from '@aippt/protocol/operations'
+import { indexElements } from '@aippt/protocol/model'
 import { api, ApiError } from '../shared/api'
 import { useSession } from '../identity/session'
 import PptistWorkbench from '../../PptistWorkbench.vue'
@@ -152,7 +177,13 @@ import ProposalPreviewSlide from '../authoring/ProposalPreviewSlide.vue'
 import EditorRibbon from './EditorRibbon.vue'
 import EditorConflictPanel from './EditorConflictPanel.vue'
 import { storeToRefs } from 'pinia'
-import { useSlidesStore } from '@/store'
+import { useSlidesStore, useSnapshotStore } from '@/store'
+import {
+  cloudHistoryKey,
+  cloudBrandProtectionKey,
+  cloudLinkedConnectorKey,
+  cloudImageToolsKey,
+} from './pptist-context'
 import useScreening from '@/hooks/useScreening'
 import {
   fromPptistDocument,
@@ -174,6 +205,8 @@ const props = defineProps<{
   trigger: HTMLElement | null
   /** 嵌入会话工作区时沿用同一套保存与恢复逻辑，不再另起遮罩层。 */
   embedded?: boolean
+  panelOpen?: boolean
+  activePanel?: 'AI助手' | '对象' | '资料'
   serverRevision?: number
   /** 仅消费本次入口已授权的快照，避免正文启动时重复请求；后续仍按SSE核对。 */
   initialSnapshot?: WorkspaceSnapshot
@@ -188,6 +221,7 @@ const emit = defineEmits<{
   panel: [name: 'AI助手' | '对象' | '资料']
   export: [trigger: HTMLElement]
   qualityCheck: [trigger: HTMLElement]
+  imageTools: [target: { slideId: string; elementId: string; altText: string }]
 }>()
 const { slideIndex } = storeToRefs(useSlidesStore())
 const { enterScreening } = useScreening()
@@ -207,10 +241,16 @@ const queue = shallowRef<DocumentSaveQueue | null>(null),
   view = shallowRef<PptistDocument | null>(null)
 const viewEpoch = ref(0),
   previewIndex = ref(0)
+const initialSlideId = ref<string>()
+const serverHistory = shallowRef<WorkspaceSnapshot['operationHistory']>()
+const nativeHistory = useSnapshotStore()
 const conflict = shallowRef<EditorConflict | null>(null)
 const pending = ref(0),
   versionPending = ref(false),
   unsavedView = ref(false),
+  autoSaving = ref(false),
+  historyViewPending = ref(false),
+  saveFailed = ref(false),
   revision = ref<number | null>(null)
 const canEdit = computed(
   () =>
@@ -219,7 +259,88 @@ const canEdit = computed(
     ['deck.read', 'deck.edit'].every((action) => session.me!.personalActions.includes(action))
 )
 const canSave = computed(() => canEdit.value && !!session.me?.personalActions.includes('deck.save'))
+const historyPending = computed(
+  () => pending.value > 0 && !!queue.value?.snapshot.edits[0]?.command.undoRelation
+)
+const localHistory = computed(
+  () => !serverHistory.value || unsavedView.value || (!!pending.value && !historyPending.value)
+)
+const canUndo = computed(
+  () =>
+    !busy.value &&
+    !autoSaving.value &&
+    !historyViewPending.value &&
+    editable.value &&
+    canEdit.value &&
+    !historyPending.value &&
+    (localHistory.value ? nativeHistory.canUndo : !!serverHistory.value?.undo)
+)
+const canRedo = computed(
+  () =>
+    !busy.value &&
+    !autoSaving.value &&
+    !historyViewPending.value &&
+    editable.value &&
+    canEdit.value &&
+    !historyPending.value &&
+    (localHistory.value ? nativeHistory.canRedo : !!serverHistory.value?.redo)
+)
+provide(cloudHistoryKey, {
+  canUndo,
+  canRedo,
+  undo: () => {
+    void applyHistory('undo')
+  },
+  redo: () => {
+    void applyHistory('redo')
+  },
+})
+provide(
+  cloudBrandProtectionKey,
+  computed(() => {
+    // 队列是隔离的非响应式对象，确认修订变化时重新读取，避免沿用已失效的保护资格。
+    void revision.value
+    return new Set(
+      queue.value?.snapshot.baseline.pages.flatMap((page) =>
+        page.elements
+          .filter((element) => element.protection.brandPolicyRef)
+          .map((element) => element.elementId)
+      ) ?? []
+    )
+  })
+)
+provide(
+  cloudLinkedConnectorKey,
+  computed(() => {
+    void revision.value
+    return new Set(
+      queue.value?.snapshot.baseline.pages.flatMap((page) =>
+        page.elements
+          .filter(
+            (element) =>
+              element.kind === 'connector' &&
+              [element.content.start, element.content.end].some(
+                (endpoint) => endpoint.kind === 'elementAnchor'
+              )
+          )
+          .map((element) => element.elementId)
+      ) ?? []
+    )
+  })
+)
 const canQuality = computed(() => props.canQuality !== false)
+provide(cloudImageToolsKey, (elementId) => {
+  if (!canEdit.value || busy.value || historyPending.value || historyViewPending.value) return
+  const model = queue.value?.snapshot.baseline
+  // 与保存内核使用相同对象索引，使普通组合中的图片也能交接原图身份。
+  const entry = model && indexElements(model).get(elementId)
+  if (entry?.element.kind === 'image')
+    emit('imageTools', {
+      slideId: entry.page.slideId,
+      elementId,
+      altText: entry.element.content.altText,
+    })
+})
 const qualityCheckTitle = computed(() =>
   !props.deckVersionId
     ? '请先保存历史版本'
@@ -230,12 +351,19 @@ const qualityCheckTitle = computed(() =>
 const status = computed(() =>
   loading.value
     ? '正在恢复…'
-    : unsavedView.value || pending.value
-      ? `尚有未保存编辑${pending.value ? ` · ${pending.value} 笔待确认` : ''}`
-      : `正文修订 ${revision.value ?? '待确认'}`
+    : historyViewPending.value
+      ? '正在同步历史操作后的画布…'
+      : autoSaving.value
+        ? '保存中…'
+        : saveFailed.value
+          ? '保存失败 · 本地草稿已保留'
+          : unsavedView.value || pending.value
+            ? `尚有未保存编辑${pending.value ? ` · ${pending.value} 笔待确认` : ''}`
+            : `已保存 · 正文修订 ${revision.value ?? '待确认'}`
 )
 watch(
-  () => busy.value || unsavedView.value || !!pending.value || versionPending.value,
+  () =>
+    busy.value || autoSaving.value || unsavedView.value || !!pending.value || versionPending.value,
   (value) => emit('unsettled', value),
   { immediate: true }
 )
@@ -244,6 +372,64 @@ let active = true,
   poll: ReturnType<typeof setTimeout> | undefined
 let stream: EventSource | undefined,
   controlChecking = false
+let autosaveIdle: ReturnType<typeof setTimeout> | undefined,
+  autosaveDeadline: ReturnType<typeof setTimeout> | undefined
+function clearAutosave() {
+  clearTimeout(autosaveIdle)
+  clearTimeout(autosaveDeadline)
+  autosaveIdle = undefined
+  autosaveDeadline = undefined
+}
+function markDirty() {
+  if (historyViewPending.value) return
+  unsavedView.value = true
+  if (!eligible() || !editable.value || saveFailed.value) return
+  // 合并短时间连续编辑，但持续输入仍在10秒内提交已落盘意图；自动保存不抢焦点。
+  clearTimeout(autosaveIdle)
+  autosaveIdle = setTimeout(autosave, 3000)
+  autosaveDeadline ??= setTimeout(autosave, 10000)
+}
+async function autosave() {
+  clearAutosave()
+  if (
+    !eligible() ||
+    !editable.value ||
+    !queue.value ||
+    saveFailed.value ||
+    historyPending.value ||
+    historyViewPending.value
+  )
+    return
+  if (busy.value || loading.value || controlChecking || autoSaving.value) {
+    autosaveIdle = setTimeout(autosave, 500)
+    return
+  }
+  autoSaving.value = true
+  const saving = queue.value
+  try {
+    await changed()
+    if (unsavedView.value)
+      throw new Error(error.value || '当前编辑尚未完成安全映射，请保留本地视图。')
+    if (!saving.snapshot.edits.length) return
+    await saving.flush()
+    if (!eligible()) return
+    syncState()
+    conflict.value = null
+    error.value = ''
+    notice.value = ''
+    emit('changed')
+  } catch (failure) {
+    if (!(await authorizationFailed(failure)) && eligible()) {
+      syncState()
+      saveFailed.value = true
+      conflict.value = saving.conflict
+      error.value = failure instanceof Error ? failure.message : '自动保存失败，请核对原保存请求。'
+    }
+  } finally {
+    if (active) autoSaving.value = false
+  }
+  await checkControl()
+}
 let viewBasis: DocumentModel | null = null
 let viewProjection: PptistDocument | undefined
 const identities = createPptistIdentityMap()
@@ -260,6 +446,7 @@ async function authorizationFailed(failure: unknown): Promise<boolean> {
   if (!(failure instanceof ApiError) || ![401, 403].includes(failure.status)) return false
   // 不能将撤权当网络离线继续显示私密正文；先失效资格，迟到落盘事务随之回滚。
   denied.value = true
+  clearAutosave()
   clearTimeout(poll)
   stream?.close()
   editable.value = false
@@ -275,6 +462,7 @@ async function authorizationFailed(failure: unknown): Promise<boolean> {
   notice.value = ''
   error.value = failure.message
   conflict.value = null
+  serverHistory.value = undefined
   await removeEditorRecovery(ownerId, props.deckId).catch(() => {
     error.value += '；本地缓存清理失败，请清除本站浏览器数据。'
   })
@@ -286,8 +474,52 @@ function syncState() {
   pending.value = state.edits.length
   versionPending.value = !!state.saveRequest
   revision.value = state.baseline.contentRevision
+  if (queue.value.history) serverHistory.value = queue.value.history
+}
+async function applyHistory(kind: 'undo' | 'redo') {
+  if (!(kind === 'undo' ? canUndo.value : canRedo.value) || !queue.value) return
+  ;(document.activeElement as HTMLElement | null)?.blur()
+  await nextTick()
+  await changed()
+  if (!eligible() || busy.value || !editable.value) return
+  if (localHistory.value) {
+    // 尚未确认的本地动作仍使用PPTist历史；同步新后台正文时已重建栈，不能混入旧后台结果。
+    if (kind === 'undo') await nativeHistory.unDo()
+    else await nativeHistory.reDo()
+    await nextTick()
+    await changed()
+    return
+  }
+  const operationId = serverHistory.value?.[kind]
+  if (!operationId) return
+  busy.value = true
+  error.value = ''
+  notice.value = ''
+  try {
+    await localWork
+    await queue.value.enqueueHistory(kind, operationId)
+    syncState()
+    const model = await queue.value.flush()
+    if (!eligible()) return
+    syncState()
+    // 历史回执会改变对象修订，必须在重新显示权威画布后才允许下一次编辑。
+    historyViewPending.value = true
+    await replaceCleanView(model, () => eligible() && !pending.value && !unsavedView.value)
+    notice.value = kind === 'undo' ? '已撤销原操作，范围外内容保持。' : '已重做原操作。'
+    emit('changed')
+  } catch (failure) {
+    if (!(await authorizationFailed(failure)) && eligible()) {
+      syncState()
+      error.value =
+        failure instanceof Error ? failure.message : '操作结果尚未确认，请核对原保存请求。'
+    }
+  } finally {
+    if (active) busy.value = false
+  }
+  await checkControl()
 }
 async function changed() {
+  if (historyViewPending.value) return
   const captured = workbench.value?.capture()
   if (!captured || !queue.value || !eligible() || !editable.value) return
   unsavedView.value = true
@@ -315,8 +547,17 @@ async function changed() {
   await localWork
 }
 async function save(history: boolean) {
-  if (busy.value || !queue.value || !eligible() || !editable.value || (history && !canSave.value))
+  if (
+    busy.value ||
+    autoSaving.value ||
+    historyViewPending.value ||
+    !queue.value ||
+    !eligible() ||
+    !editable.value ||
+    (history && !canSave.value)
+  )
     return
+  clearAutosave()
   busy.value = true
   error.value = ''
   notice.value = ''
@@ -327,27 +568,41 @@ async function save(history: boolean) {
     await nextTick()
     await changed()
     if (unsavedView.value) throw new Error('当前编辑尚未完成安全映射，请保留本地视图。')
+    const recoveringHistory = historyPending.value
+    let confirmedModel: DocumentModel
     if (history) {
       const version = await queue.value.saveVersion()
       if (!eligible()) return
+      confirmedModel = version.snapshot.model
       notice.value = `已保存完整历史版本，内容修订 ${version.contentRevision}。`
     } else {
-      await queue.value.flush()
+      confirmedModel = await queue.value.flush()
       if (!eligible()) return
       notice.value = '正文已由服务器确认。'
     }
     syncState()
+    if (recoveringHistory) {
+      // 丢回执后从保存入口恢复历史动作，也必须完成权威画布同步再交还编辑资格。
+      historyViewPending.value = true
+      await replaceCleanView(
+        confirmedModel,
+        () => eligible() && !pending.value && !unsavedView.value
+      )
+    }
+    saveFailed.value = false
     conflict.value = null
     emit('changed')
   } catch (failure) {
     if (!(await authorizationFailed(failure)) && eligible()) {
       syncState()
+      saveFailed.value = true
       conflict.value = queue.value?.conflict ?? null
       error.value = failure instanceof Error ? failure.message : '保存结果尚未确认，请核对原请求。'
     }
   } finally {
     if (active) busy.value = false
   }
+  await checkControl()
 }
 async function discardConflict(comparedLocal: DocumentModel) {
   if (!queue.value || !conflict.value || busy.value || !eligible()) return
@@ -360,6 +615,7 @@ async function discardConflict(comparedLocal: DocumentModel) {
     await queue.value.discardConflict(comparedLocal)
     if (!eligible()) return
     conflict.value = null
+    saveFailed.value = false
     view.value = null
     viewBasis = null
     viewProjection = undefined
@@ -375,7 +631,7 @@ async function discardConflict(comparedLocal: DocumentModel) {
   if (eligible() && !conflict.value) await checkControl()
 }
 async function checkControl() {
-  if (!eligible() || loading.value || busy.value || controlChecking) return
+  if (!eligible() || loading.value || busy.value || autoSaving.value || controlChecking) return
   controlChecking = true
   clearTimeout(poll)
   try {
@@ -389,6 +645,7 @@ async function checkControl() {
       throw new Error('文稿归属发生变化')
     // 读取途中可能完成一次本地保存，旧快照不能把已确认的新修订回退。
     if (snapshot.documentModel.contentRevision < (revision.value ?? 0)) return
+    serverHistory.value = snapshot.operationHistory
     if (snapshot.writeControl.mode !== 'editable' && editable.value) {
       const focused = document.activeElement as HTMLElement | null
       focused?.blur()
@@ -400,40 +657,16 @@ async function checkControl() {
     await changed()
     await localWork
     const clean = () =>
-      eligible() && !busy.value && !pending.value && !versionPending.value && !unsavedView.value
+      eligible() &&
+      !busy.value &&
+      !autoSaving.value &&
+      !pending.value &&
+      !versionPending.value &&
+      !unsavedView.value
     // 保存回执可能已合并其他窗口的修改；队列修订已更新不代表画布已显示这些内容。
     const differs = snapshot.documentModel.contentRevision !== viewBasis?.contentRevision
     if (clean() && (differs || (!editable.value && snapshot.writeControl.mode === 'editable'))) {
-      const model = snapshot.documentModel
-      const nextFontReleases: (() => void)[] = [],
-        nextImages: string[] = []
-      try {
-        // 同屏会话可能采用新提案；只在没有本地未确认编辑时替换画布，不能覆盖本地草稿。
-        await loadDocumentFonts(model, clean, (release) => nextFontReleases.push(release))
-        const images = await loadEditorImages(model, clean, (url) => nextImages.push(url))
-        await changed()
-        if (snapshot.documentModel.contentRevision < (revision.value ?? 0)) return
-        if (!clean()) return
-        const nextView = toPptistDocument(model, images)
-        clearImages()
-        nextFontReleases.splice(0).forEach((release) => fontReleases.add(release))
-        nextImages.splice(0).forEach((url) => imageUrls.add(url))
-        queue.value = new DocumentSaveQueue(
-          createEditorRecovery(ownerId, model),
-          editorRecoveryStore(ownerId, props.deckId, eligible),
-          editorTransport(props.deckId),
-          eligible
-        )
-        viewBasis = model
-        viewProjection = nextView
-        view.value = nextView
-        viewEpoch.value++
-        previewIndex.value = Math.min(previewIndex.value, Math.max(0, nextView.slides.length - 1))
-        syncState()
-      } finally {
-        nextFontReleases.forEach((release) => release())
-        nextImages.forEach((url) => URL.revokeObjectURL(url))
-      }
+      await replaceCleanView(snapshot.documentModel, clean)
     }
     if (clean()) editable.value = snapshot.writeControl.mode === 'editable'
   } catch (failure) {
@@ -445,6 +678,42 @@ async function checkControl() {
     if (eligible()) poll = setTimeout(checkControl, 5000)
   }
 }
+async function replaceCleanView(model: DocumentModel, valid: () => boolean) {
+  const nextFontReleases: (() => void)[] = [],
+    nextImages: string[] = []
+  try {
+    // 仅承接无未确认编辑的权威结果；历史同步和外部采用共用资源生命周期及当前页恢复。
+    await loadDocumentFonts(model, valid, (release) => nextFontReleases.push(release))
+    const images = await loadEditorImages(model, valid, (url) => nextImages.push(url))
+    await changed()
+    if (!valid() || model.contentRevision < (revision.value ?? 0)) return
+    const nextView = toPptistDocument(model, images)
+    const selectedId = useSlidesStore().currentSlide?.id
+    initialSlideId.value = nextView.slides.some((slide) => slide.id === selectedId)
+      ? selectedId
+      : nextView.slides[Math.min(slideIndex.value, Math.max(0, nextView.slides.length - 1))]?.id
+    clearImages()
+    nextFontReleases.splice(0).forEach((release) => fontReleases.add(release))
+    nextImages.splice(0).forEach((url) => imageUrls.add(url))
+    queue.value = new DocumentSaveQueue(
+      createEditorRecovery(ownerId, model),
+      editorRecoveryStore(ownerId, props.deckId, eligible),
+      editorTransport(props.deckId),
+      eligible
+    )
+    viewBasis = model
+    viewProjection = nextView
+    view.value = nextView
+    viewEpoch.value++
+    previewIndex.value = Math.min(previewIndex.value, Math.max(0, nextView.slides.length - 1))
+    syncState()
+    await nextTick()
+    historyViewPending.value = false
+  } finally {
+    nextFontReleases.forEach((release) => release())
+    nextImages.forEach((url) => URL.revokeObjectURL(url))
+  }
+}
 watch(
   () => props.serverRevision,
   () => {
@@ -452,14 +721,15 @@ watch(
   }
 )
 async function prepareClose() {
-  if (busy.value) return false
+  if (busy.value || autoSaving.value) return false
   // Esc关闭同样可能发生在富文本输入中，先触发PPTist的失焦冲刷再落本地草稿。
   ;(document.activeElement as HTMLElement | null)?.blur()
   await nextTick()
   await changed()
   // 不能安全映射的活动视图尚未进入离线草稿，关闭会丢失；先留在编辑器明确处理。
   if (unsavedView.value) {
-    error.value = '当前编辑尚未保存为本地草稿，请先撤销不支持的动作后返回。'
+    // 落盘失败的具体原因比映射提示更有用，返回保护不能覆盖存储错误的恢复说明。
+    error.value ||= '当前编辑尚未保存为本地草稿，请先撤销不支持的动作后返回。'
     return false
   }
   return true
@@ -500,6 +770,7 @@ onMounted(async () => {
     if (snapshot.deck.id !== props.deckId || snapshot.deck.ownerId !== ownerId)
       throw new Error('文稿归属不一致')
     title.value = snapshot.deck.title
+    serverHistory.value = snapshot.operationHistory
     editable.value = snapshot.writeControl.mode === 'editable'
     const recovery = await readEditorRecovery(ownerId, props.deckId)
     if (!eligible()) return
@@ -545,6 +816,7 @@ onMounted(async () => {
 })
 onBeforeUnmount(() => {
   active = false
+  clearAutosave()
   clearTimeout(poll)
   stream?.close()
   clearImages()

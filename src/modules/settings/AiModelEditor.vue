@@ -82,14 +82,14 @@
                 </option>
               </select></label
             >
-            <ElButton
+            <LoadMoreButton
               v-if="!current && (providerCursor || providerError)"
               native-type="button"
               :disabled="providerBusy"
               @click="loadProviders"
             >
               {{ providerCursor ? '读取更多供应商' : '重试读取供应商' }}
-            </ElButton>
+            </LoadMoreButton>
             <p v-if="providerError" class="error provider-full" role="alert">{{ providerError }}</p>
             <p v-else-if="!current && !providers.length" class="muted provider-full">
               {{ providerBusy ? '正在读取供应商…' : '暂无可管理供应商，请先在供应商页配置连接。' }}
@@ -105,7 +105,7 @@
             <label>展示名称<input v-model="draft.displayName" required maxlength="100" /></label>
             <label
               >模型种类<select v-model="draft.kind" @change="changeKind">
-                <option v-for="(label, key) in kindLabels" :key="key" :value="key">
+                <option v-for="(label, key) in selectableKinds" :key="key" :value="key">
                   {{ label }}
                 </option>
               </select></label
@@ -291,6 +291,7 @@
   </ElDrawer>
 </template>
 <script setup lang="ts">
+import LoadMoreButton from '../ui/LoadMoreButton.vue'
 import { ElDrawer, ElButton } from 'element-plus'
 const panelOpen = ref(true)
 
@@ -317,7 +318,7 @@ import type {
 } from '@aippt/protocol/types'
 import { api, ApiError } from '../shared/api'
 import { useSession } from '../identity/session'
-import { kindLabels, capabilityLabels, availabilityLabels } from './ai-model-view'
+import { kindLabels, activeKindLabels, capabilityLabels, availabilityLabels } from './ai-model-view'
 const props = defineProps<{
   mode: 'config' | 'test' | 'delete'
   modelId: string | null
@@ -356,15 +357,18 @@ const draft = reactive({
   parameters: '{}',
   enabled: true,
 })
-const modes: AiModel['apiMode'][] = [
+const selectableKinds = computed(() =>
+  current.value?.kind === 'image_generation' ? kindLabels : activeKindLabels
+)
+const modes = computed<AiModel['apiMode'][]>(() => [
   'responses',
   'chat_completions',
   'messages',
   'generate_content',
   'embeddings',
   'rerank',
-  'image_generation',
-]
+  ...(current.value?.kind === 'image_generation' ? ['image_generation' as const] : []),
+])
 const manages = (value: Pick<AiModel, 'ownerId' | 'visibility'>) =>
   props.actions.includes('ai.manage') &&
   (value.ownerId === session.me?.user.id ||

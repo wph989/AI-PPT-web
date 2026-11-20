@@ -11,7 +11,8 @@ async function setup(page: Page, loseCreate = false) {
   let putFailure = false,
     completionLost = false,
     deny = false,
-    createLost = loseCreate
+    createLost = loseCreate,
+    uploadHeld = false
   const creates: { key: string | undefined; body: unknown }[] = [],
     completions: unknown[] = [],
     puts: Buffer[] = []
@@ -90,7 +91,7 @@ async function setup(page: Page, loseCreate = false) {
     }
     if (path === `/uploads/${f.upload.id}/completion`) {
       expect(request.postDataJSON().sha256).toBe(uploadInput!.sha256)
-      f.upload.status = 'ready'
+      f.upload.status = uploadHeld ? 'verifying' : 'ready'
       f.upload.assetId = f.workspace.deck.id
       f.upload.actualSha256 = uploadInput!.sha256
       await route.fulfill({
@@ -174,8 +175,112 @@ async function setup(page: Page, loseCreate = false) {
     deny: () => {
       deny = true
     },
+    holdUpload: () => {
+      uploadHeld = true
+    },
+    releaseUpload: () => {
+      f.upload.status = 'ready'
+    },
   }
 }
+
+test('后台固定版本期间显示准备状态，完成后自动下载且仅受理一次导出', async ({ page }, info) => {
+  const f = await setup(page)
+  const input = f.run.inputSnapshot
+  f.run.phase = 'freeze'
+  f.run.inputSnapshot = null
+  await f.panel.getByRole('button', { name: '准备 PPTX', exact: true }).click()
+  await expect(
+    f.panel.getByRole('status').filter({ hasText: '正在准备所选历史版本' })
+  ).toBeVisible()
+  await expect(f.panel.getByRole('alert')).toHaveCount(0)
+  for (const width of [1440, 1920, 2560]) {
+    await page.setViewportSize({ width, height: 1000 })
+    await page.screenshot({ path: info.outputPath(`export-preparing-${width}.png`) })
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
+  }
+  const downloading = page.waitForEvent('download')
+  f.run.phase = 'await_browser_file'
+  f.run.inputSnapshot = input
+  const file = await downloading
+  await file.saveAs(info.outputPath('prepared-after-freeze.pptx'))
+  expect(
+    (await readFile(info.outputPath('prepared-after-freeze.pptx'))).subarray(0, 2).toString()
+  ).toBe('PK')
+  expect(f.creates).toHaveLength(1)
+  await expect(f.panel.getByRole('button', { name: '下载同一 PPTX' })).toBeEnabled()
+  expect(f.errors).toEqual([])
+})
+
+test('关闭准备中的导出停止查询和下载，重开继续同一受理请求', async ({ page }) => {
+  const f = await setup(page)
+  const input = f.run.inputSnapshot
+  f.run.phase = 'freeze'
+  f.run.inputSnapshot = null
+  let reads = 0
+  const downloads: unknown[] = []
+  page.on('download', (file) => downloads.push(file))
+  await page.route(`**/api/v1/exports/${f.run.id}`, async (route) => {
+    reads++
+    await route.fulfill({ json: f.run })
+  })
+  await f.panel.getByRole('button', { name: '准备 PPTX', exact: true }).click()
+  await expect(
+    f.panel.getByRole('status').filter({ hasText: '正在准备所选历史版本' })
+  ).toBeVisible()
+  await page
+    .getByRole('dialog', { name: '导出历史' })
+    .getByRole('button', { name: '关闭', exact: true })
+    .click()
+  const closedReads = reads
+  f.run.phase = 'await_browser_file'
+  f.run.inputSnapshot = input
+  // 等过一次轮询间隔，确认关闭后不会读取或采用后台就绪结果。
+  await page.waitForTimeout(700)
+  expect(reads).toBe(closedReads)
+  expect(downloads).toHaveLength(0)
+  await page.getByRole('button', { name: '导出历史', exact: true }).click()
+  const downloading = page.waitForEvent('download')
+  await f.panel.getByRole('button', { name: '核对并准备原 PPTX', exact: true }).click()
+  await downloading
+  expect(f.creates).toHaveLength(1)
+  expect(f.errors).toEqual([])
+})
+
+test('后台核验上传期间自动等待，核验后继续发布同一文件且不重复上传', async ({ page }) => {
+  const f = await setup(page)
+  const downloading = page.waitForEvent('download')
+  await f.panel.getByRole('button', { name: '准备 PPTX', exact: true }).click()
+  await downloading
+  f.holdUpload()
+  await f.panel.getByRole('button', { name: '上传并发布历史', exact: true }).click()
+  await expect.poll(() => f.upload.status).toBe('verifying')
+  await expect(
+    f.panel.getByRole('status').filter({ hasText: '正在上传并发布所选历史版本' })
+  ).toBeVisible()
+  await expect(f.panel.getByRole('alert')).toHaveCount(0)
+  expect(f.completions).toHaveLength(0)
+  f.releaseUpload()
+  await expect.poll(() => f.completions.length).toBe(1)
+  await expect(
+    f.panel.getByRole('status').filter({ hasText: '正在发布所选历史版本' })
+  ).toBeVisible()
+  f.run.state = 'completed'
+  f.run.phase = 'complete'
+  f.run.downloadEligible = true
+  f.run.manifest = {
+    input: f.run.inputSnapshot!,
+    finalAssetId: f.upload.assetId!,
+    finalSha256: f.upload.actualSha256!,
+  }
+  await expect(f.panel.getByText('正式历史文件已发布。')).toBeVisible()
+  await expect(
+    page.locator(`[data-export-id="${f.run.id}"]`).getByRole('button', { name: '下载 PPTX' })
+  ).toBeEnabled()
+  expect(f.creates).toHaveLength(1)
+  expect(f.puts).toHaveLength(1)
+  expect(f.errors).toEqual([])
+})
 
 test('PPTist生成真实中文文件，上传失败/重开保持同一文件，未知发布先核对且历史成功才可下载', async ({
   page,

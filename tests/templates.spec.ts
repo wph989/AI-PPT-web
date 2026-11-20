@@ -217,7 +217,7 @@ test('模板显示实际阻断报告，布局保存和验证未知请求保持�
   await expect(
     page
       .getByRole('region', { name: '经营模板 · 版本' })
-      .getByRole('button', { name: '关闭', exact: true })
+      .getByRole('button', { name: '返回模板列表', exact: true })
   ).toBeDisabled()
   await page.getByRole('button', { name: '核对上次操作' }).click()
   await expect(page.getByRole('status').filter({ hasText: '验证已受理' })).toBeVisible()
@@ -615,18 +615,20 @@ test('模板未知写入跨分区保留原键与正文，版本乱序及失败�
   await openA.click()
   await expect(page.getByText('正在读取模板版本…')).toBeVisible()
   await expect.poll(() => Boolean(releaseA)).toBe(true)
+  await page.getByRole('button', { name: '返回模板列表', exact: true }).click()
   await page
     .getByRole('row', { name: /模板乙/ })
     .getByRole('button', { name: '查看版本' })
     .click()
   const panel = page.getByRole('region', { name: '模板乙 · 版本' })
-  await expect(panel.getByRole('cell', { name: b, exact: true })).toBeVisible()
+  await expect(panel.locator(`.template-version-number[data-version-id="${b}"]`)).toBeVisible()
   const oldResponse = page.waitForResponse((response) =>
     response.url().includes(`/templates/${a}/versions`)
   )
   releaseA!()
   await oldResponse
-  await expect(panel.getByRole('cell', { name: a, exact: true })).toHaveCount(0)
+  await expect(panel.locator(`.template-version-number[data-version-id="${a}"]`)).toHaveCount(0)
+  await page.getByRole('button', { name: '返回模板列表', exact: true }).click()
   await openA.click()
   const failed = page.getByRole('region', { name: '模板甲 · 版本' })
   await expect(failed.getByRole('alert')).toContainText('版本读取失败')

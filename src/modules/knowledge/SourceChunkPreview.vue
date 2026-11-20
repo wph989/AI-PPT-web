@@ -22,12 +22,13 @@
       <p class="chunk-text">{{ chunk.text }}</p>
       <small>版本 {{ chunk.versionId }} · 片段 {{ chunk.id }}</small>
     </article>
-    <ElButton :disabled="busy || !cursor" @click="load(true)" native-type="button"
-      >加载更多解析片段</ElButton
+    <LoadMoreButton :disabled="busy || !cursor" @click="load(true)" native-type="button"
+      >加载更多解析片段</LoadMoreButton
     >
   </section>
 </template>
 <script setup lang="ts">
+import LoadMoreButton from '../ui/LoadMoreButton.vue'
 import { ElButton } from 'element-plus'
 
 import { nextTick, onMounted, onBeforeUnmount, ref, watch } from 'vue'

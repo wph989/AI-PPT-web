@@ -220,8 +220,11 @@ async function fixture(
 }
 async function action(page: Page, name: string) {
   const card = page.locator('.deck-card').first()
-  await card.locator('.row-menu-trigger').click()
-  await page.getByRole('menuitem', { name, exact: true }).click()
+  if (name === '恢复') await card.getByRole('button', { name, exact: true }).click()
+  else {
+    await card.locator('.row-menu-trigger').click()
+    await page.getByRole('menuitem', { name, exact: true }).click()
+  }
   const dialog = page.getByRole('dialog')
   await expect(dialog.getByRole('heading', { name: /复制|移入回收站|恢复|永久删除/ })).toBeFocused()
   return dialog

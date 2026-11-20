@@ -48,7 +48,7 @@
     </form>
     <p v-if="error" class="error" role="alert">{{ error }}</p>
     <div class="ai-table-panel">
-      <ElTable class="design-table" :data="items" :row-class-name="uiTableRowClass0"
+      <ResourceTable class="design-table" :data="items" :row-class-name="uiTableRowClass0"
         ><UiTableColumn0 min-width="200"
           ><template #header>时间 / 功能</template
           ><template #default="{ row: call }">
@@ -117,7 +117,7 @@
             </ElButton>
           </template></UiTableColumn0
         ><template #empty><span class="table-empty-placeholder" /></template
-      ></ElTable>
+      ></ResourceTable>
       <div v-if="!items.length" class="design-empty" role="status">
         {{
           !canRead
@@ -128,7 +128,7 @@
                 ? '调用记录读取失败，请重试。'
                 : hasFilters
                   ? '当前条件没有调用记录。'
-                  : '当前范围暂无调用记录。读取远端目录后可在这里查看实际请求。'
+                  : '当前范围暂无调用记录。拉取模型后可在这里查看实际请求。'
         }}
       </div>
       <CursorPager
@@ -219,7 +219,11 @@
           <ol class="call-chain">
             <li v-for="request in chain.requests" :key="request.id">
               <span class="chain-number" aria-hidden="true">{{ request.requestOrdinal }}</span>
-              <article class="request-card" :class="{ selected: request.id === detailId }">
+              <SurfaceCard
+                variant="inline"
+                class="request-card"
+                :class="{ selected: request.id === detailId }"
+              >
                 <h4>请求 {{ request.requestOrdinal }} · {{ statusNames[request.status] }}</h4>
                 <p>{{ request.providerName }} / {{ request.modelName ?? '目录' }}</p>
                 <dl>
@@ -253,7 +257,7 @@
                 <p v-if="request.error" class="error">
                   {{ request.error.code }} · {{ request.error.message }}
                 </p>
-              </article>
+              </SurfaceCard>
             </li>
           </ol>
           <details v-if="chain.skippedCandidates.length">
@@ -270,8 +274,10 @@
   </section>
 </template>
 <script setup lang="ts">
+import SurfaceCard from '../ui/SurfaceCard.vue'
+import ResourceTable from '../ui/ResourceTable.vue'
 import CursorPager from '../ui/CursorPager.vue'
-import { ElTable, ElTableColumn, ElButton, ElDrawer } from 'element-plus'
+import { ElTableColumn, ElButton, ElDrawer } from 'element-plus'
 
 import { computed, nextTick, onActivated, onDeactivated, onMounted, ref, watch } from 'vue'
 import type { AiCallLog, AiCallLogList, AiInvocation, AiFeature } from '@aippt/protocol/types'
@@ -282,7 +288,7 @@ const props = defineProps<{ workspaceId: string | null; actions: string[] }>()
 const drawerActive = ref(true)
 const emit = defineEmits<{ loading: [boolean]; editing: [boolean] }>()
 const featureNames: Record<AiFeature['key'], string> = {
-  conversation: '创作对话',
+  conversation: '创作 Agent',
   outline: '大纲规划',
   slide_generation: '页面生成',
   slide_edit: '页面修改',
@@ -551,9 +557,6 @@ const UiTableColumn0 = ElTableColumn<UiTableRow0>
   color: #52647d;
 }
 .request-card {
-  border: 1px solid #dbe3f1;
-  border-radius: 8px;
-  padding: 18px;
   margin-top: 16px;
 }
 .request-card h4 {

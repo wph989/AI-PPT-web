@@ -54,14 +54,14 @@
         >
           刷新历史版本
         </ElButton>
-        <ElButton
+        <LoadMoreButton
           v-if="versionsCursor"
           native-type="button"
           :disabled="busy || versionsLoading || !!pending"
           @click="loadVersions(true)"
         >
           加载更多版本
-        </ElButton>
+        </LoadMoreButton>
         <label v-if="!pending" class="confirmation"
           ><input
             v-model="confirmRestore"
@@ -141,6 +141,7 @@
   </dialog>
 </template>
 <script setup lang="ts">
+import LoadMoreButton from '../ui/LoadMoreButton.vue'
 import { ElButton } from 'element-plus'
 
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'

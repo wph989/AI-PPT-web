@@ -258,7 +258,7 @@ test('调用列表失败/日期拒绝、详情撤权清理、团队范围与无�
   await detail.getByRole('button', { name: '关闭调用详情' }).click()
   await page.getByLabel('管理范围').selectOption(team)
   await expect(
-    page.getByText('当前范围暂无调用记录。读取远端目录后可在这里查看实际请求。')
+    page.getByText('当前范围暂无调用记录。拉取模型后可在这里查看实际请求。')
   ).toBeVisible()
   actions = ['ai.read', 'ai.manage']
   await enter(page)
