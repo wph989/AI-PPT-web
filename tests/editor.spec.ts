@@ -1,3 +1,4 @@
+import { fixtureDataset, fixtureProtocolHeaders, protocolResponse } from './protocol-fixture'
 import { expect, test, type Page } from '@playwright/test'
 import type {
   Accepted,
@@ -15,6 +16,117 @@ import { checkDesktopDialog } from './desktop-dialog'
 import { createHash } from 'node:crypto'
 
 const browserErrors = new WeakMap<Page, string[]>()
+
+test('协议变化保存活动文字并阻断提交，刷新新数据集保留原草稿且不误投', async ({ page }, info) => {
+  const f = await setup(page, false, true)
+  const element = page.locator('.center-body .editable-element-text')
+  await element.dblclick({ position: { x: 50, y: 20 } })
+  await element.locator('.ProseMirror[contenteditable="true"]').fill('环境变化时必须保存的文字')
+  fixtureProtocolHeaders['x-aippt-dataset'] = '00000000-0000-4000-8000-000000000098'
+  try {
+    await page.getByRole('button', { name: /保存正文|核对并继续保存/ }).click()
+    const dialog = page.getByRole('dialog', { name: '页面版本或数据环境已变化' })
+    await expect(dialog).toBeVisible()
+    await expect(dialog.getByRole('button', { name: '刷新页面' })).toBeEnabled()
+    const draft = await page.evaluate(async (id) => {
+      const module = await import('/src/modules/editor/editor-recovery.ts')
+      return module.readEditorRecovery(id, id)
+    }, f.workspace.deck.id)
+    expect(JSON.stringify(draft)).toContain('环境变化时必须保存的文字')
+    expect(f.operations).toHaveLength(0)
+    for (const [width, height] of [
+      [1440, 1000],
+      [1920, 1000],
+      [2560, 1000],
+      [1440, 800],
+    ]) {
+      await page.setViewportSize({ width, height })
+      await expect(dialog.getByRole('button', { name: '刷新页面' })).toBeFocused()
+      expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(
+        true
+      )
+      await page.screenshot({ path: info.outputPath(`protocol-${width}-${height}.png`) })
+    }
+    await dialog.getByRole('button', { name: '刷新页面' }).click()
+    await expect(
+      page.getByText(
+        '此浏览器保留了其他版本或数据环境的草稿。原记录已保留，当前环境不会提交这些草稿。'
+      )
+    ).toBeVisible()
+    await expect(page.locator('.pptist-editor')).toBeVisible({ timeout: 20000 })
+    const current = await page.evaluate(async (id) => {
+      const module = await import('/src/modules/editor/editor-recovery.ts')
+      return module.readEditorRecovery(id, id)
+    }, f.workspace.deck.id)
+    expect(current).toBeNull()
+    expect(f.operations).toHaveLength(0)
+    const retained = await page.evaluate(async () => {
+      const name =
+        'aippt:0.5.0:document-rules.v1:00000000-0000-4000-8000-000000000099:aippt-editor-recovery'
+      const db = await new Promise<IDBDatabase>((resolve, reject) => {
+        const open = indexedDB.open(name)
+        open.onsuccess = () => resolve(open.result)
+        open.onerror = () => reject(open.error)
+      })
+      try {
+        return await new Promise<number>((resolve, reject) => {
+          const count = db.transaction('drafts').objectStore('drafts').count()
+          count.onsuccess = () => resolve(count.result)
+          count.onerror = () => reject(count.error)
+        })
+      } finally {
+        db.close()
+      }
+    })
+    expect(retained).toBe(1)
+  } finally {
+    fixtureProtocolHeaders['x-aippt-dataset'] = fixtureDataset
+  }
+})
+
+test('协议变化遇到本地存储失败时禁止刷新，重试落盘后才显示刷新入口', async ({ page }) => {
+  const f = await setup(page, false, true)
+  await page.evaluate(() => {
+    const original = IDBObjectStore.prototype.put
+    Object.assign(window, { failProtocolSave: true })
+    IDBObjectStore.prototype.put = function (...args) {
+      if (
+        this.transaction.db.name.endsWith(':aippt-editor-recovery') &&
+        (window as unknown as { failProtocolSave: boolean }).failProtocolSave
+      )
+        throw new DOMException('fixture quota failure', 'QuotaExceededError')
+      return original.apply(this, args)
+    }
+  })
+  const element = page.locator('.center-body .editable-element-text')
+  await element.dblclick({ position: { x: 50, y: 20 } })
+  await element.locator('.ProseMirror[contenteditable="true"]').fill('落盘失败也必须保留')
+  await page.route('**/api/v1/me', (route) =>
+    route.fulfill(
+      protocolResponse({
+        status: 409,
+        headers: { 'x-aippt-protocol': 'incompatible' },
+        json: { code: 'PROTOCOL_VERSION_MISMATCH', message: '页面已更新' },
+      })
+    )
+  )
+  await page.evaluate(async () => {
+    const module = await import('/src/modules/shared/api.ts')
+    await module.api.request('/me').catch(() => undefined)
+  })
+  const dialog = page.getByRole('dialog', { name: '页面版本或数据环境已变化' })
+  await expect(dialog.getByText(/本地草稿保存失败/)).toBeVisible()
+  await expect(dialog.getByRole('button', { name: '刷新页面' })).toHaveCount(0)
+  expect(f.operations).toHaveLength(0)
+  await page.evaluate(() => Object.assign(window, { failProtocolSave: false }))
+  await dialog.getByRole('button', { name: '重试保存本地编辑' }).click()
+  await expect(dialog.getByRole('button', { name: '刷新页面' })).toBeEnabled()
+  const draft = await page.evaluate(async (id) => {
+    const module = await import('/src/modules/editor/editor-recovery.ts')
+    return module.readEditorRecovery(id, id)
+  }, f.workspace.deck.id)
+  expect(JSON.stringify(draft)).toContain('落盘失败也必须保留')
+})
 
 test('P05对象面板空状态、自动样式和方向键切换不改变正文，四档桌面可达', async ({ page }) => {
   const f = await setup(page, false, 'chart')
@@ -121,6 +233,8 @@ for (const [name, type] of [
   ['雷达图', 'radar'],
 ]) {
   test(`P05新建${name}可键盘插入、保存与刷新，完整数据及身份保持`, async ({ page }) => {
+    // 完整回归会并发加载字体和编辑器资源，为两次初始化保留时间，正文断言仍逐项执行。
+    test.setTimeout(60000)
     const f = await setup(page, false, 'chart')
     await page.getByRole('tab', { name: '插入', exact: true }).click()
     await page.getByRole('button', { name: '插入图表', exact: true }).press('Enter')
@@ -140,7 +254,7 @@ for (const [name, type] of [
     const saved = structuredClone(added.content)
     await page.reload()
     const canvas = page.locator(`#editable-element-${added.elementId} svg`)
-    await expect(canvas.first()).toBeVisible()
+    await expect(canvas.first()).toBeVisible({ timeout: 15000 })
     await page
       .locator(`#editable-element-${added.elementId} .element-content`)
       .dblclick({ position: { x: 20, y: 20 } })
@@ -261,7 +375,7 @@ test('P05图片属性保存裁剪、翻转、外观与替代文本，替换交�
   test.setTimeout(60000)
   const f = await setup(page, false, 'image', ['source.search'])
   await page.route(`**/api/v1/decks/${f.workspace.deck.id}/source-policy`, (route) =>
-    route.fulfill({ json: f.workspace.sourcePolicy })
+    route.fulfill(protocolResponse({ json: f.workspace.sourcePolicy }))
   )
   const original = structuredClone(f.workspace.documentModel.pages[0].elements[0])
   if (original.kind !== 'image') throw new Error('图片夹具无效')
@@ -1145,7 +1259,7 @@ test('审查修复：无版本导出首次打开编辑器并聚焦历史保存�
   const list = { items: [], nextCursor: null, totalCount: 0, snapshotAt: draftNow }
   for (const resource of ['exports', 'versions'])
     await page.route(`**/api/v1/decks/${draftIds.deck}/${resource}?*`, (route) =>
-      route.fulfill({ json: list })
+      route.fulfill(protocolResponse({ json: list }))
     )
   await page.getByRole('button', { name: '导出 PPTX', exact: true }).click()
   await page.getByRole('button', { name: '前往保存历史版本', exact: true }).click()
@@ -1174,7 +1288,7 @@ test('审查修复：目录导出空版本直接交接到同一文稿的历史�
   const list = { items: [], nextCursor: null, totalCount: 0, snapshotAt: draftNow }
   for (const resource of ['exports', 'versions'])
     await page.route(`**/api/v1/decks/${draftIds.deck}/${resource}?*`, (route) =>
-      route.fulfill({ json: list })
+      route.fulfill(protocolResponse({ json: list }))
     )
   await navigate(page, '我的演示文稿')
   await page.getByRole('button', { name: '导出历史', exact: true }).click()
@@ -1381,7 +1495,7 @@ test('P05撤销后立即编辑使用重新显示的对象修订，不提前放�
     reads = 0
   await page.route(`**/api/v1/decks/${draftIds.deck}/workspace`, async (route) => {
     if (historyCommitted && ++reads > 1) await new Promise((resolve) => setTimeout(resolve, 600))
-    await route.fulfill({ json: f.workspace })
+    await route.fulfill(protocolResponse({ json: f.workspace }))
   })
   await page.route(`**/api/v1/decks/${draftIds.deck}/operations`, async (route) => {
     const command = route.request().postDataJSON() as ManualDocumentOperationInput
@@ -1416,7 +1530,7 @@ test('P05撤销后立即编辑使用重新显示的对象修订，不提前放�
       undoRelation: command.undoRelation,
       ruleVersion: 'document-rules.v1',
     }
-    await route.fulfill({ status: 201, json: receipt })
+    await route.fulfill(protocolResponse({ status: 201, json: receipt }))
   })
   await page.reload()
   await expect(page.locator('.pptist-editor')).toBeVisible()
@@ -1711,7 +1825,7 @@ async function setup(
       },
     }
     await page.route('**/editor-image-fixture.png', (route) =>
-      route.fulfill({ body: imageBytes, contentType: 'image/png' })
+      route.fulfill(protocolResponse({ body: imageBytes, contentType: 'image/png' }))
     )
   }
   if (options.layerFixture || options.brandFixture) {
@@ -1781,19 +1895,23 @@ async function setup(
   await page.route('**/api/v1/**', async (route) => {
     const path = new URL(route.request().url()).pathname.replace('/api/v1', '')
     if (path === `/assets/${imageAsset}/download`) {
-      await route.fulfill({
-        json: {
-          assetId: imageAsset,
-          sha256: imageHash,
-          filename: 'image.png',
-          expiresAt: '2099-01-01T00:00:00Z',
-          url: new URL('/editor-image-fixture.png', page.url()).href,
-        },
-      })
+      await route.fulfill(
+        protocolResponse({
+          json: {
+            assetId: imageAsset,
+            sha256: imageHash,
+            filename: 'image.png',
+            expiresAt: '2099-01-01T00:00:00Z',
+            url: new URL('/editor-image-fixture.png', page.url()).href,
+          },
+        })
+      )
       return
     }
     if (path.endsWith('/events')) {
-      await route.fulfill({ contentType: 'text/event-stream', body: ': fixture\n\n' })
+      await route.fulfill(
+        protocolResponse({ contentType: 'text/event-stream', body: ': fixture\n\n' })
+      )
       return
     }
     if (
@@ -1816,7 +1934,7 @@ async function setup(
         statusUrl: `/api/v1/tasks/${draftIds.task}`,
         resourceUrl: `/api/v1/quality-checks/${draftIds.task}`,
       }
-      await route.fulfill({ status: 202, json: accepted })
+      await route.fulfill(protocolResponse({ status: 202, json: accepted }))
       return
     }
     if (quality && path === `/quality-checks/${draftIds.task}`) {
@@ -1857,7 +1975,7 @@ async function setup(
         error: null,
         findings,
       }
-      await route.fulfill({ json: result })
+      await route.fulfill(protocolResponse({ json: result }))
       return
     }
     if (path.endsWith('/operations') && route.request().method() === 'POST') {
@@ -1892,19 +2010,22 @@ async function setup(
         await route.abort()
         return
       }
-      await route.fulfill({ status: 201, json: receipt })
+      await route.fulfill(protocolResponse({ status: 201, json: receipt }))
       return
     }
     if (path.startsWith('/document-operations/')) {
       receiptReads++
       const receipt = receipts.get(path.split('/').pop()!)
-      await route.fulfill({
-        status: receipt ? 200 : 404,
-        json: receipt ?? { code: 'NOT_FOUND', message: '尚未受理' },
-      })
+      await route.fulfill(
+        protocolResponse({
+          status: receipt ? 200 : 404,
+          json: receipt ?? { code: 'NOT_FOUND', message: '尚未受理' },
+        })
+      )
       return
     }
-    if (path.endsWith('/cover')) return route.fulfill({ json: workspace.documentModel })
+    if (path.endsWith('/cover'))
+      return route.fulfill(protocolResponse({ json: workspace.documentModel }))
     const data =
       path === '/me'
         ? {
@@ -1938,10 +2059,12 @@ async function setup(
               : path.endsWith('/messages') || path.endsWith('/proposals')
                 ? list([])
                 : null
-    await route.fulfill({
-      status: data ? 200 : 404,
-      json: data ?? { code: 'NOT_FOUND', message: '无夹具' },
-    })
+    await route.fulfill(
+      protocolResponse({
+        status: data ? 200 : 404,
+        json: data ?? { code: 'NOT_FOUND', message: '无夹具' },
+      })
+    )
   })
   await page.goto('/')
   await navigate(page, '我的演示文稿')
@@ -2015,7 +2138,7 @@ for (const mode of ['delete', 'reorder'] as const) {
           },
         }
         receipts.set(command.operationId, receipt)
-        await route.fulfill({ status: 200, json: receipt })
+        await route.fulfill(protocolResponse({ status: 200, json: receipt }))
         return
       }
       if (command.undoRelation.kind === 'undo') {
@@ -2049,18 +2172,22 @@ for (const mode of ['delete', 'reorder'] as const) {
       receipts.set(command.operationId, receipt)
       if (lose) {
         lose = false
-        await route.fulfill({ status: 503, json: { code: 'UNAVAILABLE', message: '回执暂不可用' } })
+        await route.fulfill(
+          protocolResponse({ status: 503, json: { code: 'UNAVAILABLE', message: '回执暂不可用' } })
+        )
         return
       }
-      await route.fulfill({ status: 201, json: receipt })
+      await route.fulfill(protocolResponse({ status: 201, json: receipt }))
     })
     await page.route('**/api/v1/document-operations/*', async (route) => {
       receiptReads++
       const receipt = receipts.get(new URL(route.request().url()).pathname.split('/').at(-1)!)
-      await route.fulfill({
-        status: receipt ? 200 : 404,
-        json: receipt ?? { code: 'NOT_FOUND', message: '尚未受理' },
-      })
+      await route.fulfill(
+        protocolResponse({
+          status: receipt ? 200 : 404,
+          json: receipt ?? { code: 'NOT_FOUND', message: '尚未受理' },
+        })
+      )
     })
     await page.reload()
     await expect(page.locator('.pptist-editor')).toBeVisible()
@@ -2211,7 +2338,10 @@ test('正文后退遇到本地存储失败时保留画布、文稿地址与原�
   await page.evaluate(() => {
     const original = IDBObjectStore.prototype.put
     IDBObjectStore.prototype.put = function (...args) {
-      if (this.transaction.db.name === 'aippt-editor-recovery')
+      if (
+        this.transaction.db.name ===
+        'aippt:0.5.0:document-rules.v1:00000000-0000-4000-8000-000000000099:aippt-editor-recovery'
+      )
         throw new DOMException('fixture quota failure', 'QuotaExceededError')
       return original.apply(this, args)
     }
@@ -2345,10 +2475,10 @@ test('会话与编辑器可打开保存版本导出，保留画布和消息草�
   ])
   const list = { items: [], nextCursor: null, totalCount: 0, snapshotAt: draftNow }
   await page.route(`**/api/v1/decks/${draftIds.deck}/exports?*`, (route) =>
-    route.fulfill({ json: list })
+    route.fulfill(protocolResponse({ json: list }))
   )
   await page.route(`**/api/v1/decks/${draftIds.deck}/versions?*`, (route) =>
-    route.fulfill({ json: list })
+    route.fulfill(protocolResponse({ json: list }))
   )
   const message = page.getByLabel('消息', { exact: true })
   await message.fill('导出后继续保留这条未发送要求')
@@ -2473,12 +2603,14 @@ test('同对象冲突比较与保留草稿，明确放弃后读取服务器并�
   const dialog = page.getByRole('dialog', { name: '放弃本地未保存修改？' })
   await expect(dialog.getByRole('button', { name: '保留本地草稿' })).toBeFocused()
   await page.screenshot({ path: info.outputPath('editor-conflict-confirmation-1440.png') })
-  await page.setViewportSize({ width: 390, height: 844 })
+  await page.setViewportSize({ width: 1440, height: 800 })
   const bounds = await dialog.boundingBox()
   expect(bounds).not.toBeNull()
   expect(bounds!.x).toBeGreaterThanOrEqual(0)
-  expect(bounds!.x + bounds!.width).toBeLessThanOrEqual(390)
-  await page.screenshot({ path: info.outputPath('editor-conflict-confirmation-390.png') })
+  expect(bounds!.x + bounds!.width).toBeLessThanOrEqual(1440)
+  expect(bounds!.y).toBeGreaterThanOrEqual(0)
+  expect(bounds!.y + bounds!.height).toBeLessThanOrEqual(800)
+  await page.screenshot({ path: info.outputPath('editor-conflict-confirmation-1440x800.png') })
   await page.setViewportSize({ width: 1440, height: 1000 })
   await page.keyboard.press('Escape')
   await expect(dialog).toBeHidden()
@@ -2690,7 +2822,9 @@ test('保存前重新授权，撤权后关闭原生画布并清理该文稿离�
     .poll(() =>
       page.evaluate(async () => {
         const db = await new Promise<IDBDatabase>((resolve, reject) => {
-          const request = indexedDB.open('aippt-editor-recovery')
+          const request = indexedDB.open(
+            'aippt:0.5.0:document-rules.v1:00000000-0000-4000-8000-000000000099:aippt-editor-recovery'
+          )
           request.onsuccess = () => resolve(request.result)
           request.onerror = () => reject(request.error)
         })
@@ -2705,10 +2839,12 @@ test('保存前重新授权，撤权后关闭原生画布并清理该文稿离�
     )
     .toBe(1)
   await page.route('**/api/v1/decks/*/workspace', (route) =>
-    route.fulfill({
-      status: 403,
-      json: { code: 'PERMISSION_DENIED', message: '已撤销文稿访问权限' },
-    })
+    route.fulfill(
+      protocolResponse({
+        status: 403,
+        json: { code: 'PERMISSION_DENIED', message: '已撤销文稿访问权限' },
+      })
+    )
   )
   await page.getByRole('button', { name: /保存正文|核对并继续保存/ }).click()
   await expect(page.getByText('当前已无此文稿的访问权限，请返回会话重新核对。')).toBeVisible()

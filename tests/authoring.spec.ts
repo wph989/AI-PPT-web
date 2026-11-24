@@ -1,3 +1,4 @@
+import { protocolResponse } from './protocol-fixture'
 import { expect, test } from '@playwright/test'
 import { navigate, openConversation } from './navigation'
 import { publicValidator } from '@aippt/protocol/validate'
@@ -185,10 +186,12 @@ for (const workspaceId of [undefined, '00000000-0000-4000-8000-000000000099'])
           body: route.request().postDataJSON(),
         })
         if (submissions.length === 1 || submissions.length === 4) {
-          await route.fulfill({
-            status: 503,
-            json: { code: 'UNAVAILABLE', message: '受理结果尚未确认' },
-          })
+          await route.fulfill(
+            protocolResponse({
+              status: 503,
+              json: { code: 'UNAVAILABLE', message: '受理结果尚未确认' },
+            })
+          )
           return
         }
         expect(submissions[1]).toEqual(submissions[0])
@@ -205,17 +208,19 @@ for (const workspaceId of [undefined, '00000000-0000-4000-8000-000000000099'])
           createdAt: now,
           proposal: null,
         })
-        await route.fulfill({
-          status: 202,
-          json: {
-            requestId: pageId,
-            resourceId: pageId,
-            messageId: pageId,
-            taskId,
-            statusUrl: `/api/v1/tasks/${taskId}`,
-            resourceUrl: `/api/v1/messages/${pageId}`,
-          },
-        })
+        await route.fulfill(
+          protocolResponse({
+            status: 202,
+            json: {
+              requestId: pageId,
+              resourceId: pageId,
+              messageId: pageId,
+              taskId,
+              statusUrl: `/api/v1/tasks/${taskId}`,
+              resourceUrl: `/api/v1/messages/${pageId}`,
+            },
+          })
+        )
         return
       }
       if (path === `/decks/${id}/plans/1`)
@@ -311,15 +316,17 @@ for (const workspaceId of [undefined, '00000000-0000-4000-8000-000000000099'])
                           : path === `/decks/${id}/plans/1`
                             ? plan
                             : null
-      await route.fulfill({
-        status: data ? 200 : 404,
-        json: data ?? { code: 'NOT_FOUND', message: '无夹具' },
-      })
+      await route.fulfill(
+        protocolResponse({
+          status: data ? 200 : 404,
+          json: data ?? { code: 'NOT_FOUND', message: '无夹具' },
+        })
+      )
     })
     if (workspaceId)
       await page.addInitScript(
         ({ id, workspaceId }) => {
-          const key = `aippt:conversation:${id}:${id}`
+          const key = `aippt:0.5.0:document-rules.v1:00000000-0000-4000-8000-000000000099:aippt:conversation:${id}:${id}`
           if (!sessionStorage.getItem(key))
             sessionStorage.setItem(
               key,

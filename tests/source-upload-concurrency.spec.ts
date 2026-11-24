@@ -1,3 +1,4 @@
+import { protocolResponse } from './protocol-fixture'
 import { createHash } from 'node:crypto'
 import { expect, test } from '@playwright/test'
 import { navigate } from './navigation'
@@ -42,79 +43,83 @@ test('双标签上传冲突恢复原请求，旧结束按钮不删除未知登�
   })
   // 两页共享契约夹具与真实浏览器存储，逐步推进后台验证以控制竞争时序。
   await context.route('**/part', (route) =>
-    route.fulfill({
-      status: 200,
-      headers: { etag: '"part"', 'access-control-expose-headers': 'etag' },
-    })
+    route.fulfill(
+      protocolResponse({
+        status: 200,
+        headers: { etag: '"part"', 'access-control-expose-headers': 'etag' },
+      })
+    )
   )
   await context.route('**/api/v1/**', async (route) => {
     const request = route.request()
     const path = new URL(request.url()).pathname.replace('/api/v1', '')
     if (path === '/uploads') {
       created++
-      return route.fulfill({ status: 201, json: upload() })
+      return route.fulfill(protocolResponse({ status: 201, json: upload() }))
     }
     if (path === `/uploads/${assetId}/completion`) {
       completed = true
-      return route.fulfill({ status: 202, json: accepted })
+      return route.fulfill(protocolResponse({ status: 202, json: accepted }))
     }
-    if (path === `/uploads/${assetId}`) return route.fulfill({ json: upload() })
+    if (path === `/uploads/${assetId}`) return route.fulfill(protocolResponse({ json: upload() }))
     if (path === `/knowledge-bases/${knowledgeId}/documents` && request.method() === 'POST') {
       registrations.push({
         key: request.headers()['idempotency-key'],
         body: request.postDataJSON(),
       })
       return registrations.length === 1
-        ? route.fulfill({ status: 503, json: { message: '登记回执暂时不可用' } })
-        : route.fulfill({ status: 202, json: accepted })
+        ? route.fulfill(protocolResponse({ status: 503, json: { message: '登记回执暂时不可用' } }))
+        : route.fulfill(protocolResponse({ status: 202, json: accepted }))
     }
     if (path === '/ai/features/embedding')
-      return route.fulfill({ status: 403, json: { message: '没有模型读取权限' } })
-    return route.fulfill({
-      json:
-        path === '/me'
-          ? {
-              user: { id: ownerId, displayName: '资料管理员' },
-              csrfToken: 'csrf',
-              personalActions: [
-                'knowledge.read',
-                'source.read',
-                'source.manage',
-                'asset.create',
-                'asset.owner',
-                'asset.read',
-              ],
-              platformActions: [],
-              session: {
-                createdAt: now,
-                idleExpiresAt: now,
-                absoluteExpiresAt: now,
-                identityCheckedAt: now,
-                authorizationRevision: 1,
-              },
-            }
-          : path === '/knowledge-bases'
+      return route.fulfill(protocolResponse({ status: 403, json: { message: '没有模型读取权限' } }))
+    return route.fulfill(
+      protocolResponse({
+        json:
+          path === '/me'
             ? {
-                ...list,
-                items: [
-                  {
-                    id: knowledgeId,
-                    name: '上传测试知识库',
-                    description: '',
-                    ownerId,
-                    workspaceId: null,
-                    visibility: 'private',
-                    revision: 1,
-                    documentCount: 0,
-                    enabledDocumentCount: 0,
-                  },
+                user: { id: ownerId, displayName: '资料管理员' },
+                csrfToken: 'csrf',
+                personalActions: [
+                  'knowledge.read',
+                  'source.read',
+                  'source.manage',
+                  'asset.create',
+                  'asset.owner',
+                  'asset.read',
                 ],
-                totalCount: 1,
+                platformActions: [],
+                session: {
+                  createdAt: now,
+                  idleExpiresAt: now,
+                  absoluteExpiresAt: now,
+                  identityCheckedAt: now,
+                  authorizationRevision: 1,
+                },
               }
-            : path.endsWith('/indexes')
-              ? { ...list, activeGeneration: null }
-              : list,
-    })
+            : path === '/knowledge-bases'
+              ? {
+                  ...list,
+                  items: [
+                    {
+                      id: knowledgeId,
+                      name: '上传测试知识库',
+                      description: '',
+                      ownerId,
+                      workspaceId: null,
+                      visibility: 'private',
+                      revision: 1,
+                      documentCount: 0,
+                      enabledDocumentCount: 0,
+                    },
+                  ],
+                  totalCount: 1,
+                }
+              : path.endsWith('/indexes')
+                ? { ...list, activeGeneration: null }
+                : list,
+      })
+    )
   })
   const other = await context.newPage()
   const open = async (target: typeof page) => {

@@ -1,11 +1,15 @@
-import Dexie, { type Table } from 'dexie'
+import type { Dexie, Table } from 'dexie'
+import { recoveryDatabase } from '../shared/recovery-storage'
 import { publicValidator } from '@aippt/protocol/validate'
 import { templateMime, templateSha256, type TemplateImport } from './template-import'
 
-const database = new Dexie('aippt-template-import') as Dexie & {
-  imports: Table<TemplateImport, string>
-}
-database.version(1).stores({ imports: 'ownerId' })
+const getDatabase = recoveryDatabase<
+  Dexie & {
+    imports: Table<TemplateImport, string>
+  }
+>('aippt-template-import', (database) => {
+  database.version(1).stores({ imports: 'ownerId' })
+})
 
 function validate(state: TemplateImport, ownerId: string) {
   if (
@@ -53,19 +57,19 @@ function validate(state: TemplateImport, ownerId: string) {
 
 export async function saveTemplateImport(state: TemplateImport, valid: () => boolean) {
   validate(state, state.ownerId)
-  await database.transaction('rw', database.imports, async () => {
+  await getDatabase().transaction('rw', getDatabase().imports, async () => {
     if (!valid()) throw new Error('模板导入资格已失效。')
-    await database.imports.put(structuredClone(state))
+    await getDatabase().imports.put(structuredClone(state))
     // 与登出清理串行；迟到的网络回执不能重新留下私密原件。
     if (!valid()) throw new Error('模板导入资格已失效。')
   })
 }
 export async function readTemplateImport(ownerId: string) {
-  const state = await database.imports.get(ownerId)
+  const state = await getDatabase().imports.get(ownerId)
   if (!state) return null
   validate(state, ownerId)
   if ((await templateSha256(state.blob)) !== state.input.sha256)
     throw new Error('本地模板原件摘要不一致，请清除本站浏览器存储后重新导入。')
   return state
 }
-export const removeTemplateImport = (ownerId: string) => database.imports.delete(ownerId)
+export const removeTemplateImport = (ownerId: string) => getDatabase().imports.delete(ownerId)

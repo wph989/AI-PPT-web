@@ -1,4 +1,5 @@
-import Dexie, { type Table } from 'dexie'
+import type { Dexie, Table } from 'dexie'
+import { recoveryDatabase } from '../shared/recovery-storage'
 import type { CompleteBrowserExport, ExportAccepted, UploadInput } from '@aippt/protocol/types'
 import { publicValidator } from '@aippt/protocol/validate'
 
@@ -20,10 +21,13 @@ export interface ExportRecovery {
   }
   completion?: CompleteBrowserExport
 }
-const database = new Dexie('aippt-export-recovery') as Dexie & {
-  exports: Table<ExportRecovery, [string, string]>
-}
-database.version(1).stores({ exports: '[ownerId+deckId], ownerId' })
+const getDatabase = recoveryDatabase<
+  Dexie & {
+    exports: Table<ExportRecovery, [string, string]>
+  }
+>('aippt-export-recovery', (database) => {
+  database.version(1).stores({ exports: '[ownerId+deckId], ownerId' })
+})
 
 export async function fileSha256(blob: Blob): Promise<string> {
   return Array.from(
@@ -67,20 +71,20 @@ async function validate(state: ExportRecovery, ownerId: string, deckId: string) 
 }
 export async function saveExportRecovery(state: ExportRecovery, valid: () => boolean) {
   await validate(state, state.ownerId, state.deckId)
-  await database.transaction('rw', database.exports, async () => {
+  await getDatabase().transaction('rw', getDatabase().exports, async () => {
     if (!valid()) throw new Error('导出资格已失效。')
-    await database.exports.put(structuredClone(state))
+    await getDatabase().exports.put(structuredClone(state))
     // 与登出清理串行，禁止迟到生成或上传重新留下私密文件。
     if (!valid()) throw new Error('导出资格已失效。')
   })
 }
 export async function readExportRecovery(ownerId: string, deckId: string) {
-  const state = await database.exports.get([ownerId, deckId])
+  const state = await getDatabase().exports.get([ownerId, deckId])
   if (!state) return null
   await validate(state, ownerId, deckId)
   return state
 }
 export const removeExportRecovery = (ownerId: string, deckId: string) =>
-  database.exports.delete([ownerId, deckId])
+  getDatabase().exports.delete([ownerId, deckId])
 export const clearExportRecovery = (ownerId: string) =>
-  database.exports.where('ownerId').equals(ownerId).delete()
+  getDatabase().exports.where('ownerId').equals(ownerId).delete()

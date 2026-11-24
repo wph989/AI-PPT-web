@@ -1,3 +1,4 @@
+import { protocolResponse } from './protocol-fixture'
 import { test, expect } from '@playwright/test'
 import { readFile } from 'node:fs/promises'
 import { createHash } from 'node:crypto'
@@ -47,42 +48,50 @@ for (const workspaceId of [undefined, '00000000-0000-4000-8000-000000000099'])
     let tickets = 0
     await page.route('**/api/v1/**', (route) => {
       if (new URL(route.request().url()).pathname === '/api/v1/workspaces')
-        return route.fulfill({
-          json: {
-            items: workspaceId
-              ? [{ id: workspaceId, name: '字体团队', revision: 1, actions: ['asset.download'] }]
-              : [],
-            nextCursor: null,
-            totalCount: null,
-            snapshotAt: new Date().toISOString(),
-          },
-        })
+        return route.fulfill(
+          protocolResponse({
+            json: {
+              items: workspaceId
+                ? [{ id: workspaceId, name: '字体团队', revision: 1, actions: ['asset.download'] }]
+                : [],
+              nextCursor: null,
+              totalCount: null,
+              snapshotAt: new Date().toISOString(),
+            },
+          })
+        )
       if (route.request().url().includes(`/assets/${assetId}/download`)) {
         tickets++
         if (route.request().headers()['x-workspace-id'] !== workspaceId)
-          return route.fulfill({
-            status: 404,
-            json: { code: 'NOT_FOUND', message: '字体范围不匹配' },
+          return route.fulfill(
+            protocolResponse({
+              status: 404,
+              json: { code: 'NOT_FOUND', message: '字体范围不匹配' },
+            })
+          )
+        return route.fulfill(
+          protocolResponse({
+            json: {
+              assetId,
+              filename: 'Lato.woff2',
+              sha256: model.resourceManifest[0].sha256,
+              url: new URL('/verification-font', page.url()).href,
+              expiresAt: new Date(Date.now() + 60000).toISOString(),
+            },
           })
-        return route.fulfill({
-          json: {
-            assetId,
-            filename: 'Lato.woff2',
-            sha256: model.resourceManifest[0].sha256,
-            url: new URL('/verification-font', page.url()).href,
-            expiresAt: new Date(Date.now() + 60000).toISOString(),
-          },
-        })
+        )
       }
-      return route.fulfill({
-        status: 401,
-        json: { code: 'UNAUTHORIZED', message: '仅验证字体组件' },
-      })
+      return route.fulfill(
+        protocolResponse({
+          status: 401,
+          json: { code: 'UNAUTHORIZED', message: '仅验证字体组件' },
+        })
+      )
     })
     let actualBytes = bytes
     await page.route('**/verification-font', (route) => {
       expect(route.request().headers()['cookie']).toBeUndefined()
-      return route.fulfill({ body: actualBytes, contentType: 'font/woff2' })
+      return route.fulfill(protocolResponse({ body: actualBytes, contentType: 'font/woff2' }))
     })
     await page.goto('/')
     const loaded = await page.evaluate(

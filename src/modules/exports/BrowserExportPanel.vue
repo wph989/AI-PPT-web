@@ -184,6 +184,8 @@ function controller() {
       if (!valid()) throw new Error('导出资格已变化。')
       const document = toPptistDocument(version.snapshot.model, images)
       const exporter = useExport({
+        kind: 'document',
+        model: version.snapshot.model,
         slides: document.slides,
         theme: document.theme,
         title: props.deck.title,

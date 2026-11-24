@@ -1,3 +1,4 @@
+import { protocolResponse } from './protocol-fixture'
 import { expect, test, type Page } from '@playwright/test'
 import { publicValidator } from '@aippt/protocol/validate'
 import { draftFixture, draftIds, draftNow, hash } from './page-draft-fixture'
@@ -134,7 +135,7 @@ async function fixture(
       status = 404
       data = { code: 'NOT_FOUND', message: path }
     }
-    await route.fulfill({ status, json: data })
+    await route.fulfill(protocolResponse({ status, json: data }))
   })
   await page.goto('/')
   await navigate(page, '我的演示文稿')

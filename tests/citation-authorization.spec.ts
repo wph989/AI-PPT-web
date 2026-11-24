@@ -1,3 +1,4 @@
+import { protocolResponse } from './protocol-fixture'
 import { expect, test } from '@playwright/test'
 import type { Citation } from '@aippt/protocol/types'
 import { publicValidator } from '@aippt/protocol/validate'
@@ -72,12 +73,16 @@ test('保留deck.read时撤销source.read清屏，迟到分页不能恢复引用
     if (path.endsWith('/citations')) {
       queries.push(url.search)
       if (url.searchParams.has('cursor')) await gate
-      return route.fulfill({ json: { ...list([citation]), nextCursor: 'page-2' } })
+      return route.fulfill(
+        protocolResponse({ json: { ...list([citation]), nextCursor: 'page-2' } })
+      )
     }
     if (path.endsWith('/events'))
-      return route.fulfill({ contentType: 'text/event-stream', body: ': fixture\n\n' })
-    if (path.endsWith('/brief')) return route.fulfill({ json: brief })
-    if (path.endsWith('/outline')) return route.fulfill({ json: outline })
+      return route.fulfill(
+        protocolResponse({ contentType: 'text/event-stream', body: ': fixture\n\n' })
+      )
+    if (path.endsWith('/brief')) return route.fulfill(protocolResponse({ json: brief }))
+    if (path.endsWith('/outline')) return route.fulfill(protocolResponse({ json: outline }))
     const data =
       path === '/me'
         ? {
@@ -100,7 +105,7 @@ test('保留deck.read时撤销source.read清屏，迟到分页不能恢复引用
             : path.endsWith('/workspace')
               ? workspace
               : list([])
-    return route.fulfill({ json: data })
+    return route.fulfill(protocolResponse({ json: data }))
   })
   await page.goto('/')
   await navigate(page, '我的演示文稿')

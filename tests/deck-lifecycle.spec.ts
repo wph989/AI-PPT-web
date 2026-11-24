@@ -1,3 +1,4 @@
+import { protocolResponse } from './protocol-fixture'
 import { expect, test, type Page } from '@playwright/test'
 import { navigate } from './navigation'
 const owner = '10000000-0000-4000-8000-000000000001',
@@ -119,7 +120,7 @@ async function fixture(
       const requestKey = `${action}:${request.headers()['idempotency-key']}`
       if (options.preserveReceipts && receipts.has(requestKey)) {
         const receipt = receipts.get(requestKey)!
-        return route.fulfill({ status: receipt.status, json: receipt.data })
+        return route.fulfill(protocolResponse({ status: receipt.status, json: receipt.data }))
       }
       const first = calls.filter((call) => call.action === action).length === 1
       taskAction = action
@@ -203,7 +204,7 @@ async function fixture(
       status = 404
       data = { code: 'NOT_FOUND', message: '无夹具' }
     }
-    await route.fulfill({ status, json: data })
+    await route.fulfill(protocolResponse({ status, json: data }))
   })
   await page.goto('/')
   await navigate(page, '我的演示文稿')
@@ -326,10 +327,15 @@ for (const failureStatus of [403, 404, 503])
     await page.route(
       `**/api/v1/decks/${deckId}`,
       (route) =>
-        route.fulfill({
-          status: failureStatus,
-          json: { code: 'CURRENT_STATE_UNAVAILABLE', message: '当前状态读取失败，请核对原请求。' },
-        }),
+        route.fulfill(
+          protocolResponse({
+            status: failureStatus,
+            json: {
+              code: 'CURRENT_STATE_UNAVAILABLE',
+              message: '当前状态读取失败，请核对原请求。',
+            },
+          })
+        ),
       { times: 1 }
     )
     await dialog.getByRole('button', { name: '确认恢复', exact: true }).click()
@@ -348,10 +354,12 @@ test('成功回收后当前状态读取失败，仅重读原任务和文稿，�
   await page.route(
     `**/api/v1/decks/${deckId}`,
     (route) =>
-      route.fulfill({
-        status: 503,
-        json: { code: 'CURRENT_STATE_UNAVAILABLE', message: '当前状态读取失败，请稍后核对。' },
-      }),
+      route.fulfill(
+        protocolResponse({
+          status: 503,
+          json: { code: 'CURRENT_STATE_UNAVAILABLE', message: '当前状态读取失败，请稍后核对。' },
+        })
+      ),
     { times: 1 }
   )
   await dialog.getByRole('button', { name: '确认移入回收站', exact: true }).click()
@@ -379,8 +387,8 @@ test('回收响应丢失后可在回收站核对原请求，不重复创建回�
 
 test('退出仅清理当前账号的生命周期原请求', async ({ page }) => {
   await fixture(page)
-  const ownKey = `aippt:deck-lifecycle:${owner}:${deckId}:copy`,
-    otherKey = `aippt:deck-lifecycle:other:${deckId}:copy`
+  const ownKey = `aippt:0.5.0:document-rules.v1:00000000-0000-4000-8000-000000000099:aippt:deck-lifecycle:${owner}:${deckId}:copy`,
+    otherKey = `aippt:0.5.0:document-rules.v1:00000000-0000-4000-8000-000000000099:aippt:deck-lifecycle:other:${deckId}:copy`
   await page.evaluate(
     ({ ownKey, otherKey }) => {
       sessionStorage.setItem(ownKey, 'private request')

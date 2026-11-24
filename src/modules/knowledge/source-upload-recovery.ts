@@ -1,18 +1,15 @@
-import Dexie, { type Table } from 'dexie'
+import type { Dexie, Table } from 'dexie'
+import { recoveryDatabase } from '../shared/recovery-storage'
 import { publicValidator } from '@aippt/protocol/validate'
 import { sourceDigest, type SourceUpload } from './source-upload'
 
-const database = new Dexie('aippt-source-upload') as Dexie & {
-  uploads: Table<SourceUpload, [string, string]>
-}
-database.version(1).stores({ uploads: '[ownerId+knowledgeId], ownerId' })
-database
-  .version(2)
-  .stores({ uploads: '[ownerId+knowledgeId], ownerId' })
-  .upgrade(async (transaction) => {
-    // 旧记录也必须带修订，否则被删除后仍可能当作首次上传重新写入。
-    await transaction.table('uploads').toCollection().modify({ recoveryRevision: 1 })
-  })
+const getDatabase = recoveryDatabase<
+  Dexie & {
+    uploads: Table<SourceUpload, [string, string]>
+  }
+>('aippt-source-upload', (database) => {
+  database.version(1).stores({ uploads: '[ownerId+knowledgeId], ownerId' })
+})
 
 export class SourceUploadConflictError extends Error {
   constructor() {
@@ -75,11 +72,11 @@ function validate(
 export async function saveSourceUpload(state: SourceUpload, valid: () => boolean) {
   validate(state, state.ownerId, state.knowledgeId, state.workspaceId)
   const recoveryRevision = (state.recoveryRevision ?? 0) + 1
-  await database.transaction('rw', database.uploads, async () => {
+  await getDatabase().transaction('rw', getDatabase().uploads, async () => {
     if (!valid()) throw new Error('资料上传资格已失效。')
     // IndexedDB读写事务跨标签串行；身份防止串单，修订防止同一上传进度回退。
-    requireCurrent(state, await database.uploads.get([state.ownerId, state.knowledgeId]))
-    await database.uploads.put({ ...structuredClone(state), recoveryRevision })
+    requireCurrent(state, await getDatabase().uploads.get([state.ownerId, state.knowledgeId]))
+    await getDatabase().uploads.put({ ...structuredClone(state), recoveryRevision })
     // 与登出清理串行，防止迟到回执重新保存已撤销账号的原件。
     if (!valid()) throw new Error('资料上传资格已失效。')
   })
@@ -91,7 +88,7 @@ export async function readSourceUpload(
   knowledgeId: string,
   workspaceId: string | null
 ) {
-  const state = await database.uploads.get([ownerId, knowledgeId])
+  const state = await getDatabase().uploads.get([ownerId, knowledgeId])
   if (!state) return null
   validate(state, ownerId, knowledgeId, workspaceId)
   if ((await sourceDigest(state.blob)) !== state.input.sha256)
@@ -99,17 +96,17 @@ export async function readSourceUpload(
   return state
 }
 export async function removeSourceUpload(state: SourceUpload, valid: () => boolean) {
-  await database.transaction('rw', database.uploads, async () => {
+  await getDatabase().transaction('rw', getDatabase().uploads, async () => {
     if (!valid()) throw new Error('资料上传资格已失效。')
     const key: [string, string] = [state.ownerId, state.knowledgeId]
-    const current = await database.uploads.get(key)
+    const current = await getDatabase().uploads.get(key)
     requireCurrent(state, current)
     // 旧页面的“结束”按钮可能尚未更新；持久状态不允许丢弃已发出的未知登记。
     if (current?.source && !current.sourceRejected && !current.accepted)
       throw new Error('资料登记结果尚未确认，请先核对原请求。')
-    await database.uploads.delete(key)
+    await getDatabase().uploads.delete(key)
     if (!valid()) throw new Error('资料上传资格已失效。')
   })
 }
 export const clearSourceUploads = (ownerId: string) =>
-  database.uploads.where('ownerId').equals(ownerId).delete()
+  getDatabase().uploads.where('ownerId').equals(ownerId).delete()

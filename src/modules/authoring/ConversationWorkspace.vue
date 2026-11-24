@@ -529,6 +529,8 @@
   </section>
 </template>
 <script setup lang="ts">
+import { recoverySession } from '../shared/recovery-storage'
+
 import SurfaceCard from '../ui/SurfaceCard.vue'
 import ConversationProgress from './ConversationProgress.vue'
 import ConversationKnowledgePicker from './ConversationKnowledgePicker.vue'
@@ -862,7 +864,7 @@ function date(value: string) {
 }
 function persist() {
   // 请求身份按账号和文稿隔离，只保存在本标签页；页面重开不会把未知写入换成新消息。
-  sessionStorage.setItem(
+  recoverySession.setItem(
     storageKey,
     JSON.stringify({
       pending: pending.value,
@@ -1051,9 +1053,9 @@ function operationSequenceKey() {
 }
 function nextOperationContext() {
   const key = operationSequenceKey()
-  const saved = Number(sessionStorage.getItem(key) ?? '0')
-  const clientInstanceId = sessionStorage.getItem(`${key}:client`) ?? crypto.randomUUID()
-  sessionStorage.setItem(`${key}:client`, clientInstanceId)
+  const saved = Number(recoverySession.getItem(key) ?? '0')
+  const clientInstanceId = recoverySession.getItem(`${key}:client`) ?? crypto.randomUUID()
+  recoverySession.setItem(`${key}:client`, clientInstanceId)
   const clientSequence = Number.isSafeInteger(saved) && saved >= 0 ? saved + 1 : 1
   return { clientInstanceId, clientSequence, undoGroupId: crypto.randomUUID() }
 }
@@ -1119,7 +1121,7 @@ async function applyProposal(proposal: Proposal) {
         }
       )
     ).data
-    sessionStorage.setItem(
+    recoverySession.setItem(
       operationSequenceKey(),
       String(command.body.manualContext!.clientSequence)
     )
@@ -1142,7 +1144,7 @@ async function applyProposal(proposal: Proposal) {
               { schema: 'DocumentOperationReceipt' }
             )
           ).data
-          sessionStorage.setItem(
+          recoverySession.setItem(
             operationSequenceKey(),
             String(command.body.manualContext!.clientSequence)
           )
@@ -1328,7 +1330,7 @@ async function send(answer?: { decision: AgentMissingDecision; text: string } | 
   // 来源保存结果未知时沿原请求核对，不能用旧知识库范围开始新一轮创作。
   if (
     session.me &&
-    sessionStorage.getItem(sourcePolicyRecoveryKey(session.me.user.id, props.deckId))
+    recoverySession.getItem(sourcePolicyRecoveryKey(session.me.user.id, props.deckId))
   ) {
     error.value = '知识库来源保存结果待核对，请打开知识库选择并完成原保存请求。'
     return
@@ -1438,7 +1440,7 @@ watch(
 )
 onMounted(async () => {
   try {
-    const saved = JSON.parse(sessionStorage.getItem(storageKey) ?? 'null') as {
+    const saved = JSON.parse(recoverySession.getItem(storageKey) ?? 'null') as {
       pending?: Pending
       draft?: string
       taskId?: string
@@ -1486,15 +1488,13 @@ onActivated(() => {
   if (acceptedTaskId.value) void poll()
 })
 function stop() {
+  editorOpen.value = false
   active = false
   invalidateRefresh()
   clearTimeout(timer)
   closeTaskStream()
 }
-onDeactivated(() => {
-  editorOpen.value = false
-  stop()
-})
+onDeactivated(stop)
 onBeforeUnmount(stop)
 </script>
 <style scoped src="./conversation-workspace.css"></style>

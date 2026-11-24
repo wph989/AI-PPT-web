@@ -304,6 +304,8 @@
   </div>
 </template>
 <script setup lang="ts">
+import { recoverySession } from '../shared/recovery-storage'
+
 import CollectionViewToggle from '../ui/CollectionViewToggle.vue'
 import ResourceCard from '../ui/ResourceCard.vue'
 import ResourceGrid from '../ui/ResourceGrid.vue'
@@ -398,7 +400,7 @@ function lifecycleActions(deck: Deck): { key: LifecycleAction; label: string }[]
     try {
       if (
         !actions.some((action) => action.key === key) &&
-        sessionStorage.getItem(deckLifecycleRecoveryKey(session.me!.user.id, deck.id, key))
+        recoverySession.getItem(deckLifecycleRecoveryKey(session.me!.user.id, deck.id, key))
       )
         actions.push({
           key,
@@ -521,12 +523,12 @@ async function load() {
     const recovering: Deck[] = []
     // 删除已完成而原响应丢失时，服务器列表已无文稿，仍保留仅核对原请求的入口。
     if (status.value === 'trashed') {
-      for (let index = 0; index < sessionStorage.length; index++) {
-        const key = sessionStorage.key(index)
+      for (let index = 0; index < recoverySession.length; index++) {
+        const key = recoverySession.key(index)
         if (!key?.startsWith(`aippt:deck-lifecycle:${ownerId}:`) || !key.endsWith(':purge'))
           continue
         try {
-          const pending = JSON.parse(sessionStorage.getItem(key)!)
+          const pending = JSON.parse(recoverySession.getItem(key)!)
           const snapshot = pending.deckSnapshot as Deck
           if (
             pending.ownerId === ownerId &&

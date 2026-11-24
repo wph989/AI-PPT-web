@@ -1,6 +1,7 @@
 <template>
   <ElConfigProvider :locale="zhCn">
     <div class="product-app">
+      <ProtocolNotice />
       <main v-if="!session.ready" class="session-loading">
         <ElSkeleton :rows="4" animated />
         <p role="status">正在读取安全会话…</p>
@@ -204,6 +205,7 @@ import {
 } from 'vue'
 import { readLocation, writeLocation, type View } from './modules/shared/page-location'
 import { useSession } from './modules/identity/session'
+import ProtocolNotice from './modules/shared/ProtocolNotice.vue'
 import IdentitySettings from './modules/identity/IdentitySettings.vue'
 import LocalLoginForm from './modules/identity/LocalLoginForm.vue'
 import TaskCenter from './modules/tasks/TaskCenter.vue'

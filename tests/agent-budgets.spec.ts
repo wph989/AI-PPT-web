@@ -1,3 +1,4 @@
+import { protocolResponse } from './protocol-fixture'
 import { test, expect } from '@playwright/test'
 import { navigate } from './navigation'
 
@@ -8,7 +9,7 @@ const values = {
   taskMaxModelRequests: 120,
   taskMaxToolCalls: 200,
   taskMaxSearchItems: 100,
-  taskDeadlineSeconds: 7200,
+  taskExecutionSeconds: 7200,
   qualityRepairLimit: 1,
 }
 test('Agent预算未知保存核对、CAS冲突保留草稿及桌面布局', async ({ page }, info) => {
@@ -27,10 +28,12 @@ test('Agent预算未知保存核对、CAS冲突保留草稿及桌面布局', asy
           effectiveVersion: 3,
           values: { ...saved.values, taskMaxModelRequests: 60 },
         }
-        await route.fulfill({
-          status: 412,
-          json: { code: 'PRECONDITION_FAILED', message: '预算已更新' },
-        })
+        await route.fulfill(
+          protocolResponse({
+            status: 412,
+            json: { code: 'PRECONDITION_FAILED', message: '预算已更新' },
+          })
+        )
         return
       }
       saved = {
@@ -43,7 +46,9 @@ test('Agent预算未知保存核对、CAS冲突保留草稿及桌面布局', asy
         await route.abort('failed')
         return
       }
-      await route.fulfill({ json: saved, headers: { etag: `"${saved.revision}"` } })
+      await route.fulfill(
+        protocolResponse({ json: saved, headers: { etag: `"${saved.revision}"` } })
+      )
       return
     }
     const body =
@@ -64,10 +69,12 @@ test('Agent预算未知保存核对、CAS冲突保留草稿及桌面布局', asy
         : path === '/agent/policy'
           ? saved
           : { items: [], nextCursor: null, totalCount: null, snapshotAt: now }
-    await route.fulfill({
-      json: body,
-      headers: path === '/agent/policy' ? { etag: `"${saved.revision}"` } : {},
-    })
+    await route.fulfill(
+      protocolResponse({
+        json: body,
+        headers: path === '/agent/policy' ? { etag: `"${saved.revision}"` } : {},
+      })
+    )
   })
   await page.goto('/')
   await navigate(page, 'AI 管理')
@@ -133,23 +140,25 @@ test('普通模型用户不能读取平台Agent预算', async ({ page }) => {
   await page.route('**/api/v1/**', async (route) => {
     const path = new URL(route.request().url()).pathname
     if (path.endsWith('/agent/policy')) reads++
-    await route.fulfill({
-      json: path.endsWith('/me')
-        ? {
-            user: { id: '00000000-0000-4000-8000-000000000001', displayName: '模型用户' },
-            csrfToken: 'test',
-            personalActions: ['ai.read'],
-            platformActions: [],
-            session: {
-              createdAt: now,
-              idleExpiresAt: now,
-              absoluteExpiresAt: now,
-              authorizationRevision: 1,
-              identityCheckedAt: now,
-            },
-          }
-        : { items: [], nextCursor: null, totalCount: null, snapshotAt: now },
-    })
+    await route.fulfill(
+      protocolResponse({
+        json: path.endsWith('/me')
+          ? {
+              user: { id: '00000000-0000-4000-8000-000000000001', displayName: '模型用户' },
+              csrfToken: 'test',
+              personalActions: ['ai.read'],
+              platformActions: [],
+              session: {
+                createdAt: now,
+                idleExpiresAt: now,
+                absoluteExpiresAt: now,
+                authorizationRevision: 1,
+                identityCheckedAt: now,
+              },
+            }
+          : { items: [], nextCursor: null, totalCount: null, snapshotAt: now },
+      })
+    )
   })
   await page.goto('/')
   await navigate(page, 'AI 管理')

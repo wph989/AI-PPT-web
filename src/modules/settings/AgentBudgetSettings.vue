@@ -91,12 +91,12 @@ const groups: { title: string; description: string; fields: Field[] }[] = [
   },
   {
     title: '任务调用与时间',
-    description: '模型重试、候选切换和未知请求均消耗原调用额度；恢复不增加额度。',
+    description: '调用次数持续累计；执行时长只累计实际执行，人工或浏览器等待、暂停和排队不计时。',
     fields: [
       { key: 'taskMaxModelRequests', label: '任务模型请求上限', unit: '次', min: 1, max: 10000 },
       { key: 'taskMaxToolCalls', label: '任务工具调用上限', unit: '次', min: 1, max: 20000 },
       { key: 'taskMaxSearchItems', label: '任务检索条目上限', unit: '项', min: 1, max: 10000 },
-      { key: 'taskDeadlineSeconds', label: '任务执行期限', unit: '秒', min: 60, max: 604800 },
+      { key: 'taskExecutionSeconds', label: '累计执行时长上限', unit: '秒', min: 60, max: 604800 },
     ],
   },
   {

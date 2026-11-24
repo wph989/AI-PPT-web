@@ -54,6 +54,7 @@ export async function deckImportSha256(blob: Blob): Promise<string> {
 function isDefinitiveRejection(failure: unknown): failure is ApiError {
   return (
     failure instanceof ApiError &&
+    !failure.requestNotSent &&
     failure.status >= 400 &&
     failure.status < 500 &&
     ![401, 403, 408, 429].includes(failure.status)
@@ -167,6 +168,7 @@ export async function resumeDeckImport(
       if (!upload.assetId || upload.actualSha256 !== state.input.sha256)
         throw new Error('后台验证文件与原 Office 文件摘要不一致。')
 
+      const previouslyAttempted = state.importAttempted
       state.importAttempted = true
       await save()
       progress('正在创建云端独立文稿…')
@@ -189,6 +191,11 @@ export async function resumeDeckImport(
         state.importId = accepted.taskId
         await save()
       } catch (failure) {
+        // 本地预检不改变原请求资格；曾经发出但结果未知的请求仍需按原身份核对。
+        if (failure instanceof ApiError && failure.requestNotSent) {
+          state.importAttempted = previouslyAttempted
+          await save()
+        }
         // 首次请求或原请求重放只要收到明确拒绝，就不能再通过同一不可变请求继续重试。
         if (isDefinitiveRejection(failure)) {
           state.importRejected = true
@@ -276,6 +283,7 @@ export async function submitDeckImportDecisions(
     // 明确 4xx 才能证明本次决策未被受理；网络、5xx 和限流保留原请求体等待核对。
     if (
       failure instanceof ApiError &&
+      !failure.requestNotSent &&
       failure.status < 500 &&
       ![401, 403, 408, 429].includes(failure.status)
     ) {

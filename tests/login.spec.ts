@@ -1,3 +1,4 @@
+import { protocolResponse } from './protocol-fixture'
 import { expect, test } from '@playwright/test'
 
 test('开发入口在读取登录Cookie前统一来源，并保留路径和查询', async ({ request, baseURL }) => {
@@ -22,11 +23,13 @@ test('开发入口在读取登录Cookie前统一来源，并保留路径和查�
 })
 test('桌面登录页可键盘操作且没有水平溢出', async ({ page }, testInfo) => {
   await page.route('**/api/v1/me', (route) =>
-    route.fulfill({
-      status: 401,
-      contentType: 'application/json',
-      body: JSON.stringify({ code: 'SESSION_EXPIRED', message: '请登录' }),
-    })
+    route.fulfill(
+      protocolResponse({
+        status: 401,
+        contentType: 'application/json',
+        body: JSON.stringify({ code: 'SESSION_EXPIRED', message: '请登录' }),
+      })
+    )
   )
   await page.goto('/')
   await expect(page.getByRole('heading', { name: '让好想法，清晰呈现。' })).toBeVisible()

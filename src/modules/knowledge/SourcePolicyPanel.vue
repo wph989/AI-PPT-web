@@ -107,6 +107,8 @@
   </details>
 </template>
 <script setup lang="ts">
+import { recoverySession } from '../shared/recovery-storage'
+
 import LoadMoreButton from '../ui/LoadMoreButton.vue'
 import { ElButton } from 'element-plus'
 
@@ -260,7 +262,7 @@ async function save() {
       body,
     }
     // 先存原键、正文与ETag再外呼；刷新和未知重放不能变成新一次来源修改。
-    sessionStorage.setItem(sourcePolicyRecoveryKey(owner, props.deckId), JSON.stringify(request))
+    recoverySession.setItem(sourcePolicyRecoveryKey(owner, props.deckId), JSON.stringify(request))
     frozen.value = request
     pending.value = true
     const { data } = await api.request<SourcePolicyRevision>(
@@ -293,7 +295,7 @@ async function save() {
   }
 }
 function clearRequest() {
-  sessionStorage.removeItem(sourcePolicyRecoveryKey(owner, props.deckId))
+  recoverySession.removeItem(sourcePolicyRecoveryKey(owner, props.deckId))
   frozen.value = null
   pending.value = false
 }

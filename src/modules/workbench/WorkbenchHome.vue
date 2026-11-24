@@ -243,6 +243,8 @@
   </section>
 </template>
 <script setup lang="ts">
+import { recoverySession } from '../shared/recovery-storage'
+
 import SurfaceCard from '../ui/SurfaceCard.vue'
 import {
   computed,
@@ -433,9 +435,9 @@ watch(
         }
         return
       }
-      if (!topic.value && !sourceCount.value) sessionStorage.removeItem(workbenchDraftKey(ownerId))
+      if (!topic.value && !sourceCount.value) recoverySession.removeItem(workbenchDraftKey(ownerId))
       else
-        sessionStorage.setItem(
+        recoverySession.setItem(
           workbenchDraftKey(ownerId),
           JSON.stringify({
             topic: topic.value,
@@ -581,8 +583,8 @@ async function start() {
     }
     const conversationKey = `aippt:conversation:${ownerId}:${request.deckId}`
     // P01先交接草稿到会话；用户确认来源与整稿范围后才允许发起付费生成。
-    if (!sessionStorage.getItem(conversationKey))
-      sessionStorage.setItem(
+    if (!recoverySession.getItem(conversationKey))
+      recoverySession.setItem(
         conversationKey,
         JSON.stringify({
           pending: null,

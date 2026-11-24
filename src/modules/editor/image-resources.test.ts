@@ -1,3 +1,6 @@
+import { fixtureProtocolHeaders } from '../../../tests/protocol-fixture'
+import { clientRuntime } from '../shared/runtime-protocol'
+clientRuntime.observe(new Headers(fixtureProtocolHeaders), true)
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { draftFixture } from '../../../tests/page-draft-fixture'
 import { loadEditorImages } from './image-resources'
@@ -49,13 +52,16 @@ describe('私有编辑图片读取', () => {
     let corrupt = false
     const fetcher = vi.fn((input: string | URL) =>
       String(input).startsWith('/api/')
-        ? Response.json({
-            assetId,
-            sha256,
-            filename: 'image.png',
-            expiresAt: '2099-01-01T00:00:00Z',
-            url: 'http://storage.test/image',
-          })
+        ? Response.json(
+            {
+              assetId,
+              sha256,
+              filename: 'image.png',
+              expiresAt: '2099-01-01T00:00:00Z',
+              url: 'http://storage.test/image',
+            },
+            { headers: fixtureProtocolHeaders }
+          )
         : new Response(corrupt ? new Uint8Array([1, 2, 4]) : bytes)
     )
     vi.stubGlobal('fetch', fetcher)

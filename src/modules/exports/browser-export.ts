@@ -3,7 +3,8 @@ import { canonicalJson } from '@aippt/protocol/json'
 import { api } from '../shared/api'
 import { fileSha256, type ExportRecovery } from './export-recovery'
 
-export const exporterVersion = 'pptist@82ecf100/export-v2'
+export { EXPORTER_VERSION as exporterVersion } from '@aippt/protocol/export-normalization'
+import { EXPORTER_VERSION as exporterVersion } from '@aippt/protocol/export-normalization'
 const mime = 'application/vnd.openxmlformats-officedocument.presentationml.presentation'
 export async function verifyExportVersion(version: DeckVersion, state: ExportRecovery) {
   const sha256 = await fileSha256(new Blob([canonicalJson(version.snapshot)]))

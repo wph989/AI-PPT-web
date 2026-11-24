@@ -407,7 +407,16 @@ export class DocumentSaveQueue {
           state.edits[0].sent = true
         })
         this.requireAccess()
-        receipt = await this.transport.submit(edit.command)
+        try {
+          receipt = await this.transport.submit(edit.command)
+        } catch (failure) {
+          // 本地预检证明本次未外发；已外发过的旧请求仍保留未知状态，不能据此抹掉历史。
+          if (!edit.sent && failure instanceof ApiError && failure.requestNotSent)
+            await this.mutate((state) => {
+              state.edits[0].sent = false
+            })
+          throw failure
+        }
         this.requireAccess()
       }
       checkReceipt(receipt, edit.command, this.state.deckId)

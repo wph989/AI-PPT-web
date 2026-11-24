@@ -141,6 +141,8 @@
   </dialog>
 </template>
 <script setup lang="ts">
+import { recoverySession } from '../shared/recovery-storage'
+
 import LoadMoreButton from '../ui/LoadMoreButton.vue'
 import { ElButton } from 'element-plus'
 
@@ -284,7 +286,7 @@ function close() {
 }
 function complete(message: string) {
   if (!eligible()) return
-  sessionStorage.removeItem(storageKey)
+  recoverySession.removeItem(storageKey)
   pending.value = null
   dialog.value?.close()
   emit('changed', message)
@@ -343,7 +345,7 @@ async function inspectTask(receipt: Accepted) {
     )
   } else if (['failed', 'cancelled', 'skipped'].includes(data.state)) {
     // 仅明确终态才解除本地原请求；重新尝试由用户重新确认，不能把轮询失败当未受理。
-    sessionStorage.removeItem(storageKey)
+    recoverySession.removeItem(storageKey)
     pending.value = null
     taskMessage.value = ''
     error.value =
@@ -417,7 +419,7 @@ async function send(wasUnknown: boolean) {
     )
       throw new Error('受理回执与文稿不一致。')
     request.accepted = receipt
-    sessionStorage.setItem(storageKey, JSON.stringify(request))
+    recoverySession.setItem(storageKey, JSON.stringify(request))
     pending.value = { ...request }
     await inspectTask(receipt)
   } catch (failure) {
@@ -432,7 +434,7 @@ async function send(wasUnknown: boolean) {
       failure.status !== 408 &&
       failure.status !== 429
     ) {
-      sessionStorage.removeItem(storageKey)
+      recoverySession.removeItem(storageKey)
       pending.value = null
       if (props.action === 'version') confirmRestore.value = false
       await readCurrent().catch(() => {
@@ -498,7 +500,7 @@ async function submit() {
   }
   try {
     // 发包前持久化原键、正文与修订；刷新后的核对不能换新身份造成重复复制或回收。
-    sessionStorage.setItem(storageKey, JSON.stringify(request))
+    recoverySession.setItem(storageKey, JSON.stringify(request))
     pending.value = request
   } catch {
     error.value = '无法保存原请求，请检查浏览器存储后重试。'
@@ -517,7 +519,7 @@ onMounted(async () => {
   dialog.value?.showModal()
   heading.value?.focus()
   try {
-    const raw = sessionStorage.getItem(storageKey)
+    const raw = recoverySession.getItem(storageKey)
     if (raw) {
       const value = JSON.parse(raw) as Pending
       if (

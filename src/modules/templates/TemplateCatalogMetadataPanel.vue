@@ -46,6 +46,8 @@
   </form>
 </template>
 <script setup lang="ts">
+import { recoverySession } from '../shared/recovery-storage'
+
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { ElButton } from 'element-plus'
 import type { Template, TemplateCatalogMetadata } from '@aippt/protocol/types'
@@ -107,7 +109,7 @@ watch(
   }
 )
 function clearPending() {
-  sessionStorage.removeItem(storageKey)
+  recoverySession.removeItem(storageKey)
   pending.value = null
 }
 function restore() {
@@ -139,7 +141,7 @@ async function save() {
       body: { purpose: draft.value.purpose.trim(), style: draft.value.style.trim() },
       etag: `"${baseline.value.revision}"`,
     }
-    sessionStorage.setItem(storageKey, JSON.stringify(command))
+    recoverySession.setItem(storageKey, JSON.stringify(command))
     pending.value = command
     const { data } = await api.request<Template>(`/templates/${props.template.id}/catalog`, {
       method: 'PUT',
@@ -200,7 +202,7 @@ async function reconcile() {
 }
 onMounted(() => {
   try {
-    const stored = sessionStorage.getItem(storageKey)
+    const stored = recoverySession.getItem(storageKey)
     if (!stored || !props.canManage) return
     const command = JSON.parse(stored)
     if (

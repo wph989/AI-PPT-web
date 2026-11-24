@@ -156,6 +156,8 @@
   </component>
 </template>
 <script setup lang="ts">
+import { clientRuntime, eventSourceUrl } from '../shared/runtime-protocol'
+
 import {
   computed,
   nextTick,
@@ -734,6 +736,17 @@ async function prepareClose() {
   }
   return true
 }
+const removeProtocolPreserver = clientRuntime.preserve(async () => {
+  clearAutosave()
+  clearTimeout(poll)
+  stream?.close()
+  // 网络门禁先关闭，编辑资格保留到活动富文本和原保存队列完成本地落盘。
+  ;(document.activeElement as HTMLElement | null)?.blur()
+  await nextTick()
+  await changed()
+  await localWork
+  if (unsavedView.value) throw new Error('当前编辑尚未保存为本地草稿')
+})
 async function close() {
   if (!(await prepareClose())) return false
   if (!props.embedded) (dialog.value as HTMLDialogElement | undefined)?.close()
@@ -799,7 +812,7 @@ onMounted(async () => {
     syncState()
     if (initial.edits.length) notice.value = '已恢复未确认编辑，保存时先核对原回执。'
     // SSE只通知；订阅、reset和重连都重新读取权威快照，断线仍保留周期核对。
-    stream = new EventSource(`/api/v1/decks/${props.deckId}/events`)
+    stream = new EventSource(eventSourceUrl(`/api/v1/decks/${props.deckId}/events`))
     stream.addEventListener('resource.changed', checkControl)
     stream.addEventListener('stream.reset', checkControl)
     stream.addEventListener('open', checkControl)
@@ -815,6 +828,7 @@ onMounted(async () => {
   }
 })
 onBeforeUnmount(() => {
+  removeProtocolPreserver()
   active = false
   clearAutosave()
   clearTimeout(poll)

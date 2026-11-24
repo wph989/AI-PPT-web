@@ -1,3 +1,4 @@
+import { protocolResponse } from './protocol-fixture'
 import { expect, test, type Page } from '@playwright/test'
 import { navigate } from './navigation'
 
@@ -141,104 +142,116 @@ async function setup(
   })
   if (cloud)
     await page.route('**/part', async (route) =>
-      route.fulfill({
-        status: 200,
-        headers: {
-          etag: 'part-etag',
-          'access-control-allow-origin': '*',
-          'access-control-expose-headers': 'etag',
-        },
-      })
+      route.fulfill(
+        protocolResponse({
+          status: 200,
+          headers: {
+            etag: 'part-etag',
+            'access-control-allow-origin': '*',
+            'access-control-expose-headers': 'etag',
+          },
+        })
+      )
     )
   await page.route('**/api/v1/**', async (route) => {
     if (route.request().method() !== 'GET') writes.push(route.request().url())
     const path = new URL(route.request().url()).pathname.replace('/api/v1', '')
     if (cloud && path === '/uploads' && route.request().method() === 'POST') {
       uploadInput = route.request().postDataJSON()
-      await route.fulfill({
-        json: {
-          id: uploadId,
-          status: 'uploading',
-          expiresAt: '2030-01-01T00:00:00Z',
-          parts: [
-            {
-              partNumber: 1,
-              offsetBytes: 0,
-              lengthBytes: uploadInput.sizeBytes,
-              url: 'https://storage.test/part',
-            },
-          ],
-          assetId: null,
-          purpose: 'deck_import',
-          revision: 1,
-          taskId: null,
-          failure: null,
-          configVersion: 1,
-          actualSha256: null,
-          pagePreview: null,
-        },
-      })
+      await route.fulfill(
+        protocolResponse({
+          json: {
+            id: uploadId,
+            status: 'uploading',
+            expiresAt: '2030-01-01T00:00:00Z',
+            parts: [
+              {
+                partNumber: 1,
+                offsetBytes: 0,
+                lengthBytes: uploadInput.sizeBytes,
+                url: 'https://storage.test/part',
+              },
+            ],
+            assetId: null,
+            purpose: 'deck_import',
+            revision: 1,
+            taskId: null,
+            failure: null,
+            configVersion: 1,
+            actualSha256: null,
+            pagePreview: null,
+          },
+        })
+      )
       return
     }
     if (cloud && path === `/uploads/${uploadId}/completion`) {
       uploadReady = true
-      await route.fulfill({
-        json: {
-          requestId: uploadId,
-          resourceId: uploadId,
-          taskId: uploadId,
-          statusUrl: `/api/v1/tasks/${uploadId}`,
-          resourceUrl: `/api/v1/uploads/${uploadId}`,
-        },
-      })
+      await route.fulfill(
+        protocolResponse({
+          json: {
+            requestId: uploadId,
+            resourceId: uploadId,
+            taskId: uploadId,
+            statusUrl: `/api/v1/tasks/${uploadId}`,
+            resourceUrl: `/api/v1/uploads/${uploadId}`,
+          },
+        })
+      )
       return
     }
     if (cloud && path === `/uploads/${uploadId}`) {
-      await route.fulfill({
-        json: {
-          id: uploadId,
-          status: uploadReady ? 'ready' : 'uploading',
-          expiresAt: '2030-01-01T00:00:00Z',
-          parts: uploadReady
-            ? []
-            : [
-                {
-                  partNumber: 1,
-                  offsetBytes: 0,
-                  lengthBytes: uploadInput?.sizeBytes ?? 1,
-                  url: 'https://storage.test/part',
-                },
-              ],
-          assetId: uploadReady ? uploadId : null,
-          purpose: 'deck_import',
-          revision: 1,
-          taskId: null,
-          failure: null,
-          configVersion: 1,
-          actualSha256: uploadReady ? uploadInput?.sha256 : null,
-          pagePreview: null,
-        },
-      })
+      await route.fulfill(
+        protocolResponse({
+          json: {
+            id: uploadId,
+            status: uploadReady ? 'ready' : 'uploading',
+            expiresAt: '2030-01-01T00:00:00Z',
+            parts: uploadReady
+              ? []
+              : [
+                  {
+                    partNumber: 1,
+                    offsetBytes: 0,
+                    lengthBytes: uploadInput?.sizeBytes ?? 1,
+                    url: 'https://storage.test/part',
+                  },
+                ],
+            assetId: uploadReady ? uploadId : null,
+            purpose: 'deck_import',
+            revision: 1,
+            taskId: null,
+            failure: null,
+            configVersion: 1,
+            actualSha256: uploadReady ? uploadInput?.sha256 : null,
+            pagePreview: null,
+          },
+        })
+      )
       return
     }
     if (cloud && path === '/deck-imports' && route.request().method() === 'POST') {
       importInput = route.request().postDataJSON()
-      await route.fulfill({
-        json: {
-          requestId: importId,
-          resourceId: importId,
-          taskId: importId,
-          statusUrl: `/api/v1/tasks/${importId}`,
-          resourceUrl: `/api/v1/deck-imports/${importId}`,
-        },
-      })
+      await route.fulfill(
+        protocolResponse({
+          json: {
+            requestId: importId,
+            resourceId: importId,
+            taskId: importId,
+            statusUrl: `/api/v1/tasks/${importId}`,
+            resourceUrl: `/api/v1/deck-imports/${importId}`,
+          },
+        })
+      )
       return
     }
     if (cloud && path === `/deck-imports/${importId}`) {
-      await route.fulfill({
-        headers: { etag: '"1"' },
-        json: buildImportRun(),
-      })
+      await route.fulfill(
+        protocolResponse({
+          headers: { etag: '"1"' },
+          json: buildImportRun(),
+        })
+      )
       return
     }
     if (
@@ -256,27 +269,29 @@ async function setup(
         return
       }
       awaitingDecision = false
-      await route.fulfill({ headers: { etag: '"2"' }, json: buildImportRun() })
+      await route.fulfill(protocolResponse({ headers: { etag: '"2"' }, json: buildImportRun() }))
       return
     }
-    await route.fulfill({
-      json:
-        path === '/me'
-          ? {
-              user: { id: '00000000-0000-4000-8000-000000000001', displayName: '导入用户' },
-              csrfToken: 'test',
-              personalActions,
-              platformActions: [],
-              session: {
-                createdAt: now,
-                idleExpiresAt: now,
-                absoluteExpiresAt: now,
-                authorizationRevision: 1,
-                identityCheckedAt: now,
-              },
-            }
-          : list,
-    })
+    await route.fulfill(
+      protocolResponse({
+        json:
+          path === '/me'
+            ? {
+                user: { id: '00000000-0000-4000-8000-000000000001', displayName: '导入用户' },
+                csrfToken: 'test',
+                personalActions,
+                platformActions: [],
+                session: {
+                  createdAt: now,
+                  idleExpiresAt: now,
+                  absoluteExpiresAt: now,
+                  authorizationRevision: 1,
+                  identityCheckedAt: now,
+                },
+              }
+            : list,
+      })
+    )
   })
   await page.goto('/')
   if (!home) await navigate(page, '我的演示文稿')
@@ -336,7 +351,11 @@ test('Office 修改版可从本地工作区创建云端独立文稿并读取完�
     ['deck.read', 'deck.create', 'asset.create', 'asset.read'],
     true
   )
-  await page.evaluate(() => indexedDB.deleteDatabase('aippt-deck-import-recovery'))
+  await page.evaluate(() =>
+    indexedDB.deleteDatabase(
+      'aippt:0.5.0:document-rules.v1:00000000-0000-4000-8000-000000000099:aippt-deck-import-recovery'
+    )
+  )
   const bytes = await createPptx(page, '云端规范化验证')
   await page.getByLabel('选择导入的PPTX', { exact: true }).setInputFiles({
     name: '云端修改版.pptx',
@@ -380,7 +399,11 @@ test('导入决策响应丢失后重开回填原选择，并重放冻结请求�
       loseDecisionOnce: true,
     }
   )
-  await page.evaluate(() => indexedDB.deleteDatabase('aippt-deck-import-recovery'))
+  await page.evaluate(() =>
+    indexedDB.deleteDatabase(
+      'aippt:0.5.0:document-rules.v1:00000000-0000-4000-8000-000000000099:aippt-deck-import-recovery'
+    )
+  )
   const file = {
     name: '决策恢复.pptx',
     mimeType: 'application/vnd.openxmlformats-officedocument.presentationml.presentation',

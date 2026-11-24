@@ -1,3 +1,4 @@
+import { protocolResponse } from './protocol-fixture'
 import { test, expect } from '@playwright/test'
 import { readFile } from 'node:fs/promises'
 import type { GeneratedPageDraft } from '@aippt/protocol/types'
@@ -10,22 +11,26 @@ test('真实固定中文字体反向SVG与PPTist保留完整逻辑文字、换�
   const resource = draft.environment.resourceManifest[0]
   await page.route('**/api/v1/**', (route) => {
     if (route.request().url().includes(`/assets/${resource.assetId}/download`))
-      return route.fulfill({
-        json: {
-          assetId: resource.assetId,
-          filename: 'verification.woff2',
-          sha256: resource.sha256,
-          url: new URL('/svg-proof-font', page.url()).href,
-          expiresAt: new Date(Date.now() + 60000).toISOString(),
-        },
+      return route.fulfill(
+        protocolResponse({
+          json: {
+            assetId: resource.assetId,
+            filename: 'verification.woff2',
+            sha256: resource.sha256,
+            url: new URL('/svg-proof-font', page.url()).href,
+            expiresAt: new Date(Date.now() + 60000).toISOString(),
+          },
+        })
+      )
+    return route.fulfill(
+      protocolResponse({
+        status: 401,
+        json: { code: 'UNAUTHORIZED', message: '仅验证固定字体与公共页面产物' },
       })
-    return route.fulfill({
-      status: 401,
-      json: { code: 'UNAUTHORIZED', message: '仅验证固定字体与公共页面产物' },
-    })
+    )
   })
   await page.route('**/svg-proof-font', (route) =>
-    route.fulfill({ body: font, contentType: 'font/woff2' })
+    route.fulfill(protocolResponse({ body: font, contentType: 'font/woff2' }))
   )
   await page.goto('/')
   await page.evaluate(async (draft) => {

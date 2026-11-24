@@ -1,3 +1,4 @@
+import { protocolResponse } from './protocol-fixture'
 import { expect, test, type Page, type Route, type TestInfo } from '@playwright/test'
 import { draftFixture, draftNow } from './page-draft-fixture'
 import { navigate } from './navigation'
@@ -22,7 +23,7 @@ async function fixture(page: Page, handle: (route: Route, path: string) => Promi
     const path = new URL(route.request().url()).pathname.replace('/api/v1', '')
     if (await handle(route, path)) return
     if (path.endsWith('/events'))
-      return route.fulfill({ contentType: 'text/event-stream', body: '' })
+      return route.fulfill(protocolResponse({ contentType: 'text/event-stream', body: '' }))
     const body =
       path === '/me'
         ? {
@@ -43,7 +44,7 @@ async function fixture(page: Page, handle: (route: Route, path: string) => Promi
           : path === `/tasks/${task.id}`
             ? task
             : list([])
-    return route.fulfill({ json: body })
+    return route.fulfill(protocolResponse({ json: body }))
   })
   return task
 }
@@ -80,24 +81,26 @@ for (const mode of ['allowed', 'denied', 'unlinked'] as const)
   test(`任务正文等待提示与${mode}入口一致`, async ({ page }) => {
     const task = await fixture(page, async (route, path) => {
       if (path !== '/me') return false
-      await route.fulfill({
-        json: {
-          user: { id: draftFixture().task.ownerId, displayName: '任务核验员' },
-          csrfToken: 'test',
-          personalActions: [
-            'task.read',
-            ...(mode === 'denied' ? [] : ['deck.read', 'authoring.read']),
-          ],
-          platformActions: [],
-          session: {
-            createdAt: draftNow,
-            idleExpiresAt: draftNow,
-            absoluteExpiresAt: draftNow,
-            authorizationRevision: 1,
-            identityCheckedAt: draftNow,
+      await route.fulfill(
+        protocolResponse({
+          json: {
+            user: { id: draftFixture().task.ownerId, displayName: '任务核验员' },
+            csrfToken: 'test',
+            personalActions: [
+              'task.read',
+              ...(mode === 'denied' ? [] : ['deck.read', 'authoring.read']),
+            ],
+            platformActions: [],
+            session: {
+              createdAt: draftNow,
+              idleExpiresAt: draftNow,
+              absoluteExpiresAt: draftNow,
+              authorizationRevision: 1,
+              identityCheckedAt: draftNow,
+            },
           },
-        },
-      })
+        })
+      )
       return true
     })
     task.state = 'waiting'
@@ -162,22 +165,26 @@ test('任务分页失败保持页码、条件失败清空旧快照，卡片和�
     if (path !== '/tasks') return false
     const params = new URL(route.request().url()).searchParams
     if ((params.has('cursor') && pageFailure) || (params.has('query') && filterFailure)) {
-      await route.fulfill({
-        status: 503,
-        json: { code: 'UNAVAILABLE', message: '任务列表暂时不可读' },
-      })
+      await route.fulfill(
+        protocolResponse({
+          status: 503,
+          json: { code: 'UNAVAILABLE', message: '任务列表暂时不可读' },
+        })
+      )
     } else
-      await route.fulfill({
-        json: list(
-          [
-            {
-              ...task,
-              id: params.has('cursor') ? '00000000-0000-4000-8000-000000000099' : task.id,
-            },
-          ],
-          params.has('cursor') ? null : 'second'
-        ),
-      })
+      await route.fulfill(
+        protocolResponse({
+          json: list(
+            [
+              {
+                ...task,
+                id: params.has('cursor') ? '00000000-0000-4000-8000-000000000099' : task.id,
+              },
+            ],
+            params.has('cursor') ? null : 'second'
+          ),
+        })
+      )
     return true
   })
   await page.goto('/')
@@ -225,9 +232,11 @@ for (const status of [408, 429]) {
     const task = await fixture(page, async (route, path) => {
       if (path.endsWith('/steps')) {
         await route.fulfill(
-          stepFailure
-            ? { status: 503, json: { code: 'UNAVAILABLE', message: '执行记录暂不可读' } }
-            : { json: list([]) }
+          protocolResponse(
+            stepFailure
+              ? { status: 503, json: { code: 'UNAVAILABLE', message: '执行记录暂不可读' } }
+              : { json: list([]) }
+          )
         )
         return true
       }
@@ -242,10 +251,12 @@ for (const status of [408, 429]) {
       expect(route.request().headers()['if-match']).toBe('"1"')
       if (writes < 3) {
         task.revision = 2
-        await route.fulfill({
-          status: writes === 1 ? status : 422,
-          json: { code: 'UNCONFIRMED', message: '控制结果待核对' },
-        })
+        await route.fulfill(
+          protocolResponse({
+            status: writes === 1 ? status : 422,
+            json: { code: 'UNCONFIRMED', message: '控制结果待核对' },
+          })
+        )
       } else {
         const command = route.request().postDataJSON()
         const receipt = {
@@ -263,7 +274,7 @@ for (const status of [408, 429]) {
           allowedActions: ['resume', 'cancel'],
           controlReceipts: [receipt],
         })
-        await route.fulfill({ status: 202, json: receipt })
+        await route.fulfill(protocolResponse({ status: 202, json: receipt }))
       }
       return true
     })
@@ -305,7 +316,7 @@ test('任务列表在途撤权后迟到结果不能回填', async ({ page }) => 
     if (path !== '/tasks') return false
     requested = true
     await held
-    await route.fulfill({ json: list([task]) })
+    await route.fulfill(protocolResponse({ json: list([task]) }))
     return true
   })
   await page.goto('/')
@@ -351,11 +362,13 @@ test('原控制记录损坏时仍可查看任务，修复记录前禁止新控�
   const task = await fixture(page, async (route, path) => {
     if (!path.endsWith('/controls')) return false
     writes++
-    await route.fulfill({ status: 500, json: { code: 'UNEXPECTED', message: '不应发送控制' } })
+    await route.fulfill(
+      protocolResponse({ status: 500, json: { code: 'UNEXPECTED', message: '不应发送控制' } })
+    )
     return true
   })
   await page.goto('/')
-  const storageKey = `aippt:task-control:${task.ownerId}:${task.id}`
+  const storageKey = `aippt:0.5.0:document-rules.v1:00000000-0000-4000-8000-000000000099:aippt:task-control:${task.ownerId}:${task.id}`
   await page.evaluate((key) => sessionStorage.setItem(key, '{invalid'), storageKey)
   await navigate(page, '我的任务')
   await expect(page.getByRole('alert')).toContainText('原任务控制记录无法读取')
@@ -383,7 +396,7 @@ test('撤销再恢复任务权限后，未知控制仍按原命令核对', async
       etag: route.request().headers()['if-match'],
     })
     if (commands.length === 1) {
-      await route.fulfill({ status: 503, json: { message: '原控制结果未知' } })
+      await route.fulfill(protocolResponse({ status: 503, json: { message: '原控制结果未知' } }))
     } else {
       const command = route.request().postDataJSON()
       const receipt = {
@@ -401,7 +414,7 @@ test('撤销再恢复任务权限后，未知控制仍按原命令核对', async
         allowedActions: ['resume'],
         controlReceipts: [receipt],
       })
-      await route.fulfill({ status: 202, json: receipt })
+      await route.fulfill(protocolResponse({ status: 202, json: receipt }))
     }
     return true
   })

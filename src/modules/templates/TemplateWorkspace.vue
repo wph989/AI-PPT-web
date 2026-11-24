@@ -158,6 +158,7 @@
   </component>
 </template>
 <script setup lang="ts">
+import { clientRuntime } from '../shared/runtime-protocol'
 import { ElButton } from 'element-plus'
 
 import {
@@ -361,7 +362,63 @@ async function persist() {
   await saveTemplateEdit(state.value, writable)
   triggerRef(state)
 }
-async function save() {
+async function prepareLocalSave() {
+  if (!view.value || !version.value) return
+  if (!state.value) {
+    const focused = document.activeElement as HTMLElement | null
+    focused?.blur()
+    await nextTick()
+    const captured = workbench.value?.capture()
+    if (!captured) throw new Error('模板编辑器尚未就绪，请稍后重试。')
+    notice.value = '正在生成新的模板文件…'
+    const exporter = useExport({
+      kind: 'template',
+      ...captured,
+      title: props.template.name,
+      viewportSize: captured.width,
+      pageSizePt: { width: (captured.width * 72) / 96, height: (captured.height * 72) / 96 },
+      sourceSha256,
+    })
+    const blob = await exporter.exportPPTX(captured.slides, false, false)
+    if (!(blob instanceof Blob)) throw new Error('PPTist 未返回实际模板文件。')
+    if (!writable()) return
+    state.value = {
+      ownerId,
+      templateId: props.template.id,
+      sourceVersionId: version.value.id,
+      blob,
+      input: {
+        purpose: 'template',
+        filename: `${props.template.name}.pptx`,
+        mimeType: templateMime,
+        sizeBytes: blob.size,
+        sha256: await templateSha256(blob),
+        visibility: props.template.visibility,
+        workspaceId: props.workspaceId ?? null,
+      },
+      createKey: crypto.randomUUID(),
+      completeKey: crypto.randomUUID(),
+      versionKey: crypto.randomUUID(),
+    }
+    await persist()
+    dirty.value = false
+  }
+}
+let saveWork: Promise<void> | undefined
+function save() {
+  if (saveWork) return saveWork
+  saveWork = performSave().finally(() => {
+    saveWork = undefined
+  })
+  return saveWork
+}
+const removeProtocolPreserver = clientRuntime.preserve(async () => {
+  clearTimeout(poll)
+  await saveWork
+  if (editing.value && !state.value) await prepareLocalSave()
+  if (state.value) await persist()
+})
+async function performSave() {
   if (
     busy.value ||
     !writable() ||
@@ -375,44 +432,8 @@ async function save() {
   error.value = ''
   clearTimeout(poll)
   try {
-    if (!state.value) {
-      const focused = document.activeElement as HTMLElement | null
-      focused?.blur()
-      await nextTick()
-      const captured = workbench.value?.capture()
-      if (!captured) throw new Error('模板编辑器尚未就绪，请稍后重试。')
-      notice.value = '正在生成新的模板文件…'
-      const exporter = useExport({
-        ...captured,
-        title: props.template.name,
-        viewportSize: captured.width,
-        pageSizePt: { width: (captured.width * 72) / 96, height: (captured.height * 72) / 96 },
-        sourceSha256,
-      })
-      const blob = await exporter.exportPPTX(captured.slides, false, false)
-      if (!(blob instanceof Blob)) throw new Error('PPTist 未返回实际模板文件。')
-      if (!writable()) return
-      state.value = {
-        ownerId,
-        templateId: props.template.id,
-        sourceVersionId: version.value.id,
-        blob,
-        input: {
-          purpose: 'template',
-          filename: `${props.template.name}.pptx`,
-          mimeType: templateMime,
-          sizeBytes: blob.size,
-          sha256: await templateSha256(blob),
-          visibility: props.template.visibility,
-          workspaceId: props.workspaceId ?? null,
-        },
-        createKey: crypto.randomUUID(),
-        completeKey: crypto.randomUUID(),
-        versionKey: crypto.randomUUID(),
-      }
-      await persist()
-      dirty.value = false
-    }
+    await prepareLocalSave()
+    if (!state.value || clientRuntime.state.blocked) return
     const accepted = await resumeTemplateEdit(state.value, persist, writable, (message) => {
       notice.value = message
     })
@@ -483,6 +504,7 @@ onMounted(async () => {
   await load()
 })
 onBeforeUnmount(() => {
+  removeProtocolPreserver()
   active = false
   generation++
   clearTimeout(poll)

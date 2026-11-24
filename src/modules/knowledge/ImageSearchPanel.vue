@@ -236,6 +236,8 @@
   </section>
 </template>
 <script setup lang="ts">
+import { recoverySession } from '../shared/recovery-storage'
+
 import { ElButton } from 'element-plus'
 
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
@@ -370,12 +372,12 @@ function safeLink(value?: string) {
   }
 }
 function persist(value: Command) {
-  sessionStorage.setItem(storageKey, JSON.stringify(value))
+  recoverySession.setItem(storageKey, JSON.stringify(value))
   command.value = value
 }
 function resetSearch() {
   if (busy.value) return
-  sessionStorage.removeItem(storageKey)
+  recoverySession.removeItem(storageKey)
   command.value = null
   selection.value = null
   result.value = null
@@ -457,7 +459,7 @@ async function send(wasUnknown: boolean) {
   } catch (failure) {
     if (!eligible()) return
     if (!wasUnknown && !cmd.accepted && failure instanceof ApiError && failure.status < 500) {
-      sessionStorage.removeItem(storageKey)
+      recoverySession.removeItem(storageKey)
       command.value = null
     }
     throw failure
@@ -474,7 +476,7 @@ async function run(action: () => Promise<void>) {
     if (eligible()) {
       error.value = failure instanceof Error ? failure.message : '图片请求失败。'
       if (failure instanceof ApiError && [401, 403].includes(failure.status)) {
-        sessionStorage.removeItem(storageKey)
+        recoverySession.removeItem(storageKey)
         revoked.value = true
       }
     }
@@ -646,7 +648,7 @@ watch(allowed, (value) => {
 })
 onMounted(() => {
   try {
-    const raw = sessionStorage.getItem(storageKey)
+    const raw = recoverySession.getItem(storageKey)
     if (!raw) return
     const value = JSON.parse(raw) as Command
     if (

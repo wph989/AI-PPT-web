@@ -1,3 +1,4 @@
+import { recoverySession } from '../shared/recovery-storage'
 import type {
   DeleteSource,
   KnowledgeBase,
@@ -30,7 +31,7 @@ export const knowledgeCommandKey = (
   kind: KnowledgeCommand['kind']
 ) => `${prefix}${ownerId}:${knowledgeId}:${kind}`
 export function saveKnowledgeCommand(value: KnowledgeCommand) {
-  sessionStorage.setItem(
+  recoverySession.setItem(
     knowledgeCommandKey(value.ownerId, value.knowledgeId, value.kind),
     JSON.stringify(value)
   )
@@ -40,7 +41,7 @@ export function readKnowledgeCommand(
   knowledgeId: string,
   kind: KnowledgeCommand['kind']
 ): KnowledgeCommand | null {
-  const raw = sessionStorage.getItem(knowledgeCommandKey(ownerId, knowledgeId, kind))
+  const raw = recoverySession.getItem(knowledgeCommandKey(ownerId, knowledgeId, kind))
   if (!raw) return null
   const value = JSON.parse(raw) as KnowledgeCommand
   const uuid = (id: unknown) => typeof id === 'string' && /^[a-f0-9-]{36}$/i.test(id)
@@ -67,15 +68,15 @@ export function readKnowledgeCommand(
   return value
 }
 export function removeKnowledgeCommand(value: KnowledgeCommand) {
-  sessionStorage.removeItem(knowledgeCommandKey(value.ownerId, value.knowledgeId, value.kind))
+  recoverySession.removeItem(knowledgeCommandKey(value.ownerId, value.knowledgeId, value.kind))
 }
 export function pendingKnowledgeDeletions(
   ownerId: string,
   workspaceId: string | null
 ): KnowledgeBase[] {
   const result: KnowledgeBase[] = []
-  for (let i = 0; i < sessionStorage.length; i++) {
-    const key = sessionStorage.key(i)
+  for (let i = 0; i < recoverySession.length; i++) {
+    const key = recoverySession.key(i)
     if (!key?.startsWith(`${prefix}${ownerId}:`) || !key.endsWith(':delete')) continue
     const id = key.slice(`${prefix}${ownerId}:`.length, -':delete'.length)
     const saved = readKnowledgeCommand(ownerId, id, 'delete')
@@ -84,8 +85,8 @@ export function pendingKnowledgeDeletions(
   return result
 }
 export function clearKnowledgeCommands(ownerId: string) {
-  for (let i = sessionStorage.length - 1; i >= 0; i--) {
-    const key = sessionStorage.key(i)
-    if (key?.startsWith(`${prefix}${ownerId}:`)) sessionStorage.removeItem(key)
+  for (let i = recoverySession.length - 1; i >= 0; i--) {
+    const key = recoverySession.key(i)
+    if (key?.startsWith(`${prefix}${ownerId}:`)) recoverySession.removeItem(key)
   }
 }

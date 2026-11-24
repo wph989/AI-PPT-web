@@ -1,3 +1,4 @@
+import { protocolResponse } from './protocol-fixture'
 import { navigate } from './navigation'
 import { expect, test } from '@playwright/test'
 
@@ -30,16 +31,20 @@ for (const response of ['断线', 408, 429] as const) {
           }
           if (response === '断线') await route.abort('failed')
           else
-            await route.fulfill({
-              status: response,
-              json: { code: 'UNCONFIRMED', message: '保存结果待核对' },
-            })
+            await route.fulfill(
+              protocolResponse({
+                status: response,
+                json: { code: 'UNCONFIRMED', message: '保存结果待核对' },
+              })
+            )
         } else {
           config = { ...config, revision: config.revision + 1, value: { maxConcurrency: 6 } }
-          await route.fulfill({
-            status: 412,
-            json: { code: 'PRECONDITION_FAILED', message: '配置已修改' },
-          })
+          await route.fulfill(
+            protocolResponse({
+              status: 412,
+              json: { code: 'PRECONDITION_FAILED', message: '配置已修改' },
+            })
+          )
         }
         return
       }
@@ -71,17 +76,21 @@ for (const response of ['断线', 408, 429] as const) {
       } else if (path === '/workspaces')
         body = { items: [], nextCursor: null, totalCount: null, snapshotAt: now }
       else {
-        await route.fulfill({
-          status: 503,
-          json: { code: 'NOT_READY', message: '此测试不核验其他策略' },
-        })
+        await route.fulfill(
+          protocolResponse({
+            status: 503,
+            json: { code: 'NOT_READY', message: '此测试不核验其他策略' },
+          })
+        )
         return
       }
-      await route.fulfill({
-        status: 200,
-        json: body,
-        headers: path === `/runtime-configs/${id}` ? { etag: `"${config.revision}"` } : {},
-      })
+      await route.fulfill(
+        protocolResponse({
+          status: 200,
+          json: body,
+          headers: path === `/runtime-configs/${id}` ? { etag: `"${config.revision}"` } : {},
+        })
+      )
     })
     await page.goto('/')
     await navigate(page, '运行设置')

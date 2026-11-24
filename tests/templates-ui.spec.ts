@@ -1,3 +1,4 @@
+import { protocolResponse } from './protocol-fixture'
 import { expect, test, type Page, type TestInfo } from '@playwright/test'
 import type { Template, TemplateVersion, TemplatePreviewBundle } from '@aippt/protocol/types'
 import { publicValidator } from '@aippt/protocol/validate'
@@ -156,13 +157,15 @@ async function fixture(page: Page, readonly = false) {
       })
       const failure = f.failures.shift()
       if (failure)
-        return route.fulfill({
-          status: failure,
-          json: { code: 'TEMPORARY', message: `操作待核对 ${failure}` },
-        })
+        return route.fulfill(
+          protocolResponse({
+            status: failure,
+            json: { code: 'TEMPORARY', message: `操作待核对 ${failure}` },
+          })
+        )
       if (path.endsWith('/mapping')) {
         f.version = { ...f.version, revision: f.version.revision + 1, mapping: req.postDataJSON() }
-        return route.fulfill({ json: f.version })
+        return route.fulfill(protocolResponse({ json: f.version }))
       }
       if (path.endsWith('/publication')) {
         f.version = { ...f.version, revision: f.version.revision + 1, status: 'published' }
@@ -173,74 +176,86 @@ async function fixture(page: Page, readonly = false) {
           publishedVersionId: versionId,
         }
         f.entries[0] = f.template
-        return route.fulfill({ json: f.version })
+        return route.fulfill(protocolResponse({ json: f.version }))
       }
       if (path.endsWith('/sharing')) {
         f.template = { ...f.template, ...req.postDataJSON(), revision: f.template.revision + 1 }
         f.entries = []
-        return route.fulfill({ json: f.template })
+        return route.fulfill(protocolResponse({ json: f.template }))
       }
       if (path.endsWith('/deactivation')) {
         f.template = { ...f.template, status: 'inactive', revision: f.template.revision + 1 }
         f.entries[0] = f.template
-        return route.fulfill({ json: f.template })
+        return route.fulfill(protocolResponse({ json: f.template }))
       }
-      return route.fulfill({ status: 202, json: accepted })
+      return route.fulfill(protocolResponse({ status: 202, json: accepted }))
     }
     if (path === '/me')
-      return route.fulfill({
-        json: {
-          user: { id: owner, displayName: '模板核验用户' },
-          csrfToken: 'test',
-          personalActions: readonly ? ['template.read'] : actions,
-          platformActions: [],
-          session: {
-            createdAt: now,
-            idleExpiresAt: now,
-            absoluteExpiresAt: now,
-            authorizationRevision: 1,
-            identityCheckedAt: now,
+      return route.fulfill(
+        protocolResponse({
+          json: {
+            user: { id: owner, displayName: '模板核验用户' },
+            csrfToken: 'test',
+            personalActions: readonly ? ['template.read'] : actions,
+            platformActions: [],
+            session: {
+              createdAt: now,
+              idleExpiresAt: now,
+              absoluteExpiresAt: now,
+              authorizationRevision: 1,
+              identityCheckedAt: now,
+            },
           },
-        },
-      })
+        })
+      )
     const workspace = { id: teamId, name: '品牌团队', revision: 1, actions }
-    if (path === '/workspaces') return route.fulfill({ json: list([workspace]) })
-    if (path === `/workspaces/${teamId}`) return route.fulfill({ json: workspace })
+    if (path === '/workspaces') return route.fulfill(protocolResponse({ json: list([workspace]) }))
+    if (path === `/workspaces/${teamId}`)
+      return route.fulfill(protocolResponse({ json: workspace }))
     if (path === '/templates') {
       f.requests.push(url)
       if (f.mode === 'failure' || f.mode === 'denied')
-        return route.fulfill({
-          status: f.mode === 'denied' ? 403 : 503,
-          json: { code: 'UNAVAILABLE', message: '模板目录暂不可用' },
-        })
+        return route.fulfill(
+          protocolResponse({
+            status: f.mode === 'denied' ? 403 : 503,
+            json: { code: 'UNAVAILABLE', message: '模板目录暂不可用' },
+          })
+        )
       const query = url.searchParams.get('query') ?? ''
       const entries =
         f.mode === 'empty' ? [] : f.entries.filter((item) => item.name.includes(query))
-      return route.fulfill({
-        json: list(
-          url.searchParams.has('cursor') ? [{ ...f.template, name: '第二页模板' }] : entries,
-          entries.length && !url.searchParams.has('cursor') ? 'next-template-page' : null,
-          query || !entries.length ? entries.length : 21
-        ),
-      })
+      return route.fulfill(
+        protocolResponse({
+          json: list(
+            url.searchParams.has('cursor') ? [{ ...f.template, name: '第二页模板' }] : entries,
+            entries.length && !url.searchParams.has('cursor') ? 'next-template-page' : null,
+            query || !entries.length ? entries.length : 21
+          ),
+        })
+      )
     }
     if (path === `/templates/${templateId}`) {
       f.templateReads++
-      return route.fulfill({ json: f.template, headers: { etag: `"${f.template.revision}"` } })
+      return route.fulfill(
+        protocolResponse({ json: f.template, headers: { etag: `"${f.template.revision}"` } })
+      )
     }
     if (path === `/templates/${templateId}/versions`) {
       if (url.searchParams.get('limit') !== '1') f.versionReads++
-      return route.fulfill({
-        json: list(
-          url.searchParams.has('cursor') ? [{ ...f.version, id: secondVersionId }] : [f.version],
-          url.searchParams.has('cursor') ? null : 'next-version'
-        ),
-      })
+      return route.fulfill(
+        protocolResponse({
+          json: list(
+            url.searchParams.has('cursor') ? [{ ...f.version, id: secondVersionId }] : [f.version],
+            url.searchParams.has('cursor') ? null : 'next-version'
+          ),
+        })
+      )
     }
-    if (path === `/template-versions/${versionId}`) return route.fulfill({ json: f.version })
+    if (path === `/template-versions/${versionId}`)
+      return route.fulfill(protocolResponse({ json: f.version }))
     if (path.endsWith('/preview'))
-      return route.fulfill({ status: 404, json: { message: '无封面证据' } })
-    return route.fulfill({ json: list([]) })
+      return route.fulfill(protocolResponse({ status: 404, json: { message: '无封面证据' } }))
+    return route.fulfill(protocolResponse({ json: list([]) }))
   })
   await page.goto('/')
   await navigate(page, '模板与布局')
@@ -267,13 +282,17 @@ test('缓存返回团队模板核对权限，撤权只读且失败重试保留�
   await page.route(`**/api/v1/workspaces/${teamId}`, async (route) => {
     teamReads++
     if (failed)
-      return route.fulfill({
-        status: 503,
-        json: { code: 'UNAVAILABLE', message: '团队权限暂不可读，请重试。' },
+      return route.fulfill(
+        protocolResponse({
+          status: 503,
+          json: { code: 'UNAVAILABLE', message: '团队权限暂不可读，请重试。' },
+        })
+      )
+    await route.fulfill(
+      protocolResponse({
+        json: { id: teamId, name: '品牌团队', revision: 1, actions: currentActions },
       })
-    await route.fulfill({
-      json: { id: teamId, name: '品牌团队', revision: 1, actions: currentActions },
-    })
+    )
   })
   f.template = { ...f.template, workspaceId: teamId, visibility: 'workspace' }
   f.entries = [f.template]
@@ -357,7 +376,7 @@ test('布局映射并置真实PPTist预览，槽位高亮随布局切换', async
   }
   expect(publicValidator.check('TemplatePreviewBundle', bundle)).toEqual([])
   await page.route(`**/template-versions/${versionId}/preview`, (route) =>
-    route.fulfill({ json: bundle })
+    route.fulfill(protocolResponse({ json: bundle }))
   )
   await openReport(page)
   await page.getByRole('button', { name: '在画面中查看槽位 1' }).click()

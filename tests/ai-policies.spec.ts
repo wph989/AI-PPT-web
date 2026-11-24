@@ -1,3 +1,4 @@
+import { protocolResponse } from './protocol-fixture'
 import { navigate } from './navigation'
 import { expect, test } from '@playwright/test'
 const now = '2026-10-09T00:00:00Z'
@@ -27,13 +28,17 @@ test('模型策略丢响应先核对，冲突保留草稿及只对新记录生�
         await route.abort('failed')
       } else if (writes === 2) {
         value = { ...value, validForSeconds: 180 * 86400, revision: 3 }
-        await route.fulfill({
-          status: 412,
-          json: { code: 'PRECONDITION_FAILED', message: '配置已更新' },
-        })
+        await route.fulfill(
+          protocolResponse({
+            status: 412,
+            json: { code: 'PRECONDITION_FAILED', message: '配置已更新' },
+          })
+        )
       } else {
         value = { ...value, ...body, revision: 4 }
-        await route.fulfill({ status: 200, json: value, headers: { etag: '"4"' } })
+        await route.fulfill(
+          protocolResponse({ status: 200, json: value, headers: { etag: '"4"' } })
+        )
       }
       return
     }
@@ -57,11 +62,13 @@ test('模型策略丢响应先核对，冲突保留草稿及只对新记录生�
           : path === '/ai/execution-policy'
             ? execution
             : { items: [], nextCursor: null, totalCount: null, snapshotAt: now }
-    await route.fulfill({
-      status: 200,
-      json: body,
-      headers: { etag: `"${path === '/ai/test-policy' ? value.revision : 1}"` },
-    })
+    await route.fulfill(
+      protocolResponse({
+        status: 200,
+        json: body,
+        headers: { etag: `"${path === '/ai/test-policy' ? value.revision : 1}"` },
+      })
+    )
   })
   await page.goto('/')
   await navigate(page, 'AI 管理')
@@ -116,29 +123,31 @@ test('个人读取权限可看模型策略，不能修改平台配置', async ({
   await page.route('**/api/v1/**', async (route) => {
     if (route.request().method() !== 'GET') writes += 1
     const path = new URL(route.request().url()).pathname
-    await route.fulfill({
-      status: 200,
-      headers: { etag: '"1"' },
-      json: path.endsWith('/me')
-        ? {
-            user: { id: '00000000-0000-4000-8000-000000000001', displayName: '模型用户' },
-            csrfToken: 'ai-csrf',
-            personalActions: ['ai.read'],
-            platformActions: [],
-            session: {
-              createdAt: now,
-              idleExpiresAt: now,
-              absoluteExpiresAt: now,
-              authorizationRevision: 1,
-              identityCheckedAt: now,
-            },
-          }
-        : path.endsWith('/test-policy')
-          ? { revision: 1, updatedAt: now, validForSeconds: 604800 }
-          : path.endsWith('/execution-policy')
-            ? execution
-            : { items: [], nextCursor: null, totalCount: null, snapshotAt: now },
-    })
+    await route.fulfill(
+      protocolResponse({
+        status: 200,
+        headers: { etag: '"1"' },
+        json: path.endsWith('/me')
+          ? {
+              user: { id: '00000000-0000-4000-8000-000000000001', displayName: '模型用户' },
+              csrfToken: 'ai-csrf',
+              personalActions: ['ai.read'],
+              platformActions: [],
+              session: {
+                createdAt: now,
+                idleExpiresAt: now,
+                absoluteExpiresAt: now,
+                authorizationRevision: 1,
+                identityCheckedAt: now,
+              },
+            }
+          : path.endsWith('/test-policy')
+            ? { revision: 1, updatedAt: now, validForSeconds: 604800 }
+            : path.endsWith('/execution-policy')
+              ? execution
+              : { items: [], nextCursor: null, totalCount: null, snapshotAt: now },
+      })
+    )
   })
   await page.goto('/')
   await navigate(page, '模型运行策略')

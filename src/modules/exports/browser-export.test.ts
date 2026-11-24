@@ -1,3 +1,6 @@
+import { fixtureProtocolHeaders } from '../../../tests/protocol-fixture'
+import { clientRuntime } from '../shared/runtime-protocol'
+clientRuntime.observe(new Headers(fixtureProtocolHeaders), true)
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { browserExportFixture } from '../../../tests/browser-export-fixture'
 import { publicValidator } from '@aippt/protocol/validate'
@@ -41,9 +44,11 @@ function fixture() {
         key: (options?.headers as Record<string, string>)?.['idempotency-key'],
       })
     if (path.endsWith('/exports') && method === 'POST')
-      return Promise.resolve(Response.json(f.accepted))
-    if (path === `/exports/${f.run.id}`) return Promise.resolve(Response.json(f.run))
-    if (path === `/deck-versions/${f.version.id}`) return Promise.resolve(Response.json(f.version))
+      return Promise.resolve(Response.json(f.accepted, { headers: fixtureProtocolHeaders }))
+    if (path === `/exports/${f.run.id}`)
+      return Promise.resolve(Response.json(f.run, { headers: fixtureProtocolHeaders }))
+    if (path === `/deck-versions/${f.version.id}`)
+      return Promise.resolve(Response.json(f.version, { headers: fixtureProtocolHeaders }))
     if (path === '/uploads') {
       f.upload.parts = [
         {
@@ -53,32 +58,36 @@ function fixture() {
           url: 'https://storage.test/part',
         },
       ]
-      return Promise.resolve(Response.json(f.upload))
+      return Promise.resolve(Response.json(f.upload, { headers: fixtureProtocolHeaders }))
     }
     if (path === 'https://storage.test/part')
       return Promise.resolve(
         new Response('', { status: failPut ? 503 : 200, headers: { etag: 'part-1' } })
       )
-    if (path === `/uploads/${f.upload.id}`) return Promise.resolve(Response.json(f.upload))
+    if (path === `/uploads/${f.upload.id}`)
+      return Promise.resolve(Response.json(f.upload, { headers: fixtureProtocolHeaders }))
     if (path === `/uploads/${f.upload.id}/completion`) {
       f.upload.status = 'ready'
       f.upload.assetId = f.workspace.deck.id
       f.upload.actualSha256 = state.upload!.input.sha256
       return Promise.resolve(
-        Response.json({
-          requestId: f.upload.id,
-          resourceId: f.upload.id,
-          taskId: f.upload.id,
-          statusUrl: `/api/v1/tasks/${f.upload.id}`,
-          resourceUrl: `/api/v1/uploads/${f.upload.id}`,
-        })
+        Response.json(
+          {
+            requestId: f.upload.id,
+            resourceId: f.upload.id,
+            taskId: f.upload.id,
+            statusUrl: `/api/v1/tasks/${f.upload.id}`,
+            resourceUrl: `/api/v1/uploads/${f.upload.id}`,
+          },
+          { headers: fixtureProtocolHeaders }
+        )
       )
     }
     if (path === `/exports/${f.run.id}/completion`) {
       f.run.state = 'verifying'
       f.run.phase = 'store_file'
       if (loseCompletion) return Promise.reject(new TypeError('response lost'))
-      return Promise.resolve(Response.json(f.accepted))
+      return Promise.resolve(Response.json(f.accepted, { headers: fixtureProtocolHeaders }))
     }
     throw new Error(`意外请求 ${method} ${path}`)
   })

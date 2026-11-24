@@ -1,3 +1,4 @@
+import { recoverySession } from '../shared/recovery-storage'
 import type { KnowledgeInput } from '@aippt/protocol/types'
 import { publicValidator } from '@aippt/protocol/validate'
 
@@ -14,7 +15,7 @@ export function readKnowledgeCreation(
   ownerId: string,
   workspaceId: string | null
 ): KnowledgeCreation | null {
-  const raw = sessionStorage.getItem(storageKey(ownerId, workspaceId))
+  const raw = recoverySession.getItem(storageKey(ownerId, workspaceId))
   if (!raw) return null
   const value = JSON.parse(raw) as KnowledgeCreation
   if (
@@ -29,14 +30,14 @@ export function readKnowledgeCreation(
 }
 export function saveKnowledgeCreation(value: KnowledgeCreation) {
   // 发请求前保存正文和原键，刷新后只能核对这一笔创建，避免重复建库。
-  sessionStorage.setItem(storageKey(value.ownerId, value.workspaceId), JSON.stringify(value))
+  recoverySession.setItem(storageKey(value.ownerId, value.workspaceId), JSON.stringify(value))
 }
 export function removeKnowledgeCreation(value: KnowledgeCreation) {
-  sessionStorage.removeItem(storageKey(value.ownerId, value.workspaceId))
+  recoverySession.removeItem(storageKey(value.ownerId, value.workspaceId))
 }
 export function clearKnowledgeCreations(ownerId: string) {
-  for (let i = sessionStorage.length - 1; i >= 0; i--) {
-    const key = sessionStorage.key(i)
-    if (key?.startsWith(`${prefix}${ownerId}:`)) sessionStorage.removeItem(key)
+  for (let i = recoverySession.length - 1; i >= 0; i--) {
+    const key = recoverySession.key(i)
+    if (key?.startsWith(`${prefix}${ownerId}:`)) recoverySession.removeItem(key)
   }
 }

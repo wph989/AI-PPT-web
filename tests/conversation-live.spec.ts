@@ -1,3 +1,4 @@
+import { protocolResponse } from './protocol-fixture'
 import { expect, test, type Page } from '@playwright/test'
 import { publicValidator } from '@aippt/protocol/validate'
 import { draftFixture, draftIds, draftNow } from './page-draft-fixture'
@@ -76,17 +77,19 @@ async function setup(page: Page) {
           proposal: null,
         },
       ]
-      return route.fulfill({
-        status: 202,
-        json: {
-          requestId: draftIds.step,
-          resourceId: draftIds.step,
-          taskId: draftIds.task,
-          messageId: draftIds.step,
-          statusUrl: `/api/v1/tasks/${draftIds.task}`,
-          resourceUrl: `/api/v1/messages/${draftIds.step}`,
-        },
-      })
+      return route.fulfill(
+        protocolResponse({
+          status: 202,
+          json: {
+            requestId: draftIds.step,
+            resourceId: draftIds.step,
+            taskId: draftIds.task,
+            messageId: draftIds.step,
+            statusUrl: `/api/v1/tasks/${draftIds.task}`,
+            resourceUrl: `/api/v1/messages/${draftIds.step}`,
+          },
+        })
+      )
     }
     if (path === `/decks/${draftIds.deck}/source-policies`) {
       const body = request.postDataJSON()
@@ -98,13 +101,15 @@ async function setup(page: Page) {
         revision: 2,
         policy: body,
       }
-      return route.fulfill({ json: f.workspace.sourcePolicy })
+      return route.fulfill(protocolResponse({ json: f.workspace.sourcePolicy }))
     }
     if (path === `/decks/${draftIds.deck}/brief` || path === `/decks/${draftIds.deck}/outline`)
-      return route.fulfill({
-        headers: { etag: '"1"' },
-        json: path.endsWith('/brief') ? f.workspace.brief : f.workspace.outline,
-      })
+      return route.fulfill(
+        protocolResponse({
+          headers: { etag: '"1"' },
+          json: path.endsWith('/brief') ? f.workspace.brief : f.workspace.outline,
+        })
+      )
     const data =
       path === '/me'
         ? {
@@ -167,10 +172,12 @@ async function setup(page: Page) {
                               createdAt: draftNow,
                             }
                           : null
-    return route.fulfill({
-      status: data ? 200 : 404,
-      json: data ?? { code: 'NOT_FOUND', message: '无夹具' },
-    })
+    return route.fulfill(
+      protocolResponse({
+        status: data ? 200 : 404,
+        json: data ?? { code: 'NOT_FOUND', message: '无夹具' },
+      })
+    )
   })
   await page.goto('/')
   await navigate(page, '我的演示文稿')

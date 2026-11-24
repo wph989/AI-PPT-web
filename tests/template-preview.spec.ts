@@ -1,3 +1,4 @@
+import { protocolResponse } from './protocol-fixture'
 import { expect, test } from '@playwright/test'
 import { readFile } from 'node:fs/promises'
 import { createHash } from 'node:crypto'
@@ -188,7 +189,7 @@ for (const scenario of [
       snapshotAt: draftNow,
     })
     await page.route('**/preview-font', (route) =>
-      route.fulfill({ contentType: 'font/woff2', body: bytes })
+      route.fulfill(protocolResponse({ contentType: 'font/woff2', body: bytes }))
     )
     await page.route('**/preview-object/*', async (route) => {
       const id = new URL(route.request().url()).pathname.split('/').at(-1)!,
@@ -200,10 +201,12 @@ for (const scenario of [
         body: upload.actual,
         contentType: 'image/png',
       })
-      return route.fulfill({
-        status: 200,
-        headers: { etag: 'preview-part', 'access-control-expose-headers': 'etag' },
-      })
+      return route.fulfill(
+        protocolResponse({
+          status: 200,
+          headers: { etag: 'preview-part', 'access-control-expose-headers': 'etag' },
+        })
+      )
     })
     await page.route('**/api/v1/**', async (route) => {
       const req = route.request(),
@@ -217,23 +220,27 @@ for (const scenario of [
         expect(req.headers()['x-workspace-id']).toBe(team ? workspaceId : undefined)
       if (path === `/workspaces/${workspaceId}`) {
         expect(req.headers()['x-workspace-id']).toBe(workspaceId)
-        return route.fulfill({ json: workspace })
+        return route.fulfill(protocolResponse({ json: workspace }))
       }
       if (revoked && path.endsWith('/preview'))
-        return route.fulfill({
-          status: 403,
-          json: { code: 'FORBIDDEN', message: '团队授权已撤销' },
-        })
+        return route.fulfill(
+          protocolResponse({
+            status: 403,
+            json: { code: 'FORBIDDEN', message: '团队授权已撤销' },
+          })
+        )
       if (path === `/assets/${fontId}/download`)
-        return route.fulfill({
-          json: {
-            assetId: fontId,
-            filename: '固定字形.woff2',
-            sha256: fontSha,
-            url: new URL('/preview-font', page.url()).href,
-            expiresAt: new Date(Date.now() + 60000).toISOString(),
-          },
-        })
+        return route.fulfill(
+          protocolResponse({
+            json: {
+              assetId: fontId,
+              filename: '固定字形.woff2',
+              sha256: fontSha,
+              url: new URL('/preview-font', page.url()).href,
+              expiresAt: new Date(Date.now() + 60000).toISOString(),
+            },
+          })
+        )
       if (path === '/uploads' || path.startsWith('/uploads/')) {
         const key = req.headers()['idempotency-key'] ?? ''
         if (path === '/uploads') {
@@ -259,42 +266,46 @@ for (const scenario of [
         if (path.endsWith('/completion')) {
           expect(upload.actual).toBeDefined()
           upload.ready = true
-          return route.fulfill({
-            status: 202,
+          return route.fulfill(
+            protocolResponse({
+              status: 202,
+              json: {
+                requestId: upload.id,
+                resourceId: upload.id,
+                taskId: crypto.randomUUID(),
+                resourceUrl: `/api/v1/uploads/${upload.id}`,
+                statusUrl: '/api/v1/tasks/fixture',
+              },
+            })
+          )
+        }
+        return route.fulfill(
+          protocolResponse({
             json: {
-              requestId: upload.id,
-              resourceId: upload.id,
-              taskId: crypto.randomUUID(),
-              resourceUrl: `/api/v1/uploads/${upload.id}`,
-              statusUrl: '/api/v1/tasks/fixture',
+              id: upload.id,
+              purpose: 'template_preview',
+              status: upload.ready ? 'ready' : 'uploading',
+              revision: 1,
+              taskId: null,
+              expiresAt: '2030-01-01T00:00:00Z',
+              assetId: upload.ready ? upload.id : null,
+              failure: null,
+              configVersion: 1,
+              actualSha256: upload.ready ? upload.input.sha256 : null,
+              pagePreview: null,
+              parts: upload.ready
+                ? []
+                : [
+                    {
+                      partNumber: 1,
+                      offsetBytes: 0,
+                      lengthBytes: upload.input.sizeBytes,
+                      url: new URL(`/preview-object/${upload.id}`, page.url()).href,
+                    },
+                  ],
             },
           })
-        }
-        return route.fulfill({
-          json: {
-            id: upload.id,
-            purpose: 'template_preview',
-            status: upload.ready ? 'ready' : 'uploading',
-            revision: 1,
-            taskId: null,
-            expiresAt: '2030-01-01T00:00:00Z',
-            assetId: upload.ready ? upload.id : null,
-            failure: null,
-            configVersion: 1,
-            actualSha256: upload.ready ? upload.input.sha256 : null,
-            pagePreview: null,
-            parts: upload.ready
-              ? []
-              : [
-                  {
-                    partNumber: 1,
-                    offsetBytes: 0,
-                    lengthBytes: upload.input.sizeBytes,
-                    url: new URL(`/preview-object/${upload.id}`, page.url()).href,
-                  },
-                ],
-          },
-        })
+        )
       }
       if (path.endsWith('/preview') && req.method() === 'POST') {
         posts++
@@ -314,7 +325,7 @@ for (const scenario of [
           blockingIssueCount: 0,
           generationReadiness: { state: 'ready', packageHash: bundle.packageHash, issues: [] },
         }
-        return route.fulfill({ json: current })
+        return route.fulfill(protocolResponse({ json: current }))
       }
       const data =
         path === '/me'
@@ -362,7 +373,7 @@ for (const scenario of [
                   : path.endsWith('/preview')
                     ? bundle
                     : list([])
-      return route.fulfill({ json: data })
+      return route.fulfill(protocolResponse({ json: data }))
     })
     async function open() {
       await page.goto('/')

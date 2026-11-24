@@ -1,3 +1,4 @@
+import { protocolResponse } from './protocol-fixture'
 import { navigate } from './navigation'
 import { expect, test } from '@playwright/test'
 import type { TaskWaitEpisode } from '@aippt/protocol/types'
@@ -74,11 +75,13 @@ test('任务通知读取快照，控制响应丢失后查回执且不重复写�
       return
     }
     if (path === `/tasks/${id}/events`) {
-      await route.fulfill({
-        status: 200,
-        contentType: 'text/event-stream',
-        body: `event: snapshot\ndata: {"taskId":"${id}"}\n\n`,
-      })
+      await route.fulfill(
+        protocolResponse({
+          status: 200,
+          contentType: 'text/event-stream',
+          body: `event: snapshot\ndata: {"taskId":"${id}"}\n\n`,
+        })
+      )
       return
     }
     if (path === `/tasks/${id}`) snapshotReads += 1
@@ -121,11 +124,13 @@ test('任务通知读取快照，控制响应丢失后查回执且不重复写�
         },
       ]),
     }
-    await route.fulfill({
-      status: bodies[path] ? 200 : 404,
-      contentType: 'application/json',
-      body: JSON.stringify(bodies[path] ?? { code: 'NOT_FOUND', message: '未登记夹具' }),
-    })
+    await route.fulfill(
+      protocolResponse({
+        status: bodies[path] ? 200 : 404,
+        contentType: 'application/json',
+        body: JSON.stringify(bodies[path] ?? { code: 'NOT_FOUND', message: '未登记夹具' }),
+      })
+    )
   })
   await page.goto('/')
   await navigate(page, '我的任务')
@@ -225,7 +230,9 @@ test('任务通知读取快照，控制响应丢失后查回执且不重复写�
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
   await page.screenshot({ path: testInfo.outputPath('task-center-wide.png'), fullPage: true })
   await page.route(/\/api\/v1\/tasks(?:\?.*)?$/, (route) =>
-    route.fulfill({ json: { items: [], nextCursor: null, totalCount: null, snapshotAt: now } })
+    route.fulfill(
+      protocolResponse({ json: { items: [], nextCursor: null, totalCount: null, snapshotAt: now } })
+    )
   )
   await navigate(page, '创作工作台')
   await navigate(page, '我的任务')

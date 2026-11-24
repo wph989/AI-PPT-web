@@ -1,3 +1,4 @@
+import { protocolResponse } from './protocol-fixture'
 import { expect, test, type Page } from '@playwright/test'
 import { publicValidator } from '@aippt/protocol/validate'
 import { navigate } from './navigation'
@@ -169,7 +170,9 @@ async function fixture(page: Page, denied = false) {
     else data = list([])
     if (path === `/knowledge-bases/${kbId}/documents`)
       expect(publicValidator.check('SourceList', data)).toEqual([])
-    await route.fulfill({ status, json: data, ...(etag ? { headers: { etag } } : {}) })
+    await route.fulfill(
+      protocolResponse({ status, json: data, ...(etag ? { headers: { etag } } : {}) })
+    )
   })
   await page.goto('/')
   await navigate(page, '我的知识库')
@@ -238,8 +241,14 @@ test('知识库只读不开放删除和批量；退出只清理当前账号原�
   await expect(page.getByLabel('批量资料操作')).toHaveCount(0)
   await page.evaluate(
     ({ owner, kbId }) => {
-      sessionStorage.setItem(`aippt:knowledge-command:${owner}:${kbId}:batch`, '{}')
-      sessionStorage.setItem('aippt:knowledge-command:other:kb:batch', 'other')
+      sessionStorage.setItem(
+        `aippt:0.5.0:document-rules.v1:00000000-0000-4000-8000-000000000099:aippt:knowledge-command:${owner}:${kbId}:batch`,
+        '{}'
+      )
+      sessionStorage.setItem(
+        'aippt:0.5.0:document-rules.v1:00000000-0000-4000-8000-000000000099:aippt:knowledge-command:other:kb:batch',
+        'other'
+      )
     },
     { owner, kbId }
   )
@@ -248,12 +257,19 @@ test('知识库只读不开放删除和批量；退出只清理当前账号原�
   await page.waitForTimeout(200)
   await expect
     .poll(() =>
-      page.evaluate(() => sessionStorage.getItem('aippt:knowledge-command:other:kb:batch'))
+      page.evaluate(() =>
+        sessionStorage.getItem(
+          'aippt:0.5.0:document-rules.v1:00000000-0000-4000-8000-000000000099:aippt:knowledge-command:other:kb:batch'
+        )
+      )
     )
     .toBe('other')
   expect(
     await page.evaluate(
-      ({ owner, kbId }) => sessionStorage.getItem(`aippt:knowledge-command:${owner}:${kbId}:batch`),
+      ({ owner, kbId }) =>
+        sessionStorage.getItem(
+          `aippt:0.5.0:document-rules.v1:00000000-0000-4000-8000-000000000099:aippt:knowledge-command:${owner}:${kbId}:batch`
+        ),
       { owner, kbId }
     )
   ).toBeNull()

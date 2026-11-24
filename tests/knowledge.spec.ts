@@ -1,3 +1,4 @@
+import { protocolResponse } from './protocol-fixture'
 import { expect, test } from '@playwright/test'
 import { navigate } from './navigation'
 import { checkDesktopDialog } from './desktop-dialog'
@@ -34,22 +35,26 @@ test('知识库创建丢响应原键核对、CAS草稿、焦点和三档桌面�
         await route.abort('failed')
         return
       }
-      await route.fulfill({ status: 201, json: current, headers: { etag: '"1"' } })
+      await route.fulfill(
+        protocolResponse({ status: 201, json: current, headers: { etag: '"1"' } })
+      )
       return
     }
     if (path === `/knowledge-bases/${resource}` && request.method() === 'PATCH') {
       patches++
       if (patches === 1) {
         current = { ...current, revision: 2, name: '服务器最新名称' }
-        await route.fulfill({
-          status: 412,
-          json: { code: 'PRECONDITION_FAILED', message: '知识库已更新' },
-        })
+        await route.fulfill(
+          protocolResponse({
+            status: 412,
+            json: { code: 'PRECONDITION_FAILED', message: '知识库已更新' },
+          })
+        )
         return
       }
       expect(request.headers()['if-match']).toBe('"2"')
       current = { ...current, ...request.postDataJSON(), revision: 3 }
-      await route.fulfill({ json: current, headers: { etag: '"3"' } })
+      await route.fulfill(protocolResponse({ json: current, headers: { etag: '"3"' } }))
       return
     }
     const data =
@@ -72,10 +77,12 @@ test('知识库创建丢响应原键核对、CAS草稿、焦点和三档桌面�
           : path === `/knowledge-bases/${resource}`
             ? current
             : { items: [], nextCursor: null, totalCount: null, snapshotAt: now }
-    await route.fulfill({
-      json: data,
-      headers: path === `/knowledge-bases/${resource}` ? { etag: `"${current.revision}"` } : {},
-    })
+    await route.fulfill(
+      protocolResponse({
+        json: data,
+        headers: path === `/knowledge-bases/${resource}` ? { etag: `"${current.revision}"` } : {},
+      })
+    )
   })
   await page.goto('/')
   await navigate(page, '我的知识库')
@@ -120,23 +127,25 @@ test('无知识库权限不请求资源，不把空数据冒充可用资源', as
   await page.route('**/api/v1/**', async (route) => {
     const path = new URL(route.request().url()).pathname
     if (path.includes('knowledge-bases')) reads++
-    await route.fulfill({
-      json: path.endsWith('/me')
-        ? {
-            user: { id: owner, displayName: '普通账号' },
-            csrfToken: 'csrf',
-            personalActions: [],
-            platformActions: [],
-            session: {
-              createdAt: now,
-              idleExpiresAt: now,
-              absoluteExpiresAt: now,
-              authorizationRevision: 1,
-              identityCheckedAt: now,
-            },
-          }
-        : { items: [], nextCursor: null, totalCount: null, snapshotAt: now },
-    })
+    await route.fulfill(
+      protocolResponse({
+        json: path.endsWith('/me')
+          ? {
+              user: { id: owner, displayName: '普通账号' },
+              csrfToken: 'csrf',
+              personalActions: [],
+              platformActions: [],
+              session: {
+                createdAt: now,
+                idleExpiresAt: now,
+                absoluteExpiresAt: now,
+                authorizationRevision: 1,
+                identityCheckedAt: now,
+              },
+            }
+          : { items: [], nextCursor: null, totalCount: null, snapshotAt: now },
+      })
+    )
   })
   await page.goto('/')
   await navigate(page, '我的知识库')

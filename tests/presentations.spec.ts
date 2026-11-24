@@ -1,3 +1,4 @@
+import { protocolResponse } from './protocol-fixture'
 import { expect, test, type Page } from '@playwright/test'
 import { navigate, selectPageSize } from './navigation'
 import { draftFixture } from './page-draft-fixture'
@@ -96,7 +97,7 @@ async function fixture(page: Page, denied = false) {
       status = 404
       data = { code: 'NOT_FOUND', message: '未配置此资源' }
     }
-    await route.fulfill({ status, json: data })
+    await route.fulfill(protocolResponse({ status, json: data }))
   })
   await page.goto('/')
   await navigate(page, '我的演示文稿')
@@ -270,19 +271,23 @@ test('P10游标失败重读保留页位置，每页10/20/50正确重置页码', 
     const second = url.searchParams.has('cursor')
     if (second && failNext) {
       failNext = false
-      return route.fulfill({
-        status: 503,
-        json: { code: 'UNAVAILABLE', message: '第二页读取失败' },
-      })
+      return route.fulfill(
+        protocolResponse({
+          status: 503,
+          json: { code: 'UNAVAILABLE', message: '第二页读取失败' },
+        })
+      )
     }
-    await route.fulfill({
-      json: {
-        items: [{ ...decks[0], title: second ? '第二页' : '第一页' }],
-        nextCursor: second ? null : 'authorized-next',
-        totalCount: 21,
-        snapshotAt: now,
-      },
-    })
+    await route.fulfill(
+      protocolResponse({
+        json: {
+          items: [{ ...decks[0], title: second ? '第二页' : '第一页' }],
+          nextCursor: second ? null : 'authorized-next',
+          totalCount: 21,
+          snapshotAt: now,
+        },
+      })
+    )
   })
   await page.getByRole('button', { name: '刷新文稿', exact: true }).click()
   await expect(page.getByRole('heading', { name: '第一页', exact: true })).toBeVisible()

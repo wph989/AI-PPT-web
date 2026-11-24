@@ -1,3 +1,4 @@
+import { protocolResponse } from './protocol-fixture'
 import { expect, test, type Page } from '@playwright/test'
 import type { BriefRevision, OutlineRevision } from '@aippt/protocol/types'
 import { publicValidator } from '@aippt/protocol/validate'
@@ -72,14 +73,18 @@ async function fixture(
       expect(route.request().headers()['x-csrf-token']).toBe('outline-csrf')
       if (options.conflict && writes.length === 1) {
         brief = { ...brief, revision: 2, content: { ...brief.content, topic: '另一窗口的主题' } }
-        await route.fulfill({
-          status: 412,
-          json: { code: 'PRECONDITION_FAILED', message: '修订冲突' },
-        })
+        await route.fulfill(
+          protocolResponse({
+            status: 412,
+            json: { code: 'PRECONDITION_FAILED', message: '修订冲突' },
+          })
+        )
         return
       }
       if (options.unknown && writes.length === 1) {
-        await route.fulfill({ status: 503, json: { code: 'UNKNOWN', message: '原请求结果待核对' } })
+        await route.fulfill(
+          protocolResponse({ status: 503, json: { code: 'UNKNOWN', message: '原请求结果待核对' } })
+        )
         return
       }
       if (kind === 'brief')
@@ -90,31 +95,37 @@ async function fixture(
           revision: outline.revision + 1,
           content: route.request().postDataJSON(),
         }
-      await route.fulfill({
-        status: 202,
-        json: {
-          requestId: draftIds.task,
-          resourceId: id,
-          taskId: draftIds.task,
-          statusUrl: `/api/v1/tasks/${draftIds.task}`,
-          resourceUrl: `/api/v1/decks/${id}/${kind}`,
-        },
-      })
+      await route.fulfill(
+        protocolResponse({
+          status: 202,
+          json: {
+            requestId: draftIds.task,
+            resourceId: id,
+            taskId: draftIds.task,
+            statusUrl: `/api/v1/tasks/${draftIds.task}`,
+            resourceUrl: `/api/v1/decks/${id}/${kind}`,
+          },
+        })
+      )
       return
     }
     if (kind) {
       if (options.conflictReadFailure && writes.length === 1) {
-        await route.fulfill({
-          status: 503,
-          json: { code: 'UNAVAILABLE', message: '最新状态读取失败' },
-        })
+        await route.fulfill(
+          protocolResponse({
+            status: 503,
+            json: { code: 'UNAVAILABLE', message: '最新状态读取失败' },
+          })
+        )
         return
       }
       const data = kind === 'brief' ? brief : outline
       expect(
         publicValidator.check(kind === 'brief' ? 'BriefRevision' : 'OutlineRevision', data)
       ).toEqual([])
-      await route.fulfill({ status: 200, json: data, headers: { etag: `"${data.revision}"` } })
+      await route.fulfill(
+        protocolResponse({ status: 200, json: data, headers: { etag: `"${data.revision}"` } })
+      )
       return
     }
     const data =
@@ -162,10 +173,12 @@ async function fixture(
                       },
                     }
                   : null
-    await route.fulfill({
-      status: data ? 200 : 404,
-      json: data ?? { code: 'NOT_FOUND', message: '无夹具' },
-    })
+    await route.fulfill(
+      protocolResponse({
+        status: data ? 200 : 404,
+        json: data ?? { code: 'NOT_FOUND', message: '无夹具' },
+      })
+    )
   })
   await page.goto('/')
   await navigate(page, '我的演示文稿')

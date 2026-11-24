@@ -1,3 +1,4 @@
+import { protocolResponse } from './protocol-fixture'
 import { expect, test, type Page } from '@playwright/test'
 import type { TemplateVersion } from '@aippt/protocol/types'
 import { draftFixture, draftIds, draftNow } from './page-draft-fixture'
@@ -54,13 +55,15 @@ async function fixture(page: Page) {
         workspace: req.headers()['x-workspace-id'],
         body: req.postDataJSON(),
       })
-      return route.fulfill({
-        status: 503,
-        json: { code: 'UNAVAILABLE', message: '受理结果未确认' },
-      })
+      return route.fulfill(
+        protocolResponse({
+          status: 503,
+          json: { code: 'UNAVAILABLE', message: '受理结果未确认' },
+        })
+      )
     }
     if (path.endsWith('/events'))
-      return route.fulfill({ contentType: 'text/event-stream', body: '' })
+      return route.fulfill(protocolResponse({ contentType: 'text/event-stream', body: '' }))
     let data: unknown
     if (path === '/me')
       data = {
@@ -112,7 +115,7 @@ async function fixture(page: Page) {
     else if (path === `/templates/${versionId}/versions`) data = list([version])
     else if (path.endsWith('/source-policy')) data = workspace.sourcePolicy
     else data = list([])
-    return route.fulfill({ json: data })
+    return route.fulfill(protocolResponse({ json: data }))
   })
   const errors: string[] = []
   page.on('pageerror', (error) => errors.push(error.message))
@@ -176,7 +179,8 @@ test('团队换模板只填入整稿要求，发送未知后刷新仍保留确�
   await expect(page.getByRole('button', { name: '核对上次消息', exact: true })).toBeEnabled()
   expect(f.sends[0].workspace).toBe(f.teamId)
   expect(f.sends[0].body.target).toEqual({ scope: 'deck' })
-  expect(f.sends[0].body.intentHint).toBe('revise')
+  // 换模板要求随消息交给统一Agent判断，浏览器不再固定执行意图。
+  expect(f.sends[0].body.intentHint).toBe('auto')
   await page.reload()
   await navigate(page, '我的演示文稿')
   await openConversation(page)
@@ -201,7 +205,7 @@ test('封面读取期间撤权，迟到正文不能重新显示', async ({ page 
   await page.route(`**/api/v1/decks/${draftIds.deck}/cover`, async (route) => {
     requested()
     await pending
-    await route.fulfill({ json: f.workspace.documentModel })
+    await route.fulfill(protocolResponse({ json: f.workspace.documentModel }))
   })
   // 刷新列表会重新挂载惰性封面；在响应未返回时撤权，覆盖实际浏览器迟到竞态。
   await page.getByRole('button', { name: '刷新文稿', exact: true }).click()

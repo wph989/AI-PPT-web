@@ -1,3 +1,4 @@
+import { recoverySession } from '../shared/recovery-storage'
 import type { TaskControlInput } from '@aippt/protocol/types'
 import { publicValidator } from '@aippt/protocol/validate'
 
@@ -12,17 +13,17 @@ const key = (value: Pick<PendingTaskControl, 'ownerId' | 'taskId'>) =>
   `${prefix}${value.ownerId}:${value.taskId}`
 export function saveTaskControl(value: PendingTaskControl) {
   // 写前冻结版本和命令身份；断线、导航与刷新后只能核对同一次控制。
-  sessionStorage.setItem(key(value), JSON.stringify(value))
+  recoverySession.setItem(key(value), JSON.stringify(value))
 }
 export function removeTaskControl(value: PendingTaskControl) {
-  sessionStorage.removeItem(key(value))
+  recoverySession.removeItem(key(value))
 }
 export function readTaskControls(ownerId: string): PendingTaskControl[] {
   const result: PendingTaskControl[] = []
-  for (let i = 0; i < sessionStorage.length; i++) {
-    const storageKey = sessionStorage.key(i)
+  for (let i = 0; i < recoverySession.length; i++) {
+    const storageKey = recoverySession.key(i)
     if (!storageKey?.startsWith(`${prefix}${ownerId}:`)) continue
-    const value = JSON.parse(sessionStorage.getItem(storageKey)!) as PendingTaskControl
+    const value = JSON.parse(recoverySession.getItem(storageKey)!) as PendingTaskControl
     if (
       value.ownerId !== ownerId ||
       key(value) !== storageKey ||
@@ -36,8 +37,8 @@ export function readTaskControls(ownerId: string): PendingTaskControl[] {
   return result
 }
 export function clearTaskControls(ownerId: string) {
-  for (let i = sessionStorage.length - 1; i >= 0; i--) {
-    const storageKey = sessionStorage.key(i)
-    if (storageKey?.startsWith(`${prefix}${ownerId}:`)) sessionStorage.removeItem(storageKey)
+  for (let i = recoverySession.length - 1; i >= 0; i--) {
+    const storageKey = recoverySession.key(i)
+    if (storageKey?.startsWith(`${prefix}${ownerId}:`)) recoverySession.removeItem(storageKey)
   }
 }

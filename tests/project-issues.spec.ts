@@ -1,3 +1,4 @@
+import { protocolResponse } from './protocol-fixture'
 import { expect, test, type Page, type Route } from '@playwright/test'
 import { publicValidator } from '@aippt/protocol/validate'
 import { navigate, selectPageSize } from './navigation'
@@ -128,7 +129,7 @@ async function fixture(
                 : path === '/templates'
                   ? list([template])
                   : list([])
-    await route.fulfill({ json: data, headers: { etag: '"1"' } })
+    await route.fulfill(protocolResponse({ json: data, headers: { etag: '"1"' } }))
   })
   await page.goto('/')
 }
@@ -144,7 +145,7 @@ test('知识库目录读取与创建、资料读取分开说明，空库不给�
   await fixture(page, ['knowledge.read'], async (route, path) => {
     if (path.includes('source-documents') || path.endsWith('/documents')) sourceReads++
     if (path !== '/knowledge-bases') return false
-    await route.fulfill({ json: list(empty ? [] : [knowledge]) })
+    await route.fulfill(protocolResponse({ json: list(empty ? [] : [knowledge]) }))
     return true
   })
   await navigate(page, '我的知识库')
@@ -194,11 +195,11 @@ test('资料只读、下载限制和无解析产物可见，键盘仍可查看�
   await fixture(page, ['knowledge.read', 'source.read'], async (route, path) => {
     if (route.request().method() !== 'GET') writes++
     if (path.endsWith('/documents')) {
-      await route.fulfill({ json: list(empty ? [] : [source]) })
+      await route.fulfill(protocolResponse({ json: list(empty ? [] : [source]) }))
       return true
     }
     if (path.endsWith('/versions')) {
-      await route.fulfill({ json: list([version]) })
+      await route.fulfill(protocolResponse({ json: list([version]) }))
       return true
     }
     return false
@@ -242,7 +243,10 @@ test('知识库放弃提示不能绕过在途和未知保存的关闭保护', as
     if (route.request().method() === 'PATCH') {
       pendingPatch = route
       current = { ...current, ...route.request().postDataJSON(), revision: 2 }
-    } else await route.fulfill({ json: current, headers: { etag: `"${current.revision}"` } })
+    } else
+      await route.fulfill(
+        protocolResponse({ json: current, headers: { etag: `"${current.revision}"` } })
+      )
     return true
   })
   await navigate(page, '我的知识库')
@@ -257,7 +261,7 @@ test('知识库放弃提示不能绕过在途和未知保存的关闭保护', as
   await expect(dialog.getByRole('button', { name: '放弃草稿并关闭' })).toHaveCount(0)
   await dialog.press('Escape')
   await expect(dialog).toBeVisible()
-  await pendingPatch!.fulfill({ status: 503, json: { message: '保存回执丢失' } })
+  await pendingPatch!.fulfill(protocolResponse({ status: 503, json: { message: '保存回执丢失' } }))
   await expect(dialog.getByRole('alert')).toContainText('保存尚未确认')
   await expect(dialog.getByRole('button', { name: '关闭', exact: true })).toBeDisabled()
   await dialog.press('Escape')
@@ -323,7 +327,7 @@ test('片段在途切换版本会读取新版本，旧响应不能释放新请�
   const held: Route[] = []
   await fixture(page, ['knowledge.read', 'source.read'], async (route, path) => {
     if (path === `/source-documents/${source.id}/versions`)
-      await route.fulfill({ json: list([sourceVersion(4), sourceVersion(81)]) })
+      await route.fulfill(protocolResponse({ json: list([sourceVersion(4), sourceVersion(81)]) }))
     else if (path.endsWith('/chunks')) held.push(route)
     else return false
     return true
@@ -339,13 +343,13 @@ test('片段在途切换版本会读取新版本，旧响应不能释放新请�
   const oldFinished = page.waitForEvent('requestfinished', {
     predicate: (request) => request === held[0]!.request(),
   })
-  await held[0]!.fulfill({ json: list([chunk(4)]) })
+  await held[0]!.fulfill(protocolResponse({ json: list([chunk(4)]) }))
   // 等旧响应处理完再检查，不能只验证响应发送前的瞬时加载状态。
   await oldFinished
   await page.evaluate(() => new Promise(requestAnimationFrame))
   await expect(preview).toHaveAttribute('aria-busy', 'true')
   await expect(preview.getByText('过期版本的正文', { exact: true })).toHaveCount(0)
-  await held[1]!.fulfill({ json: list([chunk(81)]) })
+  await held[1]!.fulfill(protocolResponse({ json: list([chunk(81)]) }))
   await expect(preview).toHaveAttribute('aria-busy', 'false')
   await expect(preview.getByText('新版本的正文', { exact: true })).toBeVisible()
   await expect(preview.getByRole('heading', { level: 3 })).toBeFocused()
@@ -387,8 +391,8 @@ test('片段在途切换版本会读取新版本，旧响应不能释放新请�
   await expect.poll(() => held.length).toBe(3)
   await page.getByRole('button', { name: '复用实例切换版本' }).evaluate((button) => button.click())
   await expect.poll(() => held.length).toBe(4)
-  await held[2]!.fulfill({ json: list([chunk(4)]) })
-  await held[3]!.fulfill({ json: list([chunk(81)]) })
+  await held[2]!.fulfill(protocolResponse({ json: list([chunk(4)]) }))
+  await held[3]!.fulfill(protocolResponse({ json: list([chunk(81)]) }))
   const reused = page.locator('.chunk-reuse').getByRole('region', { name: '解析片段预览' })
   await expect(reused).toHaveAttribute('aria-busy', 'false')
   await expect(reused.getByText('新版本的正文', { exact: true })).toBeVisible()
@@ -401,13 +405,15 @@ test('首次知识库读取失败重试初始化说明，已有草稿保留，�
   await fixture(page, ['knowledge.read', 'knowledge.manage'], async (route, path) => {
     if (path !== `/knowledge-bases/${knowledge.id}`) return false
     if (++reads === 1 || denied) {
-      await route.fulfill({
-        status: denied ? 403 : 503,
-        json: { message: denied ? '访问撤销' : '首次读取失败' },
-      })
+      await route.fulfill(
+        protocolResponse({
+          status: denied ? 403 : 503,
+          json: { message: denied ? '访问撤销' : '首次读取失败' },
+        })
+      )
       return true
     }
-    await route.fulfill({ json: knowledge, headers: { etag: '"1"' } })
+    await route.fulfill(protocolResponse({ json: knowledge, headers: { etag: '"1"' } }))
     return true
   })
   await navigate(page, '我的知识库')
@@ -436,13 +442,15 @@ test('未知知识库创建刷新后恢复原正文和原键，退出清理恢�
     bodies: unknown[] = []
   await fixture(page, ['knowledge.read', 'knowledge.create'], async (route, path) => {
     if (path === '/auth/logout') {
-      await route.fulfill({ json: { localSessionRevoked: true, endSessionUrl: null } })
+      await route.fulfill(
+        protocolResponse({ json: { localSessionRevoked: true, endSessionUrl: null } })
+      )
       return true
     }
     if (path !== '/knowledge-bases' || route.request().method() !== 'POST') return false
     keys.push(route.request().headers()['idempotency-key']!)
     bodies.push(route.request().postDataJSON())
-    await route.fulfill({ status: 503, json: { message: '创建回执丢失' } })
+    await route.fulfill(protocolResponse({ status: 503, json: { message: '创建回执丢失' } }))
     return true
   })
   await navigate(page, '我的知识库')
@@ -468,7 +476,11 @@ test('未知知识库创建刷新后恢复原正文和原键，退出清理恢�
   await expect
     .poll(() =>
       page.evaluate(() =>
-        Object.keys(sessionStorage).filter((k) => k.startsWith('aippt:knowledge-create:'))
+        Object.keys(sessionStorage).filter((k) =>
+          k.startsWith(
+            'aippt:0.5.0:document-rules.v1:00000000-0000-4000-8000-000000000099:aippt:knowledge-create:'
+          )
+        )
       )
     )
     .toEqual([])
@@ -484,13 +496,15 @@ test('知识库创建HTTP408保留原键，刷新后核对只接受同一份创�
       body: route.request().postDataJSON(),
     })
     await route.fulfill(
-      requests.length === 1
-        ? { status: 408, json: { code: 'REQUEST_TIMEOUT', message: '创建回执超时' } }
-        : {
-            status: 201,
-            json: { ...knowledge, description: '', ...(requests[0]!.body as object) },
-            headers: { etag: '"1"' },
-          }
+      protocolResponse(
+        requests.length === 1
+          ? { status: 408, json: { code: 'REQUEST_TIMEOUT', message: '创建回执超时' } }
+          : {
+              status: 201,
+              json: { ...knowledge, description: '', ...(requests[0]!.body as object) },
+              headers: { etag: '"1"' },
+            }
+      )
     )
     return true
   })
@@ -533,28 +547,30 @@ test('检索首次策略冲突解除表单锁定，HTTP408核对保留原键和�
     ['knowledge.read', 'source.read', 'source.search', 'deck.read'],
     async (route, path) => {
       if (path === '/decks') {
-        await route.fulfill({ json: list([deck]) })
+        await route.fulfill(protocolResponse({ json: list([deck]) }))
         return true
       }
       if (path === `/decks/${deck.id}/source-policy`) {
         policyReads++
-        await route.fulfill({
-          json: {
-            deckId: deck.id,
-            version: policyVersion,
-            revision: policyVersion,
-            affectedCitationCount: 0,
-            policy: {
-              mode: 'selected_only',
-              knowledgeBaseIds: [knowledge.id],
-              sourceVersionIds: [],
-              webSearch: false,
-              imageSearch: false,
-              knowledgeBaseImages: false,
-              priority: ['knowledge'],
+        await route.fulfill(
+          protocolResponse({
+            json: {
+              deckId: deck.id,
+              version: policyVersion,
+              revision: policyVersion,
+              affectedCitationCount: 0,
+              policy: {
+                mode: 'selected_only',
+                knowledgeBaseIds: [knowledge.id],
+                sourceVersionIds: [],
+                webSearch: false,
+                imageSearch: false,
+                knowledgeBaseImages: false,
+                priority: ['knowledge'],
+              },
             },
-          },
-        })
+          })
+        )
         return true
       }
       if (path !== '/searches') return false
@@ -564,20 +580,26 @@ test('检索首次策略冲突解除表单锁定，HTTP408核对保留原键和�
       })
       if (requests.length === 1) {
         policyVersion = 2
-        await route.fulfill({
-          status: 412,
-          json: { code: 'SOURCE_POLICY_CHANGED', message: '来源策略已变化，请重新读取' },
-        })
+        await route.fulfill(
+          protocolResponse({
+            status: 412,
+            json: { code: 'SOURCE_POLICY_CHANGED', message: '来源策略已变化，请重新读取' },
+          })
+        )
       } else if (requests.length === 3) {
-        await route.fulfill({
-          status: 412,
-          json: { code: 'SOURCE_POLICY_CHANGED', message: '原检索结果仍需核对' },
-        })
+        await route.fulfill(
+          protocolResponse({
+            status: 412,
+            json: { code: 'SOURCE_POLICY_CHANGED', message: '原检索结果仍需核对' },
+          })
+        )
       } else {
-        await route.fulfill({
-          status: 408,
-          json: { code: 'REQUEST_TIMEOUT', message: '检索回执超时' },
-        })
+        await route.fulfill(
+          protocolResponse({
+            status: 408,
+            json: { code: 'REQUEST_TIMEOUT', message: '检索回执超时' },
+          })
+        )
       }
       return true
     }
@@ -636,41 +658,48 @@ test('切换资料及关闭版本列表清除原解析片段，迟到版本响�
     pendingRoute: Route | undefined
   await fixture(page, ['knowledge.read', 'source.read'], async (route, path) => {
     if (path.endsWith('/documents')) {
-      await route.fulfill({ json: list([source, other]) })
+      await route.fulfill(protocolResponse({ json: list([source, other]) }))
     } else if (path === `/source-documents/${source.id}/versions`) {
-      await route.fulfill({ json: list([sourceVersion(source.id, source.currentVersionId)]) })
+      await route.fulfill(
+        protocolResponse({ json: list([sourceVersion(source.id, source.currentVersionId)]) })
+      )
     } else if (path === `/source-documents/${other.id}/versions`) {
       if (delayOther) pendingRoute = route
-      else await route.fulfill({ json: list([sourceVersion(other.id, other.currentVersionId)]) })
+      else
+        await route.fulfill(
+          protocolResponse({ json: list([sourceVersion(other.id, other.currentVersionId)]) })
+        )
     } else if (path.endsWith('/chunks')) {
-      await route.fulfill({
-        json: list([
-          {
-            id: 'original-chunk',
-            versionId: source.currentVersionId,
-            text: '仅属于第一份资料的正文',
-            page: 1,
-            section: '第一份资料',
-            ocrConfidence: null,
-            needsReview: false,
-            location: {
-              kind: 'paragraph',
+      await route.fulfill(
+        protocolResponse({
+          json: list([
+            {
+              id: 'original-chunk',
+              versionId: source.currentVersionId,
+              text: '仅属于第一份资料的正文',
               page: 1,
               section: '第一份资料',
-              sourcePart: '年度.md',
-              structuralId: 'p1',
-              startOffset: 0,
-              endOffset: 12,
-              bboxPt: null,
+              ocrConfidence: null,
+              needsReview: false,
+              location: {
+                kind: 'paragraph',
+                page: 1,
+                section: '第一份资料',
+                sourcePart: '年度.md',
+                structuralId: 'p1',
+                startOffset: 0,
+                endOffset: 12,
+                bboxPt: null,
+              },
+              contentSha256: 'a'.repeat(64),
+              generation: 1,
+              chunkerVersion: 'v1',
+              unitContext: '',
+              mediaAssetId: null,
             },
-            contentSha256: 'a'.repeat(64),
-            generation: 1,
-            chunkerVersion: 'v1',
-            unitContext: '',
-            mediaAssetId: null,
-          },
-        ]),
-      })
+          ]),
+        })
+      )
     } else return false
     return true
   })
@@ -686,7 +715,9 @@ test('切换资料及关闭版本列表清除原解析片段，迟到版本响�
   await expect.poll(() => !!pendingRoute).toBe(true)
   await expect(panel.getByRole('region', { name: '解析片段预览' })).toHaveCount(0)
   await panel.getByRole('button', { name: '关闭版本列表' }).click()
-  await pendingRoute!.fulfill({ json: list([sourceVersion(other.id, other.currentVersionId)]) })
+  await pendingRoute!.fulfill(
+    protocolResponse({ json: list([sourceVersion(other.id, other.currentVersionId)]) })
+  )
   await expect(first.getByRole('button', { name: '查看版本', exact: true })).toBeEnabled()
   await first.getByRole('button', { name: '查看版本', exact: true }).click()
   await expect(panel.getByRole('region', { name: '解析片段预览' })).toHaveCount(0)
@@ -707,19 +738,22 @@ test('资料条件变化失败清空快照，状态和类型传到接口，索�
     async (route, path, url) => {
       if (path === '/ai/features/embedding') {
         modelRead = true
-        await route.fulfill({ status: 403, json: { message: '模型未授权' } })
+        await route.fulfill(protocolResponse({ status: 403, json: { message: '模型未授权' } }))
         return true
       }
       if (!path.endsWith('/documents')) return false
       last = url.searchParams
-      if (last.get('query')) await route.fulfill({ status: 503, json: { message: '筛选失败' } })
+      if (last.get('query'))
+        await route.fulfill(protocolResponse({ status: 503, json: { message: '筛选失败' } }))
       else
-        await route.fulfill({
-          json: list(
-            [{ ...source, title: last.has('cursor') ? '第二页资料' : '第一页资料' }],
-            last.has('cursor') ? null : 'next'
-          ),
-        })
+        await route.fulfill(
+          protocolResponse({
+            json: list(
+              [{ ...source, title: last.has('cursor') ? '第二页资料' : '第一页资料' }],
+              last.has('cursor') ? null : 'next'
+            ),
+          })
+        )
       return true
     }
   )
@@ -751,14 +785,16 @@ test('模板和定时首次故障不显示空库，定时撤权清除旧列表�
     ['template.read', 'schedule.read', 'schedule.manage', 'deck.read'],
     async (route, path) => {
       if (path === '/templates') {
-        await route.fulfill({ status: 503, json: { message: '模板故障' } })
+        await route.fulfill(protocolResponse({ status: 503, json: { message: '模板故障' } }))
         return true
       }
       if (path === '/schedules') {
         await route.fulfill(
-          status === 200
-            ? { json: list([rule], 'next') }
-            : { status, json: { message: '定时故障' } }
+          protocolResponse(
+            status === 200
+              ? { json: list([rule], 'next') }
+              : { status, json: { message: '定时故障' } }
+          )
         )
         return true
       }
@@ -796,7 +832,9 @@ test('模板21个版本可达，分页及卡片切换保持身份，停用原ETa
     drafts = 0
   await fixture(page, ['template.read', 'template.manage'], async (route, path, url) => {
     if (path === `/templates/${template.id}`) {
-      await route.fulfill({ json: current, headers: { etag: `"${current.revision}"` } })
+      await route.fulfill(
+        protocolResponse({ json: current, headers: { etag: `"${current.revision}"` } })
+      )
       return true
     }
     if (path === `/templates/${template.id}/deactivation`) {
@@ -814,31 +852,37 @@ test('模板21个版本可达，分页及卡片切换保持身份，停用原ETa
         expect(key).toBe(draftKey)
         if (drafts === 1) await route.abort()
         else
-          await route.fulfill({
-            status: 202,
-            json: {
-              requestId: id(90),
-              resourceId: id(91),
-              taskId: id(90),
-              statusUrl: `/api/v1/tasks/${id(90)}`,
-              resourceUrl: `/api/v1/template-versions/${id(91)}`,
-            },
-          })
+          await route.fulfill(
+            protocolResponse({
+              status: 202,
+              json: {
+                requestId: id(90),
+                resourceId: id(91),
+                taskId: id(90),
+                statusUrl: `/api/v1/tasks/${id(90)}`,
+                resourceUrl: `/api/v1/template-versions/${id(91)}`,
+              },
+            })
+          )
       } else
-        await route.fulfill({
-          json: list(
-            url.searchParams.has('cursor')
-              ? [version(40)]
-              : Array.from({ length: 20 }, (_, i) => version(20 + i)),
-            url.searchParams.has('cursor') ? null : 'next-versions'
-          ),
-        })
+        await route.fulfill(
+          protocolResponse({
+            json: list(
+              url.searchParams.has('cursor')
+                ? [version(40)]
+                : Array.from({ length: 20 }, (_, i) => version(20 + i)),
+              url.searchParams.has('cursor') ? null : 'next-versions'
+            ),
+          })
+        )
       return true
     }
     if (path === '/templates') {
-      await route.fulfill({
-        json: list([current], url.searchParams.has('cursor') ? null : 'next-template'),
-      })
+      await route.fulfill(
+        protocolResponse({
+          json: list([current], url.searchParams.has('cursor') ? null : 'next-template'),
+        })
+      )
       return true
     }
     return false
@@ -886,35 +930,39 @@ test('逐文件上传拒绝非法原件后继续Markdown长扩展名，同名不
         const input = route.request().postDataJSON()
         inputs.push(input)
         expect(input.mimeType).toBe('text/markdown')
-        await route.fulfill({
-          json: {
-            id: id(50 + inputs.length),
-            status: 'ready',
-            expiresAt: now,
-            parts: [],
-            assetId: id(50 + inputs.length),
-            purpose: 'source',
-            revision: 1,
-            taskId: null,
-            failure: null,
-            configVersion: 1,
-            actualSha256: input.sha256,
-            pagePreview: null,
-          },
-        })
+        await route.fulfill(
+          protocolResponse({
+            json: {
+              id: id(50 + inputs.length),
+              status: 'ready',
+              expiresAt: now,
+              parts: [],
+              assetId: id(50 + inputs.length),
+              purpose: 'source',
+              revision: 1,
+              taskId: null,
+              failure: null,
+              configVersion: 1,
+              actualSha256: input.sha256,
+              pagePreview: null,
+            },
+          })
+        )
         return true
       }
       if (path.endsWith('/documents') && route.request().method() === 'POST') {
-        await route.fulfill({
-          status: 202,
-          json: {
-            requestId: id(70),
-            resourceId: id(71),
-            taskId: id(70),
-            statusUrl: `/api/v1/tasks/${id(70)}`,
-            resourceUrl: `/api/v1/source-documents/${id(71)}`,
-          },
-        })
+        await route.fulfill(
+          protocolResponse({
+            status: 202,
+            json: {
+              requestId: id(70),
+              resourceId: id(71),
+              taskId: id(70),
+              statusUrl: `/api/v1/tasks/${id(70)}`,
+              resourceUrl: `/api/v1/source-documents/${id(71)}`,
+            },
+          })
+        )
         return true
       }
       return false
@@ -1021,23 +1069,25 @@ test('解析预览读取确切版本并定位，检索试用区分空结果、�
     ['knowledge.read', 'source.read', 'source.search', 'deck.read'],
     async (route, path) => {
       if (path === `/source-documents/${id(3)}/versions`) {
-        await route.fulfill({ json: list([sourceVersion]) })
+        await route.fulfill(protocolResponse({ json: list([sourceVersion]) }))
         return true
       }
       if (path === `/source-documents/${id(3)}/versions/${id(4)}/chunks`) {
         await route.fulfill(
-          chunkDenied
-            ? { status: 403, json: { message: '片段访问已撤销' } }
-            : { json: list([chunk]) }
+          protocolResponse(
+            chunkDenied
+              ? { status: 403, json: { message: '片段访问已撤销' } }
+              : { json: list([chunk]) }
+          )
         )
         return true
       }
       if (path === '/decks') {
-        await route.fulfill({ json: list([deck]) })
+        await route.fulfill(protocolResponse({ json: list([deck]) }))
         return true
       }
       if (path === `/decks/${id(8)}/source-policy`) {
-        await route.fulfill({ json: policy })
+        await route.fulfill(protocolResponse({ json: policy }))
         return true
       }
       if (path === '/searches') {
@@ -1049,16 +1099,18 @@ test('解析预览读取确切版本并定位，检索试用区分空结果、�
           sourcePolicyVersion: 1,
           limit: 10,
         })
-        await route.fulfill({
-          status: 202,
-          json: {
-            requestId: id(60),
-            resourceId: id(60),
-            taskId: id(60),
-            statusUrl: `/api/v1/tasks/${id(60)}`,
-            resourceUrl: `/api/v1/searches/${id(60)}`,
-          },
-        })
+        await route.fulfill(
+          protocolResponse({
+            status: 202,
+            json: {
+              requestId: id(60),
+              resourceId: id(60),
+              taskId: id(60),
+              statusUrl: `/api/v1/tasks/${id(60)}`,
+              resourceUrl: `/api/v1/searches/${id(60)}`,
+            },
+          })
+        )
         return true
       }
       if (path === `/searches/${id(60)}`) {
@@ -1121,7 +1173,9 @@ test('解析预览读取确切版本并定位，检索试用区分空结果、�
         }
         expect(publicValidator.check('SearchResult', result)).toEqual([])
         await route.fulfill(
-          denied ? { status: 403, json: { message: '检索授权已撤销' } } : { json: result }
+          protocolResponse(
+            denied ? { status: 403, json: { message: '检索授权已撤销' } } : { json: result }
+          )
         )
         return true
       }
@@ -1249,15 +1303,17 @@ test('资料关联任务不在首批列表也能查看确切详情，已清理�
   expect(publicValidator.check('Task', task)).toEqual([])
   await fixture(page, ['knowledge.read', 'source.read', 'task.read'], async (route, path) => {
     if (path.endsWith('/documents')) {
-      await route.fulfill({ json: list([{ ...source, activeTaskId: id(70) }]) })
+      await route.fulfill(protocolResponse({ json: list([{ ...source, activeTaskId: id(70) }]) }))
       return true
     }
     if (path === `/tasks/${id(70)}`) {
-      await route.fulfill(gone ? { status: 404, json: { message: '任务已清理' } } : { json: task })
+      await route.fulfill(
+        protocolResponse(gone ? { status: 404, json: { message: '任务已清理' } } : { json: task })
+      )
       return true
     }
     if (path.endsWith('/events')) {
-      await route.fulfill({ contentType: 'text/event-stream', body: '' })
+      await route.fulfill(protocolResponse({ contentType: 'text/event-stream', body: '' }))
       return true
     }
     return false
@@ -1283,17 +1339,19 @@ test('知识库分页和卡片视图保留身份、说明及管理入口', async
     async (route, path, url) => {
       if (path !== '/knowledge-bases') return false
       queries.push(url.searchParams)
-      await route.fulfill({
-        json: list(
-          [
-            {
-              ...knowledge,
-              name: url.searchParams.has('cursor') ? '下一页知识库' : knowledge.name,
-            },
-          ],
-          url.searchParams.has('cursor') ? null : 'next'
-        ),
-      })
+      await route.fulfill(
+        protocolResponse({
+          json: list(
+            [
+              {
+                ...knowledge,
+                name: url.searchParams.has('cursor') ? '下一页知识库' : knowledge.name,
+              },
+            ],
+            url.searchParams.has('cursor') ? null : 'next'
+          ),
+        })
+      )
       return true
     }
   )
@@ -1331,27 +1389,31 @@ test('模板共享使用当前ETag，未知回执读目标范围核对，只读�
     owner = true
   await fixture(page, ['template.read', 'template.manage'], async (route, path) => {
     if (path === '/workspaces') {
-      await route.fulfill({ json: list([workspace]) })
+      await route.fulfill(protocolResponse({ json: list([workspace]) }))
       return true
     }
     if (path === `/workspaces/${workspace.id}`) {
-      await route.fulfill({ json: workspace })
+      await route.fulfill(protocolResponse({ json: workspace }))
       return true
     }
     if (path === '/templates') {
-      await route.fulfill({ json: list([{ ...current, ownerId: owner ? id(1) : id(99) }]) })
+      await route.fulfill(
+        protocolResponse({ json: list([{ ...current, ownerId: owner ? id(1) : id(99) }]) })
+      )
       return true
     }
     if (path === `/templates/${template.id}`) {
       await route.fulfill(
-        current.workspaceId && route.request().headers()['x-workspace-id'] !== current.workspaceId
-          ? { status: 403, json: { message: '资源已迁移到团队' } }
-          : { json: current, headers: { etag: `"${current.revision}"` } }
+        protocolResponse(
+          current.workspaceId && route.request().headers()['x-workspace-id'] !== current.workspaceId
+            ? { status: 403, json: { message: '资源已迁移到团队' } }
+            : { json: current, headers: { etag: `"${current.revision}"` } }
+        )
       )
       return true
     }
     if (path === `/templates/${template.id}/versions`) {
-      await route.fulfill({ json: list([version(11)]) })
+      await route.fulfill(protocolResponse({ json: list([version(11)]) }))
       return true
     }
     if (path === `/templates/${template.id}/sharing`) {

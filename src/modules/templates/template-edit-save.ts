@@ -1,4 +1,5 @@
-import Dexie, { type Table } from 'dexie'
+import type { Dexie, Table } from 'dexie'
+import { recoveryDatabase } from '../shared/recovery-storage'
 import type { Accepted, NewTemplateVersion, Template } from '@aippt/protocol/types'
 import { publicValidator } from '@aippt/protocol/validate'
 import { api, ApiError } from '../shared/api'
@@ -20,10 +21,13 @@ export interface TemplateEditSave extends TemplateUpload {
   uploadTerminated?: boolean
   accepted?: Accepted
 }
-const database = new Dexie('aippt-template-edits') as Dexie & {
-  saves: Table<TemplateEditSave, [string, string]>
-}
-database.version(1).stores({ saves: '[ownerId+templateId], ownerId' })
+const getDatabase = recoveryDatabase<
+  Dexie & {
+    saves: Table<TemplateEditSave, [string, string]>
+  }
+>('aippt-template-edits', (database) => {
+  database.version(1).stores({ saves: '[ownerId+templateId], ownerId' })
+})
 
 async function validate(state: TemplateEditSave, ownerId: string, templateId: string) {
   if (
@@ -57,23 +61,23 @@ async function validate(state: TemplateEditSave, ownerId: string, templateId: st
 }
 export async function saveTemplateEdit(state: TemplateEditSave, valid: () => boolean) {
   await validate(state, state.ownerId, state.templateId)
-  await database.transaction('rw', database.saves, async () => {
+  await getDatabase().transaction('rw', getDatabase().saves, async () => {
     if (!valid()) throw new Error('模板保存资格已变化。')
-    await database.saves.put(structuredClone(state))
+    await getDatabase().saves.put(structuredClone(state))
     // 与登出清理串行，迟到的文件生成或上传响应不能重新留下私有模板。
     if (!valid()) throw new Error('模板保存资格已变化。')
   })
 }
 export async function readTemplateEdit(ownerId: string, templateId: string) {
-  const state = await database.saves.get([ownerId, templateId])
+  const state = await getDatabase().saves.get([ownerId, templateId])
   if (!state) return null
   await validate(state, ownerId, templateId)
   return state
 }
 export const removeTemplateEdit = (ownerId: string, templateId: string) =>
-  database.saves.delete([ownerId, templateId])
+  getDatabase().saves.delete([ownerId, templateId])
 export const clearTemplateEdits = (ownerId: string) =>
-  database.saves.where('ownerId').equals(ownerId).delete()
+  getDatabase().saves.where('ownerId').equals(ownerId).delete()
 
 /** 未知版本写入仍须原键核对，上传终态不能成为丢弃已提交请求的依据。 */
 export const canResetTemplateEdit = (state: TemplateEditSave | null) =>

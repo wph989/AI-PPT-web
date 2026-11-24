@@ -1,4 +1,5 @@
-﻿import { expect, test, type Page } from '@playwright/test'
+import { protocolResponse } from './protocol-fixture'
+import { expect, test, type Page } from '@playwright/test'
 import type { AiImportInput, AiModel, AiProvider } from '@aippt/protocol/types'
 import { navigate } from './navigation'
 const now = '2026-10-10T00:00:00Z',
@@ -124,10 +125,12 @@ for (const responseStatus of [0, 408, 429])
           firstBody = body
           firstKey = req.headers()['idempotency-key']
           if (responseStatus)
-            await route.fulfill({
-              status: responseStatus,
-              json: { code: 'RECEIPT_UNAVAILABLE', message: '原导入回执暂时不可读' },
-            })
+            await route.fulfill(
+              protocolResponse({
+                status: responseStatus,
+                json: { code: 'RECEIPT_UNAVAILABLE', message: '原导入回执暂时不可读' },
+              })
+            )
           else await route.abort('failed')
           return
         }
@@ -137,7 +140,7 @@ for (const responseStatus of [0, 408, 429])
           ...model(draft),
           id: `00000000-0000-4000-8000-${String(index + 5).padStart(12, '0')}`,
         }))
-        await route.fulfill({ json: { created: imported, skippedModelKeys: [] } })
+        await route.fulfill(protocolResponse({ json: { created: imported, skippedModelKeys: [] } }))
         return
       }
       let body: unknown = list([])
@@ -158,7 +161,7 @@ for (const responseStatus of [0, 408, 429])
         )
         if (reads === 2) (body as { nextCursor: string | null }).nextCursor = null
       }
-      await route.fulfill({ json: body, headers: { etag: '"1"' } })
+      await route.fulfill(protocolResponse({ json: body, headers: { etag: '"1"' } }))
     })
     await enter(page, true)
     expect(modelReads).toBe(1)
@@ -227,37 +230,45 @@ test('目录异常、导入冲突保留确认草稿及只读禁止导入', async
     if (path.endsWith('/remote-models')) {
       reads++
       if (reads === 1) {
-        await route.fulfill({
-          status: 502,
-          json: { code: 'AI_CATALOG_FAILED', message: '目录暂不可用' },
-        })
+        await route.fulfill(
+          protocolResponse({
+            status: 502,
+            json: { code: 'AI_CATALOG_FAILED', message: '目录暂不可用' },
+          })
+        )
         return
       }
-      await route.fulfill({
-        json: list([{ modelKey: 'a', displayName: null, suggestedKind: null }]),
-      })
+      await route.fulfill(
+        protocolResponse({
+          json: list([{ modelKey: 'a', displayName: null, suggestedKind: null }]),
+        })
+      )
       return
     }
     if (path.endsWith('/imports')) {
       writes++
       revision = 2
-      await route.fulfill({
-        status: 412,
-        json: { code: 'PRECONDITION_FAILED', message: '配置变化' },
-      })
+      await route.fulfill(
+        protocolResponse({
+          status: 412,
+          json: { code: 'PRECONDITION_FAILED', message: '配置变化' },
+        })
+      )
       return
     }
-    await route.fulfill({
-      json:
-        path === '/me'
-          ? me(actions)
-          : path === '/ai/providers'
-            ? list([{ ...provider(), revision }])
-            : path === `/ai/providers/${providerId}`
-              ? { ...provider(), revision }
-              : list([]),
-      headers: { etag: `"${revision}"` },
-    })
+    await route.fulfill(
+      protocolResponse({
+        json:
+          path === '/me'
+            ? me(actions)
+            : path === '/ai/providers'
+              ? list([{ ...provider(), revision }])
+              : path === `/ai/providers/${providerId}`
+                ? { ...provider(), revision }
+                : list([]),
+        headers: { etag: `"${revision}"` },
+      })
+    )
   })
   await enter(page)
   const editor = page.getByRole('dialog', { name: '中文模型服务' })

@@ -1,3 +1,4 @@
+import { protocolResponse } from './protocol-fixture'
 import { expect, test } from '@playwright/test'
 import { navigate } from './navigation'
 
@@ -7,43 +8,53 @@ test('基本状态独立权限、失败保留时间快照、撤权清空和三�
   await page.route('**/api/v1/**', async (route) => {
     const path = new URL(route.request().url()).pathname.replace('/api/v1', '')
     if (path === '/me')
-      return route.fulfill({
-        json: {
-          user: { id: '00000000-0000-4000-8000-000000000001', displayName: '运行观察员' },
-          csrfToken: 'test',
-          personalActions: [],
-          platformActions: ['platform.status.read'],
-          session: {
-            createdAt: now,
-            idleExpiresAt: now,
-            absoluteExpiresAt: now,
-            authorizationRevision: 1,
-            identityCheckedAt: now,
+      return route.fulfill(
+        protocolResponse({
+          json: {
+            user: { id: '00000000-0000-4000-8000-000000000001', displayName: '运行观察员' },
+            csrfToken: 'test',
+            personalActions: [],
+            platformActions: ['platform.status.read'],
+            session: {
+              createdAt: now,
+              idleExpiresAt: now,
+              absoluteExpiresAt: now,
+              authorizationRevision: 1,
+              identityCheckedAt: now,
+            },
           },
-        },
-      })
+        })
+      )
     if (path === '/workspaces')
-      return route.fulfill({
-        json: { items: [], nextCursor: null, totalCount: 0, snapshotAt: now },
-      })
+      return route.fulfill(
+        protocolResponse({
+          json: { items: [], nextCursor: null, totalCount: 0, snapshotAt: now },
+        })
+      )
     if (path === '/runtime/status') {
       reads++
       if (reads === 2 || reads === 3)
-        return route.fulfill({
-          status: reads === 2 ? 503 : 403,
-          json: { code: 'UNAVAILABLE', message: reads === 2 ? '状态暂不可读' : '权限已撤销' },
+        return route.fulfill(
+          protocolResponse({
+            status: reads === 2 ? 503 : 403,
+            json: { code: 'UNAVAILABLE', message: reads === 2 ? '状态暂不可读' : '权限已撤销' },
+          })
+        )
+      return route.fulfill(
+        protocolResponse({
+          json: {
+            api: 'degraded',
+            worker: 'unavailable',
+            database: 'healthy',
+            queue: 'healthy',
+            minio: 'unavailable',
+          },
         })
-      return route.fulfill({
-        json: {
-          api: 'degraded',
-          worker: 'unavailable',
-          database: 'healthy',
-          queue: 'healthy',
-          minio: 'unavailable',
-        },
-      })
+      )
     }
-    return route.fulfill({ status: 404, json: { code: 'NOT_FOUND', message: '未登记夹具' } })
+    return route.fulfill(
+      protocolResponse({ status: 404, json: { code: 'NOT_FOUND', message: '未登记夹具' } })
+    )
   })
   await page.goto('/')
   await navigate(page, '运行设置')

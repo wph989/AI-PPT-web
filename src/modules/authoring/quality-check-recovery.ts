@@ -1,3 +1,4 @@
+import { recoverySession } from '../shared/recovery-storage'
 import type { QualityInput } from '@aippt/protocol/types'
 import { publicValidator } from '@aippt/protocol/validate'
 
@@ -23,7 +24,7 @@ export function readQualityCheckRequest(
   deckId: string,
   deckVersionId: string
 ): QualityCheckRequest | null {
-  const raw = sessionStorage.getItem(storageKey(ownerId, deckId, deckVersionId))
+  const raw = recoverySession.getItem(storageKey(ownerId, deckId, deckVersionId))
   if (!raw) return null
   const saved = JSON.parse(raw) as QualityCheckRequest
   if (
@@ -43,7 +44,7 @@ export function readQualityCheckRequest(
 
 export function saveQualityCheckRequest(request: QualityCheckRequest, valid: () => boolean) {
   if (!valid()) throw new Error('检查资格已失效。')
-  sessionStorage.setItem(
+  recoverySession.setItem(
     storageKey(request.ownerId, request.deckId, request.deckVersionId),
     JSON.stringify(request)
   )
@@ -55,12 +56,12 @@ export function saveQualityCheckRequest(request: QualityCheckRequest, valid: () 
 }
 
 export function removeQualityCheckRequest(request: QualityCheckRequest) {
-  sessionStorage.removeItem(storageKey(request.ownerId, request.deckId, request.deckVersionId))
+  recoverySession.removeItem(storageKey(request.ownerId, request.deckId, request.deckVersionId))
 }
 
 export function clearQualityCheckRecovery(ownerId: string) {
-  for (let index = sessionStorage.length - 1; index >= 0; index--) {
-    const key = sessionStorage.key(index)
-    if (key?.startsWith(`${prefix}${ownerId}:`)) sessionStorage.removeItem(key)
+  for (let index = recoverySession.length - 1; index >= 0; index--) {
+    const key = recoverySession.key(index)
+    if (key?.startsWith(`${prefix}${ownerId}:`)) recoverySession.removeItem(key)
   }
 }

@@ -1,3 +1,4 @@
+import { protocolResponse } from './protocol-fixture'
 import { navigate } from './navigation'
 import { expect, test, type Page, type Route } from '@playwright/test'
 import { draftFixture } from './page-draft-fixture'
@@ -127,7 +128,9 @@ test('指定页面与对象范围支持逗号空格，读取后原身份可再�
       writes++
       current = { ...current, ...input, revision: current.revision + 1 }
     }
-    await route.fulfill({ json: current, headers: { etag: `"${current.revision}"` } })
+    await route.fulfill(
+      protocolResponse({ json: current, headers: { etag: `"${current.revision}"` } })
+    )
     return true
   })
   await page.getByRole('button', { name: /工作日内容检查/ }).click()
@@ -150,16 +153,18 @@ test('定时创建429和未知重放422保留原请求，浏览器刷新仍能�
       body: route.request().postDataJSON(),
     })
     await route.fulfill(
-      requests.length < 3
-        ? {
-            status: requests.length === 1 ? 429 : 422,
-            json: { code: 'UNCONFIRMED', message: '创建结果待核对' },
-          }
-        : {
-            status: 201,
-            json: { ...rule, ...(requests[0].body as object) },
-            headers: { etag: '"1"' },
-          }
+      protocolResponse(
+        requests.length < 3
+          ? {
+              status: requests.length === 1 ? 429 : 422,
+              json: { code: 'UNCONFIRMED', message: '创建结果待核对' },
+            }
+          : {
+              status: 201,
+              json: { ...rule, ...(requests[0].body as object) },
+              headers: { etag: '"1"' },
+            }
+      )
     )
     return true
   })
@@ -210,13 +215,15 @@ test('定时读取和管理权限恢复后，未知创建仍核对原键及正�
       body: route.request().postDataJSON(),
     })
     await route.fulfill(
-      requests.length === 1
-        ? { status: 503, json: { message: '创建结果未知' } }
-        : {
-            status: 201,
-            json: { ...rule, ...(requests[0].body as object) },
-            headers: { etag: '"1"' },
-          }
+      protocolResponse(
+        requests.length === 1
+          ? { status: 503, json: { message: '创建结果未知' } }
+          : {
+              status: 201,
+              json: { ...rule, ...(requests[0].body as object) },
+              headers: { etag: '"1"' },
+            }
+      )
     )
     return true
   })
@@ -260,7 +267,9 @@ test('定时读取和管理权限恢复后，未知创建仍核对原键及正�
   expect(requests[1]).toEqual(requests[0])
   expect(
     await page.evaluate(() =>
-      sessionStorage.getItem('aippt:schedule-create:00000000-0000-4000-8000-000000000003')
+      sessionStorage.getItem(
+        'aippt:0.5.0:document-rules.v1:00000000-0000-4000-8000-000000000099:aippt:schedule-create:00000000-0000-4000-8000-000000000003'
+      )
     )
   ).toBeNull()
 })
@@ -299,11 +308,13 @@ async function fixture(
       [`/schedules/${rule.id}`]: rule,
       [`/schedules/${rule.id}/occurrences`]: list([]),
     }
-    await route.fulfill({
-      status: responses[path] ? 200 : 404,
-      json: responses[path] ?? { code: 'NOT_FOUND', message: '未登记夹具' },
-      headers: { etag: '"1"' },
-    })
+    await route.fulfill(
+      protocolResponse({
+        status: responses[path] ? 200 : 404,
+        json: responses[path] ?? { code: 'NOT_FOUND', message: '未登记夹具' },
+        headers: { etag: '"1"' },
+      })
+    )
   })
   await page.goto('/')
   await navigate(page, '定时任务')
@@ -341,25 +352,27 @@ test('定时创建响应丢失重放原命令，桌面历史表格分页与DST�
         path.endsWith('/messages') ||
         path.endsWith('/proposals')
       ) {
-        await route.fulfill({ json: list([]) })
+        await route.fulfill(protocolResponse({ json: list([]) }))
         return true
       }
       if (path === `/tasks/${id(10)}`) {
         const { task } = draftFixture()
-        await route.fulfill({
-          json: { ...task, id: id(10), deckId: deck.id, capability: 'quality.check' },
-        })
+        await route.fulfill(
+          protocolResponse({
+            json: { ...task, id: id(10), deckId: deck.id, capability: 'quality.check' },
+          })
+        )
         return true
       }
       if (path === `/decks/${deck.id}/workspace`) {
         const { workspace } = draftFixture()
         workspace.deck = { ...deck }
         workspace.documentModel.deckId = deck.id
-        await route.fulfill({ json: workspace })
+        await route.fulfill(protocolResponse({ json: workspace }))
         return true
       }
       if (path.endsWith('/events')) {
-        await route.fulfill({ contentType: 'text/event-stream', body: '' })
+        await route.fulfill(protocolResponse({ contentType: 'text/event-stream', body: '' }))
         return true
       }
       if (path === '/schedules' && route.request().method() === 'POST') {
@@ -369,21 +382,25 @@ test('定时创建响应丢失重放原命令，桌面历史表格分页与DST�
         })
         if (requests.length === 1) await route.abort('failed')
         else
-          await route.fulfill({
-            status: 201,
-            json: { ...rule, ...(requests[0].body as object) },
-            headers: { etag: '"1"' },
-          })
+          await route.fulfill(
+            protocolResponse({
+              status: 201,
+              json: { ...rule, ...(requests[0].body as object) },
+              headers: { etag: '"1"' },
+            })
+          )
         return true
       }
       if (path === `/schedules/${rule.id}/occurrences`) {
         const more = new URL(route.request().url()).searchParams.has('cursor')
-        await route.fulfill({
-          json: list(
-            [{ ...occurrence, id: more ? id(11) : id(10), taskId: more ? id(11) : id(10) }],
-            more ? null : 'second'
-          ),
-        })
+        await route.fulfill(
+          protocolResponse({
+            json: list(
+              [{ ...occurrence, id: more ? id(11) : id(10), taskId: more ? id(11) : id(10) }],
+              more ? null : 'second'
+            ),
+          })
+        )
         return true
       }
       return false
@@ -462,16 +479,21 @@ test('定时规则冲突保留草稿，未知结果须读取当前规则且刷�
       writes += 1
       if (writes === 1) {
         current = { ...current, name: '其他窗口的新名称', revision: 2 }
-        await route.fulfill({
-          status: 412,
-          json: { code: 'PRECONDITION_FAILED', message: '规则已更新' },
-        })
+        await route.fulfill(
+          protocolResponse({
+            status: 412,
+            json: { code: 'PRECONDITION_FAILED', message: '规则已更新' },
+          })
+        )
       } else {
         expect(route.request().headers()['if-match']).toBe('"2"')
         current = { ...current, ...route.request().postDataJSON(), revision: 3 }
         await route.abort('failed')
       }
-    } else await route.fulfill({ json: current, headers: { etag: `"${current.revision}"` } })
+    } else
+      await route.fulfill(
+        protocolResponse({ json: current, headers: { etag: `"${current.revision}"` } })
+      )
     return true
   })
   await page.getByRole('button', { name: /工作日内容检查/ }).click()
@@ -517,13 +539,17 @@ test('定时搜索保留筛选分页，更换关键词从新快照开始', async
     if (path !== '/schedules') return false
     const url = new URL(route.request().url())
     queries.push(url.search)
-    await route.fulfill({
-      status: 200,
-      json: list(
-        [rule],
-        url.searchParams.has('query') && !url.searchParams.has('cursor') ? 'filtered-cursor' : null
-      ),
-    })
+    await route.fulfill(
+      protocolResponse({
+        status: 200,
+        json: list(
+          [rule],
+          url.searchParams.has('query') && !url.searchParams.has('cursor')
+            ? 'filtered-cursor'
+            : null
+        ),
+      })
+    )
     return true
   })
   await page.getByLabel('搜索定时任务').fill(' 检查 ')

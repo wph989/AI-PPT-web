@@ -1,3 +1,4 @@
+import { protocolResponse } from './protocol-fixture'
 import { expect, test, type Page } from '@playwright/test'
 import type { AiProvider } from '@aippt/protocol/types'
 import { navigate } from './navigation'
@@ -86,25 +87,29 @@ test('缓存返回团队AI管理核对权限，撤权只读且失败重试保留
     if (path === `/workspaces/${team}`) {
       teamReads++
       if (failed)
-        return route.fulfill({
-          status: 503,
-          json: { code: 'UNAVAILABLE', message: '团队权限暂不可读，请重试。' },
-        })
+        return route.fulfill(
+          protocolResponse({
+            status: 503,
+            json: { code: 'UNAVAILABLE', message: '团队权限暂不可读，请重试。' },
+          })
+        )
     }
-    await route.fulfill({
-      json:
-        path === '/me'
-          ? me(['ai.use'])
-          : path === '/workspaces'
-            ? { ...list([]), items: [workspace] }
-            : path === `/workspaces/${team}`
-              ? workspace
-              : path === `/ai/providers/${providerId}`
-                ? resource
-                : path.startsWith('/ai/providers')
-                  ? list([resource])
-                  : list([]),
-    })
+    await route.fulfill(
+      protocolResponse({
+        json:
+          path === '/me'
+            ? me(['ai.use'])
+            : path === '/workspaces'
+              ? { ...list([]), items: [workspace] }
+              : path === `/workspaces/${team}`
+                ? workspace
+                : path === `/ai/providers/${providerId}`
+                  ? resource
+                  : path.startsWith('/ai/providers')
+                    ? list([resource])
+                    : list([]),
+      })
+    )
   })
   await enter(page)
   await page.getByLabel('管理范围').selectOption(team)
@@ -149,20 +154,24 @@ test('供应商首次读取失败后重试初始化字段，后续读取保留�
   await page.route('**/api/v1/**', async (route) => {
     const path = new URL(route.request().url()).pathname.replace('/api/v1', '')
     if (path === `/ai/providers/${providerId}` && ++reads === 1) {
-      await route.fulfill({ status: 503, json: { code: 'TEMPORARY', message: '首次读取失败' } })
+      await route.fulfill(
+        protocolResponse({ status: 503, json: { code: 'TEMPORARY', message: '首次读取失败' } })
+      )
       return
     }
-    await route.fulfill({
-      json:
-        path === '/me'
-          ? me(['ai.use', 'ai.manage'])
-          : path === `/ai/providers/${providerId}`
-            ? resource
-            : path === '/ai/providers'
-              ? list([resource])
-              : list([]),
-      headers: { etag: '"1"' },
-    })
+    await route.fulfill(
+      protocolResponse({
+        json:
+          path === '/me'
+            ? me(['ai.use', 'ai.manage'])
+            : path === `/ai/providers/${providerId}`
+              ? resource
+              : path === '/ai/providers'
+                ? list([resource])
+                : list([]),
+        headers: { etag: '"1"' },
+      })
+    )
   })
   await enter(page)
   await page.getByRole('button', { name: '编辑配置', exact: true }).click()
@@ -193,17 +202,24 @@ for (const responseStatus of [0, 408, 429])
         resource = { ...provider(), name: route.request().postDataJSON().name }
         if (creates.length === 1) {
           if (responseStatus)
-            await route.fulfill({
-              status: responseStatus,
-              json: { code: 'RECEIPT_UNAVAILABLE', message: '原创建回执暂时不可读' },
-            })
+            await route.fulfill(
+              protocolResponse({
+                status: responseStatus,
+                json: { code: 'RECEIPT_UNAVAILABLE', message: '原创建回执暂时不可读' },
+              })
+            )
           else await route.abort('failed')
         } else if (creates.length === 2)
-          await route.fulfill({
-            status: 403,
-            json: { code: 'PERMISSION_DENIED', message: '当前权限已撤销' },
-          })
-        else await route.fulfill({ status: 201, json: resource, headers: { etag: '"1"' } })
+          await route.fulfill(
+            protocolResponse({
+              status: 403,
+              json: { code: 'PERMISSION_DENIED', message: '当前权限已撤销' },
+            })
+          )
+        else
+          await route.fulfill(
+            protocolResponse({ status: 201, json: resource, headers: { etag: '"1"' } })
+          )
         return
       }
       const json =
@@ -214,7 +230,7 @@ for (const responseStatus of [0, 408, 429])
             : path === '/workspaces'
               ? list([])
               : list(resource ? [resource] : [])
-      await route.fulfill({ json, headers: { etag: '"1"' } })
+      await route.fulfill(protocolResponse({ json, headers: { etag: '"1"' } }))
     })
     await enter(page)
     await page.getByRole('button', { name: '＋ 新增供应商' }).click()
@@ -294,10 +310,12 @@ test('供应商修改先核对未知结果，CAS冲突保留草稿，显式清�
         await route.abort('failed')
       } else if (patches === 2) {
         resource = { ...resource, name: '另一窗口的修改', revision: 3 }
-        await route.fulfill({
-          status: 412,
-          json: { code: 'PRECONDITION_FAILED', message: '配置已更新' },
-        })
+        await route.fulfill(
+          protocolResponse({
+            status: 412,
+            json: { code: 'PRECONDITION_FAILED', message: '配置已更新' },
+          })
+        )
       } else {
         expect(route.request().headers()['if-match']).toBe('"3"')
         expect(body.clearApiKey).toBe(true)
@@ -311,7 +329,7 @@ test('供应商修改先核对未知结果，CAS冲突保留草稿，显式清�
           apiKeyHint: null,
           apiKeyUpdatedAt: now,
         }
-        await route.fulfill({ json: resource, headers: { etag: '"4"' } })
+        await route.fulfill(protocolResponse({ json: resource, headers: { etag: '"4"' } }))
       }
       return
     }
@@ -319,20 +337,22 @@ test('供应商修改先核对未知结果，CAS冲突保留草稿，显式清�
       deletes++
       expect(route.request().headers()['if-match']).toBe('"4"')
       resource = { ...resource, deletedAt: now }
-      await route.fulfill({ json: { id: providerId, deletedAt: now } })
+      await route.fulfill(protocolResponse({ json: { id: providerId, deletedAt: now } }))
       return
     }
-    await route.fulfill({
-      json:
-        path === '/me'
-          ? me(['ai.use', 'ai.manage'])
-          : path === `/ai/providers/${providerId}`
-            ? resource
-            : path === '/workspaces'
-              ? list([])
-              : list(resource.deletedAt ? [] : [resource]),
-      headers: { etag: `"${resource.revision}"` },
-    })
+    await route.fulfill(
+      protocolResponse({
+        json:
+          path === '/me'
+            ? me(['ai.use', 'ai.manage'])
+            : path === `/ai/providers/${providerId}`
+              ? resource
+              : path === '/workspaces'
+                ? list([])
+                : list(resource.deletedAt ? [] : [resource]),
+        headers: { etag: `"${resource.revision}"` },
+      })
+    )
   })
   await enter(page)
   await page.getByRole('button', { name: '编辑配置', exact: true }).click()
@@ -364,15 +384,17 @@ test('列表测试入口打开独立弹窗，明确确认前不提交测试请�
   await page.route('**/api/v1/**', async (route) => {
     const path = new URL(route.request().url()).pathname.replace('/api/v1', '')
     if (route.request().method() !== 'GET') writes++
-    await route.fulfill({
-      headers: { etag: '"1"' },
-      json:
-        path === '/me'
-          ? me(['ai.use', 'ai.test', 'ai.manage'])
-          : path === `/ai/providers/${providerId}`
-            ? provider()
-            : list(path === '/ai/providers' ? [provider()] : []),
-    })
+    await route.fulfill(
+      protocolResponse({
+        headers: { etag: '"1"' },
+        json:
+          path === '/me'
+            ? me(['ai.use', 'ai.test', 'ai.manage'])
+            : path === `/ai/providers/${providerId}`
+              ? provider()
+              : list(path === '/ai/providers' ? [provider()] : []),
+      })
+    )
   })
   await enter(page)
   const trigger = page.getByRole('button', { name: '测试', exact: true })
@@ -412,19 +434,21 @@ test('团队范围重新读权限，普通成员能使用但不能管理其他�
     if (path.startsWith('/ai/providers'))
       expect(route.request().headers()['x-workspace-id']).toBe(team)
     if (path === '/ai/providers') await listGate
-    await route.fulfill({
-      headers: { etag: '"1"' },
-      json:
-        path === '/me'
-          ? me([], '00000000-0000-4000-8000-000000000002')
-          : path === '/workspaces'
-            ? { ...list([]), items: [{ id: team, name: '设计团队', revision: 1, actions }] }
-            : path === `/workspaces/${team}`
-              ? { id: team, name: '设计团队', revision: 1, actions }
-              : path === `/ai/providers/${providerId}`
-                ? resource
-                : list([resource]),
-    })
+    await route.fulfill(
+      protocolResponse({
+        headers: { etag: '"1"' },
+        json:
+          path === '/me'
+            ? me([], '00000000-0000-4000-8000-000000000002')
+            : path === '/workspaces'
+              ? { ...list([]), items: [{ id: team, name: '设计团队', revision: 1, actions }] }
+              : path === `/workspaces/${team}`
+                ? { id: team, name: '设计团队', revision: 1, actions }
+                : path === `/ai/providers/${providerId}`
+                  ? resource
+                  : list([resource]),
+      })
+    )
   })
   await enter(page)
   await page.getByLabel('管理范围').selectOption(team)
@@ -482,27 +506,31 @@ test('共享变更丢响应按目标范围核对，不把原范围404当作失�
     if (path === `/ai/providers/${providerId}`) {
       reads++
       if (resource.workspaceId && !route.request().headers()['x-workspace-id']) {
-        await route.fulfill({
-          status: 404,
-          json: { code: 'RESOURCE_NOT_FOUND', message: '不可访问' },
-        })
+        await route.fulfill(
+          protocolResponse({
+            status: 404,
+            json: { code: 'RESOURCE_NOT_FOUND', message: '不可访问' },
+          })
+        )
         return
       }
     }
-    await route.fulfill({
-      headers: { etag: `"${resource.revision}"` },
-      json:
-        path === '/me'
-          ? me(['ai.use', 'ai.manage'])
-          : path === '/workspaces'
-            ? {
-                ...list([]),
-                items: [{ id: team, name: '设计团队', revision: 1, actions: teamActions }],
-              }
-            : path === `/ai/providers/${providerId}`
-              ? resource
-              : list(resource.workspaceId ? [] : [resource]),
-    })
+    await route.fulfill(
+      protocolResponse({
+        headers: { etag: `"${resource.revision}"` },
+        json:
+          path === '/me'
+            ? me(['ai.use', 'ai.manage'])
+            : path === '/workspaces'
+              ? {
+                  ...list([]),
+                  items: [{ id: team, name: '设计团队', revision: 1, actions: teamActions }],
+                }
+              : path === `/ai/providers/${providerId}`
+                ? resource
+                : list(resource.workspaceId ? [] : [resource]),
+      })
+    )
   })
   await enter(page)
   await page.getByRole('button', { name: '编辑配置', exact: true }).click()
@@ -521,17 +549,19 @@ test('供应商超长名称、地址和行操作在桌面宽度内不溢出', as
   }
   await page.route('**/api/v1/**', async (route) => {
     const path = new URL(route.request().url()).pathname.replace('/api/v1', '')
-    await route.fulfill({
-      headers: { etag: '"1"' },
-      json:
-        path === '/me'
-          ? me(['ai.use', 'ai.manage'])
-          : path === `/ai/providers/${providerId}`
-            ? resource
-            : path === '/ai/providers'
-              ? list([resource])
-              : list([]),
-    })
+    await route.fulfill(
+      protocolResponse({
+        headers: { etag: '"1"' },
+        json:
+          path === '/me'
+            ? me(['ai.use', 'ai.manage'])
+            : path === `/ai/providers/${providerId}`
+              ? resource
+              : path === '/ai/providers'
+                ? list([resource])
+                : list([]),
+      })
+    )
   })
   await enter(page)
   await expect(page.getByText(resource.name, { exact: true })).toBeVisible()

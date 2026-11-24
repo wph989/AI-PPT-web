@@ -1,3 +1,4 @@
+import { protocolResponse } from './protocol-fixture'
 import { expect, test, type Page } from '@playwright/test'
 import { navigate } from './navigation'
 
@@ -28,7 +29,7 @@ async function fixture(page: Page, actions = ['platform.manage']) {
             },
           }
         : { items: [], nextCursor: null, totalCount: null, snapshotAt: now }
-    await route.fulfill({ status: 200, json: body })
+    await route.fulfill(protocolResponse({ status: 200, json: body }))
   })
 }
 
@@ -44,19 +45,25 @@ test('保留期限未知写入先GET核对，冲突保留草稿且明确确认�
       const input = route.request().postDataJSON() as typeof initial
       if (patches === 2) {
         saved = { revision: saved.revision + 1, values: { ...saved.values, trashDays: 60 } }
-        await route.fulfill({
-          status: 412,
-          json: { code: 'PRECONDITION_FAILED', message: '已更新' },
-        })
+        await route.fulfill(
+          protocolResponse({
+            status: 412,
+            json: { code: 'PRECONDITION_FAILED', message: '已更新' },
+          })
+        )
         return
       }
       saved = { revision: saved.revision + 1, values: input }
       if (patches === 1) {
-        await route.fulfill({ status: 503, json: { code: 'UNAVAILABLE', message: '响应不可用' } })
+        await route.fulfill(
+          protocolResponse({ status: 503, json: { code: 'UNAVAILABLE', message: '响应不可用' } })
+        )
         return
       }
     }
-    await route.fulfill({ status: 200, json: saved, headers: { etag: `"${saved.revision}"` } })
+    await route.fulfill(
+      protocolResponse({ status: 200, json: saved, headers: { etag: `"${saved.revision}"` } })
+    )
   })
   await page.goto('/')
   await navigate(page, '运行设置')
@@ -95,7 +102,9 @@ test('运行管理权限不能读写平台保留策略', async ({ page }) => {
   let reads = 0
   await page.route('**/api/v1/retention-setting', async (route) => {
     reads++
-    await route.fulfill({ status: 403, json: { code: 'PERMISSION_DENIED', message: '无权限' } })
+    await route.fulfill(
+      protocolResponse({ status: 403, json: { code: 'PERMISSION_DENIED', message: '无权限' } })
+    )
   })
   await page.goto('/')
   await navigate(page, '运行设置')
@@ -110,17 +119,21 @@ test('保留期限读取失败可重试，三档桌面布局与键盘操作沿�
   await page.route('**/api/v1/retention-setting', async (route) => {
     reads++
     if (reads === 1) {
-      await route.fulfill({
-        status: 503,
-        json: { code: 'UNAVAILABLE', message: '保留期限暂不可用' },
-      })
+      await route.fulfill(
+        protocolResponse({
+          status: 503,
+          json: { code: 'UNAVAILABLE', message: '保留期限暂不可用' },
+        })
+      )
       return
     }
-    await route.fulfill({
-      status: 200,
-      json: { revision: 1, values: initial },
-      headers: { etag: '"1"' },
-    })
+    await route.fulfill(
+      protocolResponse({
+        status: 200,
+        json: { revision: 1, values: initial },
+        headers: { etag: '"1"' },
+      })
+    )
   })
   await page.goto('/')
   await navigate(page, '运行设置')
@@ -143,9 +156,11 @@ test('保留策略撤权拒绝后清除已读值和编辑草稿', async ({ page 
   await fixture(page)
   await page.route('**/api/v1/retention-setting', async (route) => {
     await route.fulfill(
-      route.request().method() === 'PATCH'
-        ? { status: 403, json: { code: 'PERMISSION_DENIED', message: '平台权限已撤销' } }
-        : { status: 200, json: { revision: 1, values: initial }, headers: { etag: '"1"' } }
+      protocolResponse(
+        route.request().method() === 'PATCH'
+          ? { status: 403, json: { code: 'PERMISSION_DENIED', message: '平台权限已撤销' } }
+          : { status: 200, json: { revision: 1, values: initial }, headers: { etag: '"1"' } }
+      )
     )
   })
   await page.goto('/')

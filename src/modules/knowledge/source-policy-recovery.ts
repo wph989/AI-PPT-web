@@ -1,3 +1,4 @@
+import { recoverySession } from '../shared/recovery-storage'
 import type { SourcePolicy } from '@aippt/protocol/types'
 import { publicValidator } from '@aippt/protocol/validate'
 
@@ -17,7 +18,7 @@ export function readSourcePolicyRequest(
   ownerId: string,
   deckId: string
 ): SourcePolicyRequest | null {
-  const raw = sessionStorage.getItem(sourcePolicyRecoveryKey(ownerId, deckId))
+  const raw = recoverySession.getItem(sourcePolicyRecoveryKey(ownerId, deckId))
   if (!raw) return null
   const saved = JSON.parse(raw) as SourcePolicyRequest
   // 本地记录只恢复已验证的协议值，损坏时禁止丢掉原身份后重新发命令。
@@ -36,8 +37,8 @@ export function readSourcePolicyRequest(
 }
 
 export function clearSourcePolicyRecovery(ownerId: string) {
-  for (let index = sessionStorage.length - 1; index >= 0; index--) {
-    const key = sessionStorage.key(index)
-    if (key?.startsWith(`${prefix}${ownerId}:`)) sessionStorage.removeItem(key)
+  for (let index = recoverySession.length - 1; index >= 0; index--) {
+    const key = recoverySession.key(index)
+    if (key?.startsWith(`${prefix}${ownerId}:`)) recoverySession.removeItem(key)
   }
 }

@@ -1,3 +1,4 @@
+import { protocolResponse } from './protocol-fixture'
 import { expect, test, type Page } from '@playwright/test'
 import { draftFixture, draftIds, draftNow } from './page-draft-fixture'
 import { navigate, openConversation, expandConversation } from './navigation'
@@ -32,8 +33,9 @@ async function installWorkspace(page: Page, omitActions: string[] = []) {
   await page.route('**/api/v1/**', async (route) => {
     const path = new URL(route.request().url()).pathname.replace('/api/v1', '')
     if (path.endsWith('/events'))
-      return route.fulfill({ contentType: 'text/event-stream', body: '' })
-    if (path.endsWith('/cover')) return route.fulfill({ json: workspace.documentModel })
+      return route.fulfill(protocolResponse({ contentType: 'text/event-stream', body: '' }))
+    if (path.endsWith('/cover'))
+      return route.fulfill(protocolResponse({ json: workspace.documentModel }))
     const body =
       path === '/me'
         ? {
@@ -105,7 +107,7 @@ async function installWorkspace(page: Page, omitActions: string[] = []) {
     if (path.endsWith('/brief')) expect(publicValidator.check('BriefRevision', body)).toEqual([])
     if (path.endsWith('/outline'))
       expect(publicValidator.check('OutlineRevision', body)).toEqual([])
-    await route.fulfill({ json: body, headers: { ETag: '"r1"' } })
+    await route.fulfill(protocolResponse({ json: body, headers: { ETag: '"r1"' } }))
   })
   return { workspace, messages }
 }
@@ -266,14 +268,16 @@ test('慢聊天读取中返回列表，重开补读全部消息并拒绝旧响�
   await page.route('**/api/v1/decks/*/messages?*', async (route) => {
     if (++reads !== 1) return route.fallback()
     await gate
-    await route.fulfill({
-      json: {
-        items: [{ ...messages[0], text: '已经失效的旧消息' }],
-        nextCursor: null,
-        totalCount: 1,
-        snapshotAt: draftNow,
-      },
-    })
+    await route.fulfill(
+      protocolResponse({
+        json: {
+          items: [{ ...messages[0], text: '已经失效的旧消息' }],
+          nextCursor: null,
+          totalCount: 1,
+          snapshotAt: draftNow,
+        },
+      })
+    )
     delivered()
   })
   try {
@@ -310,10 +314,12 @@ test('正文读取失败可在聊天仍挂起时重试，旧失败不阻塞恢�
   })
   await page.route('**/api/v1/decks/*/workspace', async (route) => {
     if (++reads !== 1) return route.fallback()
-    await route.fulfill({
-      status: 503,
-      json: { code: 'UNAVAILABLE', message: '正文暂时不可用' },
-    })
+    await route.fulfill(
+      protocolResponse({
+        status: 503,
+        json: { code: 'UNAVAILABLE', message: '正文暂时不可用' },
+      })
+    )
   })
   await page.route('**/api/v1/decks/*/messages?*', async (route) => {
     messagesWaiting = true
@@ -384,7 +390,7 @@ test('编辑模块延迟与加载失败都有主区反馈及返回入口', async
   })
   await page.route(/\/src\/modules\/editor\/EditorWorkspace\.vue(?:\?.*)?$/, async (route) => {
     await gate
-    await route.fulfill({ status: 503, body: 'editor unavailable' })
+    await route.fulfill(protocolResponse({ status: 503, body: 'editor unavailable' }))
   })
   try {
     await page.goto(`/#/authoring?deck=${draftIds.deck}`)
@@ -591,7 +597,7 @@ test('矮桌面附件支持Tab进入和滚动到深处，焦点轮廓完整保�
           ]
     )
     expect(publicValidator.check(documents ? 'SourceList' : 'KnowledgeList', body)).toEqual([])
-    await route.fulfill({ json: body })
+    await route.fulfill(protocolResponse({ json: body }))
   })
   await page.goto(`/#/authoring?deck=${draftIds.deck}`)
   await expandConversation(page)

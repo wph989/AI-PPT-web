@@ -1,3 +1,4 @@
+import { protocolResponse } from './protocol-fixture'
 import { expect, test, type Page } from '@playwright/test'
 import { createHash } from 'node:crypto'
 import { readFile } from 'node:fs/promises'
@@ -27,11 +28,13 @@ async function setup(page: Page, loseCreate = false) {
   })
   await page.route('**/browser-export-part', async (route) => {
     puts.push(route.request().postDataBuffer()!)
-    await route.fulfill({
-      status: putFailure ? 503 : 200,
-      headers: { etag: 'part-original' },
-      body: '',
-    })
+    await route.fulfill(
+      protocolResponse({
+        status: putFailure ? 503 : 200,
+        headers: { etag: 'part-original' },
+        body: '',
+      })
+    )
   })
   await page.route('**/api/v1/**', async (route) => {
     const request = route.request(),
@@ -39,9 +42,11 @@ async function setup(page: Page, loseCreate = false) {
     const path = new URL(request.url()).pathname.replace('/api/v1', '')
     if (path === `/exports/${f.run.id}`) {
       await route.fulfill(
-        deny
-          ? { status: 403, json: { code: 'PERMISSION_DENIED', message: '导出权限已撤销' } }
-          : { json: f.run }
+        protocolResponse(
+          deny
+            ? { status: 403, json: { code: 'PERMISSION_DENIED', message: '导出权限已撤销' } }
+            : { json: f.run }
+        )
       )
       return
     }
@@ -50,22 +55,24 @@ async function setup(page: Page, loseCreate = false) {
         creates.push({ key: request.headers()['idempotency-key'], body: request.postDataJSON() })
         if (createLost) {
           createLost = false
-          await route.fulfill({
-            status: 503,
-            json: { code: 'UNKNOWN', message: '原导出受理结果未知' },
-          })
+          await route.fulfill(
+            protocolResponse({
+              status: 503,
+              json: { code: 'UNKNOWN', message: '原导出受理结果未知' },
+            })
+          )
           return
         }
-        await route.fulfill({ status: 202, json: f.accepted })
-      } else await route.fulfill({ json: list(creates.length ? [f.run] : []) })
+        await route.fulfill(protocolResponse({ status: 202, json: f.accepted }))
+      } else await route.fulfill(protocolResponse({ json: list(creates.length ? [f.run] : []) }))
       return
     }
     if (path === `/decks/${f.workspace.deck.id}/versions`) {
-      await route.fulfill({ json: list([f.version]) })
+      await route.fulfill(protocolResponse({ json: list([f.version]) }))
       return
     }
     if (path === `/deck-versions/${f.version.id}`) {
-      await route.fulfill({ json: f.version })
+      await route.fulfill(protocolResponse({ json: f.version }))
       return
     }
     if (path === '/uploads' && method === 'POST') {
@@ -82,11 +89,11 @@ async function setup(page: Page, loseCreate = false) {
           url: new URL('/browser-export-part', page.url()).href,
         },
       ]
-      await route.fulfill({ status: 201, json: f.upload })
+      await route.fulfill(protocolResponse({ status: 201, json: f.upload }))
       return
     }
     if (path === `/uploads/${f.upload.id}`) {
-      await route.fulfill({ json: f.upload })
+      await route.fulfill(protocolResponse({ json: f.upload }))
       return
     }
     if (path === `/uploads/${f.upload.id}/completion`) {
@@ -94,16 +101,18 @@ async function setup(page: Page, loseCreate = false) {
       f.upload.status = uploadHeld ? 'verifying' : 'ready'
       f.upload.assetId = f.workspace.deck.id
       f.upload.actualSha256 = uploadInput!.sha256
-      await route.fulfill({
-        status: 202,
-        json: {
-          requestId: f.upload.id,
-          resourceId: f.upload.id,
-          taskId: f.upload.id,
-          statusUrl: `/api/v1/tasks/${f.upload.id}`,
-          resourceUrl: `/api/v1/uploads/${f.upload.id}`,
-        },
-      })
+      await route.fulfill(
+        protocolResponse({
+          status: 202,
+          json: {
+            requestId: f.upload.id,
+            resourceId: f.upload.id,
+            taskId: f.upload.id,
+            statusUrl: `/api/v1/tasks/${f.upload.id}`,
+            resourceUrl: `/api/v1/uploads/${f.upload.id}`,
+          },
+        })
+      )
       return
     }
     if (path === `/exports/${f.run.id}/completion`) {
@@ -114,9 +123,11 @@ async function setup(page: Page, loseCreate = false) {
       f.run.state = 'verifying'
       f.run.phase = 'store_file'
       await route.fulfill(
-        completionLost
-          ? { status: 503, json: { code: 'UNKNOWN', message: '发布结果未知' } }
-          : { status: 202, json: f.accepted }
+        protocolResponse(
+          completionLost
+            ? { status: 503, json: { code: 'UNKNOWN', message: '发布结果未知' } }
+            : { status: 202, json: f.accepted }
+        )
       )
       return
     }
@@ -147,7 +158,9 @@ async function setup(page: Page, loseCreate = false) {
             ? list([f.workspace.deck])
             : null
     await route.fulfill(
-      data ? { json: data } : { status: 404, json: { code: 'NOT_FOUND', message: '无夹具' } }
+      protocolResponse(
+        data ? { json: data } : { status: 404, json: { code: 'NOT_FOUND', message: '无夹具' } }
+      )
     )
   })
   await page.goto('/')
@@ -222,7 +235,7 @@ test('关闭准备中的导出停止查询和下载，重开继续同一受理�
   page.on('download', (file) => downloads.push(file))
   await page.route(`**/api/v1/exports/${f.run.id}`, async (route) => {
     reads++
-    await route.fulfill({ json: f.run })
+    await route.fulfill(protocolResponse({ json: f.run }))
   })
   await f.panel.getByRole('button', { name: '准备 PPTX', exact: true }).click()
   await expect(

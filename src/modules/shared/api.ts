@@ -1,11 +1,14 @@
 import { publicValidator } from '@aippt/protocol/validate'
+import { RequestBudgetError, serializeRequestBody } from '@aippt/protocol/request-budget'
+import { clientRuntime, type ClientRuntime } from './runtime-protocol'
 
 export class ApiError extends Error {
   constructor(
     readonly status: number,
     readonly code: string,
     message: string,
-    readonly requestId: string | null
+    readonly requestId: string | null,
+    readonly requestNotSent = false
   ) {
     super(message)
     this.name = 'ApiError'
@@ -20,6 +23,7 @@ export interface ApiOptions {
   schema?: string
 }
 export class ApiClient {
+  constructor(private readonly runtime: ClientRuntime = clientRuntime) {}
   csrfToken = ''
   async request<T>(
     path: string,
@@ -27,30 +31,62 @@ export class ApiClient {
   ): Promise<{ data: T; etag: string | null }> {
     if (!path.startsWith('/') || path.startsWith('//')) throw new Error('API必须使用本站相对路径')
     const method = options.method ?? 'GET'
-    const headers = new Headers({ accept: 'application/json' })
+    if (this.runtime.state.blocked)
+      throw new ApiError(
+        409,
+        'PROTOCOL_VERSION_MISMATCH',
+        '页面版本或数据环境已变化，请保存本地编辑后刷新。',
+        null,
+        true
+      )
+    const headers = new Headers({ accept: 'application/json', ...this.runtime.headers() })
     if (options.body !== undefined) headers.set('content-type', 'application/json')
     if (method !== 'GET' && this.csrfToken) headers.set('x-csrf-token', this.csrfToken)
     if (options.etag) headers.set('if-match', options.etag)
     if (options.idempotencyKey) headers.set('idempotency-key', options.idempotencyKey)
     if (options.workspaceId) headers.set('x-workspace-id', options.workspaceId)
+    let serialized: string | undefined
+    try {
+      if (options.body !== undefined) serialized = serializeRequestBody(method, path, options.body)
+    } catch (error) {
+      if (error instanceof RequestBudgetError)
+        throw new ApiError(413, error.code, error.message, null, true)
+      throw error
+    }
     // 写入网络失败不自动重试，调用方保留请求键/操作ID后先读取回执。
     const response = await fetch(`/api/v1${path}`, {
       method,
       credentials: 'same-origin',
       headers,
-      ...(options.body !== undefined ? { body: JSON.stringify(options.body) } : {}),
+      ...(serialized !== undefined ? { body: serialized } : {}),
     })
+    const error = response.ok
+      ? null
+      : ((await response.json().catch(() => null)) as {
+          code?: string
+          message?: string
+          requestId?: string
+        } | null)
+    const handshake = path === '/me' || path === '/auth/login-context'
+    if (
+      (response.ok || response.headers.has('x-aippt-protocol')) &&
+      !this.runtime.observe(response.headers, handshake)
+    )
+      throw new ApiError(
+        409,
+        'PROTOCOL_VERSION_MISMATCH',
+        '页面版本或数据环境已变化，请保存本地编辑后刷新。',
+        response.headers.get('x-request-id'),
+        error?.code === 'PROTOCOL_VERSION_MISMATCH'
+      )
     if (!response.ok) {
-      const error = (await response.json().catch(() => null)) as {
-        code?: string
-        message?: string
-        requestId?: string
-      } | null
+      if (error?.code === 'PROTOCOL_VERSION_MISMATCH') this.runtime.block()
       throw new ApiError(
         response.status,
         error?.code ?? 'HTTP_ERROR',
         error?.message ?? '服务暂时无法处理请求',
-        error?.requestId ?? response.headers.get('x-request-id')
+        error?.requestId ?? response.headers.get('x-request-id'),
+        error?.code === 'PROTOCOL_VERSION_MISMATCH'
       )
     }
     const data = response.status === 204 ? undefined : await response.json()

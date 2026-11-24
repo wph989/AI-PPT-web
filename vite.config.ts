@@ -1,4 +1,5 @@
 import { fileURLToPath, URL } from 'node:url'
+import { readFileSync } from 'node:fs'
 import { defineConfig, loadEnv } from 'vite'
 import vue from '@vitejs/plugin-vue'
 import Icons from 'unplugin-icons/vite'
@@ -12,6 +13,16 @@ export default defineConfig(({ mode }) => {
     loadEnv(mode, process.cwd(), 'VITE_').VITE_APP_ORIGIN ?? 'http://localhost:5173'
   )
   return {
+    define: {
+      __AIPPT_PROTOCOL_VERSION__: JSON.stringify(
+        JSON.parse(
+          readFileSync(
+            new URL('./node_modules/@aippt/protocol/package.json', import.meta.url),
+            'utf8'
+          )
+        ).version
+      ),
+    },
     base: '',
     plugins: [
       {

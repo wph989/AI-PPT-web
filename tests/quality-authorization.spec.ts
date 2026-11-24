@@ -1,3 +1,4 @@
+import { protocolResponse } from './protocol-fixture'
 import { expect, test, type Page } from '@playwright/test'
 import type { Accepted, QualityCheck } from '@aippt/protocol/types'
 import { publicValidator } from '@aippt/protocol/validate'
@@ -78,19 +79,23 @@ async function fixture(page: Page) {
       creates++
       keys.push(route.request().headers()['idempotency-key'])
       await createGate
-      return route.fulfill({ status: 202, json: accepted })
+      return route.fulfill(protocolResponse({ status: 202, json: accepted }))
     }
     if (path === `/quality-checks/${draftIds.task}`) {
       reads++
       const replyStatus = status
       await gate
-      return route.fulfill({
-        status: replyStatus,
-        json: replyStatus === 200 ? result : { message: `结果读取失败 ${replyStatus}` },
-      })
+      return route.fulfill(
+        protocolResponse({
+          status: replyStatus,
+          json: replyStatus === 200 ? result : { message: `结果读取失败 ${replyStatus}` },
+        })
+      )
     }
     if (path.endsWith('/events'))
-      return route.fulfill({ contentType: 'text/event-stream', body: ': fixture\n\n' })
+      return route.fulfill(
+        protocolResponse({ contentType: 'text/event-stream', body: ': fixture\n\n' })
+      )
     const data =
       path === '/me'
         ? {
@@ -115,7 +120,9 @@ async function fixture(page: Page) {
               : path.endsWith('/messages') || path.endsWith('/proposals')
                 ? list([])
                 : null
-    return route.fulfill({ status: data ? 200 : 404, json: data ?? { message: '无夹具' } })
+    return route.fulfill(
+      protocolResponse({ status: data ? 200 : 404, json: data ?? { message: '无夹具' } })
+    )
   })
   await page.goto('/')
   await navigate(page, '我的演示文稿')

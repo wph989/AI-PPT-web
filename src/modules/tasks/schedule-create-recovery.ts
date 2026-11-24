@@ -1,3 +1,4 @@
+import { recoverySession } from '../shared/recovery-storage'
 import type { ScheduleInput } from '@aippt/protocol/types'
 import { publicValidator } from '@aippt/protocol/validate'
 
@@ -8,10 +9,10 @@ export interface ScheduleCreation {
 const key = (ownerId: string) => `aippt:schedule-create:${ownerId}`
 export function saveScheduleCreation(ownerId: string, value: ScheduleCreation) {
   // 创建可能成功而回执丢失，刷新前保存正文和幂等键，避免重复安排未来触发。
-  sessionStorage.setItem(key(ownerId), JSON.stringify(value))
+  recoverySession.setItem(key(ownerId), JSON.stringify(value))
 }
 export function readScheduleCreation(ownerId: string): ScheduleCreation | null {
-  const raw = sessionStorage.getItem(key(ownerId))
+  const raw = recoverySession.getItem(key(ownerId))
   if (!raw) return null
   const value = JSON.parse(raw) as ScheduleCreation
   if (
@@ -22,5 +23,5 @@ export function readScheduleCreation(ownerId: string): ScheduleCreation | null {
   return value
 }
 export function clearScheduleCreation(ownerId: string) {
-  sessionStorage.removeItem(key(ownerId))
+  recoverySession.removeItem(key(ownerId))
 }

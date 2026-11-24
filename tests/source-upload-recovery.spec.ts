@@ -1,3 +1,4 @@
+import { protocolResponse, fixtureProtocolHeaders } from './protocol-fixture'
 import { expect, test, type Page } from '@playwright/test'
 import type { SourceUpload } from '../src/modules/knowledge/source-upload'
 
@@ -9,11 +10,19 @@ const assetId = '70000000-0000-4000-8000-000000000003'
 async function prepare(page: Page, title: string) {
   // 两个页面共享真实IndexedDB，但使用独立内存快照，复现标签页之间的竞争。
   await page.route('**/upload-recovery-test', (route) =>
-    route.fulfill({ contentType: 'text/html', body: '<!doctype html><title>上传恢复测试</title>' })
+    route.fulfill(
+      protocolResponse({
+        contentType: 'text/html',
+        body: '<!doctype html><title>上传恢复测试</title><script type="module" src="/@vite/client"></script>',
+      })
+    )
   )
   await page.goto('/upload-recovery-test')
   await page.evaluate(
-    async ({ ownerId, knowledgeId, title }) => {
+    async ({ ownerId, knowledgeId, title, headers }) => {
+      await import('/@vite/client')
+      const { clientRuntime } = await import('/src/modules/shared/runtime-protocol.ts')
+      if (!clientRuntime.observe(new Headers(headers), true)) throw new Error('夹具协议握手失败')
       const { sourceDigest } = await import('/src/modules/knowledge/source-upload.ts')
       const blob = new Blob([title], { type: 'text/plain' })
       ;(window as UploadWindow).upload = {
@@ -36,7 +45,7 @@ async function prepare(page: Page, title: string) {
         sourceKey: crypto.randomUUID(),
       }
     },
-    { ownerId, knowledgeId, title }
+    { ownerId, knowledgeId, title, headers: fixtureProtocolHeaders }
   )
 }
 
@@ -114,38 +123,10 @@ test('同一上传的旧快照不能回退进度、误删未知请求或恢复�
   expect((await read(other))?.blob).toBe('新原件')
 })
 
-test('旧版IndexedDB记录升级后保留原件与请求身份，清理后拒绝迟到写回', async ({ page }) => {
-  await prepare(page, '旧原件')
-  const originalKey = await page.evaluate(async () => {
-    const state = (window as UploadWindow).upload
-    // Dexie的版本1对应原生IndexedDB版本10，构造升级前真实记录。
-    await new Promise<void>((resolve, reject) => {
-      const request = indexedDB.open('aippt-source-upload', 10)
-      request.onupgradeneeded = () => {
-        const table = request.result.createObjectStore('uploads', {
-          keyPath: ['ownerId', 'knowledgeId'],
-        })
-        table.createIndex('ownerId', 'ownerId')
-      }
-      request.onerror = () => reject(request.error)
-      request.onsuccess = () => {
-        const transaction = request.result.transaction('uploads', 'readwrite')
-        transaction.objectStore('uploads').put(state)
-        transaction.oncomplete = () => {
-          request.result.close()
-          resolve()
-        }
-        transaction.onabort = () => reject(transaction.error)
-      }
-    })
-    return state.sourceKey
-  })
-  expect(await read(page, true)).toMatchObject({
-    sourceKey: originalKey,
-    blob: '旧原件',
-    recoveryRevision: 1,
-  })
+test('当前上传被账号清理后拒绝迟到写回', async ({ page }) => {
+  await prepare(page, '原件')
   expect(await write(page)).toBeNull()
+  await read(page, true)
   await page.evaluate(async (ownerId) => {
     const recovery = await import('/src/modules/knowledge/source-upload-recovery.ts')
     await recovery.clearSourceUploads(ownerId)

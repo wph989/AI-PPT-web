@@ -224,7 +224,7 @@ export function browserExportFixture() {
     editorBuild: 'pptist@82ecf100',
     sourcePolicyVersion: workspace.sourcePolicy.revision,
     citationIds: [],
-    exporterVersion: 'pptist@82ecf100/export-v2',
+    exporterVersion: 'pptist@82ecf100/export-v3',
     contentRevision: version.contentRevision,
     schemaVersion: 1,
     snapshotEncodingVersion: 'jcs-utf8-v1',

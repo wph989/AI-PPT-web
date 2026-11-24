@@ -1,3 +1,4 @@
+import { protocolResponse } from './protocol-fixture'
 import { expect, test } from '@playwright/test'
 import { navigate } from './navigation'
 const id = '00000000-0000-4000-8000-000000000001',
@@ -28,7 +29,7 @@ const frozen = {
   editorBuild: 'pptist@82ecf100',
   sourcePolicyVersion: 4,
   citationIds: [],
-  exporterVersion: 'pptist@82ecf100/export-v2',
+  exporterVersion: 'pptist@82ecf100/export-v3',
   contentRevision: 7,
   schemaVersion: 1,
   snapshotEncodingVersion: 'jcs-utf8-v1',
@@ -61,41 +62,47 @@ test('P10/P31导出历史的加载、下载失败保留记录、焦点与桌面�
     if (path === `/decks/${id}/exports`) {
       await gate
       if (mode === 'failure') {
-        await route.fulfill({
-          status: 503,
-          json: { code: 'UNAVAILABLE', message: '导出历史服务暂不可用' },
-        })
+        await route.fulfill(
+          protocolResponse({
+            status: 503,
+            json: { code: 'UNAVAILABLE', message: '导出历史服务暂不可用' },
+          })
+        )
         return
       }
-      await route.fulfill({
-        json: {
-          items:
-            mode === 'empty'
-              ? []
-              : [
-                  completed,
-                  {
-                    ...completed,
-                    id,
-                    taskId: id,
-                    state: 'waiting_browser',
-                    phase: 'await_browser_file',
-                    manifest: null,
-                    downloadEligible: false,
-                  },
-                ],
-          nextCursor: null,
-          totalCount: null,
-          snapshotAt: now,
-        },
-      })
+      await route.fulfill(
+        protocolResponse({
+          json: {
+            items:
+              mode === 'empty'
+                ? []
+                : [
+                    completed,
+                    {
+                      ...completed,
+                      id,
+                      taskId: id,
+                      state: 'waiting_browser',
+                      phase: 'await_browser_file',
+                      manifest: null,
+                      downloadEligible: false,
+                    },
+                  ],
+            nextCursor: null,
+            totalCount: null,
+            snapshotAt: now,
+          },
+        })
+      )
       return
     }
     if (path === `/exports/${taskId}/download`) {
-      await route.fulfill({
-        status: 503,
-        json: { code: 'STORAGE_UNAVAILABLE', message: '文件空间暂不可用，请重试下载' },
-      })
+      await route.fulfill(
+        protocolResponse({
+          status: 503,
+          json: { code: 'STORAGE_UNAVAILABLE', message: '文件空间暂不可用，请重试下载' },
+        })
+      )
       return
     }
     const data =
@@ -118,10 +125,12 @@ test('P10/P31导出历史的加载、下载失败保留记录、焦点与桌面�
           : path === '/decks'
             ? { items: [deck], nextCursor: null, totalCount: null, snapshotAt: now }
             : null
-    await route.fulfill({
-      status: data ? 200 : 404,
-      json: data ?? { code: 'NOT_FOUND', message: '无夹具' },
-    })
+    await route.fulfill(
+      protocolResponse({
+        status: data ? 200 : 404,
+        json: data ?? { code: 'NOT_FOUND', message: '无夹具' },
+      })
+    )
   })
   await page.goto('/')
   await navigate(page, '我的演示文稿')

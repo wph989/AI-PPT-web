@@ -1,4 +1,5 @@
-import Dexie, { type Table } from 'dexie'
+import type { Dexie, Table } from 'dexie'
+import { recoveryDatabase, recoverySession } from '../shared/recovery-storage'
 import type { PageCandidateReceipt } from '@aippt/protocol/types'
 import { canonicalPageJson, previewSha256 } from './page-preview'
 import type { PendingPreview } from './preview-upload'
@@ -15,11 +16,14 @@ interface PreviewRecovery {
 }
 
 // 不能复用PPTist随页面卸载丢弃的撤销库：这里保存的是尚未确认的真实上传字节。
-const database = new Dexie('aippt-page-preview-recovery') as Dexie & {
-  previews: Table<PreviewRecovery, [string, string]>
-}
-database.version(1).stores({
-  previews: '[ownerId+candidateKey], ownerId, [ownerId+deckId+taskId+draftHash]',
+const getDatabase = recoveryDatabase<
+  Dexie & {
+    previews: Table<PreviewRecovery, [string, string]>
+  }
+>('aippt-page-preview-recovery', (database) => {
+  database.version(1).stores({
+    previews: '[ownerId+candidateKey], ownerId, [ownerId+deckId+taskId+draftHash]',
+  })
 })
 
 function candidateHash(command: PendingPreview): Promise<string> {
@@ -68,9 +72,9 @@ export async function savePreviewRecovery(
   if (command.input.pagePreview!.taskId !== taskId) throw new Error('本地预览任务不一致。')
   const candidateSha256 = await candidateHash(command)
   try {
-    await database.transaction('rw', database.previews, async () => {
+    await getDatabase().transaction('rw', getDatabase().previews, async () => {
       if (!valid()) throw new Error('页面或权限已变化')
-      await database.previews.put({
+      await getDatabase().previews.put({
         ownerId,
         deckId,
         taskId,
@@ -97,8 +101,8 @@ export async function restorePreviewRecovery(
 ): Promise<PreviewRecovery | null> {
   let rows: PreviewRecovery[]
   try {
-    rows = await database.previews
-      .where('[ownerId+deckId+taskId+draftHash]')
+    rows = await getDatabase()
+      .previews.where('[ownerId+deckId+taskId+draftHash]')
       .equals([ownerId, deckId, taskId, receipt.draftHash])
       .toArray()
   } catch {
@@ -132,14 +136,14 @@ export async function restorePreviewRecovery(
 }
 
 export async function removePreviewRecovery(ownerId: string, candidateKey: string): Promise<void> {
-  await database.previews.delete([ownerId, candidateKey])
+  await getDatabase().previews.delete([ownerId, candidateKey])
 }
 
 export async function clearPreviewRecovery(ownerId: string): Promise<void> {
   // 登出时仅清理当前主体，不能清掉其他账号或PPTist自身的数据库。
-  for (let i = sessionStorage.length - 1; i >= 0; i--) {
-    const key = sessionStorage.key(i)
-    if (key?.startsWith(`aippt:page-feedback:${ownerId}:`)) sessionStorage.removeItem(key)
+  for (let i = recoverySession.length - 1; i >= 0; i--) {
+    const key = recoverySession.key(i)
+    if (key?.startsWith(`aippt:page-feedback:${ownerId}:`)) recoverySession.removeItem(key)
   }
-  await database.previews.where('ownerId').equals(ownerId).delete()
+  await getDatabase().previews.where('ownerId').equals(ownerId).delete()
 }

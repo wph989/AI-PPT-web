@@ -1,3 +1,4 @@
+import { recoverySession } from '../shared/recovery-storage'
 import type { CreateDeck } from '@aippt/protocol/types'
 import { publicValidator } from '@aippt/protocol/validate'
 import {
@@ -44,7 +45,7 @@ export interface WorkbenchDraft {
 }
 export const workbenchDraftKey = (ownerId: string) => `aippt:workbench-draft:${ownerId}`
 export function readWorkbenchDraft(ownerId: string): WorkbenchDraft | null {
-  const raw = sessionStorage.getItem(workbenchDraftKey(ownerId))
+  const raw = recoverySession.getItem(workbenchDraftKey(ownerId))
   if (!raw) return null
   const value = JSON.parse(raw) as WorkbenchDraft
   if (
@@ -58,7 +59,7 @@ export function readWorkbenchDraft(ownerId: string): WorkbenchDraft | null {
   return value
 }
 export function readTopicCreation(ownerId: string): TopicCreation | null {
-  const raw = sessionStorage.getItem(topicCreationKey(ownerId))
+  const raw = recoverySession.getItem(topicCreationKey(ownerId))
   if (!raw) return null
   const value = JSON.parse(raw) as TopicCreation
   if (
@@ -105,9 +106,9 @@ export function readTopicCreation(ownerId: string): TopicCreation | null {
   return value
 }
 export function saveTopicCreation(value: TopicCreation) {
-  sessionStorage.setItem(topicCreationKey(value.ownerId), JSON.stringify(value))
+  recoverySession.setItem(topicCreationKey(value.ownerId), JSON.stringify(value))
 }
 export function clearTopicCreation(ownerId: string) {
-  sessionStorage.removeItem(topicCreationKey(ownerId))
-  sessionStorage.removeItem(workbenchDraftKey(ownerId))
+  recoverySession.removeItem(topicCreationKey(ownerId))
+  recoverySession.removeItem(workbenchDraftKey(ownerId))
 }

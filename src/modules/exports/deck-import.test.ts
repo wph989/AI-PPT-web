@@ -254,6 +254,35 @@ describe('Office 修改版云端导入', () => {
     })
   })
 
+  it.each([undefined, true])(
+    '本地容量预检失败保留模型、请求身份及既有发送状态 %s',
+    async (attempted) => {
+      const f = await fixture()
+      f.state.uploadId = f.state.ownerId
+      f.state.importAttempted = attempted
+      f.upload.status = 'ready'
+      f.upload.assetId = f.state.ownerId
+      f.upload.actualSha256 = f.state.input.sha256
+      const original = vi.mocked(api.request).getMockImplementation()!
+      vi.mocked(api.request).mockImplementation(async (path, options) => {
+        await Promise.resolve()
+        if (path === '/deck-imports')
+          throw new ApiError(413, 'REQUEST_TOO_LARGE', '请求超过容量预算', null, true)
+        return original(path, options)
+      })
+      const model = structuredClone(f.state.normalizedModel)
+      await expect(resumeDeckImport(f.state, f.persist, () => true, vi.fn())).rejects.toThrow(
+        '请求超过容量预算'
+      )
+      expect(f.state.importAttempted).toBe(attempted)
+      expect(f.state.normalizedModel).toEqual(model)
+      expect(f.state.importKey).toBe('original-import')
+      expect(f.state.importRejected).toBeUndefined()
+      expect(f.state.terminal).toBeUndefined()
+      expect(f.persist).toHaveBeenLastCalledWith()
+    }
+  )
+
   it('创建导入被明确拒绝时保存终止状态，不能无限重试同一记录', async () => {
     const f = await fixture()
     f.state.uploadId = f.state.ownerId

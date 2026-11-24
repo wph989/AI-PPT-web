@@ -1,3 +1,4 @@
+import { protocolResponse } from './protocol-fixture'
 import { expect, test, type Page } from '@playwright/test'
 import { publicValidator } from '@aippt/protocol/validate'
 import { navigate, openConversation } from './navigation'
@@ -6,7 +7,9 @@ import { draftFixture, draftIds, draftNow, hash, updateDraftHashes } from './pag
 async function recoveryCount(page: Page) {
   return page.evaluate(async () => {
     const db = await new Promise<IDBDatabase>((resolve, reject) => {
-      const request = indexedDB.open('aippt-page-preview-recovery')
+      const request = indexedDB.open(
+        'aippt:0.5.0:document-rules.v1:00000000-0000-4000-8000-000000000099:aippt-page-preview-recovery'
+      )
       request.onsuccess = () => resolve(request.result)
       request.onerror = () => reject(request.error)
     })
@@ -45,23 +48,27 @@ async function routeDraft(
     const path = new URL(route.request().url()).pathname.replace('/api/v1', '')
     if (path === `/decks/${draftIds.deck}/plans/1`) {
       if (route.request().headers()['x-workspace-id'] !== workspaceId)
-        return route.fulfill({
-          status: 404,
-          json: { code: 'RESOURCE_NOT_FOUND', message: '目标范围不匹配' },
+        return route.fulfill(
+          protocolResponse({
+            status: 404,
+            json: { code: 'RESOURCE_NOT_FOUND', message: '目标范围不匹配' },
+          })
+        )
+      return route.fulfill(
+        protocolResponse({
+          json: {
+            deckId: draftIds.deck,
+            taskId: draftIds.task,
+            instructionId: draftIds.step,
+            planVersion: 1,
+            status: 'active',
+            steps: [],
+            preservedPageIds: [],
+            pendingDecisions: [],
+            createdAt: draftNow,
+          },
         })
-      return route.fulfill({
-        json: {
-          deckId: draftIds.deck,
-          taskId: draftIds.task,
-          instructionId: draftIds.step,
-          planVersion: 1,
-          status: 'active',
-          steps: [],
-          preservedPageIds: [],
-          pendingDecisions: [],
-          createdAt: draftNow,
-        },
-      })
+      )
     }
     if (path.endsWith('/page-draft') || path.endsWith('/conversion-diagnostics'))
       expect(route.request().headers()['x-workspace-id']).toBe(workspaceId)
@@ -72,17 +79,19 @@ async function routeDraft(
       }
       requests.push(request)
       const status = diagnostic?.(request) ?? 202
-      await route.fulfill({
-        status,
-        json:
-          status === 202
-            ? {
-                ...fixture.envelope.receipt,
-                draftHash: (request.body as { draftHash: string }).draftHash,
-                state: 'conversion_failed',
-              }
-            : { code: 'UNAVAILABLE', message: '反馈结果尚未确认' },
-      })
+      await route.fulfill(
+        protocolResponse({
+          status,
+          json:
+            status === 202
+              ? {
+                  ...fixture.envelope.receipt,
+                  draftHash: (request.body as { draftHash: string }).draftHash,
+                  state: 'conversion_failed',
+                }
+              : { code: 'UNAVAILABLE', message: '反馈结果尚未确认' },
+        })
+      )
       return
     }
     const data =
@@ -149,10 +158,12 @@ async function routeDraft(
                     : path.endsWith('/page-draft')
                       ? fixture.envelope
                       : null
-    await route.fulfill({
-      status: data ? 200 : 404,
-      json: data ?? { code: 'NOT_FOUND', message: '无夹具' },
-    })
+    await route.fulfill(
+      protocolResponse({
+        status: data ? 200 : 404,
+        json: data ?? { code: 'NOT_FOUND', message: '无夹具' },
+      })
+    )
   })
   return requests
 }
@@ -183,17 +194,22 @@ test('候选已就绪时仍须等待任务进入页面交接，才能独立确�
     fixture.envelope.receipt.state = 'adopted'
     fixture.envelope.receipt.operationId = draftIds.shape
     fixture.envelope.receipt.contentRevision = 2
-    await route.fulfill({ json: fixture.envelope.receipt })
+    await route.fulfill(protocolResponse({ json: fixture.envelope.receipt }))
   })
   await open(page)
   const adopt = page.getByRole('button', { name: '确认采用此页面', exact: true })
   await expect(adopt).toBeDisabled()
   await expect(page.getByText('Agent 正在完成本轮，进入页面交接后可确认采用。')).toBeVisible()
   expect(adoptions).toBe(0)
-  for (const width of [1440, 1920, 2560, 390]) {
-    await page.setViewportSize({ width, height: width === 390 ? 844 : 1000 })
+  for (const [width, height] of [
+    [1440, 1000],
+    [1920, 1000],
+    [2560, 1000],
+    [1440, 800],
+  ]) {
+    await page.setViewportSize({ width, height })
     await page.screenshot({
-      path: info.outputPath(`candidate-handoff-${width}.png`),
+      path: info.outputPath(`candidate-handoff-${width}x${height}.png`),
       fullPage: true,
     })
   }
@@ -240,20 +256,29 @@ for (const expired of [false, true]) {
     const fixture = draftFixture()
     await routeDraft(page, fixture)
     await page.route('**/api/v1/uploads', (route) =>
-      route.fulfill({ status: 503, json: { code: 'UNAVAILABLE', message: '创建结果未知' } })
+      route.fulfill(
+        protocolResponse({ status: 503, json: { code: 'UNAVAILABLE', message: '创建结果未知' } })
+      )
     )
     let loggedOut = false
     await page.route('**/api/v1/auth/logout', (route) => {
       loggedOut = true
       return route.fulfill(
-        expired
-          ? { status: 401, json: { code: 'SESSION_EXPIRED', message: '会话已过期' } }
-          : { json: { localSessionRevoked: true, endSessionUrl: null } }
+        protocolResponse(
+          expired
+            ? { status: 401, json: { code: 'SESSION_EXPIRED', message: '会话已过期' } }
+            : { json: { localSessionRevoked: true, endSessionUrl: null } }
+        )
       )
     })
     await page.route('**/api/v1/me', (route) =>
       loggedOut
-        ? route.fulfill({ status: 401, json: { code: 'SESSION_EXPIRED', message: '会话已过期' } })
+        ? route.fulfill(
+            protocolResponse({
+              status: 401,
+              json: { code: 'SESSION_EXPIRED', message: '会话已过期' },
+            })
+          )
         : route.fallback()
     )
     await open(page)
@@ -302,7 +327,9 @@ for (const expired of [false, true]) {
     expect(
       await page.evaluate(() =>
         Object.keys(sessionStorage).some((key) =>
-          key.startsWith(`aippt:page-feedback:00000000-0000-4000-8000-000000000001:`)
+          key.startsWith(
+            `aippt:0.5.0:document-rules.v1:00000000-0000-4000-8000-000000000099:aippt:page-feedback:00000000-0000-4000-8000-000000000001:`
+          )
         )
       )
     ).toBe(false)
@@ -332,14 +359,16 @@ for (const { enabled, partial, workspaceId } of [
     await page.route('https://preview.example/**', async (route) => {
       puts++
       bytes.push(route.request().postDataBuffer()!)
-      await route.fulfill({
-        status: partial && puts === 1 ? 503 : 200,
-        headers: {
-          etag: '"png-etag"',
-          'access-control-allow-origin': '*',
-          'access-control-expose-headers': 'etag',
-        },
-      })
+      await route.fulfill(
+        protocolResponse({
+          status: partial && puts === 1 ? 503 : 200,
+          headers: {
+            etag: '"png-etag"',
+            'access-control-allow-origin': '*',
+            'access-control-expose-headers': 'etag',
+          },
+        })
+      )
     })
     await page.route('**/api/v1/**', async (route) => {
       const req = route.request(),
@@ -375,25 +404,27 @@ for (const { enabled, partial, workspaceId } of [
           pagePreview: input.pagePreview,
         }
         expect(publicValidator.check('UploadSession', upload)).toEqual([])
-        await route.fulfill({ json: upload })
+        await route.fulfill(protocolResponse({ json: upload }))
         return
       }
       if (path.endsWith('/completion')) {
         expect(req.headers()['x-workspace-id']).toBeUndefined()
         completions++
         status = partial ? 'ready' : 'verifying'
-        await route.fulfill({
-          status: partial ? 202 : 503,
-          json: partial
-            ? {
-                requestId: uploadId,
-                resourceId: uploadId,
-                taskId: draftIds.task,
-                statusUrl: `/api/v1/tasks/${draftIds.task}`,
-                resourceUrl: `/api/v1/uploads/${uploadId}`,
-              }
-            : { code: 'UNAVAILABLE', message: '上传完成响应丢失' },
-        })
+        await route.fulfill(
+          protocolResponse({
+            status: partial ? 202 : 503,
+            json: partial
+              ? {
+                  requestId: uploadId,
+                  resourceId: uploadId,
+                  taskId: draftIds.task,
+                  statusUrl: `/api/v1/tasks/${draftIds.task}`,
+                  resourceUrl: `/api/v1/uploads/${uploadId}`,
+                }
+              : { code: 'UNAVAILABLE', message: '上传完成响应丢失' },
+          })
+        )
         return
       }
       if (path.endsWith('/page-candidates')) {
@@ -417,7 +448,7 @@ for (const { enabled, partial, workspaceId } of [
           visualReviewStatus: enabled ? 'pending' : 'skipped',
           proposalMessageId: uploadId,
         }
-        await route.fulfill({ status: 202, json: fixture.envelope.receipt })
+        await route.fulfill(protocolResponse({ status: 202, json: fixture.envelope.receipt }))
         return
       }
       if (path.endsWith('/adoption')) {
@@ -430,7 +461,7 @@ for (const { enabled, partial, workspaceId } of [
           operationId: uploadId,
           contentRevision: 2,
         }
-        await route.fulfill({ json: fixture.envelope.receipt })
+        await route.fulfill(protocolResponse({ json: fixture.envelope.receipt }))
         return
       }
       await route.fallback()
@@ -765,13 +796,15 @@ test('草稿迟到响应不覆盖重开后的新页，撤权清除原生预览�
       first = false
       markDraftRequested()
       await delayed
-      await route.fulfill({ json: previous })
+      await route.fulfill(protocolResponse({ json: previous }))
       markDraftDelivered()
     } else
-      await route.fulfill({
-        status: deny ? 403 : 200,
-        json: deny ? { code: 'FORBIDDEN', message: '页面读取权限已撤销' } : fixture.envelope,
-      })
+      await route.fulfill(
+        protocolResponse({
+          status: deny ? 403 : 200,
+          json: deny ? { code: 'FORBIDDEN', message: '页面读取权限已撤销' } : fixture.envelope,
+        })
+      )
   })
   await open(page)
   await expect(page.getByText('正在读取后台页面草稿…')).toBeVisible()

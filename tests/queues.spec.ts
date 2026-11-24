@@ -1,3 +1,4 @@
+import { protocolResponse } from './protocol-fixture'
 import { expect, test } from '@playwright/test'
 import { navigate } from './navigation'
 
@@ -27,17 +28,21 @@ test('队列概览独立权限、真实状态区分、读取失败保留快照�
     else if (path === '/queues') {
       reads++
       if (reads === 2) {
-        await route.fulfill({
-          status: 503,
-          json: { code: 'QUEUE_OBSERVATION_UNAVAILABLE', message: '队列状态暂时无法读取' },
-        })
+        await route.fulfill(
+          protocolResponse({
+            status: 503,
+            json: { code: 'QUEUE_OBSERVATION_UNAVAILABLE', message: '队列状态暂时无法读取' },
+          })
+        )
         return
       }
       if (reads === 4) {
-        await route.fulfill({
-          status: 403,
-          json: { code: 'PERMISSION_DENIED', message: '当前账号没有队列读取权限' },
-        })
+        await route.fulfill(
+          protocolResponse({
+            status: 403,
+            json: { code: 'PERMISSION_DENIED', message: '当前账号没有队列读取权限' },
+          })
+        )
         return
       }
       body = {
@@ -68,10 +73,12 @@ test('队列概览独立权限、真实状态区分、读取失败保留快照�
         snapshotAt: now,
       }
     } else {
-      await route.fulfill({ status: 503, json: { code: 'UNAVAILABLE', message: '其他设置未核验' } })
+      await route.fulfill(
+        protocolResponse({ status: 503, json: { code: 'UNAVAILABLE', message: '其他设置未核验' } })
+      )
       return
     }
-    await route.fulfill({ json: body })
+    await route.fulfill(protocolResponse({ json: body }))
   })
   await page.goto('/')
   await navigate(page, '运行设置')

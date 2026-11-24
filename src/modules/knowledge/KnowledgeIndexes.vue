@@ -70,6 +70,8 @@
   </section>
 </template>
 <script setup lang="ts">
+import { recoverySession } from '../shared/recovery-storage'
+
 import LoadMoreButton from '../ui/LoadMoreButton.vue'
 import ResourceTable from '../ui/ResourceTable.vue'
 import { ElTableColumn, ElButton } from 'element-plus'
@@ -118,8 +120,8 @@ const options = () =>
 let active = true,
   timer: ReturnType<typeof setTimeout> | undefined
 function persist() {
-  if (pending.value) sessionStorage.setItem(storageKey, JSON.stringify(pending.value))
-  else sessionStorage.removeItem(storageKey)
+  if (pending.value) recoverySession.setItem(storageKey, JSON.stringify(pending.value))
+  else recoverySession.removeItem(storageKey)
 }
 async function readIndexes(cursor?: string) {
   try {
@@ -254,7 +256,7 @@ async function rebuild() {
 }
 onMounted(() => {
   try {
-    const saved = JSON.parse(sessionStorage.getItem(storageKey) ?? 'null') as typeof pending.value
+    const saved = JSON.parse(recoverySession.getItem(storageKey) ?? 'null') as typeof pending.value
     if (saved && !publicValidator.check('KnowledgeRebuildInput', saved.body).length)
       pending.value = saved
   } catch {

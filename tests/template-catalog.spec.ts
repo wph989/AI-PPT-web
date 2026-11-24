@@ -1,3 +1,4 @@
+import { protocolResponse } from './protocol-fixture'
 import { expect, test, type Page } from '@playwright/test'
 import { navigate } from './navigation'
 
@@ -42,36 +43,44 @@ async function fixture(page: Page, mode: 'filters' | 'unknown' | 'conflict' | 'r
           revision: 2,
           catalogMetadata: { purpose: '其他窗口更新', style: '品牌风格' },
         }
-        return route.fulfill({
-          status: 412,
-          json: { code: 'PRECONDITION_FAILED', message: '目录已更新', retryable: false },
-        })
+        return route.fulfill(
+          protocolResponse({
+            status: 412,
+            json: { code: 'PRECONDITION_FAILED', message: '目录已更新', retryable: false },
+          })
+        )
       }
       current = { ...current, revision: 2, catalogMetadata: request.postDataJSON() }
       return route.abort('failed')
     }
     if (path === '/auth/logout')
-      return route.fulfill({ json: { localSessionRevoked: true, endSessionUrl: null } })
+      return route.fulfill(
+        protocolResponse({ json: { localSessionRevoked: true, endSessionUrl: null } })
+      )
     if (path === '/templates') {
       queries.push(url.searchParams)
       if (failed)
-        return route.fulfill({
-          status: 503,
-          json: { code: 'TEMPORARY_UNAVAILABLE', message: '目录暂时不可用', retryable: true },
-        })
+        return route.fulfill(
+          protocolResponse({
+            status: 503,
+            json: { code: 'TEMPORARY_UNAVAILABLE', message: '目录暂时不可用', retryable: true },
+          })
+        )
       if (
         url.searchParams.get('purpose') &&
         !current.catalogMetadata.purpose.includes(url.searchParams.get('purpose')!)
       )
-        return route.fulfill({ json: list([]) })
+        return route.fulfill(protocolResponse({ json: list([]) }))
       const next = url.searchParams.has('cursor')
-      return route.fulfill({
-        json: list(
-          next ? [{ ...current, id: secondId, name: '第二页模板' }] : [current],
-          next ? null : 'page-two',
-          11
-        ),
-      })
+      return route.fulfill(
+        protocolResponse({
+          json: list(
+            next ? [{ ...current, id: secondId, name: '第二页模板' }] : [current],
+            next ? null : 'page-two',
+            11
+          ),
+        })
+      )
     }
     const data =
       path === '/me'
@@ -92,7 +101,7 @@ async function fixture(page: Page, mode: 'filters' | 'unknown' | 'conflict' | 'r
         : path === `/templates/${id}`
           ? current
           : list([])
-    return route.fulfill({ json: data })
+    return route.fulfill(protocolResponse({ json: data }))
   })
   await page.goto('/')
   await navigate(page, '模板与布局')
@@ -204,8 +213,8 @@ test('目录保存响应丢失后刷新，核对原结果且不重复PUT', async
       fullPage: true,
     })
   }
-  const orphanKey = `aippt:template-catalog:${owner}:personal:${secondId}`
-  const otherKey = `aippt:template-catalog:${secondId}:personal:${id}`
+  const orphanKey = `aippt:0.5.0:document-rules.v1:00000000-0000-4000-8000-000000000099:aippt:template-catalog:${owner}:personal:${secondId}`
+  const otherKey = `aippt:0.5.0:document-rules.v1:00000000-0000-4000-8000-000000000099:aippt:template-catalog:${secondId}:personal:${id}`
   await page.evaluate(
     ({ orphanKey, otherKey }) => {
       sessionStorage.setItem(orphanKey, 'original-request')

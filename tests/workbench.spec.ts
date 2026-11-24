@@ -1,3 +1,4 @@
+import { protocolResponse } from './protocol-fixture'
 import { createHash } from 'node:crypto'
 import { expect, test, type Page } from '@playwright/test'
 import { navigate, selectPageSize } from './navigation'
@@ -94,10 +95,12 @@ async function fixture(
     const request = route.request()
     const path = new URL(request.url()).pathname.replace('/api/v1', '')
     if (path === '/decks' && mode === 'failure') {
-      await route.fulfill({
-        status: 503,
-        json: { code: 'UNAVAILABLE', message: '文稿服务暂不可用' },
-      })
+      await route.fulfill(
+        protocolResponse({
+          status: 503,
+          json: { code: 'UNAVAILABLE', message: '文稿服务暂不可用' },
+        })
+      )
       return
     }
     const list = (items: unknown[]) => ({
@@ -113,13 +116,15 @@ async function fixture(
       const body = request.postDataJSON() as { title?: string }
       creates.push({ key: request.headers()['idempotency-key'], body })
       workspace.deck.title = body.title ?? deck.title
-      await route.fulfill({
-        status: 201,
-        json: {
-          deck: { ...deck, title: body.title ?? deck.title },
-          initializationTaskId: null,
-        },
-      })
+      await route.fulfill(
+        protocolResponse({
+          status: 201,
+          json: {
+            deck: { ...deck, title: body.title ?? deck.title },
+            initializationTaskId: null,
+          },
+        })
+      )
       return
     }
     if (path === `/decks/${id}/source-policies` && request.method() === 'POST') {
@@ -129,41 +134,54 @@ async function fixture(
         body: request.postDataJSON(),
       })
       if (sourceMode === 'rejected' && policies.length === 1)
-        return route.fulfill({
-          status: 422,
-          json: { code: 'SOURCE_VERSION_SELECTION_INVALID', message: '所选资料已停用，请重新选择' },
-        })
+        return route.fulfill(
+          protocolResponse({
+            status: 422,
+            json: {
+              code: 'SOURCE_VERSION_SELECTION_INVALID',
+              message: '所选资料已停用，请重新选择',
+            },
+          })
+        )
       if (sourceMode === 'conflict' && policies.length === 1) {
         workspace.sourcePolicy = {
           ...workspace.sourcePolicy,
           revision: 2,
           policy: { ...workspace.sourcePolicy.policy, mode: 'mixed', webSearch: true },
         }
-        return route.fulfill({
-          status: 412,
-          json: { code: 'REVISION_CONFLICT', message: '来源范围已被另一窗口修改' },
-        })
+        return route.fulfill(
+          protocolResponse({
+            status: 412,
+            json: { code: 'REVISION_CONFLICT', message: '来源范围已被另一窗口修改' },
+          })
+        )
       }
       if (sourceMode === 'unknown' && policies.length === 1)
-        return route.fulfill({
-          status: 503,
-          json: { code: 'UNAVAILABLE', message: '来源保存结果尚未确认' },
-        })
+        return route.fulfill(
+          protocolResponse({
+            status: 503,
+            json: { code: 'UNAVAILABLE', message: '来源保存结果尚未确认' },
+          })
+        )
       workspace.sourcePolicy = {
         ...workspace.sourcePolicy,
         revision: workspace.sourcePolicy.revision + 1,
         policy: request.postDataJSON(),
       }
       if (sourceMode === 'committed' && policies.length === 1)
-        return route.fulfill({ status: 503, json: { message: '来源已保存但回执丢失' } })
-      return route.fulfill({ status: 201, json: workspace.sourcePolicy })
+        return route.fulfill(
+          protocolResponse({ status: 503, json: { message: '来源已保存但回执丢失' } })
+        )
+      return route.fulfill(protocolResponse({ status: 201, json: workspace.sourcePolicy }))
     }
     if (path === `/decks/${id}/messages` && request.method() === 'POST') {
       messages.push(request.postDataJSON())
-      return route.fulfill({
-        status: 503,
-        json: { code: 'UNAVAILABLE', message: '消息结果待核对' },
-      })
+      return route.fulfill(
+        protocolResponse({
+          status: 503,
+          json: { code: 'UNAVAILABLE', message: '消息结果待核对' },
+        })
+      )
     }
     const bodies: Record<string, unknown> = {
       '/me': {
@@ -253,10 +271,12 @@ async function fixture(
           : []
       ),
     }
-    await route.fulfill({
-      status: bodies[path] ? 200 : 404,
-      json: bodies[path] ?? { code: 'NOT_FOUND', message: '无夹具' },
-    })
+    await route.fulfill(
+      protocolResponse({
+        status: bodies[path] ? 200 : 404,
+        json: bodies[path] ?? { code: 'NOT_FOUND', message: '无夹具' },
+      })
+    )
   })
   await page.goto('/')
   await expect(page.getByRole('heading', { name: '创作工作台' })).toBeVisible()
@@ -357,30 +377,32 @@ test('资料管理弹窗滚动时固定标题不被页签覆盖', async ({ page 
   ])
   const knowledgeId = '00000000-0000-4000-8000-000000000021'
   await page.route(`**/api/v1/knowledge-bases/${knowledgeId}/documents**`, (route) =>
-    route.fulfill({
-      json: {
-        items: Array.from({ length: 10 }, (_, index) => ({
-          id: `00000000-0000-4000-8000-${String(index + 100).padStart(12, '0')}`,
-          knowledgeBaseId: knowledgeId,
-          title: `经营资料 ${index + 1}`,
-          revision: 1,
-          status: 'available',
-          currentVersionId: `00000000-0000-4000-8000-${String(index + 200).padStart(12, '0')}`,
-          indexGeneration: 0,
-          activeTaskId: null,
-          enabled: true,
-          assetName: `经营资料-${index + 1}.md`,
-          pendingVersionId: null,
-          permissionVersion: 1,
-          deletionRevision: 0,
-          excerptPolicy: null,
-          cleanupTaskId: null,
-        })),
-        nextCursor: null,
-        totalCount: 10,
-        snapshotAt: now,
-      },
-    })
+    route.fulfill(
+      protocolResponse({
+        json: {
+          items: Array.from({ length: 10 }, (_, index) => ({
+            id: `00000000-0000-4000-8000-${String(index + 100).padStart(12, '0')}`,
+            knowledgeBaseId: knowledgeId,
+            title: `经营资料 ${index + 1}`,
+            revision: 1,
+            status: 'available',
+            currentVersionId: `00000000-0000-4000-8000-${String(index + 200).padStart(12, '0')}`,
+            indexGeneration: 0,
+            activeTaskId: null,
+            enabled: true,
+            assetName: `经营资料-${index + 1}.md`,
+            pendingVersionId: null,
+            permissionVersion: 1,
+            deletionRevision: 0,
+            excerptPolicy: null,
+            cleanupTaskId: null,
+          })),
+          nextCursor: null,
+          totalCount: 10,
+          snapshotAt: now,
+        },
+      })
+    )
   )
   await page.getByRole('button', { name: '＋ 添加资料或知识库', exact: true }).click()
   const dialog = page.getByRole('dialog', { name: '添加资料或知识库', exact: true })
@@ -539,10 +561,12 @@ test('首页资料读取失败可重试，没有编辑权限时不创建带资�
   let reads = 0
   await page.route('**/api/v1/knowledge-bases?**', async (route) => {
     if (++reads === 1)
-      return route.fulfill({
-        status: 503,
-        json: { code: 'UNAVAILABLE', message: '知识库暂不可用' },
-      })
+      return route.fulfill(
+        protocolResponse({
+          status: 503,
+          json: { code: 'UNAVAILABLE', message: '知识库暂不可用' },
+        })
+      )
     await route.fallback()
   })
   await page.getByRole('button', { name: /^＋ 添加资料或知识库/ }).click()
@@ -599,7 +623,7 @@ test('首页资料及整库范围随主题保存，刷新保留选择，发送�
   await expect(page.getByRole('heading', { name: '年度经营复盘' })).toBeVisible()
   const saved = await page.evaluate(
     (key) => JSON.parse(sessionStorage.getItem(key)!),
-    `aippt:conversation:${id}:${id}`
+    `aippt:0.5.0:document-rules.v1:00000000-0000-4000-8000-000000000099:aippt:conversation:${id}:${id}`
   )
   expect(saved.attachments).toHaveLength(1)
   expect(f.policies).toHaveLength(1)
@@ -627,15 +651,31 @@ test('退出清理工作台主题与资料选择，重新进入不恢复上个�
   await picker.getByLabel('使用整个知识库：年度经营知识库').check()
   await picker.getByRole('button', { name: '确认选择', exact: true }).click()
   await expect
-    .poll(() => page.evaluate((id) => sessionStorage.getItem(`aippt:workbench-draft:${id}`), id))
+    .poll(() =>
+      page.evaluate(
+        (id) =>
+          sessionStorage.getItem(
+            `aippt:0.5.0:document-rules.v1:00000000-0000-4000-8000-000000000099:aippt:workbench-draft:${id}`
+          ),
+        id
+      )
+    )
     .not.toBeNull()
   await page.route('**/api/v1/auth/logout', (route) =>
-    route.fulfill({ json: { localSessionRevoked: true, endSessionUrl: null } })
+    route.fulfill(protocolResponse({ json: { localSessionRevoked: true, endSessionUrl: null } }))
   )
   await page.getByRole('button', { name: '账号菜单', exact: true }).click()
   await page.getByRole('menuitem', { name: '退出登录', exact: true }).click()
   await expect
-    .poll(() => page.evaluate((id) => sessionStorage.getItem(`aippt:workbench-draft:${id}`), id))
+    .poll(() =>
+      page.evaluate(
+        (id) =>
+          sessionStorage.getItem(
+            `aippt:0.5.0:document-rules.v1:00000000-0000-4000-8000-000000000099:aippt:workbench-draft:${id}`
+          ),
+        id
+      )
+    )
     .toBeNull()
   await page.reload()
   await expect(page.getByLabel('演示主题')).toHaveValue('')
@@ -687,10 +727,12 @@ test('首页空库新建、上传未知后刷新恢复、解析后选择版本�
   }
   await page.route('**/workbench-part', async (route) => {
     expect(route.request().postDataBuffer()).toEqual(original)
-    await route.fulfill({
-      status: 200,
-      headers: { etag: '"part"', 'access-control-expose-headers': 'etag' },
-    })
+    await route.fulfill(
+      protocolResponse({
+        status: 200,
+        headers: { etag: '"part"', 'access-control-expose-headers': 'etag' },
+      })
+    )
   })
   await page.route('**/api/v1/**', async (route) => {
     const req = route.request(),
@@ -704,70 +746,78 @@ test('首页空库新建、上传未知后刷新恢复、解析后选择版本�
         })
         expect(req.headers()['idempotency-key']).toBeTruthy()
         created = true
-        return route.fulfill({ status: 201, json: knowledge })
+        return route.fulfill(protocolResponse({ status: 201, json: knowledge }))
       }
-      return route.fulfill({ json: list(created ? [knowledge] : []) })
+      return route.fulfill(protocolResponse({ json: list(created ? [knowledge] : []) }))
     }
     if (path === '/uploads' || path === `/uploads/${asset}`) {
       if (req.method() === 'POST') uploadCreates++
-      return route.fulfill({
-        json: {
-          id: asset,
-          purpose: 'source',
-          status: completed ? 'ready' : 'uploading',
-          expiresAt: now,
-          revision: completed ? 2 : 1,
-          taskId: asset,
-          failure: null,
-          configVersion: 1,
-          pagePreview: null,
-          assetId: completed ? asset : null,
-          actualSha256: completed ? createHash('sha256').update(original).digest('hex') : null,
-          parts: completed
-            ? []
-            : [
-                {
-                  partNumber: 1,
-                  offsetBytes: 0,
-                  lengthBytes: original.length,
-                  url: `${baseURL}/workbench-part`,
-                },
-              ],
-        },
-      })
+      return route.fulfill(
+        protocolResponse({
+          json: {
+            id: asset,
+            purpose: 'source',
+            status: completed ? 'ready' : 'uploading',
+            expiresAt: now,
+            revision: completed ? 2 : 1,
+            taskId: asset,
+            failure: null,
+            configVersion: 1,
+            pagePreview: null,
+            assetId: completed ? asset : null,
+            actualSha256: completed ? createHash('sha256').update(original).digest('hex') : null,
+            parts: completed
+              ? []
+              : [
+                  {
+                    partNumber: 1,
+                    offsetBytes: 0,
+                    lengthBytes: original.length,
+                    url: `${baseURL}/workbench-part`,
+                  },
+                ],
+          },
+        })
+      )
     }
     if (path === `/uploads/${asset}/completion`) {
       completed = true
-      return route.fulfill({
-        status: 202,
-        json: {
-          requestId: asset,
-          resourceId: asset,
-          taskId: asset,
-          statusUrl: `/api/v1/uploads/${asset}`,
-          resourceUrl: `/api/v1/assets/${asset}`,
-        },
-      })
+      return route.fulfill(
+        protocolResponse({
+          status: 202,
+          json: {
+            requestId: asset,
+            resourceId: asset,
+            taskId: asset,
+            statusUrl: `/api/v1/uploads/${asset}`,
+            resourceUrl: `/api/v1/assets/${asset}`,
+          },
+        })
+      )
     }
     if (path === `/knowledge-bases/${kb}/documents`) {
       if (req.method() === 'POST') {
         registrations.push({ key: req.headers()['idempotency-key'], body: req.postDataJSON() })
         if (registrations.length === 1)
-          return route.fulfill({ status: 503, json: { message: '资料登记结果待核对' } })
+          return route.fulfill(
+            protocolResponse({ status: 503, json: { message: '资料登记结果待核对' } })
+          )
         expect(registrations[1]).toEqual(registrations[0])
         registered = true
-        return route.fulfill({
-          status: 202,
-          json: {
-            requestId: source,
-            resourceId: source,
-            taskId: source,
-            statusUrl: `/api/v1/source-documents/${source}`,
-            resourceUrl: `/api/v1/source-documents/${source}`,
-          },
-        })
+        return route.fulfill(
+          protocolResponse({
+            status: 202,
+            json: {
+              requestId: source,
+              resourceId: source,
+              taskId: source,
+              statusUrl: `/api/v1/source-documents/${source}`,
+              resourceUrl: `/api/v1/source-documents/${source}`,
+            },
+          })
+        )
       }
-      if (!registered) return route.fulfill({ json: list([]) })
+      if (!registered) return route.fulfill(protocolResponse({ json: list([]) }))
     }
     await route.fallback()
   })
@@ -868,14 +918,16 @@ test('工作台新建及最近文稿各类弹窗均使用模态，菜单支持�
 test('首页最近文稿可失败重试，全部文稿支持搜索和清空', async ({ page }) => {
   await fixture(page, 'failure')
   await page.route('**/api/v1/decks?**', (route) =>
-    route.fulfill({
-      json: {
-        items: new URL(route.request().url()).searchParams.has('q') ? [] : [deck],
-        nextCursor: null,
-        totalCount: 1,
-        snapshotAt: now,
-      },
-    })
+    route.fulfill(
+      protocolResponse({
+        json: {
+          items: new URL(route.request().url()).searchParams.has('q') ? [] : [deck],
+          nextCursor: null,
+          totalCount: 1,
+          snapshotAt: now,
+        },
+      })
+    )
   )
   await page.getByRole('button', { name: '重新读取文稿', exact: true }).click()
   await expect(page.getByRole('heading', { name: deck.title })).toBeVisible()
@@ -896,7 +948,9 @@ test('工作台加载状态、示例焦点及两个导航快捷入口清楚可�
   })
   await page.route('**/api/v1/decks?**', async (route) => {
     await pending
-    await route.fulfill({ json: { items: [], nextCursor: null, totalCount: 0, snapshotAt: now } })
+    await route.fulfill(
+      protocolResponse({ json: { items: [], nextCursor: null, totalCount: 0, snapshotAt: now } })
+    )
   })
   await page.reload()
   await expect(page.getByText('正在读取文稿…', { exact: true })).toBeVisible()
@@ -963,11 +1017,15 @@ test('最近文稿封面支持键盘打开，未授权时保持禁用', async ({
   await fixture(page, 'items', ['authoring.read'])
   const { workspace } = draftFixture()
   workspace.deck.title = deck.title
-  await page.route(`**/api/v1/decks/${id}/workspace`, (route) => route.fulfill({ json: workspace }))
+  await page.route(`**/api/v1/decks/${id}/workspace`, (route) =>
+    route.fulfill(protocolResponse({ json: workspace }))
+  )
   await page.route(`**/api/v1/decks/${id}/messages?*`, (route) =>
-    route.fulfill({
-      json: { items: [], nextCursor: null, totalCount: 0, snapshotAt: now },
-    })
+    route.fulfill(
+      protocolResponse({
+        json: { items: [], nextCursor: null, totalCount: 0, snapshotAt: now },
+      })
+    )
   )
   await cover.focus()
   await page.keyboard.press('Enter')
@@ -1008,7 +1066,9 @@ test('P01三张真实封面、长标题与菜单在三档桌面不重叠', async
     },
   ]
   await page.route('**/api/v1/decks?**', (route) =>
-    route.fulfill({ json: { items: cards, totalCount: 3, nextCursor: null, snapshotAt: now } })
+    route.fulfill(
+      protocolResponse({ json: { items: cards, totalCount: 3, nextCursor: null, snapshotAt: now } })
+    )
   )
   await page.route('**/api/v1/decks/*/cover', (route) => {
     const current = cards.find((card) => route.request().url().includes(card.id))!
@@ -1017,7 +1077,7 @@ test('P01三张真实封面、长标题与菜单在三档桌面不重叠', async
     workspace.documentModel.deckId = current.id
     workspace.documentModel.pages = [envelope.draft.semanticPage]
     workspace.documentModel.slideOrder = [envelope.draft.semanticPage.slideId]
-    return route.fulfill({ json: workspace.documentModel })
+    return route.fulfill(protocolResponse({ json: workspace.documentModel }))
   })
   await page.reload()
   await expect(page.locator('.recent-grid .proposal-canvas')).toHaveCount(3)
@@ -1096,15 +1156,17 @@ test('所有文稿卡片显示实际封面，不同比例完整呈现，失败�
   await page.route('**/api/v1/decks?**', (route) => {
     const status = new URL(route.request().url()).searchParams.get('status')
     const items = status === 'trashed' ? [cards[3]] : cards.slice(0, 3)
-    return route.fulfill({
-      json: { items, totalCount: items.length, nextCursor: null, snapshotAt: now },
-    })
+    return route.fulfill(
+      protocolResponse({
+        json: { items, totalCount: items.length, nextCursor: null, snapshotAt: now },
+      })
+    )
   })
   await page.route('**/api/v1/decks/*/cover', (route) => {
     const index = cards.findIndex((card) => route.request().url().includes(card.id))
     if (index === 0 && failedCover)
-      return route.fulfill({ status: 503, json: { message: '封面暂时无法读取' } })
-    return route.fulfill({ json: models[index] })
+      return route.fulfill(protocolResponse({ status: 503, json: { message: '封面暂时无法读取' } }))
+    return route.fulfill(protocolResponse({ json: models[index] }))
   })
   await page.reload()
   await navigate(page, '我的演示文稿')
@@ -1167,10 +1229,12 @@ for (const mode of ['empty', 'denied', 'failure'] as const) {
 test('工作台长异常弹窗内部滚动，关闭入口持续可见且不放宽未知结果保护', async ({ page }, info) => {
   await fixture(page, 'items', ['deck.manage'])
   await page.route(`**/api/v1/decks/${id}`, (route) =>
-    route.fulfill({
-      status: 503,
-      json: { code: 'UNAVAILABLE', message: '文稿暂不可用，请稍后核对。'.repeat(160) },
-    })
+    route.fulfill(
+      protocolResponse({
+        status: 503,
+        json: { code: 'UNAVAILABLE', message: '文稿暂不可用，请稍后核对。'.repeat(160) },
+      })
+    )
   )
   await page.locator('.recent-grid .row-menu-trigger').click()
   await page.getByRole('menuitem', { name: '重命名', exact: true }).click()
@@ -1195,14 +1259,16 @@ test('文稿目录翻页保留搜索，上页复用游标，修改筛选回到�
     const url = new URL(route.request().url())
     requests.push(url.search)
     const second = url.searchParams.has('cursor')
-    await route.fulfill({
-      json: {
-        items: [{ ...deck, title: second ? '第二页文稿' : '第一页文稿' }],
-        nextCursor: second ? null : 'opaque-next',
-        totalCount: null,
-        snapshotAt: now,
-      },
-    })
+    await route.fulfill(
+      protocolResponse({
+        json: {
+          items: [{ ...deck, title: second ? '第二页文稿' : '第一页文稿' }],
+          nextCursor: second ? null : 'opaque-next',
+          totalCount: null,
+          snapshotAt: now,
+        },
+      })
+    )
   })
   await navigate(page, '我的演示文稿')
   await expect(page.getByRole('heading', { name: '第一页文稿' })).toBeVisible()

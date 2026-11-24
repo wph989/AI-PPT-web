@@ -1,3 +1,5 @@
+import { clientRuntime, protocolVersion, documentRulesVersion } from '../shared/runtime-protocol'
+import { recoverySession } from '../shared/recovery-storage'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import {
   clearTopicCreation,
@@ -49,6 +51,14 @@ describe('工作台草稿及未知请求恢复', () => {
   const records = new Map<string, string>()
   beforeEach(() => {
     records.clear()
+    clientRuntime.observe(
+      new Headers({
+        'x-aippt-protocol': protocolVersion,
+        'x-aippt-document-rules': documentRulesVersion,
+        'x-aippt-dataset': '00000000-0000-4000-8000-000000000099',
+      }),
+      true
+    )
     vi.stubGlobal('sessionStorage', {
       getItem: (key: string) => records.get(key) ?? null,
       setItem: (key: string, value: string) => records.set(key, value),
@@ -72,7 +82,7 @@ describe('工作台草稿及未知请求恢复', () => {
       { sourceRequest: null },
       { attachments: [] },
     ]) {
-      sessionStorage.setItem(topicCreationKey(owner), JSON.stringify({ ...pending(), ...change }))
+      recoverySession.setItem(topicCreationKey(owner), JSON.stringify({ ...pending(), ...change }))
       expect(() => readTopicCreation(owner)).toThrow()
     }
   })
@@ -83,8 +93,8 @@ describe('工作台草稿及未知请求恢复', () => {
   })
   it('普通草稿按账号恢复，完成或退出只清除当前账号两类记录', () => {
     const draft = { topic: '未发送的主题', attachments: [attachment], libraries: [library] }
-    sessionStorage.setItem(workbenchDraftKey(owner), JSON.stringify(draft))
-    sessionStorage.setItem(workbenchDraftKey(library.id), JSON.stringify(draft))
+    recoverySession.setItem(workbenchDraftKey(owner), JSON.stringify(draft))
+    recoverySession.setItem(workbenchDraftKey(library.id), JSON.stringify(draft))
     saveTopicCreation(pending())
     expect(readWorkbenchDraft(owner)).toEqual(draft)
     clearTopicCreation(owner)

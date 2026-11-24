@@ -1,3 +1,4 @@
+import { protocolResponse } from './protocol-fixture'
 import { expect, test } from '@playwright/test'
 import { draftFixture, draftIds, draftNow } from './page-draft-fixture'
 import { navigate, openConversation } from './navigation'
@@ -13,7 +14,7 @@ test('等待浏览器转换的任务可直接打开关联文稿', async ({ page 
   await page.route('**/api/v1/**', async (route) => {
     const path = new URL(route.request().url()).pathname.replace('/api/v1', '')
     if (path.endsWith('/events'))
-      return route.fulfill({ contentType: 'text/event-stream', body: '' })
+      return route.fulfill(protocolResponse({ contentType: 'text/event-stream', body: '' }))
     const data =
       path === '/me'
         ? {
@@ -38,7 +39,7 @@ test('等待浏览器转换的任务可直接打开关联文稿', async ({ page 
               : path === '/decks'
                 ? list([workspace.deck])
                 : list([])
-    await route.fulfill({ json: data })
+    await route.fulfill(protocolResponse({ json: data }))
   })
   await page.goto('/#/tasks')
   await page.getByRole('button', { name: /详情$/ }).first().click()
@@ -93,7 +94,7 @@ test('文稿筛选和游标分页在刷新、前后退后恢复', async ({ page 
           : path.endsWith('/workspace')
             ? workspace
             : list([])
-    await route.fulfill({ json: data })
+    await route.fulfill(protocolResponse({ json: data }))
   })
   await page.goto('/#/library')
   await page.getByLabel('搜索文稿').fill('季度汇报')
@@ -146,7 +147,7 @@ test('位置在刷新及前后退后恢复，并按新会话重新读取授权�
           : path.endsWith('/workspace')
             ? workspace
             : list([])
-    await route.fulfill({ json: data })
+    await route.fulfill(protocolResponse({ json: data }))
   })
   await page.goto('/')
   await navigate(page, '我的演示文稿')
@@ -192,10 +193,10 @@ test('团队管理员按名称检索候选，跨团队迟到响应不能回填',
       expect(route.request().headers()['x-workspace-id']).toBe(path.split('/')[2])
       expect(url.searchParams.get('q')).toBe('候选')
       if (hold) await gate
-      return route.fulfill({ json: list([candidate]) })
+      return route.fulfill(protocolResponse({ json: list([candidate]) }))
     }
     if (path.endsWith('/assignable-roles') || path === '/roles')
-      return route.fulfill({ json: { items: [], nextCursor: null } })
+      return route.fulfill(protocolResponse({ json: { items: [], nextCursor: null } }))
     const data =
       path === '/me'
         ? {
@@ -218,7 +219,7 @@ test('团队管理员按名称检索候选，跨团队迟到响应不能回填',
             : path === `/workspaces/${other.id}`
               ? other
               : list([])
-    await route.fulfill({ json: data })
+    await route.fulfill(protocolResponse({ json: data }))
   })
   await page.goto('/')
   await navigate(page, '管理设置')

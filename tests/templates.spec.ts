@@ -1,3 +1,4 @@
+import { protocolResponse } from './protocol-fixture'
 import { expect, test } from '@playwright/test'
 import { navigate } from './navigation'
 import { checkDesktopDialog } from './desktop-dialog'
@@ -35,11 +36,13 @@ test('切换团队范围后，迟到的旧团队模板列表不能覆盖个人�
       path = new URL(request.url()).pathname.replace('/api/v1', '')
     if (path === '/templates' && request.headers()['x-workspace-id'] === workspace.id) {
       await delayed
-      return route.fulfill({
-        json: list([
-          { ...template(b, '迟到团队模板'), workspaceId: workspace.id, visibility: 'workspace' },
-        ]),
-      })
+      return route.fulfill(
+        protocolResponse({
+          json: list([
+            { ...template(b, '迟到团队模板'), workspaceId: workspace.id, visibility: 'workspace' },
+          ]),
+        })
+      )
     }
     const data =
       path === '/me'
@@ -63,7 +66,7 @@ test('切换团队范围后，迟到的旧团队模板列表不能覆盖个人�
             : path === '/templates'
               ? list([template(a, '个人模板')])
               : list([])
-    return route.fulfill({ json: data })
+    return route.fulfill(protocolResponse({ json: data }))
   })
   await page.goto('/')
   await navigate(page, '模板与布局')
@@ -125,23 +128,25 @@ test('模板显示实际阻断报告，布局保存和验证未知请求保持�
       path = new URL(request.url()).pathname.replace('/api/v1', '')
     if (path === `/template-versions/${a}/preview`) {
       // 布局侧栏会独立读取预览包；返回真实契约形状，避免列表夹具制造协议错误。
-      await route.fulfill({
-        json: {
-          templateVersionId: a,
-          revision: current.revision,
-          inputHash: 'a'.repeat(64),
-          packageHash: 'b'.repeat(64),
-          bundleHash: 'c'.repeat(64),
-          samples: [
-            {
-              sampleId: a,
-              prototypeId: layoutId,
-              kind: 'original',
-              model: draftFixture().workspace.documentModel,
-            },
-          ],
-        },
-      })
+      await route.fulfill(
+        protocolResponse({
+          json: {
+            templateVersionId: a,
+            revision: current.revision,
+            inputHash: 'a'.repeat(64),
+            packageHash: 'b'.repeat(64),
+            bundleHash: 'c'.repeat(64),
+            samples: [
+              {
+                sampleId: a,
+                prototypeId: layoutId,
+                kind: 'original',
+                model: draftFixture().workspace.documentModel,
+              },
+            ],
+          },
+        })
+      )
       return
     }
     if (path === `/template-versions/${a}/mapping`) {
@@ -152,7 +157,7 @@ test('模板显示实际阻断报告，布局保存和验证未知请求保持�
         mapping: request.postDataJSON(),
         mappingHash: 'd'.repeat(64),
       }
-      await route.fulfill({ json: current })
+      await route.fulfill(protocolResponse({ json: current }))
       return
     }
     if (path === `/template-versions/${a}/validations`) {
@@ -166,16 +171,18 @@ test('模板显示实际阻断报告，布局保存和验证未知请求保持�
       expect(request.headers()['idempotency-key']).toBe(key)
       expect(request.postDataJSON()).toEqual(body)
       expect(request.headers()['if-match']).toBe('"2"')
-      await route.fulfill({
-        status: 202,
-        json: {
-          requestId: owner,
-          taskId: b,
-          resourceId: a,
-          statusUrl: `/api/v1/tasks/${b}`,
-          resourceUrl: `/api/v1/template-versions/${a}`,
-        },
-      })
+      await route.fulfill(
+        protocolResponse({
+          status: 202,
+          json: {
+            requestId: owner,
+            taskId: b,
+            resourceId: a,
+            statusUrl: `/api/v1/tasks/${b}`,
+            resourceUrl: `/api/v1/template-versions/${a}`,
+          },
+        })
+      )
       return
     }
     const data =
@@ -200,7 +207,7 @@ test('模板显示实际阻断报告，布局保存和验证未知请求保持�
             : path === `/template-versions/${a}`
               ? current
               : list([])
-    await route.fulfill({ json: data })
+    await route.fulfill(protocolResponse({ json: data }))
   })
   await page.goto('/')
   await navigate(page, '模板与布局')
@@ -267,28 +274,31 @@ for (const team of [false, true]) {
         expect(request.headers()['x-workspace-id']).toBe(team ? workspace.id : undefined)
         expect(request.headers()['x-csrf-token']).toBe('test')
         if (writes.length === 1) return route.abort('failed')
-        return route.fulfill({
-          status: 201,
-          json: {
-            deck: {
-              id: b,
-              ownerId: owner,
-              workspaceId: null,
-              title: '固定版本新稿',
-              revision: 1,
-              status: 'draft',
-              currentVersionId: null,
-              templateVersionId: a,
-              favorite: false,
-              updatedAt: now,
-              trashedAt: null,
-              purgeAfter: null,
+        return route.fulfill(
+          protocolResponse({
+            status: 201,
+            json: {
+              deck: {
+                id: b,
+                ownerId: owner,
+                workspaceId: null,
+                title: '固定版本新稿',
+                revision: 1,
+                status: 'draft',
+                currentVersionId: null,
+                templateVersionId: a,
+                favorite: false,
+                updatedAt: now,
+                trashedAt: null,
+                purgeAfter: null,
+              },
+              initializationTaskId: null,
             },
-            initializationTaskId: null,
-          },
-        })
+          })
+        )
       }
-      if (path === `/workspaces/${workspace.id}`) return route.fulfill({ json: workspace })
+      if (path === `/workspaces/${workspace.id}`)
+        return route.fulfill(protocolResponse({ json: workspace }))
       const data =
         path === '/me'
           ? {
@@ -329,7 +339,7 @@ for (const team of [false, true]) {
                     }))
                   )
                 : list([])
-      await route.fulfill({ json: data })
+      await route.fulfill(protocolResponse({ json: data }))
     })
     await page.goto('/')
     await navigate(page, '模板与布局')
@@ -372,7 +382,13 @@ for (const team of [false, true]) {
       templateVersionId: a,
     })
     expect(
-      await page.evaluate((id) => sessionStorage.getItem(`aippt:deck-create:${id}`), owner)
+      await page.evaluate(
+        (id) =>
+          sessionStorage.getItem(
+            `aippt:0.5.0:document-rules.v1:00000000-0000-4000-8000-000000000099:aippt:deck-create:${id}`
+          ),
+        owner
+      )
     ).toBeNull()
   })
 }
@@ -422,7 +438,7 @@ test('模板起稿区分未就绪、未发布与缺创建权限，不发送创�
                 },
               ])
             : list([])
-    await route.fulfill({ json: data })
+    await route.fulfill(protocolResponse({ json: data }))
   })
   await page.goto('/')
   await navigate(page, '模板与布局')
@@ -473,30 +489,34 @@ test('模板未知写入跨分区保留原键与正文，版本乱序及失败�
   })
   await page.route('https://storage.test/template', async (route) => {
     expect(route.request().postDataBuffer()).toEqual(file)
-    await route.fulfill({
-      status: 200,
-      headers: { etag: 'original-part', 'access-control-expose-headers': 'etag' },
-    })
+    await route.fulfill(
+      protocolResponse({
+        status: 200,
+        headers: { etag: 'original-part', 'access-control-expose-headers': 'etag' },
+      })
+    )
   })
   await page.route('**/api/v1/**', async (route) => {
     const request = route.request(),
       path = new URL(request.url()).pathname.replace('/api/v1', '')
     if (path === '/uploads' || path === `/uploads/${owner}`) {
-      await route.fulfill({ json: upload() })
+      await route.fulfill(protocolResponse({ json: upload() }))
       return
     }
     if (path === `/uploads/${owner}/completion`) {
       uploaded = true
-      await route.fulfill({
-        status: 202,
-        json: {
-          requestId: owner,
-          resourceId: owner,
-          taskId: b,
-          statusUrl: `/api/v1/tasks/${b}`,
-          resourceUrl: `/api/v1/uploads/${owner}`,
-        },
-      })
+      await route.fulfill(
+        protocolResponse({
+          status: 202,
+          json: {
+            requestId: owner,
+            resourceId: owner,
+            taskId: b,
+            statusUrl: `/api/v1/tasks/${b}`,
+            resourceUrl: `/api/v1/uploads/${owner}`,
+          },
+        })
+      )
       return
     }
     if (path === '/templates' && request.method() === 'POST') {
@@ -508,37 +528,42 @@ test('模板未知写入跨分区保留原键与正文，版本乱序及失败�
       expect(request.headers()['idempotency-key']).toBe(key)
       expect(request.postDataJSON()).toEqual(body)
       if (writes === 1) await route.abort('failed')
-      else if (writes === 2) await route.fulfill({ status: 503, json: { message: '回执不可用' } })
-      else if (writes === 3) await route.fulfill({ status: 202, json: {} })
+      else if (writes === 2)
+        await route.fulfill(protocolResponse({ status: 503, json: { message: '回执不可用' } }))
+      else if (writes === 3) await route.fulfill(protocolResponse({ status: 202, json: {} }))
       else if (writes === 5)
-        await route.fulfill({ status: 422, json: { message: '模板参数被明确拒绝' } })
+        await route.fulfill(
+          protocolResponse({ status: 422, json: { message: '模板参数被明确拒绝' } })
+        )
       else
-        await route.fulfill({
-          status: 202,
-          json: {
-            requestId: owner,
-            resourceId: a,
-            taskId: b,
-            statusUrl: `/api/v1/tasks/${b}`,
-            resourceUrl: `/api/v1/templates/${a}`,
-          },
-        })
+        await route.fulfill(
+          protocolResponse({
+            status: 202,
+            json: {
+              requestId: owner,
+              resourceId: a,
+              taskId: b,
+              statusUrl: `/api/v1/tasks/${b}`,
+              resourceUrl: `/api/v1/templates/${a}`,
+            },
+          })
+        )
       return
     }
     if (path === `/templates/${a}/versions`) {
       // 封面预读最新草稿；乱序用例只延迟用户主动打开的完整版本列表。
       if (new URL(request.url()).searchParams.get('limit') === '1')
-        return route.fulfill({ json: list([]) })
+        return route.fulfill(protocolResponse({ json: list([]) }))
       aReads++
       if (aReads === 1)
         await new Promise<void>((resolve) => {
           releaseA = resolve
         })
       else {
-        await route.fulfill({ status: 503, json: { message: '版本读取失败' } })
+        await route.fulfill(protocolResponse({ status: 503, json: { message: '版本读取失败' } }))
         return
       }
-      await route.fulfill({ json: list([version(a)]) })
+      await route.fulfill(protocolResponse({ json: list([version(a)]) }))
       return
     }
     const data =
@@ -561,7 +586,7 @@ test('模板未知写入跨分区保留原键与正文，版本乱序及失败�
           : path === `/templates/${b}/versions`
             ? list([version(b)])
             : list([])
-    await route.fulfill({ json: data })
+    await route.fulfill(protocolResponse({ json: data }))
   })
   await page.goto('/')
   await navigate(page, '模板与布局')
@@ -666,16 +691,20 @@ test('模板分片失败后刷新复用原件，后台验证只核对，撤权�
     expect(route.request().postDataBuffer()).toEqual(
       part === 1 ? file.subarray(0, 10) : file.subarray(10)
     )
-    await route.fulfill({
-      status: part === 2 && failPart ? 503 : 200,
-      headers: { etag: `part-${part}`, 'access-control-expose-headers': 'etag' },
-    })
+    await route.fulfill(
+      protocolResponse({
+        status: part === 2 && failPart ? 503 : 200,
+        headers: { etag: `part-${part}`, 'access-control-expose-headers': 'etag' },
+      })
+    )
   })
   await page.route('**/api/v1/**', async (route) => {
     const request = route.request(),
       path = new URL(request.url()).pathname.replace('/api/v1', '')
     if (path === '/auth/logout') {
-      await route.fulfill({ json: { localSessionRevoked: true, endSessionUrl: null } })
+      await route.fulfill(
+        protocolResponse({ json: { localSessionRevoked: true, endSessionUrl: null } })
+      )
       return
     }
     if (path === '/uploads' || path === `/uploads/${owner}`) {
@@ -688,41 +717,43 @@ test('模板分片失败后刷新复用原件，后台验证只核对，撤权�
         })
       }
       if (denied) {
-        await route.fulfill({ status: 403, json: { message: '上传权限已撤销' } })
+        await route.fulfill(protocolResponse({ status: 403, json: { message: '上传权限已撤销' } }))
         return
       }
-      await route.fulfill({
-        json: {
-          id: owner,
-          status,
-          expiresAt: '2030-01-01T00:00:00Z',
-          parts:
-            status === 'uploading'
-              ? [
-                  {
-                    partNumber: 1,
-                    offsetBytes: 0,
-                    lengthBytes: 10,
-                    url: 'https://storage.test/template-part/1',
-                  },
-                  {
-                    partNumber: 2,
-                    offsetBytes: 10,
-                    lengthBytes: file.length - 10,
-                    url: 'https://storage.test/template-part/2',
-                  },
-                ]
-              : [],
-          purpose: 'template',
-          revision: 1,
-          assetId: null,
-          taskId: null,
-          failure: null,
-          configVersion: 1,
-          actualSha256: null,
-          pagePreview: null,
-        },
-      })
+      await route.fulfill(
+        protocolResponse({
+          json: {
+            id: owner,
+            status,
+            expiresAt: '2030-01-01T00:00:00Z',
+            parts:
+              status === 'uploading'
+                ? [
+                    {
+                      partNumber: 1,
+                      offsetBytes: 0,
+                      lengthBytes: 10,
+                      url: 'https://storage.test/template-part/1',
+                    },
+                    {
+                      partNumber: 2,
+                      offsetBytes: 10,
+                      lengthBytes: file.length - 10,
+                      url: 'https://storage.test/template-part/2',
+                    },
+                  ]
+                : [],
+            purpose: 'template',
+            revision: 1,
+            assetId: null,
+            taskId: null,
+            failure: null,
+            configVersion: 1,
+            actualSha256: null,
+            pagePreview: null,
+          },
+        })
+      )
       return
     }
     if (path === `/uploads/${owner}/completion`) {
@@ -735,32 +766,39 @@ test('模板分片失败后刷新复用原件，后台验证只核对，撤权�
         ],
       })
       status = 'verifying'
-      await route.fulfill({ status: 503, json: { message: '完成回执暂不可用' } })
+      await route.fulfill(protocolResponse({ status: 503, json: { message: '完成回执暂不可用' } }))
       return
     }
     if (path === '/templates' && request.method() === 'POST') {
       templateWrites++
-      await route.fulfill({ status: 202, json: accepted })
+      await route.fulfill(protocolResponse({ status: 202, json: accepted }))
       return
     }
-    await route.fulfill({
-      json:
-        path === '/me'
-          ? {
-              user: { id: owner, displayName: '模板管理员' },
-              csrfToken: 'test',
-              personalActions: ['template.read', 'template.create', 'asset.create', 'asset.owner'],
-              platformActions: [],
-              session: {
-                createdAt: now,
-                idleExpiresAt: now,
-                absoluteExpiresAt: now,
-                authorizationRevision: 1,
-                identityCheckedAt: now,
-              },
-            }
-          : list([]),
-    })
+    await route.fulfill(
+      protocolResponse({
+        json:
+          path === '/me'
+            ? {
+                user: { id: owner, displayName: '模板管理员' },
+                csrfToken: 'test',
+                personalActions: [
+                  'template.read',
+                  'template.create',
+                  'asset.create',
+                  'asset.owner',
+                ],
+                platformActions: [],
+                session: {
+                  createdAt: now,
+                  idleExpiresAt: now,
+                  absoluteExpiresAt: now,
+                  authorizationRevision: 1,
+                  identityCheckedAt: now,
+                },
+              }
+            : list([]),
+      })
+    )
   })
   await page.goto('/')
   await navigate(page, '模板与布局')

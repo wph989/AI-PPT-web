@@ -1,13 +1,17 @@
-import Dexie, { type Table } from 'dexie'
+import type { Dexie, Table } from 'dexie'
+import { recoveryDatabase } from '../shared/recovery-storage'
 import { publicValidator } from '@aippt/protocol/validate'
 import { documentIssues } from '@aippt/protocol/model'
 import { PPTIST_IMPORT_PARSER } from '../editor/pptist-import-contract'
 import { deckImportSha256, deckImportMime, type DeckImportState } from './deck-import'
 
-const database = new Dexie('aippt-deck-import-recovery') as Dexie & {
-  imports: Table<DeckImportState, string>
-}
-database.version(1).stores({ imports: 'ownerId' })
+const getDatabase = recoveryDatabase<
+  Dexie & {
+    imports: Table<DeckImportState, string>
+  }
+>('aippt-deck-import-recovery', (database) => {
+  database.version(1).stores({ imports: 'ownerId' })
+})
 
 export async function validateDeckImportState(state: DeckImportState, ownerId: string) {
   if (
@@ -64,19 +68,19 @@ export async function validateDeckImportState(state: DeckImportState, ownerId: s
 
 export async function saveDeckImport(state: DeckImportState, valid: () => boolean) {
   await validateDeckImportState(state, state.ownerId)
-  await database.transaction('rw', database.imports, async () => {
+  await getDatabase().transaction('rw', getDatabase().imports, async () => {
     if (!valid()) throw new Error('导入资格已失效。')
-    await database.imports.put(structuredClone(state))
+    await getDatabase().imports.put(structuredClone(state))
     // 与登出清理串行，防止迟到响应重新留下私密 Office 原件。
     if (!valid()) throw new Error('导入资格已失效。')
   })
 }
 
 export async function readDeckImport(ownerId: string) {
-  const state = await database.imports.get(ownerId)
+  const state = await getDatabase().imports.get(ownerId)
   if (!state) return null
   await validateDeckImportState(state, ownerId)
   return state
 }
 
-export const removeDeckImport = (ownerId: string) => database.imports.delete(ownerId)
+export const removeDeckImport = (ownerId: string) => getDatabase().imports.delete(ownerId)

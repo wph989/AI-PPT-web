@@ -1,3 +1,4 @@
+import { protocolResponse } from './protocol-fixture'
 import { navigate } from './navigation'
 import { expect, test, type Page, type Route } from '@playwright/test'
 import { checkDesktopDialog } from './desktop-dialog'
@@ -191,12 +192,14 @@ test('权限树整组选中只提交注册权限 ID，创建后保留角色作�
 })
 
 async function reply(route: Route, data: unknown, status = 200, revision = 1) {
-  await route.fulfill({
-    status,
-    contentType: 'application/json',
-    headers: { etag: `"${revision}"` },
-    body: JSON.stringify(data),
-  })
+  await route.fulfill(
+    protocolResponse({
+      status,
+      contentType: 'application/json',
+      headers: { etag: `"${revision}"` },
+      body: JSON.stringify(data),
+    })
+  )
 }
 async function fixture(page: Page, handle: (route: Route, path: string) => Promise<boolean>) {
   // 仅核验客户端状态机；最后管理员保护与实时授权另由真实数据库/HTTP测试验证。
@@ -822,7 +825,7 @@ test('移除自己后清除团队成员和编辑入口，焦点回到团队分�
     if (path === `/workspaces/${team.id}/members/${member.userId}`) {
       if (route.request().method() === 'DELETE') {
         removed = true
-        await route.fulfill({ status: 204 })
+        await route.fulfill(protocolResponse({ status: 204 }))
       } else await reply(route, member)
       return true
     }

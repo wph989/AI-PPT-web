@@ -1,3 +1,4 @@
+import { protocolResponse } from './protocol-fixture'
 import { expect, test } from '@playwright/test'
 import { navigate } from './navigation'
 import { publicValidator } from '@aippt/protocol/validate'
@@ -46,9 +47,11 @@ test('资料管理无需上传权限，支持行内重命名、启停、删除�
       source = { ...source, ...request.postDataJSON(), revision: source.revision + 1 }
       if (request.postDataJSON().title && loseRenameResponse) {
         loseRenameResponse = false
-        return route.fulfill({ status: 503, json: { message: '保存回执丢失' } })
+        return route.fulfill(protocolResponse({ status: 503, json: { message: '保存回执丢失' } }))
       }
-      return route.fulfill({ json: source, headers: { etag: `"${source.revision}"` } })
+      return route.fulfill(
+        protocolResponse({ json: source, headers: { etag: `"${source.revision}"` } })
+      )
     }
     if (path.endsWith('/document-actions')) {
       expect(request.postDataJSON()).toEqual({
@@ -57,22 +60,26 @@ test('资料管理无需上传权限，支持行内重命名、启停、删除�
         excerptPolicy: 'remove_excerpts',
       })
       deleted = true
-      return route.fulfill({
-        json: {
-          requestId: id(9),
-          items: [{ sourceId: id(3), status: 'accepted', taskId: id(5), code: null }],
-        },
-      })
+      return route.fulfill(
+        protocolResponse({
+          json: {
+            requestId: id(9),
+            items: [{ sourceId: id(3), status: 'accepted', taskId: id(5), code: null }],
+          },
+        })
+      )
     }
     if (path === `/knowledge-bases/${id(2)}/documents`) {
       queries.push(url.searchParams)
       const second = url.searchParams.has('cursor')
-      return route.fulfill({
-        json: list(
-          deleted ? [] : second ? [{ ...source, id: id(6), title: '第二页资料' }] : [source],
-          second || deleted ? null : 'next-sources'
-        ),
-      })
+      return route.fulfill(
+        protocolResponse({
+          json: list(
+            deleted ? [] : second ? [{ ...source, id: id(6), title: '第二页资料' }] : [source],
+            second || deleted ? null : 'next-sources'
+          ),
+        })
+      )
     }
     const data =
       path === '/me'
@@ -107,7 +114,9 @@ test('资料管理无需上传权限，支持行内重命名、启停、删除�
             : path.endsWith('/indexes')
               ? { ...list([]), activeGeneration: null }
               : list([])
-    return route.fulfill({ json: data, headers: { etag: `"${source.revision}"` } })
+    return route.fulfill(
+      protocolResponse({ json: data, headers: { etag: `"${source.revision}"` } })
+    )
   })
   await page.goto('/')
   await navigate(page, '我的知识库')

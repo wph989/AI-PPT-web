@@ -12,7 +12,11 @@ import { type SvgPoints, toPoints } from '@/utils/svgPathParser'
 import { encrypt } from '@/utils/crypto'
 import { svg2Base64 } from '@/utils/svg2Base64'
 import message from '@/utils/message'
-import { completeLineChartGrouping } from '@/modules/editor/chart-export'
+import { completeExportPackage, type ChartExportColors } from '@/modules/editor/chart-export'
+import type { DocumentModel } from '@aippt/protocol/types'
+import { indexElements } from '@aippt/protocol/model'
+import { exportObjectName, exportPath, exportShapePath, exportFont, exportColor, exportText } from '@aippt/protocol/export-normalization'
+import { documentText, documentTextFrame, documentShadow } from '@/modules/editor/document-export'
 
 import BaseLatexElement from '@/views/components/element/LatexElement/BaseLatexElement.vue'
 import BaseShapeElement from '@/views/components/element/ShapeElement/BaseShapeElement.vue'
@@ -23,20 +27,22 @@ interface ExportImageConfig {
   fontEmbedCSS?: string
 }
 
-export interface FrozenExportContext {
+export type FrozenExportContext = {
   slides: Slide[]
   theme: SlideTheme
   title: string
   viewportSize: number
   pageSizePt: { width: number; height: number }
   sourceSha256: string
-}
+} & ({ kind: 'document'; model: DocumentModel } | { kind: 'template' })
 
 export default (saved?: FrozenExportContext) => {
   const slidesStore = useSlidesStore()
   const current = storeToRefs(slidesStore)
   // 历史导出使用独立副本，所有辅助函数都消费同一主题、尺寸和页序，手改活动store不影响文件。
   const frozen = saved ? JSON.parse(JSON.stringify(saved)) as FrozenExportContext : null
+  const documentModel = frozen?.kind === 'document' ? frozen.model : null
+  const documentElements = documentModel ? indexElements(documentModel) : null
   const slides = frozen ? ref(frozen.slides) : current.slides
   const theme = frozen ? ref(frozen.theme) : current.theme
   const title = frozen ? ref(frozen.title) : current.title
@@ -280,7 +286,7 @@ export default (saved?: FrozenExportContext) => {
           slices.push({ text: '', options: { breakLine: true } })
         }
         else if ('content' in item) {
-          const text = item.content.replace(/&nbsp;/g, ' ').replace(/&gt;/g, '>').replace(/&lt;/g, '<').replace(/&amp;/g, '&').replace(/\n/g, '')
+          const text = item.content.replace(/&nbsp;/g, ' ').replace(/&gt;/g, '>').replace(/&lt;/g, '<').replace(/&amp;/g, '&').replace(/\r\n?/g, '\n')
           const options: pptxgen.TextPropsOptions = {}
 
           if (styleObj['font-size']) {
@@ -509,6 +515,7 @@ export default (saved?: FrozenExportContext) => {
   // 导出PPTX文件
   const exportPPTX = (_slides: Slide[], masterOverwrite: boolean, ignoreMedia: boolean) => {
     const stackedLineCharts = new Set<number>()
+    const chartStyles = new Map<number, ChartExportColors>()
     let chartIndex = 0
     exporting.value = true
     const pptx = new pptxgen()
@@ -572,7 +579,11 @@ export default (saved?: FrozenExportContext) => {
           pptxSlide.background = { color: c.color, transparency: (1 - c.alpha) * 100 }
         }
       }
-      if (slide.remark) {
+      if (documentModel) {
+        const notes = documentModel.pages.find(page => page.slideId === slide.id)!.notes
+        if (notes) pptxSlide.addNotes(exportText(notes))
+      }
+      else if (slide.remark) {
         const doc = new DOMParser().parseFromString(slide.remark, 'text/html')
         const pList = doc.body.querySelectorAll('p')
         const text = []
@@ -586,8 +597,16 @@ export default (saved?: FrozenExportContext) => {
       if (!slide.elements) continue
 
       for (const el of slide.elements) {
+        const source = documentElements?.get(el.id)?.element
+        if (documentModel && !source) throw new Error('导出对象不属于冻结版本')
+        const objectName = frozen ? exportObjectName(el.id) : undefined
+        const nativePoints = (path: Parameters<typeof exportPath>[0]) => exportPath(path, source!.geometry).map(point => {
+          if (point.kind === 'close') return { close: true as const }
+          if (point.kind === 'cubic') return { x: point.point.x / 72, y: point.point.y / 72, curve: { type: 'cubic' as const, x1: point.control1.x / 72, y1: point.control1.y / 72, x2: point.control2.x / 72, y2: point.control2.y / 72 } }
+          return { x: point.point.x / 72, y: point.point.y / 72, moveTo: point.kind === 'move' }
+        })
         if (el.type === 'text') {
-          const textProps = formatHTML(el.content)
+          const textProps = source?.kind === 'text' ? documentText(source.content, documentModel!) : formatHTML(el.content)
           const inset = el.inset || [10, 10, 10, 10]
 
           const options: pptxgen.TextPropsOptions = {
@@ -629,6 +648,11 @@ export default (saved?: FrozenExportContext) => {
           if (el.vertical) options.vert = 'eaVert'
           if (!el.fixedHeight) options.fit = 'resize'
 
+          options.objectName = objectName
+          if (source?.kind === 'text') {
+            Object.assign(options, documentTextFrame(source.content))
+            options.shadow = documentShadow(source.style, documentModel!)
+          }
           pptxSlide.addText(textProps, options)
         }
 
@@ -652,7 +676,7 @@ export default (saved?: FrozenExportContext) => {
             if (linkOption) options.hyperlink = linkOption
           }
           if (el.filters?.opacity) options.transparency = 100 - parseInt(el.filters?.opacity)
-          if (el.clip) {
+          if (el.clip && !documentModel) {
             if (el.clip.shape === 'ellipse') options.rounding = true
 
             const [start, end] = el.clip.range
@@ -674,6 +698,8 @@ export default (saved?: FrozenExportContext) => {
             }
           }
 
+          options.objectName = objectName
+          if (source) options.shadow = documentShadow(source.style, documentModel!)
           pptxSlide.addImage(options)
         }
 
@@ -741,10 +767,15 @@ export default (saved?: FrozenExportContext) => {
               if (linkOption) options.hyperlink = linkOption
             }
 
+            options.objectName = objectName
+            if (source?.kind === 'shape') {
+              options.points = nativePoints(exportShapePath(source.content))
+              options.shadow = documentShadow(source.style, documentModel!)
+            }
             pptxSlide.addShape('custGeom' as pptxgen.ShapeType, options)
           }
           if (el.text) {
-            const textProps = formatHTML(el.text.content)
+            const textProps = source?.kind === 'shape' && source.content.text ? documentText(source.content.text, documentModel!) : formatHTML(el.text.content)
             const inset = el.text.inset || [10, 10, 10, 10]
 
             const options: pptxgen.TextPropsOptions = {
@@ -766,6 +797,8 @@ export default (saved?: FrozenExportContext) => {
             if (el.text.defaultColor) options.color = formatColor(el.text.defaultColor).color
             if (el.text.defaultFontName) options.fontFace = el.text.defaultFontName
 
+            options.objectName = frozen ? exportObjectName(el.id, 'text') : undefined
+            if (source?.kind === 'shape' && source.content.text) Object.assign(options, documentTextFrame(source.content.text))
             pptxSlide.addText(textProps, options)
           }
           if (el.pattern) {
@@ -806,13 +839,20 @@ export default (saved?: FrozenExportContext) => {
               transparency: (1 - c.alpha) * 100,
               width: el.width / ratioPx2Pt.value, 
               dashType: dashTypeMap[el.style] as 'solid' | 'dash' | 'sysDot',
-              beginArrowType: el.points[0] ? 'arrow' : 'none',
-              endArrowType: el.points[1] ? 'arrow' : 'none',
+              beginArrowType: el.points[0] === 'dot' ? 'oval' : el.points[0] ? 'triangle' : 'none',
+              endArrowType: el.points[1] === 'dot' ? 'oval' : el.points[1] ? 'triangle' : 'none',
             },
             points,
           }
           if (el.shadow) options.shadow = getShadowOption(el.shadow)
-
+          options.objectName = objectName
+          if (source?.kind === 'connector') {
+            options.x = source.geometry.x / 72; options.y = source.geometry.y / 72
+            options.w = source.geometry.width / 72; options.h = source.geometry.height / 72
+            options.points = nativePoints(source.content.path)
+            options.shadow = documentShadow(source.style, documentModel!)
+            options.fill = { color: 'FFFFFF', transparency: 100 }
+          }
           pptxSlide.addShape('custGeom' as pptxgen.ShapeType, options)
         }
 
@@ -832,7 +872,25 @@ export default (saved?: FrozenExportContext) => {
           // 导出沿用画布的循环色板及系列覆盖，不补出未选择的渐变色。
           const palette = el.themeColors.length ? el.themeColors : ['#2563c6']
           const count = ['pie', 'ring'].includes(el.chartType) ? el.data.labels.length : el.data.series.length - (el.chartType === 'scatter' ? 1 : 0)
-          const chartColors = Array.from({ length: count }, (_, index) => formatColor(el.seriesColors?.[['pie', 'ring'].includes(el.chartType) ? 0 : index] ?? palette[index % palette.length]).color)
+          // 通用formatColor会把全透明色替换为白色；图表必须保留冻结颜色的原始RGB。
+          const chartColor = (value: string) => {
+            const color = tinycolor(value)
+            return { color: color.toHexString(), alpha: color.getAlpha() }
+          }
+          const colors = Array.from({ length: count }, (_, index) => chartColor(el.seriesColors?.[['pie', 'ring'].includes(el.chartType) ? 0 : index] ?? palette[index % palette.length]))
+          const chartColors = colors.map(color => color.color)
+          const text = chartColor(el.textColor || '#000000')
+          const grid = chartColor(el.lineColor || '#888888')
+          // 固定PptxGenJS遗漏逐对象alpha及饼图全局标签色，冻结导出统一补齐实际颜色。
+          if (frozen) {
+            const rgba = (color: FormatColor) => ({ rgb: color.color.replace('#', '').toUpperCase(), alpha: color.alpha })
+            chartStyles.set(chartIndex, {
+              circular: ['pie', 'ring'].includes(el.chartType),
+              series: colors.map(rgba),
+              text: rgba(text),
+              grid: rgba(grid),
+            })
+          }
           
           const options: pptxgen.IChartOpts = {
             x: el.left / ratioPx2Inch.value,
@@ -846,7 +904,7 @@ export default (saved?: FrozenExportContext) => {
           if (frozen && ['pie', 'ring'].includes(el.chartType)) options.showLabel = true
           if (el.options?.stack && ['bar', 'column', 'line', 'area'].includes(el.chartType)) options.barGrouping = 'stacked'
 
-          const textColor = formatColor(el.textColor || '#000000').color
+          const textColor = text.color
           options.catAxisLabelColor = textColor
           options.valAxisLabelColor = textColor
           options.catAxisLineColor = textColor
@@ -854,9 +912,9 @@ export default (saved?: FrozenExportContext) => {
           options.dataLabelColor = textColor
           if (el.lineColor) {
             // 固定pptxgenjs的网格线直接写入XML，不经过其他颜色入口的规范化；OOXML只接受六位RGB。
-            const grid = { color: formatColor(el.lineColor).color.replace('#', '').toUpperCase() }
-            options.valGridLine = grid
-            if (el.chartType === 'scatter') options.catGridLine = grid
+            const gridLine = { color: grid.color.replace('#', '').toUpperCase() }
+            options.valGridLine = gridLine
+            if (el.chartType === 'scatter') options.catGridLine = gridLine
           }
 
           const fontSize = 14 / ratioPx2Pt.value
@@ -917,6 +975,7 @@ export default (saved?: FrozenExportContext) => {
             options.holeSize = 60
           }
           
+          options.objectName = objectName
           pptxSlide.addChart(type, chartData, options)
         }
 
@@ -951,16 +1010,25 @@ export default (saved?: FrozenExportContext) => {
 
             for (let j = 0; j < row.length; j++) {
               const cell = row[j]
-              const cellOptions: pptxgen.TableCellProps = {
+              const cellOptions: pptxgen.TableCellProps & Pick<pptxgen.TextPropsOptions, 'strike'> = {
                 colspan: cell.colspan,
                 rowspan: cell.rowspan,
                 bold: cell.style?.bold || false,
                 italic: cell.style?.em || false,
                 underline: { style: cell.style?.underline ? 'sng' : 'none' },
                 align: cell.style?.align || 'left',
-                valign: 'middle',
-                fontFace: cell.style?.fontname || '微软雅黑',
+                valign: cell.style?.vAlign ?? 'middle',
+                strike: cell.style?.strikethrough ?? false,
+                fontFace: cell.style?.fontname || (documentModel ? exportFont(undefined, documentModel) : '微软雅黑'),
                 fontSize: (cell.style?.fontsize ? parseFloat(cell.style?.fontsize) : 14) / ratioPx2Pt.value,
+              }
+              if (documentModel) {
+                const savedCell = source?.kind === 'table' ? source.content.cells.find(entry => entry.cellId === cell.id) : undefined
+                const margins = savedCell?.style.margins ?? savedCell?.text.textFrame.margins
+                // 单元格样式可覆盖文字框内边距；导出与后端核验消费同一冻结有效值。
+                cellOptions.margin = margins ? [margins.top, margins.right, margins.bottom, margins.left] : 0
+                cellOptions.color = exportColor(documentModel.theme.colors.find(entry => entry.token === 'dk1')!.color, documentModel).rgb
+                cellOptions.fill = { color: 'FFFFFF', transparency: 100 }
               }
               if (theme && themeColor) {
                 let c: FormatColor
@@ -982,7 +1050,7 @@ export default (saved?: FrozenExportContext) => {
 
               if (!hiddenCells.includes(`${i}_${j}`)) {
                 _row.push({
-                  text: cell.text,
+                  text: source?.kind === 'table' ? documentText(source.content.cells.find(entry => entry.cellId === cell.id)!.text, documentModel!, true) : cell.text,
                   options: cellOptions,
                 })
               }
@@ -1006,6 +1074,13 @@ export default (saved?: FrozenExportContext) => {
             }
           }
 
+          options.objectName = objectName
+          if (source?.kind === 'table') {
+            options.rowH = source.content.rows.map(row => row.height / 72)
+            options.autoPage = false
+            options.margin = 0
+            if (!source.style.line?.width) options.border = { type: 'none' }
+          }
           pptxSlide.addTable(tableData, options)
         }
         
@@ -1062,7 +1137,7 @@ export default (saved?: FrozenExportContext) => {
       return pptx.write({ outputType: 'blob' }).then(value => {
         exporting.value = false
         if (!(value instanceof Blob)) throw new Error('导出器没有返回实际PPTX文件')
-        return completeLineChartGrouping(value, stackedLineCharts)
+        return completeExportPackage(value, stackedLineCharts, documentModel, chartStyles)
       }).catch(error => {
         exporting.value = false
         throw error

@@ -1,4 +1,5 @@
-﻿import { expect, test, type Page } from '@playwright/test'
+import { protocolResponse } from './protocol-fixture'
+import { expect, test, type Page } from '@playwright/test'
 import type { AiCallLog, AiInvocation } from '@aippt/protocol/types'
 import { navigate } from './navigation'
 const now = '2026-10-10T00:00:00Z',
@@ -150,7 +151,7 @@ test('调用记录分页筛选、未知调用链只读刷新、焦点与桌面�
       chainReads++
       data = invocation
     }
-    await route.fulfill({ json: data })
+    await route.fulfill(protocolResponse({ json: data }))
   })
   await enter(page)
   const region = page.getByRole('region', { name: '调用记录', exact: true })
@@ -216,10 +217,12 @@ test('调用列表失败/日期拒绝、详情撤权清理、团队范围与无�
       reads++
       if (fail) {
         fail = false
-        await route.fulfill({
-          status: 503,
-          json: { code: 'CALLS_UNAVAILABLE', message: '记录暂不可用' },
-        })
+        await route.fulfill(
+          protocolResponse({
+            status: 503,
+            json: { code: 'CALLS_UNAVAILABLE', message: '记录暂不可用' },
+          })
+        )
         return
       }
       if (req.headers()['x-workspace-id']) {
@@ -231,15 +234,17 @@ test('调用列表失败/日期拒绝、详情撤权清理、团队范围与无�
     if (path === `/ai/invocations/${invocationId}`) {
       detailReads++
       if (detailReads > 1) {
-        await route.fulfill({
-          status: 403,
-          json: { code: 'PERMISSION_DENIED', message: '调用权限已撤销' },
-        })
+        await route.fulfill(
+          protocolResponse({
+            status: 403,
+            json: { code: 'PERMISSION_DENIED', message: '调用权限已撤销' },
+          })
+        )
         return
       }
       data = invocation
     }
-    await route.fulfill({ json: data })
+    await route.fulfill(protocolResponse({ json: data }))
   })
   await enter(page)
   await expect(page.getByRole('alert')).toContainText('记录暂不可用')

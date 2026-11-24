@@ -50,6 +50,8 @@
   </dialog>
 </template>
 <script setup lang="ts">
+import { recoverySession } from '../shared/recovery-storage'
+
 import { ElButton } from 'element-plus'
 
 import { computed, nextTick, onBeforeUnmount, onMounted, ref } from 'vue'
@@ -114,7 +116,7 @@ async function create() {
   }
   try {
     // 请求发出前保存身份，刷新或切换页面后的核对必须复用原键和正文。
-    sessionStorage.setItem(storageKey, JSON.stringify(request))
+    recoverySession.setItem(storageKey, JSON.stringify(request))
     pending.value = request
   } catch {
     error.value = '无法保存创建请求，请检查浏览器存储后重试。'
@@ -143,7 +145,7 @@ async function send(wasUnknown = true) {
       data.initializationTaskId !== null
     )
       throw new Error('返回文稿与当前账号不一致，请核对原请求。')
-    sessionStorage.removeItem(storageKey)
+    recoverySession.removeItem(storageKey)
     pending.value = null
     emit('created', data.deck)
     dialog.value?.close()
@@ -152,7 +154,7 @@ async function send(wasUnknown = true) {
     if (!active || session.me?.user.id !== ownerId) return
     const uncertain = wasUnknown || !(failure instanceof ApiError) || failure.status >= 500
     if (!uncertain) {
-      sessionStorage.removeItem(storageKey)
+      recoverySession.removeItem(storageKey)
       pending.value = null
     }
     error.value = failure instanceof Error ? failure.message : '创建失败，请重试。'
@@ -162,7 +164,7 @@ async function send(wasUnknown = true) {
 }
 onMounted(async () => {
   try {
-    const raw = sessionStorage.getItem(storageKey)
+    const raw = recoverySession.getItem(storageKey)
     if (raw) {
       const value = JSON.parse(raw)
       if (

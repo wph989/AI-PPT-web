@@ -1,3 +1,4 @@
+import { protocolResponse } from './protocol-fixture'
 import { createHash } from 'node:crypto'
 import { expect, test } from '@playwright/test'
 import { navigate } from './navigation'
@@ -62,10 +63,12 @@ test('资料上传丢响应原键核对、版本与启停、撤权清屏和桌�
     pagePreview: null,
   })
   await page.route('**/storage-part', async (route) =>
-    route.fulfill({
-      status: 200,
-      headers: { etag: '"part"', 'access-control-expose-headers': 'etag' },
-    })
+    route.fulfill(
+      protocolResponse({
+        status: 200,
+        headers: { etag: '"part"', 'access-control-expose-headers': 'etag' },
+      })
+    )
   )
   await page.route('**/api/v1/**', async (route) => {
     const request = route.request(),
@@ -75,7 +78,7 @@ test('资料上传丢响应原键核对、版本与启停、撤权清屏和桌�
       if (!createKey) createKey = request.headers()['idempotency-key']!
       expect(request.headers()['idempotency-key']).toBe(createKey)
       expect(request.headers()['x-csrf-token']).toBe('sources-csrf')
-      await route.fulfill({ status: 201, json: session() })
+      await route.fulfill(protocolResponse({ status: 201, json: session() }))
       return
     }
     if (path === `/uploads/${assetId}/completion`) {
@@ -84,19 +87,23 @@ test('资料上传丢响应原键核对、版本与启停、撤权清屏和桌�
       expect(request.headers()['idempotency-key']).toBe(completeKey)
       complete = true
       if (completes === 1) {
-        await route.fulfill({ status: 503, json: { message: '受理回执暂时不可用' } })
+        await route.fulfill(
+          protocolResponse({ status: 503, json: { message: '受理回执暂时不可用' } })
+        )
         return
       }
-      await route.fulfill({
-        status: 202,
-        json: {
-          requestId: taskId,
-          resourceId: assetId,
-          taskId,
-          statusUrl: `/api/v1/tasks/${taskId}`,
-          resourceUrl: `/api/v1/assets/${assetId}`,
-        },
-      })
+      await route.fulfill(
+        protocolResponse({
+          status: 202,
+          json: {
+            requestId: taskId,
+            resourceId: assetId,
+            taskId,
+            statusUrl: `/api/v1/tasks/${taskId}`,
+            resourceUrl: `/api/v1/assets/${assetId}`,
+          },
+        })
+      )
       return
     }
     if (path === `/knowledge-bases/${kb}/documents` && request.method() === 'POST') {
@@ -106,7 +113,9 @@ test('资料上传丢响应原键核对、版本与启停、撤权清屏和桌�
       expect(request.postDataJSON()).toEqual({ assetId, title: '经营资料' })
       registered = true
       if (sourceCreates === 1) {
-        await route.fulfill({ status: 503, json: { message: '受理回执暂时不可用' } })
+        await route.fulfill(
+          protocolResponse({ status: 503, json: { message: '受理回执暂时不可用' } })
+        )
         return
       }
       if (sourceCreates === 2) {
@@ -114,49 +123,57 @@ test('资料上传丢响应原键核对、版本与启停、撤权清屏和桌�
         return
       }
       if (sourceCreates === 3) {
-        await route.fulfill({ status: 202, json: {} })
+        await route.fulfill(protocolResponse({ status: 202, json: {} }))
         return
       }
-      await route.fulfill({
-        status: 202,
-        json: {
-          requestId: taskId,
-          resourceId: sourceId,
-          taskId,
-          statusUrl: `/api/v1/tasks/${taskId}`,
-          resourceUrl: `/api/v1/source-documents/${sourceId}`,
-        },
-      })
+      await route.fulfill(
+        protocolResponse({
+          status: 202,
+          json: {
+            requestId: taskId,
+            resourceId: sourceId,
+            taskId,
+            statusUrl: `/api/v1/tasks/${taskId}`,
+            resourceUrl: `/api/v1/source-documents/${sourceId}`,
+          },
+        })
+      )
       return
     }
     if (path === `/source-documents/${sourceId}` && request.method() === 'PATCH') {
       expect(request.headers()['if-match']).toBe('"1"')
       source = { ...source, status: 'disabled', enabled: false, revision: 2, permissionVersion: 2 }
-      await route.fulfill({ json: source, headers: { etag: '"2"' } })
+      await route.fulfill(protocolResponse({ json: source, headers: { etag: '"2"' } }))
       return
     }
     if (revoked && path.includes('documents')) {
-      await route.fulfill({
-        status: 403,
-        json: { code: 'PERMISSION_DENIED', message: '当前已无资料权限' },
-      })
+      await route.fulfill(
+        protocolResponse({
+          status: 403,
+          json: { code: 'PERMISSION_DENIED', message: '当前已无资料权限' },
+        })
+      )
       return
     }
     if (path.endsWith('/indexes'))
-      return route.fulfill({
-        json: {
-          items: [],
-          nextCursor: null,
-          totalCount: 0,
-          snapshotAt: now,
-          activeGeneration: null,
-        },
-      })
+      return route.fulfill(
+        protocolResponse({
+          json: {
+            items: [],
+            nextCursor: null,
+            totalCount: 0,
+            snapshotAt: now,
+            activeGeneration: null,
+          },
+        })
+      )
     if (path === '/ai/features/embedding')
-      return route.fulfill({
-        status: 403,
-        json: { code: 'PERMISSION_DENIED', message: '没有模型权限' },
-      })
+      return route.fulfill(
+        protocolResponse({
+          status: 403,
+          json: { code: 'PERMISSION_DENIED', message: '没有模型权限' },
+        })
+      )
     const data =
       path === '/me'
         ? {
@@ -235,10 +252,12 @@ test('资料上传丢响应原键核对、版本与启停、撤权清屏和桌�
                       snapshotAt: now,
                     }
                   : { items: [], nextCursor: null, totalCount: null, snapshotAt: now }
-    await route.fulfill({
-      json: data,
-      headers: path === `/source-documents/${sourceId}` ? { etag: `"${source.revision}"` } : {},
-    })
+    await route.fulfill(
+      protocolResponse({
+        json: data,
+        headers: path === `/source-documents/${sourceId}` ? { etag: `"${source.revision}"` } : {},
+      })
+    )
   })
   await page.goto('/')
   await navigate(page, '我的知识库')

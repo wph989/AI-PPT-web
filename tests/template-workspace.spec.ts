@@ -1,3 +1,4 @@
+import { protocolResponse } from './protocol-fixture'
 import { expect, test, type Page } from '@playwright/test'
 import pptxgen from 'pptxgenjs'
 import { createHash } from 'node:crypto'
@@ -121,41 +122,49 @@ async function setup(
     versionQueries: [] as string[],
   }
   await page.route('**/template-original.pptx', (route) =>
-    route.fulfill({
-      body: bytes,
-      contentType: 'application/vnd.openxmlformats-officedocument.presentationml.presentation',
-    })
+    route.fulfill(
+      protocolResponse({
+        body: bytes,
+        contentType: 'application/vnd.openxmlformats-officedocument.presentationml.presentation',
+      })
+    )
   )
   await page.route('**/template-part', (route) => {
     f.uploaded = route.request().postDataBuffer()
     // 签名上传跨来源，夹具必须像实际存储一样暴露 ETag，浏览器才能提交分片完成回执。
-    return route.fulfill({
-      status: 200,
-      headers: { etag: 'template-part', 'access-control-expose-headers': 'etag' },
-    })
+    return route.fulfill(
+      protocolResponse({
+        status: 200,
+        headers: { etag: 'template-part', 'access-control-expose-headers': 'etag' },
+      })
+    )
   })
   await page.route('**/api/v1/**', async (route) => {
     const request = route.request(),
       path = new URL(request.url()).pathname.replace('/api/v1', '')
     if (path === '/me')
-      return route.fulfill({
-        json: {
-          user: { id: owner, displayName: '模板创作者' },
-          csrfToken: 'test',
-          personalActions: actions,
-          platformActions: [],
-          session: {
-            createdAt: now,
-            idleExpiresAt: now,
-            absoluteExpiresAt: now,
-            authorizationRevision: 1,
-            identityCheckedAt: now,
+      return route.fulfill(
+        protocolResponse({
+          json: {
+            user: { id: owner, displayName: '模板创作者' },
+            csrfToken: 'test',
+            personalActions: actions,
+            platformActions: [],
+            session: {
+              createdAt: now,
+              idleExpiresAt: now,
+              absoluteExpiresAt: now,
+              authorizationRevision: 1,
+              identityCheckedAt: now,
+            },
           },
-        },
-      })
-    if (path === '/templates') return route.fulfill({ json: list([template]) })
+        })
+      )
+    if (path === '/templates') return route.fulfill(protocolResponse({ json: list([template]) }))
     if (path === `/templates/${templateId}`)
-      return route.fulfill({ json: template, headers: { etag: `"${template.revision}"` } })
+      return route.fulfill(
+        protocolResponse({ json: template, headers: { etag: `"${template.revision}"` } })
+      )
     if (path === `/templates/${templateId}/versions` && request.method() === 'POST') {
       f.writes.push({
         body: request.postDataJSON(),
@@ -167,118 +176,138 @@ async function setup(
         f.lost = false
         return route.abort()
       }
-      return route.fulfill({
-        status: 202,
-        json: {
-          requestId: owner,
-          resourceId: newVersionId,
-          taskId: newVersionId,
-          statusUrl: `/api/v1/tasks/${newVersionId}`,
-          resourceUrl: `/api/v1/template-versions/${newVersionId}`,
-        },
-      })
+      return route.fulfill(
+        protocolResponse({
+          status: 202,
+          json: {
+            requestId: owner,
+            resourceId: newVersionId,
+            taskId: newVersionId,
+            statusUrl: `/api/v1/tasks/${newVersionId}`,
+            resourceUrl: `/api/v1/template-versions/${newVersionId}`,
+          },
+        })
+      )
     }
     if (path === `/templates/${templateId}/versions`) {
       const query = new URL(request.url()).searchParams
       f.versionQueries.push(query.toString())
       // 普通列表首页可含旧版；封面与预览必须明确请求业务上的最新版本。
-      return route.fulfill({
-        json: list(
-          query.get('latest') === 'true' ? [version] : [{ ...version, id: owner }, version]
-        ),
-      })
+      return route.fulfill(
+        protocolResponse({
+          json: list(
+            query.get('latest') === 'true' ? [version] : [{ ...version, id: owner }, version]
+          ),
+        })
+      )
     }
-    if (path === `/template-versions/${versionId}`) return route.fulfill({ json: version })
+    if (path === `/template-versions/${versionId}`)
+      return route.fulfill(protocolResponse({ json: version }))
     if (path === `/template-versions/${versionId}/preview` && sampleOnly) {
       const { workspace, envelope } = draftFixture()
       const model = workspace.documentModel
       model.pages = [envelope.draft.semanticPage]
       model.slideOrder = [model.pages[0].slideId]
-      return route.fulfill({
-        json: {
-          templateVersionId: versionId,
-          revision: 1,
-          inputHash: hash('input'),
-          packageHash: hash('package'),
-          bundleHash: hash('bundle'),
-          samples: [
-            { sampleId: templateId, prototypeId: model.pages[0].slideId, kind: 'original', model },
-          ],
-        },
-      })
+      return route.fulfill(
+        protocolResponse({
+          json: {
+            templateVersionId: versionId,
+            revision: 1,
+            inputHash: hash('input'),
+            packageHash: hash('package'),
+            bundleHash: hash('bundle'),
+            samples: [
+              {
+                sampleId: templateId,
+                prototypeId: model.pages[0].slideId,
+                kind: 'original',
+                model,
+              },
+            ],
+          },
+        })
+      )
     }
     if (path === `/assets/${assetId}`)
-      return route.fulfill({
-        json: {
-          id: assetId,
-          purpose: 'template',
-          status: 'available',
-          filename: 'brand.pptx',
-          mimeType: 'application/vnd.openxmlformats-officedocument.presentationml.presentation',
-          sizeBytes: bytes.length,
-          sha256,
-          revision: 1,
-          validationTaskId: null,
-          failure: null,
-          licenseSnapshot: null,
-          referenceCount: 1,
-          ownerId: owner,
-          workspaceId: null,
-          visibility: 'private',
-        },
-      })
+      return route.fulfill(
+        protocolResponse({
+          json: {
+            id: assetId,
+            purpose: 'template',
+            status: 'available',
+            filename: 'brand.pptx',
+            mimeType: 'application/vnd.openxmlformats-officedocument.presentationml.presentation',
+            sizeBytes: bytes.length,
+            sha256,
+            revision: 1,
+            validationTaskId: null,
+            failure: null,
+            licenseSnapshot: null,
+            referenceCount: 1,
+            ownerId: owner,
+            workspaceId: null,
+            visibility: 'private',
+          },
+        })
+      )
     if (path === `/assets/${assetId}/download`)
-      return route.fulfill({
-        json: {
-          assetId,
-          filename: 'brand.pptx',
-          sha256,
-          expiresAt: '2099-01-01T00:00:00Z',
-          url: 'http://127.0.0.1:5173/template-original.pptx',
-        },
-      })
+      return route.fulfill(
+        protocolResponse({
+          json: {
+            assetId,
+            filename: 'brand.pptx',
+            sha256,
+            expiresAt: '2099-01-01T00:00:00Z',
+            url: 'http://127.0.0.1:5173/template-original.pptx',
+          },
+        })
+      )
     if (path === '/uploads' || path === `/uploads/${uploadId}`) {
       if (request.method() === 'POST') {
         f.input = request.postDataJSON()
         f.uploaded = null
         f.uploadKeys.push(request.headers()['idempotency-key'])
       }
-      return route.fulfill({
-        json: {
-          id: uploadId,
-          status: f.uploaded ? (f.uploadStatus ?? 'ready') : 'uploading',
-          expiresAt: '2099-01-01T00:00:00Z',
-          parts: [
-            {
-              partNumber: 1,
-              offsetBytes: 0,
-              lengthBytes: f.input!.sizeBytes,
-              url: 'http://127.0.0.1:5173/template-part',
-            },
-          ],
-          assetId: f.uploaded ? newAssetId : null,
-          purpose: 'template',
-          revision: 1,
-          taskId: null,
-          failure: null,
-          configVersion: 1,
-          actualSha256: f.uploaded ? f.input!.sha256 : null,
-          pagePreview: null,
-        },
-      })
+      return route.fulfill(
+        protocolResponse({
+          json: {
+            id: uploadId,
+            status: f.uploaded ? (f.uploadStatus ?? 'ready') : 'uploading',
+            expiresAt: '2099-01-01T00:00:00Z',
+            parts: [
+              {
+                partNumber: 1,
+                offsetBytes: 0,
+                lengthBytes: f.input!.sizeBytes,
+                url: 'http://127.0.0.1:5173/template-part',
+              },
+            ],
+            assetId: f.uploaded ? newAssetId : null,
+            purpose: 'template',
+            revision: 1,
+            taskId: null,
+            failure: null,
+            configVersion: 1,
+            actualSha256: f.uploaded ? f.input!.sha256 : null,
+            pagePreview: null,
+          },
+        })
+      )
     }
     if (path === `/uploads/${uploadId}/completion`)
-      return route.fulfill({
-        status: 202,
-        json: {
-          requestId: owner,
-          resourceId: uploadId,
-          taskId: uploadId,
-          statusUrl: `/api/v1/tasks/${uploadId}`,
-          resourceUrl: `/api/v1/uploads/${uploadId}`,
-        },
-      })
-    return route.fulfill({ json: list([]) })
+      return route.fulfill(
+        protocolResponse({
+          status: 202,
+          json: {
+            requestId: owner,
+            resourceId: uploadId,
+            taskId: uploadId,
+            statusUrl: `/api/v1/tasks/${uploadId}`,
+            resourceUrl: `/api/v1/uploads/${uploadId}`,
+          },
+        })
+      )
+    return route.fulfill(protocolResponse({ json: list([]) }))
   })
   await page.goto('/')
   await navigate(page, '模板与布局')

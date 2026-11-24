@@ -1,3 +1,4 @@
+import { protocolResponse } from './protocol-fixture'
 import { expect, test } from '@playwright/test'
 import { publicValidator } from '@aippt/protocol/validate'
 import { navigate } from './navigation'
@@ -43,14 +44,16 @@ test('索引读取失败不冒充空结果，撤权后清空旧代次与分页',
     const path = new URL(route.request().url()).pathname.replace('/api/v1', '')
     if (path.endsWith('/indexes'))
       return status === 200
-        ? route.fulfill({ json: { ...list([index]), activeGeneration: 1 } })
-        : route.fulfill({
-            status,
-            json: {
-              code: 'UNAVAILABLE',
-              message: status === 403 ? '索引权限已撤销' : '索引暂时不可读',
-            },
-          })
+        ? route.fulfill(protocolResponse({ json: { ...list([index]), activeGeneration: 1 } }))
+        : route.fulfill(
+            protocolResponse({
+              status,
+              json: {
+                code: 'UNAVAILABLE',
+                message: status === 403 ? '索引权限已撤销' : '索引暂时不可读',
+              },
+            })
+          )
     const data =
       path === '/me'
         ? {
@@ -81,7 +84,7 @@ test('索引读取失败不冒充空结果，撤权后清空旧代次与分页',
               },
             ])
           : list([])
-    return route.fulfill({ json: data })
+    return route.fulfill(protocolResponse({ json: data }))
   })
   await page.goto('/')
   await navigate(page, '我的知识库')

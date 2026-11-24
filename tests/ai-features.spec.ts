@@ -1,3 +1,4 @@
+import { protocolResponse } from './protocol-fixture'
 import { expect, test, type Page } from '@playwright/test'
 import type { AiFeature, AiModel } from '@aippt/protocol/types'
 import { navigate } from './navigation'
@@ -127,7 +128,9 @@ test('功能首次读取失败后重试初始化绑定和预算，后续读取�
       route.request().method() === 'GET' &&
       ++reads === 1
     ) {
-      await route.fulfill({ status: 503, json: { code: 'TEMPORARY', message: '首次读取失败' } })
+      await route.fulfill(
+        protocolResponse({ status: 503, json: { code: 'TEMPORARY', message: '首次读取失败' } })
+      )
       return
     }
     if (route.request().method() === 'PUT') {
@@ -136,17 +139,19 @@ test('功能首次读取失败后重试初始化绑定和预算，后续读取�
       })
       current.revision++
     }
-    await route.fulfill({
-      json:
-        path === '/me'
-          ? me(['ai.use', 'ai.manage'])
-          : path === '/ai/features'
-            ? { items: [current] }
-            : path.startsWith('/ai/features/conversation')
-              ? current
-              : list([]),
-      headers: { etag: `"${current.revision}"` },
-    })
+    await route.fulfill(
+      protocolResponse({
+        json:
+          path === '/me'
+            ? me(['ai.use', 'ai.manage'])
+            : path === '/ai/features'
+              ? { items: [current] }
+              : path.startsWith('/ai/features/conversation')
+                ? current
+                : list([]),
+        headers: { etag: `"${current.revision}"` },
+      })
+    )
   })
   await enter(page)
   await row(page)
@@ -187,17 +192,19 @@ test('重新读取绑定更新模型元数据，同时保留候选排序和预�
   }))
   await page.route('**/api/v1/**', async (route) => {
     const path = new URL(route.request().url()).pathname.replace('/api/v1', '')
-    await route.fulfill({
-      headers: { etag: `"${current.revision}"` },
-      json:
-        path === '/me'
-          ? me(['ai.use', 'ai.manage'])
-          : path === '/ai/features'
-            ? { items: [current] }
-            : path === '/ai/features/conversation'
-              ? current
-              : list([]),
-    })
+    await route.fulfill(
+      protocolResponse({
+        headers: { etag: `"${current.revision}"` },
+        json:
+          path === '/me'
+            ? me(['ai.use', 'ai.manage'])
+            : path === '/ai/features'
+              ? { items: [current] }
+              : path === '/ai/features/conversation'
+                ? current
+                : list([]),
+      })
+    )
   })
   await enter(page)
   await expect(panel(page).locator('.binding-draft > li')).toHaveCount(2)
@@ -250,14 +257,18 @@ for (const responseStatus of [0, 408, 429])
         current.revision++
         if (putCount === 1) {
           if (responseStatus)
-            await route.fulfill({
-              status: responseStatus,
-              json: { code: 'RECEIPT_UNAVAILABLE', message: '原变更回执暂时不可读' },
-            })
+            await route.fulfill(
+              protocolResponse({
+                status: responseStatus,
+                json: { code: 'RECEIPT_UNAVAILABLE', message: '原变更回执暂时不可读' },
+              })
+            )
           else await route.abort('failed')
           return
         }
-        await route.fulfill({ json: current, headers: { etag: `"${current.revision}"` } })
+        await route.fulfill(
+          protocolResponse({ json: current, headers: { etag: `"${current.revision}"` } })
+        )
         return
       }
       if (path === '/ai/features/conversation' && route.request().method() === 'PATCH') {
@@ -266,20 +277,24 @@ for (const responseStatus of [0, 408, 429])
         if (patchCount === 1) {
           current.maxTotalRequests = 8
           current.revision++
-          await route.fulfill({
-            status: 412,
-            json: { code: 'PRECONDITION_FAILED', message: '配置已更新' },
-          })
+          await route.fulfill(
+            protocolResponse({
+              status: 412,
+              json: { code: 'PRECONDITION_FAILED', message: '配置已更新' },
+            })
+          )
           return
         }
         Object.assign(current, route.request().postDataJSON())
         current.revision++
         if (patchCount === 2) {
           if (responseStatus)
-            await route.fulfill({
-              status: responseStatus,
-              json: { code: 'RECEIPT_UNAVAILABLE', message: '原变更回执暂时不可读' },
-            })
+            await route.fulfill(
+              protocolResponse({
+                status: responseStatus,
+                json: { code: 'RECEIPT_UNAVAILABLE', message: '原变更回执暂时不可读' },
+              })
+            )
           else await route.abort('failed')
           return
         }
@@ -292,7 +307,9 @@ for (const responseStatus of [0, 408, 429])
         queries.push(url.search)
         body = url.searchParams.has('cursor') ? list([model(1)]) : list([model(0)], 'next-page')
       }
-      await route.fulfill({ json: body, headers: { etag: `"${current.revision}"` } })
+      await route.fulfill(
+        protocolResponse({ json: body, headers: { etag: `"${current.revision}"` } })
+      )
     })
     await enter(page)
     await expect(page.locator('[data-feature-key]')).toHaveCount(5)
@@ -398,21 +415,23 @@ test('团队管理员可维护、成员只读及无权限不查功能；撤权�
       expect(route.request().headers()['x-workspace-id']).toBe(team)
     }
     if (path === '/ai/models') modelReads++
-    await route.fulfill({
-      headers: { etag: '"1"' },
-      json:
-        path === '/me'
-          ? { ...me([], member), platformActions: ['platform.ai.read'] }
-          : path === '/workspaces'
-            ? list([{ id: team, name: '功能团队', revision: 1, actions }])
-            : path === `/workspaces/${team}`
-              ? { id: team, name: '功能团队', revision: 1, actions }
-              : path === '/ai/features'
-                ? { items: state }
-                : path === '/ai/features/conversation'
-                  ? state[0]
-                  : list([]),
-    })
+    await route.fulfill(
+      protocolResponse({
+        headers: { etag: '"1"' },
+        json:
+          path === '/me'
+            ? { ...me([], member), platformActions: ['platform.ai.read'] }
+            : path === '/workspaces'
+              ? list([{ id: team, name: '功能团队', revision: 1, actions }])
+              : path === `/workspaces/${team}`
+                ? { id: team, name: '功能团队', revision: 1, actions }
+                : path === '/ai/features'
+                  ? { items: state }
+                  : path === '/ai/features/conversation'
+                    ? state[0]
+                    : list([]),
+      })
+    )
   })
   await enter(page)
   await page.getByLabel('管理范围').selectOption(team)
@@ -468,17 +487,19 @@ test('功能工作区保持左导航和预算层级，干净配置可直接切�
   })
   await page.route('**/api/v1/**', async (route) => {
     const path = new URL(route.request().url()).pathname.replace('/api/v1', '')
-    await route.fulfill({
-      headers: { etag: '"1"' },
-      json:
-        path === '/me'
-          ? me(['ai.use', 'ai.manage'])
-          : path === '/ai/features'
-            ? { items: state }
-            : path.startsWith('/ai/features/')
-              ? state.find((item) => path.endsWith('/' + item.key))
-              : list([]),
-    })
+    await route.fulfill(
+      protocolResponse({
+        headers: { etag: '"1"' },
+        json:
+          path === '/me'
+            ? me(['ai.use', 'ai.manage'])
+            : path === '/ai/features'
+              ? { items: state }
+              : path.startsWith('/ai/features/')
+                ? state.find((item) => path.endsWith('/' + item.key))
+                : list([]),
+      })
+    )
   })
   await enter(page)
   await expect(panel(page).getByLabel('最多尝试不同可用候选')).toHaveValue('3')

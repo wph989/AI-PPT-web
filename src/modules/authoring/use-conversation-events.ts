@@ -1,4 +1,5 @@
-import { ref } from 'vue'
+import { clientRuntime, eventSourceUrl } from '../shared/runtime-protocol'
+import { ref, watch } from 'vue'
 
 /** SSE只触发权威快照读取；缓存停用或任务结束时由工作区关闭同一条连接。 */
 export function useConversationEvents(
@@ -8,6 +9,12 @@ export function useConversationEvents(
 ) {
   const interrupted = ref(false)
   let stream: EventSource | undefined, streamId: string | undefined
+  watch(
+    () => clientRuntime.state.blocked,
+    (blocked) => {
+      if (blocked) disconnect()
+    }
+  )
   function disconnect() {
     stream?.close()
     stream = undefined
@@ -18,7 +25,7 @@ export function useConversationEvents(
     if (!valid() || streamId === id) return
     disconnect()
     streamId = id
-    const source = new EventSource(`/api/v1/tasks/${id}/events`)
+    const source = new EventSource(eventSourceUrl(`/api/v1/tasks/${id}/events`))
     stream = source
     const current = () => valid() && currentTask() === id && stream === source
     source.onopen = () => {

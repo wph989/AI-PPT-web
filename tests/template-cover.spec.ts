@@ -1,3 +1,4 @@
+import { protocolResponse } from './protocol-fixture'
 import { expect, test } from '@playwright/test'
 import { draftFixture, draftIds, draftNow, hash } from './page-draft-fixture'
 import { navigate } from './navigation'
@@ -24,19 +25,22 @@ for (const pageHeight of [405, 540]) {
     await page.route('**/api/v1/**', async (route) => {
       const path = new URL(route.request().url()).pathname.replace('/api/v1', '')
       if (path === `/template-versions/${versionId}/preview`) {
-        if (unavailable) return route.fulfill({ status: 403, json: { message: '授权已变化' } })
-        return route.fulfill({
-          json: {
-            templateVersionId: versionId,
-            revision: 1,
-            inputHash: hash('input'),
-            packageHash: hash('package'),
-            bundleHash: hash('bundle'),
-            samples: [
-              { sampleId: templateId, prototypeId: draftIds.slide, kind: 'original', model },
-            ],
-          },
-        })
+        if (unavailable)
+          return route.fulfill(protocolResponse({ status: 403, json: { message: '授权已变化' } }))
+        return route.fulfill(
+          protocolResponse({
+            json: {
+              templateVersionId: versionId,
+              revision: 1,
+              inputHash: hash('input'),
+              packageHash: hash('package'),
+              bundleHash: hash('bundle'),
+              samples: [
+                { sampleId: templateId, prototypeId: draftIds.slide, kind: 'original', model },
+              ],
+            },
+          })
+        )
       }
       const data =
         path === '/me'
@@ -77,7 +81,7 @@ for (const pageHeight of [405, 540]) {
                 },
               ])
             : list([])
-      return route.fulfill({ json: data })
+      return route.fulfill(protocolResponse({ json: data }))
     })
     await page.goto('/')
     await navigate(page, '模板与布局')

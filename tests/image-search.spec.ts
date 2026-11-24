@@ -1,3 +1,4 @@
+import { protocolResponse } from './protocol-fixture'
 import { expect, test, type Page } from '@playwright/test'
 import { publicValidator } from '@aippt/protocol/validate'
 import type {
@@ -257,10 +258,12 @@ async function fixture(
         etag: req.headers()['if-match'],
       })
       if (options.unknownPolicy && calls.filter((c) => c.path === path).length === 1) {
-        await route.fulfill({
-          status: 503,
-          json: { code: 'UNAVAILABLE', message: '来源保存结果未知' },
-        })
+        await route.fulfill(
+          protocolResponse({
+            status: 503,
+            json: { code: 'UNAVAILABLE', message: '来源保存结果未知' },
+          })
+        )
         return
       }
       policy = {
@@ -318,7 +321,9 @@ async function fixture(
       expect(publicValidator.check('ImageSelectionApplicationInput', input)).toEqual([])
       calls.push({ path, key: undefined, body: input })
       if (options.unacceptedApply && calls.filter((c) => c.path === path).length === 1) {
-        await route.fulfill({ status: 503, json: { code: 'UNKNOWN', message: '原插入受理未知' } })
+        await route.fulfill(
+          protocolResponse({ status: 503, json: { code: 'UNKNOWN', message: '原插入受理未知' } })
+        )
         return
       }
       const element = image(input.elementId, input.altText)
@@ -380,10 +385,12 @@ async function fixture(
       }
     } else if (path.startsWith('/document-operations/')) {
       if (denyInsertion) {
-        await route.fulfill({
-          status: 403,
-          json: { code: 'PERMISSION_DENIED', message: '权限已撤销' },
-        })
+        await route.fulfill(
+          protocolResponse({
+            status: 403,
+            json: { code: 'PERMISSION_DENIED', message: '权限已撤销' },
+          })
+        )
         return
       }
       data = insertionReceipt
@@ -403,7 +410,9 @@ async function fixture(
         expiresAt: '2099-10-17T00:00:00Z',
       }
     else if (path.endsWith('/events')) {
-      await route.fulfill({ contentType: 'text/event-stream', body: ': fixture\n\n' })
+      await route.fulfill(
+        protocolResponse({ contentType: 'text/event-stream', body: ': fixture\n\n' })
+      )
       return
     } else if (path === '/auth/logout') data = { localSessionRevoked: true, endSessionUrl: null }
     else {
@@ -413,14 +422,16 @@ async function fixture(
     if (path.endsWith('/brief')) expect(publicValidator.check('BriefRevision', data)).toEqual([])
     if (path.endsWith('/outline'))
       expect(publicValidator.check('OutlineRevision', data)).toEqual([])
-    await route.fulfill({ status, json: data })
+    await route.fulfill(protocolResponse({ status, json: data }))
   })
   await page.route('**/selected-image.png', (route) =>
-    route.fulfill({
-      body: imageBytes,
-      contentType: 'image/png',
-      headers: { 'content-disposition': 'attachment; filename="forest.png"' },
-    })
+    route.fulfill(
+      protocolResponse({
+        body: imageBytes,
+        contentType: 'image/png',
+        headers: { 'content-disposition': 'attachment; filename="forest.png"' },
+      })
+    )
   )
   await page.goto('/')
   await navigate(page, '我的演示文稿')
@@ -477,7 +488,11 @@ test('来源保存未知刷新后保留正文ETag与原键，明确核对前不�
   expect(f.calls[0]).toEqual(f.calls[1])
   expect(
     await page.evaluate(() =>
-      Object.keys(sessionStorage).filter((key) => key.startsWith('aippt:source-policy:'))
+      Object.keys(sessionStorage).filter((key) =>
+        key.startsWith(
+          'aippt:0.5.0:document-rules.v1:00000000-0000-4000-8000-000000000099:aippt:source-policy:'
+        )
+      )
     )
   ).toEqual([])
 })
@@ -575,7 +590,11 @@ test('插图前撤权清理私密选择及本地原请求，不回退成新写�
   expect(f.calls.filter((call) => call.path.endsWith('/application'))).toHaveLength(0)
   expect(
     await page.evaluate(() =>
-      Object.keys(sessionStorage).filter((key) => key.startsWith('aippt:image-search:'))
+      Object.keys(sessionStorage).filter((key) =>
+        key.startsWith(
+          'aippt:0.5.0:document-rules.v1:00000000-0000-4000-8000-000000000099:aippt:image-search:'
+        )
+      )
     )
   ).toEqual([])
 })

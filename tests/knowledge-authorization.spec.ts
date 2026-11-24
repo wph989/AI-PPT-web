@@ -1,3 +1,4 @@
+import { protocolResponse } from './protocol-fixture'
 import { expect, test, type Page } from '@playwright/test'
 import { navigate } from './navigation'
 
@@ -64,56 +65,65 @@ async function fixture(page: Page, owned = false) {
       path = new URL(request.url()).pathname.replace('/api/v1', '')
     if (request.method() !== 'GET') writes++
     if (path === `/knowledge-bases/${id(2)}/document-actions`) {
-      if (writes === 1) return route.fulfill({ status: 503, json: { message: '原批量结果待核对' } })
+      if (writes === 1)
+        return route.fulfill(
+          protocolResponse({ status: 503, json: { message: '原批量结果待核对' } })
+        )
       source.enabled = false
-      return route.fulfill({
-        json: {
-          requestId: id(7),
-          items: [{ sourceId: id(4), status: 'updated', code: null, taskId: null }],
-        },
-      })
+      return route.fulfill(
+        protocolResponse({
+          json: {
+            requestId: id(7),
+            items: [{ sourceId: id(4), status: 'updated', code: null, taskId: null }],
+          },
+        })
+      )
     }
     if (path === `/workspaces/${id(3)}`) {
       teamReads++
       const reply = { id: id(3), name: '角色边界团队', revision: teamReads, actions: [...actions] }
       const replyStatus = status
       await teamGate
-      return route.fulfill({
-        status: replyStatus,
-        json:
-          replyStatus === 200 ? reply : { code: 'AUTH_UNAVAILABLE', message: '团队授权暂不可读' },
-      })
+      return route.fulfill(
+        protocolResponse({
+          status: replyStatus,
+          json:
+            replyStatus === 200 ? reply : { code: 'AUTH_UNAVAILABLE', message: '团队授权暂不可读' },
+        })
+      )
     }
     if (path === `/source-documents/${id(4)}`) await sourceGate
-    return route.fulfill({
-      headers: { etag: '"1"' },
-      json:
-        path === '/me'
-          ? {
-              user: { id: id(1), displayName: '角色边界用户' },
-              csrfToken: 'csrf',
-              personalActions: [],
-              platformActions: [],
-              session: {
-                createdAt: now,
-                idleExpiresAt: now,
-                absoluteExpiresAt: now,
-                authorizationRevision: 1,
-                identityCheckedAt: now,
-              },
-            }
-          : path === '/workspaces'
-            ? list([{ id: id(3), name: '角色边界团队', revision: 1, actions }])
-            : path === '/knowledge-bases'
-              ? list([knowledge])
-              : path === `/knowledge-bases/${id(2)}`
-                ? knowledge
-                : path === `/knowledge-bases/${id(2)}/documents`
-                  ? list([source])
-                  : path === `/source-documents/${id(4)}`
-                    ? source
-                    : list([]),
-    })
+    return route.fulfill(
+      protocolResponse({
+        headers: { etag: '"1"' },
+        json:
+          path === '/me'
+            ? {
+                user: { id: id(1), displayName: '角色边界用户' },
+                csrfToken: 'csrf',
+                personalActions: [],
+                platformActions: [],
+                session: {
+                  createdAt: now,
+                  idleExpiresAt: now,
+                  absoluteExpiresAt: now,
+                  authorizationRevision: 1,
+                  identityCheckedAt: now,
+                },
+              }
+            : path === '/workspaces'
+              ? list([{ id: id(3), name: '角色边界团队', revision: 1, actions }])
+              : path === '/knowledge-bases'
+                ? list([knowledge])
+                : path === `/knowledge-bases/${id(2)}`
+                  ? knowledge
+                  : path === `/knowledge-bases/${id(2)}/documents`
+                    ? list([source])
+                    : path === `/source-documents/${id(4)}`
+                      ? source
+                      : list([]),
+      })
+    )
   })
   await page.goto('/')
   await navigate(page, '我的知识库')
@@ -252,7 +262,11 @@ test('缓存返回权限保持时继续核对原批量请求，不自动重发�
   await page.getByRole('button', { name: '执行批量操作', exact: true }).click()
   await expect(page.getByRole('button', { name: '核对批量原请求' })).toBeVisible()
   const original = await page.evaluate(() =>
-    Object.entries(sessionStorage).find(([key]) => key.startsWith('aippt:knowledge-command:'))
+    Object.entries(sessionStorage).find(([key]) =>
+      key.startsWith(
+        'aippt:0.5.0:document-rules.v1:00000000-0000-4000-8000-000000000099:aippt:knowledge-command:'
+      )
+    )
   )
   await navigate(page, '创作工作台')
   await navigate(page, '我的知识库')
@@ -260,7 +274,11 @@ test('缓存返回权限保持时继续核对原批量请求，不自动重发�
   await expect(page.getByRole('button', { name: '核对批量原请求' })).toBeEnabled()
   expect(
     await page.evaluate(() =>
-      Object.entries(sessionStorage).find(([key]) => key.startsWith('aippt:knowledge-command:'))
+      Object.entries(sessionStorage).find(([key]) =>
+        key.startsWith(
+          'aippt:0.5.0:document-rules.v1:00000000-0000-4000-8000-000000000099:aippt:knowledge-command:'
+        )
+      )
     )
   ).toEqual(original)
   expect(f.writes()).toBe(1)

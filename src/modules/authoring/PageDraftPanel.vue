@@ -160,6 +160,8 @@
   </section>
 </template>
 <script setup lang="ts">
+import { recoverySession } from '../shared/recovery-storage'
+
 import { ElButton } from 'element-plus'
 
 import {
@@ -282,8 +284,8 @@ let epoch = 0,
 const storageKey = () =>
   `aippt:page-feedback:${session.me?.user.id}:${props.deckId}:${props.task.id}`
 function persist() {
-  if (pending.value) sessionStorage.setItem(storageKey(), JSON.stringify(pending.value))
-  else sessionStorage.removeItem(storageKey())
+  if (pending.value) recoverySession.setItem(storageKey(), JSON.stringify(pending.value))
+  else recoverySession.removeItem(storageKey())
 }
 function clearPreview() {
   if (previewUrl.value) URL.revokeObjectURL(previewUrl.value)
@@ -484,11 +486,11 @@ async function renderPreview() {
 function persistCandidate() {
   const key = storageKey()
   if (pendingCandidate.value)
-    sessionStorage.setItem(`${key}:candidate`, JSON.stringify(pendingCandidate.value))
-  else sessionStorage.removeItem(`${key}:candidate`)
+    recoverySession.setItem(`${key}:candidate`, JSON.stringify(pendingCandidate.value))
+  else recoverySession.removeItem(`${key}:candidate`)
   if (pendingPreview.value)
-    sessionStorage.setItem(`${key}:preview`, JSON.stringify(pendingPreview.value))
-  else sessionStorage.removeItem(`${key}:preview`)
+    recoverySession.setItem(`${key}:preview`, JSON.stringify(pendingPreview.value))
+  else recoverySession.removeItem(`${key}:preview`)
 }
 async function submitCandidate() {
   if (busy.value || !canSubmit.value || (!pendingCandidate.value && !writable.value)) return
@@ -612,7 +614,12 @@ async function submitCandidate() {
     await load()
   } catch (value) {
     if (current !== epoch || !active) return
-    if (value instanceof ApiError && value.status < 500 && ![408, 429].includes(value.status)) {
+    if (
+      value instanceof ApiError &&
+      !value.requestNotSent &&
+      value.status < 500 &&
+      ![408, 429].includes(value.status)
+    ) {
       pendingCandidate.value = null
       persistCandidate()
     }
@@ -748,7 +755,7 @@ function start() {
   active = true
   try {
     const stored = JSON.parse(
-      sessionStorage.getItem(storageKey()) ?? 'null'
+      recoverySession.getItem(storageKey()) ?? 'null'
     ) as PendingFeedback | null
     pending.value =
       stored &&
@@ -759,7 +766,7 @@ function start() {
         ? stored
         : null
     const previewStored = JSON.parse(
-      sessionStorage.getItem(`${storageKey()}:preview`) ?? 'null'
+      recoverySession.getItem(`${storageKey()}:preview`) ?? 'null'
     ) as PendingPreview | null
     pendingPreview.value =
       previewStored &&
@@ -775,7 +782,7 @@ function start() {
         ? previewStored
         : null
     const candidateStored = JSON.parse(
-      sessionStorage.getItem(`${storageKey()}:candidate`) ?? 'null'
+      recoverySession.getItem(`${storageKey()}:candidate`) ?? 'null'
     ) as PendingCandidate | null
     pendingCandidate.value =
       candidateStored &&

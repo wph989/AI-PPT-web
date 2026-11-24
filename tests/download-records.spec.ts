@@ -1,3 +1,4 @@
+import { protocolResponse } from './protocol-fixture'
 import { expect, test, type Page } from '@playwright/test'
 import type { ExportDownloadItem } from '@aippt/protocol/types'
 import { publicValidator } from '@aippt/protocol/validate'
@@ -38,23 +39,27 @@ async function fixture(page: Page, denied = false) {
     const url = new URL(route.request().url()),
       path = url.pathname.replace('/api/v1', '')
     if (path === '/me')
-      return route.fulfill({
-        json: {
-          user: { id: draftIds.deck, displayName: '下载核验员' },
-          csrfToken: 'fixture',
-          personalActions: denied ? [] : ['deck.read', 'export.read', 'asset.download'],
-          platformActions: [],
-          session: {
-            createdAt: draftNow,
-            idleExpiresAt: draftNow,
-            absoluteExpiresAt: draftNow,
-            authorizationRevision: 1,
-            identityCheckedAt: draftNow,
+      return route.fulfill(
+        protocolResponse({
+          json: {
+            user: { id: draftIds.deck, displayName: '下载核验员' },
+            csrfToken: 'fixture',
+            personalActions: denied ? [] : ['deck.read', 'export.read', 'asset.download'],
+            platformActions: [],
+            session: {
+              createdAt: draftNow,
+              idleExpiresAt: draftNow,
+              absoluteExpiresAt: draftNow,
+              authorizationRevision: 1,
+              identityCheckedAt: draftNow,
+            },
           },
-        },
-      })
-    if (path === '/workspaces' || path === '/decks') return route.fulfill({ json: list([]) })
-    if (path.endsWith('/cover')) return route.fulfill({ json: workspace.documentModel })
+        })
+      )
+    if (path === '/workspaces' || path === '/decks')
+      return route.fulfill(protocolResponse({ json: list([]) }))
+    if (path.endsWith('/cover'))
+      return route.fulfill(protocolResponse({ json: workspace.documentModel }))
     if (path === '/exports') {
       requests.push(url)
       const q = url.searchParams.get('q'),
@@ -66,29 +71,35 @@ async function fixture(page: Page, denied = false) {
         nextCursor: !q && !second ? 'download-next' : null,
       }
       expect(publicValidator.check('ExportDownloadList', data)).toEqual([])
-      return route.fulfill({ json: data })
+      return route.fulfill(protocolResponse({ json: data }))
     }
     if (/^\/exports\/[^/]+\/download$/.test(path)) {
       downloads.push({ path, workspace: route.request().headers()['x-workspace-id'] })
       const item = records.find((item) => path.includes(item.id))!
       if (ticketMode === 'denied')
-        return route.fulfill({
-          status: 403,
-          json: { code: 'PERMISSION_DENIED', message: '下载权限已撤销' },
+        return route.fulfill(
+          protocolResponse({
+            status: 403,
+            json: { code: 'PERMISSION_DENIED', message: '下载权限已撤销' },
+          })
+        )
+      return route.fulfill(
+        protocolResponse({
+          json: {
+            url:
+              ticketMode === 'unsafe' ? 'javascript:alert(1)' : `http://127.0.0.1/files/${item.id}`,
+            expiresAt: draftNow,
+            assetId: item.finalAssetId,
+            sha256: item.finalSha256,
+            filename: item.filename,
+            deckVersionId: ticketMode === 'mismatch' ? uuid(999) : item.deckVersionId,
+          },
         })
-      return route.fulfill({
-        json: {
-          url:
-            ticketMode === 'unsafe' ? 'javascript:alert(1)' : `http://127.0.0.1/files/${item.id}`,
-          expiresAt: draftNow,
-          assetId: item.finalAssetId,
-          sha256: item.finalSha256,
-          filename: item.filename,
-          deckVersionId: ticketMode === 'mismatch' ? uuid(999) : item.deckVersionId,
-        },
-      })
+      )
     }
-    return route.fulfill({ status: 404, json: { code: 'NOT_FOUND', message: '未配置此资源' } })
+    return route.fulfill(
+      protocolResponse({ status: 404, json: { code: 'NOT_FOUND', message: '未配置此资源' } })
+    )
   })
   await page.goto('/#/library')
   await expect(page.getByRole('heading', { name: '我的演示文稿', exact: true })).toBeVisible()
@@ -171,7 +182,9 @@ test('P10下载逐份绑定版本和文件，传回原团队上下文，错误�
   }
   f.mode('valid')
   await page.route('**/files/**', (route) =>
-    route.fulfill({ contentType: 'application/octet-stream', body: 'fixture-pptx' })
+    route.fulfill(
+      protocolResponse({ contentType: 'application/octet-stream', body: 'fixture-pptx' })
+    )
   )
   const downloaded = page.waitForEvent('download')
   await trigger.focus()
@@ -191,14 +204,16 @@ test('P10下载列表加载、失败重读、过期游标和空文件状态分�
   await page.route('**/api/v1/exports?**', async (route) => {
     if (mode === 'busy') await gate
     if (mode === 'error' || mode === 'expired')
-      return route.fulfill({
-        status: mode === 'expired' ? 422 : 503,
-        json: {
-          code: mode === 'expired' ? 'CURSOR_INVALID' : 'UNAVAILABLE',
-          message: mode === 'expired' ? '分页已过期' : '记录暂时不可用',
-        },
-      })
-    if (mode === 'empty') return route.fulfill({ json: list([]) })
+      return route.fulfill(
+        protocolResponse({
+          status: mode === 'expired' ? 422 : 503,
+          json: {
+            code: mode === 'expired' ? 'CURSOR_INVALID' : 'UNAVAILABLE',
+            message: mode === 'expired' ? '分页已过期' : '记录暂时不可用',
+          },
+        })
+      )
+    if (mode === 'empty') return route.fulfill(protocolResponse({ json: list([]) }))
     await route.fallback()
   })
   await page.getByRole('button', { name: '下载记录', exact: true }).click()

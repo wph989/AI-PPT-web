@@ -1,3 +1,4 @@
+import { protocolResponse } from './protocol-fixture'
 import { expect, test } from '@playwright/test'
 import type { AiModel, AiProvider, Task, AiTest } from '@aippt/protocol/types'
 import { navigate } from './navigation'
@@ -128,7 +129,9 @@ test('模型编辑中浏览器后退保留抽屉和草稿，关闭后恢复页�
       '/ai/models': modelList([model()]),
       [`/ai/models/${modelId}`]: model(),
     }
-    await route.fulfill({ json: bodies[path] ?? list([]), headers: { etag: '"1"' } })
+    await route.fulfill(
+      protocolResponse({ json: bodies[path] ?? list([]), headers: { etag: '"1"' } })
+    )
   })
   await enter(page)
   await page.getByRole('button', { name: '编辑配置', exact: true }).click()
@@ -239,37 +242,43 @@ for (const responseStatus of [0, 408, 429])
         expect(route.request().headers()['x-csrf-token']).toBe('providers-csrf')
         if (commands.length === 1) {
           if (responseStatus)
-            await route.fulfill({
-              status: responseStatus,
-              json: { code: 'RECEIPT_UNAVAILABLE', message: '原受理回执暂时不可读' },
-            })
+            await route.fulfill(
+              protocolResponse({
+                status: responseStatus,
+                json: { code: 'RECEIPT_UNAVAILABLE', message: '原受理回执暂时不可读' },
+              })
+            )
           else await route.abort('failed')
         } else
-          await route.fulfill({
-            status: 202,
-            json: {
-              requestId: taskId,
-              resourceId: taskId,
-              taskId,
-              statusUrl: `/api/v1/tasks/${taskId}`,
-              resourceUrl: `/api/v1/tasks/${taskId}`,
-            },
-          })
+          await route.fulfill(
+            protocolResponse({
+              status: 202,
+              json: {
+                requestId: taskId,
+                resourceId: taskId,
+                taskId,
+                statusUrl: `/api/v1/tasks/${taskId}`,
+                resourceUrl: `/api/v1/tasks/${taskId}`,
+              },
+            })
+          )
         return
       }
-      await route.fulfill({
-        json:
-          path === '/me'
-            ? me(['ai.use', 'ai.manage', 'ai.test'])
-            : path === `/ai/models/${modelId}`
-              ? model()
-              : path === '/ai/models'
-                ? modelList([model()])
-                : path === `/tasks/${taskId}`
-                  ? task
-                  : list([]),
-        headers: { etag: path === `/ai/models/${modelId}` ? '"1"' : '"99"' },
-      })
+      await route.fulfill(
+        protocolResponse({
+          json:
+            path === '/me'
+              ? me(['ai.use', 'ai.manage', 'ai.test'])
+              : path === `/ai/models/${modelId}`
+                ? model()
+                : path === '/ai/models'
+                  ? modelList([model()])
+                  : path === `/tasks/${taskId}`
+                    ? task
+                    : list([]),
+          headers: { etag: path === `/ai/models/${modelId}` ? '"1"' : '"99"' },
+        })
+      )
     })
     await enter(page)
     await page.getByRole('button', { name: '编辑配置', exact: true }).click()
@@ -302,17 +311,19 @@ test('无ai.test权限不发起收费测试', async ({ page }) => {
   await page.route('**/api/v1/**', async (route) => {
     const path = new URL(route.request().url()).pathname.replace('/api/v1', '')
     if (route.request().method() === 'POST') writes++
-    await route.fulfill({
-      json:
-        path === '/me'
-          ? me(['ai.use'])
-          : path === `/ai/models/${modelId}`
-            ? model()
-            : path === '/ai/models'
-              ? modelList([model()])
-              : list([]),
-      headers: { etag: '"1"' },
-    })
+    await route.fulfill(
+      protocolResponse({
+        json:
+          path === '/me'
+            ? me(['ai.use'])
+            : path === `/ai/models/${modelId}`
+              ? model()
+              : path === '/ai/models'
+                ? modelList([model()])
+                : list([]),
+        headers: { etag: '"1"' },
+      })
+    )
   })
   await enter(page)
   const testAction = page.getByRole('button', { name: '测试', exact: true })
@@ -333,20 +344,24 @@ test('模型首次读取失败后重试初始化字段，后续读取保留草�
   await page.route('**/api/v1/**', async (route) => {
     const path = new URL(route.request().url()).pathname.replace('/api/v1', '')
     if (path === `/ai/models/${modelId}` && ++reads === 1) {
-      await route.fulfill({ status: 503, json: { code: 'TEMPORARY', message: '首次读取失败' } })
+      await route.fulfill(
+        protocolResponse({ status: 503, json: { code: 'TEMPORARY', message: '首次读取失败' } })
+      )
       return
     }
-    await route.fulfill({
-      json:
-        path === '/me'
-          ? me(['ai.use', 'ai.manage'])
-          : path === `/ai/models/${modelId}`
-            ? resource
-            : path === '/ai/models'
-              ? modelList([resource])
-              : list([]),
-      headers: { etag: '"1"' },
-    })
+    await route.fulfill(
+      protocolResponse({
+        json:
+          path === '/me'
+            ? me(['ai.use', 'ai.manage'])
+            : path === `/ai/models/${modelId}`
+              ? resource
+              : path === '/ai/models'
+                ? modelList([resource])
+                : list([]),
+        headers: { etag: '"1"' },
+      })
+    )
   })
   await enter(page)
   await page.getByRole('button', { name: '编辑配置', exact: true }).click()
@@ -378,17 +393,24 @@ for (const responseStatus of [0, 408, 429])
         resource = { ...model(), ...route.request().postDataJSON() }
         if (commands.length === 1) {
           if (responseStatus)
-            await route.fulfill({
-              status: responseStatus,
-              json: { code: 'RECEIPT_UNAVAILABLE', message: '原创建回执暂时不可读' },
-            })
+            await route.fulfill(
+              protocolResponse({
+                status: responseStatus,
+                json: { code: 'RECEIPT_UNAVAILABLE', message: '原创建回执暂时不可读' },
+              })
+            )
           else await route.abort('failed')
         } else if (commands.length === 2)
-          await route.fulfill({
-            status: 403,
-            json: { code: 'PERMISSION_DENIED', message: '当前授权已撤销' },
-          })
-        else await route.fulfill({ status: 201, json: resource, headers: { etag: '"1"' } })
+          await route.fulfill(
+            protocolResponse({
+              status: 403,
+              json: { code: 'PERMISSION_DENIED', message: '当前授权已撤销' },
+            })
+          )
+        else
+          await route.fulfill(
+            protocolResponse({ status: 201, json: resource, headers: { etag: '"1"' } })
+          )
         return
       }
       if (path === '/ai/providers') {
@@ -397,25 +419,29 @@ for (const responseStatus of [0, 408, 429])
             ? [{ ...provider(), id: '00000000-0000-4000-8000-000000000006', name: '第二页供应商' }]
             : [provider()]
         )
-        await route.fulfill({
-          json: {
-            ...result,
-            nextCursor: url.searchParams.has('cursor') ? null : 'fixture-next-cursor',
-          },
-        })
+        await route.fulfill(
+          protocolResponse({
+            json: {
+              ...result,
+              nextCursor: url.searchParams.has('cursor') ? null : 'fixture-next-cursor',
+            },
+          })
+        )
         return
       }
-      await route.fulfill({
-        json:
-          path === '/me'
-            ? me(['ai.use', 'ai.manage'])
-            : path === `/ai/models/${modelId}`
-              ? resource
-              : path === '/ai/models'
-                ? modelList(resource ? [resource] : [])
-                : list([]),
-        headers: { etag: '"1"' },
-      })
+      await route.fulfill(
+        protocolResponse({
+          json:
+            path === '/me'
+              ? me(['ai.use', 'ai.manage'])
+              : path === `/ai/models/${modelId}`
+                ? resource
+                : path === '/ai/models'
+                  ? modelList(resource ? [resource] : [])
+                  : list([]),
+          headers: { etag: '"1"' },
+        })
+      )
     })
     await enter(page)
     await page.getByRole('button', { name: '＋ 新增模型' }).click()
@@ -496,43 +522,49 @@ test('模型未知修改先读取核对，CAS保留草稿，引用拒绝删除�
         await route.abort('failed')
       } else if (patches === 2) {
         resource = { ...resource, displayName: '另一个窗口的名称', revision: 3 }
-        await route.fulfill({
-          status: 412,
-          json: { code: 'PRECONDITION_FAILED', message: '配置已更新' },
-        })
+        await route.fulfill(
+          protocolResponse({
+            status: 412,
+            json: { code: 'PRECONDITION_FAILED', message: '配置已更新' },
+          })
+        )
       } else {
         expect(route.request().headers()['if-match']).toBe('"3"')
         resource = { ...resource, ...route.request().postDataJSON(), revision: 4 }
-        await route.fulfill({ json: resource, headers: { etag: '"4"' } })
+        await route.fulfill(protocolResponse({ json: resource, headers: { etag: '"4"' } }))
       }
       return
     }
     if (route.request().method() === 'DELETE') {
       deletes++
       if (deletes === 1)
-        await route.fulfill({
-          status: 409,
-          json: { code: 'AI_RESOURCE_REFERENCED', message: '仍有其他范围的引用' },
-        })
+        await route.fulfill(
+          protocolResponse({
+            status: 409,
+            json: { code: 'AI_RESOURCE_REFERENCED', message: '仍有其他范围的引用' },
+          })
+        )
       else {
         resource = { ...resource, deletedAt: now, availability: 'deleted', revision: 5 }
         await route.abort('failed')
       }
       return
     }
-    await route.fulfill({
-      json:
-        path === '/me'
-          ? me(['ai.use', 'ai.manage'])
-          : path === `/ai/models/${modelId}`
-            ? resource
-            : path === '/ai/providers'
-              ? list([provider()])
-              : path === '/ai/models'
-                ? modelList(resource.deletedAt ? [] : [resource])
-                : list([]),
-      headers: { etag: `"${resource.revision}"` },
-    })
+    await route.fulfill(
+      protocolResponse({
+        json:
+          path === '/me'
+            ? me(['ai.use', 'ai.manage'])
+            : path === `/ai/models/${modelId}`
+              ? resource
+              : path === '/ai/providers'
+                ? list([provider()])
+                : path === '/ai/models'
+                  ? modelList(resource.deletedAt ? [] : [resource])
+                  : list([]),
+        headers: { etag: `"${resource.revision}"` },
+      })
+    )
   })
   await enter(page)
   await page.getByRole('button', { name: '编辑配置', exact: true }).click()
@@ -570,32 +602,34 @@ test('共享模型管理员可编辑，普通成员只读，无权限不发起�
       access: 'shared',
     }
     if (path === '/ai/models') reads++
-    await route.fulfill({
-      json:
-        path === '/me'
-          ? {
-              ...me(actions, '00000000-0000-4000-8000-000000000002'),
-              platformActions: ['platform.ai.read'],
-            }
-          : path === '/workspaces'
+    await route.fulfill(
+      protocolResponse({
+        json:
+          path === '/me'
             ? {
-                ...list([]),
-                items: [{ id: team, name: '共享团队', revision: 1, actions }],
+                ...me(actions, '00000000-0000-4000-8000-000000000002'),
+                platformActions: ['platform.ai.read'],
               }
-            : path === `/workspaces/${team}`
+            : path === '/workspaces'
               ? {
-                  id: team,
-                  name: '共享团队',
-                  revision: 1,
-                  actions,
+                  ...list([]),
+                  items: [{ id: team, name: '共享团队', revision: 1, actions }],
                 }
-              : path === `/ai/models/${modelId}`
-                ? shared
-                : path === '/ai/models'
-                  ? modelList([shared as AiModel])
-                  : list([]),
-      headers: { etag: '"1"' },
-    })
+              : path === `/workspaces/${team}`
+                ? {
+                    id: team,
+                    name: '共享团队',
+                    revision: 1,
+                    actions,
+                  }
+                : path === `/ai/models/${modelId}`
+                  ? shared
+                  : path === '/ai/models'
+                    ? modelList([shared as AiModel])
+                    : list([]),
+        headers: { etag: '"1"' },
+      })
+    )
   })
   await enter(page)
   await page.getByLabel('管理范围').selectOption(team)
@@ -649,17 +683,19 @@ test('模型超长展示名、标识和能力标签在桌面宽度内不溢出',
   }
   await page.route('**/api/v1/**', async (route) => {
     const path = new URL(route.request().url()).pathname.replace('/api/v1', '')
-    await route.fulfill({
-      headers: { etag: '"1"' },
-      json:
-        path === '/me'
-          ? me(['ai.use', 'ai.manage'])
-          : path === `/ai/models/${modelId}`
-            ? resource
-            : path === '/ai/models'
-              ? modelList([resource])
-              : list([]),
-    })
+    await route.fulfill(
+      protocolResponse({
+        headers: { etag: '"1"' },
+        json:
+          path === '/me'
+            ? me(['ai.use', 'ai.manage'])
+            : path === `/ai/models/${modelId}`
+              ? resource
+              : path === '/ai/models'
+                ? modelList([resource])
+                : list([]),
+      })
+    )
   })
   await enter(page)
   await expect(page.getByText(resource.displayName, { exact: true })).toBeVisible()

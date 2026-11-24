@@ -1,3 +1,4 @@
+import { protocolResponse } from './protocol-fixture'
 import { navigate } from './navigation'
 import { expect, test } from '@playwright/test'
 import { publicValidator } from '@aippt/protocol/validate'
@@ -68,17 +69,21 @@ test('运行设置保存未知先核对，修订冲突保留草稿，桌面可�
         await route.abort('failed')
       } else if (patches === 2) {
         waiting = { ...waiting, warnAfterSeconds: 180, revision: waiting.revision + 1 }
-        await route.fulfill({
-          status: 412,
-          json: { code: 'PRECONDITION_FAILED', message: '设置已更新' },
-        })
+        await route.fulfill(
+          protocolResponse({
+            status: 412,
+            json: { code: 'PRECONDITION_FAILED', message: '设置已更新' },
+          })
+        )
       } else {
         waiting = { ...waiting, ...body, revision: waiting.revision + 1 }
-        await route.fulfill({
-          status: 200,
-          json: waiting,
-          headers: { etag: `"${waiting.revision}"` },
-        })
+        await route.fulfill(
+          protocolResponse({
+            status: 200,
+            json: waiting,
+            headers: { etag: `"${waiting.revision}"` },
+          })
+        )
       }
       return
     }
@@ -92,11 +97,13 @@ test('运行设置保存未知先核对，修订冲突保留草稿，桌面可�
             : path === '/task-policies/waiting'
               ? waiting
               : { items: [], nextCursor: null, totalCount: null, snapshotAt: now }
-    await route.fulfill({
-      status: 200,
-      json: body,
-      headers: 'revision' in body ? { etag: `"${body.revision}"` } : {},
-    })
+    await route.fulfill(
+      protocolResponse({
+        status: 200,
+        json: body,
+        headers: 'revision' in body ? { etag: `"${body.revision}"` } : {},
+      })
+    )
   })
   await page.goto('/')
   await navigate(page, '运行设置')
@@ -193,7 +200,7 @@ test('运行只读权限隐藏保存动作', async ({ page }) => {
                     expiresAfterSeconds: 172800,
                   }
                 : { items: [], nextCursor: null, totalCount: null, snapshotAt: now }
-    await route.fulfill({ status: 200, json: body, headers: { etag: '"1"' } })
+    await route.fulfill(protocolResponse({ status: 200, json: body, headers: { etag: '"1"' } }))
   })
   await page.goto('/')
   await navigate(page, '运行设置')
@@ -223,15 +230,19 @@ test('搜索凭证替换、保留、清除，未知不重发且修订冲突先�
       expect(req.headers()['if-match']).toBe(`"${state.revision}"`)
       expect(req.headers()['x-csrf-token']).toBe('runtime-csrf')
       if (mode === 'denied') {
-        await route.fulfill({ status: 403, json: { code: 'FORBIDDEN', message: '已撤销配置权限' } })
+        await route.fulfill(
+          protocolResponse({ status: 403, json: { code: 'FORBIDDEN', message: '已撤销配置权限' } })
+        )
         return
       }
       if (mode === 'conflict') {
         state = { ...state, revision: state.revision + 1 }
-        await route.fulfill({
-          status: 412,
-          json: { code: 'PRECONDITION_FAILED', message: '配置已更新' },
-        })
+        await route.fulfill(
+          protocolResponse({
+            status: 412,
+            json: { code: 'PRECONDITION_FAILED', message: '配置已更新' },
+          })
+        )
         return
       }
       state = {
@@ -264,10 +275,12 @@ test('搜索凭证替换、保留、清除，未知不重发且修订冲突先�
                   expiresAfterSeconds: 172800,
                 }
               : { items: [], nextCursor: null, totalCount: null, snapshotAt: now }
-    await route.fulfill({
-      json: data,
-      headers: 'revision' in data ? { etag: `"${data.revision}"` } : {},
-    })
+    await route.fulfill(
+      protocolResponse({
+        json: data,
+        headers: 'revision' in data ? { etag: `"${data.revision}"` } : {},
+      })
+    )
   })
   await page.goto('/')
   await navigate(page, '运行设置')

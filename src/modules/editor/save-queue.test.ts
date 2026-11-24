@@ -129,6 +129,23 @@ function fixture() {
 }
 
 describe('文稿串行保存与离线恢复', () => {
+  it('容量预检失败保留草稿和原操作身份，既有未知请求不因本次未发送而重置', async () => {
+    for (const alreadySent of [false, true]) {
+      const f = fixture()
+      await f.queue.enqueue(f.moved(80), f.queue.snapshot.projected.slideOrder)
+      const original = f.queue.snapshot
+      original.edits[0].sent = alreadySent
+      const queue = new DocumentSaveQueue(original, f.storage, f.transport, () => true)
+      f.transport.submit.mockRejectedValue(
+        new ApiError(413, 'REQUEST_TOO_LARGE', '请求总字节数超限', null, true)
+      )
+      await expect(queue.flush()).rejects.toMatchObject({ code: 'REQUEST_TOO_LARGE' })
+      expect(queue.snapshot.edits[0].sent).toBe(alreadySent)
+      expect(queue.snapshot.edits[0].command).toEqual(original.edits[0].command)
+      expect(queue.snapshot.projected).toEqual(original.projected)
+      expect(f.state().edits[0].sent).toBe(alreadySent)
+    }
+  })
   it('受控撤销保存空意图，丢失响应刷新后核对原回执，不应用客户端旧整稿', async () => {
     const f = fixture(),
       sourceId = crypto.randomUUID()

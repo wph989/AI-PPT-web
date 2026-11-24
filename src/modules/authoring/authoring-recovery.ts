@@ -1,3 +1,4 @@
+import { recoverySession } from '../shared/recovery-storage'
 import type { Brief, OutlineInput } from '@aippt/protocol/types'
 import { publicValidator } from '@aippt/protocol/validate'
 
@@ -15,7 +16,7 @@ export const authoringRecoveryKey = (ownerId: string, deckId: string) =>
   `${prefix}${ownerId}:${deckId}`
 
 export function readAuthoringRequest(ownerId: string, deckId: string): AuthoringRequest | null {
-  const raw = sessionStorage.getItem(authoringRecoveryKey(ownerId, deckId))
+  const raw = recoverySession.getItem(authoringRecoveryKey(ownerId, deckId))
   if (!raw) return null
   const saved = JSON.parse(raw) as AuthoringRequest
   // 恢复时验证完整正文和原ETag，不能损坏后静默换成新请求。
@@ -34,8 +35,8 @@ export function readAuthoringRequest(ownerId: string, deckId: string): Authoring
 }
 
 export function clearAuthoringRecovery(ownerId: string) {
-  for (let index = sessionStorage.length - 1; index >= 0; index--) {
-    const key = sessionStorage.key(index)
-    if (key?.startsWith(`${prefix}${ownerId}:`)) sessionStorage.removeItem(key)
+  for (let index = recoverySession.length - 1; index >= 0; index--) {
+    const key = recoverySession.key(index)
+    if (key?.startsWith(`${prefix}${ownerId}:`)) recoverySession.removeItem(key)
   }
 }

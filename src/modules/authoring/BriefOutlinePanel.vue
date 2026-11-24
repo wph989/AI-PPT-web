@@ -151,6 +151,8 @@
   </section>
 </template>
 <script setup lang="ts">
+import { recoverySession } from '../shared/recovery-storage'
+
 import { ElButton } from 'element-plus'
 
 import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue'
@@ -206,10 +208,10 @@ const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b)
 const storageKey = authoringRecoveryKey(owner, props.deckId)
 const etags: Record<'brief' | 'outline', string | null> = { brief: null, outline: null }
 function persist() {
-  sessionStorage.setItem(storageKey, JSON.stringify(pending.value))
+  recoverySession.setItem(storageKey, JSON.stringify(pending.value))
 }
 function clearPending() {
-  sessionStorage.removeItem(storageKey)
+  recoverySession.removeItem(storageKey)
   pending.value = null
 }
 function fail(value: unknown) {

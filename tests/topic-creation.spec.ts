@@ -1,3 +1,4 @@
+import { protocolResponse } from './protocol-fixture'
 import { expect, test } from '@playwright/test'
 import { draftFixture, draftNow } from './page-draft-fixture'
 
@@ -25,55 +26,68 @@ for (const invalid of [false, true])
       const request = route.request(),
         path = new URL(request.url()).pathname.replace('/api/v1', '')
       if (path === '/me')
-        return route.fulfill({
-          json: {
-            user: { id: owner, displayName: '主题创作用户' },
-            csrfToken: 'test',
-            personalActions: [
-              'deck.create',
-              'deck.read',
-              'authoring.read',
-              'authoring.write',
-              'ai.use',
-              'task.read',
-            ],
-            platformActions: [],
-            session: {
-              createdAt: draftNow,
-              idleExpiresAt: draftNow,
-              absoluteExpiresAt: draftNow,
-              authorizationRevision: 1,
-              identityCheckedAt: draftNow,
+        return route.fulfill(
+          protocolResponse({
+            json: {
+              user: { id: owner, displayName: '主题创作用户' },
+              csrfToken: 'test',
+              personalActions: [
+                'deck.create',
+                'deck.read',
+                'authoring.read',
+                'authoring.write',
+                'ai.use',
+                'task.read',
+              ],
+              platformActions: [],
+              session: {
+                createdAt: draftNow,
+                idleExpiresAt: draftNow,
+                absoluteExpiresAt: draftNow,
+                authorizationRevision: 1,
+                identityCheckedAt: draftNow,
+              },
             },
-          },
-        })
-      if (path === '/workspaces') return route.fulfill({ json: list([]) })
+          })
+        )
+      if (path === '/workspaces') return route.fulfill(protocolResponse({ json: list([]) }))
       if (path === '/decks' && request.method() === 'POST') {
         creates.push({ key: request.headers()['idempotency-key'], body: request.postDataJSON() })
         if (creates.length === 1)
-          return route.fulfill({
-            status: invalid ? 201 : 503,
-            json: invalid ? { accepted: true } : { code: 'UNAVAILABLE', message: '创建响应未确认' },
+          return route.fulfill(
+            protocolResponse({
+              status: invalid ? 201 : 503,
+              json: invalid
+                ? { accepted: true }
+                : { code: 'UNAVAILABLE', message: '创建响应未确认' },
+            })
+          )
+        return route.fulfill(
+          protocolResponse({
+            status: 201,
+            json: { deck: f.workspace.deck, initializationTaskId: null },
           })
-        return route.fulfill({
-          status: 201,
-          json: { deck: f.workspace.deck, initializationTaskId: null },
-        })
+        )
       }
-      if (path === '/decks') return route.fulfill({ json: list([]) })
-      if (path === `/decks/${id}/workspace`) return route.fulfill({ json: f.workspace })
+      if (path === '/decks') return route.fulfill(protocolResponse({ json: list([]) }))
+      if (path === `/decks/${id}/workspace`)
+        return route.fulfill(protocolResponse({ json: f.workspace }))
       if (path === `/decks/${id}/messages` && request.method() === 'POST') {
         messages.push({ key: request.headers()['idempotency-key'], body: request.postDataJSON() })
-        return route.fulfill({
-          status: 503,
-          json: { code: 'UNAVAILABLE', message: '消息受理未确认' },
-        })
+        return route.fulfill(
+          protocolResponse({
+            status: 503,
+            json: { code: 'UNAVAILABLE', message: '消息受理未确认' },
+          })
+        )
       }
       if ([`/decks/${id}/messages`, `/decks/${id}/proposals`].includes(path))
-        return route.fulfill({ json: list([]) })
+        return route.fulfill(protocolResponse({ json: list([]) }))
       if (path === `/decks/${id}/source-policy`)
-        return route.fulfill({ json: f.workspace.sourcePolicy })
-      return route.fulfill({ status: 404, json: { code: 'NOT_FOUND', message: '无夹具' } })
+        return route.fulfill(protocolResponse({ json: f.workspace.sourcePolicy }))
+      return route.fulfill(
+        protocolResponse({ status: 404, json: { code: 'NOT_FOUND', message: '无夹具' } })
+      )
     })
     await page.goto('/')
     await page.getByLabel('演示主题').fill(topic)
@@ -101,7 +115,13 @@ for (const invalid of [false, true])
     expect(messages[0].body.target).toEqual({ scope: 'deck' })
     await expect(page.getByLabel('消息', { exact: true })).toBeDisabled()
     expect(
-      await page.evaluate((owner) => sessionStorage.getItem(`aippt:topic-creation:${owner}`), owner)
+      await page.evaluate(
+        (owner) =>
+          sessionStorage.getItem(
+            `aippt:0.5.0:document-rules.v1:00000000-0000-4000-8000-000000000099:aippt:topic-creation:${owner}`
+          ),
+        owner
+      )
     ).toBeNull()
     if (!invalid)
       for (const width of [1440, 1920, 2560]) {

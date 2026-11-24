@@ -8,6 +8,7 @@ import type {
   WorkspaceList,
 } from '@aippt/protocol/types'
 import { api, ApiError } from '../shared/api'
+import { clientRuntime } from '../shared/runtime-protocol'
 import { clearDeckCreateRecovery } from '../workbench/deck-create-recovery'
 import { clearDeckLifecycleRecovery } from '../workbench/deck-lifecycle-recovery'
 import { clearImageSearchRecovery } from '../knowledge/image-search-recovery'
@@ -39,6 +40,8 @@ export const useSession = defineStore('product-session', () => {
       workspaces.value = available.items
       workspaceCursor.value = available.nextCursor
     } catch (failure) {
+      // 保留已挂载编辑器，让协议阻断流程先完成本地落盘。
+      if (clientRuntime.state.blocked) return
       if (!(failure instanceof ApiError) || failure.status !== 401)
         error.value = failure instanceof Error ? failure.message : '会话读取失败'
       me.value = null

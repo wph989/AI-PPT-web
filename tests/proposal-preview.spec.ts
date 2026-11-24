@@ -1,3 +1,4 @@
+import { protocolResponse } from './protocol-fixture'
 import { expect, test } from '@playwright/test'
 import type { Proposal, ProposalPreview } from '@aippt/protocol/types'
 import { applyDocumentChanges } from '@aippt/protocol/operations'
@@ -115,50 +116,56 @@ for (const mode of ['update', 'delete', 'reorder'] as const) {
         applications++
         requests.push(route.request().postDataJSON())
         await route.fulfill(
-          applications === 1
-            ? {
-                status: 409,
-                json: {
-                  code: 'PAGE_PREVIEW_STALE',
-                  message: '页面预览已变化，请重新核对所有候选页面后确认',
-                },
-              }
-            : { status: 503, json: { code: 'UNAVAILABLE', message: '核对原操作' } }
+          protocolResponse(
+            applications === 1
+              ? {
+                  status: 409,
+                  json: {
+                    code: 'PAGE_PREVIEW_STALE',
+                    message: '页面预览已变化，请重新核对所有候选页面后确认',
+                  },
+                }
+              : { status: 503, json: { code: 'UNAVAILABLE', message: '核对原操作' } }
+          )
         )
         return
       }
       if (path.startsWith('/document-operations/')) {
-        await route.fulfill({ status: 404, json: { code: 'NOT_FOUND', message: '未受理' } })
+        await route.fulfill(
+          protocolResponse({ status: 404, json: { code: 'NOT_FOUND', message: '未受理' } })
+        )
         return
       }
       if (path.endsWith('/brief') || path.endsWith('/outline')) {
-        await route.fulfill({
-          json: {
-            deckId: id,
-            revision: 1,
-            planVersion: 1,
-            content: path.endsWith('/brief')
-              ? {
-                  topic: '经营汇报',
-                  audience: '管理团队',
-                  goal: '确认重点',
-                  language: 'zh-CN',
-                  pageCount: 2,
-                  tone: '专业',
-                  constraints: [],
-                }
-              : {
-                  pages: [
-                    {
-                      clientItemId: draftIds.slide,
-                      title: '关键进展',
-                      purpose: '解释业务变化',
-                      points: ['保留用户已确认内容'],
-                    },
-                  ],
-                },
-          },
-        })
+        await route.fulfill(
+          protocolResponse({
+            json: {
+              deckId: id,
+              revision: 1,
+              planVersion: 1,
+              content: path.endsWith('/brief')
+                ? {
+                    topic: '经营汇报',
+                    audience: '管理团队',
+                    goal: '确认重点',
+                    language: 'zh-CN',
+                    pageCount: 2,
+                    tone: '专业',
+                    constraints: [],
+                  }
+                : {
+                    pages: [
+                      {
+                        clientItemId: draftIds.slide,
+                        title: '关键进展',
+                        purpose: '解释业务变化',
+                        points: ['保留用户已确认内容'],
+                      },
+                    ],
+                  },
+            },
+          })
+        )
         return
       }
       if (path === `/messages/${proposal.messageId}/proposal`) {
@@ -186,36 +193,40 @@ for (const mode of ['update', 'delete', 'reorder'] as const) {
                 },
               }),
         }
-        await route.fulfill({
-          headers: { etag: `"proposal-preview-v${round}"` },
-          json: { ...proposal, preview },
-        })
+        await route.fulfill(
+          protocolResponse({
+            headers: { etag: `"proposal-preview-v${round}"` },
+            json: { ...proposal, preview },
+          })
+        )
         return
       }
-      await route.fulfill({
-        json:
-          path === '/me'
-            ? {
-                user: { id, displayName: '提案用户' },
-                csrfToken: 'test',
-                personalActions: ['deck.read', 'deck.edit', 'authoring.read', 'authoring.write'],
-                platformActions: [],
-                session: {
-                  createdAt: draftNow,
-                  idleExpiresAt: draftNow,
-                  absoluteExpiresAt: draftNow,
-                  authorizationRevision: 1,
-                  identityCheckedAt: draftNow,
-                },
-              }
-            : path === '/decks'
-              ? list([f.workspace.deck])
-              : path.endsWith('/workspace')
-                ? f.workspace
-                : path.endsWith('/proposals')
-                  ? list([proposal])
-                  : list([]),
-      })
+      await route.fulfill(
+        protocolResponse({
+          json:
+            path === '/me'
+              ? {
+                  user: { id, displayName: '提案用户' },
+                  csrfToken: 'test',
+                  personalActions: ['deck.read', 'deck.edit', 'authoring.read', 'authoring.write'],
+                  platformActions: [],
+                  session: {
+                    createdAt: draftNow,
+                    idleExpiresAt: draftNow,
+                    absoluteExpiresAt: draftNow,
+                    authorizationRevision: 1,
+                    identityCheckedAt: draftNow,
+                  },
+                }
+              : path === '/decks'
+                ? list([f.workspace.deck])
+                : path.endsWith('/workspace')
+                  ? f.workspace
+                  : path.endsWith('/proposals')
+                    ? list([proposal])
+                    : list([]),
+        })
+      )
     })
     await page.goto('/')
     await navigate(page, '我的演示文稿')

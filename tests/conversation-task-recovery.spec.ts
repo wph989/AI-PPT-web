@@ -1,3 +1,4 @@
+import { protocolResponse } from './protocol-fixture'
 import { expect, test } from '@playwright/test'
 import { publicValidator } from '@aippt/protocol/validate'
 import { navigate, openConversation } from './navigation'
@@ -39,33 +40,37 @@ for (const scenario of [
       const path = new URL(route.request().url()).pathname.replace('/api/v1', '')
       if (path === `/decks/${draftIds.deck}/messages` && route.request().method() === 'POST') {
         submissions.push(route.request().postDataJSON())
-        return route.fulfill({
-          status: 202,
-          json: {
-            requestId: draftIds.step,
-            resourceId: draftIds.step,
-            messageId: draftIds.step,
-            taskId: draftIds.task,
-            statusUrl: `/api/v1/tasks/${draftIds.task}`,
-            resourceUrl: `/api/v1/messages/${draftIds.step}`,
-          },
-        })
+        return route.fulfill(
+          protocolResponse({
+            status: 202,
+            json: {
+              requestId: draftIds.step,
+              resourceId: draftIds.step,
+              messageId: draftIds.step,
+              taskId: draftIds.task,
+              statusUrl: `/api/v1/tasks/${draftIds.task}`,
+              resourceUrl: `/api/v1/messages/${draftIds.step}`,
+            },
+          })
+        )
       }
       if (path === `/decks/${draftIds.deck}/plans/1`) {
         planReads++
-        return route.fulfill({
-          json: {
-            deckId: draftIds.deck,
-            taskId: draftIds.task,
-            instructionId: draftIds.step,
-            planVersion: 1,
-            status: 'active',
-            steps: [],
-            preservedPageIds: [],
-            pendingDecisions: [],
-            createdAt: draftNow,
-          },
-        })
+        return route.fulfill(
+          protocolResponse({
+            json: {
+              deckId: draftIds.deck,
+              taskId: draftIds.task,
+              instructionId: draftIds.step,
+              planVersion: 1,
+              status: 'active',
+              steps: [],
+              preservedPageIds: [],
+              pendingDecisions: [],
+              createdAt: draftNow,
+            },
+          })
+        )
       }
       const data =
         path === '/me'
@@ -101,12 +106,14 @@ for (const scenario of [
                     : path === `/tasks/${draftIds.task}`
                       ? fixture.task
                       : null
-      return route.fulfill({
-        status: data ? 200 : 404,
-        json: data ?? { code: 'NOT_FOUND', message: '无夹具' },
-      })
+      return route.fulfill(
+        protocolResponse({
+          status: data ? 200 : 404,
+          json: data ?? { code: 'NOT_FOUND', message: '无夹具' },
+        })
+      )
     })
-    const storageKey = `aippt:conversation:${draftIds.deck}:${draftIds.deck}`
+    const storageKey = `aippt:0.5.0:document-rules.v1:00000000-0000-4000-8000-000000000099:aippt:conversation:${draftIds.deck}:${draftIds.deck}`
     if (scenario.savedExport)
       await page.addInitScript(
         ({ storageKey, exportId }) =>

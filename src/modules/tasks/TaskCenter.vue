@@ -446,6 +446,8 @@
 </template>
 
 <script setup lang="ts">
+import { clientRuntime, eventSourceUrl } from '../shared/runtime-protocol'
+
 import CollectionViewToggle from '../ui/CollectionViewToggle.vue'
 import ResourceCard from '../ui/ResourceCard.vue'
 import ResourceGrid from '../ui/ResourceGrid.vue'
@@ -605,6 +607,12 @@ let detailTrigger: HTMLElement | null = null,
 let listScrollTop = 0
 let lastControlButton: HTMLElement | null = null
 let stream: EventSource | undefined, timer: ReturnType<typeof setTimeout> | undefined
+watch(
+  () => clientRuntime.state.blocked,
+  (blocked) => {
+    if (blocked) stream?.close()
+  }
+)
 let stopped = false,
   selectionEpoch = 0,
   snapshotEpoch = 0
@@ -882,7 +890,7 @@ async function selectTask(id: string, reveal = false, event?: Event) {
   }
   const loaded = await refreshSelected()
   if (!valid() || selected.value?.id !== id || !loaded) return false
-  stream = new EventSource(`/api/v1/tasks/${id}/events`, { withCredentials: true })
+  stream = new EventSource(eventSourceUrl(`/api/v1/tasks/${id}/events`), { withCredentials: true })
   // 通知内容不是状态权威；丢事件、重连和周期核对均读取服务端快照。
   stream.addEventListener('snapshot', () => {
     void refreshSelected(true, true)

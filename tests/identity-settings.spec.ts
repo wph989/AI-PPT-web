@@ -1,3 +1,4 @@
+import { protocolResponse } from './protocol-fixture'
 import { navigate } from './navigation'
 import { expect, test } from '@playwright/test'
 
@@ -78,11 +79,13 @@ test('权限设置按允许动作展示，桌面团队成员表与分区', async
         { userId: id(1), workspaceId: id(2), status: 'active', revision: 1, roleIds: [id(3)] },
       ]),
     }
-    await route.fulfill({
-      status: bodies[path] ? 200 : 404,
-      contentType: 'application/json',
-      body: JSON.stringify(bodies[path] ?? { code: 'NOT_FOUND', message: '未登记夹具' }),
-    })
+    await route.fulfill(
+      protocolResponse({
+        status: bodies[path] ? 200 : 404,
+        contentType: 'application/json',
+        body: JSON.stringify(bodies[path] ?? { code: 'NOT_FOUND', message: '未登记夹具' }),
+      })
+    )
   })
   await page.goto('/')
   await navigate(page, '管理设置')
@@ -123,12 +126,6 @@ test('权限设置按允许动作展示，桌面团队成员表与分区', async
   const memberTable = page.getByRole('region', { name: '团队成员，可横向滚动查看' })
   await memberTable.focus()
   await expect(memberTable).toBeFocused()
-  if (testInfo.project.name === 'mobile') {
-    await memberTable.evaluate((node) => {
-      node.scrollLeft = node.scrollWidth
-    })
-    await expect(page.getByRole('button', { name: '移除', exact: true })).toBeVisible()
-  }
   await page
     .getByRole('navigation', { name: '工作台导航' })
     .getByRole('menuitem', { name: '角色与权限', exact: true })
@@ -248,11 +245,13 @@ test('团队乱序响应不能串组，加载期间不可添加或移除成员',
         { userId: id(18), displayName: '候选成员' },
       ]),
     }
-    await route.fulfill({
-      status: bodies[path] ? 200 : 404,
-      contentType: 'application/json',
-      body: JSON.stringify(bodies[path] ?? {}),
-    })
+    await route.fulfill(
+      protocolResponse({
+        status: bodies[path] ? 200 : 404,
+        contentType: 'application/json',
+        body: JSON.stringify(bodies[path] ?? {}),
+      })
+    )
     if (path === `/workspaces/${teamA.id}/members` && delayA) finishedA()
   })
   try {
@@ -348,11 +347,13 @@ test('刷新会话撤销当前分区权限后回到团队分区', async ({ page 
               : path === '/permissions'
                 ? { items: [], nextCursor: null }
                 : { code: 'NOT_FOUND', message: '未登记夹具' }
-    await route.fulfill({
-      status: body.code === 'NOT_FOUND' ? 404 : 200,
-      contentType: 'application/json',
-      body: JSON.stringify(body),
-    })
+    await route.fulfill(
+      protocolResponse({
+        status: body.code === 'NOT_FOUND' ? 404 : 200,
+        contentType: 'application/json',
+        body: JSON.stringify(body),
+      })
+    )
   })
   await page.goto('/')
   await navigate(page, '管理设置')
