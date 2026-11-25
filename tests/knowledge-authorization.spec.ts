@@ -264,7 +264,7 @@ test('缓存返回权限保持时继续核对原批量请求，不自动重发�
   const original = await page.evaluate(() =>
     Object.entries(sessionStorage).find(([key]) =>
       key.startsWith(
-        'aippt:0.5.0:document-rules.v1:00000000-0000-4000-8000-000000000099:aippt:knowledge-command:'
+        'aippt:0.5.1:document-rules.v1:00000000-0000-4000-8000-000000000099:aippt:knowledge-command:'
       )
     )
   )
@@ -276,7 +276,7 @@ test('缓存返回权限保持时继续核对原批量请求，不自动重发�
     await page.evaluate(() =>
       Object.entries(sessionStorage).find(([key]) =>
         key.startsWith(
-          'aippt:0.5.0:document-rules.v1:00000000-0000-4000-8000-000000000099:aippt:knowledge-command:'
+          'aippt:0.5.1:document-rules.v1:00000000-0000-4000-8000-000000000099:aippt:knowledge-command:'
         )
       )
     )

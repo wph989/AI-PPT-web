@@ -326,7 +326,7 @@ for (const workspaceId of [undefined, '00000000-0000-4000-8000-000000000099'])
     if (workspaceId)
       await page.addInitScript(
         ({ id, workspaceId }) => {
-          const key = `aippt:0.5.0:document-rules.v1:00000000-0000-4000-8000-000000000099:aippt:conversation:${id}:${id}`
+          const key = `aippt:0.5.1:document-rules.v1:00000000-0000-4000-8000-000000000099:aippt:conversation:${id}:${id}`
           if (!sessionStorage.getItem(key))
             sessionStorage.setItem(
               key,

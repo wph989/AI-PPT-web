@@ -145,7 +145,6 @@ interface PPTBaseElement {
 }
 
 
-export type TextType = 'title' | 'subtitle' | 'content' | 'item' | 'itemTitle' | 'notes' | 'header' | 'footer' | 'partNumber' | 'itemNumber'
 export type TextInset = [number, number, number, number]
 
 /**
@@ -175,7 +174,6 @@ export type TextInset = [number, number, number, number]
  * 
  * vertical?: 竖向文本
  * 
- * textType?: 文本类型
  * 
  * inset?: 内边距（上、右、下、左），默认[10, 10, 10, 10]
  *
@@ -196,7 +194,6 @@ export interface PPTTextElement extends PPTBaseElement {
   shadow?: PPTElementShadow
   paragraphSpace?: number
   vertical?: boolean
-  textType?: TextType
   inset?: TextInset
   fixedHeight?: boolean
   vAlign?: TextAlignVertical
@@ -261,7 +258,6 @@ export interface ImageElementClip {
   shape: string
 }
 
-export type ImageType = 'pageFigure' | 'itemFigure' | 'background'
 
 /**
  * 图片元素
@@ -288,7 +284,6 @@ export type ImageType = 'pageFigure' | 'itemFigure' | 'background'
  * 
  * colorMask?: 颜色蒙版
  * 
- * imageType?: 图片类型
  */
 export interface PPTImageElement extends PPTBaseElement {
   type: 'image'
@@ -302,7 +297,6 @@ export interface PPTImageElement extends PPTBaseElement {
   shadow?: PPTElementShadow
   radius?: number
   colorMask?: string
-  imageType?: ImageType
 }
 
 /**
@@ -322,7 +316,6 @@ export interface PPTImageElement extends PPTBaseElement {
  * 
  * paragraphSpace?: 段间距，默认5px
  * 
- * type: 文本类型
  * 
  * inset?: 文本内边距（上、右、下、左），默认[10, 10, 10, 10]
  */
@@ -335,7 +328,6 @@ export interface ShapeText {
   wordSpace?: number
   paragraphSpace?: number
   inset?: TextInset
-  type?: TextType
 }
 
 /**
@@ -749,7 +741,6 @@ export interface SectionTag {
   title?: string
 }
 
-export type SlideType = 'cover' | 'contents' | 'transition' | 'content' | 'end'
 
 /**
  * 幻灯片页面
@@ -768,7 +759,6 @@ export type SlideType = 'cover' | 'contents' | 'transition' | 'content' | 'end'
  * 
  * turningMode?: 翻页方式
  * 
- * slideType?: 页面类型
  */
 export interface Slide {
   id: string
@@ -779,7 +769,6 @@ export interface Slide {
   animations?: PPTAnimation[]
   turningMode?: TurningMode
   sectionTag?: SectionTag
-  type?: SlideType
 }
 
 /**
@@ -800,11 +789,4 @@ export interface SlideTheme {
   fontName: string
   outline: PPTElementOutline
   shadow: PPTElementShadow
-}
-
-export interface SlideTemplate {
-  name: string
-  id: string
-  cover: string
-  origin?: string
 }

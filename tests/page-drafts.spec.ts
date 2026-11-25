@@ -8,7 +8,7 @@ async function recoveryCount(page: Page) {
   return page.evaluate(async () => {
     const db = await new Promise<IDBDatabase>((resolve, reject) => {
       const request = indexedDB.open(
-        'aippt:0.5.0:document-rules.v1:00000000-0000-4000-8000-000000000099:aippt-page-preview-recovery'
+        'aippt:0.5.1:document-rules.v1:00000000-0000-4000-8000-000000000099:aippt-page-preview-recovery'
       )
       request.onsuccess = () => resolve(request.result)
       request.onerror = () => reject(request.error)
@@ -328,7 +328,7 @@ for (const expired of [false, true]) {
       await page.evaluate(() =>
         Object.keys(sessionStorage).some((key) =>
           key.startsWith(
-            `aippt:0.5.0:document-rules.v1:00000000-0000-4000-8000-000000000099:aippt:page-feedback:00000000-0000-4000-8000-000000000001:`
+            `aippt:0.5.1:document-rules.v1:00000000-0000-4000-8000-000000000099:aippt:page-feedback:00000000-0000-4000-8000-000000000001:`
           )
         )
       )

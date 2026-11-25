@@ -33,7 +33,6 @@ const features = (): AiFeature[] =>
     revision: 1,
     failoverLimit: 3,
     maxTotalRequests: 6,
-    managementOnly: key === 'image_generation',
     bindings: [],
   }))
 const model = (i: number): AiModel => ({

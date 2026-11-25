@@ -176,7 +176,7 @@ const ROTATABLE_GROUP_ELEMENT_TYPES = ['text', 'image', 'shape', 'line']
  * 判断当前选中的元素是否为同一个组合的完整成员
  * @param elements 选中的元素列表
  */
-export const isSingleGroupSelection = (elements: PPTElement[]) => {
+const isSingleGroupSelection = (elements: PPTElement[]) => {
   if (elements.length < 2) return false
 
   const groupId = elements[0].groupId
@@ -287,7 +287,7 @@ export const normalizeAngle = (angle: number) => {
  * @param center 旋转中心点
  * @param angle 旋转角度
  */
-export const rotatePoint = (point: Point, center: Point, angle: number): Point => {
+const rotatePoint = (point: Point, center: Point, angle: number): Point => {
   const radian = angle * Math.PI / 180
   const deltaX = point.x - center.x
   const deltaY = point.y - center.y

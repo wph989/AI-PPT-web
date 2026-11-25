@@ -60,11 +60,10 @@
         :user-name="session.me.user.displayName"
         :management="managementMode"
         :can-create="!!canCreateDeck"
-        :can-tasks="!!canTasks"
         :busy="session.busy"
         :editing="authoringEditing"
         @navigate="navigate"
-        @create="openCreationChoices"
+        @create="createPresentation"
         @logout="session.logout"
       >
         <!-- 缓存随会话销毁；切换分区只隐藏容器，避免连同定时草稿一起卸载。 -->
@@ -99,7 +98,7 @@
         <WorkbenchHome
           ref="workbench"
           v-if="view === 'home'"
-          @import-file="startPptxImport"
+          @choose-import="choosePptxFile"
           @navigate="navigate"
           @open="openConversation"
           @create-blank="openCreateDeck"
@@ -110,7 +109,7 @@
             :key="libraryRevision"
             @downloads="navigate('downloads')"
             @open="openConversation"
-            @import-file="startPptxImport"
+            @choose-import="choosePptxFile"
           />
         </section>
         <DownloadRecords v-if="view === 'downloads'" @back="navigate('library')" />
@@ -131,39 +130,6 @@
             @start="startFromTemplate"
         /></KeepAlive>
         <KeepAlive><KnowledgeCatalog v-if="view === 'knowledge'" /></KeepAlive>
-        <ElDialog
-          v-model="createChoiceOpen"
-          title="新建演示文稿"
-          width="640px"
-          align-center
-          :close-on-click-modal="false"
-          class="creation-choice-dialog"
-          destroy-on-close
-        >
-          <p class="muted">选择最适合当前内容的起点。</p>
-          <div class="creation-choices">
-            <ElButton @click="startAiCreation"
-              ><AppIcon name="magic" /><span
-                ><strong>AI 创作</strong><small>输入主题，结合资料梳理并生成内容</small></span
-              ><AppIcon name="arrow"
-            /></ElButton>
-            <ElButton @click="chooseBlank"
-              ><AppIcon name="file" /><span
-                ><strong>空白文稿</strong><small>直接进入 PPTist，从空白画布开始</small></span
-              ><AppIcon name="arrow"
-            /></ElButton>
-            <ElButton @click="chooseImport"
-              ><AppIcon name="upload" /><span
-                ><strong>导入 PPTX</strong><small>继续编辑已有的演示文稿</small></span
-              ><AppIcon name="arrow"
-            /></ElButton>
-            <ElButton @click="chooseTemplate"
-              ><AppIcon name="layout" /><span
-                ><strong>使用模板</strong><small>从个人或团队模板中选择</small></span
-              ><AppIcon name="arrow"
-            /></ElButton>
-          </div>
-        </ElDialog>
         <input
           ref="importPicker"
           class="sr-only"
@@ -171,6 +137,7 @@
           accept=".pptx"
           aria-label="选择导入的PPTX"
           @change="pickImport"
+          @cancel="importPickerTrigger = null"
         />
         <DeckCreateDialog
           v-if="createDeckOpen"
@@ -230,8 +197,11 @@ const ConversationWorkspace = defineAsyncComponent(
 import './modules/ui/workspace.css'
 import 'element-plus/theme-chalk/index.css'
 import zhCn from 'element-plus/es/locale/lang/zh-cn'
-import { ElAlert, ElButton, ElConfigProvider, ElDialog, ElSkeleton } from 'element-plus'
-import ApplicationShell, { type NavigationGroup } from './modules/ui/ApplicationShell.vue'
+import { ElAlert, ElButton, ElConfigProvider, ElSkeleton } from 'element-plus'
+import ApplicationShell, {
+  type CreationAction,
+  type NavigationGroup,
+} from './modules/ui/ApplicationShell.vue'
 import AppIcon from './modules/ui/AppIcon.vue'
 import PageHeader from './modules/ui/PageHeader.vue'
 const PptxImportWorkspace = defineAsyncComponent(
@@ -248,37 +218,32 @@ watch([view, conversationDeckId], ([target, deckId]) => {
     void loadEditorWorkspace().catch(() => {})
   }
 })
-const createChoiceOpen = ref(false)
-const creationTrigger = ref<HTMLElement | null>(null)
-function openCreationChoices(event: Event) {
-  creationTrigger.value = event.currentTarget as HTMLElement
-  createChoiceOpen.value = true
-}
-function chooseImport() {
-  createChoiceOpen.value = false
-  importPicker.value?.click()
-}
-function chooseTemplate() {
-  createChoiceOpen.value = false
-  void navigate('templates')
-}
-function chooseBlank() {
-  createChoiceOpen.value = false
-  createTemplateVersionId.value = undefined
-  createTemplateWorkspaceId.value = undefined
-  createDeckTrigger.value = creationTrigger.value
-  createDeckOpen.value = true
-}
 const importPicker = ref<HTMLInputElement>()
+const importPickerTrigger = ref<HTMLElement | null>(null)
 const workbench = ref<InstanceType<typeof WorkbenchHome>>()
-async function startAiCreation() {
-  createChoiceOpen.value = false
-  await navigate('home')
-  await workbench.value?.focusAiCreation()
+async function createPresentation(action: CreationAction, trigger: HTMLElement) {
+  if (!canCreateDeck.value) return
+  if (action === 'ai') {
+    await navigate('home')
+    await workbench.value?.focusAiCreation()
+  } else if (action === 'template') {
+    await navigate('templates')
+  } else if (action === 'import') {
+    choosePptxFile(trigger)
+  } else {
+    openBlankDeck(trigger)
+  }
+}
+function choosePptxFile(trigger: Event | HTMLElement) {
+  // 本地打开不要求云端创建权限；实际上传和建稿仍由导入工作区校验授权。
+  importPickerTrigger.value =
+    trigger instanceof HTMLElement ? trigger : (trigger.currentTarget as HTMLElement)
+  importPicker.value?.click()
 }
 function pickImport(event: Event) {
   const input = event.target as HTMLInputElement
-  if (input.files?.[0]) startPptxImport(input.files[0], input)
+  if (input.files?.[0]) startPptxImport(input.files[0], importPickerTrigger.value ?? input)
+  importPickerTrigger.value = null
   input.value = ''
 }
 const createDeckOpen = ref(false),
@@ -293,10 +258,13 @@ const pendingImportFile = shallowRef<File | null>(null)
 const importTrigger = ref<HTMLElement | null>(null)
 const canCreateDeck = computed(() => session.me?.personalActions.includes('deck.create'))
 function openCreateDeck(event: Event) {
+  openBlankDeck(event.currentTarget as HTMLElement)
+}
+function openBlankDeck(trigger: HTMLElement) {
   if (!canCreateDeck.value) return
   createTemplateVersionId.value = undefined
   createTemplateWorkspaceId.value = undefined
-  createDeckTrigger.value = event.currentTarget as HTMLElement
+  createDeckTrigger.value = trigger
   createDeckOpen.value = true
 }
 function startFromTemplate(versionId: string, trigger: HTMLElement, workspaceId?: string) {
@@ -315,7 +283,7 @@ function deckCreated(deck: Deck) {
 }
 function startPptxImport(file: File, trigger: HTMLElement) {
   if (!file.name.toLowerCase().endsWith('.pptx')) return
-  importTrigger.value = creationTrigger.value?.isConnected ? creationTrigger.value : trigger
+  importTrigger.value = trigger
   pendingImportFile.value = file
 }
 function cloudImportCompleted(deckId: string) {
@@ -536,7 +504,7 @@ watch(
     authoringEditing.value = false
     conversationDeckId.value = restored.deckId
     createDeckOpen.value = false
-    createChoiceOpen.value = false
+    importPickerTrigger.value = null
     saveVersionRequest.value = 0
     createTemplateVersionId.value = undefined
     createTemplateWorkspaceId.value = undefined

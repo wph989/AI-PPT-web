@@ -14,6 +14,7 @@ async function fixture(
     readonly?: boolean
     denied?: boolean
     noTaskRead?: boolean
+    initialReadFailure?: boolean
   } = {}
 ) {
   const f = draftFixture(),
@@ -55,6 +56,7 @@ async function fixture(
     },
   }
   const writes: { path: string; etag: string; body: unknown }[] = []
+  let initialReadFailed = false
   const list = (items: unknown[]) => ({
     items,
     nextCursor: null,
@@ -64,6 +66,20 @@ async function fixture(
   await page.route('**/api/v1/**', async (route) => {
     const path = new URL(route.request().url()).pathname.replace('/api/v1', '')
     const kind = path.endsWith('/brief') ? 'brief' : path.endsWith('/outline') ? 'outline' : null
+    if (
+      options.initialReadFailure &&
+      kind === 'brief' &&
+      route.request().method() === 'GET' &&
+      !initialReadFailed
+    ) {
+      initialReadFailed = true
+      return route.fulfill(
+        protocolResponse({
+          status: 503,
+          json: { code: 'UNAVAILABLE', message: '简报读取失败，请重读' },
+        })
+      )
+    }
     if (kind && route.request().method() === 'PUT') {
       writes.push({
         path,
@@ -184,14 +200,31 @@ async function fixture(
   await navigate(page, '我的演示文稿')
   await openConversation(page)
   const panel = page.getByRole('region', { name: '创作简报与大纲' })
+  if (options.initialReadFailure) {
+    await expect(panel.getByRole('button', { name: '读取最新' })).toBeVisible()
+    return { panel, writes }
+  }
   await expect(panel.getByText('关键进展', { exact: true })).toBeVisible()
-  await panel.locator('summary').filter({ hasText: '创作简报 ·' }).click()
+  await expect(panel.getByRole('button', { name: '读取最新' })).toHaveCount(0)
+  await expect(panel.locator('summary').filter({ hasText: '创作简报' })).toHaveText('创作简报')
+  await panel.locator('summary').filter({ hasText: '创作简报' }).click()
   return { panel, writes }
 }
+
+test('简报读取失败可键盘重读，恢复常态后焦点回到面板标题', async ({ page }) => {
+  const { panel, writes } = await fixture(page, { initialReadFailure: true })
+  const retry = panel.getByRole('button', { name: '读取最新' })
+  await retry.focus()
+  await retry.press('Enter')
+  await expect(retry).toHaveCount(0)
+  await expect(panel.getByRole('heading', { name: '创作简报与大纲', exact: true })).toBeFocused()
+  expect(writes).toHaveLength(0)
+})
 
 test('简报未知写入刷新后核对原正文与ETag，大纲顺序编辑不写页面正文', async ({ page }, info) => {
   const { panel, writes } = await fixture(page, { unknown: true })
   await panel.getByRole('button', { name: '编辑简报', exact: true }).click()
+  await expect(panel.getByRole('button', { name: '读取最新' })).toBeVisible()
   await panel.getByLabel('主题', { exact: true }).fill('下一季度经营重点')
   await panel.getByRole('button', { name: '保存简报', exact: true }).click()
   await expect(panel.getByRole('alert')).toContainText('待核对')
@@ -217,10 +250,15 @@ test('简报未知写入刷新后核对原正文与ETag，大纲顺序编辑不�
     )
   ).toEqual(['下一步行动', '关键进展'])
   expect((writes[2].body as { pages: unknown[] }).pages[0]).not.toHaveProperty('pageId')
-  for (const width of [1440, 1920, 2560]) {
-    await page.setViewportSize({ width, height: 1000 })
+  for (const [width, height] of [
+    [1440, 1000],
+    [1920, 1000],
+    [2560, 1000],
+    [1440, 800],
+  ]) {
+    await page.setViewportSize({ width, height })
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
-    await page.screenshot({ path: info.outputPath(`brief-outline-${width}.png`) })
+    await page.screenshot({ path: info.outputPath(`brief-outline-${width}x${height}.png`) })
   }
 })
 
@@ -285,7 +323,7 @@ test('已受理而无任务读取权限时不轮询，保留原请求', async ({
 
 test('简报折叠、编辑和取消可用键盘完成，取消不发送写入', async ({ page }) => {
   const { panel, writes } = await fixture(page)
-  const summary = panel.locator('summary').filter({ hasText: '创作简报 ·' })
+  const summary = panel.locator('summary').filter({ hasText: '创作简报' })
   await summary.focus()
   await page.keyboard.press('Enter')
   await expect(panel.getByRole('button', { name: '编辑简报', exact: true })).toBeHidden()

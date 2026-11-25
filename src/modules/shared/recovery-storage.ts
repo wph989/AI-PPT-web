@@ -35,12 +35,6 @@ export const recoverySession = {
     }
     return keys
   },
-  get length(): number {
-    return this.keys().length
-  },
-  key(index: number): string | null {
-    return this.keys()[index] ?? null
-  },
 }
 
 export async function hasOtherRecovery(): Promise<boolean> {

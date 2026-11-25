@@ -1,6 +1,6 @@
 import type { HTMLNode, CommentOrTextAST, ElementAST, AST } from './types'
 
-export const splitHead = (str: string, sep: string) => {
+const splitHead = (str: string, sep: string) => {
   const idx = str.indexOf(sep)
   if (idx === -1) return [str]
   return [str.slice(0, idx), str.slice(idx + sep.length)]

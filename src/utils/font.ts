@@ -1,6 +1,6 @@
 import { FONTS } from '@/configs/font'
 
-export const isSystemFont = (font: string) => {
+const isSystemFont = (font: string) => {
   if (typeof font !== 'string') return false
   const arial = 'Arial'
   if (font.toLowerCase() === arial.toLowerCase()) return true

@@ -4,7 +4,6 @@ import type {
   DocWriteFill,
   DocWriteObjectStyle,
   DocWriteSrgbColor,
-  DocWriteTextContent,
   DocumentModel,
   DocumentPage,
   DocumentThemeBinding,
@@ -30,6 +29,7 @@ import { SHAPE_PATH_FORMULAS } from '../../configs/shapes'
 import {
   escapeHtml,
   textFromHtml,
+  importShapeText,
   textToHtml,
   textLayout,
   preserveTextReferences,
@@ -62,7 +62,7 @@ export const createPptistIdentityMap = (): PptistIdentityMap => ({
   data: new Map(),
 })
 export { PPTIST_IMPORT_PARSER }
-export class PptistAdapterError extends Error {
+class PptistAdapterError extends Error {
   constructor(
     message: string,
     readonly targetId?: string,
@@ -1270,7 +1270,9 @@ function newElement(
     return result
   }
   if (view.type === 'shape') {
-    const text = view.text ? importedShapeText(view.text, scale) : null
+    const text = view.text
+      ? importShapeText(view.text, { scale, color: storedColor, reject: fail })
+      : null
     const base: DocWriteElement = {
       ...common,
       kind: 'shape',
@@ -1314,62 +1316,6 @@ function newElement(
       identity
     )
   return fail('此新增对象须先完成资产或原生数据登记，当前未保存。', view.id)
-}
-
-/** 导入时PPTist的框级排版与默认字体是独立字段，必须显式落到权威文本模型。 */
-function importedShapeText(text: ShapeText, scale: number): DocWriteTextContent {
-  for (const key of Object.keys(text))
-    if (
-      ![
-        'content',
-        'defaultFontName',
-        'defaultColor',
-        'align',
-        'inset',
-        'lineHeight',
-        'wordSpace',
-        'paragraphSpace',
-      ].includes(key)
-    )
-      return fail(`形状内文字字段尚未映射：${key}`)
-  if (text.type !== undefined) return fail('形状文字类型尚无权威模型映射，未保存。')
-  const content = textFromHtml(
-    text.content || '<p></p>',
-    {
-      paragraphs: [],
-      textFrame: {
-        margins: { top: 0, right: 0, bottom: 0, left: 0 },
-        verticalAlign: text.align,
-        direction: 'horizontal',
-        overflow: 'error',
-      },
-    },
-    scale
-  )
-  if (text.inset)
-    content.textFrame.margins = {
-      top: text.inset[0] / scale,
-      right: text.inset[1] / scale,
-      bottom: text.inset[2] / scale,
-      left: text.inset[3] / scale,
-    }
-  const fontFamily = text.defaultFontName.trim(),
-    defaultColor = text.defaultColor.trim()
-  for (const [index, paragraph] of content.paragraphs.entries()) {
-    paragraph.paragraphStyle.lineSpacing = {
-      kind: 'multiple',
-      value: text.lineHeight ?? 1.5,
-    }
-    paragraph.paragraphStyle.spaceBefore = index === 0 ? 0 : (text.paragraphSpace ?? 5) / scale
-    for (const run of paragraph.runs)
-      if (run.kind === 'text') {
-        if (!run.runStyle.font && fontFamily)
-          run.runStyle.font = { kind: 'explicit', fontFamily, fontAssetRef: null }
-        if (!run.runStyle.color && defaultColor) run.runStyle.color = storedColor(defaultColor)
-        if (text.wordSpace) run.runStyle.characterSpacing = text.wordSpace / scale
-      }
-  }
-  return content
 }
 
 /**

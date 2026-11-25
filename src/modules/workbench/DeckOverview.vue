@@ -268,13 +268,14 @@
         @size="refresh"
       />
     </template>
-    <label v-if="!recent" class="import-button"
-      >导入已修改的 PPTX<input
-        class="visually-hidden"
-        type="file"
-        accept=".pptx,application/vnd.openxmlformats-officedocument.presentationml.presentation"
-        @change="importFile"
-    /></label>
+    <ElButton
+      v-if="!recent"
+      link
+      class="import-button"
+      :disabled="!canRead"
+      @click="emit('chooseImport', $event)"
+      >导入已修改的 PPTX</ElButton
+    >
     <ExportHistory
       v-if="exportDeck"
       :key="exportDeck.id"
@@ -337,7 +338,7 @@ const overview = ref<HTMLElement>()
 const emit = defineEmits<{
   downloads: []
   open: [deckId: string, saveVersion?: boolean]
-  importFile: [file: File, trigger: HTMLElement]
+  chooseImport: [event: MouseEvent]
 }>()
 const session = useSession()
 const ownerId = session.me?.user.id
@@ -362,7 +363,7 @@ function metadataActions(deck: Deck): { key: MetadataAction; label: string }[] {
   ]
 }
 function openMetadata(deck: Deck, action: MetadataAction, event: Event | HTMLElement) {
-  if (!canManage.value || deck.ownerId !== session.me?.user.id) return
+  if (metadataDeck.value || !canManage.value || deck.ownerId !== session.me?.user.id) return
   metadataDeck.value = deck
   metadataAction.value = action
   metadataTrigger.value =
@@ -471,13 +472,6 @@ function openExports(deck: Deck, event: Event | HTMLElement) {
   exportTrigger.value = event instanceof HTMLElement ? event : (event.currentTarget as HTMLElement)
   exportDeck.value = deck
 }
-function importFile(event: Event) {
-  const file = (event.target as HTMLInputElement).files?.[0]
-  if (!file) return
-  if (file.name.toLowerCase().endsWith('.pptx'))
-    emit('importFile', file, event.target as HTMLElement)
-  ;(event.target as HTMLInputElement).value = ''
-}
 const items = ref<DeckList['items']>([])
 const pendingPurges = ref<Deck[]>([])
 const busy = ref(false),
@@ -523,8 +517,7 @@ async function load() {
     const recovering: Deck[] = []
     // 删除已完成而原响应丢失时，服务器列表已无文稿，仍保留仅核对原请求的入口。
     if (status.value === 'trashed') {
-      for (let index = 0; index < recoverySession.length; index++) {
-        const key = recoverySession.key(index)
+      for (const key of recoverySession.keys()) {
         if (!key?.startsWith(`aippt:deck-lifecycle:${ownerId}:`) || !key.endsWith(':purge'))
           continue
         try {
@@ -704,9 +697,11 @@ function menuItems(deck: Deck): MenuAction[] {
         disabled: !canLifecycle(deck, action.key),
         danger: ['trash', 'purge'].includes(action.key),
       })),
-  ]
+  ].map((item) => ({ ...item, disabled: item.disabled || !!metadataDeck.value }))
 }
 function selectMenu(deck: Deck, key: string, trigger: HTMLElement) {
+  // 直接切换状态期间禁止并发操作，避免卸载尚在等待响应的保存组件。
+  if (metadataDeck.value) return
   if (key === 'export') openExports(deck, trigger)
   else if (key.startsWith('metadata:')) openMetadata(deck, key.slice(9) as MetadataAction, trigger)
   else if (key.startsWith('lifecycle:'))
@@ -903,13 +898,6 @@ const DeckColumn = ElTableColumn<Deck>
   margin-top: 20px;
   color: var(--ui-brand);
   cursor: pointer;
-}
-.visually-hidden {
-  position: absolute;
-  width: 1px;
-  height: 1px;
-  overflow: hidden;
-  clip-path: inset(50%);
 }
 .deck-table-title {
   display: flex;

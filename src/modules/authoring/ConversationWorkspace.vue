@@ -536,6 +536,8 @@ import ConversationProgress from './ConversationProgress.vue'
 import ConversationKnowledgePicker from './ConversationKnowledgePicker.vue'
 import ConversationOutgoingMessage from './ConversationOutgoingMessage.vue'
 import { useConversationEvents } from './use-conversation-events'
+import { createConversationPolling } from './conversation-polling'
+import { isUuid } from '../shared/identity'
 import { ElButton, ElTabs, ElTabPane } from 'element-plus'
 import {
   computed,
@@ -839,12 +841,17 @@ const proposalNames: Record<Proposal['status'], string> = {
   failed: '失败',
 }
 let generation = 0,
-  active = true,
-  timer: ReturnType<typeof setTimeout> | undefined
+  active = true
 let refreshQueued = false
 let messagesLoaded = false
-let polling = false
-let pollQueued = false
+const polling = createConversationPolling({
+  eligible: () =>
+    active && !!acceptedTaskId.value && !!session.me?.personalActions.includes('task.read'),
+  read: readTaskSnapshot,
+  nextDelay: () =>
+    task.value && terminal(task.value) ? null : streamInterrupted.value ? 1500 : 5000,
+})
+const poll = polling.refresh
 const {
   interrupted: streamInterrupted,
   connect: watchTask,
@@ -852,10 +859,7 @@ const {
 } = useConversationEvents(
   () => acceptedTaskId.value,
   () => active && canRead.value,
-  () => {
-    if (polling) pollQueued = true
-    else void poll()
-  }
+  () => void poll()
 )
 const terminal = (value: Task) =>
   ['succeeded', 'failed', 'cancelled', 'skipped'].includes(value.state)
@@ -1184,23 +1188,14 @@ async function dismissProposal(proposal: Proposal) {
     proposalBusy.value = null
   }
 }
-async function poll() {
-  if (
-    !active ||
-    !acceptedTaskId.value ||
-    polling ||
-    !session.me?.personalActions.includes('task.read')
-  )
-    return
-  polling = true
-  clearTimeout(timer)
+async function readTaskSnapshot() {
   const current = generation,
     id = acceptedTaskId.value
   try {
     const result = (await api.request<Task>(`/tasks/${id}`, { schema: 'Task' })).data
     if (!active || current !== generation || acceptedTaskId.value !== id) return
     if (result.capability !== 'agent.execute' || result.deckId !== props.deckId) {
-      // 兼容旧版误存的任务绑定；只释放错误绑定，保留未知消息身份、附件和草稿。
+      // 本地绑定必须与当前文稿和任务能力一致；解除错误绑定时保留原消息身份与草稿。
       acceptedTaskId.value = null
       taskWorkspaceId.value = undefined
       task.value = null
@@ -1253,11 +1248,6 @@ async function poll() {
     await refresh()
   } catch (value) {
     if (active && current === generation) failure(value)
-  } finally {
-    polling = false
-    if (active && acceptedTaskId.value && (!task.value || !terminal(task.value)))
-      timer = setTimeout(() => void poll(), pollQueued ? 0 : streamInterrupted.value ? 1500 : 5000)
-    pollQueued = false
   }
 }
 async function retry() {
@@ -1293,7 +1283,7 @@ async function retry() {
     scrollToLatest()
     await refresh()
     if (session.me?.personalActions.includes('task.read')) {
-      clearTimeout(timer)
+      polling.cancel()
       void poll()
     }
   } catch (value) {
@@ -1426,7 +1416,7 @@ watch(canRead, (allowed) => {
   editorInitialSnapshot.value = undefined
   initialEntry = true
   editorOpen.value = false
-  clearTimeout(timer)
+  polling.cancel()
   closeTaskStream()
 })
 let handledSaveRequest = 0
@@ -1460,10 +1450,7 @@ onMounted(async () => {
     templateSelection.value = saved?.templateSelection ?? null
     attachments.value = restoreAttachments(saved?.attachments)
     acceptedTaskId.value = saved?.taskId ?? null
-    if (
-      saved?.taskWorkspaceId === null ||
-      (typeof saved?.taskWorkspaceId === 'string' && /^[a-f\d-]{36}$/i.test(saved.taskWorkspaceId))
-    )
+    if (saved?.taskWorkspaceId === null || isUuid(saved?.taskWorkspaceId))
       taskWorkspaceId.value = saved.taskWorkspaceId
     if (
       saved?.pendingProposal &&
@@ -1491,7 +1478,7 @@ function stop() {
   editorOpen.value = false
   active = false
   invalidateRefresh()
-  clearTimeout(timer)
+  polling.cancel()
   closeTaskStream()
 }
 onDeactivated(stop)

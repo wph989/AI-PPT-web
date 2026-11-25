@@ -91,7 +91,21 @@ for (const invalid of [false, true])
     })
     await page.goto('/')
     await page.getByLabel('演示主题').fill(topic)
-    await page.getByRole('button', { name: '开始创作', exact: false }).click()
+    if (!invalid)
+      for (const [width, height] of [
+        [1440, 1000],
+        [1920, 1000],
+        [2560, 1000],
+        [1440, 800],
+      ]) {
+        await page.setViewportSize({ width, height })
+        await expect(page.getByRole('button', { name: '进入创作', exact: true })).toBeVisible()
+        await page.screenshot({
+          path: info.outputPath(`topic-entry-${width}x${height}.png`),
+          animations: 'disabled',
+        })
+      }
+    await page.getByRole('button', { name: '进入创作', exact: false }).click()
     await expect(page.getByRole('button', { name: '核对原创作请求', exact: false })).toBeEnabled()
     await page.reload()
     await expect(page.getByLabel('演示主题')).toBeDisabled()
@@ -99,6 +113,17 @@ for (const invalid of [false, true])
     await page.getByRole('button', { name: '核对原创作请求', exact: false }).click()
     await expect(page.getByRole('heading', { name: topic, exact: true })).toBeVisible()
     await expect(page.getByLabel('消息', { exact: true })).toHaveValue(topic)
+    const handedOff = await page.evaluate(
+      ({ owner, id }) => {
+        const key = Object.keys(sessionStorage).find((value) =>
+          value.endsWith(`:aippt:conversation:${owner}:${id}`)
+        )
+        return key ? JSON.parse(sessionStorage.getItem(key)!) : null
+      },
+      { owner, id }
+    )
+    expect(handedOff).not.toHaveProperty('targetPage')
+    expect(handedOff).not.toHaveProperty('intent')
     await expect(page.getByLabel('本次创作方式')).toHaveCount(0)
     expect(creates).toHaveLength(2)
     expect(creates[1]).toEqual(creates[0])
@@ -118,7 +143,7 @@ for (const invalid of [false, true])
       await page.evaluate(
         (owner) =>
           sessionStorage.getItem(
-            `aippt:0.5.0:document-rules.v1:00000000-0000-4000-8000-000000000099:aippt:topic-creation:${owner}`
+            `aippt:0.5.1:document-rules.v1:00000000-0000-4000-8000-000000000099:aippt:topic-creation:${owner}`
           ),
         owner
       )

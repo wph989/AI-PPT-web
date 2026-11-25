@@ -4,8 +4,7 @@ export const imageSearchRecoveryKey = (ownerId: string, deckId: string) =>
 
 export function clearImageSearchRecovery(ownerId: string) {
   const prefix = `aippt:image-search:${ownerId}:`
-  for (let index = recoverySession.length - 1; index >= 0; index--) {
-    const key = recoverySession.key(index)
+  for (const key of recoverySession.keys()) {
     if (key?.startsWith(prefix)) recoverySession.removeItem(key)
   }
 }

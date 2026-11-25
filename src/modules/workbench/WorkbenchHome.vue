@@ -129,7 +129,7 @@
                     ? '确认使用所选资料范围'
                     : pending
                       ? '核对原创作请求'
-                      : '开始创作'
+                      : '进入创作'
               }}<AppIcon name="arrow"
             /></ElButton>
           </div>
@@ -141,11 +141,7 @@
             }}{{ !canSaveSources ? '保存资料范围需要文稿编辑和来源读取权限。' : '' }}
           </p>
           <p v-if="!canChooseSources" class="resource-hint">
-            {{
-              canChooseSources
-                ? '可选择整个知识库，也可只使用指定资料。'
-                : '选择资料需要知识库、资料与资产读取权限。'
-            }}
+            选择资料需要知识库、资料与资产读取权限。
           </p>
         </div>
       </div>
@@ -167,27 +163,17 @@
         <div>
           <h2>继续完善已有演示</h2>
           <p class="muted">上传 .pptx 文件，检查导入结果后保存到你的文稿。</p>
-          <ElUpload
-            accept=".pptx"
-            :auto-upload="false"
-            :show-file-list="false"
-            :on-change="pickDeckImport"
+          <ElButton
+            type="primary"
             :disabled="!session.me?.personalActions.includes('deck.create')"
-            ><ElButton
-              id="home-import-trigger"
-              type="primary"
-              :disabled="!session.me?.personalActions.includes('deck.create')"
-              >选择 PPTX 文件</ElButton
-            ></ElUpload
+            @click="emit('chooseImport', $event)"
+            >选择 PPTX 文件</ElButton
           >
         </div>
       </div>
     </SurfaceCard>
     <section class="recent-section" aria-labelledby="recent-title">
-      <DeckOverview
-        recent
-        @open="emit('open', $event)"
-        @import-file="(file, trigger) => emit('importFile', file, trigger)"
+      <DeckOverview recent @open="emit('open', $event)"
         ><template #heading><h2 id="recent-title">最近文稿</h2></template
         ><template #browse
           ><ElButton link @click="emit('navigate', 'library')"
@@ -213,8 +199,8 @@
           <h2 id="source-selection-title" ref="sourceHeading" tabindex="-1">添加资料或知识库</h2>
           <p class="muted">选择整个知识库或已解析的原件版本，也可上传资料后等待解析。</p>
         </div>
-        <ElButton native-type="button" :disabled="sourceLocked" @click="closeSources"
-          >关闭</ElButton
+        <ElButton type="primary" native-type="button" :disabled="sourceLocked" @click="closeSources"
+          >完成选择</ElButton
         >
       </header>
       <ConversationAttachments
@@ -229,15 +215,6 @@
         <span class="muted"
           >已选择 {{ libraries.length }} 个知识库、{{ attachments.length }} 个资料版本</span
         >
-        <ElButton
-          class="primary"
-          native-type="button"
-          :disabled="sourceLocked"
-          @click="closeSources"
-          type="primary"
-        >
-          确认选择
-        </ElButton>
       </footer>
     </dialog>
   </section>
@@ -268,16 +245,7 @@ import {
   type TopicCreation,
 } from './topic-creation-recovery'
 import DeckOverview from './DeckOverview.vue'
-import {
-  ElAlert,
-  ElButton,
-  ElInput,
-  ElTabPane,
-  ElTabs,
-  ElTag,
-  ElUpload,
-  type UploadFile,
-} from 'element-plus'
+import { ElAlert, ElButton, ElInput, ElTabPane, ElTabs, ElTag } from 'element-plus'
 import PageHeader from '../ui/PageHeader.vue'
 import AppIcon from '../ui/AppIcon.vue'
 const creationMode = ref('ai')
@@ -289,18 +257,11 @@ async function focusAiCreation() {
   topicInput.value?.focus()
 }
 defineExpose({ focusAiCreation })
-function pickDeckImport(file: UploadFile) {
-  if (!file.raw || !file.name.toLowerCase().endsWith('.pptx')) {
-    importNotice.value = '请选择 PPTX 格式的演示文稿。'
-    return
-  }
-  emit('importFile', file.raw, document.getElementById('home-import-trigger') as HTMLElement)
-}
 const emit = defineEmits<{
   createBlank: [event: MouseEvent]
+  chooseImport: [event: MouseEvent]
   navigate: [view: 'library' | 'templates' | 'knowledge']
   open: [deckId: string]
-  importFile: [file: File, trigger: HTMLElement]
 }>()
 const session = useSession(),
   ownerId = session.me!.user.id
@@ -591,8 +552,6 @@ async function start() {
           taskId: null,
           draft: request.topic,
           attachments: request.attachments ?? [],
-          targetPage: '',
-          intent: 'generate',
         })
       )
     clearTopicCreation(ownerId)
@@ -753,10 +712,6 @@ onBeforeUnmount(() => {
   width: calc(100vw - 100px);
 }
 .source-selection-dialog footer {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 20px;
   margin-top: 22px;
   padding-top: 18px;
   border-top: 1px solid var(--ui-border);

@@ -11,7 +11,7 @@ import { tableDataFromView } from './data-adapter'
 export type DataIdentity = (key: string) => string
 
 /** 将原生主题的实际单元格底色落盘，刷新后不依赖临时的CSS主题状态。 */
-export function tableViewData(view: PPTTableElement): TableCell[][] {
+function tableViewData(view: PPTTableElement): TableCell[][] {
   return view.data.map((row, rowIndex) =>
     row.map((cell, columnIndex) => {
       const value = cloneJson(cell)
@@ -77,7 +77,7 @@ function emptyText(key: string, identity: DataIdentity): DocWriteTextContent {
 }
 
 /** 行列身份从仍存在的单元格推导，插入/删除不能按数组序号改写相邻单元格身份。 */
-export function tableContentFromView(
+function tableContentFromView(
   original: DocWriteTableContent | undefined,
   current: PPTTableElement,
   expected: PPTTableElement | undefined,

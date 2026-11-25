@@ -1,8 +1,14 @@
 <template>
   <section class="brief-outline-panel" aria-label="创作简报与大纲">
     <header class="panel-heading">
-      <h3>创作简报与大纲</h3>
-      <ElButton :disabled="busy" @click="load" native-type="button">读取最新</ElButton>
+      <h3 ref="heading" tabindex="-1">创作简报与大纲</h3>
+      <ElButton
+        v-if="editing || pending || error || reloading"
+        :disabled="busy"
+        @click="reload"
+        native-type="button"
+        >读取最新</ElButton
+      >
     </header>
     <p v-if="busy" role="status">正在核对简报与大纲…</p>
     <p v-if="error" class="error" role="alert">{{ error }}</p>
@@ -25,7 +31,9 @@
       >
     </p>
     <details :open="editing === 'brief'">
-      <summary ref="briefSummary">创作简报{{ brief ? ` · 修订 ${brief.revision}` : '' }}</summary>
+      <summary ref="briefSummary">
+        创作简报{{ brief && (editing || pending) ? ` · 修订 ${brief.revision}` : '' }}
+      </summary>
       <template v-if="brief">
         <form v-if="editing === 'brief' && briefDraft" @submit.prevent="save('brief')">
           <fieldset :disabled="busy || !!pending || !canEdit || readonly">
@@ -85,7 +93,6 @@
         当前大纲{{ outline ? ` · ${outline.content.pages.length} 页` : '' }}
       </summary>
       <template v-if="outline">
-        <p class="muted">大纲用于表达规划，正文页面需完成生成和采用后才保存。</p>
         <form v-if="editing === 'outline' && outlineDraft" @submit.prevent="save('outline')">
           <fieldset :disabled="busy || !!pending || !canEdit || readonly">
             <article
@@ -187,8 +194,10 @@ const editing = ref<'brief' | 'outline' | null>(null),
   constraints = ref('')
 const briefSummary = ref<HTMLElement | null>(null),
   outlineSummary = ref<HTMLElement | null>(null)
+const heading = ref<HTMLElement | null>(null)
 const pending = ref<AuthoringRequest | null>(null),
   busy = ref(false),
+  reloading = ref(false),
   error = ref(''),
   notice = ref('')
 let active = true,
@@ -249,6 +258,17 @@ async function load() {
   } finally {
     if (valid()) busy.value = false
   }
+}
+async function reload() {
+  reloading.value = true
+  try {
+    await load()
+  } finally {
+    reloading.value = false
+  }
+  await nextTick()
+  // 读取成功后恢复常态布局；入口消失时把焦点交还面板标题。
+  if (valid() && !editing.value && !pending.value && !error.value) heading.value?.focus()
 }
 const editEtag = ref<string | null>(null)
 async function cancelEdit() {

@@ -5,7 +5,6 @@ import { useMainStore, useSlidesStore } from '@/store'
 import type { Slide } from '@/types/slides'
 import { copyText, readClipboard } from '@/utils/clipboard'
 import { encrypt } from '@/utils/crypto'
-import { createElementIdMap } from '@/utils/element'
 import { KEYS } from '@/configs/hotkey'
 import message from '@/utils/message'
 import usePasteTextClipboardData from '@/hooks/usePasteTextClipboardData'
@@ -57,22 +56,29 @@ export default () => {
   }
 
   // 将当前页面数据加密后复制到剪贴板
-  const copySlide = () => {
+  const copySlide = async (): Promise<boolean> => {
+    const slideId = currentSlide.value.id
     const text = encrypt(JSON.stringify({
       type: 'slides',
       data: selectedSlides.value,
     }))
 
-    copyText(text).then(() => {
-      mainStore.setThumbnailsFocus(true)
-    })
+    try {
+      await copyText(text)
+      if (!mainStore.disableHotkeys && currentSlide.value?.id === slideId) mainStore.setThumbnailsFocus(true)
+      return true
+    }
+    catch (error) {
+      message.warning(error instanceof Error ? error.message : '复制失败，请重试。')
+      return false
+    }
   }
 
   // 尝试将剪贴板页面数据解密后添加到下一页（粘贴）
   const pasteSlide = () => {
     readClipboard().then(text => {
-      pasteTextClipboardData(text, { onlySlide: true })
-    }).catch(err => message.warning(err))
+      if (!mainStore.disableHotkeys) pasteTextClipboardData(text, { onlySlide: true })
+    }).catch(err => message.warning(err instanceof Error ? err.message : '粘贴失败，请重试。'))
   }
 
   // 创建一页空白页并添加到下一页
@@ -90,23 +96,6 @@ export default () => {
     addHistorySnapshot()
   }
 
-  // 根据模板创建新页面
-  const createSlideByTemplate = (slide: Slide) => {
-    const { groupIdMap, elIdMap } = createElementIdMap(slide.elements)
-
-    for (const element of slide.elements) {
-      element.id = elIdMap[element.id]
-      if (element.groupId) element.groupId = groupIdMap[element.groupId]
-    }
-    const newSlide = {
-      ...slide,
-      id: nanoid(10),
-    }
-    mainStore.setActiveElementIdList([])
-    slidesStore.addSlide(newSlide)
-    addHistorySnapshot()
-  }
-
   // 将当前页复制一份到下一页
   const copyAndPasteSlide = () => {
     const slide = JSON.parse(JSON.stringify(currentSlide.value))
@@ -115,6 +104,8 @@ export default () => {
 
   // 删除当前页，若将删除全部页面，则执行重置幻灯片操作
   const deleteSlide = (targetSlidesId = selectedSlidesId.value) => {
+    targetSlidesId = targetSlidesId.filter(id => slides.value.some(slide => slide.id === id))
+    if (!targetSlidesId.length) return
     if (slides.value.length === targetSlidesId.length) resetSlides()
     else slidesStore.deleteSlide(targetSlidesId)
 
@@ -124,11 +115,17 @@ export default () => {
   }
 
   // 将当前页复制后删除（剪切）
-  // 由于复制操作会导致多选状态消失，所以需要提前将需要删除的页面ID进行缓存
-  const cutSlide = () => {
+  // 等待复制时选区可能改变或原页已被删除，只删除本次复制的稳定页面身份。
+  const cutSlide = async () => {
+    if (mainStore.disableHotkeys || !currentSlide.value) return
     const targetSlidesId = [...selectedSlidesId.value]
-    copySlide()
-    deleteSlide(targetSlidesId)
+    const sourceSlides = slides.value
+    const original = JSON.stringify(slides.value.filter(slide => targetSlidesId.includes(slide.id)))
+    if (!await copySlide()) return
+    if (mainStore.disableHotkeys) return
+    if (slides.value === sourceSlides &&
+      JSON.stringify(slides.value.filter(slide => targetSlidesId.includes(slide.id))) === original) deleteSlide(targetSlidesId)
+    else message.warning('原页面已变化，已复制原内容并保留当前页面。')
   }
 
   // 选中全部幻灯片
@@ -180,7 +177,6 @@ export default () => {
     copySlide,
     pasteSlide,
     createSlide,
-    createSlideByTemplate,
     copyAndPasteSlide,
     deleteSlide,
     cutSlide,

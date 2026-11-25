@@ -2,7 +2,6 @@ import { customAlphabet } from 'nanoid'
 import { defineStore } from 'pinia'
 import { ToolbarStates } from '@/types/toolbar'
 import type { CreatingElement, ShapeFormatPainter, TextFormatPainter } from '@/types/edit'
-import type { DialogForExportTypes } from '@/types/export'
 import { type TextAttrs, defaultRichTextAttrs } from '@/utils/prosemirror/utils'
 
 import { useSlidesStore } from './slides'
@@ -29,7 +28,6 @@ export interface MainState {
   richTextAttrs: TextAttrs
   selectedTableCells: string[]
   selectedSlidesIndex: number[]
-  dialogForExport: DialogForExportTypes
   databaseId: string
   textFormatPainter: TextFormatPainter | null
   shapeFormatPainter: ShapeFormatPainter | null
@@ -37,9 +35,6 @@ export interface MainState {
   showSearchPanel: boolean
   showNotesPanel: boolean
   showSymbolPanel: boolean
-  showMarkupPanel: boolean
-  showImageLibPanel: boolean
-  showAIPPTDialog: boolean | 'running'
 }
 
 const nanoid = customAlphabet('0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz')
@@ -68,7 +63,6 @@ export const useMainStore = defineStore('main', {
     selectedTableCells: [], // 选中的表格单元格
     isScaling: false, // 正在进行元素缩放
     selectedSlidesIndex: [], // 当前被选中的页面索引集合
-    dialogForExport: '', // 导出面板
     databaseId, // 标识当前应用的indexedDB数据库ID
     textFormatPainter: null, // 文字格式刷
     shapeFormatPainter: null, // 形状格式刷
@@ -76,9 +70,6 @@ export const useMainStore = defineStore('main', {
     showSearchPanel: false, // 打开查找替换面板
     showNotesPanel: false, // 打开批注面板
     showSymbolPanel: false, // 打开符号面板
-    showMarkupPanel: false, // 打开类型标注面板
-    showImageLibPanel: false, // 打开图片库面板
-    showAIPPTDialog: false, // 打开AIPPT创建窗口
   }),
 
   getters: {
@@ -185,10 +176,6 @@ export const useMainStore = defineStore('main', {
       this.selectedSlidesIndex = selectedSlidesIndex
     },
 
-    setDialogForExport(type: DialogForExportTypes) {
-      this.dialogForExport = type
-    },
-
     setTextFormatPainter(textFormatPainter: TextFormatPainter | null) {
       this.textFormatPainter = textFormatPainter
     },
@@ -213,16 +200,7 @@ export const useMainStore = defineStore('main', {
       this.showSymbolPanel = show
     },
 
-    setMarkupPanelState(show: boolean) {
-      this.showMarkupPanel = show
-    },
 
-    setImageLibPanelState(show: boolean) {
-      this.showImageLibPanel = show
-    },
 
-    setAIPPTDialogState(show: boolean | 'running') {
-      this.showAIPPTDialog = show
-    },
   },
 })

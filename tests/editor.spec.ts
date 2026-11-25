@@ -62,7 +62,7 @@ test('协议变化保存活动文字并阻断提交，刷新新数据集保留�
     expect(f.operations).toHaveLength(0)
     const retained = await page.evaluate(async () => {
       const name =
-        'aippt:0.5.0:document-rules.v1:00000000-0000-4000-8000-000000000099:aippt-editor-recovery'
+        'aippt:0.5.1:document-rules.v1:00000000-0000-4000-8000-000000000099:aippt-editor-recovery'
       const db = await new Promise<IDBDatabase>((resolve, reject) => {
         const open = indexedDB.open(name)
         open.onsuccess = () => resolve(open.result)
@@ -2340,7 +2340,7 @@ test('正文后退遇到本地存储失败时保留画布、文稿地址与原�
     IDBObjectStore.prototype.put = function (...args) {
       if (
         this.transaction.db.name ===
-        'aippt:0.5.0:document-rules.v1:00000000-0000-4000-8000-000000000099:aippt-editor-recovery'
+        'aippt:0.5.1:document-rules.v1:00000000-0000-4000-8000-000000000099:aippt-editor-recovery'
       )
         throw new DOMException('fixture quota failure', 'QuotaExceededError')
       return original.apply(this, args)
@@ -2823,7 +2823,7 @@ test('保存前重新授权，撤权后关闭原生画布并清理该文稿离�
       page.evaluate(async () => {
         const db = await new Promise<IDBDatabase>((resolve, reject) => {
           const request = indexedDB.open(
-            'aippt:0.5.0:document-rules.v1:00000000-0000-4000-8000-000000000099:aippt-editor-recovery'
+            'aippt:0.5.1:document-rules.v1:00000000-0000-4000-8000-000000000099:aippt-editor-recovery'
           )
           request.onsuccess = () => resolve(request.result)
           request.onerror = () => reject(request.error)

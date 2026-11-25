@@ -298,13 +298,34 @@ async function setup(
   return { writes, decisionWrites, importInput: () => importInput }
 }
 
-test('工作台导入Office修改版由PPTist原生显示和再次导出，不覆盖云端原稿', async ({ page }, info) => {
+test('只读账号从文稿列表共用入口本地打开PPTX，关闭后返回列表按钮', async ({ page }, info) => {
   const errors: string[] = []
   page.on('pageerror', (error) => errors.push(error.message))
-  const { writes } = await setup(page, true)
+  const { writes } = await setup(page)
   // 用现有PPTist导出器生成真实PPTX容器，再从业务入口导入；不模拟解析器或画布。
   const bytes = await createPptx(page)
-  await page.getByLabel('选择导入的PPTX', { exact: true }).setInputFiles({
+  const trigger = page.getByRole('button', { name: '导入已修改的 PPTX', exact: true })
+  await expect(page.getByRole('button', { name: '＋ 新建演示文稿', exact: true })).toBeDisabled()
+  for (const [width, height] of [
+    [1440, 1000],
+    [1920, 1000],
+    [2560, 1000],
+    [1440, 800],
+  ]) {
+    await page.setViewportSize({ width, height })
+    await expect(trigger).toBeInViewport({ ratio: 1 })
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
+    await page.screenshot({
+      path: info.outputPath(`shared-import-${width}x${height}.png`),
+      animations: 'disabled',
+    })
+  }
+  await trigger.focus()
+  const chooser = page.waitForEvent('filechooser')
+  await trigger.press('Enter')
+  await (
+    await chooser
+  ).setFiles({
     name: '外部修改.pptx',
     mimeType: 'application/vnd.openxmlformats-officedocument.presentationml.presentation',
     buffer: bytes,
@@ -323,15 +344,21 @@ test('工作台导入Office修改版由PPTist原生显示和再次导出，不�
   expect((await download).suggestedFilename()).toBe('外部修改.pptx')
   await dialog.getByRole('button', { name: '关闭本地文稿' }).click()
   await expect(dialog).not.toBeVisible()
-  await expect(page.getByLabel('选择导入的PPTX', { exact: true })).toBeFocused()
-  await expect(page.getByRole('heading', { name: '创作工作台' })).toBeVisible()
+  await expect(trigger).toBeFocused()
+  await expect(page.getByRole('heading', { name: '我的演示文稿', exact: true })).toBeVisible()
   expect(writes).toEqual([])
   expect(errors).toEqual([])
 })
 
-test('PPTX解析失败显示失败并允许键盘返回，不伪造导入成功', async ({ page }) => {
-  await setup(page)
-  await page.getByLabel('选择导入的PPTX', { exact: true }).setInputFiles({
+test('全局菜单直接导入，解析失败允许键盘返回创建入口', async ({ page }) => {
+  await setup(page, false, ['deck.read', 'deck.create'])
+  const trigger = page.getByRole('button', { name: '＋ 新建演示文稿', exact: true })
+  await trigger.click()
+  const chooser = page.waitForEvent('filechooser')
+  await page.getByRole('menuitem', { name: '导入 PPTX', exact: true }).click()
+  await (
+    await chooser
+  ).setFiles({
     name: '损坏.pptx',
     mimeType: 'application/vnd.openxmlformats-officedocument.presentationml.presentation',
     buffer: Buffer.from('broken'),
@@ -341,7 +368,27 @@ test('PPTX解析失败显示失败并允许键盘返回，不伪造导入成功'
   await expect(dialog.getByRole('button', { name: '导出 PPTX' })).toBeDisabled()
   await page.keyboard.press('Escape')
   await expect(dialog).not.toBeVisible()
-  await expect(page.getByLabel('选择导入的PPTX', { exact: true })).toBeFocused()
+  await expect(trigger).toBeFocused()
+  await trigger.click()
+  await page.getByRole('menuitem', { name: '使用模板', exact: true }).click()
+  await expect(page.getByRole('heading', { name: '模板与布局', exact: true })).toBeVisible()
+  await expect(page.getByRole('menu')).toHaveCount(0)
+  // 再从首页导入时应回到首页按钮，不能沿用此前侧栏创建入口。
+  await navigate(page, '创作工作台')
+  await page.getByRole('tab', { name: '导入 PPTX', exact: true }).click()
+  const homeTrigger = page.getByRole('button', { name: '选择 PPTX 文件', exact: true })
+  const homeChooser = page.waitForEvent('filechooser')
+  await homeTrigger.click()
+  await (
+    await homeChooser
+  ).setFiles({
+    name: '损坏.pptx',
+    mimeType: 'application/vnd.openxmlformats-officedocument.presentationml.presentation',
+    buffer: Buffer.from('broken'),
+  })
+  await expect(dialog.getByRole('alert')).toContainText('无法读取')
+  await page.keyboard.press('Escape')
+  await expect(homeTrigger).toBeFocused()
 })
 
 test('Office 修改版可从本地工作区创建云端独立文稿并读取完成状态', async ({ page }) => {
@@ -353,7 +400,7 @@ test('Office 修改版可从本地工作区创建云端独立文稿并读取完�
   )
   await page.evaluate(() =>
     indexedDB.deleteDatabase(
-      'aippt:0.5.0:document-rules.v1:00000000-0000-4000-8000-000000000099:aippt-deck-import-recovery'
+      'aippt:0.5.1:document-rules.v1:00000000-0000-4000-8000-000000000099:aippt-deck-import-recovery'
     )
   )
   const bytes = await createPptx(page, '云端规范化验证')
@@ -401,7 +448,7 @@ test('导入决策响应丢失后重开回填原选择，并重放冻结请求�
   )
   await page.evaluate(() =>
     indexedDB.deleteDatabase(
-      'aippt:0.5.0:document-rules.v1:00000000-0000-4000-8000-000000000099:aippt-deck-import-recovery'
+      'aippt:0.5.1:document-rules.v1:00000000-0000-4000-8000-000000000099:aippt-deck-import-recovery'
     )
   )
   const file = {

@@ -1,3 +1,4 @@
+import { isUuid } from '../shared/identity'
 import type {
   DocumentModel,
   DocumentOperationReceipt,
@@ -103,7 +104,7 @@ export function validateEditorRecovery(
     value.deckId !== deckId ||
     !Number.isSafeInteger(value.nextSequence) ||
     value.nextSequence < 1 ||
-    !/^[a-f\d-]{36}$/i.test(value.clientInstanceId) ||
+    !isUuid(value.clientInstanceId) ||
     value.baseline.deckId !== deckId ||
     value.projected.deckId !== deckId ||
     publicValidator.check('DocumentModel', value.baseline).length ||
@@ -129,7 +130,7 @@ export function validateEditorRecovery(
   canonicalJson(value)
   if (
     value.saveRequest &&
-    (!/^[a-f\d-]{36}$/i.test(value.saveRequest.key) ||
+    (!isUuid(value.saveRequest.key) ||
       publicValidator.check('SaveInput', value.saveRequest.body).length)
   )
     throw new Error('原历史版本保存身份无效，不能自动换键。')

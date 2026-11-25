@@ -19,7 +19,7 @@ export const parser = (tokens: Token[]) => {
   return root.children
 }
 
-export const hasTerminalParent = (tagName: string, stack: StackItem[]) => {
+const hasTerminalParent = (tagName: string, stack: StackItem[]) => {
   const tagParents = closingTagAncestorBreakers[tagName]
   if (tagParents) {
     let currentIndex = stack.length - 1
@@ -33,7 +33,7 @@ export const hasTerminalParent = (tagName: string, stack: StackItem[]) => {
   return false
 }
 
-export const rewindStack = (stack: StackItem[], newLength: number) => {
+const rewindStack = (stack: StackItem[], newLength: number) => {
   stack.splice(newLength)
 }
 

@@ -490,7 +490,7 @@ test('来源保存未知刷新后保留正文ETag与原键，明确核对前不�
     await page.evaluate(() =>
       Object.keys(sessionStorage).filter((key) =>
         key.startsWith(
-          'aippt:0.5.0:document-rules.v1:00000000-0000-4000-8000-000000000099:aippt:source-policy:'
+          'aippt:0.5.1:document-rules.v1:00000000-0000-4000-8000-000000000099:aippt:source-policy:'
         )
       )
     )
@@ -592,7 +592,7 @@ test('插图前撤权清理私密选择及本地原请求，不回退成新写�
     await page.evaluate(() =>
       Object.keys(sessionStorage).filter((key) =>
         key.startsWith(
-          'aippt:0.5.0:document-rules.v1:00000000-0000-4000-8000-000000000099:aippt:image-search:'
+          'aippt:0.5.1:document-rules.v1:00000000-0000-4000-8000-000000000099:aippt:image-search:'
         )
       )
     )

@@ -113,7 +113,7 @@ for (const scenario of [
         })
       )
     })
-    const storageKey = `aippt:0.5.0:document-rules.v1:00000000-0000-4000-8000-000000000099:aippt:conversation:${draftIds.deck}:${draftIds.deck}`
+    const storageKey = `aippt:0.5.1:document-rules.v1:00000000-0000-4000-8000-000000000099:aippt:conversation:${draftIds.deck}:${draftIds.deck}`
     if (scenario.savedExport)
       await page.addInitScript(
         ({ storageKey, exportId }) =>

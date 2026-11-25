@@ -1,6 +1,5 @@
 <template>
   <div class="pptist-editor" :class="{ 'office-layout': toolbarTarget }">
-    <EditorHeader class="layout-header" />
     <div class="layout-content">
       <aside class="layout-content-left">
         <nav v-if="toolbarTarget" class="page-navigation-tabs" aria-label="页面导航视图">
@@ -37,31 +36,9 @@
   <SelectPanel v-if="showSelectPanel" />
   <SearchPanel v-if="showSearchPanel" />
   <NotesPanel v-if="showNotesPanel" />
-  <MarkupPanel v-if="showMarkupPanel" />
   <SymbolPanel v-if="showSymbolPanel" />
-  <ImageLibPanel v-if="showImageLibPanel" />
   <ChartDataEditorDialog />
   <LatexEditorDialog />
-
-  <Modal
-    :visible="!!dialogForExport" 
-    :width="680"
-    @closed="closeExportDialog()"
-  >
-    <ExportDialog />
-  </Modal>
-
-  <Modal
-    :visible="!!showAIPPTDialog" 
-    :width="720"
-    :closeOnClickMask="false"
-    :closeOnEsc="false"
-    closeButton
-    :wrapStyle="{ opacity: showAIPPTDialog === 'running' ? 0 : 1 }"
-    @closed="closeAIPPTDialog()"
-  >
-    <AIPPTDialog />
-  </Modal>
 </template>
 
 <script lang="ts" setup>
@@ -72,7 +49,7 @@ import { htmlToText } from '@/utils/common'
 import useGlobalHotkey from '@/hooks/useGlobalHotkey'
 import usePasteEvent from '@/hooks/usePasteEvent'
 
-import EditorHeader from './EditorHeader/index.vue'
+// 创作、模板和图片检索共用业务工作区，避免编辑器再维护一套演示服务入口。
 import Canvas from './Canvas/index.vue'
 import CanvasTool from './CanvasTool/index.vue'
 import Thumbnails from './Thumbnails/index.vue'
@@ -80,15 +57,10 @@ import Toolbar from './Toolbar/index.vue'
 import Remark from './Remark/index.vue'
 import ChartDataEditorDialog from './ChartDataEditorDialog.vue'
 import LatexEditorDialog from './LatexEditorDialog.vue'
-import ExportDialog from './ExportDialog/index.vue'
 import SelectPanel from './SelectPanel.vue'
 import SearchPanel from './SearchPanel.vue'
 import NotesPanel from './NotesPanel.vue'
 import SymbolPanel from './SymbolPanel.vue'
-import MarkupPanel from './MarkupPanel.vue'
-import ImageLibPanel from './ImageLibPanel.vue'
-import AIPPTDialog from './AIPPTDialog.vue'
-import Modal from '@/components/Modal.vue'
 
 const props = defineProps<{ toolbarTarget?: string; ribbonTarget?: string; disabled?: boolean }>()
 const navigation = ref('slides')
@@ -97,18 +69,11 @@ const { slides, slideIndex } = storeToRefs(slidesStore)
 
 const mainStore = useMainStore()
 const {
-  dialogForExport,
   showSelectPanel,
   showSearchPanel,
   showNotesPanel,
   showSymbolPanel,
-  showMarkupPanel,
-  showImageLibPanel,
-  showAIPPTDialog,
 } = storeToRefs(mainStore)
-
-const closeExportDialog = () => mainStore.setDialogForExport('')
-const closeAIPPTDialog = () => mainStore.setAIPPTDialogState(false)
 
 const remarkHeight = ref(props.ribbonTarget ? 80 : 40)
 
@@ -120,11 +85,8 @@ usePasteEvent()
 .pptist-editor {
   height: 100%;
 }
-.layout-header {
-  height: 40px;
-}
 .layout-content {
-  height: calc(100% - 40px);
+  height: 100%;
   display: flex;
 }
 .layout-content-left {

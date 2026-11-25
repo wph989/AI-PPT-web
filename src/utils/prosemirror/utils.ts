@@ -107,7 +107,7 @@ export const findParentNode = (predicate: (node: Node) => boolean) => {
   return (_ref: Selection) => findParentNodeClosestToPos(_ref.$from, predicate)
 }
 
-export const findParentNodeOfType = (nodeType: NodeType) => {
+const findParentNodeOfType = (nodeType: NodeType) => {
   return (selection: Selection) => {
     return findParentNode((node: Node) => {
       return equalNodeType(nodeType, node)
@@ -120,7 +120,7 @@ export const isActiveOfParentNodeType = (nodeType: string, state: EditorState) =
   return !!findParentNodeOfType(node)(state.selection)
 }
 
-export const getLastTextNode = (node: Node | null): Node | null => {
+const getLastTextNode = (node: Node | null): Node | null => {
   if (!node) return null
   if (node.type.name === 'text') return node
   if (!node.lastChild) return null
@@ -128,7 +128,7 @@ export const getLastTextNode = (node: Node | null): Node | null => {
   return getLastTextNode(node.lastChild)
 }
 
-export const getMarkAttrs = (view: EditorView) => {
+const getMarkAttrs = (view: EditorView) => {
   const { selection, doc } = view.state
   const { from } = selection
 
@@ -138,14 +138,14 @@ export const getMarkAttrs = (view: EditorView) => {
   return node?.marks || []
 }
 
-export const getAttrValue = (marks: readonly Mark[], markType: string, attr: string): string | null => {
+const getAttrValue = (marks: readonly Mark[], markType: string, attr: string): string | null => {
   for (const mark of marks) {
     if (mark.type.name === markType && mark.attrs[attr]) return mark.attrs[attr]
   }
   return null
 }
 
-export const isActiveMark = (marks: readonly Mark[], markType: string) => {
+const isActiveMark = (marks: readonly Mark[], markType: string) => {
   for (const mark of marks) {
     if (mark.type.name === markType) return true
   }
@@ -158,7 +158,7 @@ export const markActive = (state: EditorState, type: MarkType) => {
   return state.doc.rangeHasMark(from, to, type)
 }
 
-export const getAttrValueInSelection = (view: EditorView, attr: string) => {
+const getAttrValueInSelection = (view: EditorView, attr: string) => {
   const { selection, doc } = view.state
   const { from, to } = selection
 

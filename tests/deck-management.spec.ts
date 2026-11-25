@@ -111,10 +111,13 @@ async function fixture(
   await expect(page.getByRole('heading', { name: '创作工作台' })).toBeVisible()
   return { creates, patches }
 }
-async function action(page: Page, label: string) {
+async function selectAction(page: Page, label: string) {
   const card = page.locator('.deck-card').first()
   await card.locator('.row-menu-trigger').click()
   await page.getByRole('menuitem', { name: label, exact: true }).click()
+}
+async function action(page: Page, label: string) {
+  await selectAction(page, label)
   const dialog = page.getByRole('dialog')
   await expect(dialog.getByRole('button', { name: '确认' + label, exact: true })).toBeEnabled()
   return dialog
@@ -124,7 +127,7 @@ for (const mode of ['503', 'invalid'] as const) {
     const f = await fixture(page, { createUnknown: mode })
     await navigate(page, '我的演示文稿')
     await page.getByRole('button', { name: '＋ 新建演示文稿', exact: true }).click()
-    await page.getByRole('button', { name: /空白文稿.*从空白画布开始/ }).click()
+    await page.getByRole('menuitem', { name: '空白文稿', exact: true }).click()
     await page.getByLabel('文稿名称').fill('新季度计划')
     await page.getByRole('button', { name: '创建空白文稿', exact: true }).click()
     await expect(page.getByRole('button', { name: '核对上次创建', exact: true })).toBeEnabled()
@@ -132,7 +135,7 @@ for (const mode of ['503', 'invalid'] as const) {
     await page.reload()
     await navigate(page, '我的演示文稿')
     await page.getByRole('button', { name: '＋ 新建演示文稿', exact: true }).click()
-    await page.getByRole('button', { name: /空白文稿.*从空白画布开始/ }).click()
+    await page.getByRole('menuitem', { name: '空白文稿', exact: true }).click()
     await expect(page.getByLabel('文稿名称')).toHaveValue('新季度计划')
     await page.getByRole('button', { name: '核对上次创建', exact: true }).click()
     await expect(page.getByRole('heading', { name: '我的演示文稿' })).toBeVisible()
@@ -143,7 +146,7 @@ for (const mode of ['503', 'invalid'] as const) {
     expect(
       await page.evaluate(() =>
         sessionStorage.getItem(
-          'aippt:0.5.0:document-rules.v1:00000000-0000-4000-8000-000000000099:aippt:deck-create:' +
+          'aippt:0.5.1:document-rules.v1:00000000-0000-4000-8000-000000000099:aippt:deck-create:' +
             '00000000-0000-4000-8000-000000000001'
         )
       )
@@ -153,18 +156,17 @@ for (const mode of ['503', 'invalid'] as const) {
 test('重命名、收藏及归档使用当前修订并刷新目录', async ({ page }) => {
   const f = await fixture(page)
   await navigate(page, '我的演示文稿')
-  let dialog = await action(page, '重命名')
+  const dialog = await action(page, '重命名')
   await dialog.getByLabel('新名称').fill('保存后的名称')
   await dialog.getByRole('button', { name: '确认重命名', exact: true }).click()
   await expect(page.getByRole('heading', { name: '保存后的名称', exact: true })).toBeVisible()
-  dialog = await action(page, '收藏')
-  await dialog.getByRole('button', { name: '确认收藏', exact: true }).click()
+  await selectAction(page, '收藏')
   await expect(page.getByText('已收藏', { exact: true })).toBeVisible()
-  dialog = await action(page, '归档')
-  await dialog.getByRole('button', { name: '确认归档', exact: true }).click()
+  await expect(page.getByRole('dialog')).toHaveCount(0)
+  await expect(page.locator('.deck-card .row-menu-trigger')).toBeFocused()
+  await selectAction(page, '归档')
   await expect(page.getByRole('status').filter({ hasText: '已归档。' })).toBeVisible()
-  dialog = await action(page, '取消归档')
-  await dialog.getByRole('button', { name: '确认取消归档', exact: true }).click()
+  await selectAction(page, '取消归档')
   await expect(page.getByRole('status').filter({ hasText: '已取消归档。' })).toBeVisible()
   expect(f.patches.map((p) => p.etag)).toEqual(['"1"', '"2"', '"3"', '"4"'])
 })
@@ -183,32 +185,42 @@ test('草稿筛选下归档后文稿离开当前页，焦点返回搜索框', as
   await fixture(page)
   await navigate(page, '我的演示文稿')
   await page.getByRole('tab', { name: '草稿', exact: true }).click()
-  const dialog = await action(page, '归档')
-  await dialog.getByRole('button', { name: '确认归档', exact: true }).click()
+  await selectAction(page, '归档')
   await expect(page.getByText('暂无草稿文稿', { exact: true })).toBeVisible()
   await expect(page.getByLabel('搜索文稿')).toBeFocused()
 })
-test('修订冲突先读取最新状态，用户确认后才带新ETag保存', async ({ page }) => {
-  const f = await fixture(page, { patchMode: 'conflict' })
-  await navigate(page, '我的演示文稿')
-  const dialog = await action(page, '重命名')
-  await dialog.getByLabel('新名称').fill('本窗口意图')
-  await dialog.getByRole('button', { name: '确认重命名', exact: true }).click()
-  await expect(dialog.getByRole('button', { name: '核对当前状态', exact: true })).toBeEnabled()
-  expect(f.patches).toHaveLength(1)
-  await dialog.getByRole('button', { name: '核对当前状态', exact: true }).click()
-  await expect(dialog.getByText('另一窗口标题', { exact: true })).toBeVisible()
-  expect(f.patches).toHaveLength(1)
-  await dialog.getByRole('button', { name: '确认基于当前状态保存', exact: true }).click()
-  await expect(page.getByRole('heading', { name: '本窗口意图', exact: true })).toBeVisible()
-  expect(f.patches.map((p) => p.etag)).toEqual(['"1"', '"2"'])
-})
+for (const label of ['重命名', '收藏'])
+  test(`${label}修订冲突先核对，用户确认后才带新ETag保存`, async ({ page }) => {
+    const f = await fixture(page, { patchMode: 'conflict' })
+    await navigate(page, '我的演示文稿')
+    const dialog = page.getByRole('dialog', { name: label, exact: true })
+    if (label === '重命名') {
+      await action(page, label)
+      await dialog.getByLabel('新名称').fill('本窗口意图')
+      await dialog.getByRole('button', { name: '确认重命名', exact: true }).click()
+    } else {
+      await selectAction(page, label)
+    }
+    await expect(dialog.getByRole('button', { name: '核对当前状态', exact: true })).toBeEnabled()
+    expect(f.patches).toHaveLength(1)
+    await dialog.getByRole('button', { name: '核对当前状态', exact: true }).click()
+    await expect(dialog.getByText('另一窗口标题', { exact: true })).toBeVisible()
+    expect(f.patches).toHaveLength(1)
+    await dialog.getByRole('button', { name: '确认基于当前状态保存', exact: true }).click()
+    if (label === '重命名')
+      await expect(page.getByRole('heading', { name: '本窗口意图', exact: true })).toBeVisible()
+    else {
+      await expect(page.getByText('已收藏', { exact: true })).toBeVisible()
+      await expect(page.getByRole('heading', { name: '另一窗口标题', exact: true })).toBeVisible()
+    }
+    expect(f.patches.map((p) => p.etag)).toEqual(['"1"', '"2"'])
+  })
 for (const status of [503, 408, 429])
   test(`PATCH返回${status}时GET核对，不再次写入`, async ({ page }) => {
     const f = await fixture(page, { patchMode: 'unknown', unknownStatus: status })
     await navigate(page, '我的演示文稿')
-    const dialog = await action(page, '收藏')
-    await dialog.getByRole('button', { name: '确认收藏', exact: true }).click()
+    await selectAction(page, '收藏')
+    const dialog = page.getByRole('dialog', { name: '收藏', exact: true })
     await dialog.getByRole('button', { name: '核对当前状态', exact: true }).click()
     await expect(page.getByText('已收藏', { exact: true })).toBeVisible()
     await expect(page.getByText('已核对，当前文稿已处于所选状态。', { exact: true })).toBeVisible()
@@ -227,7 +239,7 @@ test('只读权限禁止新建和元数据动作，退出清理待核对请求',
   expect(f.patches).toHaveLength(0)
   await page.evaluate(() =>
     sessionStorage.setItem(
-      'aippt:0.5.0:document-rules.v1:00000000-0000-4000-8000-000000000099:aippt:deck-create:00000000-0000-4000-8000-000000000001',
+      'aippt:0.5.1:document-rules.v1:00000000-0000-4000-8000-000000000099:aippt:deck-create:00000000-0000-4000-8000-000000000001',
       'private request'
     )
   )
@@ -237,20 +249,40 @@ test('只读权限禁止新建和元数据动作，退出清理待核对请求',
   expect(
     await page.evaluate(() =>
       sessionStorage.getItem(
-        'aippt:0.5.0:document-rules.v1:00000000-0000-4000-8000-000000000099:aippt:deck-create:00000000-0000-4000-8000-000000000001'
+        'aippt:0.5.1:document-rules.v1:00000000-0000-4000-8000-000000000099:aippt:deck-create:00000000-0000-4000-8000-000000000001'
       )
     )
   ).toBeNull()
 })
 
-test('新建和文稿操作沿用桌面风格，弹窗焦点与三档布局可用', async ({ page }, info) => {
+test('新建菜单和文稿操作沿用桌面风格，四档布局与键盘焦点可用', async ({ page }, info) => {
   await fixture(page)
   await navigate(page, '我的演示文稿')
-  for (const width of [1440, 1920, 2560]) {
-    await page.setViewportSize({ width, height: 1000 })
+  for (const [width, height] of [
+    [1440, 1000],
+    [1920, 1000],
+    [2560, 1000],
+    [1440, 800],
+  ]) {
+    await page.setViewportSize({ width, height })
     const trigger = page.getByRole('button', { name: '＋ 新建演示文稿', exact: true })
     await trigger.click()
-    await page.getByRole('button', { name: /空白文稿.*从空白画布开始/ }).click()
+    const menu = page.getByRole('menu')
+    await expect(menu.getByRole('menuitem')).toHaveCount(4)
+    const menuRect = (await menu.boundingBox())!
+    expect(menuRect.x).toBeGreaterThanOrEqual(0)
+    expect(menuRect.y + menuRect.height).toBeLessThanOrEqual(height)
+    await expect(page.locator('.el-dropdown__popper:visible')).toHaveCSS('opacity', '1')
+    await page.screenshot({
+      path: info.outputPath(`deck-create-menu-${width}x${height}.png`),
+      animations: 'disabled',
+    })
+    await menu.getByRole('menuitem', { name: '使用模板', exact: true }).focus()
+    await page.keyboard.press('Escape')
+    await expect(trigger).toBeFocused()
+    await expect(menu).toHaveCount(0)
+    await trigger.press('Enter')
+    await page.getByRole('menuitem', { name: '空白文稿', exact: true }).click()
     await expect(
       page
         .getByRole('dialog')
@@ -258,12 +290,18 @@ test('新建和文稿操作沿用桌面风格，弹窗焦点与三档布局可�
         .getByRole('heading', { name: '新建演示文稿', exact: true })
     ).toBeFocused()
     await page.getByLabel('文稿名称').fill('2026 年度经营复盘与增长计划')
-    await page.screenshot({ path: info.outputPath(`deck-create-${width}.png`), fullPage: true })
+    await page.screenshot({
+      path: info.outputPath(`deck-create-${width}x${height}.png`),
+      fullPage: true,
+    })
     await page.keyboard.press('Escape')
     await expect(trigger).toBeFocused()
     const dialog = await action(page, '重命名')
     await dialog.getByLabel('新名称').fill('经营汇报 · 经核对后的名称')
-    await page.screenshot({ path: info.outputPath(`deck-rename-${width}.png`), fullPage: true })
+    await page.screenshot({
+      path: info.outputPath(`deck-rename-${width}x${height}.png`),
+      fullPage: true,
+    })
     const rect = await dialog.boundingBox()
     expect(rect!.x).toBeGreaterThanOrEqual(0)
     expect(rect!.x + rect!.width).toBeLessThanOrEqual(width)

@@ -12,7 +12,7 @@ import type { TableCell } from '../../types/slides'
 const fail = (message: string): never => {
   throw new Error(`原生数据适配失败：${message}`)
 }
-export const logicalText = (text: DocWriteTextContent): string =>
+const logicalText = (text: DocWriteTextContent): string =>
   text.paragraphs
     .map((paragraph) =>
       paragraph.runs.map((run) => (run.kind === 'hard_break' ? '\n' : run.text)).join('')

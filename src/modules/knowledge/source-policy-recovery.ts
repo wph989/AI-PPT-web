@@ -1,3 +1,4 @@
+import { isUuid } from '../shared/identity'
 import { recoverySession } from '../shared/recovery-storage'
 import type { SourcePolicy } from '@aippt/protocol/types'
 import { publicValidator } from '@aippt/protocol/validate'
@@ -27,7 +28,7 @@ export function readSourcePolicyRequest(
     saved.ownerId !== ownerId ||
     saved.deckId !== deckId ||
     typeof saved.key !== 'string' ||
-    !/^[a-f0-9-]{36}$/i.test(saved.key) ||
+    !isUuid(saved.key) ||
     typeof saved.etag !== 'string' ||
     !/^"\d+"$/.test(saved.etag) ||
     publicValidator.check('SourcePolicy', saved.body).length
@@ -37,8 +38,7 @@ export function readSourcePolicyRequest(
 }
 
 export function clearSourcePolicyRecovery(ownerId: string) {
-  for (let index = recoverySession.length - 1; index >= 0; index--) {
-    const key = recoverySession.key(index)
+  for (const key of recoverySession.keys()) {
     if (key?.startsWith(`${prefix}${ownerId}:`)) recoverySession.removeItem(key)
   }
 }

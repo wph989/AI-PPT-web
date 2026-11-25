@@ -1,15 +1,12 @@
 import { createVNode, render, computed, ref } from 'vue'
 import { storeToRefs } from 'pinia'
-import { saveAs } from 'file-saver'
 import pptxgen from 'pptxgenjs'
 import tinycolor from 'tinycolor2'
-import { toPng, toJpeg } from 'html-to-image'
 import { useSlidesStore } from '@/store'
 import type { PPTElementOutline, PPTElementShadow, PPTElementLink, Slide, SlideTheme } from '@/types/slides'
 import { getElementRange, getLineElementPath, getTableSubThemeColor } from '@/utils/element'
 import { type AST, toAST } from '@/utils/htmlParser'
 import { type SvgPoints, toPoints } from '@/utils/svgPathParser'
-import { encrypt } from '@/utils/crypto'
 import { svg2Base64 } from '@/utils/svg2Base64'
 import message from '@/utils/message'
 import { completeExportPackage, type ChartExportColors } from '@/modules/editor/chart-export'
@@ -20,12 +17,6 @@ import { documentText, documentTextFrame, documentShadow } from '@/modules/edito
 
 import BaseLatexElement from '@/views/components/element/LatexElement/BaseLatexElement.vue'
 import BaseShapeElement from '@/views/components/element/ShapeElement/BaseShapeElement.vue'
-
-interface ExportImageConfig {
-  quality: number
-  width: number
-  fontEmbedCSS?: string
-}
 
 export type FrozenExportContext = {
   slides: Slide[]
@@ -79,99 +70,6 @@ export default (saved?: FrozenExportContext) => {
       })
       pptx.layout = layoutName
     }
-  }
-
-  // 导出图片
-  const exportImage = (domRef: HTMLElement, format: string, quality: number, ignoreWebfont = true) => {
-    exporting.value = true
-    const toImage = format === 'png' ? toPng : toJpeg
-
-    const foreignObjectSpans = domRef.querySelectorAll('foreignObject [xmlns]')
-    foreignObjectSpans.forEach(spanRef => spanRef.removeAttribute('xmlns'))
-
-    setTimeout(() => {
-      const config: ExportImageConfig = {
-        quality,
-        width: 1600,
-      }
-
-      if (ignoreWebfont) config.fontEmbedCSS = ''
-
-      toImage(domRef, config).then(dataUrl => {
-        exporting.value = false
-        saveAs(dataUrl, `${title.value}.${format}`)
-      }).catch(() => {
-        exporting.value = false
-        message.error('导出图片失败')
-      })
-    }, 200)
-  }
-
-  // 导出图片版PPTX
-  const exportImagePPTX = (domRefs: NodeListOf<Element>) => {
-    exporting.value = true
-    
-    setTimeout(() => {
-      const pptx = new pptxgen()
-      setPPTXLayout(pptx)
-
-      const config: ExportImageConfig = {
-        quality: 1,
-        width: 1600,
-      }
-
-      const promiseArr = []
-      for (const domRef of domRefs) {
-        const foreignObjectSpans = domRef.querySelectorAll('foreignObject [xmlns]')
-        foreignObjectSpans.forEach(spanRef => spanRef.removeAttribute('xmlns'))
-
-        const promiseFunc = () => toJpeg((domRef as HTMLElement), config)
-        promiseArr.push(promiseFunc)
-      }
-
-      Promise.all(promiseArr.map(func => func())).then(imgs => {
-        for (const data of imgs) {
-          const pptxSlide = pptx.addSlide()
-          pptxSlide.addImage({
-            data,
-            x: 0,
-            y: 0,
-            w: viewportSize.value / ratioPx2Inch.value,
-            h: viewportSize.value * viewportRatio.value / ratioPx2Inch.value,
-          })
-        }
-        pptx.writeFile({ fileName: `${title.value}.pptx` }).then(() => exporting.value = false)
-      }).catch(() => {
-        exporting.value = false
-        message.error('导出失败')
-      })
-    }, 200)
-  }
-  
-  // 导出pptist文件（特有 .pptist 后缀文件）
-  const exportSpecificFile = (_slides: Slide[]) => {
-    const json = {
-      title: title.value,
-      width: viewportSize.value,
-      height: viewportSize.value * viewportRatio.value,
-      theme: theme.value,
-      slides: _slides,
-    }
-    const blob = new Blob([encrypt(JSON.stringify(json))], { type: '' })
-    saveAs(blob, `${title.value}.pptist`)
-  }
-  
-  // 导出JSON文件
-  const exportJSON = () => {
-    const json = {
-      title: title.value,
-      width: viewportSize.value,
-      height: viewportSize.value * viewportRatio.value,
-      theme: theme.value,
-      slides: slides.value,
-    }
-    const blob = new Blob([JSON.stringify(json)], { type: '' })
-    saveAs(blob, `${title.value}.json`)
   }
 
   // 格式化颜色值为 透明度 + HexString，供pptxgenjs使用
@@ -1153,10 +1051,6 @@ export default (saved?: FrozenExportContext) => {
 
   return {
     exporting,
-    exportImage,
-    exportImagePPTX,
-    exportJSON,
-    exportSpecificFile,
     exportPPTX,
   }
 }

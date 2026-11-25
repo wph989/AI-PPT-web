@@ -2,7 +2,7 @@ import type { Route } from '@playwright/test'
 
 export const fixtureDataset = '00000000-0000-4000-8000-000000000099'
 export const fixtureProtocolHeaders = {
-  'x-aippt-protocol': '0.5.0',
+  'x-aippt-protocol': '0.5.1',
   'x-aippt-document-rules': 'document-rules.v1',
   'x-aippt-dataset': fixtureDataset,
 }

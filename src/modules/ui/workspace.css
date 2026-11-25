@@ -298,6 +298,9 @@ body:has(.product-app) {
   background: transparent;
   font-size: 11px;
 }
+.product-app .creation-menu {
+  width: 100%;
+}
 .product-app .new-presentation,
 .product-app .return-workspace {
   width: 100%;
@@ -677,39 +680,6 @@ body:has(.product-app) {
   margin-top: 64px;
   color: #b2bfd0;
   font-size: 13px;
-}
-.creation-choices {
-  display: grid;
-  gap: 12px;
-  margin-top: 22px;
-}
-.creation-choices .el-button {
-  justify-content: flex-start;
-  height: auto;
-  padding: 18px;
-  white-space: normal;
-  text-align: left;
-}
-.creation-choices .el-button > span {
-  width: 100%;
-  gap: 16px;
-}
-.creation-choices .el-button > span > span {
-  flex: 1;
-}
-.creation-choices strong {
-  display: block;
-  margin-bottom: 5px;
-  font-size: 16px;
-}
-.creation-choices small {
-  display: block;
-  color: var(--ui-muted);
-  font-size: 13px;
-  line-height: 1.5;
-}
-.creation-choices .app-icon {
-  color: var(--ui-brand);
 }
 .sr-only {
   position: absolute;

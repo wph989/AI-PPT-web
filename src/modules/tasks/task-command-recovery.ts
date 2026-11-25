@@ -1,3 +1,4 @@
+import { isUuid } from '../shared/identity'
 import { recoverySession } from '../shared/recovery-storage'
 import type { TaskControlInput } from '@aippt/protocol/types'
 import { publicValidator } from '@aippt/protocol/validate'
@@ -20,14 +21,13 @@ export function removeTaskControl(value: PendingTaskControl) {
 }
 export function readTaskControls(ownerId: string): PendingTaskControl[] {
   const result: PendingTaskControl[] = []
-  for (let i = 0; i < recoverySession.length; i++) {
-    const storageKey = recoverySession.key(i)
+  for (const storageKey of recoverySession.keys()) {
     if (!storageKey?.startsWith(`${prefix}${ownerId}:`)) continue
     const value = JSON.parse(recoverySession.getItem(storageKey)!) as PendingTaskControl
     if (
       value.ownerId !== ownerId ||
       key(value) !== storageKey ||
-      !/^[a-f0-9-]{36}$/i.test(value.taskId) ||
+      !isUuid(value.taskId) ||
       !/^"\d+"$/.test(value.etag) ||
       publicValidator.check('TaskControlInput', value.body).length
     )
@@ -37,8 +37,7 @@ export function readTaskControls(ownerId: string): PendingTaskControl[] {
   return result
 }
 export function clearTaskControls(ownerId: string) {
-  for (let i = recoverySession.length - 1; i >= 0; i--) {
-    const storageKey = recoverySession.key(i)
+  for (const storageKey of recoverySession.keys()) {
     if (storageKey?.startsWith(`${prefix}${ownerId}:`)) recoverySession.removeItem(storageKey)
   }
 }

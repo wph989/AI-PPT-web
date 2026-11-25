@@ -1,3 +1,4 @@
+import { isUuid } from '../shared/identity'
 import { recoverySession } from '../shared/recovery-storage'
 import type { Brief, OutlineInput } from '@aippt/protocol/types'
 import { publicValidator } from '@aippt/protocol/validate'
@@ -27,7 +28,7 @@ export function readAuthoringRequest(ownerId: string, deckId: string): Authoring
     !['brief', 'outline'].includes(saved.kind) ||
     typeof saved.etag !== 'string' ||
     !/^"\d+"$/.test(saved.etag) ||
-    (saved.taskId !== null && !/^[a-f0-9-]{36}$/i.test(saved.taskId)) ||
+    (saved.taskId !== null && !isUuid(saved.taskId)) ||
     publicValidator.check(saved.kind === 'brief' ? 'Brief' : 'OutlineInput', saved.body).length
   )
     throw new Error('本地简报或大纲保存记录无效，请先检查浏览器存储。')
@@ -35,8 +36,7 @@ export function readAuthoringRequest(ownerId: string, deckId: string): Authoring
 }
 
 export function clearAuthoringRecovery(ownerId: string) {
-  for (let index = recoverySession.length - 1; index >= 0; index--) {
-    const key = recoverySession.key(index)
+  for (const key of recoverySession.keys()) {
     if (key?.startsWith(`${prefix}${ownerId}:`)) recoverySession.removeItem(key)
   }
 }

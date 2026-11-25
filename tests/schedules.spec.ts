@@ -268,7 +268,7 @@ test('定时读取和管理权限恢复后，未知创建仍核对原键及正�
   expect(
     await page.evaluate(() =>
       sessionStorage.getItem(
-        'aippt:0.5.0:document-rules.v1:00000000-0000-4000-8000-000000000099:aippt:schedule-create:00000000-0000-4000-8000-000000000003'
+        'aippt:0.5.1:document-rules.v1:00000000-0000-4000-8000-000000000099:aippt:schedule-create:00000000-0000-4000-8000-000000000003'
       )
     )
   ).toBeNull()

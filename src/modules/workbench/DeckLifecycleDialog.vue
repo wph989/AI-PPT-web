@@ -141,6 +141,7 @@
   </dialog>
 </template>
 <script setup lang="ts">
+import { isUuid } from '../shared/identity'
 import { recoverySession } from '../shared/recovery-storage'
 
 import LoadMoreButton from '../ui/LoadMoreButton.vue'
@@ -527,7 +528,7 @@ onMounted(async () => {
         value.deckId !== props.deck.id ||
         value.action !== props.action ||
         typeof value.key !== 'string' ||
-        !/^[a-f0-9-]{36}$/i.test(value.key) ||
+        !isUuid(value.key) ||
         typeof value.etag !== 'string' ||
         !/^"\d+"$/.test(value.etag) ||
         publicValidator.check(

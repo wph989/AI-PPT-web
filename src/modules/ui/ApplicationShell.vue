@@ -20,16 +20,35 @@
         ><span>{{ management ? '管理中心' : '个人创作空间' }}</span
         ><ElTag size="small" effect="plain">{{ management ? '设置' : '工作区' }}</ElTag>
       </div>
-      <ElButton
+      <ElDropdown
         v-if="!management && active !== 'home'"
-        class="new-presentation"
-        type="primary"
+        ref="creationMenu"
+        class="creation-menu"
+        trigger="click"
+        placement="bottom-start"
+        :persistent="false"
         :disabled="!canCreate"
-        :title="canCreate ? '选择创建方式' : '需要创建文稿权限'"
-        aria-label="＋ 新建演示文稿"
-        @click="emit('create', $event)"
-        ><AppIcon name="plus" /><span v-if="!collapsed">新建演示文稿</span></ElButton
+        @command="create"
+        @keydown.esc.stop.prevent="closeCreationMenu"
       >
+        <ElButton
+          ref="creationTrigger"
+          class="new-presentation"
+          type="primary"
+          :disabled="!canCreate"
+          :title="canCreate ? '选择创建方式' : '需要创建文稿权限'"
+          aria-label="＋ 新建演示文稿"
+          ><AppIcon name="plus" /><span v-if="!collapsed">新建演示文稿</span></ElButton
+        >
+        <template #dropdown>
+          <ElDropdownMenu @keydown.esc.stop.prevent="closeCreationMenu">
+            <ElDropdownItem command="ai"><AppIcon name="magic" />AI 创作</ElDropdownItem>
+            <ElDropdownItem command="blank"><AppIcon name="file" />空白文稿</ElDropdownItem>
+            <ElDropdownItem command="import"><AppIcon name="upload" />导入 PPTX</ElDropdownItem>
+            <ElDropdownItem command="template"><AppIcon name="layout" />使用模板</ElDropdownItem>
+          </ElDropdownMenu>
+        </template>
+      </ElDropdown>
       <ElButton v-else-if="management" class="return-workspace" @click="emit('navigate', 'home')"
         ><AppIcon name="back" /><span v-if="!collapsed">返回创作空间</span></ElButton
       >
@@ -126,6 +145,7 @@ export type NavigationGroup = {
   label: string
   items: { key: View; label: string; icon: AppIconName }[]
 }
+export type CreationAction = 'ai' | 'blank' | 'import' | 'template'
 const props = defineProps<{
   active: View
   title: string
@@ -133,13 +153,27 @@ const props = defineProps<{
   userName: string
   management: boolean
   canCreate: boolean
-  canTasks: boolean
   busy: boolean
   editing: boolean
 }>()
-const emit = defineEmits<{ navigate: [view: View]; create: [event: MouseEvent]; logout: [] }>()
+const emit = defineEmits<{
+  navigate: [view: View]
+  create: [action: CreationAction, trigger: HTMLElement]
+  logout: []
+}>()
 const collapsed = ref(false)
 const content = ref<HTMLElement>()
+const creationTrigger = ref<InstanceType<typeof ElButton>>()
+const creationMenu = ref<InstanceType<typeof ElDropdown>>()
+function closeCreationMenu() {
+  creationMenu.value?.handleClose()
+  creationTrigger.value?.$el.focus()
+}
+function create(action: CreationAction) {
+  // 菜单选择项会销毁，后续窗口须把焦点还给侧栏中的稳定入口。
+  const trigger = creationTrigger.value?.$el as HTMLElement | undefined
+  if (props.canCreate && trigger) emit('create', action, trigger)
+}
 function select(value: string) {
   emit('navigate', value as View)
 }

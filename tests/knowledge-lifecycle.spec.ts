@@ -242,11 +242,11 @@ test('知识库只读不开放删除和批量；退出只清理当前账号原�
   await page.evaluate(
     ({ owner, kbId }) => {
       sessionStorage.setItem(
-        `aippt:0.5.0:document-rules.v1:00000000-0000-4000-8000-000000000099:aippt:knowledge-command:${owner}:${kbId}:batch`,
+        `aippt:0.5.1:document-rules.v1:00000000-0000-4000-8000-000000000099:aippt:knowledge-command:${owner}:${kbId}:batch`,
         '{}'
       )
       sessionStorage.setItem(
-        'aippt:0.5.0:document-rules.v1:00000000-0000-4000-8000-000000000099:aippt:knowledge-command:other:kb:batch',
+        'aippt:0.5.1:document-rules.v1:00000000-0000-4000-8000-000000000099:aippt:knowledge-command:other:kb:batch',
         'other'
       )
     },
@@ -259,7 +259,7 @@ test('知识库只读不开放删除和批量；退出只清理当前账号原�
     .poll(() =>
       page.evaluate(() =>
         sessionStorage.getItem(
-          'aippt:0.5.0:document-rules.v1:00000000-0000-4000-8000-000000000099:aippt:knowledge-command:other:kb:batch'
+          'aippt:0.5.1:document-rules.v1:00000000-0000-4000-8000-000000000099:aippt:knowledge-command:other:kb:batch'
         )
       )
     )
@@ -268,7 +268,7 @@ test('知识库只读不开放删除和批量；退出只清理当前账号原�
     await page.evaluate(
       ({ owner, kbId }) =>
         sessionStorage.getItem(
-          `aippt:0.5.0:document-rules.v1:00000000-0000-4000-8000-000000000099:aippt:knowledge-command:${owner}:${kbId}:batch`
+          `aippt:0.5.1:document-rules.v1:00000000-0000-4000-8000-000000000099:aippt:knowledge-command:${owner}:${kbId}:batch`
         ),
       { owner, kbId }
     )

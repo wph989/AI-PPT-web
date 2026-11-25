@@ -329,7 +329,7 @@ test('首页资料模态窗口内可用鼠标和键盘切换每页条数', async
   await select.press('Enter')
   await expect.poll(() => queries.at(-1)?.get('limit')).toBe('20')
   await expect(pager.locator('.el-select')).toContainText('20 条')
-  await dialog.getByRole('button', { name: '关闭', exact: true }).click()
+  await dialog.getByRole('button', { name: '完成选择', exact: true }).click()
   await expect(dialog).toBeHidden()
   await expect(page.getByRole('button', { name: '＋ 添加资料或知识库', exact: true })).toBeFocused()
 })
@@ -411,8 +411,13 @@ test('资料管理弹窗滚动时固定标题不被页签覆盖', async ({ page 
     .selectOption('00000000-0000-4000-8000-000000000021')
   await dialog.getByRole('button', { name: '上传与管理资料', exact: true }).click()
   await expect(dialog.getByRole('button', { name: '重命名', exact: true })).toHaveCount(10)
-  for (const width of [1440, 1920, 2560]) {
-    await page.setViewportSize({ width, height: 1000 })
+  for (const [width, height] of [
+    [1440, 1000],
+    [1920, 1000],
+    [2560, 1000],
+    [1440, 800],
+  ]) {
+    await page.setViewportSize({ width, height })
     await dialog.evaluate(async (el) => {
       const title = el.querySelector('#source-selection-title')!
       const tabs = el.querySelector('.knowledge-tabs .el-tabs__header')!
@@ -433,12 +438,15 @@ test('资料管理弹窗滚动时固定标题不被页签覆盖', async ({ page 
         })
       )
       .toBe(true)
+    await expect(dialog.getByRole('button', { name: '完成选择', exact: true })).toBeInViewport({
+      ratio: 1,
+    })
     await page.screenshot({
-      path: info.outputPath(`source-management-sticky-title-${width}.png`),
+      path: info.outputPath(`source-management-sticky-title-${width}x${height}.png`),
       animations: 'disabled',
     })
   }
-  await dialog.getByRole('button', { name: '关闭', exact: true }).click()
+  await dialog.getByRole('button', { name: '完成选择', exact: true }).click()
   await expect(page.getByRole('button', { name: '＋ 添加资料或知识库', exact: true })).toBeFocused()
 })
 
@@ -453,8 +461,8 @@ test('全局 AI 创作从其他创建页签返回主题输入并保留草稿', a
       await navigate(page, '我的演示文稿')
     }
     await page.getByRole('button', { name: '＋ 新建演示文稿', exact: true }).click()
-    const choices = page.getByRole('dialog', { name: '新建演示文稿', exact: true })
-    await choices.getByRole('button', { name: /AI 创作.*输入主题/ }).click()
+    const choices = page.getByRole('menu')
+    await choices.getByRole('menuitem', { name: 'AI 创作', exact: true }).click()
     await expect(choices).toBeHidden()
     await expect(page.getByRole('tab', { name: 'AI 创作', exact: true })).toHaveAttribute(
       'aria-selected',
@@ -511,9 +519,9 @@ for (const mode of ['unknown', 'committed', 'conflict', 'rejected'] as const) {
     const dialog = page.getByRole('dialog', { name: '添加资料或知识库', exact: true })
     await dialog.getByLabel('知识库').selectOption('00000000-0000-4000-8000-000000000021')
     await dialog.getByLabel('使用整个知识库：年度经营知识库').check()
-    await dialog.getByRole('button', { name: '确认选择', exact: true }).click()
+    await dialog.getByRole('button', { name: '完成选择', exact: true }).click()
     await page.getByLabel('演示主题').fill('可恢复的知识创作')
-    await page.getByRole('button', { name: '开始创作', exact: true }).click()
+    await page.getByRole('button', { name: '进入创作', exact: true }).click()
     await expect(page.getByRole('alert')).toBeVisible()
     expect(f.creates).toHaveLength(1)
     expect(f.policies).toHaveLength(1)
@@ -530,7 +538,7 @@ for (const mode of ['unknown', 'committed', 'conflict', 'rejected'] as const) {
     } else if (mode === 'rejected') {
       await page.getByRole('button', { name: /^＋ 添加资料或知识库/ }).click()
       await dialog.getByRole('button', { name: '移除知识库', exact: true }).click()
-      await dialog.getByRole('button', { name: '确认选择', exact: true }).click()
+      await dialog.getByRole('button', { name: '完成选择', exact: true }).click()
       await page.getByRole('button', { name: '核对原创作请求', exact: true }).click()
       expect(f.policies).toHaveLength(1)
     } else if (mode === 'unknown') {
@@ -575,14 +583,14 @@ test('首页资料读取失败可重试，没有编辑权限时不创建带资�
   await dialog.getByRole('button', { name: '刷新知识库', exact: true }).click()
   await dialog.getByLabel('知识库').selectOption('00000000-0000-4000-8000-000000000021')
   await dialog.getByLabel('使用整个知识库：年度经营知识库').check()
-  await dialog.getByRole('button', { name: '确认选择', exact: true }).click()
+  await dialog.getByRole('button', { name: '完成选择', exact: true }).click()
   await page.getByLabel('演示主题').fill('无编辑权限的主题')
-  await expect(page.getByRole('button', { name: '开始创作', exact: true })).toBeDisabled()
+  await expect(page.getByRole('button', { name: '进入创作', exact: true })).toBeDisabled()
   expect(f.creates).toHaveLength(0)
   await page.getByRole('button', { name: /^＋ 添加资料或知识库/ }).click()
   await dialog.getByRole('button', { name: '移除知识库', exact: true }).click()
-  await dialog.getByRole('button', { name: '确认选择', exact: true }).click()
-  await expect(page.getByRole('button', { name: '开始创作', exact: true })).toBeEnabled()
+  await dialog.getByRole('button', { name: '完成选择', exact: true }).click()
+  await expect(page.getByRole('button', { name: '进入创作', exact: true })).toBeEnabled()
 })
 
 test('首页资料及整库范围随主题保存，刷新保留选择，发送时使用确切原件', async ({ page }, info) => {
@@ -608,7 +616,7 @@ test('首页资料及整库范围随主题保存，刷新保留选择，发送�
   await dialog.getByRole('button', { name: '附加此版本', exact: true }).click()
   await expect(dialog.getByRole('button', { name: '移除附件', exact: true })).toBeVisible()
   await checkDesktopDialog(page, dialog, info, 'workbench-source-selection')
-  await dialog.getByRole('button', { name: '确认选择', exact: true }).click()
+  await dialog.getByRole('button', { name: '完成选择', exact: true }).click()
   await expect(add).toBeFocused()
   await expect(add).toHaveAttribute('aria-label', /已选 2/)
   await page.getByLabel('演示主题').fill('年度经营复盘')
@@ -619,11 +627,11 @@ test('首页资料及整库范围随主题保存，刷新保留选择，发送�
   await page.reload()
   await expect(add).toHaveAttribute('aria-label', /已选 2/)
   await expect(page.getByLabel('演示主题')).toHaveValue('年度经营复盘')
-  await page.getByRole('button', { name: '开始创作', exact: true }).click()
+  await page.getByRole('button', { name: '进入创作', exact: true }).click()
   await expect(page.getByRole('heading', { name: '年度经营复盘' })).toBeVisible()
   const saved = await page.evaluate(
     (key) => JSON.parse(sessionStorage.getItem(key)!),
-    `aippt:0.5.0:document-rules.v1:00000000-0000-4000-8000-000000000099:aippt:conversation:${id}:${id}`
+    `aippt:0.5.1:document-rules.v1:00000000-0000-4000-8000-000000000099:aippt:conversation:${id}:${id}`
   )
   expect(saved.attachments).toHaveLength(1)
   expect(f.policies).toHaveLength(1)
@@ -649,13 +657,13 @@ test('退出清理工作台主题与资料选择，重新进入不恢复上个�
     .getByLabel('知识库', { exact: true })
     .selectOption('00000000-0000-4000-8000-000000000021')
   await picker.getByLabel('使用整个知识库：年度经营知识库').check()
-  await picker.getByRole('button', { name: '确认选择', exact: true }).click()
+  await picker.getByRole('button', { name: '完成选择', exact: true }).click()
   await expect
     .poll(() =>
       page.evaluate(
         (id) =>
           sessionStorage.getItem(
-            `aippt:0.5.0:document-rules.v1:00000000-0000-4000-8000-000000000099:aippt:workbench-draft:${id}`
+            `aippt:0.5.1:document-rules.v1:00000000-0000-4000-8000-000000000099:aippt:workbench-draft:${id}`
           ),
         id
       )
@@ -671,7 +679,7 @@ test('退出清理工作台主题与资料选择，重新进入不恢复上个�
       page.evaluate(
         (id) =>
           sessionStorage.getItem(
-            `aippt:0.5.0:document-rules.v1:00000000-0000-4000-8000-000000000099:aippt:workbench-draft:${id}`
+            `aippt:0.5.1:document-rules.v1:00000000-0000-4000-8000-000000000099:aippt:workbench-draft:${id}`
           ),
         id
       )
@@ -837,7 +845,7 @@ test('首页空库新建、上传未知后刷新恢复、解析后选择版本�
   await picker.getByRole('button', { name: '上传与管理资料', exact: true }).click()
   const panel = picker.getByRole('region', { name: '年度经营知识库 · 资料', exact: true })
   await expect(panel.getByRole('button', { name: '返回知识库', exact: true })).toBeEnabled()
-  await picker.getByRole('button', { name: '确认选择', exact: true }).click()
+  await picker.getByRole('button', { name: '完成选择', exact: true }).click()
   await add.click()
   expect((await picker.boundingBox())!.width).toBe(1100)
   await picker.getByLabel('知识库', { exact: true }).selectOption(kb)
@@ -851,8 +859,7 @@ test('首页空库新建、上传未知后刷新恢复、解析后选择版本�
   await checkDesktopDialog(page, picker, info, 'workbench-upload-source')
   await panel.getByRole('button', { name: '上传资料', exact: true }).click()
   await expect(panel.getByText('资料登记结果待核对', { exact: true })).toBeVisible()
-  await expect(picker.getByRole('button', { name: '确认选择', exact: true })).toBeDisabled()
-  await expect(picker.getByRole('button', { name: '关闭', exact: true })).toBeDisabled()
+  await expect(picker.getByRole('button', { name: '完成选择', exact: true })).toBeDisabled()
   await expect(picker.getByLabel('知识库', { exact: true })).toBeDisabled()
   await page.keyboard.press('Escape')
   await expect(picker).toBeVisible()
@@ -862,21 +869,21 @@ test('首页空库新建、上传未知后刷新恢复、解析后选择版本�
   await picker.getByRole('button', { name: '上传与管理资料', exact: true }).click()
   await expect(panel.getByText('已恢复原件与原请求，请核对上次请求继续。')).toBeVisible()
   await panel.getByRole('button', { name: '核对上次请求', exact: true }).click()
-  await expect(picker.getByRole('button', { name: '确认选择', exact: true })).toBeEnabled()
+  await expect(picker.getByRole('button', { name: '完成选择', exact: true })).toBeEnabled()
   expect(uploadCreates).toBe(1)
   expect(registrations).toHaveLength(2)
   await panel.getByRole('button', { name: '返回知识库', exact: true }).click()
   await picker.getByRole('button', { name: '选择原件版本', exact: true }).click()
   await picker.getByRole('button', { name: '附加此版本', exact: true }).click()
-  await picker.getByRole('button', { name: '确认选择', exact: true }).click()
+  await picker.getByRole('button', { name: '完成选择', exact: true }).click()
   await page.getByLabel('演示主题').fill('基于新上传原件创作')
-  await page.getByRole('button', { name: '开始创作', exact: true }).click()
+  await page.getByRole('button', { name: '进入创作', exact: true }).click()
   await expect(page.getByRole('heading', { name: '基于新上传原件创作' })).toBeVisible()
   expect(f.policies).toHaveLength(1)
   expect(f.messages).toHaveLength(0)
 })
 
-test('工作台新建及最近文稿各类弹窗均使用模态，菜单支持收起和焦点返回', async ({ page }, info) => {
+test('工作台新建使用菜单，编辑与历史弹窗保留模态和焦点返回', async ({ page }, info) => {
   await fixture(page, 'items', [
     'deck.create',
     'deck.manage',
@@ -888,8 +895,13 @@ test('工作台新建及最近文稿各类弹窗均使用模态，菜单支持�
   await navigate(page, '我的演示文稿')
   const create = page.getByRole('button', { name: '＋ 新建演示文稿', exact: true })
   await create.click()
-  await expect(page.getByRole('dialog', { name: '新建演示文稿' })).toBeVisible()
-  await page.getByRole('button', { name: /空白文稿.*从空白画布开始/ }).click()
+  await expect(page.getByRole('menu')).toBeVisible()
+  await page.getByRole('menuitem', { name: '空白文稿', exact: true }).focus()
+  await page.keyboard.press('Escape')
+  await expect(create).toBeFocused()
+  await expect(page.getByRole('menu')).toHaveCount(0)
+  await create.click()
+  await page.getByRole('menuitem', { name: '空白文稿', exact: true }).click()
   await checkDesktopDialog(page, page.locator('dialog.deck-dialog'), info, 'workbench-create')
   await page.keyboard.press('Escape')
   await expect(create).toBeFocused()
@@ -903,7 +915,7 @@ test('工作台新建及最近文稿各类弹窗均使用模态，菜单支持�
   await summary.click()
   await page.getByRole('heading', { name: '最近文稿' }).click()
   await expect(page.getByRole('menu')).toHaveCount(0)
-  for (const name of ['重命名', '收藏', '归档', '历史版本', '复制', '移入回收站', '导出历史']) {
+  for (const name of ['重命名', '历史版本', '复制', '移入回收站', '导出历史']) {
     await summary.click()
     await page.getByRole('menuitem', { name, exact: true }).click()
     const dialog = page.getByRole('dialog', { name, exact: true })
@@ -975,7 +987,7 @@ test('工作台加载状态、示例焦点及两个导航快捷入口清楚可�
 test('P01桌面工作台默认入口、真实摘要与P10设计层级', async ({ page }, info) => {
   await fixture(page, 'items')
   await expect(page.getByRole('heading', { name: deck.title })).toBeVisible()
-  await expect(page.getByRole('button', { name: '开始创作' })).toBeDisabled()
+  await expect(page.getByRole('button', { name: '进入创作' })).toBeDisabled()
   await expect(page.getByText('季度经营分析', { exact: true })).toHaveCount(0)
   // 首页将创作输入和真实文稿前移，首屏不再放置装饰性的幻灯片示意。
   await expect(page.getByRole('textbox', { name: '演示主题' })).toBeVisible()

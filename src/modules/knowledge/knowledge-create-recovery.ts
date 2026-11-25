@@ -1,3 +1,4 @@
+import { isUuid } from '../shared/identity'
 import { recoverySession } from '../shared/recovery-storage'
 import type { KnowledgeInput } from '@aippt/protocol/types'
 import { publicValidator } from '@aippt/protocol/validate'
@@ -22,7 +23,7 @@ export function readKnowledgeCreation(
     value.ownerId !== ownerId ||
     value.workspaceId !== workspaceId ||
     value.body.workspaceId !== workspaceId ||
-    !/^[a-f0-9-]{36}$/i.test(value.key) ||
+    !isUuid(value.key) ||
     publicValidator.check('KnowledgeInput', value.body).length
   )
     throw new Error('原知识库创建记录无效，请检查浏览器存储后核对。')
@@ -36,8 +37,7 @@ export function removeKnowledgeCreation(value: KnowledgeCreation) {
   recoverySession.removeItem(storageKey(value.ownerId, value.workspaceId))
 }
 export function clearKnowledgeCreations(ownerId: string) {
-  for (let i = recoverySession.length - 1; i >= 0; i--) {
-    const key = recoverySession.key(i)
+  for (const key of recoverySession.keys()) {
     if (key?.startsWith(`${prefix}${ownerId}:`)) recoverySession.removeItem(key)
   }
 }

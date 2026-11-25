@@ -478,7 +478,7 @@ test('未知知识库创建刷新后恢复原正文和原键，退出清理恢�
       page.evaluate(() =>
         Object.keys(sessionStorage).filter((k) =>
           k.startsWith(
-            'aippt:0.5.0:document-rules.v1:00000000-0000-4000-8000-000000000099:aippt:knowledge-create:'
+            'aippt:0.5.1:document-rules.v1:00000000-0000-4000-8000-000000000099:aippt:knowledge-create:'
           )
         )
       )

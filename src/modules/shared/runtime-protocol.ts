@@ -1,4 +1,5 @@
 import { reactive, readonly } from 'vue'
+import { isUuid } from './identity'
 import { DOCUMENT_RULE_VERSION } from '@aippt/protocol/operations'
 
 export const protocolVersion = __AIPPT_PROTOCOL_VERSION__
@@ -40,7 +41,7 @@ export class ClientRuntime {
     if (
       incoming.protocolVersion !== protocolVersion ||
       incoming.documentRulesVersion !== documentRulesVersion ||
-      !/^[0-9a-f]{8}-[0-9a-f-]{27}$/.test(incoming.datasetId) ||
+      !isUuid(incoming.datasetId) ||
       (this.identity && this.identity.datasetId !== incoming.datasetId) ||
       (!this.identity && !handshake)
     ) {

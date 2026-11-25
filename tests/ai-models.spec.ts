@@ -118,6 +118,66 @@ const modelList = (items: AiModel[]) => ({
   snapshotAt: now,
 })
 
+test('模型筛选按种类显示，更多条件可键盘展开且切换种类不残留向量筛选', async ({ page }, info) => {
+  const requests: string[] = []
+  await page.route('**/api/v1/**', async (route) => {
+    const url = new URL(route.request().url())
+    const path = url.pathname.replace('/api/v1', '')
+    if (path === '/ai/models') requests.push(url.search)
+    await route.fulfill(
+      protocolResponse({
+        json:
+          path === '/me'
+            ? me(['ai.use', 'ai.manage'])
+            : path === '/ai/models'
+              ? modelList([])
+              : list([]),
+      })
+    )
+  })
+  await enter(page)
+  const filters = page.getByLabel('模型筛选', { exact: true })
+  const kind = filters.getByLabel('模型种类', { exact: true })
+  const embedding = filters.getByLabel('Embedding 输入类型', { exact: true })
+  await expect(embedding).toHaveCount(0)
+  await kind.selectOption('embedding')
+  await expect(embedding).toBeEnabled()
+  await embedding.selectOption('multimodal')
+  await expect.poll(() => requests.at(-1)).toContain('embeddingInputType=multimodal')
+  await kind.selectOption('language')
+  await expect.poll(() => requests.at(-1)).toContain('kind=language')
+  expect(requests.at(-1)).not.toContain('embeddingInputType')
+  await expect(embedding).toHaveCount(0)
+  await kind.selectOption('embedding')
+  await embedding.selectOption('multimodal')
+  await expect.poll(() => requests.at(-1)).toContain('embeddingInputType=multimodal')
+  await kind.selectOption('')
+  await expect.poll(() => requests.at(-1)).not.toContain('embeddingInputType')
+  expect(requests.at(-1)).not.toContain('kind=')
+  await expect(embedding).toHaveCount(0)
+  const more = filters.locator('summary')
+  await more.focus()
+  await more.press('Enter')
+  await filters.getByLabel('创建者关系', { exact: true }).selectOption('owned')
+  await expect.poll(() => requests.at(-1)).toContain('access=owned')
+  await more.press('Enter')
+  await expect(more).toHaveText('更多筛选（已应用）')
+  await expect(filters.getByLabel('创建者关系', { exact: true })).toBeHidden()
+  for (const [width, height] of [
+    [1440, 1000],
+    [1920, 1000],
+    [2560, 1000],
+    [1440, 800],
+  ]) {
+    await page.setViewportSize({ width, height })
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
+    await page.screenshot({
+      path: info.outputPath(`model-filters-${width}x${height}.png`),
+      animations: 'disabled',
+    })
+  }
+})
+
 test('模型编辑中浏览器后退保留抽屉和草稿，关闭后恢复页签导航', async ({ page }, info) => {
   await page.route('**/api/v1/**', async (route) => {
     const path = new URL(route.request().url()).pathname.replace('/api/v1', '')

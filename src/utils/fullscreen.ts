@@ -1,27 +1,12 @@
-// 进入全屏
+// 仅适配桌面Chrome，统一使用标准Fullscreen API。
 export const enterFullscreen = () => {
-  const docElm = document.documentElement
-  if (docElm.requestFullscreen) docElm.requestFullscreen() 
-  else if (docElm.mozRequestFullScreen) docElm.mozRequestFullScreen() 
-  else if (docElm.webkitRequestFullScreen) docElm.webkitRequestFullScreen()
-  else if (docElm.msRequestFullscreen) docElm.msRequestFullscreen()
+  void document.documentElement.requestFullscreen()
 }
 
-// 退出全屏
 export const exitFullscreen = () => {
-  if (document.exitFullscreen) document.exitFullscreen()
-  else if (document.mozCancelFullScreen) document.mozCancelFullScreen()
-  else if (document.webkitExitFullscreen) document.webkitExitFullscreen()
-  else if (document.msExitFullscreen) document.msExitFullscreen()
+  void document.exitFullscreen()
 }
 
-// 判断是否全屏
 export const isFullscreen = () => {
-  const fullscreenElement = 
-    document.fullscreenElement ||
-    document.mozFullScreenElement ||
-    document.webkitFullscreenElement ||
-    document.msFullscreenElement ||
-    document.webkitCurrentFullScreenElement
-  return !!fullscreenElement
+  return !!document.fullscreenElement
 }

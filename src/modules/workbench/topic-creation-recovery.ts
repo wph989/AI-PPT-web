@@ -1,3 +1,4 @@
+import { isUuid } from '../shared/identity'
 import { recoverySession } from '../shared/recovery-storage'
 import type { CreateDeck } from '@aippt/protocol/types'
 import { publicValidator } from '@aippt/protocol/validate'
@@ -7,13 +8,11 @@ import {
 } from '../authoring/conversation-attachments'
 import type { SourcePolicyRequest } from '../knowledge/source-policy-recovery'
 
-const uuid = (id: unknown) =>
-  typeof id === 'string' && /^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/i.test(id)
 function validLibraries(value: { id: string; name: string }[]) {
   return (
     Array.isArray(value) &&
     value.length <= 100 &&
-    value.every((item) => item && uuid(item.id) && typeof item.name === 'string') &&
+    value.every((item) => item && isUuid(item.id) && typeof item.name === 'string') &&
     new Set(value.map((item) => item.id)).size === value.length
   )
 }
@@ -68,7 +67,7 @@ export function readTopicCreation(ownerId: string): TopicCreation | null {
     typeof value.topic !== 'string' ||
     !value.topic.trim() ||
     value.topic.length > 20_000 ||
-    !uuid(value.create?.key) ||
+    !isUuid(value.create?.key) ||
     publicValidator.check('CreateDeck', value.create?.body).length ||
     value.create.body.origin !== 'blank' ||
     (value.attachments !== undefined && !validAttachments(value.attachments)) ||
@@ -81,10 +80,10 @@ export function readTopicCreation(ownerId: string): TopicCreation | null {
         value.sourceRequest.version !== 1 ||
         value.sourceRequest.ownerId !== ownerId ||
         value.sourceRequest.deckId !== value.deckId ||
-        !uuid(value.sourceRequest.key) ||
+        !isUuid(value.sourceRequest.key) ||
         !/^"\d+"$/.test(value.sourceRequest.etag) ||
         publicValidator.check('SourcePolicy', value.sourceRequest.body).length)) ||
-    (value.deckId !== undefined && !uuid(value.deckId))
+    (value.deckId !== undefined && !isUuid(value.deckId))
   )
     throw new Error('原主题创作记录无效，请先核对文稿与任务记录。')
   if (value.sourceRequest && !value.sourceRejected) {

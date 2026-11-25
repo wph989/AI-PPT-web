@@ -168,12 +168,6 @@ defineExpose({
   min-height: 600px;
 }
 /* 产品层接管入口及保存状态，PPTist仍负责全部画布、工具栏、缩略图和撤销交互。 */
-.cloud-pptist :deep(.layout-header) {
-  display: none;
-}
-.cloud-pptist :deep(.layout-content) {
-  height: 100%;
-}
 .cloud-pptist :deep([aria-disabled='true']) {
   opacity: 0.45;
   cursor: not-allowed;

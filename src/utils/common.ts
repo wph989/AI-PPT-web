@@ -10,13 +10,6 @@ export const fillDigit = (digit: number, len: number) => {
 }
 
 /**
- * 判断设备
- */
-export const isPC = () => {
-  return !navigator.userAgent.match(/(iPhone|iPod|iPad|Android|Mobile|BlackBerry|Symbian|Windows Phone)/i)
-}
-
-/**
  * 判断URL字符串
  */
 export const isValidURL = (url: string) => {

@@ -50,6 +50,7 @@
   </dialog>
 </template>
 <script setup lang="ts">
+import { isUuid } from '../shared/identity'
 import { recoverySession } from '../shared/recovery-storage'
 
 import { ElButton } from 'element-plus'
@@ -170,10 +171,10 @@ onMounted(async () => {
       if (
         value.ownerId !== ownerId ||
         typeof value.key !== 'string' ||
-        !/^[a-f0-9-]{36}$/i.test(value.key) ||
+        !isUuid(value.key) ||
         (value.workspaceId !== undefined &&
           (typeof value.workspaceId !== 'string' ||
-            !/^[a-f0-9-]{36}$/i.test(value.workspaceId) ||
+            !isUuid(value.workspaceId) ||
             value.body?.origin !== 'template')) ||
         publicValidator.check('CreateDeck', value.body).length ||
         !['blank', 'template'].includes(value.body.origin)

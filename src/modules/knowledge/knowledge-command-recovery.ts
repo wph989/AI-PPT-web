@@ -1,3 +1,4 @@
+import { isUuid } from '../shared/identity'
 import { recoverySession } from '../shared/recovery-storage'
 import type {
   DeleteSource,
@@ -25,7 +26,7 @@ export type KnowledgeCommand = CommandBase &
       }
   )
 const prefix = 'aippt:knowledge-command:'
-export const knowledgeCommandKey = (
+const knowledgeCommandKey = (
   ownerId: string,
   knowledgeId: string,
   kind: KnowledgeCommand['kind']
@@ -44,17 +45,16 @@ export function readKnowledgeCommand(
   const raw = recoverySession.getItem(knowledgeCommandKey(ownerId, knowledgeId, kind))
   if (!raw) return null
   const value = JSON.parse(raw) as KnowledgeCommand
-  const uuid = (id: unknown) => typeof id === 'string' && /^[a-f0-9-]{36}$/i.test(id)
   if (
     value.version !== 1 ||
     value.ownerId !== ownerId ||
     value.knowledgeId !== knowledgeId ||
     value.kind !== kind ||
-    !uuid(value.ownerId) ||
-    !uuid(value.knowledgeId) ||
-    (value.workspaceId !== null && !uuid(value.workspaceId)) ||
+    !isUuid(value.ownerId) ||
+    !isUuid(value.knowledgeId) ||
+    (value.workspaceId !== null && !isUuid(value.workspaceId)) ||
     (value.kind === 'batch'
-      ? !uuid(value.key) || publicValidator.check('SourceBatchInput', value.body).length
+      ? !isUuid(value.key) || publicValidator.check('SourceBatchInput', value.body).length
       : !/^"\d+"$/.test(value.etag) ||
         publicValidator.check('DeleteSource', value.body).length ||
         publicValidator.check('KnowledgeBase', value.snapshot).length ||
@@ -75,8 +75,7 @@ export function pendingKnowledgeDeletions(
   workspaceId: string | null
 ): KnowledgeBase[] {
   const result: KnowledgeBase[] = []
-  for (let i = 0; i < recoverySession.length; i++) {
-    const key = recoverySession.key(i)
+  for (const key of recoverySession.keys()) {
     if (!key?.startsWith(`${prefix}${ownerId}:`) || !key.endsWith(':delete')) continue
     const id = key.slice(`${prefix}${ownerId}:`.length, -':delete'.length)
     const saved = readKnowledgeCommand(ownerId, id, 'delete')
@@ -85,8 +84,7 @@ export function pendingKnowledgeDeletions(
   return result
 }
 export function clearKnowledgeCommands(ownerId: string) {
-  for (let i = recoverySession.length - 1; i >= 0; i--) {
-    const key = recoverySession.key(i)
+  for (const key of recoverySession.keys()) {
     if (key?.startsWith(`${prefix}${ownerId}:`)) recoverySession.removeItem(key)
   }
 }

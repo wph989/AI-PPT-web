@@ -1,4 +1,5 @@
 <template>
+  <p v-if="busy && !dialog?.open" role="status">正在处理文稿状态…</p>
   <dialog
     ref="dialog"
     class="deck-dialog resource-dialog"
@@ -14,11 +15,6 @@
       <label v-if="action === 'rename'"
         >新名称<input v-model="title" required maxlength="200" :disabled="busy || unknown"
       /></label>
-      <p v-else>
-        {{ label }}此文稿？{{
-          action === 'archive' ? '归档不会删除正文、历史版本或导出文件。' : ''
-        }}
-      </p>
       <p v-if="busy" role="status">正在核对文稿…</p>
       <p v-if="error" class="error" role="alert">{{ error }}</p>
       <div v-if="review && current" class="design-notice" role="status">
@@ -57,7 +53,7 @@
 <script setup lang="ts">
 import { ElButton } from 'element-plus'
 
-import { computed, nextTick, onBeforeUnmount, onMounted, ref } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import type { Deck, DeckPatch } from '@aippt/protocol/types'
 import { api, ApiError } from '../shared/api'
 import { useSession } from '../identity/session'
@@ -101,11 +97,22 @@ function eligible() {
   return active && canManage.value
 }
 function close() {
-  if (busy.value) return
+  if (busy.value || !active) return
+  active = false
   dialog.value?.close()
   props.trigger?.focus()
   emit('close')
 }
+function finishRequest() {
+  if (!active) return
+  busy.value = false
+  // 请求结束后释放失效操作；不能把没有可用关闭入口的隐藏组件留在父级菜单锁中。
+  if (!canManage.value) close()
+}
+watch(canManage, (allowed) => {
+  // 在途请求先完成原收尾；空闲或错误窗口失去权限后立即退出。
+  if (!allowed && !busy.value) close()
+})
 async function readCurrent() {
   const { data } = await api.request<Deck>(`/decks/${props.deck.id}`, { schema: 'Deck' })
   if (data.id !== props.deck.id || data.ownerId !== ownerId)
@@ -122,8 +129,8 @@ function matches(data: Deck, patch: DeckPatch) {
 function completed(data: Deck, notice: string) {
   if (!eligible()) return
   emit('changed', data, notice)
-  dialog.value?.close()
-  emit('close')
+  busy.value = false
+  close()
 }
 async function reconcile() {
   if (busy.value || !eligible()) return
@@ -143,7 +150,7 @@ async function reconcile() {
   } catch (failure) {
     if (active) error.value = failure instanceof Error ? failure.message : '读取失败，请重试。'
   } finally {
-    if (active) busy.value = false
+    finishRequest()
   }
 }
 async function save() {
@@ -182,16 +189,31 @@ async function save() {
       failure.status === 409
     error.value = failure instanceof Error ? failure.message : '保存结果未确认。'
   } finally {
-    if (active) busy.value = false
+    finishRequest()
   }
 }
 onMounted(async () => {
   await nextTick()
-  dialog.value?.showModal()
-  heading.value?.focus()
+  if (!active) return
+  if (!canManage.value) {
+    close()
+    return
+  }
+  if (props.action === 'rename') {
+    dialog.value?.showModal()
+    heading.value?.focus()
+  }
   unknown.value = true
   await reconcile()
   if (current.value) title.value = current.value.title
+  if (props.action !== 'rename') {
+    // 收藏与归档可逆，直接保存；只有读取失败、冲突或未知结果才需要用户核对。
+    await save()
+    if (eligible() && error.value) {
+      dialog.value?.showModal()
+      heading.value?.focus()
+    }
+  }
 })
 onBeforeUnmount(() => {
   active = false

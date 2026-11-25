@@ -1,4 +1,3 @@
-import { ref } from 'vue'
 import { storeToRefs } from 'pinia'
 import { parse, type Shape, type Element, type ChartItem, type BaseElement } from 'pptxtojson'
 import { nanoid } from 'nanoid'
@@ -327,41 +326,6 @@ export default () => {
   const { addSlidesFromData } = useAddSlidesOrElements()
   const { isEmptySlide } = useSlideHandler()
 
-  const exporting = ref(false)
-
-  // 导入JSON文件
-  const importJSON = (files: FileList | File[], cover = false) => {
-    const file = files[0]
-
-    const reader = new FileReader()
-    reader.addEventListener('load', () => {
-      try {
-        const { title, slides, theme, width, height } = JSON.parse(reader.result as string)
-        const aspectRatio = getAspectRatio(width, height)
-
-        if (cover) {
-          slidesStore.updateSlideIndex(0)
-          slidesStore.setSlides(slides, (theme || {}))
-          if (title) slidesStore.setTitle(title)
-          if (aspectRatio !== viewportRatio.value) slidesStore.setViewportRatio(aspectRatio)
-          if (width && width !== viewportSize) slidesStore.setViewportSize(width)
-          addHistorySnapshot()
-        }
-        else if (isEmptySlide.value) {
-          slidesStore.setSlides(slides, (theme || {}))
-          if (aspectRatio !== viewportRatio.value) slidesStore.setViewportRatio(aspectRatio)
-          if (width && width !== viewportSize) slidesStore.setViewportSize(width)
-          addHistorySnapshot()
-        }
-        else addSlidesFromData(slides)
-      }
-      catch {
-        message.error('无法正确读取 / 解析该文件')
-      }
-    })
-    reader.readAsText(file)
-  }
-
   // 导入pptist文件
   const importSpecificFile = (files: FileList | File[], cover = false) => {
     const file = files[0]
@@ -656,8 +620,6 @@ export default () => {
 
     const file = files[0]
     if (!file) return
-
-    exporting.value = true
 
     const shapeList: ShapePoolItem[] = []
     for (const item of SHAPE_LIST) {
@@ -1363,14 +1325,10 @@ export default () => {
       if (!readOnly) message.error('无法正确读取 / 解析该文件')
       return false
     }
-    finally {
-      exporting.value = false
-    }
   }
 
   return {
     importSpecificFile,
-    importJSON,
     importPPTXFile,
     async readPPTXFile(file: File): Promise<PptistDocument> {
       const result = await importPPTXFile([file], { readOnly: true })
@@ -1379,6 +1337,5 @@ export default () => {
       }
       return result
     },
-    exporting,
   }
 }

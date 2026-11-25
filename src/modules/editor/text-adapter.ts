@@ -1,5 +1,7 @@
+import type { ShapeText } from '../../types/slides'
 import type {
   DocWriteColor,
+  DocWriteSrgbColor,
   DocWriteFontReference,
   DocWriteRunStyle,
   DocWriteTextContent,
@@ -437,4 +439,67 @@ export function textFromHtml(
     })
   }
   return { textFrame: cloneJson(original.textFrame), paragraphs }
+}
+
+/** 导入时PPTist的框级排版与默认字体是独立字段，必须显式落到权威文本模型。 */
+export function importShapeText(
+  text: ShapeText,
+  context: {
+    scale: number
+    color(value: string): DocWriteSrgbColor
+    reject(message: string): never
+  }
+): DocWriteTextContent {
+  const { scale, color: storedColor, reject: fail } = context
+  for (const key of Object.keys(text))
+    if (
+      ![
+        'content',
+        'defaultFontName',
+        'defaultColor',
+        'align',
+        'inset',
+        'lineHeight',
+        'wordSpace',
+        'paragraphSpace',
+      ].includes(key)
+    )
+      return fail(`形状内文字字段尚未映射：${key}`)
+  const content = textFromHtml(
+    text.content || '<p></p>',
+    {
+      paragraphs: [],
+      textFrame: {
+        margins: { top: 0, right: 0, bottom: 0, left: 0 },
+        verticalAlign: text.align,
+        direction: 'horizontal',
+        overflow: 'error',
+      },
+    },
+    scale
+  )
+  if (text.inset)
+    content.textFrame.margins = {
+      top: text.inset[0] / scale,
+      right: text.inset[1] / scale,
+      bottom: text.inset[2] / scale,
+      left: text.inset[3] / scale,
+    }
+  const fontFamily = text.defaultFontName.trim(),
+    defaultColor = text.defaultColor.trim()
+  for (const [index, paragraph] of content.paragraphs.entries()) {
+    paragraph.paragraphStyle.lineSpacing = {
+      kind: 'multiple',
+      value: text.lineHeight ?? 1.5,
+    }
+    paragraph.paragraphStyle.spaceBefore = index === 0 ? 0 : (text.paragraphSpace ?? 5) / scale
+    for (const run of paragraph.runs)
+      if (run.kind === 'text') {
+        if (!run.runStyle.font && fontFamily)
+          run.runStyle.font = { kind: 'explicit', fontFamily, fontAssetRef: null }
+        if (!run.runStyle.color && defaultColor) run.runStyle.color = storedColor(defaultColor)
+        if (text.wordSpace) run.runStyle.characterSpacing = text.wordSpace / scale
+      }
+  }
+  return content
 }

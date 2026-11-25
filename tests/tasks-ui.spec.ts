@@ -368,7 +368,7 @@ test('原控制记录损坏时仍可查看任务，修复记录前禁止新控�
     return true
   })
   await page.goto('/')
-  const storageKey = `aippt:0.5.0:document-rules.v1:00000000-0000-4000-8000-000000000099:aippt:task-control:${task.ownerId}:${task.id}`
+  const storageKey = `aippt:0.5.1:document-rules.v1:00000000-0000-4000-8000-000000000099:aippt:task-control:${task.ownerId}:${task.id}`
   await page.evaluate((key) => sessionStorage.setItem(key, '{invalid'), storageKey)
   await navigate(page, '我的任务')
   await expect(page.getByRole('alert')).toContainText('原任务控制记录无法读取')

@@ -18,11 +18,9 @@ export default () => {
   onMounted(() => {
     fullscreenState.value = isFullscreen()
     document.addEventListener('fullscreenchange', handleFullscreenChange)
-    document.addEventListener('webkitfullscreenchange', handleFullscreenChange) // Safari 兼容
   })
   onUnmounted(() => {
     document.removeEventListener('fullscreenchange', handleFullscreenChange)
-    document.removeEventListener('webkitfullscreenchange', handleFullscreenChange)
   })
 
   const manualExitFullscreen = () => {

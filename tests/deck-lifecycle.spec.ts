@@ -387,8 +387,8 @@ test('回收响应丢失后可在回收站核对原请求，不重复创建回�
 
 test('退出仅清理当前账号的生命周期原请求', async ({ page }) => {
   await fixture(page)
-  const ownKey = `aippt:0.5.0:document-rules.v1:00000000-0000-4000-8000-000000000099:aippt:deck-lifecycle:${owner}:${deckId}:copy`,
-    otherKey = `aippt:0.5.0:document-rules.v1:00000000-0000-4000-8000-000000000099:aippt:deck-lifecycle:other:${deckId}:copy`
+  const ownKey = `aippt:0.5.1:document-rules.v1:00000000-0000-4000-8000-000000000099:aippt:deck-lifecycle:${owner}:${deckId}:copy`,
+    otherKey = `aippt:0.5.1:document-rules.v1:00000000-0000-4000-8000-000000000099:aippt:deck-lifecycle:other:${deckId}:copy`
   await page.evaluate(
     ({ ownKey, otherKey }) => {
       sessionStorage.setItem(ownKey, 'private request')

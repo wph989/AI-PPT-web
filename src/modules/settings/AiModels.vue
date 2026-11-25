@@ -40,10 +40,10 @@
           <option v-for="(label, key) in kindLabels" :key="key" :value="key">{{ label }}</option>
         </select></label
       >
-      <label
+      <label v-if="filters.kind === 'embedding'"
         >Embedding 输入类型<select
           v-model="filters.embeddingInputType"
-          :disabled="busy || (!!filters.kind && filters.kind !== 'embedding')"
+          :disabled="busy"
           @change="resetPage"
         >
           <option value="">全部输入类型</option>
@@ -66,13 +66,16 @@
           </option>
         </select></label
       >
-      <label
-        >创建者关系<select v-model="filters.access" :disabled="busy" @change="resetPage">
-          <option value="">全部创建者</option>
-          <option value="owned">本人创建</option>
-          <option value="shared">他人共享</option>
-        </select></label
-      >
+      <details class="additional-filters">
+        <summary>更多筛选{{ filters.access ? '（已应用）' : '' }}</summary>
+        <label
+          >创建者关系<select v-model="filters.access" :disabled="busy" @change="resetPage">
+            <option value="">全部创建者</option>
+            <option value="owned">本人创建</option>
+            <option value="shared">他人共享</option>
+          </select></label
+        >
+      </details>
     </div>
     <p v-if="error" class="error" role="alert">{{ error }}</p>
     <p v-if="message" role="status">{{ message }}</p>
@@ -234,7 +237,7 @@ const filters = reactive({
   access: '',
 })
 function changeKindFilter() {
-  if (filters.kind && filters.kind !== 'embedding') filters.embeddingInputType = ''
+  if (filters.kind !== 'embedding') filters.embeddingInputType = ''
   resetPage()
 }
 const editorOpen = ref(false),
@@ -405,3 +408,14 @@ function uiTableRowClass0({ row: provider }: { row: UiTableRow0 }) {
 // 列组件独立于表格推导类型，显式绑定协议行类型才能保留单元格的严格检查。
 const UiTableColumn0 = ElTableColumn<UiTableRow0>
 </script>
+<style scoped>
+.additional-filters summary {
+  padding-block: 10px;
+  font-size: 15px;
+  cursor: pointer;
+}
+.additional-filters summary:focus-visible {
+  outline: 2px solid var(--el-color-primary);
+  outline-offset: 2px;
+}
+</style>

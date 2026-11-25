@@ -60,8 +60,7 @@ export function removeQualityCheckRequest(request: QualityCheckRequest) {
 }
 
 export function clearQualityCheckRecovery(ownerId: string) {
-  for (let index = recoverySession.length - 1; index >= 0; index--) {
-    const key = recoverySession.key(index)
+  for (const key of recoverySession.keys()) {
     if (key?.startsWith(`${prefix}${ownerId}:`)) recoverySession.removeItem(key)
   }
 }

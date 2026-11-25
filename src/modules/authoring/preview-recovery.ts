@@ -141,8 +141,7 @@ export async function removePreviewRecovery(ownerId: string, candidateKey: strin
 
 export async function clearPreviewRecovery(ownerId: string): Promise<void> {
   // 登出时仅清理当前主体，不能清掉其他账号或PPTist自身的数据库。
-  for (let i = recoverySession.length - 1; i >= 0; i--) {
-    const key = recoverySession.key(i)
+  for (const key of recoverySession.keys()) {
     if (key?.startsWith(`aippt:page-feedback:${ownerId}:`)) recoverySession.removeItem(key)
   }
   await getDatabase().previews.where('ownerId').equals(ownerId).delete()
