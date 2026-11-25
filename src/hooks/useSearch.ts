@@ -254,7 +254,7 @@ export default () => {
     }
   
     const target = searchResults.value[searchIndex.value]
-    let targetElement = null
+    let targetElement: Element | null
     if (target.elType === 'table') {
       const [i, j] = target.cellIndex
       targetElement = document.querySelector(`#editable-element-${target.elId} .cell[data-cell-index="${i}_${j}"] .cell-text`)

@@ -8,18 +8,23 @@
 </template>
 
 <script lang="ts" setup>
-import { type CSSProperties, onMounted, onUnmounted, ref, watch, computed, useTemplateRef, inject, nextTick } from 'vue'
+import { type CSSProperties, onMounted, onUnmounted, ref, shallowRef, watch, computed, useTemplateRef, inject, nextTick } from 'vue'
 import { cloudOverlayKey } from '@/modules/editor/pptist-context'
 
 const overlayTarget = inject(cloudOverlayKey, () => document.body)
-import tippy, { type Instance, type Placement } from 'tippy.js'
+import tippy, { type Instance } from 'tippy.js'
+
+// 弹层公开位置属于组件输入，使用明确的值域，避免导出第三方包内部的推导类型。
+type PopoverPlacement =
+  | 'auto' | 'top' | 'bottom' | 'left' | 'right'
+  | `${'auto' | 'top' | 'bottom' | 'left' | 'right'}-${'start' | 'end'}`
 
 import 'tippy.js/animations/scale.css'
 
 const props = withDefaults(defineProps<{
   value?: boolean
   trigger?: 'click' | 'mouseenter' | 'manual'
-  placement?: Placement
+  placement?: PopoverPlacement
   appendTo?: HTMLElement | 'parent'
   contentStyle?: CSSProperties
   center?: boolean
@@ -39,7 +44,8 @@ const emit = defineEmits<{
   (event: 'hide'): void
 }>()
 
-const instance = ref<Instance>()
+// 第三方弹层实例保留原始对象身份，避免深层响应式展开其内部Popper类型。
+const instance = shallowRef<Instance>()
 const contentVisible = ref(false)
 const triggerRef = useTemplateRef<HTMLElement>('triggerRef')
 const contentRef = useTemplateRef<HTMLElement>('contentRef')

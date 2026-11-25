@@ -9,9 +9,60 @@ import { CHART_DEFAULT_DATA } from '../../configs/chart'
 import type { ChartType, PPTChartElement } from '../../types/slides'
 import { browserExportFixture } from '../../../tests/browser-export-fixture'
 import { createPptistIdentityMap, fromPptistDocument, toPptistDocument } from './pptist-adapter'
-import { categoryChartFromView, categoryChartView, validateChartData } from './chart-adapter'
+import {
+  categoryChartFromView,
+  categoryChartView,
+  readPptxChartData,
+  validateChartData,
+} from './chart-adapter'
+import type { ScatterChart } from 'pptxtojson'
 
 const types: ChartType[] = ['bar', 'column', 'line', 'area', 'pie', 'ring', 'scatter', 'radar']
+
+it('PPTX逐系列坐标转换保留共享X轴和系列名称，拒绝无法完整表达的数据', () => {
+  const chart: ScatterChart = {
+    type: 'chart',
+    id: 'chart',
+    left: 0,
+    top: 0,
+    width: 100,
+    height: 100,
+    order: 0,
+    chartType: 'scatterChart',
+    colors: [],
+    data: [
+      {
+        key: '收入',
+        values: [
+          { x: 1, y: 2 },
+          { x: 3, y: 4 },
+        ],
+      },
+      {
+        key: '成本',
+        values: [
+          { x: 1, y: 5 },
+          { x: 3, y: 6 },
+        ],
+      },
+    ],
+  }
+  expect(readPptxChartData(chart)).toEqual({
+    labels: ['坐标1', '坐标2'],
+    legends: ['X', '收入', '成本'],
+    series: [
+      [1, 3],
+      [2, 4],
+      [5, 6],
+    ],
+  })
+  chart.data[1].values[0].x = 7
+  expect(() => readPptxChartData(chart)).toThrow('共享同一X轴')
+  expect(() => readPptxChartData({ ...chart, data: [] })).toThrow('缺少数据系列')
+  expect(() => readPptxChartData({ ...chart, chartType: 'comboChart', groups: [] })).toThrow(
+    '组合图表'
+  )
+})
 const identity = () => {
   const ids = new Map<string, string>()
   return (key: string) => {

@@ -1,4 +1,4 @@
-﻿import { expect, type Page } from '@playwright/test'
+import { expect, type Page } from '@playwright/test'
 
 /** 会话专项先走真实直达入口，再显式展开，以覆盖原会话的草稿和资料交互。 */
 export async function openConversation(page: Page) {

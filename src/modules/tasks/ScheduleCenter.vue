@@ -61,8 +61,9 @@
           ><UiTableColumn0 min-width="200"
             ><template #header>定时定义</template
             ><template #default="{ row: item }">
-              <strong class="schedule-name" :title="item.name">{{ item.name }}</strong
-              ><small>修订 {{ item.revision }}</small>
+              <strong class="schedule-name" :title="item.name">{{ item.name }}</strong><small
+                >修订 {{ item.revision }}</small
+              >
             </template></UiTableColumn0
           ><UiTableColumn0 min-width="160"
             ><template #header>规则 / 时区</template
@@ -350,8 +351,9 @@
             ><UiTableColumn1 min-width="200"
               ><template #header>实例 / 任务</template
               ><template #default="{ row: item }">
-                <strong class="record-id">{{ item.id }}</strong
-                ><small>任务：{{ item.taskId }}</small>
+                <strong class="record-id">{{ item.id }}</strong><small
+                  >任务：{{ item.taskId }}</small
+                >
                 <TaskLink
                   v-if="item.taskId"
                   :task-id="item.taskId"
@@ -379,8 +381,9 @@
             ><UiTableColumn1 min-width="240"
               ><template #header>状态</template
               ><template #default="{ row: item }">
-                <span class="design-pill">{{ states[item.status] }}</span
-                ><small>{{ decisions[item.decision] }}</small
+                <span class="design-pill">{{ states[item.status] }}</span><small>{{
+                  decisions[item.decision]
+                }}</small
                 ><small v-if="item.mergedIntoId">合并至：{{ item.mergedIntoId }}</small>
               </template></UiTableColumn1
             ><template #empty><span class="table-empty-placeholder" /></template
@@ -1069,10 +1072,8 @@ onBeforeUnmount(() => {
   discardDialog.value?.close()
   window.removeEventListener('beforeunload', protectExit)
 })
-const uiTableRows0 = () => items.value
-type UiTableRow0 = ReturnType<typeof uiTableRows0>[number]
-const uiTableRows1 = () => occurrences.value
-type UiTableRow1 = ReturnType<typeof uiTableRows1>[number]
+type UiTableRow0 = (typeof items.value)[number]
+type UiTableRow1 = (typeof occurrences.value)[number]
 function uiTableRowClass0({ row: item }: { row: UiTableRow0 }) {
   return selectedId.value === item.id ? 'is-selected' : ''
 }

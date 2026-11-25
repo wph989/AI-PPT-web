@@ -135,8 +135,9 @@
               />
             </div>
             <div class="deck-metadata">
-              <span class="deck-status" :data-status="item.status">{{ statuses[item.status] }}</span
-              ><span>{{ new Date(item.updatedAt).toLocaleDateString('zh-CN') }}</span
+              <span class="deck-status" :data-status="item.status">{{
+                statuses[item.status]
+              }}</span><span>{{ new Date(item.updatedAt).toLocaleDateString('zh-CN') }}</span
               ><span v-if="item.favorite" class="favorite-mark">已收藏</span>
             </div>
             <div v-if="!recent || item.status === 'trashed'" class="row-actions">
@@ -188,8 +189,9 @@
                 :disabled="!canAuthoring || item.status === 'needs_attention'"
                 @click="emit('open', item.id)"
               >
-                {{ item.title }}</button
-              ><span v-if="item.favorite" class="favorite-mark">已收藏</span>
+                {{ item.title }}</button><span v-if="item.favorite" class="favorite-mark"
+                >已收藏</span
+              >
             </div></template
           ></DeckColumn
         ><DeckColumn label="状态" min-width="130"

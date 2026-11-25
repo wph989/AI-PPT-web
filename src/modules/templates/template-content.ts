@@ -76,14 +76,15 @@ export async function readTemplateFile(
   if (!response.ok) throw new Error('模板原件读取失败，请重试。')
   const reader = response.body?.getReader()
   if (!reader) throw new Error('模板原件没有文件内容。')
-  const chunks: Uint8Array[] = []
+  const chunks: Uint8Array<ArrayBuffer>[] = []
   let size = 0
   try {
     for (let part = await reader.read(); !part.done; part = await reader.read()) {
       check()
       size += part.value.byteLength
       if (size > asset.sizeBytes) throw new Error('模板原件超出登记大小。')
-      chunks.push(part.value)
+      // Blob不接受共享缓冲区，复制流块以得到独立的ArrayBuffer。
+      chunks.push(part.value.slice())
     }
   } finally {
     await reader.cancel()

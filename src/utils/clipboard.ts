@@ -1,4 +1,12 @@
-import { decrypt } from '@/utils/crypto'
+import type { PPTElement, Slide } from '@/types/slides'
+
+type EditorClipboardData =
+  { type: 'elements'; data: PPTElement[] } | { type: 'slides'; data: Slide[] }
+
+const EDITOR_CLIPBOARD_FORMAT = 'aippt-editor-clipboard'
+
+export const serializeEditorClipboard = (data: EditorClipboardData): string =>
+  JSON.stringify({ format: EDITOR_CLIPBOARD_FORMAT, ...data })
 
 // 等待浏览器确认写入，剪切才能删除原对象；权限拒绝必须回到调用方。
 export const copyText = async (text: string): Promise<void> => {
@@ -22,17 +30,20 @@ export const readClipboard = async (): Promise<string> => {
   return text
 }
 
-// 解析加密后的剪贴板内容
+// 明确标识编辑器数据，普通文本和外部JSON继续作为文本粘贴。
 export const pasteCustomClipboardString = (text: string) => {
-  let clipboardData
   try {
-    clipboardData = JSON.parse(decrypt(text))
+    const clipboardData = JSON.parse(text)
+    if (
+      clipboardData?.format === EDITOR_CLIPBOARD_FORMAT &&
+      (clipboardData.type === 'elements' || clipboardData.type === 'slides') &&
+      Array.isArray(clipboardData.data)
+    )
+      return clipboardData
+  } catch {
+    return text
   }
-  catch {
-    clipboardData = text
-  }
-
-  return clipboardData
+  return text
 }
 
 // 尝试解析剪贴板内容是否为Excel表格（或类似的）数据格式

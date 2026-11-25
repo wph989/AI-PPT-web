@@ -274,8 +274,7 @@
             ><template #header>资料</template
             ><template #default="{ row: item }">
               <span class="source-file-type">{{ item.fileType?.toUpperCase() ?? '文件' }}</span>
-              <strong>{{ item.title }}</strong
-              ><small>{{ item.assetName }}</small
+              <strong>{{ item.title }}</strong><small>{{ item.assetName }}</small
               ><small v-if="item.failureCode" class="error"
                 >{{ item.failureCode }} ·
                 {{ item.currentVersionId ? '旧有效版保留' : '未生成有效版' }}</small
@@ -1229,7 +1228,7 @@ async function toggle(item: SourceDocument) {
         })
       ).data
       if (actual.enabled !== (item.enabled === false))
-        throw new Error('启停请求结果尚未确认，请刷新资料核对状态。')
+        throw new Error('启停请求结果尚未确认，请刷新资料核对状态。', { cause: failure })
     }
     if (!active || !canBatchManage.value) return
     notice.value = item.enabled === false ? '资料已启用。' : '资料已停用，新检索不会选择该资料。'
@@ -1371,10 +1370,8 @@ onBeforeUnmount(() => {
   uploadDialog.value?.close()
   emit('locked', false)
 })
-const uiTableRows0 = () => items.value
-type UiTableRow0 = ReturnType<typeof uiTableRows0>[number]
-const uiTableRows1 = () => versions.value
-type UiTableRow1 = ReturnType<typeof uiTableRows1>[number]
+type UiTableRow0 = (typeof items.value)[number]
+type UiTableRow1 = (typeof versions.value)[number]
 // 列组件独立于表格推导类型，显式绑定协议行类型才能保留单元格的严格检查。
 const UiTableColumn0 = ElTableColumn<UiTableRow0>
 const UiTableColumn1 = ElTableColumn<UiTableRow1>

@@ -306,8 +306,7 @@ onBeforeUnmount(() => {
   active = false
   epoch++
 })
-const uiTableRows0 = () => rows.value
-type UiTableRow0 = ReturnType<typeof uiTableRows0>[number]
+type UiTableRow0 = (typeof rows.value)[number]
 function uiTableRowClass0({ row: row }: { row: UiTableRow0 }) {
   return (selectedConfig.value ?? rows.value[0]?.config.id) === row.config.id ? 'is-selected' : ''
 }

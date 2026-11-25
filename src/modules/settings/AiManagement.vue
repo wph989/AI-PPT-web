@@ -29,8 +29,7 @@
                   ? '平台策略'
                   : '公共策略'
                 : scopeName
-          }}</span
-          ><ElTag size="small" :type="canManage ? 'success' : 'info'" effect="plain">{{
+          }}</span><ElTag size="small" :type="canManage ? 'success' : 'info'" effect="plain">{{
             checkingAuthorization
               ? '核对中'
               : authorizationFailed

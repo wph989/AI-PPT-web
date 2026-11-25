@@ -6,9 +6,11 @@
     "composite": true,
     "noEmit": true,
     "types": ["vite/client"],
-    "baseUrl": ".",
     "paths": {
-      "@/*": ["./src/*"]
+      "@/*": ["./src/*"],
+      "prosemirror-model": ["./node_modules/prosemirror-model"],
+      "prosemirror-state": ["./node_modules/prosemirror-state"],
+      "prosemirror-view": ["./node_modules/prosemirror-view"]
     }
   }
 }

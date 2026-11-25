@@ -32,7 +32,7 @@ interface BindingValue {
 
 const TooltipDirective: Directive = {
   mounted(el: CustomHTMLElement, binding: DirectiveBinding<BindingValue | string>) {
-    let content = ''
+    let content: string
     let placement: Placement = 'top'
     let delay: Delay = [300, 0]
 
@@ -58,7 +58,7 @@ const TooltipDirective: Directive = {
   },
 
   updated(el: CustomHTMLElement, binding: DirectiveBinding<BindingValue | string>) {
-    let content = ''
+    let content: string
     if (typeof binding.value === 'string') {
       content = binding.value
     }

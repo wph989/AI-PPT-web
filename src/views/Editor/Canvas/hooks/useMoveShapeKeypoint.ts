@@ -74,7 +74,7 @@ export default (
           if (keypoint < min) keypoint = min
           if (keypoint > max) keypoint = max
 
-          let keypoints: number[] = []
+          let keypoints: number[]
           if (Array.isArray(originKeypoints)) {
             keypoints = [...originKeypoints]
             keypoints[index] = keypoint

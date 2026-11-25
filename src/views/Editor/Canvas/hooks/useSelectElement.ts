@@ -21,7 +21,7 @@ export default (
     // 此时如果按下Ctrl键或Shift键，则进入多选状态，将当前已选中的元素和目标元素一起设置为选中状态，否则仅将目标元素设置为选中状态
     // 如果目标元素是分组成员，需要将该组合的其他元素一起设置为选中状态
     if (!activeElementIdList.value.includes(element.id)) {
-      let newActiveIdList: string[] = []
+      let newActiveIdList: string[]
 
       if (ctrlOrShiftKeyActive.value) {
         newActiveIdList = [...activeElementIdList.value, element.id]
@@ -54,7 +54,7 @@ export default (
         const currentPageY = e.pageY
 
         if (startPageX === currentPageX && startPageY === currentPageY) {
-          let newActiveIdList: string[] = []
+          let newActiveIdList: string[]
 
           if (element.groupId) {
             const groupMembersId: string[] = []
@@ -79,7 +79,7 @@ export default (
     // 除非目标元素是最后的一个被选中元素，或者目标元素所在的组合是最后一组选中组合
     // 如果目标元素是分组成员，需要将该组合的其他元素一起取消选中状态
     else if (ctrlOrShiftKeyActive.value) {
-      let newActiveIdList: string[] = []
+      let newActiveIdList: string[]
 
       if (element.groupId) {
         const groupMembersId: string[] = []

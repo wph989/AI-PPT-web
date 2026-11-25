@@ -155,8 +155,9 @@
               native-type="submit"
               type="primary"
             >
-              {{ current ? '保存供应商' : '创建供应商' }}</ElButton
-            ><span v-else class="muted">当前仅可查看配置。</span>
+              {{ current ? '保存供应商' : '创建供应商' }}</ElButton><span v-else class="muted"
+              >当前仅可查看配置。</span
+            >
           </div>
         </form>
         <AiResourceTest

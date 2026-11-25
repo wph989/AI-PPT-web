@@ -1,7 +1,6 @@
 import { storeToRefs } from 'pinia'
 import { useMainStore, useSlidesStore } from '@/store'
-import { copyText, readClipboard } from '@/utils/clipboard'
-import { encrypt } from '@/utils/crypto'
+import { copyText, readClipboard, serializeEditorClipboard } from '@/utils/clipboard'
 import message from '@/utils/message'
 import usePasteTextClipboardData from '@/hooks/usePasteTextClipboardData'
 import useDeleteElement from './useDeleteElement'
@@ -15,15 +14,15 @@ export default () => {
   const { pasteTextClipboardData } = usePasteTextClipboardData()
   const { deleteElementByTarget } = useDeleteElement()
 
-  // 将选中元素数据加密后复制到剪贴板
+  // 显式标识编辑器数据，复制和粘贴共用同一协议。
   const copyElement = async (): Promise<string | null> => {
     if (!activeElementIdList.value.length) return null
     const slideId = currentSlide.value.id
 
-    const text = encrypt(JSON.stringify({
+    const text = serializeEditorClipboard({
       type: 'elements',
       data: activeElementList.value,
-    }))
+    })
 
     try {
       await copyText(text)

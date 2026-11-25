@@ -61,8 +61,7 @@
           native-type="submit"
           type="primary"
         >
-          {{ knowledgeId ? '保存知识库' : '创建知识库' }}</ElButton
-        ><ElButton
+          {{ knowledgeId ? '保存知识库' : '创建知识库' }}</ElButton><ElButton
           v-if="knowledgeId || unknown"
           native-type="button"
           :disabled="busy"

@@ -8,6 +8,8 @@
 
 使用 Node 24、pnpm 11.5.2。依赖由开发者手动执行 `pnpm install --frozen-lockfile`；开发与检查命令为 `pnpm dev`、`pnpm check`、`pnpm build` 和 `pnpm test:e2e`。需要复用现有依赖且禁止 pnpm 11 自动安装时，先在 PowerShell 设置 `$env:pnpm_config_verify_deps_before_run='false'`。
 
+当前依赖组合使用Vue 3.5.46、Pinia 4.1.0、Vite 8.3.8、Vitest 5.1.2和ESLint 10.15.0，TypeScript固定6.0.3以满足Lint工具约束。PPTX导入／导出固定pptxtojson 3.0.2／PptxGenJS 4.0.1；编辑器剪贴板使用带格式标识的JSON，加密PPTIST文件读取已退出。具体版本和许可见锁文件及第三方说明。
+
 默认开发入口为 `http://localhost:5173/`，API 代理到 `127.0.0.1:18080`。`VITE_APP_ORIGIN` 必须与 API 的 `APP_ORIGIN` 及身份服务精确回调一致，配置示例见 [.env.example](.env.example)。开发服务归一化 HTML 导航来源，端口占用时不自动切换；API、写请求与 CSRF 校验保持原来源。生产使用同源反向代理和 Cookie／CSRF。
 
 公开协议固定为 `vendor/aippt-protocol-0.5.1.tgz`，包括请求预算、运行环境握手、累计执行时长和文稿／导出规范化规则。前端与配套后端同步升级或回滚。

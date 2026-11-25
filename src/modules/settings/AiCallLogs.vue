@@ -1,4 +1,4 @@
-﻿<template>
+<template>
   <section class="ai-providers ai-call-logs" aria-labelledby="call-logs-title" :aria-busy="busy">
     <header class="design-heading">
       <div>
@@ -59,14 +59,14 @@
                 : call.purpose === 'discovery'
                   ? '远端目录'
                   : '未绑定功能'
-            }}</strong
-            ><small>{{ purposeNames[call.purpose] }}</small>
+            }}</strong><small>{{ purposeNames[call.purpose] }}</small>
           </template></UiTableColumn0
         ><UiTableColumn0 min-width="160"
           ><template #header>供应商与模型快照</template
           ><template #default="{ row: call }">
-            <strong>{{ call.modelName ?? '供应商目录' }}</strong
-            ><small>{{ call.providerName }}</small
+            <strong>{{ call.modelName ?? '供应商目录' }}</strong><small>{{
+              call.providerName
+            }}</small
             ><small class="model-key">{{ call.modelKey ?? '不涉及模型' }}</small>
           </template></UiTableColumn0
         ><UiTableColumn0 min-width="160"
@@ -86,8 +86,9 @@
             <span
               class="design-pill"
               :class="{ failed: ['failed', 'unknown', 'canceled'].includes(call.status) }"
-              >{{ statusNames[call.status] }}</span
-            ><small>{{ physicalNames[call.physicalState] }}</small
+              >{{ statusNames[call.status] }}</span><small>{{
+              physicalNames[call.physicalState]
+            }}</small
             ><small>{{ dispositionNames[call.resultDisposition] }}</small>
             <small
               v-if="call.capacityReleaseAt"
@@ -280,14 +281,14 @@ import CursorPager from '../ui/CursorPager.vue'
 import { ElTableColumn, ElButton, ElDrawer } from 'element-plus'
 
 import { computed, nextTick, onActivated, onDeactivated, onMounted, ref, watch } from 'vue'
-import type { AiCallLog, AiCallLogList, AiInvocation, AiFeature } from '@aippt/protocol/types'
+import type { AiCallLog, AiCallLogList, AiInvocation } from '@aippt/protocol/types'
 import { api } from '../shared/api'
 import { formatTime } from './ai-provider-view'
 import './ai-providers.css'
 const props = defineProps<{ workspaceId: string | null; actions: string[] }>()
 const drawerActive = ref(true)
 const emit = defineEmits<{ loading: [boolean]; editing: [boolean] }>()
-const featureNames: Record<AiFeature['key'], string> = {
+const featureNames: Record<NonNullable<AiCallLog['featureKey']>, string> = {
   conversation: '创作 Agent',
   outline: '大纲规划',
   slide_generation: '页面生成',
@@ -510,8 +511,7 @@ watch(canRead, (value) => {
 onMounted(load)
 onDeactivated(() => (drawerActive.value = false))
 onActivated(() => (drawerActive.value = true))
-const uiTableRows0 = () => items.value
-type UiTableRow0 = ReturnType<typeof uiTableRows0>[number]
+type UiTableRow0 = (typeof items.value)[number]
 function uiTableRowClass0({ row: call }: { row: UiTableRow0 }) {
   return detailId.value === call.id ? 'is-selected' : ''
 }

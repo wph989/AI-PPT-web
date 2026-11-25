@@ -6,7 +6,7 @@ import useCopyAndPasteElement from '@/hooks/useCopyAndPasteElement'
 import useSlideHandler from '@/hooks/useSlideHandler'
 import useDeleteElement from '@/hooks/useDeleteElement'
 import type { ContextmenuItem } from '@/components/Contextmenu/types'
-import { copyText, readClipboard } from '@/utils/clipboard'
+import { copyText, readClipboard, pasteCustomClipboardString } from '@/utils/clipboard'
 import type { PPTTextElement, Slide } from '@/types/slides'
 
 const callbacks = vi.hoisted(() => ({ paste: vi.fn(), warning: vi.fn() }))
@@ -40,6 +40,25 @@ test('读取拒绝、空内容和缺少API均明确结束Promise', async () => {
   await expect(readClipboard()).rejects.toThrow('剪贴板为空')
   vi.stubGlobal('navigator', {})
   await expect(copyText('data')).rejects.toThrow('无法写入剪贴板')
+})
+
+test('对象和页面复制能由统一协议读回，普通JSON和无效编辑数据保持文本', async () => {
+  const elementText = await useCopyAndPasteElement().copyElement()
+  expect(pasteCustomClipboardString(elementText!)).toMatchObject({
+    type: 'elements',
+    data: [{ id: 'a' }],
+  })
+  await useSlideHandler().copySlide()
+  expect(pasteCustomClipboardString(writeText.mock.calls.at(-1)![0])).toMatchObject({
+    type: 'slides',
+    data: [{ id: 'slide-a' }],
+  })
+  for (const text of [
+    '普通文本',
+    '{"type":"elements","data":[]}',
+    '{"format":"aippt-editor-clipboard","type":"elements","data":null}',
+  ])
+    expect(pasteCustomClipboardString(text)).toBe(text)
 })
 
 test('复制被拒绝时对象和页面都保留', async () => {

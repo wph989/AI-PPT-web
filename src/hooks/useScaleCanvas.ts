@@ -38,7 +38,7 @@ export default () => {
    */
   const resetCanvas = () => {
     mainStore.setCanvasPercentage(90)
-    if (canvasDragged) mainStore.setCanvasDragged(false)
+    if (canvasDragged.value) mainStore.setCanvasDragged(false)
   }
 
   return {

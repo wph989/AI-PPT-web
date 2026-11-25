@@ -74,8 +74,7 @@
                   :disabled="busy || memberUnknown || !!pendingCreate"
                   @click="selectTeam(team)"
                 >
-                  <span>{{ team.name }}</span
-                  ><span>查看成员 →</span>
+                  <span>{{ team.name }}</span><span>查看成员 →</span>
                 </button>
               </li>
             </ul>
@@ -409,8 +408,7 @@
                     <div class="account-name">
                       <span class="account-avatar" aria-hidden="true">{{
                         user.displayName.slice(0, 1)
-                      }}</span
-                      ><strong>{{ user.displayName }}</strong>
+                      }}</span><strong>{{ user.displayName }}</strong>
                     </div>
                   </template></UiTableColumn1
                 ><UiTableColumn1 min-width="160"
@@ -526,8 +524,7 @@
                 ><UiTableColumn2 min-width="200"
                   ><template #header>角色</template
                   ><template #default="{ row: role }">
-                    <strong>{{ role.name }}</strong
-                    ><small class="entity-code"
+                    <strong>{{ role.name }}</strong><small class="entity-code"
                       >{{ role.code }}{{ role.system ? ' · 系统内置' : '' }}</small
                     >
                   </template></UiTableColumn2
@@ -543,8 +540,8 @@
                       <span
                         v-for="permissionId in role.permissionIds.slice(0, 3)"
                         :key="permissionId"
-                        >{{ permissionName(permissionId) }}</span
-                      ><span v-if="role.permissionIds.length > 3"
+                        >{{ permissionName(permissionId) }}</span><span
+                        v-if="role.permissionIds.length > 3"
                         >另 {{ role.permissionIds.length - 3 }} 项</span
                       ><span v-if="!role.permissionIds.length" class="muted">尚未分配权限</span>
                     </div>
@@ -1305,7 +1302,7 @@ async function saveMember() {
     } catch (failure) {
       if (!(failure instanceof ApiError) || failure.status >= 500) {
         memberUnknown.value = true
-        throw new Error('尚未确认成员变更，请核对当前成员。')
+        throw new Error('尚未确认成员变更，请核对当前成员。', { cause: failure })
       }
       if (failure.status === 412 || failure.status === 403) memberEtag.value = null
       throw failure
@@ -1452,12 +1449,9 @@ onActivated(() => {
 })
 onDeactivated(deactivate)
 onUnmounted(deactivate)
-const uiTableRows0 = () => filteredMembers.value
-type UiTableRow0 = ReturnType<typeof uiTableRows0>[number]
-const uiTableRows1 = () => filteredUsers.value
-type UiTableRow1 = ReturnType<typeof uiTableRows1>[number]
-const uiTableRows2 = () => filteredRoles.value
-type UiTableRow2 = ReturnType<typeof uiTableRows2>[number]
+type UiTableRow0 = (typeof filteredMembers.value)[number]
+type UiTableRow1 = (typeof filteredUsers.value)[number]
+type UiTableRow2 = (typeof filteredRoles.value)[number]
 // 列组件独立于表格推导类型，显式绑定协议行类型才能保留单元格的严格检查。
 const UiTableColumn0 = ElTableColumn<UiTableRow0>
 const UiTableColumn1 = ElTableColumn<UiTableRow1>

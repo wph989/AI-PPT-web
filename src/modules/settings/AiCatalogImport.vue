@@ -1,4 +1,4 @@
-﻿<template>
+<template>
   <section class="catalog-section" aria-labelledby="catalog-title">
     <h3 id="catalog-title">拉取模型</h3>
     <p class="muted">

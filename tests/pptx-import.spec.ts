@@ -424,7 +424,7 @@ test('Office 修改版可从本地工作区创建云端独立文稿并读取完�
     },
     normalization: {
       parserId: 'pptist-browser-pptx',
-      parserVersion: 'pptxtojson-2.2.0/pptist-import-v1',
+      parserVersion: 'pptxtojson-3.0.2/pptist-import-v1',
       warnings: [expect.stringContaining('仅保存PPTist'), expect.stringContaining('逐对象无损')],
     },
   })

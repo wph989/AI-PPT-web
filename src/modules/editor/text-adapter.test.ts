@@ -32,6 +32,26 @@ function fixture(): DocWriteTextContent {
 }
 
 describe('PPTist文字排版边界', () => {
+  it('PPTX保留空白的样式回读保持空格和换行，拒绝不能表示的规则', () => {
+    const original = fixture()
+    original.paragraphs = original.paragraphs.slice(0, 1)
+    const result = textFromHtml(
+      '<p style="white-space:pre-wrap;tab-size:4">中文  空格<br>次行</p>',
+      original,
+      1
+    )
+    expect(result.paragraphs[0].runs).toMatchObject([
+      { kind: 'text', text: '中文  空格' },
+      { kind: 'hard_break' },
+      { kind: 'text', text: '次行' },
+    ])
+    expect(() => textFromHtml('<p style="white-space:nowrap">中文</p>', original, 1)).toThrow(
+      '空白或换行'
+    )
+    expect(() => textFromHtml('<p style="tab-size:4">中文\t间距</p>', original, 1)).toThrow(
+      '样式tab-size'
+    )
+  })
   it('原生编辑器省略默认左对齐时保留原格式，居中改左对齐仍记录实际变化', () => {
     const text = fixture()
     text.paragraphs[0].paragraphStyle.alignment = 'left'

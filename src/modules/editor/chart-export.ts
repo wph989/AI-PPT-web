@@ -178,5 +178,11 @@ export async function completeExportPackage(
     footerView = new DataView(footer.buffer)
   footerView.setUint32(12, centralSize, true)
   footerView.setUint32(16, offset, true)
-  return new Blob([...locals, ...entries, footer], { type: blob.type })
+  // 压缩库声明允许共享缓冲区，Blob需要独立字节，复制后明确其所有权。
+  return new Blob(
+    [...locals, ...entries, footer].map((part) => part.slice().buffer),
+    {
+      type: blob.type,
+    }
+  )
 }

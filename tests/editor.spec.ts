@@ -2793,15 +2793,13 @@ test('表格编辑态将HTML当作文字，保存复开保留中文和普通空�
   expect(await page.evaluate(() => 'tableExecuted' in window)).toBe(false)
 })
 
-test('未接通动作禁用，上游模板未开放，缩放弹层位于编辑对话框内', async ({ page }) => {
+test('未接通动作禁用，演示模板入口已移除，缩放弹层位于编辑对话框内', async ({ page }) => {
   await setup(page)
   const picture = page.locator('.add-element-handler').getByText('图片', { exact: true })
   expect(await picture.evaluate((node) => !!node.closest('[inert][aria-disabled="true"]'))).toBe(
     true
   )
-  expect(
-    await page.locator('.add-slide .select-btn').evaluate((node) => !!node.closest('[inert]'))
-  ).toBe(true)
+  await expect(page.locator('.add-slide .select-btn')).toHaveCount(0)
   // 已接通的路径工具可用；未登记图片和上游模板继续使用各自的真实门禁。
   await page.getByRole('button', { name: '更多形状工具', exact: true }).click()
   await expect(page.getByRole('button', { name: '路径绘制', exact: true })).toBeEnabled()

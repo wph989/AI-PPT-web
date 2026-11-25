@@ -281,9 +281,15 @@ export function textFromHtml(
     'text-decoration',
     'text-decoration-line',
     'text-decoration-style',
+    'white-space',
+    'white-space-collapse',
+    'text-wrap-mode',
+    'white-space-trim',
   ])
   const blockCss = new Set([
     'text-align',
+    'text-align-all',
+    'text-align-last',
     'direction',
     'margin-left',
     'text-indent',
@@ -296,6 +302,22 @@ export function textFromHtml(
     for (const attribute of Array.from(element.attributes))
       if (attribute.name !== 'style') unsupported(`属性${attribute.name}`)
     const style = (element as HTMLElement).style
+    // 没有制表符时，制表间距不影响当前文本，不进入文稿排版协议。
+    if (!element.textContent?.includes('\t')) style.removeProperty('tab-size')
+    // CSS文本对齐可展开成两个长属性；独立末行对齐不能投影为段落的整体对齐。
+    const lastAlignment = style.getPropertyValue('text-align-last')
+    if (lastAlignment && lastAlignment !== 'auto') unsupported('独立末行对齐')
+    // 文稿逻辑文本保留空格和显式换行，只接受相同的保留空白、自然换行语义。
+    if (
+      (style.whiteSpace && style.whiteSpace !== 'pre-wrap') ||
+      (style.getPropertyValue('white-space-collapse') &&
+        style.getPropertyValue('white-space-collapse') !== 'preserve') ||
+      (style.getPropertyValue('text-wrap-mode') &&
+        style.getPropertyValue('text-wrap-mode') !== 'wrap') ||
+      (style.getPropertyValue('white-space-trim') &&
+        style.getPropertyValue('white-space-trim') !== 'none')
+    )
+      unsupported('不能映射的空白或换行规则')
     for (const property of Array.from(style))
       if (
         !runCss.has(property) &&
@@ -325,7 +347,8 @@ export function textFromHtml(
     const style = block instanceof HTMLElement ? block.style : null
     if (style) {
       // ProseMirror省略默认left；把它当作清空会触发无关正文重写并持久化CSS字号舍入。
-      if (style.textAlign) paragraphStyle.alignment = style.textAlign as 'left'
+      const alignment = style.getPropertyValue('text-align-all') || style.textAlign
+      if (alignment) paragraphStyle.alignment = alignment as 'left'
       else if (paragraphStyle.alignment && paragraphStyle.alignment !== 'left')
         paragraphStyle.alignment = 'left'
       if (style.direction) paragraphStyle.direction = style.direction as 'ltr'

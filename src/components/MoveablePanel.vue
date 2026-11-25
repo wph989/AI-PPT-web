@@ -85,46 +85,31 @@ const realHeight = computed(() => {
   return h.value
 })
 
+const panelWindow = window as Window & Partial<Record<typeof Z_INDEX_KEY | typeof ACTIVE_PANELS_KEY, number>>
+
 const initGlobalZIndex = () => {
-  if (!(window as any)[Z_INDEX_KEY]) (window as any)[Z_INDEX_KEY] = Z_INDEX_BASE
-  if (!(window as any)[ACTIVE_PANELS_KEY]) (window as any)[ACTIVE_PANELS_KEY] = 0
-
-  ;(window as any)[ACTIVE_PANELS_KEY]++
-
-  const current = (window as any)[Z_INDEX_KEY]
-  if (current >= Z_INDEX_MAX) (window as any)[Z_INDEX_KEY] = Z_INDEX_BASE
-  else (window as any)[Z_INDEX_KEY] = current + 1
-
-  return (window as any)[Z_INDEX_KEY]
+  const current = panelWindow[Z_INDEX_KEY] || Z_INDEX_BASE
+  panelWindow[ACTIVE_PANELS_KEY] = (panelWindow[ACTIVE_PANELS_KEY] || 0) + 1
+  panelWindow[Z_INDEX_KEY] = current >= Z_INDEX_MAX ? Z_INDEX_BASE : current + 1
+  return panelWindow[Z_INDEX_KEY]
 }
 
 const bringToFront = () => {
-  if (!(window as any)[Z_INDEX_KEY]) (window as any)[Z_INDEX_KEY] = Z_INDEX_BASE
-
-  const current = (window as any)[Z_INDEX_KEY]
-
+  const current = panelWindow[Z_INDEX_KEY] || Z_INDEX_BASE
   if (zIndex.value === current) return current
-
-  if (current >= Z_INDEX_MAX) (window as any)[Z_INDEX_KEY] = Z_INDEX_BASE + 1
-  else (window as any)[Z_INDEX_KEY] = current + 1
-
-  return (window as any)[Z_INDEX_KEY]
+  panelWindow[Z_INDEX_KEY] = current >= Z_INDEX_MAX ? Z_INDEX_BASE + 1 : current + 1
+  return panelWindow[Z_INDEX_KEY]
 }
 
 const onPanelClose = () => {
-  if (!(window as any)[Z_INDEX_KEY] || !(window as any)[ACTIVE_PANELS_KEY]) return
-
-  const current = (window as any)[Z_INDEX_KEY]
-
-  ;(window as any)[ACTIVE_PANELS_KEY]--
-
-  if (zIndex.value === current && current > Z_INDEX_BASE) {
-    (window as any)[Z_INDEX_KEY] = current - 1
-  }
-
-  if ((window as any)[ACTIVE_PANELS_KEY] <= 0) {
-    (window as any)[Z_INDEX_KEY] = Z_INDEX_BASE
-    ;(window as any)[ACTIVE_PANELS_KEY] = 0
+  const current = panelWindow[Z_INDEX_KEY]
+  const count = panelWindow[ACTIVE_PANELS_KEY]
+  if (!current || !count) return
+  panelWindow[ACTIVE_PANELS_KEY] = count - 1
+  if (zIndex.value === current && current > Z_INDEX_BASE) panelWindow[Z_INDEX_KEY] = current - 1
+  if (count <= 1) {
+    panelWindow[Z_INDEX_KEY] = Z_INDEX_BASE
+    panelWindow[ACTIVE_PANELS_KEY] = 0
   }
 }
 

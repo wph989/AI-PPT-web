@@ -22,7 +22,7 @@ const emit = defineEmits<{
 }>()
 
 const val = computed(() => {
-  let _hex = ''
+  let _hex: string
   if (props.value.a < 1) _hex = tinycolor(props.value).toHex8String().toUpperCase()
   else _hex = tinycolor(props.value).toHexString().toUpperCase()
   return _hex.replace('#', '')

@@ -268,8 +268,7 @@ onBeforeUnmount(() => {
   active = false
   clearTimeout(timer)
 })
-const uiTableRows0 = () => indexes.value
-type UiTableRow0 = ReturnType<typeof uiTableRows0>[number]
+type UiTableRow0 = (typeof indexes.value)[number]
 // 列组件独立于表格推导类型，显式绑定协议行类型才能保留单元格的严格检查。
 const UiTableColumn0 = ElTableColumn<UiTableRow0>
 </script>

@@ -1,6 +1,7 @@
 {
-  "extends": "@tsconfig/node18/tsconfig.json",
+  "extends": "@tsconfig/node24/tsconfig.json",
   "include": [
+    "editor-resolution.ts",
     "vite.config.*",
     "vitest.config.*",
     "cypress.config.*",
@@ -10,6 +11,7 @@
   "compilerOptions": {
     "composite": true,
     "noEmit": true,
+    "allowImportingTsExtensions": true,
     "module": "ESNext",
     "moduleResolution": "Bundler",
     "types": ["node"]

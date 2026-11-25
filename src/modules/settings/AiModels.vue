@@ -33,7 +33,7 @@
       ><ElButton :disabled="busy || !canRead" native-type="submit">查询</ElButton
       ><ElButton native-type="button" :disabled="busy || !canRead" @click="load">刷新列表</ElButton>
     </form>
-    <div class="model-filters" aria-label="模型筛选">
+    <div class="model-filters" role="group" aria-label="模型筛选">
       <label
         >模型种类<select v-model="filters.kind" :disabled="busy" @change="changeKindFilter">
           <option value="">全部类型</option>
@@ -84,8 +84,9 @@
         ><UiTableColumn0 min-width="200"
           ><template #header>模型 / 来源</template
           ><template #default="{ row: provider }">
-            <strong>{{ provider.displayName }}</strong
-            ><small class="model-key">{{ provider.modelKey }}</small>
+            <strong>{{ provider.displayName }}</strong><small class="model-key">{{
+              provider.modelKey
+            }}</small>
             <small
               >{{ provider.providerName }} ·
               {{ provider.scope === 'personal' ? '个人' : '团队共享' }}</small
@@ -109,8 +110,7 @@
           ><template #default="{ row: provider }">
             <span class="design-pill" :class="{ failed: provider.availability !== 'available' }">{{
               availabilityLabels[provider.availability]
-            }}</span
-            ><small
+            }}</span><small
               >额外重试 {{ provider.extraRetries }} 次 · 超时
               {{ provider.timeoutSeconds }} 秒</small
             ><small>{{ provider.apiMode }}</small>
@@ -400,8 +400,7 @@ onActivated(() => {
   if (hasBeenActivated) void load()
   hasBeenActivated = true
 })
-const uiTableRows0 = () => items.value
-type UiTableRow0 = ReturnType<typeof uiTableRows0>[number]
+type UiTableRow0 = (typeof items.value)[number]
 function uiTableRowClass0({ row: provider }: { row: UiTableRow0 }) {
   return editorOpen.value && editingId.value === provider.id ? 'is-selected' : ''
 }

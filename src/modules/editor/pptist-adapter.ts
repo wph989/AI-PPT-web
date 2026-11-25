@@ -24,8 +24,9 @@ import type {
   ShapePathFormulasKeys,
 } from '../../types/slides'
 import tinycolor from 'tinycolor2'
-import { SVGPathData } from 'svg-pathdata'
+import { SVGPathData, SVGPathDataTransformer } from 'svg-pathdata'
 import { SHAPE_PATH_FORMULAS } from '../../configs/shapes'
+
 import {
   escapeHtml,
   textFromHtml,
@@ -44,6 +45,14 @@ import {
   chartAppearanceFromView,
   chartElementFromView,
 } from './chart-adapter'
+
+// 直接调用变换器，保留共线曲线的控制点；通用normalizeHVZ会把它们折叠成直线。
+function parseEditablePath(value: string): SVGPathData {
+  return new SVGPathData(value)
+    .toAbs()
+    .transform(SVGPathDataTransformer.NORMALIZE_HVZ(false, true, true, false))
+    .normalizeST()
+}
 
 export interface PptistDocument {
   width: number
@@ -178,8 +187,7 @@ function shapePreset(
       return fail('形状调节参数超出有效范围。')
   }
   // 只保存已登记的名称和数值，实际路径保持权威；拒绝参数与路径不一致的视图。
-  const canonicalPath = (value: string) =>
-    new SVGPathData(value).toAbs().normalizeHVZ(false, true, true).normalizeST().encode()
+  const canonicalPath = (value: string) => parseEditablePath(value).encode()
   const resolved = formula.formula(shape.viewBox[0], shape.viewBox[1], values)
   if (canonicalPath(resolved) !== canonicalPath(shape.path))
     return fail('形状调节参数与实际路径不一致。')
@@ -935,7 +943,8 @@ function normalizeShape(
   if (current.path !== expected.path || !equal(current.viewBox, expected.viewBox)) {
     let path: SVGPathData
     try {
-      path = new SVGPathData(current.path).toAbs().normalizeHVZ(false, true, true).normalizeST()
+      // 共线控制点仍属于可编辑曲线，不能优化为直线后丢掉用户选择的线段类型。
+      path = parseEditablePath(current.path)
     } catch {
       return fail('编辑器路径无效，未保存。', original.elementId)
     }

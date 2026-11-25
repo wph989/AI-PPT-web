@@ -48,8 +48,11 @@
       <ResourceTable v-if="items.length" :data="items" row-key="id">
         <DownloadColumn label="文件与文稿" min-width="290"
           ><template #default="{ row }">
-            <strong class="download-filename" :title="row.filename">{{ row.filename }}</strong
-            ><small class="download-deck-title" :title="row.deckTitle">{{ row.deckTitle }}</small>
+            <strong class="download-filename" :title="row.filename">{{
+              row.filename
+            }}</strong><small class="download-deck-title" :title="row.deckTitle">{{
+              row.deckTitle
+            }}</small>
           </template></DownloadColumn
         >
         <DownloadColumn label="导出内容" min-width="135"

@@ -159,8 +159,7 @@
                 :title="item.name"
                 :disabled="editorOpen || !!sourceKnowledge || !actions.includes('source.read')"
                 @click="openSources(item, $event)"
-                >{{ item.name }}</ElButton
-              ><small class="knowledge-id">{{ item.id }}</small>
+                >{{ item.name }}</ElButton><small class="knowledge-id">{{ item.id }}</small>
             </template></UiTableColumn0
           ><UiTableColumn0 min-width="160"
             ><template #header>说明</template
@@ -670,8 +669,7 @@ onBeforeUnmount(() => {
   requestEpoch++
   scopeEpoch++
 })
-const uiTableRows0 = () => items.value
-type UiTableRow0 = ReturnType<typeof uiTableRows0>[number]
+type UiTableRow0 = (typeof items.value)[number]
 function uiTableRowClass0({ row: item }: { row: UiTableRow0 }) {
   return editorOpen.value && editingId.value === item.id ? 'is-selected' : ''
 }

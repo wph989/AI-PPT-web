@@ -145,6 +145,8 @@ describe('PPTist权威模型适配', () => {
     expect(saved.geometry).toEqual(element.geometry)
     expect(saved.content.paragraphs).toEqual(element.content.paragraphs)
     expect(saved.content.textFrame.margins).toEqual({ top: 0, right: 0, bottom: 0, left: 0 })
+    text.content = '<p style="text-align-all:left;text-align-last:right">末行对齐</p>'
+    expect(() => fromPptistDocument(model, view)).toThrow('独立末行对齐')
   })
   it('模板布局及母版绑定在PPTist预览和保存往返中完整保留', () => {
     const model = fixture()

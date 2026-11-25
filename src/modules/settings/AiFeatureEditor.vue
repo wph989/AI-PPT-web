@@ -74,8 +74,7 @@
             <li v-for="(binding, index) in draftBindings" :key="binding.modelId">
               <span class="binding-priority">{{ String(index + 1).padStart(2, '0') }}</span>
               <div class="binding-description">
-                <strong>{{ binding.modelName }}</strong
-                ><small
+                <strong>{{ binding.modelName }}</strong><small
                   >{{ binding.providerName }} ·
                   {{ binding.source === 'platform' ? '平台共享' : '当前空间' }}</small
                 >
@@ -293,9 +292,7 @@ const modelKind =
     ? 'embedding'
     : props.featureKey === 'rerank'
       ? 'rerank'
-      : props.featureKey === 'image_generation'
-        ? 'image_generation'
-        : 'language'
+      : 'language'
 const eligibleModels = computed(() =>
   models.value.filter(
     (model) =>

@@ -2,3 +2,21 @@ packages:
   - .
 allowBuilds:
   esbuild: true
+minimumReleaseAgeExclude:
+  - '@types/node@24.19.4'
+  - '@vitest/mocker@5.1.2'
+  - '@vitest/spy@5.1.2'
+  - prosemirror-view@1.44.0
+  - vitest@5.1.2
+overrides:
+  # 构建器的宽松范围允许beta版本，显式选用相容的稳定WASM运行时。
+  '@emnapi/core': 1.11.3
+  '@emnapi/runtime': 1.11.3
+  # 同一编辑器只使用一份修复后的视图；格式工具和图片读取闭包同时退出已公告版本。
+  fast-uri: 3.1.9
+  image-size: 2.1.0
+  prosemirror-view: 1.44.0
+  js-beautify: 2.0.3
+  editorconfig: 4.0.1
+  glob: 14.0.6
+  minimatch: 11.0.9

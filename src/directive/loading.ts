@@ -33,7 +33,7 @@ const cleanup = (el: CustomHTMLElement) => {
 }
 
 const updateLoading = (el: CustomHTMLElement, value: BindingValue | boolean) => {
-  let state = false
+  let state: boolean
   let text = ''
   if (typeof value === 'boolean') {
     state = value

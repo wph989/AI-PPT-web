@@ -1,9 +1,9 @@
 import { storeToRefs } from 'pinia'
-import { parse, type Shape, type Element, type ChartItem, type BaseElement } from 'pptxtojson'
+import { parse, type Shape, type Element, type BaseElement, type Border } from 'pptxtojson'
+import { readPptxChartData } from '@/modules/editor/chart-adapter'
 import { nanoid } from 'nanoid'
 import tinycolor from 'tinycolor2'
 import { useSlidesStore } from '@/store'
-import { decrypt } from '@/utils/crypto'
 import { isFloatEqual } from '@/utils/common'
 import { type ShapePoolItem, SHAPE_LIST, SHAPE_PATH_FORMULAS } from '@/configs/shapes'
 import useAddSlidesOrElements from '@/hooks/useAddSlidesOrElements'
@@ -320,44 +320,11 @@ const getParagraphMetrics = (html: string, ratio: number) => {
 
 export default () => {
   const slidesStore = useSlidesStore()
-  const { theme, viewportRatio, viewportSize } = storeToRefs(slidesStore)
+  const { theme, viewportRatio } = storeToRefs(slidesStore)
 
   const { addHistorySnapshot } = useHistorySnapshot()
   const { addSlidesFromData } = useAddSlidesOrElements()
   const { isEmptySlide } = useSlideHandler()
-
-  // 导入pptist文件
-  const importSpecificFile = (files: FileList | File[], cover = false) => {
-    const file = files[0]
-
-    const reader = new FileReader()
-    reader.addEventListener('load', () => {
-      try {
-        const { title, slides, theme, width, height } = JSON.parse(decrypt(reader.result as string))
-        const aspectRatio = getAspectRatio(width, height)
-
-        if (cover) {
-          slidesStore.updateSlideIndex(0)
-          slidesStore.setSlides(slides, (theme || {}))
-          if (title) slidesStore.setTitle(title)
-          if (aspectRatio !== viewportRatio.value) slidesStore.setViewportRatio(aspectRatio)
-          if (width && width !== viewportSize) slidesStore.setViewportSize(width)
-          addHistorySnapshot()
-        }
-        else if (isEmptySlide.value) {
-          slidesStore.setSlides(slides, (theme || {}))
-          if (aspectRatio !== viewportRatio.value) slidesStore.setViewportRatio(aspectRatio)
-          if (width && width !== viewportSize) slidesStore.setViewportSize(width)
-          addHistorySnapshot()
-        }
-        else addSlidesFromData(slides)
-      }
-      catch {
-        message.error('无法正确读取 / 解析该文件')
-      }
-    })
-    reader.readAsText(file)
-  }
 
   const rotateLine = (line: PPTLineElement, angleDeg: number) => {
     const { start, end } = line
@@ -1083,7 +1050,7 @@ export default () => {
                 for (let j = 0; j < col; j++) {
                   const cellData = el.data[i][j]
 
-                  let textDiv: HTMLDivElement | null = document.createElement('div')
+                  const textDiv = document.createElement('div')
                   textDiv.innerHTML = cellData.text
                   const p = textDiv.querySelector('p')
                   const align = p?.style.textAlign || 'left'
@@ -1118,7 +1085,6 @@ export default () => {
                       backcolor: cellData.fillColor,
                     },
                   })
-                  textDiv = null
                 }
                 data.push(rowCells)
               }
@@ -1126,14 +1092,14 @@ export default () => {
               const allWidth = el.colWidths.reduce((a, b) => a + b, 0)
               const colWidths: number[] = el.colWidths.map(item => item / allWidth)
 
-              const isVisibleBorder = (b?: { borderColor?: string; borderWidth?: number }) => {
+              const isVisibleBorder = (b?: Border): b is Border => {
                 if (!b || !b.borderWidth) return false
                 const c = b.borderColor || ''
                 if (/^#[0-9a-fA-F]{8}$/.test(c) && c.slice(-2).toLowerCase() === '00') return false
                 return true
               }
-              const borderCounter = new Map<string, { border: any; count: number }>()
-              const collectBorders = (borders?: Record<string, any>) => {
+              const borderCounter = new Map<string, { border: Border; count: number }>()
+              const collectBorders = (borders?: Partial<Record<'top' | 'bottom' | 'left' | 'right', Border>>) => {
                 if (!borders) return
                 for (const side of ['top', 'bottom', 'left', 'right'] as const) {
                   const b = borders[side]
@@ -1172,25 +1138,7 @@ export default () => {
               })
             }
             else if (el.type === 'chart') {
-              let labels: string[]
-              let legends: string[]
-              let series: number[][]
-  
-              if (el.chartType === 'scatterChart' || el.chartType === 'bubbleChart') {
-                labels = el.data[0].map((item, index) => `坐标${index + 1}`)
-                legends = el.data.map((item, index) => {
-                  if (index === 0) return 'X'
-                  if (index === 1) return 'Y'
-                  return `Y${index}`
-                })
-                series = el.data
-              }
-              else {
-                const data = el.data as ChartItem[]
-                labels = Object.values(data[0].xlabels)
-                legends = data.map(item => item.key)
-                series = data.map(item => item.values.map(v => v.y))
-              }
+              const { labels, legends, series } = readPptxChartData(el)
 
               const options: ChartOptions = {}
   
@@ -1328,7 +1276,6 @@ export default () => {
   }
 
   return {
-    importSpecificFile,
     importPPTXFile,
     async readPPTXFile(file: File): Promise<PptistDocument> {
       const result = await importPPTXFile([file], { readOnly: true })

@@ -5,7 +5,7 @@ import useImport from './useImport'
 
 export default () => {
   const { createImageElement, createVideoElement, createAudioElement } = useCreateElement()
-  const { importSpecificFile, importPPTXFile } = useImport()
+  const { importPPTXFile } = useImport()
 
   const pasteDataTransfer = (dataTransfer: DataTransfer) => {
     const dataItems = dataTransfer.items
@@ -52,18 +52,7 @@ export default () => {
           isFile = true
         }
       }
-      else if (!isFile) {
-        const unknownFile = dataTransferFirstItem.getAsFile()
 
-        if (unknownFile && unknownFile.name) {
-          const ext = unknownFile.name.split('.').pop() || ''
-
-          if (ext === 'pptist') {
-            importSpecificFile([unknownFile])
-            isFile = true
-          }
-        }
-      }
     }
 
     return { isFile, dataTransferFirstItem }

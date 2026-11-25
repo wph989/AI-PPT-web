@@ -191,7 +191,7 @@ const updateShapePathData = (width: number, height: number) => {
   if (handleElement.value && handleElement.value.type === 'shape' && 'pathFormula' in handleElement.value && handleElement.value.pathFormula) {
     const pathFormula = SHAPE_PATH_FORMULAS[handleElement.value.pathFormula]
 
-    let path = ''
+    let path: string
     if ('editable' in pathFormula && pathFormula.editable) path = pathFormula.formula(width, height, handleElement.value.keypoints!)
     else path = pathFormula.formula(width, height)
 

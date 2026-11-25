@@ -1050,8 +1050,7 @@ onUnmounted(() => {
   if (timer) clearTimeout(timer)
   cancelDialog.value?.close()
 })
-const uiTableRows0 = () => items.value
-type UiTableRow0 = ReturnType<typeof uiTableRows0>[number]
+type UiTableRow0 = (typeof items.value)[number]
 function uiTableRowClass0({ row: task }: { row: UiTableRow0 }) {
   return selected.value?.id === task.id ? 'is-selected' : ''
 }

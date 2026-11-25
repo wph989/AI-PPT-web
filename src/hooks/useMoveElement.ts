@@ -18,7 +18,7 @@ export default () => {
    * @param step 移动距离
    */
   const moveElement = (command: string, step = 1) => {
-    let newElementList: PPTElement[] = []
+    let newElementList: PPTElement[]
 
     const move = (el: PPTElement) => {
       let { left, top } = el

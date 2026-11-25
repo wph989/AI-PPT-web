@@ -39,10 +39,11 @@
         ><UiTableColumn0 min-width="200"
           ><template #header>供应商</template
           ><template #default="{ row: provider }">
-            <strong>{{ provider.name }}</strong
-            ><span class="provider-status" :class="{ enabled: provider.enabled }">{{
-              provider.enabled ? '已启用' : '已停用'
-            }}</span>
+            <strong>{{ provider.name }}</strong><span
+              class="provider-status"
+              :class="{ enabled: provider.enabled }"
+              >{{ provider.enabled ? '已启用' : '已停用' }}</span
+            >
             <small
               >配置 v{{ provider.revision }} ·
               {{ provider.scope === 'personal' ? '个人' : '团队共享' }}</small
@@ -59,8 +60,10 @@
           ><template #default="{ row: provider }">
             <span
               :class="{ 'provider-credential-error': provider.credentialState === 'unreadable' }"
-              >{{ credentialLabels[provider.credentialState] }}</span
-            ><small v-if="provider.apiKeyHint">{{ provider.apiKeyHint }}</small>
+              >{{ credentialLabels[provider.credentialState] }}</span><small
+              v-if="provider.apiKeyHint"
+              >{{ provider.apiKeyHint }}</small
+            >
             <small>{{
               provider.apiKeyUpdatedAt
                 ? '更新于 ' + formatTime(provider.apiKeyUpdatedAt)
@@ -344,8 +347,7 @@ watch(
   }
 )
 onMounted(load)
-const uiTableRows0 = () => items.value
-type UiTableRow0 = ReturnType<typeof uiTableRows0>[number]
+type UiTableRow0 = (typeof items.value)[number]
 function uiTableRowClass0({ row: provider }: { row: UiTableRow0 }) {
   return editorOpen.value && editingId.value === provider.id ? 'is-selected' : ''
 }

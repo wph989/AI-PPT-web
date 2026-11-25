@@ -34,8 +34,7 @@
             @click="open(feature.key, $event)"
             native-type="button"
           >
-            <strong>{{ feature.name }}</strong
-            ><small>{{ feature.bindings.length }} 个已绑定</small>
+            <strong>{{ feature.name }}</strong><small>{{ feature.bindings.length }} 个已绑定</small>
           </ElButton>
         </div>
         <p v-if="!items.length" role="status">

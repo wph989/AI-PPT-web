@@ -86,7 +86,7 @@
             class="expand-conversation"
             aria-label="展开对话"
             title="展开对话与文稿资料"
-            @click="expandConversation"
+            @click="requestLeave"
           >
             <svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true">
               <path d="M9 3H3v6m12 12h6v-6M3 3l7 7m11 11-7-7" />
@@ -119,8 +119,9 @@
             <ol class="message-list">
               <li v-for="message in visibleMessages" :key="message.id" :class="message.role">
                 <header>
-                  <strong>{{ roles[message.role] }}</strong
-                  ><time :datetime="message.createdAt">{{ date(message.createdAt) }}</time>
+                  <strong>{{ roles[message.role] }}</strong><time :datetime="message.createdAt">{{
+                    date(message.createdAt)
+                  }}</time>
                 </header>
                 <p>{{ message.text }}</p>
                 <p v-if="message.proposal" class="muted">
@@ -721,21 +722,14 @@ watch(
   },
   { immediate: true }
 )
-async function expandConversation() {
-  // 模块等待或失败时还没有画布草稿，已读取的会话应仍可展开。
-  if (editorWorkspace.value && !(await editorWorkspace.value.requestClose())) return
-  editorOpen.value = false
-  await nextTick()
-  editorTrigger.value?.focus()
-}
 async function returnToLibrary() {
   if (!(await requestLeave())) return
   closeWorkspace()
 }
 async function requestLeave() {
   // 壳层导航和浏览器后退都必须先安全落盘，再卸载原生画布与全局快捷键。
-  if (editorOpen.value && editorWorkspace.value && !(await editorWorkspace.value.requestClose()))
-    return false
+  // 异步模块等待时还没有编辑状态，关闭资格只由已经挂载的画布确认。
+  if (editorOpen.value && (await editorWorkspace.value?.requestClose?.()) === false) return false
   editorOpen.value = false
   await nextTick()
   return true
@@ -1191,6 +1185,7 @@ async function dismissProposal(proposal: Proposal) {
 async function readTaskSnapshot() {
   const current = generation,
     id = acceptedTaskId.value
+  if (!id) return
   try {
     const result = (await api.request<Task>(`/tasks/${id}`, { schema: 'Task' })).data
     if (!active || current !== generation || acceptedTaskId.value !== id) return

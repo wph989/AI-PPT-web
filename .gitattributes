@@ -1,0 +1,2 @@
+# 独立仓库固定文本换行，避免Windows的Git设置改变格式检查结果。
+* text=auto eol=lf

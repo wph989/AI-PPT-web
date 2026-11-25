@@ -1,7 +1,7 @@
 /** 前后端共同认作当前浏览器规范化实现；版本变化时必须同步服务端固定常量。 */
 export const PPTIST_IMPORT_PARSER = {
   id: 'pptist-browser-pptx',
-  version: 'pptxtojson-2.2.0/pptist-import-v1',
+  version: 'pptxtojson-3.0.2/pptist-import-v1',
 } as const
 
 /** 这些提示随冻结模型一起持久化，刷新或响应丢失后不能重新生成另一组说明。 */

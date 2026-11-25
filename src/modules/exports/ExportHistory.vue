@@ -29,8 +29,9 @@
     <ol v-if="items.length" class="export-records">
       <li v-for="item in items" :key="item.id" :data-export-id="item.id">
         <div class="record-heading">
-          <strong>{{ names[item.state] }}</strong
-          ><span>{{ item.isHistorical ? '历史保存版本' : '当前保存版本' }}</span>
+          <strong>{{ names[item.state] }}</strong><span>{{
+            item.isHistorical ? '历史保存版本' : '当前保存版本'
+          }}</span>
         </div>
         <dl>
           <div>

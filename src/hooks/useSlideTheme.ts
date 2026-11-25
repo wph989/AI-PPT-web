@@ -42,7 +42,7 @@ export default () => {
       }
       for (const el of slide.elements) {
         const elWidth = el.width
-        let elHeight = 0
+        let elHeight: number
         if (el.type === 'line') {
           const [startX, startY] = el.start
           const [endX, endY] = el.end

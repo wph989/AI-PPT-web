@@ -85,8 +85,9 @@
         >
         <ElDropdown trigger="click" placement="top-start" @command="profileCommand">
           <button class="profile" aria-label="账号菜单" :title="userName">
-            <ElAvatar :size="32">{{ userName.slice(0, 1) }}</ElAvatar
-            ><span v-if="!collapsed" class="profile-name"
+            <ElAvatar :size="32">{{ userName.slice(0, 1) }}</ElAvatar><span
+              v-if="!collapsed"
+              class="profile-name"
               >{{ userName }}<small>当前账号</small></span
             ><AppIcon v-if="!collapsed" name="more" />
           </button>

@@ -3,8 +3,7 @@ import { storeToRefs } from 'pinia'
 import { nanoid } from 'nanoid'
 import { useMainStore, useSlidesStore } from '@/store'
 import type { Slide } from '@/types/slides'
-import { copyText, readClipboard } from '@/utils/clipboard'
-import { encrypt } from '@/utils/crypto'
+import { copyText, readClipboard, serializeEditorClipboard } from '@/utils/clipboard'
 import { KEYS } from '@/configs/hotkey'
 import message from '@/utils/message'
 import usePasteTextClipboardData from '@/hooks/usePasteTextClipboardData'
@@ -55,13 +54,13 @@ export default () => {
     }
   }
 
-  // 将当前页面数据加密后复制到剪贴板
+  // 页面与对象复制共用明确标识的剪贴板协议。
   const copySlide = async (): Promise<boolean> => {
     const slideId = currentSlide.value.id
-    const text = encrypt(JSON.stringify({
+    const text = serializeEditorClipboard({
       type: 'slides',
       data: selectedSlides.value,
-    }))
+    })
 
     try {
       await copyText(text)
@@ -74,7 +73,7 @@ export default () => {
     }
   }
 
-  // 尝试将剪贴板页面数据解密后添加到下一页（粘贴）
+  // 页面粘贴沿用统一解析与当前编辑资格检查。
   const pasteSlide = () => {
     readClipboard().then(text => {
       if (!mainStore.disableHotkeys) pasteTextClipboardData(text, { onlySlide: true })

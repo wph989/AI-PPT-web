@@ -7,11 +7,45 @@ import type {
 } from '@aippt/protocol/types'
 import { canonicalJson, cloneJson } from '@aippt/protocol/json'
 import tinycolor from 'tinycolor2'
+import type { Chart as PptxChart } from 'pptxtojson'
 import type { ChartData, ChartType, PPTChartElement, PPTShapeElement } from '../../types/slides'
 import type { DataIdentity } from './table-adapter'
 
 const fail = (message: string): never => {
   throw new Error(`原生数据适配失败：${message}`)
+}
+
+/** PPTX解析器提供逐系列坐标，原生散点图只支持共享X轴，不能静默改变数据。 */
+export function readPptxChartData(chart: PptxChart): ChartData {
+  if (chart.chartType === 'bubbleChart' || chart.chartType === 'comboChart')
+    return fail('当前编辑器不能完整表示气泡图或组合图表')
+  const first = chart.data[0]
+  if (!first) return fail('图表缺少数据系列')
+  if (chart.chartType === 'scatterChart') {
+    const points = chart.data[0].values
+    if (!points.length) return fail('散点图缺少坐标')
+    if (
+      chart.data.some(
+        (series) =>
+          series.values.length !== points.length ||
+          series.values.some((point, index) => point.x !== points[index].x)
+      )
+    )
+      return fail('散点图各系列必须共享同一X轴')
+    return {
+      labels: points.map((_, index) => `坐标${index + 1}`),
+      legends: ['X', ...chart.data.map((series, index) => series.key || `Y${index + 1}`)],
+      series: [
+        points.map((point) => point.x),
+        ...chart.data.map((series) => series.values.map((point) => point.y)),
+      ],
+    }
+  }
+  return {
+    labels: Object.values(chart.data[0].xlabels),
+    legends: chart.data.map((series) => series.key),
+    series: chart.data.map((series) => series.values.map((point) => point.y)),
+  }
 }
 const types = {
   bar: 'column',

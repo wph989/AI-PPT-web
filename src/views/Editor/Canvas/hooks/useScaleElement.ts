@@ -488,7 +488,7 @@ export default (
         if (el.type === 'shape' && 'pathFormula' in el && el.pathFormula) {
           const pathFormula = SHAPE_PATH_FORMULAS[el.pathFormula]
 
-          let path = ''
+          let path: string
           if ('editable' in pathFormula) path = pathFormula.formula(width, height, el.keypoints!)
           else path = pathFormula.formula(width, height)
 

@@ -1,5 +1,6 @@
 import { fileURLToPath, URL } from 'node:url'
 import { readFileSync } from 'node:fs'
+import { editorDependencies } from './editor-resolution.ts'
 import { defineConfig, loadEnv } from 'vite'
 import vue from '@vitejs/plugin-vue'
 import Icons from 'unplugin-icons/vite'
@@ -94,6 +95,7 @@ export default defineConfig(({ mode }) => {
       },
     },
     resolve: {
+      dedupe: editorDependencies,
       alias: {
         '@': fileURLToPath(new URL('./src', import.meta.url)),
       },
