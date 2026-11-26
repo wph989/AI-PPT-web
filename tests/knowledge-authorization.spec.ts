@@ -1,4 +1,4 @@
-import { protocolResponse } from './protocol-fixture'
+import { fixtureRecoveryKey, protocolResponse } from './protocol-fixture'
 import { expect, test, type Page } from '@playwright/test'
 import { navigate } from './navigation'
 
@@ -261,24 +261,18 @@ test('缓存返回权限保持时继续核对原批量请求，不自动重发�
   await page.getByRole('checkbox', { name: '选择资料：角色边界原件', exact: true }).check()
   await page.getByRole('button', { name: '执行批量操作', exact: true }).click()
   await expect(page.getByRole('button', { name: '核对批量原请求' })).toBeVisible()
-  const original = await page.evaluate(() =>
-    Object.entries(sessionStorage).find(([key]) =>
-      key.startsWith(
-        'aippt:0.5.1:document-rules.v1:00000000-0000-4000-8000-000000000099:aippt:knowledge-command:'
-      )
-    )
+  const original = await page.evaluate(
+    (storageKey) => Object.entries(sessionStorage).find(([key]) => key.startsWith(storageKey)),
+    fixtureRecoveryKey('aippt:knowledge-command:')
   )
   await navigate(page, '创作工作台')
   await navigate(page, '我的知识库')
   await expect.poll(f.reads).toBe(2)
   await expect(page.getByRole('button', { name: '核对批量原请求' })).toBeEnabled()
   expect(
-    await page.evaluate(() =>
-      Object.entries(sessionStorage).find(([key]) =>
-        key.startsWith(
-          'aippt:0.5.1:document-rules.v1:00000000-0000-4000-8000-000000000099:aippt:knowledge-command:'
-        )
-      )
+    await page.evaluate(
+      (storageKey) => Object.entries(sessionStorage).find(([key]) => key.startsWith(storageKey)),
+      fixtureRecoveryKey('aippt:knowledge-command:')
     )
   ).toEqual(original)
   expect(f.writes()).toBe(1)

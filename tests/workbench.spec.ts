@@ -1,4 +1,4 @@
-import { protocolResponse } from './protocol-fixture'
+import { fixtureRecoveryKey, protocolResponse } from './protocol-fixture'
 import { createHash } from 'node:crypto'
 import { expect, test, type Page } from '@playwright/test'
 import { navigate, selectPageSize } from './navigation'
@@ -631,7 +631,7 @@ test('首页资料及整库范围随主题保存，刷新保留选择，发送�
   await expect(page.getByRole('heading', { name: '年度经营复盘' })).toBeVisible()
   const saved = await page.evaluate(
     (key) => JSON.parse(sessionStorage.getItem(key)!),
-    `aippt:0.5.1:document-rules.v1:00000000-0000-4000-8000-000000000099:aippt:conversation:${id}:${id}`
+    fixtureRecoveryKey(`aippt:conversation:${id}:${id}`)
   )
   expect(saved.attachments).toHaveLength(1)
   expect(f.policies).toHaveLength(1)
@@ -661,11 +661,8 @@ test('退出清理工作台主题与资料选择，重新进入不恢复上个�
   await expect
     .poll(() =>
       page.evaluate(
-        (id) =>
-          sessionStorage.getItem(
-            `aippt:0.5.1:document-rules.v1:00000000-0000-4000-8000-000000000099:aippt:workbench-draft:${id}`
-          ),
-        id
+        (key) => sessionStorage.getItem(key),
+        fixtureRecoveryKey(`aippt:workbench-draft:${id}`)
       )
     )
     .not.toBeNull()
@@ -677,11 +674,8 @@ test('退出清理工作台主题与资料选择，重新进入不恢复上个�
   await expect
     .poll(() =>
       page.evaluate(
-        (id) =>
-          sessionStorage.getItem(
-            `aippt:0.5.1:document-rules.v1:00000000-0000-4000-8000-000000000099:aippt:workbench-draft:${id}`
-          ),
-        id
+        (key) => sessionStorage.getItem(key),
+        fixtureRecoveryKey(`aippt:workbench-draft:${id}`)
       )
     )
     .toBeNull()

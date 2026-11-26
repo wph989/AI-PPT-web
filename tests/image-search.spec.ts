@@ -1,4 +1,4 @@
-import { protocolResponse } from './protocol-fixture'
+import { fixtureRecoveryKey, protocolResponse } from './protocol-fixture'
 import { expect, test, type Page } from '@playwright/test'
 import { publicValidator } from '@aippt/protocol/validate'
 import type {
@@ -487,12 +487,9 @@ test('来源保存未知刷新后保留正文ETag与原键，明确核对前不�
   expect(f.calls).toHaveLength(2)
   expect(f.calls[0]).toEqual(f.calls[1])
   expect(
-    await page.evaluate(() =>
-      Object.keys(sessionStorage).filter((key) =>
-        key.startsWith(
-          'aippt:0.5.1:document-rules.v1:00000000-0000-4000-8000-000000000099:aippt:source-policy:'
-        )
-      )
+    await page.evaluate(
+      (storageKey) => Object.keys(sessionStorage).filter((key) => key.startsWith(storageKey)),
+      fixtureRecoveryKey('aippt:source-policy:')
     )
   ).toEqual([])
 })
@@ -589,12 +586,9 @@ test('插图前撤权清理私密选择及本地原请求，不回退成新写�
   await expect(page.getByText('森林全景', { exact: true })).toHaveCount(0)
   expect(f.calls.filter((call) => call.path.endsWith('/application'))).toHaveLength(0)
   expect(
-    await page.evaluate(() =>
-      Object.keys(sessionStorage).filter((key) =>
-        key.startsWith(
-          'aippt:0.5.1:document-rules.v1:00000000-0000-4000-8000-000000000099:aippt:image-search:'
-        )
-      )
+    await page.evaluate(
+      (storageKey) => Object.keys(sessionStorage).filter((key) => key.startsWith(storageKey)),
+      fixtureRecoveryKey('aippt:image-search:')
     )
   ).toEqual([])
 })

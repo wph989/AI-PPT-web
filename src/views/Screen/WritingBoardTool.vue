@@ -108,7 +108,7 @@
 import { onUnmounted, ref, watch, useTemplateRef } from 'vue'
 import { storeToRefs } from 'pinia'
 import { useSlidesStore } from '@/store'
-import { db } from '@/utils/database'
+import { db, capturePptistStorage } from '@/utils/database'
 
 import WritingBoard from '@/components/WritingBoard.vue'
 import MoveablePanel from '@/components/MoveablePanel.vue'
@@ -193,14 +193,21 @@ const closeWritingBoard = () => {
 }
 
 // 打开画笔工具或切换页面时，将数据库中存储的墨迹绘制到画布上
-watch(currentSlide, () => {
-  db.writingBoardImgs.where('id').equals(currentSlide.value.id).toArray().then(ret => {
-    const currentImg = ret[0]
-    const dataURL = currentImg?.dataURL || ''
-    writingBoardRef.value!.setImageDataURL(dataURL)
-    broadcastWritingBoard(dataURL)
-  })
-}, { immediate: true })
+watch(
+  currentSlide,
+  () => {
+    const storage = capturePptistStorage()
+    const slideId = currentSlide.value.id
+    db.writingBoardImgs.get(slideId).then((currentImg) => {
+      if (!storage.isCurrent() || currentSlide.value.id !== slideId || !writingBoardRef.value)
+        return
+      const dataURL = currentImg?.dataURL || ''
+      writingBoardRef.value.setImageDataURL(dataURL)
+      broadcastWritingBoard(dataURL)
+    })
+  },
+  { immediate: true }
+)
 
 // 黑板模式切换时同步
 watch(blackboard, () => {
@@ -215,11 +222,8 @@ const handleWritingEnd = () => {
 
   broadcastWritingBoard(dataURL)
 
-  db.writingBoardImgs.where('id').equals(currentSlide.value.id).toArray().then(ret => {
-    const currentImg = ret[0]
-    if (currentImg) db.writingBoardImgs.update(currentImg, { dataURL })
-    else db.writingBoardImgs.add({ id: currentSlide.value.id, dataURL })
-  })
+  // ID就是主键，直接原子覆盖，避免读回旧记录后拿整个对象作更新键或并发重复插入。
+  void db.writingBoardImgs.put({ id: currentSlide.value.id, dataURL })
 }
 </script>
 

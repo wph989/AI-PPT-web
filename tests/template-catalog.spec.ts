@@ -1,4 +1,4 @@
-import { protocolResponse } from './protocol-fixture'
+import { fixtureRecoveryKey, protocolResponse } from './protocol-fixture'
 import { expect, test, type Page } from '@playwright/test'
 import { navigate } from './navigation'
 
@@ -213,8 +213,8 @@ test('目录保存响应丢失后刷新，核对原结果且不重复PUT', async
       fullPage: true,
     })
   }
-  const orphanKey = `aippt:0.5.1:document-rules.v1:00000000-0000-4000-8000-000000000099:aippt:template-catalog:${owner}:personal:${secondId}`
-  const otherKey = `aippt:0.5.1:document-rules.v1:00000000-0000-4000-8000-000000000099:aippt:template-catalog:${secondId}:personal:${id}`
+  const orphanKey = fixtureRecoveryKey(`aippt:template-catalog:${owner}:personal:${secondId}`)
+  const otherKey = fixtureRecoveryKey(`aippt:template-catalog:${secondId}:personal:${id}`)
   await page.evaluate(
     ({ orphanKey, otherKey }) => {
       sessionStorage.setItem(orphanKey, 'original-request')

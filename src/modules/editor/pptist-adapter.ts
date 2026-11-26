@@ -649,7 +649,7 @@ function normalizeShapeText(
     paragraphSpace: text.paragraphSpace,
     wordSpace: text.wordSpace,
   })
-  const result = normalizeShape(
+  const result = normalizeElementFromView(
     base,
     textView(current, current.text),
     textView(
@@ -671,7 +671,7 @@ function normalizeShapeText(
     : result.content
 }
 
-function normalizeShape(
+function normalizeElementFromView(
   original: DocWriteElement,
   current: PPTElement,
   expected: PPTElement,
@@ -1015,9 +1015,11 @@ export function fromPptistDocument(
   const expected: PptistDocument = projection
     ? JSON.parse(JSON.stringify(projection))
     : toPptistDocument(baseline)
+  // 同次转换的基准不变，身份分配与表格映射共用整稿索引，避免逐对象重复扫描。
+  const baselineElements = indexElements(baseline)
   if (identities) {
     const knownSlides = new Set(baseline.slideOrder)
-    const knownElements = new Set(indexElements(baseline).keys())
+    const knownElements = new Set(baselineElements.keys())
     const stable = (id: string, known: Set<string>, mapping: Map<string, string>) => {
       if (known.has(id)) return id
       if (!mapping.has(id)) mapping.set(id, crypto.randomUUID())
@@ -1028,7 +1030,7 @@ export function fromPptistDocument(
       for (const element of slide.elements) {
         element.id = stable(element.id, knownElements, identities.elements)
         if (element.type === 'table') {
-          const original = indexElements(baseline).get(element.id)?.element
+          const original = baselineElements.get(element.id)?.element
           const knownCells = new Set(
             original?.kind === 'table' ? original.content.cells.map((cell) => cell.cellId) : []
           )
@@ -1050,6 +1052,8 @@ export function fromPptistDocument(
     return fail('页面尺寸或主题变化须通过专用环境操作保存。')
   const oldSlides = new Map(expected.slides.map((slide) => [slide.id, slide]))
   const pages = new Map(result.pages.map((page) => [page.slideId, page]))
+  // 归一化逐页替换结果对象；原对象查找须固定在转换前的副本，不能让前页修改影响后页基准。
+  const originals = new Map([...indexElements(result)].map(([id, entry]) => [id, entry.element]))
   if (new Set(view.slides.map((slide) => slide.id)).size !== view.slides.length)
     return fail('页面身份重复。')
   result.slideOrder = view.slides.map((slide) => slide.id)
@@ -1070,7 +1074,6 @@ export function fromPptistDocument(
     for (const key of Object.keys(slide))
       if (!['id', 'elements', 'remark', 'background'].includes(key))
         return fail(`页面字段尚未映射：${key}`, slide.id)
-    const originals = new Map([...indexElements(result)].map(([id, entry]) => [id, entry.element]))
     const expectedElements = new Map(old.elements.map((element) => [element.id, element]))
     const normalizedElements = slide.elements.map((element) => {
       // 分组身份在结构层处理，普通对象归一化仅接收既有字段。
@@ -1086,7 +1089,7 @@ export function fromPptistDocument(
         return created
       }
       // 原生只有一个锁定开关；普通锁定覆盖四类编辑保护，未改开关时保留部分保护。
-      const normalized = normalizeShape(
+      const normalized = normalizeElementFromView(
         original,
         { ...plain, lock: projected.lock } as PPTElement,
         (() => {
@@ -1259,7 +1262,7 @@ function newElement(
       opacity: undefined,
       shadow: undefined,
     }
-    const result = normalizeShape(base, view, expected, scale)
+    const result = normalizeElementFromView(base, view, expected, scale)
     if (result.kind === 'text' && !result.content.paragraphs.length)
       result.content = textFromHtml(view.content || '<p></p>', base.content, scale)
     if (result.kind === 'text')
@@ -1287,7 +1290,7 @@ function newElement(
       kind: 'shape',
       content: { geometrySource: { kind: 'preset', name: 'rect', adjustments: [] }, text },
     }
-    return normalizeShape(
+    return normalizeElementFromView(
       base,
       view,
       {
@@ -1307,7 +1310,7 @@ function newElement(
     const content = categoryChartFromView(undefined, view.chartType, view.data, identity, view.id)
     chartAppearanceFromView(content, view)
     const base: DocWriteElement = { ...common, kind: 'chart', content }
-    return normalizeShape(
+    return normalizeElementFromView(
       base,
       view,
       { ...view, fill: undefined, outline: undefined },

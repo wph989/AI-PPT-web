@@ -1,5 +1,8 @@
+@use 'sass:color';
+
 $themeColor: #3157d5;
-$themeHoverColor: lighten($themeColor, 8%);
+// 固定亮度增量保持原悬停色，使用现代模块函数消除全局函数弃用告警。
+$themeHoverColor: color.adjust($themeColor, $lightness: 8%);
 $textColor: #172949;
 $borderColor: #e5e7eb;
 $lightGray: #f9f9f9;

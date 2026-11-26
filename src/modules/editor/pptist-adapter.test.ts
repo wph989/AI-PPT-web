@@ -21,6 +21,31 @@ function fixture() {
   return model
 }
 describe('PPTist权威模型适配', () => {
+  it('跨页同时修改形状和表格保持基准、对象与单元格身份，重复转换结果一致', () => {
+    const model = browserExportFixture().version.snapshot.model
+    const baseline = cloneJson(model)
+    const view = toPptistDocument(model)
+    const identities = createPptistIdentityMap()
+    const shape = view.slides[0].elements.find((element) => element.type === 'shape')!
+    const table = view.slides[1].elements[0]
+    const originalTable = model.pages[1].elements[0]
+    if (table.type !== 'table' || originalTable.kind !== 'table') throw new Error('缺少表格夹具')
+    shape.left += 10
+    table.data[0][0].style = { ...table.data[0][0].style, bold: true }
+    const result = fromPptistDocument(model, view, identities)
+    const savedTable = result.pages[1].elements[0]
+    if (savedTable.kind !== 'table') throw new Error('表格类型发生变化')
+    expect(model).toEqual(baseline)
+    expect(
+      result.pages[0].elements.find((element) => element.elementId === shape.id)!.geometry.x
+    ).toBe((shape.left * model.pageSize.width) / view.width)
+    expect(savedTable.elementId).toBe(originalTable.elementId)
+    expect(savedTable.content.cells.map((cell) => cell.cellId)).toEqual(
+      originalTable.content.cells.map((cell) => cell.cellId)
+    )
+    expect(savedTable.sourceBindings).toEqual(originalTable.sourceBindings)
+    expect(fromPptistDocument(model, view, identities)).toEqual(result)
+  })
   it('五类普通对象锁定与解锁往返，保留未操作的部分保护和品牌规则', () => {
     const model = browserExportFixture().version.snapshot.model
     const shape = cloneJson(fixture().pages[0].elements[0])

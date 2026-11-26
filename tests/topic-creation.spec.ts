@@ -1,4 +1,4 @@
-import { protocolResponse } from './protocol-fixture'
+import { fixtureRecoveryKey, protocolResponse } from './protocol-fixture'
 import { expect, test } from '@playwright/test'
 import { draftFixture, draftNow } from './page-draft-fixture'
 
@@ -141,11 +141,8 @@ for (const invalid of [false, true])
     await expect(page.getByLabel('消息', { exact: true })).toBeDisabled()
     expect(
       await page.evaluate(
-        (owner) =>
-          sessionStorage.getItem(
-            `aippt:0.5.1:document-rules.v1:00000000-0000-4000-8000-000000000099:aippt:topic-creation:${owner}`
-          ),
-        owner
+        (key) => sessionStorage.getItem(key),
+        fixtureRecoveryKey(`aippt:topic-creation:${owner}`)
       )
     ).toBeNull()
     if (!invalid)

@@ -12,6 +12,6 @@
 
 默认开发入口为 `http://localhost:5173/`，API 代理到 `127.0.0.1:18080`。`VITE_APP_ORIGIN` 必须与 API 的 `APP_ORIGIN` 及身份服务精确回调一致，配置示例见 [.env.example](.env.example)。开发服务归一化 HTML 导航来源，端口占用时不自动切换；API、写请求与 CSRF 校验保持原来源。生产使用同源反向代理和 Cookie／CSRF。
 
-公开协议固定为 `vendor/aippt-protocol-0.5.1.tgz`，包括请求预算、运行环境握手、累计执行时长和文稿／导出规范化规则。前端与配套后端同步升级或回滚。
+公开协议固定为 `vendor/aippt-protocol-0.5.2.tgz`，包括请求预算、运行环境握手、累计执行时长和文稿／导出规范化规则。前端与配套后端同步升级或回滚。
 
 端到端测试使用已安装的 Google Chrome；自定义路径通过 `PLAYWRIGHT_CHROME_EXECUTABLE` 指定，测试端口通过 `PLAYWRIGHT_PORT` 指定。契约夹具、真实业务集成和桌面视觉分别核验，测试产物放 `test-results/`。

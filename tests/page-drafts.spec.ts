@@ -1,15 +1,13 @@
-import { protocolResponse } from './protocol-fixture'
+import { fixtureRecoveryKey, protocolResponse } from './protocol-fixture'
 import { expect, test, type Page } from '@playwright/test'
 import { publicValidator } from '@aippt/protocol/validate'
 import { navigate, openConversation } from './navigation'
 import { draftFixture, draftIds, draftNow, hash, updateDraftHashes } from './page-draft-fixture'
 
 async function recoveryCount(page: Page) {
-  return page.evaluate(async () => {
+  return page.evaluate(async (databaseName) => {
     const db = await new Promise<IDBDatabase>((resolve, reject) => {
-      const request = indexedDB.open(
-        'aippt:0.5.1:document-rules.v1:00000000-0000-4000-8000-000000000099:aippt-page-preview-recovery'
-      )
+      const request = indexedDB.open(databaseName)
       request.onsuccess = () => resolve(request.result)
       request.onerror = () => reject(request.error)
     })
@@ -22,7 +20,7 @@ async function recoveryCount(page: Page) {
     } finally {
       db.close()
     }
-  })
+  }, fixtureRecoveryKey('aippt-page-preview-recovery'))
 }
 
 async function routeDraft(
@@ -325,12 +323,9 @@ for (const expired of [false, true]) {
     await page.getByRole('menuitem', { name: '退出登录', exact: true }).click()
     await expect.poll(() => recoveryCount(page)).toBe(1)
     expect(
-      await page.evaluate(() =>
-        Object.keys(sessionStorage).some((key) =>
-          key.startsWith(
-            `aippt:0.5.1:document-rules.v1:00000000-0000-4000-8000-000000000099:aippt:page-feedback:00000000-0000-4000-8000-000000000001:`
-          )
-        )
+      await page.evaluate(
+        (storageKey) => Object.keys(sessionStorage).some((key) => key.startsWith(storageKey)),
+        fixtureRecoveryKey('aippt:page-feedback:00000000-0000-4000-8000-000000000001:')
       )
     ).toBe(false)
     await expect(page.getByRole('img', { name: '页面草稿预览', exact: true })).toHaveCount(0)

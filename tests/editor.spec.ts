@@ -1,4 +1,9 @@
-import { fixtureDataset, fixtureProtocolHeaders, protocolResponse } from './protocol-fixture'
+import {
+  fixtureDataset,
+  fixtureProtocolHeaders,
+  fixtureRecoveryKey,
+  protocolResponse,
+} from './protocol-fixture'
 import { expect, test, type Page } from '@playwright/test'
 import type {
   Accepted,
@@ -15,6 +20,7 @@ import { navigate, expandConversation } from './navigation'
 import { checkDesktopDialog } from './desktop-dialog'
 import { createHash } from 'node:crypto'
 
+const editorRecoveryDatabase = fixtureRecoveryKey('aippt-editor-recovery')
 const browserErrors = new WeakMap<Page, string[]>()
 
 test('协议变化保存活动文字并阻断提交，刷新新数据集保留原草稿且不误投', async ({ page }, info) => {
@@ -60,11 +66,9 @@ test('协议变化保存活动文字并阻断提交，刷新新数据集保留�
     }, f.workspace.deck.id)
     expect(current).toBeNull()
     expect(f.operations).toHaveLength(0)
-    const retained = await page.evaluate(async () => {
-      const name =
-        'aippt:0.5.1:document-rules.v1:00000000-0000-4000-8000-000000000099:aippt-editor-recovery'
+    const retained = await page.evaluate(async (databaseName) => {
       const db = await new Promise<IDBDatabase>((resolve, reject) => {
-        const open = indexedDB.open(name)
+        const open = indexedDB.open(databaseName)
         open.onsuccess = () => resolve(open.result)
         open.onerror = () => reject(open.error)
       })
@@ -77,7 +81,7 @@ test('协议变化保存活动文字并阻断提交，刷新新数据集保留�
       } finally {
         db.close()
       }
-    })
+    }, editorRecoveryDatabase)
     expect(retained).toBe(1)
   } finally {
     fixtureProtocolHeaders['x-aippt-dataset'] = fixtureDataset
@@ -2335,17 +2339,14 @@ test('正文浏览器后退先保留活动文字草稿，隐藏画布不再拦�
 
 test('正文后退遇到本地存储失败时保留画布、文稿地址与原因', async ({ page }) => {
   await setup(page, false, true)
-  await page.evaluate(() => {
+  await page.evaluate((databaseName) => {
     const original = IDBObjectStore.prototype.put
     IDBObjectStore.prototype.put = function (...args) {
-      if (
-        this.transaction.db.name ===
-        'aippt:0.5.1:document-rules.v1:00000000-0000-4000-8000-000000000099:aippt-editor-recovery'
-      )
+      if (this.transaction.db.name === databaseName)
         throw new DOMException('fixture quota failure', 'QuotaExceededError')
       return original.apply(this, args)
     }
-  })
+  }, editorRecoveryDatabase)
   const element = page.locator('.center-body .editable-element-text')
   await element.dblclick({ position: { x: 50, y: 20 } })
   await element.locator('.ProseMirror[contenteditable="true"]').fill('必须保留的未落盘文字')
@@ -2818,11 +2819,9 @@ test('保存前重新授权，撤权后关闭原生画布并清理该文稿离�
   await page.keyboard.press('ArrowRight')
   await expect
     .poll(() =>
-      page.evaluate(async () => {
+      page.evaluate(async (databaseName) => {
         const db = await new Promise<IDBDatabase>((resolve, reject) => {
-          const request = indexedDB.open(
-            'aippt:0.5.1:document-rules.v1:00000000-0000-4000-8000-000000000099:aippt-editor-recovery'
-          )
+          const request = indexedDB.open(databaseName)
           request.onsuccess = () => resolve(request.result)
           request.onerror = () => reject(request.error)
         })
@@ -2833,7 +2832,7 @@ test('保存前重新授权，撤权后关闭原生画布并清理该文稿离�
         })
         db.close()
         return records
-      })
+      }, editorRecoveryDatabase)
     )
     .toBe(1)
   await page.route('**/api/v1/decks/*/workspace', (route) =>

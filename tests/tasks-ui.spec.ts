@@ -1,4 +1,4 @@
-import { protocolResponse } from './protocol-fixture'
+import { fixtureRecoveryKey, protocolResponse } from './protocol-fixture'
 import { expect, test, type Page, type Route, type TestInfo } from '@playwright/test'
 import { draftFixture, draftNow } from './page-draft-fixture'
 import { navigate } from './navigation'
@@ -368,7 +368,7 @@ test('原控制记录损坏时仍可查看任务，修复记录前禁止新控�
     return true
   })
   await page.goto('/')
-  const storageKey = `aippt:0.5.1:document-rules.v1:00000000-0000-4000-8000-000000000099:aippt:task-control:${task.ownerId}:${task.id}`
+  const storageKey = fixtureRecoveryKey(`aippt:task-control:${task.ownerId}:${task.id}`)
   await page.evaluate((key) => sessionStorage.setItem(key, '{invalid'), storageKey)
   await navigate(page, '我的任务')
   await expect(page.getByRole('alert')).toContainText('原任务控制记录无法读取')

@@ -1,4 +1,4 @@
-import { protocolResponse } from './protocol-fixture'
+import { fixtureRecoveryKey, protocolResponse } from './protocol-fixture'
 import { expect, test } from '@playwright/test'
 import { navigate } from './navigation'
 import { checkDesktopDialog } from './desktop-dialog'
@@ -383,11 +383,8 @@ for (const team of [false, true]) {
     })
     expect(
       await page.evaluate(
-        (id) =>
-          sessionStorage.getItem(
-            `aippt:0.5.1:document-rules.v1:00000000-0000-4000-8000-000000000099:aippt:deck-create:${id}`
-          ),
-        owner
+        (key) => sessionStorage.getItem(key),
+        fixtureRecoveryKey(`aippt:deck-create:${owner}`)
       )
     ).toBeNull()
   })

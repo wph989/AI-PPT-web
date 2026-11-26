@@ -1,8 +1,9 @@
-import { protocolResponse } from './protocol-fixture'
+import { fixtureRecoveryKey, protocolResponse } from './protocol-fixture'
 import { expect, test, type Page } from '@playwright/test'
 import { navigate } from './navigation'
 
 const ownerId = '00000000-0000-4000-8000-000000000001'
+const deckCreateRecoveryKey = fixtureRecoveryKey(`aippt:deck-create:${ownerId}`)
 const deckId = '00000000-0000-4000-8000-000000000002'
 const now = '2026-10-15T00:00:00Z'
 async function fixture(
@@ -144,12 +145,7 @@ for (const mode of ['503', 'invalid'] as const) {
     expect(f.creates[1]).toEqual(f.creates[0])
     expect(f.creates[0].body).toEqual({ title: '新季度计划', origin: 'blank' })
     expect(
-      await page.evaluate(() =>
-        sessionStorage.getItem(
-          'aippt:0.5.1:document-rules.v1:00000000-0000-4000-8000-000000000099:aippt:deck-create:' +
-            '00000000-0000-4000-8000-000000000001'
-        )
-      )
+      await page.evaluate((storageKey) => sessionStorage.getItem(storageKey), deckCreateRecoveryKey)
     ).toBeNull()
   })
 }
@@ -237,21 +233,15 @@ test('只读权限禁止新建和元数据动作，退出清理待核对请求',
     await expect(page.getByRole('menuitem', { name, exact: true })).toBeDisabled()
   expect(f.creates).toHaveLength(0)
   expect(f.patches).toHaveLength(0)
-  await page.evaluate(() =>
-    sessionStorage.setItem(
-      'aippt:0.5.1:document-rules.v1:00000000-0000-4000-8000-000000000099:aippt:deck-create:00000000-0000-4000-8000-000000000001',
-      'private request'
-    )
+  await page.evaluate(
+    (storageKey) => sessionStorage.setItem(storageKey, 'private request'),
+    deckCreateRecoveryKey
   )
   await page.getByRole('button', { name: '账号菜单', exact: true }).click()
   await page.getByRole('menuitem', { name: '退出登录', exact: true }).click()
   await expect(page.getByRole('button', { name: '使用组织账号登录', exact: true })).toBeVisible()
   expect(
-    await page.evaluate(() =>
-      sessionStorage.getItem(
-        'aippt:0.5.1:document-rules.v1:00000000-0000-4000-8000-000000000099:aippt:deck-create:00000000-0000-4000-8000-000000000001'
-      )
-    )
+    await page.evaluate((storageKey) => sessionStorage.getItem(storageKey), deckCreateRecoveryKey)
   ).toBeNull()
 })
 

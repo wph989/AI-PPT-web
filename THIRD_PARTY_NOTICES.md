@@ -1,6 +1,6 @@
 # 第三方许可
 
-当前`@aippt/protocol` 0.5.1采用MIT许可，固定产物为`vendor/aippt-protocol-0.5.1.tgz`。包内包含公开契约、请求预算、运行协议与确定性文稿/导出规范化规则，不含后端模块或内部Skill；运行依赖为Ajv 8.20.0和ajv-formats 3.0.1（MIT）。冻结PPTX使用PptxGenJS 4.0.1，浏览器PPTX解析使用pptxtojson 3.0.2，均为MIT许可。
+当前`@aippt/protocol` 0.5.2采用MIT许可，固定产物为`vendor/aippt-protocol-0.5.2.tgz`。包内包含公开契约、请求预算、运行协议与确定性文稿/导出规范化规则，不含后端模块或内部Skill；运行依赖为Ajv 8.20.0和ajv-formats 3.0.1（MIT）。冻结PPTX使用PptxGenJS 4.0.1，浏览器PPTX解析使用pptxtojson 3.0.2，均为MIT许可。
 
 Element Plus 2.14.8：MIT，来自 <https://github.com/element-plus/element-plus>，用于统一导航、表格、页签、抽屉、表单和弹层。版本与传递依赖由 pnpm-lock.yaml 固定，许可原文随包内 LICENSE 分发；MIT 与本前端 AGPL-3.0-only 发行方式兼容。该组件库在浏览器内运行，不增加模型服务、凭证或网络代理权限。
 

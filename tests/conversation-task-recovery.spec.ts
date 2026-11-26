@@ -1,4 +1,4 @@
-import { protocolResponse } from './protocol-fixture'
+import { fixtureRecoveryKey, protocolResponse } from './protocol-fixture'
 import { expect, test } from '@playwright/test'
 import { publicValidator } from '@aippt/protocol/validate'
 import { navigate, openConversation } from './navigation'
@@ -113,7 +113,7 @@ for (const scenario of [
         })
       )
     })
-    const storageKey = `aippt:0.5.1:document-rules.v1:00000000-0000-4000-8000-000000000099:aippt:conversation:${draftIds.deck}:${draftIds.deck}`
+    const storageKey = fixtureRecoveryKey(`aippt:conversation:${draftIds.deck}:${draftIds.deck}`)
     if (scenario.savedExport)
       await page.addInitScript(
         ({ storageKey, exportId }) =>

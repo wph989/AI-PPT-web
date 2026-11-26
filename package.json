@@ -17,7 +17,7 @@
     "test:e2e": "playwright test"
   },
   "dependencies": {
-    "@aippt/protocol": "file:vendor\\aippt-protocol-0.5.1.tgz",
+    "@aippt/protocol": "file:vendor/aippt-protocol-0.5.2.tgz",
     "animate.css": "4.1.1",
     "dexie": "4.4.7",
     "echarts": "6.1.0",

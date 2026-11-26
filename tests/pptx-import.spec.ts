@@ -1,6 +1,8 @@
-import { protocolResponse } from './protocol-fixture'
+import { fixtureRecoveryKey, protocolResponse } from './protocol-fixture'
 import { expect, test, type Page } from '@playwright/test'
 import { navigate } from './navigation'
+
+const deckImportRecoveryDatabase = fixtureRecoveryKey('aippt-deck-import-recovery')
 
 async function createPptx(page: Page, title = '外部修改后的中文标题') {
   // 使用PPTist现有导出器生成真实PPTX容器，避免用任意字节冒充可解析Office文件。
@@ -398,10 +400,9 @@ test('Office 修改版可从本地工作区创建云端独立文稿并读取完�
     ['deck.read', 'deck.create', 'asset.create', 'asset.read'],
     true
   )
-  await page.evaluate(() =>
-    indexedDB.deleteDatabase(
-      'aippt:0.5.1:document-rules.v1:00000000-0000-4000-8000-000000000099:aippt-deck-import-recovery'
-    )
+  await page.evaluate(
+    (databaseName) => indexedDB.deleteDatabase(databaseName),
+    deckImportRecoveryDatabase
   )
   const bytes = await createPptx(page, '云端规范化验证')
   await page.getByLabel('选择导入的PPTX', { exact: true }).setInputFiles({
@@ -446,10 +447,9 @@ test('导入决策响应丢失后重开回填原选择，并重放冻结请求�
       loseDecisionOnce: true,
     }
   )
-  await page.evaluate(() =>
-    indexedDB.deleteDatabase(
-      'aippt:0.5.1:document-rules.v1:00000000-0000-4000-8000-000000000099:aippt-deck-import-recovery'
-    )
+  await page.evaluate(
+    (databaseName) => indexedDB.deleteDatabase(databaseName),
+    deckImportRecoveryDatabase
   )
   const file = {
     name: '决策恢复.pptx',

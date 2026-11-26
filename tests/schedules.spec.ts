@@ -1,4 +1,4 @@
-import { protocolResponse } from './protocol-fixture'
+import { fixtureRecoveryKey, protocolResponse } from './protocol-fixture'
 import { navigate } from './navigation'
 import { expect, test, type Page, type Route } from '@playwright/test'
 import { draftFixture } from './page-draft-fixture'
@@ -266,10 +266,9 @@ test('定时读取和管理权限恢复后，未知创建仍核对原键及正�
   expect(requests).toHaveLength(2)
   expect(requests[1]).toEqual(requests[0])
   expect(
-    await page.evaluate(() =>
-      sessionStorage.getItem(
-        'aippt:0.5.1:document-rules.v1:00000000-0000-4000-8000-000000000099:aippt:schedule-create:00000000-0000-4000-8000-000000000003'
-      )
+    await page.evaluate(
+      (storageKey) => sessionStorage.getItem(storageKey),
+      fixtureRecoveryKey('aippt:schedule-create:00000000-0000-4000-8000-000000000003')
     )
   ).toBeNull()
 })

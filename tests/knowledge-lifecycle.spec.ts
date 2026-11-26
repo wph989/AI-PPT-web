@@ -1,4 +1,4 @@
-import { protocolResponse } from './protocol-fixture'
+import { fixtureRecoveryKey, protocolResponse } from './protocol-fixture'
 import { expect, test, type Page } from '@playwright/test'
 import { publicValidator } from '@aippt/protocol/validate'
 import { navigate } from './navigation'
@@ -239,38 +239,20 @@ test('知识库只读不开放删除和批量；退出只清理当前账号原�
   await expect(page.getByRole('button', { name: '删除知识库', exact: true })).toBeDisabled()
   await page.getByRole('button', { name: '查看资料', exact: true }).click()
   await expect(page.getByLabel('批量资料操作')).toHaveCount(0)
+  const ownKey = fixtureRecoveryKey(`aippt:knowledge-command:${owner}:${kbId}:batch`)
+  const otherKey = fixtureRecoveryKey('aippt:knowledge-command:other:kb:batch')
   await page.evaluate(
-    ({ owner, kbId }) => {
-      sessionStorage.setItem(
-        `aippt:0.5.1:document-rules.v1:00000000-0000-4000-8000-000000000099:aippt:knowledge-command:${owner}:${kbId}:batch`,
-        '{}'
-      )
-      sessionStorage.setItem(
-        'aippt:0.5.1:document-rules.v1:00000000-0000-4000-8000-000000000099:aippt:knowledge-command:other:kb:batch',
-        'other'
-      )
+    ({ ownKey, otherKey }) => {
+      sessionStorage.setItem(ownKey, '{}')
+      sessionStorage.setItem(otherKey, 'other')
     },
-    { owner, kbId }
+    { ownKey, otherKey }
   )
   await page.getByRole('button', { name: '账号菜单', exact: true }).click()
   await page.getByRole('menuitem', { name: '退出登录', exact: true }).click()
   await page.waitForTimeout(200)
   await expect
-    .poll(() =>
-      page.evaluate(() =>
-        sessionStorage.getItem(
-          'aippt:0.5.1:document-rules.v1:00000000-0000-4000-8000-000000000099:aippt:knowledge-command:other:kb:batch'
-        )
-      )
-    )
+    .poll(() => page.evaluate((storageKey) => sessionStorage.getItem(storageKey), otherKey))
     .toBe('other')
-  expect(
-    await page.evaluate(
-      ({ owner, kbId }) =>
-        sessionStorage.getItem(
-          `aippt:0.5.1:document-rules.v1:00000000-0000-4000-8000-000000000099:aippt:knowledge-command:${owner}:${kbId}:batch`
-        ),
-      { owner, kbId }
-    )
-  ).toBeNull()
+  expect(await page.evaluate((key) => sessionStorage.getItem(key), ownKey)).toBeNull()
 })

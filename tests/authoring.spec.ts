@@ -1,4 +1,4 @@
-import { protocolResponse } from './protocol-fixture'
+import { fixtureRecoveryKey, protocolResponse } from './protocol-fixture'
 import { expect, test } from '@playwright/test'
 import { navigate, openConversation } from './navigation'
 import { publicValidator } from '@aippt/protocol/validate'
@@ -325,15 +325,14 @@ for (const workspaceId of [undefined, '00000000-0000-4000-8000-000000000099'])
     })
     if (workspaceId)
       await page.addInitScript(
-        ({ id, workspaceId }) => {
-          const key = `aippt:0.5.1:document-rules.v1:00000000-0000-4000-8000-000000000099:aippt:conversation:${id}:${id}`
+        ({ id, workspaceId, key }) => {
           if (!sessionStorage.getItem(key))
             sessionStorage.setItem(
               key,
               JSON.stringify({ templateSelection: { versionId: id, workspaceId } })
             )
         },
-        { id, workspaceId }
+        { id, workspaceId, key: fixtureRecoveryKey(`aippt:conversation:${id}:${id}`) }
       )
     await page.goto('/')
     await navigate(page, '我的演示文稿')

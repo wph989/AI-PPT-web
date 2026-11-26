@@ -22,6 +22,7 @@ import { storeToRefs } from 'pinia'
 import { useMainStore, useScreenStore, useSnapshotStore, useSlidesStore } from '@/store'
 import useImport from '@/hooks/useImport'
 import type { PptistDocument } from './modules/editor/pptist-adapter'
+import { clearPptistStorage } from './utils/database'
 import { cloudEditorKey, cloudOverlayKey } from './modules/editor/pptist-context'
 import Editor from './views/Editor/index.vue'
 import Screen from './views/Screen/index.vue'
@@ -122,11 +123,15 @@ function keys(event: KeyboardEvent) {
 }
 onMounted(async () => {
   // 原生撤销只在本次打开中有效，不能读出上次账号/文稿留下的PPTist动作栈。
-  const { db } = await import('./utils/database')
   if (!active) return
-  await db.snapshots.clear()
-  if (!active) return
-  await snapshotStore.initSnapshotDatabase()
+  try {
+    await clearPptistStorage()
+    if (!active) return
+    await snapshotStore.initSnapshotDatabase()
+  } catch {
+    if (active) emit('unsupported', '编辑器本地存储不可用，请刷新页面后重试。')
+    return
+  }
   if (!active) return
   ready.value = true
   emit('ready')
@@ -137,6 +142,8 @@ onMounted(async () => {
 })
 onBeforeUnmount(() => {
   active = false
+  // 退出时移除完整快照和笔迹；即使清理失败，下次打开也必须再次清理后才显示编辑器。
+  void clearPptistStorage().catch(() => undefined)
   clearTimeout(timer)
   mainStore.setDisableHotkeysState(true)
   mainStore.setActiveElementIdList([])

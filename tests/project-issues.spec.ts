@@ -1,4 +1,4 @@
-import { protocolResponse } from './protocol-fixture'
+import { fixtureRecoveryKey, protocolResponse } from './protocol-fixture'
 import { expect, test, type Page, type Route } from '@playwright/test'
 import { publicValidator } from '@aippt/protocol/validate'
 import { navigate, selectPageSize } from './navigation'
@@ -475,12 +475,9 @@ test('未知知识库创建刷新后恢复原正文和原键，退出清理恢�
   await page.getByRole('menuitem', { name: '退出登录', exact: true }).click()
   await expect
     .poll(() =>
-      page.evaluate(() =>
-        Object.keys(sessionStorage).filter((k) =>
-          k.startsWith(
-            'aippt:0.5.1:document-rules.v1:00000000-0000-4000-8000-000000000099:aippt:knowledge-create:'
-          )
-        )
+      page.evaluate(
+        (storageKey) => Object.keys(sessionStorage).filter((k) => k.startsWith(storageKey)),
+        fixtureRecoveryKey('aippt:knowledge-create:')
       )
     )
     .toEqual([])

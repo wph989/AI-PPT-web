@@ -88,8 +88,8 @@ export default defineConfig(({ mode }) => {
       preprocessorOptions: {
         scss: {
           additionalData: `
-          @import '@/assets/styles/variable.scss';
-          @import '@/assets/styles/mixin.scss';
+          @use '@/assets/styles/variable.scss' as *;
+          @use '@/assets/styles/mixin.scss' as *;
         `,
         },
       },
