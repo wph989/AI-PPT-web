@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { api, ApiError } from '../shared/api'
-import { templateMime, templateSha256 } from './template-import'
+import { fileSha256 } from '../shared/asset-upload'
+import { templateMime } from './template-import'
 import {
   canResetTemplateEdit,
   resumeTemplateEdit,
@@ -22,7 +23,7 @@ async function fixture(team = false) {
       filename: 'brand.pptx',
       mimeType: templateMime,
       sizeBytes: blob.size,
-      sha256: await templateSha256(blob),
+      sha256: await fileSha256(blob),
       visibility: team ? 'workspace' : 'private',
       workspaceId: team ? id : null,
     },

@@ -587,7 +587,8 @@ import type {
 } from '@aippt/protocol/types'
 import { api, ApiError } from '../shared/api'
 import { useSession } from '../identity/session'
-import { resumeSourceUpload, sourceDigest, type SourceUpload } from './source-upload'
+import { fileSha256 } from '../shared/asset-upload'
+import { resumeSourceUpload, type SourceUpload } from './source-upload'
 import {
   readSourceUpload,
   removeSourceUpload,
@@ -1026,7 +1027,7 @@ async function uploadFile() {
     }
     if (!mimes[ext]) throw new Error('不支持的原件格式。')
     phase.value = '计算原件摘要…'
-    const digest = await sourceDigest(original)
+    const digest = await fileSha256(original)
     if (!valid()) return
     uploadState = {
       ownerId,

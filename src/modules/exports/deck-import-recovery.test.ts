@@ -2,7 +2,8 @@
 import { describe, expect, it } from 'vitest'
 import { documentFromPptistImport, type PptistDocument } from '../editor/pptist-adapter'
 import { PPTIST_IMPORT_PARSER, PPTIST_IMPORT_WARNINGS } from '../editor/pptist-import-contract'
-import { deckImportMime, deckImportSha256, type DeckImportState } from './deck-import'
+import { fileSha256 } from '../shared/asset-upload'
+import { deckImportMime, type DeckImportState } from './deck-import'
 import { validateDeckImportState } from './deck-import-recovery'
 
 function fixture(): PptistDocument {
@@ -43,7 +44,7 @@ async function state(): Promise<DeckImportState> {
       filename: '恢复记录.pptx',
       mimeType: deckImportMime,
       sizeBytes: blob.size,
-      sha256: await deckImportSha256(blob),
+      sha256: await fileSha256(blob),
       visibility: 'private',
     },
     normalizedModel: documentFromPptistImport(fixture(), crypto.randomUUID()),

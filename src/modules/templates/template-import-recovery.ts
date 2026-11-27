@@ -1,7 +1,8 @@
 import type { Dexie, Table } from 'dexie'
 import { recoveryDatabase } from '../shared/recovery-storage'
 import { publicValidator } from '@aippt/protocol/validate'
-import { templateMime, templateSha256, type TemplateImport } from './template-import'
+import { fileSha256 } from '../shared/asset-upload'
+import { templateMime, type TemplateImport } from './template-import'
 
 const getDatabase = recoveryDatabase<
   Dexie & {
@@ -68,7 +69,7 @@ export async function readTemplateImport(ownerId: string) {
   const state = await getDatabase().imports.get(ownerId)
   if (!state) return null
   validate(state, ownerId)
-  if ((await templateSha256(state.blob)) !== state.input.sha256)
+  if ((await fileSha256(state.blob)) !== state.input.sha256)
     throw new Error('本地模板原件摘要不一致，请清除本站浏览器存储后重新导入。')
   return state
 }

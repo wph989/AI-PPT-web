@@ -8,9 +8,9 @@ import type {
 } from '@aippt/protocol/types'
 import { api, ApiError } from '../shared/api'
 import { PPTIST_IMPORT_PARSER, PPTIST_IMPORT_WARNINGS } from '../editor/pptist-import-contract'
+import { fileSha256 } from '../shared/asset-upload'
 import {
   deckImportMime,
-  deckImportSha256,
   resumeDeckImport,
   submitDeckImportDecisions,
   type DeckImportState,
@@ -30,7 +30,7 @@ async function fixture() {
       filename: '外部修改版.pptx',
       mimeType: deckImportMime,
       sizeBytes: blob.size,
-      sha256: await deckImportSha256(blob),
+      sha256: await fileSha256(blob),
       visibility: 'private',
     },
     normalizedModel: { deckId: id, pages: [] } as unknown as DocumentModel,

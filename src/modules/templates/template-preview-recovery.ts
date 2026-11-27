@@ -1,7 +1,7 @@
 import type { Dexie, Table } from 'dexie'
 import { recoveryDatabase } from '../shared/recovery-storage'
 import type { TemplatePreviewInput } from '@aippt/protocol/types'
-import type { PendingFileUpload } from '../authoring/preview-upload'
+import type { PreviewUpload } from '../shared/preview-upload'
 export interface TemplatePreviewRecovery {
   ownerId: string
   workspaceId?: string
@@ -10,7 +10,7 @@ export interface TemplatePreviewRecovery {
   revision: number
   samples: Array<{
     sampleId: string
-    upload: PendingFileUpload
+    upload: PreviewUpload
     blob: Blob
     overflowElementIds: string[]
     uploadStarted?: boolean

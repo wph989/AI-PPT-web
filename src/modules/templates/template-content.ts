@@ -6,7 +6,8 @@ import type {
   TemplateVersionList,
 } from '@aippt/protocol/types'
 import { api } from '../shared/api'
-import { templateMime, templateSha256 } from './template-import'
+import { fileSha256 } from '../shared/asset-upload'
+import { templateMime } from './template-import'
 
 /** 发布模板保持已发布版本；未发布模板读取最新草稿，封面不再以发布作为前置条件。 */
 export async function readTemplateVersion(template: Template, workspaceId?: string) {
@@ -90,7 +91,7 @@ export async function readTemplateFile(
     await reader.cancel()
   }
   const file = new File(chunks, ticket.filename, { type: templateMime })
-  if (file.size !== asset.sizeBytes || (await templateSha256(file)) !== asset.sha256)
+  if (file.size !== asset.sizeBytes || (await fileSha256(file)) !== asset.sha256)
     throw new Error('模板原件摘要不一致，请重新读取。')
   check()
   return file

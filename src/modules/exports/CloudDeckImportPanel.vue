@@ -173,9 +173,9 @@ import { computed, onBeforeUnmount, onMounted, ref, toRaw } from 'vue'
 import type { DocumentModel, ImportDecision } from '@aippt/protocol/types'
 import { useSession } from '../identity/session'
 import { PPTIST_IMPORT_PARSER, PPTIST_IMPORT_WARNINGS } from '../editor/pptist-import-contract'
+import { fileSha256 } from '../shared/asset-upload'
 import {
   deckImportMime,
-  deckImportSha256,
   resumeDeckImport,
   submitDeckImportDecisions,
   type DeckImportState,
@@ -307,7 +307,7 @@ async function start() {
     return
   }
   await run(async () => {
-    const sha256 = await deckImportSha256(props.file)
+    const sha256 = await fileSha256(props.file)
     state.value = {
       ownerId,
       blob: props.file,
@@ -425,7 +425,7 @@ onMounted(async () => {
     if (!recovered || !active) return
     const sameFile =
       recovered.input.filename === props.file.name &&
-      recovered.input.sha256 === (await deckImportSha256(props.file))
+      recovered.input.sha256 === (await fileSha256(props.file))
     if (sameFile) {
       state.value = recovered
       if (recovered.decisionsAttempted) restoreDecisionSelections()

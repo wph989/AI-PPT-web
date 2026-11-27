@@ -33,7 +33,6 @@
       ><ElButton native-type="button" :disabled="busy || !canRead" @click="load">刷新列表</ElButton>
     </form>
     <p v-if="error" class="error" role="alert">{{ error }}</p>
-    <p v-if="message" role="status">{{ message }}</p>
     <SurfaceCard as="div" variant="resource" class="ai-table-panel">
       <ResourceTable class="design-table" :data="items" :row-class-name="uiTableRowClass0"
         ><UiTableColumn0 min-width="200"
@@ -188,8 +187,7 @@ const emit = defineEmits<{ editing: [boolean]; pending: [boolean]; loading: [boo
 const session = useSession()
 const items = ref<AiProvider[]>([]),
   busy = ref(false),
-  error = ref(''),
-  message = ref('')
+  error = ref('')
 const draftQuery = ref(''),
   query = ref(''),
   limit = ref(10),
@@ -254,7 +252,6 @@ function testStatus(provider: AiProvider) {
 async function load() {
   if (busy.value) return
   error.value = ''
-  message.value = ''
   if (!canRead.value) {
     items.value = []
     nextCursor.value = null

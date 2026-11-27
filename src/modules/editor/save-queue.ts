@@ -10,7 +10,6 @@ import type {
   DocumentPatch,
 } from '@aippt/protocol/types'
 import { publicValidator } from '@aippt/protocol/validate'
-import { diffDocumentModels } from '@aippt/protocol/diff'
 import { cloneJson, canonicalJson } from '@aippt/protocol/json'
 import { applyDocumentChanges } from '@aippt/protocol/operations'
 import { api, ApiError } from '../shared/api'
@@ -221,19 +220,8 @@ export class DocumentSaveQueue {
     this.mutations = task.catch(() => undefined)
     return task
   }
-  async enqueue(edited: DocumentModel, completeSlideIds: string[]): Promise<void> {
-    // 入口即冻结，不能让网络等待期间的活动store改写已准备好的编辑意图。
-    const view = cloneJson(edited),
-      loaded = [...completeSlideIds]
-    await this.mutate((state) => {
-      if (state.edits.some((edit) => edit.receipt?.status === 'rejected'))
-        throw new Error('前一保存操作已被拒绝，请保留草稿并比较服务器内容。')
-      const delta = diffDocumentModels(state.projected, view, { completeSlideIds: loaded })
-      if (!delta.changes.length) return
-      this.append(state, delta)
-    })
-  }
   async enqueueChanges(delta: { basis: DocumentBasis; changes: DocumentPatch[] }): Promise<void> {
+    // 入队前冻结增量，后续编辑不能改变等待落盘的同一操作。
     const frozen = cloneJson(delta)
     await this.mutate((state) => {
       if (state.edits.some((edit) => edit.receipt?.status === 'rejected'))

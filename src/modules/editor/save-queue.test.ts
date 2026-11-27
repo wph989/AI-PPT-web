@@ -8,6 +8,7 @@ import type {
 } from '@aippt/protocol/types'
 import { publicValidator } from '@aippt/protocol/validate'
 import { cloneJson } from '@aippt/protocol/json'
+import { diffDocumentModels } from '@aippt/protocol/diff'
 import { applyDocumentChanges } from '@aippt/protocol/operations'
 import { draftFixture } from '../../../tests/page-draft-fixture'
 import { ApiError } from '../shared/api'
@@ -113,8 +114,14 @@ function fixture() {
     next.pages[0].elements[0].geometry.x = x
     return next
   }
+  function enqueueView(edited: DocumentModel, completeSlideIds: string[]) {
+    // 编辑工作区先计算差异，队列单测沿同一增量入口核对落盘和重放。
+    const delta = diffDocumentModels(queue.snapshot.projected, edited, { completeSlideIds })
+    return queue.enqueueChanges(delta)
+  }
   return {
     queue,
+    enqueueView,
     workspace,
     transport,
     storage,
@@ -132,7 +139,7 @@ describe('文稿串行保存与离线恢复', () => {
   it('容量预检失败保留草稿和原操作身份，既有未知请求不因本次未发送而重置', async () => {
     for (const alreadySent of [false, true]) {
       const f = fixture()
-      await f.queue.enqueue(f.moved(80), f.queue.snapshot.projected.slideOrder)
+      await f.enqueueView(f.moved(80), f.queue.snapshot.projected.slideOrder)
       const original = f.queue.snapshot
       original.edits[0].sent = alreadySent
       const queue = new DocumentSaveQueue(original, f.storage, f.transport, () => true)
@@ -182,13 +189,13 @@ describe('文稿串行保存与离线恢复', () => {
     await expect(f.queue.enqueueHistory('undo', sourceId)).rejects.toThrow('编辑历史已变化')
     expect(f.queue.snapshot.edits).toHaveLength(0)
     f.workspace.operationHistory.undo = sourceId
-    await f.queue.enqueue(f.moved(80), f.queue.snapshot.projected.slideOrder)
+    await f.enqueueView(f.moved(80), f.queue.snapshot.projected.slideOrder)
     await expect(f.queue.enqueueHistory('undo', sourceId)).rejects.toThrow('请先核对原保存结果')
     expect(f.transport.submit).not.toHaveBeenCalled()
   })
   it('未发送的对象冲突可比较并明确放弃，读取最新稿后继续编辑', async () => {
     const f = fixture()
-    await f.queue.enqueue(f.moved(80), f.queue.snapshot.projected.slideOrder)
+    await f.enqueueView(f.moved(80), f.queue.snapshot.projected.slideOrder)
     const original = f.queue.snapshot
     f.workspace.documentModel.pages[0].elements[0].geometry.x = 100
     f.workspace.documentModel.pages[0].elements[0].elementRevision++
@@ -202,7 +209,7 @@ describe('文稿串行保存与离线恢复', () => {
     expect(f.queue.snapshot.edits).toHaveLength(0)
     expect(f.queue.snapshot.clientInstanceId).not.toBe(original.clientInstanceId)
     expect(f.queue.conflict).toBeNull()
-    await f.queue.enqueue(f.moved(105), model.slideOrder)
+    await f.enqueueView(f.moved(105), model.slideOrder)
     await f.queue.flush()
     expect(f.workspace.documentModel.pages[0].elements[0].geometry.x).toBe(105)
     expect(f.sent).toHaveLength(1)
@@ -210,7 +217,7 @@ describe('文稿串行保存与离线恢复', () => {
 
   it('未知受理、比较后新草稿、撤权及落盘失败不能清除原编辑身份', async () => {
     const f = fixture()
-    await f.queue.enqueue(f.moved(80), f.queue.snapshot.projected.slideOrder)
+    await f.enqueueView(f.moved(80), f.queue.snapshot.projected.slideOrder)
     f.transport.submit.mockRejectedValueOnce(new TypeError('结果未知'))
     await expect(f.queue.flush()).rejects.toThrow('结果未知')
     const unknown = f.queue.snapshot
@@ -218,12 +225,12 @@ describe('文稿串行保存与离线恢复', () => {
     expect(f.queue.snapshot).toEqual(unknown)
     expect(f.queue.conflict).toBeNull()
     const g = fixture()
-    await g.queue.enqueue(g.moved(80), g.queue.snapshot.projected.slideOrder)
+    await g.enqueueView(g.moved(80), g.queue.snapshot.projected.slideOrder)
     g.workspace.documentModel.pages[0].elements[0].elementRevision++
     g.workspace.documentModel.contentRevision++
     await expect(g.queue.flush()).rejects.toThrow()
     const comparison = g.queue.conflict!.local
-    await g.queue.enqueue(g.moved(81), comparison.slideOrder)
+    await g.enqueueView(g.moved(81), comparison.slideOrder)
     await expect(g.queue.discardConflict(comparison)).rejects.toThrow('草稿已变化')
     const unchanged = g.queue.snapshot
     g.storage.save.mockRejectedValueOnce(new Error('落盘失败'))
@@ -263,7 +270,7 @@ describe('文稿串行保存与离线恢复', () => {
   it('历史保存先冲刷正文，未知版本请求恢复后保留原键和修订', async () => {
     const f = fixture()
     const complete = f.transport.saveVersion.getMockImplementation()!
-    await f.queue.enqueue(f.moved(75), f.queue.snapshot.projected.slideOrder)
+    await f.enqueueView(f.moved(75), f.queue.snapshot.projected.slideOrder)
     f.transport.saveVersion.mockRejectedValueOnce(new TypeError('版本响应丢失'))
     await expect(f.queue.saveVersion()).rejects.toThrow('版本响应丢失')
     expect(f.transport.submit).toHaveBeenCalledTimes(1)
@@ -279,9 +286,9 @@ describe('文稿串行保存与离线恢复', () => {
   })
   it('两次完整视图比较串行提交，序号与对象修订递增，不重复排队', async () => {
     const f = fixture()
-    await f.queue.enqueue(f.moved(50), f.queue.snapshot.projected.slideOrder)
-    await f.queue.enqueue(f.moved(80), f.queue.snapshot.projected.slideOrder)
-    await f.queue.enqueue(f.moved(80), f.queue.snapshot.projected.slideOrder)
+    await f.enqueueView(f.moved(50), f.queue.snapshot.projected.slideOrder)
+    await f.enqueueView(f.moved(80), f.queue.snapshot.projected.slideOrder)
+    await f.enqueueView(f.moved(80), f.queue.snapshot.projected.slideOrder)
     expect(f.queue.snapshot.edits).toHaveLength(2)
     const one = f.queue.flush(),
       two = f.queue.flush()
@@ -300,7 +307,7 @@ describe('文稿串行保存与离线恢复', () => {
       await post(command)
       throw new TypeError('断线')
     })
-    await f.queue.enqueue(f.moved(56), f.queue.snapshot.projected.slideOrder)
+    await f.enqueueView(f.moved(56), f.queue.snapshot.projected.slideOrder)
     await expect(f.queue.flush()).rejects.toThrow('断线')
     const pending = f.state(),
       id = pending.edits[0].command.operationId
@@ -314,7 +321,7 @@ describe('文稿串行保存与离线恢复', () => {
   it('发送失败且原回执404，只以原ID和原正文重试', async () => {
     const f = fixture()
     f.transport.submit.mockRejectedValueOnce(new TypeError('尚未发送'))
-    await f.queue.enqueue(f.moved(60), f.queue.snapshot.projected.slideOrder)
+    await f.enqueueView(f.moved(60), f.queue.snapshot.projected.slideOrder)
     const original = f.queue.snapshot.edits[0].command
     await expect(f.queue.flush()).rejects.toThrow()
     await f.queue.flush()
@@ -325,7 +332,7 @@ describe('文稿串行保存与离线恢复', () => {
 
   it('离线先保留原请求，重连目标变化时停止提交，不覆盖新稿', async () => {
     const f = fixture()
-    await f.queue.enqueue(f.moved(61), f.queue.snapshot.projected.slideOrder)
+    await f.enqueueView(f.moved(61), f.queue.snapshot.projected.slideOrder)
     f.transport.snapshot.mockRejectedValueOnce(new TypeError('离线'))
     await expect(f.queue.flush()).rejects.toThrow('离线')
     expect(f.queue.snapshot.edits).toHaveLength(1)
@@ -342,13 +349,13 @@ describe('文稿串行保存与离线恢复', () => {
       await post(command)
       throw new TypeError('断线')
     })
-    await f.queue.enqueue(f.moved(62), f.queue.snapshot.projected.slideOrder)
+    await f.enqueueView(f.moved(62), f.queue.snapshot.projected.slideOrder)
     await expect(f.queue.flush()).rejects.toThrow()
     f.workspace.writeControl.mode = 'generating'
     await f.queue.flush()
     expect(f.queue.snapshot.edits).toHaveLength(0)
     const g = fixture()
-    await g.queue.enqueue(g.moved(63), g.queue.snapshot.projected.slideOrder)
+    await g.enqueueView(g.moved(63), g.queue.snapshot.projected.slideOrder)
     g.workspace.writeControl.mode = 'generating'
     await expect(g.queue.flush()).rejects.toThrow('正文只读')
     expect(g.transport.submit).not.toHaveBeenCalled()
@@ -357,11 +364,11 @@ describe('文稿串行保存与离线恢复', () => {
   it('落盘失败、撤权或错误身份回执均阻止继续保存', async () => {
     const f = fixture()
     f.storage.save.mockRejectedValueOnce(new Error('存储不足'))
-    await expect(
-      f.queue.enqueue(f.moved(64), f.queue.snapshot.projected.slideOrder)
-    ).rejects.toThrow('存储不足')
+    await expect(f.enqueueView(f.moved(64), f.queue.snapshot.projected.slideOrder)).rejects.toThrow(
+      '存储不足'
+    )
     expect(f.queue.snapshot.edits).toEqual([])
-    await f.queue.enqueue(f.moved(65), f.queue.snapshot.projected.slideOrder)
+    await f.enqueueView(f.moved(65), f.queue.snapshot.projected.slideOrder)
     f.revoke()
     await expect(f.queue.flush()).rejects.toThrow('资格已变化')
     expect(f.transport.submit).not.toHaveBeenCalled()
@@ -371,14 +378,14 @@ describe('文稿串行保存与离线恢复', () => {
       ...(await post(command)),
       deckId: crypto.randomUUID(),
     }))
-    await g.queue.enqueue(g.moved(66), g.queue.snapshot.projected.slideOrder)
+    await g.enqueueView(g.moved(66), g.queue.snapshot.projected.slideOrder)
     await expect(g.queue.flush()).rejects.toThrow('回执与原操作不一致')
     expect(g.queue.snapshot.edits[0].sent).toBe(true)
   })
 
   it('持久拒绝回执停止后续编辑，保留完整本地投影与原操作', async () => {
     const f = fixture()
-    await f.queue.enqueue(f.moved(67), f.queue.snapshot.projected.slideOrder)
+    await f.enqueueView(f.moved(67), f.queue.snapshot.projected.slideOrder)
     f.transport.submit.mockImplementationOnce((command) =>
       Promise.resolve({
         operationId: command.operationId,
@@ -401,16 +408,16 @@ describe('文稿串行保存与离线恢复', () => {
       })
     )
     await expect(f.queue.flush()).rejects.toThrow('已锁定')
-    await expect(
-      f.queue.enqueue(f.moved(68), f.queue.snapshot.projected.slideOrder)
-    ).rejects.toThrow('前一保存操作已被拒绝')
+    await expect(f.enqueueView(f.moved(68), f.queue.snapshot.projected.slideOrder)).rejects.toThrow(
+      '前一保存操作已被拒绝'
+    )
     expect(f.queue.snapshot.projected.pages[0].elements[0].geometry.x).toBe(67)
     expect(f.queue.snapshot.edits).toHaveLength(1)
   })
 
   it('原回执核对的授权错误不能被当作404重新发送', async () => {
     const f = fixture()
-    await f.queue.enqueue(f.moved(69), f.queue.snapshot.projected.slideOrder)
+    await f.enqueueView(f.moved(69), f.queue.snapshot.projected.slideOrder)
     f.transport.submit.mockRejectedValueOnce(new TypeError('网络错误'))
     await expect(f.queue.flush()).rejects.toThrow()
     f.transport.receipt.mockRejectedValueOnce(new ApiError(403, 'PERMISSION_DENIED', '撤权', null))
@@ -420,7 +427,7 @@ describe('文稿串行保存与离线恢复', () => {
 
   it('本地恢复复核账号、文稿及原序号，损坏记录不能自动发包', async () => {
     const f = fixture()
-    await f.queue.enqueue(f.moved(70), f.queue.snapshot.projected.slideOrder)
+    await f.enqueueView(f.moved(70), f.queue.snapshot.projected.slideOrder)
     const state = f.state()
     expect(() => validateEditorRecovery(state, crypto.randomUUID(), state.deckId)).toThrow()
     state.edits[0].command.manualContext.clientSequence++

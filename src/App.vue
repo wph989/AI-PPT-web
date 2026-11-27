@@ -195,7 +195,7 @@ const ConversationWorkspace = defineAsyncComponent(
   () => import('./modules/authoring/ConversationWorkspace.vue')
 )
 import './modules/ui/workspace.css'
-import 'element-plus/theme-chalk/index.css'
+import './modules/ui/element-plus-styles'
 import zhCn from 'element-plus/es/locale/lang/zh-cn'
 import { ElAlert, ElButton, ElConfigProvider, ElSkeleton } from 'element-plus'
 import ApplicationShell, {

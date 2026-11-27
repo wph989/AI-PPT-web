@@ -1,7 +1,8 @@
 import type { DeckVersion, ExportAccepted, ExportRun, UploadSession } from '@aippt/protocol/types'
 import { canonicalJson } from '@aippt/protocol/json'
 import { api } from '../shared/api'
-import { fileSha256, type ExportRecovery } from './export-recovery'
+import { fileSha256, putUploadParts, verifyUploadSession } from '../shared/asset-upload'
+import type { ExportRecovery } from './export-recovery'
 
 export { EXPORTER_VERSION as exporterVersion } from '@aippt/protocol/export-normalization'
 import { EXPORTER_VERSION as exporterVersion } from '@aippt/protocol/export-normalization'
@@ -132,43 +133,16 @@ export class BrowserExport {
           })
         ).data
     this.check()
-    if (upload.purpose !== 'deck_export' || (command.uploadId && upload.id !== command.uploadId))
-      throw new Error('导出上传回执不一致。')
+    verifyUploadSession(upload, command, 'deck_export')
     command.uploadId = upload.id
     await this.persist()
     if (['failed', 'expired'].includes(upload.status))
       throw new Error(upload.failure?.message ?? '导出上传已失败或过期。')
     if (upload.status === 'uploading') {
       if (!command.parts) {
-        const bytes = await blob.arrayBuffer()
-        const parts: { partNumber: number; etag: string }[] = []
-        let offset = 0
-        for (const [index, part] of upload.parts.entries()) {
-          if (
-            part.partNumber !== index + 1 ||
-            part.offsetBytes !== offset ||
-            !Number.isSafeInteger(part.lengthBytes) ||
-            part.lengthBytes <= 0 ||
-            offset + part.lengthBytes > blob.size
-          )
-            throw new Error('上传分片未完整覆盖原文件。')
-          offset += part.lengthBytes
-        }
-        if (offset !== blob.size) throw new Error('上传分片未完整覆盖原文件。')
-        for (const part of upload.parts) {
-          this.check()
-          const response = await fetch(part.url, {
-            method: 'PUT',
-            body: bytes.slice(part.offsetBytes, part.offsetBytes + part.lengthBytes),
-            credentials: 'omit',
-            redirect: 'error',
-          })
-          this.check()
-          const etag = response.headers.get('etag')
-          if (!response.ok || !etag) throw new Error('文件上传失败，已保留同一PPTX，请核对后重试。')
-          parts.push({ partNumber: part.partNumber, etag })
-        }
-        command.parts = parts
+        command.parts = await putUploadParts(blob, upload.parts, () => this.check(), {
+          errorMessage: () => '文件上传失败，已保留同一PPTX，请核对后重试。',
+        })
         await this.persist()
       }
       this.check()
@@ -183,6 +157,7 @@ export class BrowserExport {
         await api.request<UploadSession>(`/uploads/${upload.id}`, { schema: 'UploadSession' })
       ).data
       this.check()
+      verifyUploadSession(upload, command, 'deck_export')
     }
     const deadline = Date.now() + 30000
     // 上传核验由Worker异步完成；等待期间只读取原上传，避免正常核验中断发布流程。
@@ -195,20 +170,12 @@ export class BrowserExport {
         })
       ).data
       this.check()
-      if (upload.id !== command.uploadId || upload.purpose !== 'deck_export')
-        throw new Error('导出上传回执不一致。')
+      verifyUploadSession(upload, command, 'deck_export')
     }
     if (upload.status !== 'ready')
       throw new Error(
         upload.failure?.message ?? '文件仍在后台验证，请稍后核对；无需重新生成或上传。'
       )
-    if (
-      upload.id !== command.uploadId ||
-      upload.purpose !== 'deck_export' ||
-      upload.actualSha256 !== command.input.sha256 ||
-      !upload.assetId
-    )
-      throw new Error('后台验证文件与原PPTX摘要不一致。')
     this.state.completion ??= {
       uploadId: upload.id,
       sourceSha256: this.state.versionSha256,

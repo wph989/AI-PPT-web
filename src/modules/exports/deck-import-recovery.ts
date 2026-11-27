@@ -3,7 +3,8 @@ import { recoveryDatabase } from '../shared/recovery-storage'
 import { publicValidator } from '@aippt/protocol/validate'
 import { documentIssues } from '@aippt/protocol/model'
 import { PPTIST_IMPORT_PARSER } from '../editor/pptist-import-contract'
-import { deckImportSha256, deckImportMime, type DeckImportState } from './deck-import'
+import { fileSha256 } from '../shared/asset-upload'
+import { deckImportMime, type DeckImportState } from './deck-import'
 
 const getDatabase = recoveryDatabase<
   Dexie & {
@@ -42,7 +43,7 @@ export async function validateDeckImportState(state: DeckImportState, ownerId: s
     [state.createKey, state.completeKey, state.importKey].some((key) => !key)
   )
     throw new Error('本地 Office 导入记录不属于当前账号、原件或规范化文稿信息无效。')
-  if ((await deckImportSha256(state.blob)) !== state.input.sha256)
+  if ((await fileSha256(state.blob)) !== state.input.sha256)
     throw new Error('本地 Office 原件摘要不一致，请清除本站恢复记录后重新导入。')
   if (
     state.parts &&

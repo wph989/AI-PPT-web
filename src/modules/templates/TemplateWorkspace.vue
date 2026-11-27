@@ -187,7 +187,8 @@ import { templatePreviewView } from './template-preview-view'
 import { useSession } from '../identity/session'
 import { api, ApiError } from '../shared/api'
 import { readTemplateFile, readTemplateVersion } from './template-content'
-import { templateMime, templateSha256 } from './template-import'
+import { fileSha256 } from '../shared/asset-upload'
+import { templateMime } from './template-import'
 import {
   readTemplateEdit,
   removeTemplateEdit,
@@ -316,7 +317,7 @@ async function load() {
             () => valid() && current === generation
           )
       document = await readPPTXFile(file)
-      sourceSha256 = await templateSha256(file)
+      sourceSha256 = await fileSha256(file)
     } else {
       // 模板读取权限已经允许浏览实际样本；原件下载权限单独控制，不能因此取消既有只读预览。
       const { data } = await api.request<TemplatePreviewBundle>(
@@ -392,7 +393,7 @@ async function prepareLocalSave() {
         filename: `${props.template.name}.pptx`,
         mimeType: templateMime,
         sizeBytes: blob.size,
-        sha256: await templateSha256(blob),
+        sha256: await fileSha256(blob),
         visibility: props.template.visibility,
         workspaceId: props.workspaceId ?? null,
       },

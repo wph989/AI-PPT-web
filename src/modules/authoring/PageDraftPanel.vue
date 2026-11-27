@@ -196,11 +196,12 @@ import {
 import { capturePagePreview, validateDraftDigests } from './page-preview'
 import NativePagePreview from './NativePagePreview.vue'
 import { loadDocumentFonts } from '../editor/font-resources'
-import { resumePreviewUpload, type PendingPreview } from './preview-upload'
+import { resumePreviewUpload } from '../shared/preview-upload'
 import {
   savePreviewRecovery,
   restorePreviewRecovery,
   removePreviewRecovery,
+  type PendingPreview,
 } from './preview-recovery'
 const props = defineProps<{ deckId: string; task: Task; workspaceId?: string }>()
 const session = useSession()

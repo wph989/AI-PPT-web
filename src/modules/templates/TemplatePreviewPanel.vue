@@ -80,7 +80,7 @@ import { loadDocumentFonts, fontPreviewCss } from '../editor/font-resources'
 import type { PptistDocument } from '../editor/pptist-adapter'
 import ProposalPreviewSlide from '../authoring/ProposalPreviewSlide.vue'
 import { previewSha256 } from '../authoring/page-preview'
-import { resumePreviewUpload } from '../authoring/preview-upload'
+import { resumePreviewUpload } from '../shared/preview-upload'
 import { templateOverflow, templatePreviewView } from './template-preview-view'
 import {
   readTemplatePreview,

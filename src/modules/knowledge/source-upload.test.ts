@@ -1,6 +1,7 @@
 import { afterEach, expect, test, vi } from 'vitest'
 import { api, ApiError } from '../shared/api'
-import { resumeSourceUpload, sourceDigest, type SourceUpload } from './source-upload'
+import { fileSha256 } from '../shared/asset-upload'
+import { resumeSourceUpload, type SourceUpload } from './source-upload'
 
 afterEach(() => {
   vi.restoreAllMocks()
@@ -20,7 +21,7 @@ async function fixture() {
       filename: '资料.md',
       mimeType: 'text/markdown',
       sizeBytes: blob.size,
-      sha256: await sourceDigest(blob),
+      sha256: await fileSha256(blob),
       visibility: 'workspace',
       workspaceId: 'team',
     },

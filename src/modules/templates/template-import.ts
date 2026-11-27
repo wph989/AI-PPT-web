@@ -1,17 +1,18 @@
-import type { Accepted, TemplateInput, UploadInput, UploadSession } from '@aippt/protocol/types'
+import type { Accepted, TemplateInput, UploadSession } from '@aippt/protocol/types'
 import { api, ApiError } from '../shared/api'
+import {
+  fileSha256,
+  putUploadParts,
+  verifyUploadSession,
+  type AssetUpload,
+} from '../shared/asset-upload'
 
 export const templateMime =
   'application/vnd.openxmlformats-officedocument.presentationml.presentation'
 export class TemplateUploadTerminatedError extends Error {}
-export interface TemplateUpload {
+export interface TemplateUpload extends AssetUpload {
   ownerId: string
   blob: Blob
-  input: UploadInput
-  createKey: string
-  completeKey: string
-  uploadId?: string
-  parts?: { partNumber: number; etag: string }[]
 }
 export interface TemplateImport extends TemplateUpload {
   name: string
@@ -21,13 +22,6 @@ export interface TemplateImport extends TemplateUpload {
   templateAttempted?: boolean
   templateRejected?: boolean
   accepted?: Accepted
-}
-
-export async function templateSha256(blob: Blob): Promise<string> {
-  return Array.from(
-    new Uint8Array(await crypto.subtle.digest('SHA-256', await blob.arrayBuffer())),
-    (byte) => byte.toString(16).padStart(2, '0')
-  ).join('')
 }
 
 /** 每次恢复先读真实上传状态；后台验证中只核对，不重复PUT或提交完成。 */
@@ -65,17 +59,11 @@ export async function resumeTemplateUpload(
   ).data
   check()
   const verify = () => {
-    if (upload.purpose !== 'template' || (state.uploadId && upload.id !== state.uploadId))
-      throw new Error('上传回执与原模板不一致，不能继续。')
+    verifyUploadSession(upload, state, 'template')
     if (['failed', 'expired'].includes(upload.status))
       throw new TemplateUploadTerminatedError(
         upload.failure?.message ?? '原模板上传已失败或到期，请结束本次操作后重试。'
       )
-    if (
-      upload.status === 'ready' &&
-      (!upload.assetId || upload.actualSha256 !== state.input.sha256)
-    )
-      throw new Error('已验证原件的摘要或资产身份不一致，不能创建模板。')
   }
   verify()
   state.uploadId = upload.id
@@ -83,49 +71,17 @@ export async function resumeTemplateUpload(
   if (upload.status === 'uploading' && !state.parts) {
     if (
       state.blob.size !== state.input.sizeBytes ||
-      (await templateSha256(state.blob)) !== state.input.sha256
+      (await fileSha256(state.blob)) !== state.input.sha256
     )
       throw new Error('本地原件与原上传摘要不同，不能替换文件重试。')
     check()
-    // 服务端分片必须恰好覆盖原件；错误回执不能造成缺页或重复上传区间。
-    let offset = 0
-    const numbers = new Set<number>()
-    for (const part of upload.parts) {
-      if (
-        part.offsetBytes !== offset ||
-        part.lengthBytes <= 0 ||
-        numbers.has(part.partNumber) ||
-        part.partNumber !== numbers.size + 1
-      )
-        throw new Error('上传分片范围不完整，请核对原上传。')
-      numbers.add(part.partNumber)
-      offset += part.lengthBytes
-    }
-    if (offset !== state.blob.size) throw new Error('上传分片范围不完整，请核对原上传。')
-    const parts: NonNullable<TemplateImport['parts']> = []
-    for (const part of upload.parts) {
-      check()
-      progress(`正在上传原件 ${parts.length + 1}/${upload.parts.length}…`)
-      const response = await fetch(part.url, {
-        method: 'PUT',
-        body: state.blob.slice(part.offsetBytes, part.offsetBytes + part.lengthBytes),
-        credentials: 'omit',
-        redirect: 'error',
-      })
-      check()
-      // 存储拒绝请求时通常没有ETag，先报告HTTP状态，避免误导成浏览器响应头问题。
-      if (!response.ok)
-        throw new Error(
-          response.status === 404
-            ? '原件上传失败（HTTP 404），请联系管理员检查上传空间是否已初始化，再核对原上传重试。'
-            : `原件分片上传失败（HTTP ${response.status}），请核对原上传后重试。`
-        )
-      const etag = response.headers.get('etag')
-      if (!etag)
-        throw new Error('原件已上传，但无法读取ETag，请联系管理员检查存储跨域响应头后核对原上传。')
-      parts.push({ partNumber: part.partNumber, etag })
-    }
-    state.parts = parts
+    state.parts = await putUploadParts(state.blob, upload.parts, check, {
+      onPart: (partNumber) => progress(`正在上传原件 ${partNumber}/${upload.parts.length}…`),
+      errorMessage: (status) =>
+        status === 404
+          ? '原件上传失败（HTTP 404），请联系管理员检查上传空间是否已初始化，再核对原上传重试。'
+          : undefined,
+    })
     await save()
   }
   if (upload.status === 'uploading') {

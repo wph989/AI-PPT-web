@@ -1,25 +1,20 @@
-import type {
-  Accepted,
-  SourceDocument,
-  SourceInput,
-  UploadInput,
-  UploadSession,
-} from '@aippt/protocol/types'
+import type { Accepted, SourceDocument, SourceInput, UploadSession } from '@aippt/protocol/types'
 import { api, ApiError } from '../shared/api'
+import {
+  fileSha256,
+  putUploadParts,
+  verifyUploadSession,
+  type AssetUpload,
+} from '../shared/asset-upload'
 
-export interface SourceUpload {
+export interface SourceUpload extends AssetUpload {
   ownerId: string
   knowledgeId: string
   workspaceId: string | null
   blob: Blob
-  input: UploadInput
   title: string
   replacing: { id: string; revision: number } | null
-  createKey: string
-  completeKey: string
   sourceKey: string
-  uploadId?: string
-  parts?: { partNumber: number; etag: string }[]
   source?: SourceInput
   etag?: string
   accepted?: Accepted
@@ -27,13 +22,6 @@ export interface SourceUpload {
   sourceRejected?: boolean
   // 本地记录修订用于拒绝其他标签页持有的旧快照，不参与服务端幂等请求。
   recoveryRevision?: number
-}
-
-export async function sourceDigest(blob: Blob): Promise<string> {
-  return Array.from(
-    new Uint8Array(await crypto.subtle.digest('SHA-256', await blob.arrayBuffer())),
-    (byte) => byte.toString(16).padStart(2, '0')
-  ).join('')
 }
 
 /** 原件、范围和写入身份先落盘；断线后从服务端状态接续，避免重建上传或重复登记资料。 */
@@ -67,16 +55,10 @@ export async function resumeSourceUpload(
   ).data
   check()
   const verify = () => {
-    if (upload.purpose !== 'source' || (state.uploadId && upload.id !== state.uploadId))
-      throw new Error('上传回执与原资料不一致。')
+    verifyUploadSession(upload, state, 'source')
     if (['failed', 'expired'].includes(upload.status))
       throw new Error(upload.failure?.message ?? '原上传已失败或到期，请结束本次上传。')
-    if (
-      upload.status === 'ready' &&
-      (!upload.assetId ||
-        upload.actualSha256 !== state.input.sha256 ||
-        (state.source && state.source.assetId !== upload.assetId))
-    )
+    if (upload.status === 'ready' && state.source && state.source.assetId !== upload.assetId)
       throw new Error('已验证原件的摘要或资产身份不一致，不能登记资料。')
   }
   verify()
@@ -86,37 +68,13 @@ export async function resumeSourceUpload(
     if (!state.parts) {
       if (
         state.blob.size !== state.input.sizeBytes ||
-        (await sourceDigest(state.blob)) !== state.input.sha256
+        (await fileSha256(state.blob)) !== state.input.sha256
       )
         throw new Error('本地原件与原上传摘要不一致。')
       check()
-      let offset = 0
-      for (const [index, part] of upload.parts.entries()) {
-        if (part.partNumber !== index + 1 || part.offsetBytes !== offset || part.lengthBytes <= 0)
-          throw new Error('原件上传分片范围不完整。')
-        offset += part.lengthBytes
-      }
-      if (offset !== state.blob.size) throw new Error('原件上传分片范围不完整。')
-      const parts: NonNullable<SourceUpload['parts']> = []
-      let uploaded = 0
-      for (const part of upload.parts) {
-        check()
-        progress('上传原件分片…', uploaded)
-        const response = await fetch(part.url, {
-          method: 'PUT',
-          body: state.blob.slice(part.offsetBytes, part.offsetBytes + part.lengthBytes),
-          credentials: 'omit',
-          redirect: 'error',
-        })
-        check()
-        if (!response.ok)
-          throw new Error(`原件分片上传失败（HTTP ${response.status}），请核对原上传重试。`)
-        const etag = response.headers.get('etag')
-        if (!etag) throw new Error('原件已上传，但无法读取ETag，请检查存储跨域响应头后核对原上传。')
-        parts.push({ partNumber: part.partNumber, etag })
-        uploaded += part.lengthBytes
-      }
-      state.parts = parts
+      state.parts = await putUploadParts(state.blob, upload.parts, check, {
+        onPart: (_, uploaded) => progress('上传原件分片…', uploaded),
+      })
       await save()
     }
     await api.request(`/uploads/${upload.id}/completion`, {

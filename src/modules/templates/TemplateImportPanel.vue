@@ -90,12 +90,8 @@ import {
 import type { Accepted, TemplateInput } from '@aippt/protocol/types'
 import { ApiError } from '../shared/api'
 import { useSession } from '../identity/session'
-import {
-  resumeTemplateImport,
-  templateMime,
-  templateSha256,
-  type TemplateImport,
-} from './template-import'
+import { fileSha256 } from '../shared/asset-upload'
+import { resumeTemplateImport, templateMime, type TemplateImport } from './template-import'
 import {
   readTemplateImport,
   removeTemplateImport,
@@ -193,7 +189,7 @@ async function start() {
     if (!/\.pptx$/i.test(original.name) || !original.size)
       throw new Error('请选择非空的.pptx文件；旧版.ppt请先在PowerPoint或WPS中另存为.pptx。')
     notice.value = '正在计算原件摘要…'
-    const sha256 = await templateSha256(original)
+    const sha256 = await fileSha256(original)
     if (!valid()) return
     state.value = {
       ownerId,

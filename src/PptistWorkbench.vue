@@ -17,6 +17,8 @@
   </div>
 </template>
 <script setup lang="ts">
+// 对象动画仅用于编辑时预览和放映，样式随工作台加载。
+import 'animate.css'
 import { onMounted, onBeforeUnmount, ref, watch, provide } from 'vue'
 import { storeToRefs } from 'pinia'
 import { useMainStore, useScreenStore, useSnapshotStore, useSlidesStore } from '@/store'

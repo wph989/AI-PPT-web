@@ -5,10 +5,15 @@ import type {
   DeckImportRun,
   DocumentModel,
   ImportDecision,
-  UploadInput,
   UploadSession,
 } from '@aippt/protocol/types'
 import { api, ApiError } from '../shared/api'
+import {
+  fileSha256,
+  putUploadParts,
+  verifyUploadSession,
+  type AssetUpload,
+} from '../shared/asset-upload'
 
 export const deckImportMime =
   'application/vnd.openxmlformats-officedocument.presentationml.presentation'
@@ -21,18 +26,13 @@ export interface DeckImportTerminal {
 
 export type DeckImportNormalization = NonNullable<DeckImportInput['normalization']>
 
-export interface DeckImportState {
+export interface DeckImportState extends AssetUpload {
   ownerId: string
   blob: Blob
-  input: UploadInput
   title: string
   normalizedModel: DocumentModel
   normalization: DeckImportNormalization
-  createKey: string
-  completeKey: string
   importKey: string
-  uploadId?: string
-  parts?: { partNumber: number; etag: string }[]
   importId?: string
   run?: DeckImportRun
   runEtag?: string
@@ -42,13 +42,6 @@ export interface DeckImportState {
   decisionsKey?: string
   decisions?: DeckImportDecisionInput
   decisionsAttempted?: boolean
-}
-
-export async function deckImportSha256(blob: Blob): Promise<string> {
-  return Array.from(
-    new Uint8Array(await crypto.subtle.digest('SHA-256', await blob.arrayBuffer())),
-    (byte) => byte.toString(16).padStart(2, '0')
-  ).join('')
 }
 
 function isDefinitiveRejection(failure: unknown): failure is ApiError {
@@ -99,8 +92,7 @@ export async function resumeDeckImport(
             })
       ).data
       check()
-      if (upload.purpose !== 'deck_import' || (state.uploadId && upload.id !== state.uploadId))
-        throw new Error('上传回执与原 Office 文件不一致，不能继续。')
+      verifyUploadSession(upload, state, 'deck_import')
       if (['failed', 'expired'].includes(upload.status)) {
         const message = upload.failure?.message ?? '原 Office 文件上传已失败或到期。'
         state.terminal = {
@@ -117,33 +109,14 @@ export async function resumeDeckImport(
       if (upload.status === 'uploading' && !state.parts) {
         if (
           state.blob.size !== state.input.sizeBytes ||
-          (await deckImportSha256(state.blob)) !== state.input.sha256
+          (await fileSha256(state.blob)) !== state.input.sha256
         )
           throw new Error('本地 Office 文件与原上传摘要不一致，不能覆盖原请求。')
-        let offset = 0
-        for (const [index, part] of upload.parts.entries()) {
-          if (part.partNumber !== index + 1 || part.offsetBytes !== offset || part.lengthBytes <= 0)
-            throw new Error('原 Office 文件上传分片范围不完整。')
-          offset += part.lengthBytes
-        }
-        if (offset !== state.blob.size) throw new Error('原 Office 文件上传分片未完整覆盖。')
-        const parts: NonNullable<DeckImportState['parts']> = []
-        for (const part of upload.parts) {
-          check()
-          progress(`正在上传 Office 文件 ${parts.length + 1}/${upload.parts.length}…`)
-          const response = await fetch(part.url, {
-            method: 'PUT',
-            body: state.blob.slice(part.offsetBytes, part.offsetBytes + part.lengthBytes),
-            credentials: 'omit',
-            redirect: 'error',
-          })
-          check()
-          if (!response.ok) throw new Error(`Office 文件上传失败（HTTP ${response.status}）。`)
-          const etag = response.headers.get('etag')
-          if (!etag) throw new Error('Office 文件已上传，但存储未返回ETag。')
-          parts.push({ partNumber: part.partNumber, etag })
-        }
-        state.parts = parts
+        check()
+        state.parts = await putUploadParts(state.blob, upload.parts, check, {
+          onPart: (partNumber) =>
+            progress(`正在上传 Office 文件 ${partNumber}/${upload.parts.length}…`),
+        })
         await save()
       }
       if (upload.status === 'uploading') {
@@ -160,14 +133,12 @@ export async function resumeDeckImport(
           await api.request<UploadSession>(`/uploads/${upload.id}`, { schema: 'UploadSession' })
         ).data
         check()
+        verifyUploadSession(upload, state, 'deck_import')
       }
       if (upload.status !== 'ready') {
         progress('Office 文件正在后台验证，请稍后核对。')
         return null
       }
-      if (!upload.assetId || upload.actualSha256 !== state.input.sha256)
-        throw new Error('后台验证文件与原 Office 文件摘要不一致。')
-
       const previouslyAttempted = state.importAttempted
       state.importAttempted = true
       await save()

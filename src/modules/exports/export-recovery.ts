@@ -1,7 +1,8 @@
 import type { Dexie, Table } from 'dexie'
 import { recoveryDatabase } from '../shared/recovery-storage'
-import type { CompleteBrowserExport, ExportAccepted, UploadInput } from '@aippt/protocol/types'
+import type { CompleteBrowserExport, ExportAccepted } from '@aippt/protocol/types'
 import { publicValidator } from '@aippt/protocol/validate'
+import { fileSha256, type AssetUpload } from '../shared/asset-upload'
 
 export interface ExportRecovery {
   ownerId: string
@@ -12,13 +13,7 @@ export interface ExportRecovery {
   completionKey: string
   accepted?: ExportAccepted
   blob?: Blob
-  upload?: {
-    input: UploadInput
-    createKey: string
-    completeKey: string
-    uploadId?: string
-    parts?: { partNumber: number; etag: string }[]
-  }
+  upload?: AssetUpload
   completion?: CompleteBrowserExport
 }
 const getDatabase = recoveryDatabase<
@@ -29,12 +24,6 @@ const getDatabase = recoveryDatabase<
   database.version(1).stores({ exports: '[ownerId+deckId], ownerId' })
 })
 
-export async function fileSha256(blob: Blob): Promise<string> {
-  return Array.from(
-    new Uint8Array(await crypto.subtle.digest('SHA-256', await blob.arrayBuffer())),
-    (byte) => byte.toString(16).padStart(2, '0')
-  ).join('')
-}
 async function validate(state: ExportRecovery, ownerId: string, deckId: string) {
   if (
     state.ownerId !== ownerId ||

@@ -1,8 +1,13 @@
 import type { Dexie, Table } from 'dexie'
 import { recoveryDatabase, recoverySession } from '../shared/recovery-storage'
-import type { PageCandidateReceipt } from '@aippt/protocol/types'
+import type { PageCandidateReceipt, SubmitPageCandidate } from '@aippt/protocol/types'
+import type { PreviewUpload } from '../shared/preview-upload'
 import { canonicalPageJson, previewSha256 } from './page-preview'
-import type { PendingPreview } from './preview-upload'
+
+export interface PendingPreview extends PreviewUpload {
+  candidateKey: string
+  candidate: Omit<SubmitPageCandidate, 'previewUploadId'>
+}
 
 interface PreviewRecovery {
   ownerId: string

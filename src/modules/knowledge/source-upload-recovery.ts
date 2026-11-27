@@ -1,7 +1,8 @@
 import type { Dexie, Table } from 'dexie'
 import { recoveryDatabase } from '../shared/recovery-storage'
 import { publicValidator } from '@aippt/protocol/validate'
-import { sourceDigest, type SourceUpload } from './source-upload'
+import { fileSha256 } from '../shared/asset-upload'
+import { type SourceUpload } from './source-upload'
 
 const getDatabase = recoveryDatabase<
   Dexie & {
@@ -91,7 +92,7 @@ export async function readSourceUpload(
   const state = await getDatabase().uploads.get([ownerId, knowledgeId])
   if (!state) return null
   validate(state, ownerId, knowledgeId, workspaceId)
-  if ((await sourceDigest(state.blob)) !== state.input.sha256)
+  if ((await fileSha256(state.blob)) !== state.input.sha256)
     throw new Error('本地资料原件摘要不一致。')
   return state
 }

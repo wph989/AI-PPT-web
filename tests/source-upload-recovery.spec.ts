@@ -23,7 +23,7 @@ async function prepare(page: Page, title: string) {
       await import('/@vite/client')
       const { clientRuntime } = await import('/src/modules/shared/runtime-protocol.ts')
       if (!clientRuntime.observe(new Headers(headers), true)) throw new Error('夹具协议握手失败')
-      const { sourceDigest } = await import('/src/modules/knowledge/source-upload.ts')
+      const { fileSha256 } = await import('/src/modules/shared/asset-upload.ts')
       const blob = new Blob([title], { type: 'text/plain' })
       ;(window as UploadWindow).upload = {
         ownerId,
@@ -37,7 +37,7 @@ async function prepare(page: Page, title: string) {
           filename: `${title}.txt`,
           mimeType: 'text/plain',
           sizeBytes: blob.size,
-          sha256: await sourceDigest(blob),
+          sha256: await fileSha256(blob),
           visibility: 'private',
         },
         createKey: crypto.randomUUID(),

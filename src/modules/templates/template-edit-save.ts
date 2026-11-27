@@ -3,10 +3,10 @@ import { recoveryDatabase } from '../shared/recovery-storage'
 import type { Accepted, NewTemplateVersion, Template } from '@aippt/protocol/types'
 import { publicValidator } from '@aippt/protocol/validate'
 import { api, ApiError } from '../shared/api'
+import { fileSha256 } from '../shared/asset-upload'
 import {
   resumeTemplateUpload,
   templateMime,
-  templateSha256,
   TemplateUploadTerminatedError,
   type TemplateUpload,
 } from './template-import'
@@ -42,7 +42,7 @@ async function validate(state: TemplateEditSave, ownerId: string, templateId: st
     publicValidator.check('UploadInput', state.input).length ||
     state.input.purpose !== 'template' ||
     state.input.mimeType !== templateMime ||
-    (await templateSha256(state.blob)) !== state.input.sha256
+    (await fileSha256(state.blob)) !== state.input.sha256
   )
     throw new Error('本地模板保存记录与当前账号、模板或原件不一致。')
   if (

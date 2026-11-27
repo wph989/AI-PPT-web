@@ -336,6 +336,24 @@ test('只读账号从文稿列表共用入口本地打开PPTX，关闭后返回�
   await expect(dialog.getByRole('button', { name: '导出 PPTX' })).toBeEnabled({ timeout: 30000 })
   await expect(dialog.locator('.cloud-pptist')).toContainText('外部修改后的中文标题')
   await expect(dialog).toContainText('默认在浏览器中独立打开')
+  // 动画样式随编辑器延迟加载，打开本地文稿后仍应支持原生对象动画。
+  const animation = await dialog.evaluate((node) => {
+    const preview = document.createElement('span')
+    preview.className = 'animate__animated animate__bounce'
+    node.append(preview)
+    const name = getComputedStyle(preview).animationName
+    preview.remove()
+    return name
+  })
+  expect(animation).toBe('bounce')
+  // 桌面短屏隐藏工具栏文字，用触发区的标题定位媒体入口。
+  await dialog.getByTitle('音视频暂未开放云端保存', { exact: true }).click()
+  await expect(dialog.getByPlaceholder(/^请输入视频地址/)).toHaveValue('')
+  await dialog.getByRole('button', { name: '音频', exact: true }).click()
+  const audioInput = dialog.getByPlaceholder(/^请输入音频地址/)
+  await expect(audioInput).toHaveValue('')
+  await dialog.getByRole('button', { name: '取消', exact: true }).click()
+  await expect(audioInput).toBeHidden()
   for (const width of [1440, 1920, 2560]) {
     await page.setViewportSize({ width, height: 1000 })
     await page.screenshot({ path: info.outputPath(`pptx-import-${width}.png`) })

@@ -1,12 +1,8 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { Accepted, UploadSession } from '@aippt/protocol/types'
 import { api, ApiError } from '../shared/api'
-import {
-  resumeTemplateImport,
-  templateMime,
-  templateSha256,
-  type TemplateImport,
-} from './template-import'
+import { fileSha256 } from '../shared/asset-upload'
+import { resumeTemplateImport, templateMime, type TemplateImport } from './template-import'
 
 afterEach(() => vi.restoreAllMocks())
 async function fixture() {
@@ -22,7 +18,7 @@ async function fixture() {
       filename: 'brand.pptx',
       mimeType: templateMime,
       sizeBytes: blob.size,
-      sha256: await templateSha256(blob),
+      sha256: await fileSha256(blob),
       visibility: 'private',
       workspaceId: null,
     },

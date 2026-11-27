@@ -108,8 +108,8 @@ import type { Deck, DeckVersion, ExportRun, VersionList } from '@aippt/protocol/
 import { api, ApiError } from '../shared/api'
 import { useSession } from '../identity/session'
 import { BrowserExport } from './browser-export'
+import { fileSha256 } from '../shared/asset-upload'
 import {
-  fileSha256,
   readExportRecovery,
   removeExportRecovery,
   saveExportRecovery,
