@@ -49,7 +49,7 @@ import type { ContextmenuItem } from '@/components/Contextmenu/types'
 import emitter, { EmitterEvents } from '@/utils/emitter'
 
 import ElementOutline from '@/views/components/element/ElementOutline.vue'
-import Chart from './Chart.vue'
+import { AsyncChart as Chart } from './async-chart'
 
 const props = defineProps<{
   elementInfo: PPTChartElement

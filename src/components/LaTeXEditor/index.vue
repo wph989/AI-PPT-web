@@ -80,7 +80,7 @@ const tabs: TabItem[] = [
   { label: '预置公式', key: 'formula' },
 ]
 
-interface LatexResult {
+export interface LatexResult {
   latex: string
   path: string
   w: number

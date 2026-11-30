@@ -56,7 +56,7 @@
             <label>语气<input v-model="briefDraft.tone" required maxlength="200" /></label>
             <label>附加约束（每行一项）<textarea v-model="constraints" rows="3" /></label>
             <div class="row-actions">
-              <ElButton class="primary" native-type="submit" type="primary">保存简报</ElButton
+              <ElButton native-type="submit" type="primary">保存简报</ElButton
               ><ElButton native-type="button" @click="cancelEdit">取消编辑</ElButton>
             </div>
           </fieldset>
@@ -128,7 +128,7 @@
             </article>
             <div class="row-actions">
               <ElButton native-type="button" @click="addPage">添加大纲项</ElButton
-              ><ElButton class="primary" native-type="submit" type="primary">保存大纲</ElButton
+              ><ElButton native-type="submit" type="primary">保存大纲</ElButton
               ><ElButton native-type="button" @click="cancelEdit">取消编辑</ElButton>
             </div>
           </fieldset>
@@ -172,7 +172,8 @@ import type {
   Task,
 } from '@aippt/protocol/types'
 import { publicValidator } from '@aippt/protocol/validate'
-import { api, ApiError } from '../shared/api'
+import { api, ApiError, isAccessDenied } from '../shared/api'
+import { useBackgroundPolling } from '../shared/background-polling'
 import { useSession } from '../identity/session'
 import {
   authoringRecoveryKey,
@@ -201,8 +202,7 @@ const pending = ref<AuthoringRequest | null>(null),
   error = ref(''),
   notice = ref('')
 let active = true,
-  blocked = false,
-  timer: ReturnType<typeof setTimeout> | undefined
+  blocked = false
 const valid = () =>
   active && session.me?.user.id === owner && !!session.me?.personalActions.includes('deck.read')
 function clone<T>(value: T): T {
@@ -225,7 +225,7 @@ function clearPending() {
 }
 function fail(value: unknown) {
   error.value = value instanceof Error ? value.message : '简报或大纲请求失败。'
-  if (value instanceof ApiError && [401, 403, 404].includes(value.status)) {
+  if (isAccessDenied(value)) {
     brief.value = null
     outline.value = null
     briefDraft.value = null
@@ -348,10 +348,25 @@ async function save(kind: 'brief' | 'outline') {
   }
   await reconcile()
 }
-function schedule() {
-  clearTimeout(timer)
-  if (valid() && canEdit.value && canReadTask.value && pending.value?.taskId)
-    timer = setTimeout(() => void reconcile(), 2000)
+const settledStates = ['succeeded', 'failed', 'cancelled', 'skipped']
+// 原保存已受理时跟进后台任务；所在工作区停用或标签页隐藏期间停表，回来后接着跟进。
+const polling = useBackgroundPolling({
+  nextDelay: () =>
+    valid() && canEdit.value && canReadTask.value && pending.value?.taskId ? 2000 : null,
+  read: () => followSave(),
+})
+// 等待后台结果期间只读任务状态，不占用面板也不反复改写提示；到终态或读取失败才交给完整核对说明结果。
+async function followSave() {
+  const taskId = pending.value?.taskId
+  if (!taskId || !valid() || busy.value) return
+  let settled = true
+  try {
+    const { data: task } = await api.request<Task>(`/tasks/${taskId}`, { schema: 'Task' })
+    settled = settledStates.includes(task.state)
+  } catch {
+    // 失败原因由完整核对呈现。
+  }
+  if (valid() && pending.value?.taskId === taskId && settled) void reconcile()
 }
 async function reconcile() {
   if (!valid() || !pending.value || busy.value || !canEdit.value || blocked) return
@@ -386,7 +401,7 @@ async function reconcile() {
       task.capability !== 'authoring.revise'
     )
       throw new Error('保存任务身份不一致。')
-    if (!['succeeded', 'failed', 'cancelled', 'skipped'].includes(task.state)) {
+    if (!settledStates.includes(task.state)) {
       notice.value = '保存已受理，正在等待后台结果。'
       return
     }
@@ -435,7 +450,7 @@ async function reconcile() {
   } finally {
     if (valid()) {
       busy.value = false
-      schedule()
+      polling.schedule()
     }
   }
 }
@@ -453,8 +468,9 @@ try {
   blocked = true
   fail(value)
 }
+// 逐项比较：会话被重新读取但账号和权限没变时，不重新请求简报与大纲。
 watch(
-  () => [props.revision, session.me?.user.id, session.me?.personalActions.join(',')],
+  [() => props.revision, () => session.me?.user.id, () => session.me?.personalActions.join(',')],
   () => {
     if (!valid()) {
       brief.value = null
@@ -463,7 +479,7 @@ watch(
       outlineDraft.value = null
       editing.value = null
       editEtag.value = null
-      clearTimeout(timer)
+      polling.stop()
       return
     }
     if (pending.value?.taskId) void reconcile()
@@ -473,12 +489,11 @@ watch(
 )
 onBeforeUnmount(() => {
   active = false
-  clearTimeout(timer)
 })
 </script>
 <style scoped>
 .brief-outline-panel {
-  border-block: 1px solid #e3e8f1;
+  border-block: 1px solid var(--ui-border);
   padding-block: 16px;
 }
 .panel-heading,
@@ -526,7 +541,7 @@ dl {
   margin-block: 12px;
 }
 dt {
-  color: #64748b;
+  color: var(--ui-muted);
   font-size: 14px;
   margin-top: 8px;
 }
@@ -540,9 +555,9 @@ dd {
 .outline-item {
   margin-block: 12px;
   padding: 12px;
-  background: #f7f9fd;
-  border: 1px solid #e3e8f1;
-  border-radius: 8px;
+  background: var(--ui-surface);
+  border: 1px solid var(--ui-border);
+  border-radius: var(--ui-radius);
 }
 .outline-list {
   padding-left: 24px;
@@ -559,10 +574,6 @@ dd {
 .pending-notice {
   background: #eff5ff;
   padding: 12px;
-  border-radius: 8px;
-}
-.muted {
-  color: #64748b;
-  font-size: 14px;
+  border-radius: var(--ui-radius);
 }
 </style>

@@ -29,43 +29,73 @@ export const useSession = defineStore('product-session', () => {
   const workspaces = ref<WorkspaceList['items']>([])
   const workspaceCursor = ref<string | null>(null)
   let logoutKey: string | null = null
-  async function restore() {
+  let sessionRead = 0,
+    teamRead = 0
+  function readFailed(failure: unknown) {
+    // 保留已挂载编辑器，让协议阻断流程先完成本地落盘。
+    if (clientRuntime.state.blocked) return
+    if (!(failure instanceof ApiError) || failure.status !== 401)
+      error.value = failure instanceof Error ? failure.message : '会话读取失败'
+    me.value = null
+    workspaces.value = []
+    workspaceCursor.value = null
+    api.csrfToken = ''
+  }
+  async function readSession(refreshTeams: boolean) {
+    const request = ++sessionRead
+    let teams: number | undefined
     error.value = ''
     try {
-      me.value = (await api.request<Me>('/me', { schema: 'Me' })).data
-      api.csrfToken = me.value.csrfToken
+      const { data } = await api.request<Me>('/me', { schema: 'Me' })
+      if (request !== sessionRead) return
+      const changed =
+        data.user.id !== me.value?.user.id ||
+        data.session.authorizationRevision !== me.value?.session.authorizationRevision
+      if (changed) {
+        // 先撤下旧权限对应的团队，避免切换账号或撤权时同步监听器读到过期资源。
+        workspaces.value = []
+        workspaceCursor.value = null
+      }
+      me.value = data
+      api.csrfToken = data.csrfToken
+      if (!changed && !refreshTeams) return
+      teams = ++teamRead
       const available = (
         await api.request<WorkspaceList>('/workspaces', { schema: 'WorkspaceList' })
       ).data
+      if (teams !== teamRead || me.value?.user.id !== data.user.id) return
       workspaces.value = available.items
       workspaceCursor.value = available.nextCursor
     } catch (failure) {
-      // 保留已挂载编辑器，让协议阻断流程先完成本地落盘。
-      if (clientRuntime.state.blocked) return
-      if (!(failure instanceof ApiError) || failure.status !== 401)
-        error.value = failure instanceof Error ? failure.message : '会话读取失败'
-      me.value = null
-      workspaces.value = []
-      workspaceCursor.value = null
-      api.csrfToken = ''
-    } finally {
-      ready.value = true
+      if (teams === undefined ? request !== sessionRead : teams !== teamRead) return
+      teamRead++
+      readFailed(failure)
     }
   }
+  async function restore() {
+    await readSession(true)
+    ready.value = true
+  }
+  // 账号和授权修订均未变化时，轻量核对保留之前追加的团队页。
+  const verify = () => readSession(false)
   async function moreWorkspaces() {
     if (!workspaceCursor.value || busy.value) return
+    const teams = teamRead,
+      cursor = workspaceCursor.value
     busy.value = true
+    error.value = ''
     try {
       const page = (
-        await api.request<WorkspaceList>(
-          `/workspaces?cursor=${encodeURIComponent(workspaceCursor.value)}`,
-          { schema: 'WorkspaceList' }
-        )
+        await api.request<WorkspaceList>(`/workspaces?cursor=${encodeURIComponent(cursor)}`, {
+          schema: 'WorkspaceList',
+        })
       ).data
+      if (teams !== teamRead || cursor !== workspaceCursor.value) return
       workspaces.value.push(...page.items)
       workspaceCursor.value = page.nextCursor
     } catch (failure) {
-      error.value = failure instanceof Error ? failure.message : '团队列表读取失败'
+      if (teams === teamRead)
+        error.value = failure instanceof Error ? failure.message : '团队列表读取失败'
     } finally {
       busy.value = false
     }
@@ -104,6 +134,8 @@ export const useSession = defineStore('product-session', () => {
           schema: 'LogoutResult',
         })
       ).data
+      sessionRead++
+      teamRead++
       me.value = null
       workspaces.value = []
       workspaceCursor.value = null
@@ -184,8 +216,8 @@ export const useSession = defineStore('product-session', () => {
         import('../exports/export-recovery').then(({ clearExportRecovery }) =>
           clearExportRecovery(ownerId)
         ),
-        import('../exports/deck-import-recovery').then(({ removeDeckImport }) =>
-          removeDeckImport(ownerId)
+        import('../exports/deck-import-recovery').then(({ clearDeckImports }) =>
+          clearDeckImports(ownerId)
         ),
       ])
       if (results.some((result) => result.status === 'rejected'))
@@ -203,6 +235,7 @@ export const useSession = defineStore('product-session', () => {
     workspaceCursor,
     moreWorkspaces,
     restore,
+    verify,
     login,
     loginLocal,
     logout,

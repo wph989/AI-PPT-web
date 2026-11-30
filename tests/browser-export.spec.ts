@@ -13,6 +13,7 @@ async function setup(page: Page, loseCreate = false) {
     completionLost = false,
     deny = false,
     createLost = loseCreate,
+    createRejected = false,
     uploadHeld = false
   const creates: { key: string | undefined; body: unknown }[] = [],
     completions: unknown[] = [],
@@ -53,6 +54,15 @@ async function setup(page: Page, loseCreate = false) {
     if (path === `/decks/${f.workspace.deck.id}/exports`) {
       if (method === 'POST') {
         creates.push({ key: request.headers()['idempotency-key'], body: request.postDataJSON() })
+        if (createRejected) {
+          await route.fulfill(
+            protocolResponse({
+              status: 422,
+              json: { code: 'VERSION_NOT_EXPORTABLE', message: '所选保存版本不能导出' },
+            })
+          )
+          return
+        }
         if (createLost) {
           createLost = false
           await route.fulfill(
@@ -188,6 +198,9 @@ async function setup(page: Page, loseCreate = false) {
     deny: () => {
       deny = true
     },
+    rejectCreate: () => {
+      createRejected = true
+    },
     holdUpload: () => {
       uploadHeld = true
     },
@@ -286,7 +299,7 @@ test('后台核验上传期间自动等待，核验后继续发布同一文件�
     finalAssetId: f.upload.assetId!,
     finalSha256: f.upload.actualSha256!,
   }
-  await expect(f.panel.getByText('正式历史文件已发布。')).toBeVisible()
+  await expect(f.panel.getByText('正式历史文件已发布，可在下方记录中下载。')).toBeVisible()
   await expect(
     page.locator(`[data-export-id="${f.run.id}"]`).getByRole('button', { name: '下载 PPTX' })
   ).toBeEnabled()
@@ -349,12 +362,33 @@ test('PPTist生成真实中文文件，上传失败/重开保持同一文件，�
     finalSha256: f.upload.actualSha256!,
   }
   await f.panel.getByRole('button', { name: '核对发布状态' }).click()
-  await expect(f.panel.getByText('正式历史文件已发布。')).toBeVisible()
+  await expect(f.panel.getByText('正式历史文件已发布，可在下方记录中下载。')).toBeVisible()
   await expect(
     page
       .getByRole('dialog', { name: '导出历史' })
       .getByRole('button', { name: '下载 PPTX', exact: true })
   ).toBeEnabled()
+  // 发布完成后直接回到版本选择，不需要再手动结束本次导出。
+  await expect(f.panel.getByRole('button', { name: '结束本次导出' })).toHaveCount(0)
+  await expect(f.panel.getByLabel('保存版本')).toBeEnabled()
+  expect(f.errors).toEqual([])
+})
+
+test('受理被明确拒绝后说明原因且不再重发，可结束本次导出并重新选择版本', async ({ page }) => {
+  const f = await setup(page)
+  f.rejectCreate()
+  await f.panel.getByRole('button', { name: '准备 PPTX', exact: true }).click()
+  await expect(f.panel.getByRole('alert')).toContainText('所选保存版本不能导出')
+  await expect(f.panel.getByRole('button', { name: '核对并准备原 PPTX' })).toHaveCount(0)
+  await expect(f.panel.getByRole('button', { name: '上传并发布历史' })).toHaveCount(0)
+  await page
+    .getByRole('dialog', { name: '导出历史' })
+    .getByRole('button', { name: '关闭', exact: true })
+    .click()
+  await page.getByRole('button', { name: '导出历史', exact: true }).click()
+  // 重开后仍是可结束的终止状态，原请求不会按同一请求键再次发送。
+  await expect(f.panel.getByRole('alert')).toContainText('所选保存版本不能导出')
+  expect(f.creates).toHaveLength(1)
   await f.panel.getByRole('button', { name: '结束本次导出' }).click()
   await expect(f.panel.getByLabel('保存版本')).toBeEnabled()
   expect(f.errors).toEqual([])

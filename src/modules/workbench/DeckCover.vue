@@ -14,6 +14,7 @@
       }}</span>
       <button v-if="error && canRead" type="button" @click.stop="load">重试封面</button>
     </div>
+    <span v-if="pageCount !== null" class="cover-page-count">{{ pageCount }} 页</span>
   </div>
 </template>
 <script setup lang="ts">
@@ -22,18 +23,19 @@ import type { DocumentModel } from '@aippt/protocol/types'
 import { api } from '../shared/api'
 import { useSession } from '../identity/session'
 import { toPptistDocument, type PptistDocument } from '../editor/pptist-adapter'
-import { loadDocumentFonts } from '../editor/font-resources'
-import { loadEditorImages } from '../editor/image-resources'
+import { loadDocumentResources, type DocumentResources } from '../editor/document-resources'
 import ProposalPreviewSlide from '../authoring/ProposalPreviewSlide.vue'
+import { acquireCoverSlot } from '../shared/cover-queue'
 const props = defineProps<{ deckId: string; title: string; updatedAt: string }>()
-const emit = defineEmits<{ loaded: [pageCount: number] }>()
 const session = useSession(),
   ownerId = session.me?.user.id
 const host = ref<HTMLElement>(),
   view = shallowRef<PptistDocument | null>(null)
 const loading = ref(false),
   error = ref(''),
-  empty = ref(false)
+  empty = ref(false),
+  // 页数角标由封面自己呈现：交给列表的话，每读完一张封面整张列表都要重渲染一次。
+  pageCount = ref<number | null>(null)
 const canRead = computed(
   () => ownerId === session.me?.user.id && !!session.me?.personalActions.includes('deck.read')
 )
@@ -41,15 +43,14 @@ let observer: IntersectionObserver | undefined,
   active = true,
   visible = false,
   generation = 0
-const urls = new Set<string>(),
-  fonts = new Set<() => void>()
+/** 眼前这张封面用到的字体和图片。 */
+let resources: DocumentResources | undefined
 function clear() {
   generation++
   view.value = null
-  urls.forEach((url) => URL.revokeObjectURL(url))
-  urls.clear()
-  fonts.forEach((release) => release())
-  fonts.clear()
+  pageCount.value = null
+  resources?.release()
+  resources = undefined
 }
 function failed(message: string) {
   clear()
@@ -68,43 +69,49 @@ async function load() {
     current === generation &&
     ownerId === session.me?.user.id &&
     !!session.me?.personalActions.includes('deck.read')
+  const release = await acquireCoverSlot()
   try {
+    // 排队期间卡片可能已经离开列表或换了文稿。
+    if (!valid()) return
     const { data: model } = await api.request<DocumentModel>(`/decks/${props.deckId}/cover`, {
       schema: 'DocumentModel',
     })
     if (!valid()) return
     if (model.deckId !== props.deckId) throw new Error('封面文稿身份不一致')
     const first = model.pages.find((page) => page.slideId === model.slideOrder[0])
-    emit('loaded', model.slideOrder.length)
+    pageCount.value = model.slideOrder.length
     if (!first) {
       empty.value = true
       return
     }
     const cover = { ...model, pages: [first], slideOrder: [first.slideId] }
-    await loadDocumentFonts(cover, valid, (release) => {
-      if (valid()) fonts.add(release)
-      else release()
-    })
-    const images = await loadEditorImages(cover, valid, (url) => {
-      if (valid()) urls.add(url)
-      else URL.revokeObjectURL(url)
-    })
-    if (valid()) view.value = toPptistDocument(cover, images)
+    const loaded = await loadDocumentResources(cover, valid)
+    // 读取期间卡片已经离开列表或换了文稿：这批资源没人用了。
+    if (!valid()) {
+      loaded.release()
+      return
+    }
+    resources = loaded
+    view.value = toPptistDocument(cover, loaded.images)
   } catch (failure) {
     if (valid()) failed(failure instanceof Error ? failure.message : '封面读取失败')
   } finally {
+    release()
     if (current === generation) loading.value = false
   }
 }
 onMounted(() => {
-  // 只读取进入视口的卡片，不在列表加载时同时拉取全部文稿和私有素材。
-  observer = new IntersectionObserver(([entry]) => {
-    if (entry.isIntersecting) {
-      visible = true
-      observer?.disconnect()
-      void load()
-    }
-  })
+  // 只读取进入或临近视口的卡片，不在列表加载时同时拉取全部文稿和私有素材。
+  observer = new IntersectionObserver(
+    ([entry]) => {
+      if (entry.isIntersecting) {
+        visible = true
+        observer?.disconnect()
+        void load()
+      }
+    },
+    { rootMargin: '240px 0px' }
+  )
   observer.observe(host.value!)
 })
 watch(
@@ -115,14 +122,12 @@ watch(
     if (visible) void load()
   }
 )
-watch(
-  () => [session.me?.user.id, session.me?.personalActions.includes('deck.read')],
-  () => {
-    if (ownerId !== session.me?.user.id || !session.me?.personalActions.includes('deck.read'))
-      failed('无权读取封面')
-    else if (visible) void load()
-  }
-)
+// 逐项比较：会话被重新读取但账号和读取权限没变时，已生成的封面不必重新请求。
+watch([() => session.me?.user.id, () => session.me?.personalActions.includes('deck.read')], () => {
+  if (ownerId !== session.me?.user.id || !session.me?.personalActions.includes('deck.read'))
+    failed('无权读取封面')
+  else if (visible) void load()
+})
 onBeforeUnmount(() => {
   active = false
   observer?.disconnect()
@@ -153,5 +158,16 @@ onBeforeUnmount(() => {
   min-height: 32px;
   padding: 4px 10px;
   font-size: 13px;
+}
+/* 相对于外层封面区域定位，落在右下角。 */
+.cover-page-count {
+  position: absolute;
+  right: 10px;
+  bottom: 9px;
+  padding: 2px 6px;
+  border-radius: 4px;
+  color: #fff;
+  background: #263547d9;
+  font-size: 12px;
 }
 </style>

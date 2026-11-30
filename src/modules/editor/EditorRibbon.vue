@@ -1,53 +1,48 @@
 <template>
   <section class="editor-ribbon" aria-label="编辑功能区">
-    <div class="office-tabs" role="tablist" aria-label="编辑工具">
-      <button
-        v-for="tab in tabs"
-        :key="tab"
-        role="tab"
-        :id="`ribbon-tab-${tab}`"
-        :aria-controls="`ribbon-panel-${tab}`"
-        :tabindex="active === tab ? 0 : -1"
-        :aria-selected="active === tab"
-        @keydown="tabKeydown($event, (index) => (active = tabs[index]))"
-        @click="active = tab"
-      >
-        {{ tab }}
-      </button>
+    <div class="office-tabs">
+      <div role="tablist" aria-label="编辑工具">
+        <button
+          v-for="tab in tabs"
+          :key="tab"
+          role="tab"
+          :id="`ribbon-tab-${tab}`"
+          aria-controls="ribbon-panel"
+          :tabindex="active === tab ? 0 : -1"
+          :aria-selected="active === tab"
+          @keydown="tabKeydown($event, (index) => (active = tabs[index]))"
+          @click="active = tab"
+        >
+          {{ tab }}
+        </button>
+      </div>
       <span>{{ selection }}</span>
     </div>
     <div
+      id="ribbon-panel"
       class="office-ribbon"
       role="tabpanel"
-      :id="`ribbon-panel-${active}`"
       :aria-labelledby="`ribbon-tab-${active}`"
       :inert="disabled || undefined"
     >
       <div v-show="active === '开始'" class="ribbon-group history-group">
         <div class="ribbon-controls">
-          <button aria-label="撤销" :disabled="!canUndo" @click="undo">
-            <svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true">
-              <path d="M8 4 3 9l5 5M3 9h11a6 6 0 0 1 0 12" />
-            </svg>
+          <button aria-label="撤销" title="撤销（Ctrl + Z）" :disabled="!canUndo" @click="undo">
+            <i-icon-park-outline:back />
           </button>
-          <button aria-label="重做" :disabled="!canRedo" @click="redo">
-            <svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true">
-              <path d="m16 4 5 5-5 5M21 9H10a6 6 0 0 0 0 12" />
-            </svg>
+          <button aria-label="重做" title="重做（Ctrl + Y）" :disabled="!canRedo" @click="redo">
+            <i-icon-park-outline:next />
           </button>
         </div>
-        <small>编辑历史</small>
       </div>
       <div v-show="active === '开始' && textSelected" class="ribbon-group text-group">
-        <RichTextBase :inert="!textSelected || undefined" :aria-disabled="!textSelected" />
-        <small>字体与段落 · 选择文字后编辑</small>
+        <RichTextBase />
       </div>
       <div
         v-show="active === '开始' || active === '插入'"
         :class="['ribbon-group', 'insert-group', { expanded: active === '插入' }]"
       >
         <div id="editor-ribbon-tools" class="ribbon-native"></div>
-        <small>插入对象</small>
       </div>
       <div v-show="active === '排列'" class="ribbon-group">
         <div class="ribbon-controls" role="group" aria-label="组合操作">
@@ -101,7 +96,6 @@
             trigger="click"
             :disabled="!lockedElements.length"
             :persistent="false"
-            :append-to="unlockTrigger?.$el.closest('dialog') ?? 'body'"
             @command="unlock"
             @keydown.esc.stop.prevent="closeUnlockMenu"
           >
@@ -133,6 +127,13 @@
           </ElDropdown>
         </div>
       </div>
+      <div v-show="active === '排列'" class="ribbon-group">
+        <div class="ribbon-controls">
+          <button title="在右侧面板查看并修改选中对象的属性" @click="$emit('panel', '对象')">
+            对象属性
+          </button>
+        </div>
+      </div>
       <p v-show="active === '排列'" class="arrange-selection" role="status">
         {{
           activeElementList.length > 1
@@ -142,23 +143,13 @@
               : '选择一个对象以调整层级'
         }}
       </p>
-      <div v-show="active === '视图'" class="ribbon-group">
-        <div class="ribbon-controls">
-          <button @click="enterScreening">播放预览</button>
-          <button @click="resetCanvas">适应窗口</button>
-          <button @click="$emit('panel', 'AI助手')">AI 助手</button>
-          <button @click="$emit('panel', '对象')">对象属性</button>
-          <button @click="$emit('panel', '资料')">文稿资料</button>
-        </div>
-        <small>视图</small>
-      </div>
     </div>
   </section>
 </template>
 <script setup lang="ts">
 import { computed, inject, nextTick, provide, ref } from 'vue'
 import { storeToRefs } from 'pinia'
-import { useMainStore, useSnapshotStore, useSlidesStore } from '@/store'
+import { useMainStore, useSlidesStore } from '@/store'
 import { ElButton, ElDropdown, ElDropdownItem, ElDropdownMenu } from 'element-plus'
 import type { PPTElement } from '@/types/slides'
 import { ElementOrderCommands } from '@/types/edit'
@@ -167,18 +158,19 @@ import { htmlToText } from '@/utils/common'
 import useLockElement from '@/hooks/useLockElement'
 import useCombineElement from '@/hooks/useCombineElement'
 import useOrderElement from '@/hooks/useOrderElement'
-import useHistorySnapshot from '@/hooks/useHistorySnapshot'
-import useScaleCanvas from '@/hooks/useScaleCanvas'
-import useScreening from '@/hooks/useScreening'
 import RichTextBase from '@/views/Editor/Toolbar/common/RichTextBase.vue'
+import { usePptistDirectives } from '@/directive'
 import { cloudEditorKey, cloudHistoryKey, cloudBrandProtectionKey } from './pptist-context'
 import { tabKeydown } from '../shared/tab-keyboard'
 
 defineProps<{ disabled: boolean }>()
-defineEmits<{ panel: [name: 'AI助手' | '对象' | '资料'] }>()
+defineEmits<{ panel: [name: '对象'] }>()
+// 功能区先于工作台渲染，原生文字工具的提示指令须在这里就绪。
+usePptistDirectives()
 // 原生文字命令与统一历史出口保持同一编辑状态，云端动作不能回放旧整稿快照。
 provide(cloudEditorKey, true)
-const tabs = ['开始', '插入', '排列', '视图']
+// 播放、画布缩放与侧面板开关在页头和页脚各有常驻入口，功能区只放编辑动作。
+const tabs = ['开始', '插入', '排列']
 const active = ref('开始')
 const { handleElement, activeElementList, activeGroupElementId } = storeToRefs(useMainStore())
 const { currentSlide } = storeToRefs(useSlidesStore())
@@ -242,13 +234,8 @@ function closeUnlockMenu() {
   unlockMenu.value?.handleClose()
   unlockTrigger.value?.$el.focus()
 }
-const nativeHistory = storeToRefs(useSnapshotStore())
-const cloudHistory = inject(cloudHistoryKey, null)
-const canUndo = computed(() => cloudHistory?.canUndo.value ?? nativeHistory.canUndo.value)
-const canRedo = computed(() => cloudHistory?.canRedo.value ?? nativeHistory.canRedo.value)
-const { undo, redo } = useHistorySnapshot()
-const { resetCanvas } = useScaleCanvas()
-const { enterScreening } = useScreening()
+// 功能区只在在线编辑器里使用：撤销重做的出口由编辑器的保存流程提供，与画布快捷键是同一个。
+const { canUndo, canRedo, undo, redo } = inject(cloudHistoryKey)!
 const textSelected = computed(
   () =>
     !!handleElement.value &&
@@ -274,9 +261,13 @@ const selection = computed(() => {
   height: 36px;
   display: flex;
   align-items: stretch;
-  gap: 6px;
   padding: 0 20px;
   border-bottom: 1px solid #e7ecf3;
+}
+.office-tabs [role='tablist'] {
+  display: flex;
+  align-items: stretch;
+  gap: 6px;
 }
 .office-tabs button {
   border: 0;
@@ -355,9 +346,6 @@ const selection = computed(() => {
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-.ribbon-group small {
-  display: none;
-}
 .text-group {
   width: 560px;
 }
@@ -401,8 +389,7 @@ const selection = computed(() => {
   border: 0;
   padding: 0;
 }
-.ribbon-native :deep(.left-handler),
-.ribbon-native :deep(.right-handler) {
+.ribbon-native :deep(.left-handler) {
   display: none;
 }
 .ribbon-native :deep(.add-element-handler) {

@@ -41,7 +41,7 @@ function fixture() {
       sent.push({
         path,
         body,
-        key: (options?.headers as Record<string, string>)?.['idempotency-key'],
+        key: new Headers(options?.headers).get('idempotency-key'),
       })
     if (path.endsWith('/exports') && method === 'POST')
       return Promise.resolve(Response.json(f.accepted, { headers: fixtureProtocolHeaders }))
@@ -114,6 +114,19 @@ function fixture() {
   }
 }
 describe('固定版本浏览器导出', () => {
+  it('生成后落盘失败时重试保存原文件和上传键，保存成功前不创建上传', async () => {
+    const f = fixture()
+    await f.runner.snapshot()
+    f.persist.mockRejectedValue(new Error('storage full'))
+    await expect(f.runner.prepare()).rejects.toThrow('storage full')
+    const key = f.state.upload!.createKey
+    await expect(f.runner.publish()).rejects.toThrow('storage full')
+    expect(f.sent.filter((call) => call.path === '/uploads')).toHaveLength(0)
+    f.persist.mockResolvedValue(undefined)
+    await f.runner.publish()
+    expect(f.sent.filter((call) => call.path === '/uploads').map((call) => call.key)).toEqual([key])
+    expect(f.generate).toHaveBeenCalledTimes(1)
+  })
   it('上传失败和重开复用同一文件与原身份，完成响应丢失先核对状态不重复上传或完成', async () => {
     const f = fixture()
     f.failPut()

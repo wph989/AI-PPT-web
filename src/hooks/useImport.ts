@@ -1,5 +1,5 @@
 import { storeToRefs } from 'pinia'
-import { parse, type Shape, type Element, type BaseElement, type Border } from 'pptxtojson'
+import type { Shape, Element, BaseElement, Border } from 'pptxtojson'
 import { readPptxChartData } from '@/modules/editor/chart-adapter'
 import { nanoid } from 'nanoid'
 import tinycolor from 'tinycolor2'
@@ -28,6 +28,16 @@ import type {
   Gradient,
 } from '@/types/slides'
 import type { PptistDocument } from '@/modules/editor/pptist-adapter'
+
+// 解析库体积较大，只在真正读取文件时加载。它没加载成功与文件本身无法解析的恢复方式不同，单独报错。
+export const loadPptxParser = async () => {
+  try {
+    return (await import('pptxtojson')).parse
+  }
+  catch {
+    throw new Error('PPTX 解析组件加载失败，请检查网络后重试。')
+  }
+}
 
 const vAlignMap: Record<string, TextAlignVertical> = {
   'mid': 'middle',
@@ -593,6 +603,16 @@ export default () => {
       shapeList.push(...item.children)
     }
     
+    let parse: Awaited<ReturnType<typeof loadPptxParser>>
+    try {
+      parse = await loadPptxParser()
+    }
+    catch (failure) {
+      if (readOnly) throw failure
+      message.error((failure as Error).message)
+      return false
+    }
+
     // 返回原生导入的完成结果，让业务入口等待解析结束，避免定时猜测导入状态。
     try {
       const json = await parse(await file.arrayBuffer(), {

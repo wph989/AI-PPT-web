@@ -22,7 +22,8 @@ export function editorRecoveryStore(
       try {
         await getDatabase().transaction('rw', getDatabase().drafts, async () => {
           if (!eligible()) throw new Error('编辑资格已失效')
-          await getDatabase().drafts.put(structuredClone(state))
+          // 传入的是队列刚生成、此后不再修改的私有副本，存储写入时自会序列化，不必再拷贝一次。
+          await getDatabase().drafts.put(state)
           // 登出清理与迟到落盘串行；事务提交前失去资格必须回滚，不能重新留下私密正文。
           if (!eligible()) throw new Error('编辑资格已失效')
         })
@@ -40,7 +41,7 @@ export async function readEditorRecovery(
   const state = await getDatabase().drafts.get([ownerId, deckId])
   if (!state) return null
   validateEditorRecovery(state, ownerId, deckId)
-  return structuredClone(state)
+  return state
 }
 
 export async function clearEditorRecovery(ownerId: string): Promise<void> {

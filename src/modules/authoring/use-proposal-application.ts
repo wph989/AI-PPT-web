@@ -1,0 +1,177 @@
+import { ref, type Ref } from 'vue'
+import type {
+  DocumentOperationReceipt,
+  Proposal,
+  ProposalApplicationInput,
+} from '@aippt/protocol/types'
+import { useSession } from '../identity/session'
+import { api, ApiError, isOutcomeUnknown } from '../shared/api'
+import { recoverySession } from '../shared/recovery-storage'
+
+export const proposalStatusNames: Record<Proposal['status'], string> = {
+  preparing: '准备中',
+  awaiting_confirmation: '待确认',
+  applying: '应用中',
+  applied: '已应用',
+  dismissed: '已放弃',
+  stale: '已失效',
+  failed: '失败',
+}
+
+/** 结果尚未确认的提案应用；核对完成前保留原操作身份。 */
+export interface PendingProposal {
+  messageId: string
+  body: ProposalApplicationInput
+  key: string
+  etag?: string
+}
+
+interface ProposalApplicationOptions {
+  deckId(): string
+  canApply(): boolean
+  /** 待核对的操作身份随会话恢复记录一起保存。 */
+  persist(): void
+  notice: Ref<string>
+  error: Ref<string>
+  failure(value: unknown): void
+  refresh(): Promise<void>
+  loadProposals(): Promise<unknown>
+}
+
+/** 提案的确认应用与放弃：操作身份、持久回执核对和手工操作序号都在这里维护。 */
+export function useProposalApplication(options: ProposalApplicationOptions) {
+  const session = useSession()
+  const pendingProposal = ref<PendingProposal | null>(null),
+    proposalPreviews = ref<Record<string, { candidateSha256: string; etag: string } | null>>({}),
+    proposalBusy = ref<string | null>(null)
+  const sequenceKey = () => `aippt:authoring-operation:${session.me?.user.id}:${options.deckId()}`
+  function nextOperationContext() {
+    const key = sequenceKey()
+    const saved = Number(recoverySession.getItem(key) ?? '0')
+    const clientInstanceId = recoverySession.getItem(`${key}:client`) ?? crypto.randomUUID()
+    recoverySession.setItem(`${key}:client`, clientInstanceId)
+    const clientSequence = Number.isSafeInteger(saved) && saved >= 0 ? saved + 1 : 1
+    return { clientInstanceId, clientSequence, undoGroupId: crypto.randomUUID() }
+  }
+  const settleSequence = (command: PendingProposal) =>
+    recoverySession.setItem(sequenceKey(), String(command.body.manualContext!.clientSequence))
+  const readReceipt = async (command: PendingProposal) =>
+    (
+      await api.request<DocumentOperationReceipt>(
+        `/document-operations/${command.body.operationId}`,
+        { schema: 'DocumentOperationReceipt' }
+      )
+    ).data
+  async function applyProposal(proposal: Proposal) {
+    if (
+      proposalBusy.value ||
+      !options.canApply() ||
+      (pendingProposal.value && pendingProposal.value.messageId !== proposal.messageId)
+    )
+      return
+    proposalBusy.value = proposal.id
+    options.error.value = ''
+    let created = false
+    try {
+      if (!pendingProposal.value) {
+        const preview = proposalPreviews.value[proposal.id]
+        if (!preview) throw new Error('请先核对所有修改页面的实际预览。')
+        const body: ProposalApplicationInput = {
+          operationId: crypto.randomUUID(),
+          confirmed: true,
+          candidateSha256: preview.candidateSha256,
+          basis: proposal.basis,
+          manualContext: nextOperationContext(),
+        }
+        pendingProposal.value = {
+          messageId: proposal.messageId,
+          body,
+          key: `proposal-${body.operationId}`,
+          etag: preview.etag,
+        }
+        options.persist()
+        created = true
+      }
+      const command = pendingProposal.value
+      // 响应丢失先读持久回执；404后仍复用原操作ID，不能用新ID再次修改正文。
+      // 本次才生成的操作不会有回执，直接提交。
+      let receipt: DocumentOperationReceipt | null = null
+      if (!created)
+        try {
+          receipt = await readReceipt(command)
+        } catch (value) {
+          if (!(value instanceof ApiError && value.status === 404)) throw value
+        }
+      if (!receipt && !command.etag) {
+        // 旧恢复记录先查回执；确实未受理时补读版本，仍保留原摘要、正文与操作身份。
+        const { etag } = await api.request<Proposal>(`/messages/${command.messageId}/proposal`, {
+          schema: 'Proposal',
+        })
+        if (!etag) throw new Error('提案缺少版本标识，请重新读取后再确认。')
+        command.etag = etag
+        options.persist()
+      }
+      receipt ??= (
+        await api.request<DocumentOperationReceipt>(
+          `/messages/${proposal.messageId}/proposal/applications`,
+          {
+            method: 'POST',
+            body: command.body,
+            idempotencyKey: command.key,
+            etag: command.etag,
+            schema: 'DocumentOperationReceipt',
+          }
+        )
+      ).data
+      settleSequence(command)
+      pendingProposal.value = null
+      options.persist()
+      options.notice.value =
+        receipt.status === 'committed' ? '提案已应用。' : `提案未应用：${receipt.error.message}`
+      await options.refresh()
+    } catch (value) {
+      if (!isOutcomeUnknown(value)) {
+        // 409可能已持久拒绝并消耗序号，仍先查询回执后再释放原操作身份。
+        const command = pendingProposal.value
+        if (command) {
+          try {
+            const receipt = await readReceipt(command)
+            settleSequence(command)
+            options.notice.value =
+              receipt.status === 'committed' ? '原提案操作已应用。' : receipt.error.message
+            pendingProposal.value = null
+          } catch (check) {
+            if (check instanceof ApiError && check.status === 404) pendingProposal.value = null
+          }
+        }
+        options.persist()
+      }
+      options.failure(value)
+      await options.loadProposals()
+    } finally {
+      proposalBusy.value = null
+    }
+  }
+  async function dismissProposal(proposal: Proposal) {
+    if (proposalBusy.value || !options.canApply() || pendingProposal.value) return
+    proposalBusy.value = proposal.id
+    try {
+      const { etag } = await api.request<Proposal>(`/messages/${proposal.messageId}/proposal`, {
+        schema: 'Proposal',
+      })
+      if (!etag) throw new Error('提案缺少版本标识，请重新读取后再放弃。')
+      await api.request(`/messages/${proposal.messageId}/proposal/dismissals`, {
+        method: 'POST',
+        body: {},
+        idempotencyKey: `dismiss-${proposal.id}-${crypto.randomUUID()}`,
+        etag,
+      })
+      await options.loadProposals()
+    } catch (value) {
+      options.failure(value)
+    } finally {
+      proposalBusy.value = null
+    }
+  }
+  return { pendingProposal, proposalPreviews, proposalBusy, applyProposal, dismissProposal }
+}

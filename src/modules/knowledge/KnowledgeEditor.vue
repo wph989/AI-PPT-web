@@ -1,29 +1,29 @@
 <template>
-  <ElDrawer
-    v-model="panelOpen"
-    :with-header="false"
-    @opened="heading?.focus()"
-    :show-close="false"
-    :close-on-click-modal="false"
-    :before-close="close"
-    :append-to-body="false"
-    size="min(760px, calc(100vw - 80px))"
-    ref="dialog"
-    class="knowledge-editor resource-editor-drawer"
-    aria-labelledby="knowledge-editor-title"
+  <EditorDrawer
+    class="knowledge-editor"
+    labelledby="knowledge-editor-title"
     :aria-busy="busy"
+    @dismiss="close"
   >
     <header>
       <div>
-        <h2 id="knowledge-editor-title" ref="heading" tabindex="-1">
+        <h2 id="knowledge-editor-title" tabindex="-1">
           {{ knowledgeId ? '知识库详情' : '新建知识库' }}
         </h2>
         <p class="muted">{{ workspaceId ? '团队共享资源' : '个人资源' }}</p>
       </div>
-      <ElButton :disabled="busy || unknown" @click="close" native-type="button">关闭</ElButton>
+      <ElButton
+        :disabled="busy || unknown"
+        :title="unknown ? '请先核对知识库保存结果，再关闭' : undefined"
+        @click="close"
+        native-type="button"
+      >
+        关闭
+      </ElButton>
     </header>
     <p v-if="error" class="error" role="alert">{{ error }}</p>
     <p v-if="notice" role="status">{{ notice }}</p>
+    <p v-if="readonlyNote" class="design-notice">{{ readonlyNote }}</p>
     <div v-if="discarding" class="design-notice" role="alert">
       <p>有未保存的修改，关闭将放弃这些草稿。</p>
       <ElButton @click="discarding = false" native-type="button">继续编辑</ElButton>
@@ -51,13 +51,17 @@
         资源身份 {{ current.id }} · 修订 {{ current.revision }} · {{ current.documentCount }} 份资料
       </p>
       <p v-if="conflict" class="design-notice">
-        服务器名称：{{ current?.name }}。草稿已保留，请比较后再保存。
+        {{
+          needsRefresh
+            ? '知识库已被其他人更新，当前版本还没有读到。请点“读取当前知识库并保留草稿”，草稿不会丢。'
+            : `服务器名称：${current?.name ?? ''}。草稿已保留，请比较后再保存。`
+        }}
       </p>
       <div class="page-actions">
         <ElButton
           v-if="canManage"
-          class="primary"
-          :disabled="busy || unknown || needsRefresh || (!!knowledgeId && !etag)"
+          :disabled="busy || !!saveBlock"
+          :title="saveBlock || undefined"
           native-type="submit"
           type="primary"
         >
@@ -71,15 +75,15 @@
         </ElButton>
       </div>
     </form>
-  </ElDrawer>
+  </EditorDrawer>
 </template>
 <script setup lang="ts">
-import { ElDrawer, ElButton } from 'element-plus'
-const panelOpen = ref(true)
-
-import { computed, nextTick, onMounted, onBeforeUnmount, reactive, ref, watch } from 'vue'
+import { computed, onMounted, onBeforeUnmount, reactive, ref, watch } from 'vue'
+import { ElButton } from 'element-plus'
 import type { KnowledgeBase, KnowledgeInput, KnowledgePatch } from '@aippt/protocol/types'
-import { api, ApiError } from '../shared/api'
+import { api, ApiError, isOutcomeUnknown, isAccessDenied } from '../shared/api'
+import { managesResource } from '../shared/team-admin'
+import EditorDrawer from '../ui/EditorDrawer.vue'
 import { useSession } from '../identity/session'
 import {
   readKnowledgeCreation,
@@ -100,9 +104,7 @@ const session = useSession(),
   unknown = ref(false),
   conflict = ref(false),
   error = ref(''),
-  notice = ref(''),
-  heading = ref<HTMLElement>()
-const dialog = ref<InstanceType<typeof ElDrawer>>()
+  notice = ref('')
 const draft = reactive({ name: '', description: '' })
 const baseline = ref(''),
   discarding = ref(false),
@@ -126,16 +128,20 @@ const canManage = computed(
     (props.knowledgeId
       ? props.actions.includes('knowledge.manage') &&
         !!current.value &&
-        (current.value.ownerId === session.me?.user.id ||
-          (current.value.visibility === 'workspace' &&
-            [
-              'workspace.read',
-              'workspace.manage',
-              'workspace.members.manage',
-              'workspace.roles.assign',
-            ].every((action) => props.actions.includes(action))))
+        managesResource(current.value, props.actions, session.me?.user.id)
       : props.actions.includes('knowledge.create'))
 )
+// 表单只读时的原因；账号或权限中途变化另有错误提示。
+const readonlyNote = computed(() => {
+  if (canManage.value || accessLost.value) return ''
+  if (!props.knowledgeId) return '当前账号没有创建知识库的权限。'
+  return current.value ? '当前账号只能查看这个知识库，修改名称和说明需要知识库管理权限。' : ''
+})
+// 保存按钮置灰时的原因。
+const saveBlock = computed(() => {
+  if (unknown.value) return '请先核对上一次保存的结果'
+  return needsRefresh.value || (props.knowledgeId && !etag.value) ? '请先读取当前知识库' : ''
+})
 const options = () => (props.workspaceId ? { workspaceId: props.workspaceId } : {})
 let sent:
   | { kind: 'create'; body: KnowledgeInput; key: string }
@@ -175,7 +181,7 @@ function matches(value: KnowledgeBase) {
   )
 }
 function handleFailure(failure: unknown) {
-  if (failure instanceof ApiError && [401, 403, 404].includes(failure.status)) {
+  if (isAccessDenied(failure)) {
     current.value = null
     etag.value = null
     Object.assign(draft, { name: '', description: '' })
@@ -275,16 +281,14 @@ async function save() {
   discarding.value = false
   busy.value = true
   try {
-    if (sent.kind === 'create') {
+    // 创建请求在 perform 里先落盘再发出，这里只冻结它的正文和原键。
+    if (sent.kind === 'create')
       creation = { ownerId, workspaceId: props.workspaceId, body: sent.body, key: sent.key }
-      saveKnowledgeCreation(creation)
-    }
     await perform()
   } catch (failure) {
     if (!valid()) return
     // 超时无法证明服务端未受理；保留原正文和原键，刷新后仍核对同一次创建。
-    unknown.value =
-      !(failure instanceof ApiError) || failure.status >= 500 || [408, 429].includes(failure.status)
+    unknown.value = isOutcomeUnknown(failure)
     conflict.value = failure instanceof ApiError && failure.status === 412
     needsRefresh.value = conflict.value
     if (!unknown.value && creation) {
@@ -296,8 +300,16 @@ async function save() {
       : failure instanceof Error
         ? failure.message
         : '保存失败'
-    if (failure instanceof ApiError && [401, 403, 404].includes(failure.status))
-      handleFailure(failure)
+    if (isAccessDenied(failure)) handleFailure(failure)
+    // 版本冲突后直接读回当前版本，草稿保留；读到了就能比较后再保存，读不到再由用户手动读取。
+    if (conflict.value && props.knowledgeId) {
+      try {
+        await read()
+        needsRefresh.value = false
+      } catch (readFailure) {
+        if (isAccessDenied(readFailure)) handleFailure(readFailure)
+      }
+    }
   } finally {
     busy.value = false
   }
@@ -335,17 +347,13 @@ async function recover() {
     }
   } catch (failure) {
     handleFailure(failure)
-    if (current.value && failure instanceof ApiError && failure.status >= 500)
+    if (current.value && isOutcomeUnknown(failure))
       error.value += '；当前显示上次读取的快照，编辑草稿已保留。'
   } finally {
     busy.value = false
   }
 }
 onMounted(async () => {
-  await nextTick()
-  // 抽屉隔离背景操作与焦点，避免编辑期间误切团队或打开其他资源。
-  panelOpen.value = true
-  heading.value?.focus()
   if (props.knowledgeId) {
     busy.value = true
     try {
@@ -372,7 +380,6 @@ onMounted(async () => {
 })
 onBeforeUnmount(() => {
   active = false
-  panelOpen.value = false
 })
 </script>
 <style scoped>
@@ -390,7 +397,7 @@ onBeforeUnmount(() => {
 .knowledge-editor textarea {
   width: 100%;
   padding: 12px;
-  border: 1px solid #cad6e9;
+  border: 1px solid var(--ui-border);
   border-radius: 6px;
   font: inherit;
   resize: vertical;

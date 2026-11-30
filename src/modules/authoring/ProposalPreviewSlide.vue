@@ -31,6 +31,7 @@
 import { computed, nextTick, onBeforeUnmount, onMounted, provide, ref } from 'vue'
 import ThumbnailElement from '@/views/components/ThumbnailSlide/ThumbnailElement.vue'
 import useSlideBackgroundStyle from '@/hooks/useSlideBackgroundStyle'
+import { loadChart } from '@/views/components/element/ChartElement/async-chart'
 import { injectKeySlideScale } from '@/types/injectKey'
 import type { Slide } from '@/types/slides'
 const props = defineProps<{ slide: Slide; width: number; height: number; fitHeight?: boolean }>()
@@ -60,6 +61,8 @@ onMounted(async () => {
   })
   observer.observe(host.value!)
   try {
+    // 图表渲染器按需加载；含图表的页面等它就绪并挂载后才算可确认，截图不会缺少图表。
+    if (props.slide.elements.some((element) => element.type === 'chart')) await loadChart()
     await nextTick()
     await document.fonts.ready
     await Promise.all([...canvas.value!.querySelectorAll('img')].map((image) => image.decode()))
@@ -68,7 +71,7 @@ onMounted(async () => {
     )
     if (active) emit('ready', props.slide.id)
   } catch {
-    if (active) emit('failed', '候选图片或字体未完成加载，不能确认此预览。')
+    if (active) emit('failed', '候选图片、字体或图表未完成加载，不能确认此预览。')
   }
 })
 onBeforeUnmount(() => {

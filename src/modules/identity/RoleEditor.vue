@@ -1,242 +1,219 @@
 <template>
-  <ElDrawer
-    v-model="panelOpen"
-    :with-header="false"
-    @opened="heading?.focus()"
-    :show-close="false"
-    :close-on-click-modal="false"
-    :before-close="closeOnEscape"
-    :append-to-body="false"
-    size="min(760px, calc(100vw - 80px))"
-    ref="dialog"
-    class="role-editor management-editor resource-editor-drawer"
-    aria-labelledby="role-editor-title"
+  <EditorDrawer
+    class="role-editor management-editor"
+    labelledby="role-editor-title"
     :aria-busy="busy"
+    @dismiss="dismiss"
   >
     <header class="editor-topline">
-      <div>
-        <h3 id="role-editor-title" ref="heading" tabindex="-1">
-          编辑角色 · {{ current?.name ?? roleId }}
-        </h3>
-      </div>
-      <ElButton :disabled="busy || unknown" @click="emit('close')" native-type="button"
-        >关闭角色编辑</ElButton
+      <h3 id="role-editor-title" tabindex="-1">编辑角色 · {{ role?.name ?? roleId }}</h3>
+      <ElButton
+        aria-label="关闭角色编辑"
+        :disabled="!!closeReason"
+        :title="closeReason || undefined"
+        native-type="button"
+        @click="emit('close')"
       >
+        <AppIcon name="close" />
+      </ElButton>
     </header>
-    <p v-if="error" role="alert">{{ error }}</p>
-    <p v-if="notice" role="status">{{ notice }}</p>
-    <ElButton v-if="!catalogReady" :disabled="busy" @click="loadCatalog" native-type="button"
-      >重试读取权限目录</ElButton
-    >
-    <template v-if="current">
+    <p v-if="error" class="error" role="alert">{{ error }}</p>
+    <p v-if="notice" class="design-notice" role="status">{{ notice }}</p>
+    <template v-if="role">
       <form @submit.prevent="save('name')">
         <label
-          >角色名称<input
-            v-model="draftName"
-            required
-            maxlength="120"
-            :disabled="busy || unknown" /></label
-        ><ElButton
-          class="primary"
-          :disabled="busy || unknown || !etag"
-          native-type="submit"
-          type="primary"
-          >保存名称</ElButton
-        >
+          >角色名称<input v-model="name" required maxlength="120" :disabled="busy || unknown"
+        /></label>
+        <div class="editor-actions">
+          <ElButton
+            :disabled="!!nameReason"
+            :title="nameReason || undefined"
+            native-type="submit"
+            type="primary"
+          >
+            保存名称
+          </ElButton>
+        </div>
       </form>
       <form @submit.prevent="save('permissions')">
         <PermissionPicker
           id="role-permission-search"
-          v-model="draftPermissions"
-          :permissions="catalog.filter((item) => item.scope === current?.scope)"
+          v-model="permissionIds"
+          :permissions="scopedPermissions"
           :disabled="busy || unknown"
         />
-        <ElButton
-          class="primary"
-          :disabled="busy || unknown || !etag || !catalogReady"
-          native-type="submit"
-          type="primary"
-        >
-          保存权限
-        </ElButton>
+        <div class="editor-actions">
+          <ElButton
+            :disabled="!!permissionsReason"
+            :title="permissionsReason || undefined"
+            native-type="submit"
+            type="primary"
+          >
+            保存权限
+          </ElButton>
+        </div>
       </form>
-      <p v-if="current.system">系统角色不可删除，内置管理员的最小权限由服务器保护。</p>
-      <template v-else
-        ><ElButton
-          :disabled="busy || unknown || !etag"
-          @click="confirmDelete = true"
+      <p v-if="role.system" class="muted">系统角色不可删除，内置管理员的最小权限由服务器保护。</p>
+      <template v-else>
+        <ElButton
+          :disabled="!!writeReason"
+          :title="writeReason || undefined"
           native-type="button"
+          @click="confirmDelete = true"
         >
           删除角色
         </ElButton>
         <div v-if="confirmDelete" role="alertdialog" aria-labelledby="delete-role-title">
-          <h4 id="delete-role-title">删除 {{ current.name }}？</h4>
+          <h4 id="delete-role-title">删除 {{ role.name }}？</h4>
           <p>已有绑定的角色须先重新分配，服务器会拒绝删除。</p>
-          <ElButton :disabled="busy" @click="remove" native-type="button">确认删除</ElButton
-          ><ElButton :disabled="busy" @click="confirmDelete = false" native-type="button"
-            >返回</ElButton
-          >
-        </div></template
-      >
+          <div class="row-actions">
+            <ElButton
+              :disabled="!!writeReason"
+              :title="writeReason || undefined"
+              native-type="button"
+              @click="remove"
+            >
+              确认删除
+            </ElButton>
+            <ElButton :disabled="busy" native-type="button" @click="confirmDelete = false">
+              返回
+            </ElButton>
+          </div>
+        </div>
+      </template>
     </template>
     <div class="editor-actions">
-      <ElButton :disabled="busy" @click="reload(false)" native-type="button">
-        {{ unknown ? '核对变更结果' : '读取当前角色并保留草稿' }}
+      <ElButton :disabled="busy" native-type="button" @click="draft.load()">
+        {{ unknown ? '核对变更结果' : role ? '读取当前角色并保留草稿' : '重新读取角色' }}
       </ElButton>
     </div>
-  </ElDrawer>
+  </EditorDrawer>
 </template>
 <script setup lang="ts">
-import { ElDrawer, ElButton } from 'element-plus'
-const panelOpen = ref(true)
-
-import { nextTick, onBeforeUnmount, onMounted, ref } from 'vue'
-import type { Role, Permission, PermissionList } from '@aippt/protocol/types'
+import { computed, onMounted, ref } from 'vue'
+import { ElButton } from 'element-plus'
+import type { Permission, Role } from '@aippt/protocol/types'
 import { api, ApiError } from '../shared/api'
+import AppIcon from '../ui/AppIcon.vue'
+import EditorDrawer from '../ui/EditorDrawer.vue'
 import PermissionPicker from '../ui/PermissionPicker.vue'
-const props = defineProps<{ roleId: string }>()
+import { sameIds, useVersionedDraft } from '../shared/versioned-draft'
+
+/**
+ * 编辑一个角色：改名称、改权限集合，或删除自定义角色。三项分别带着当前版本提交。
+ * 权限目录由页面提供，抽屉不再自己读一遍。
+ */
+const props = defineProps<{
+  roleId: string
+  /** 完整的权限目录。 */
+  permissions: Permission[]
+  /** 权限目录已经读全；没有读全时不能保存权限。 */
+  permissionsReady: boolean
+}>()
 const emit = defineEmits<{ close: []; changed: [] }>()
-const heading = ref<HTMLElement>(),
-  current = ref<Role | null>(null),
-  catalog = ref<Permission[]>([]),
-  catalogReady = ref(false)
-const draftName = ref(''),
-  draftPermissions = ref<string[]>([]),
-  etag = ref<string | null>(null),
-  busy = ref(false),
-  unknown = ref(false),
-  confirmDelete = ref(false),
-  error = ref(''),
-  notice = ref('')
-const dialog = ref<InstanceType<typeof ElDrawer>>()
-function closeOnEscape() {
-  if (busy.value || unknown.value) return
+
+type Sent =
+  | { kind: 'name'; name: string }
+  | { kind: 'permissions'; permissionIds: string[] }
+  | { kind: 'delete' }
+const name = ref(''),
+  permissionIds = ref<string[]>([]),
+  confirmDelete = ref(false)
+const permissionName = (id: string) =>
+  props.permissions.find((permission) => permission.id === id)?.name ?? id
+const path = `/roles/${props.roleId}`
+const draft = useVersionedDraft<Role, Sent>({
+  read: () => api.request<Role>(path, { schema: 'Role' }),
+  adopt(current) {
+    name.value = current.name
+    permissionIds.value = [...current.permissionIds]
+  },
+  matches: (sent, current) =>
+    sent.kind === 'name'
+      ? sent.name === current.name
+      : sent.kind === 'permissions' && sameIds(sent.permissionIds, current.permissionIds),
+  describe: (current, sent) =>
+    sent?.kind === 'delete'
+      ? '角色仍然存在：删除没有生效，可以重新删除。'
+      : `当前名称：${current.name}；当前权限：${current.permissionIds.map(permissionName).join('、') || '无'}。草稿已保留，请比较后保存。`,
+  onReadFailure(failure, sent) {
+    // 删除的结果未知，核对时角色已经读不到：删除已经生效。
+    if (!(failure instanceof ApiError) || failure.status !== 404 || sent?.kind !== 'delete')
+      return false
+    emit('changed')
+    emit('close')
+    return true
+  },
+  texts: {
+    readFailed: '角色读取失败',
+    writeFailed: '角色保存失败',
+    confirmed: '已核对：当前角色与发送内容一致。',
+    conflict: '角色已更新，草稿已保留。请读取当前角色后比较。',
+    unknown: '尚未确认变更结果，请核对当前角色。',
+  },
+})
+const { current: role, etag, busy, saving, unknown, error, notice } = draft
+const scopedPermissions = computed(() =>
+  props.permissions.filter((permission) => permission.scope === role.value?.scope)
+)
+
+/** 三项写入共同的置灰原因；可以提交时为空。 */
+const writeReason = computed(() => {
+  if (busy.value) return '正在处理，请稍候'
+  if (unknown.value) return '上次变更的结果待核对，请先核对'
+  return etag.value ? '' : '手里的版本已失效，请先读取当前角色'
+})
+const nameReason = computed(() => writeReason.value || (name.value.trim() ? '' : '请填写角色名称'))
+const permissionsReason = computed(
+  () => writeReason.value || (props.permissionsReady ? '' : '权限目录尚未读取完成')
+)
+const closeReason = computed(() => {
+  if (saving.value) return '正在保存，完成后才能关闭'
+  return unknown.value ? '上次变更的结果待核对，核对后才能关闭' : ''
+})
+function dismiss() {
+  if (closeReason.value) return
   if (confirmDelete.value) confirmDelete.value = false
   else emit('close')
 }
-let sent: {
-  kind: 'name' | 'permissions' | 'delete'
-  name: string
-  permissionIds: string[]
-} | null = null
-const sameIds = (a: string[], b: string[]) => [...a].sort().join(',') === [...b].sort().join(',')
-async function reload(initial: boolean) {
-  if (busy.value) return
-  busy.value = true
-  error.value = ''
-  try {
-    const result = await api.request<Role>(`/roles/${props.roleId}`, { schema: 'Role' })
-    current.value = result.data
-    etag.value = result.etag
-    if (initial) {
-      draftName.value = result.data.name
-      draftPermissions.value = [...result.data.permissionIds]
-    } else {
-      const confirmed =
-        sent?.kind === 'name'
-          ? sent.name === result.data.name
-          : sent?.kind === 'permissions' && sameIds(sent.permissionIds, result.data.permissionIds)
-      notice.value =
-        unknown.value && confirmed
-          ? '已核对：当前角色与发送内容一致。'
-          : `当前名称：${result.data.name}；当前权限：${result.data.permissionIds.map((id) => catalog.value.find((p) => p.id === id)?.name ?? id).join('、') || '无'}。草稿已保留，请比较后保存。`
-    }
-    unknown.value = false
-    sent = null
-  } catch (failure) {
-    if (failure instanceof ApiError && failure.status === 404 && sent?.kind === 'delete') {
-      emit('changed')
-      emit('close')
-    } else error.value = failure instanceof Error ? failure.message : '角色读取失败'
-  } finally {
-    busy.value = false
-  }
-}
+
 async function save(kind: 'name' | 'permissions') {
-  if (busy.value || unknown.value || !etag.value || (kind === 'permissions' && !catalogReady.value))
-    return
-  busy.value = true
-  error.value = ''
-  notice.value = ''
-  sent = { kind, name: draftName.value, permissionIds: [...draftPermissions.value] }
-  try {
-    const result = await api.request<Role>(
-      `/roles/${props.roleId}${kind === 'permissions' ? '/permissions' : ''}`,
-      {
-        method: kind === 'permissions' ? 'PUT' : 'PATCH',
-        body: kind === 'permissions' ? { permissionIds: sent.permissionIds } : { name: sent.name },
-        etag: etag.value,
-        schema: 'Role',
-      }
-    )
-    current.value = result.data
-    etag.value = result.etag
-    sent = null
-    notice.value = kind === 'name' ? '角色名称已保存。' : '角色权限已保存。'
-    emit('changed')
-  } catch (failure) {
-    failed(failure)
-  } finally {
-    busy.value = false
-  }
-}
-function failed(failure: unknown) {
-  if (failure instanceof ApiError && failure.status < 500) {
-    error.value =
-      failure.status === 412 ? '角色已更新，草稿已保留。请读取当前角色后比较。' : failure.message
-    if (failure.status === 412 || failure.status === 403) etag.value = null
-  } else {
-    unknown.value = true
-    error.value = '尚未确认变更结果，请核对当前角色。'
-  }
+  const version = etag.value
+  if (!version || (kind === 'name' ? nameReason.value : permissionsReason.value)) return
+  const nextName = name.value.trim(),
+    nextIds = [...permissionIds.value]
+  const saved = await (kind === 'name'
+    ? draft.submit({ kind, name: nextName }, () =>
+        api.request<Role>(path, {
+          method: 'PATCH',
+          body: { name: nextName },
+          etag: version,
+          schema: 'Role',
+        })
+      )
+    : draft.submit({ kind, permissionIds: nextIds }, () =>
+        api.request<Role>(`${path}/permissions`, {
+          method: 'PUT',
+          body: { permissionIds: nextIds },
+          etag: version,
+          schema: 'Role',
+        })
+      ))
+  if (!saved) return
+  role.value = saved.data
+  notice.value = kind === 'name' ? '角色名称已保存。' : '角色权限已保存。'
+  emit('changed')
 }
 async function remove() {
-  if (busy.value || unknown.value || !etag.value) return
-  busy.value = true
-  notice.value = ''
-  error.value = ''
-  sent = { kind: 'delete', name: '', permissionIds: [] }
-  try {
-    await api.request(`/roles/${props.roleId}`, { method: 'DELETE', etag: etag.value })
-    emit('changed')
-    emit('close')
-  } catch (failure) {
-    failed(failure)
-  } finally {
-    busy.value = false
-  }
+  const version = etag.value
+  if (!version || writeReason.value) return
+  const removed = await draft.submit({ kind: 'delete' }, async () => {
+    await api.request(path, { method: 'DELETE', etag: version })
+    return { etag: null }
+  })
+  if (!removed) return
+  emit('changed')
+  emit('close')
 }
-async function loadCatalog() {
-  if (busy.value) return
-  busy.value = true
-  catalogReady.value = false
-  error.value = ''
-  const items: Permission[] = []
-  try {
-    let cursor: string | null = null
-    do {
-      const result: { data: PermissionList } = await api.request<PermissionList>(
-        `/permissions${cursor ? `?cursor=${encodeURIComponent(cursor)}` : ''}`,
-        { schema: 'PermissionList' }
-      )
-      items.push(...result.data.items)
-      cursor = result.data.nextCursor
-    } while (cursor)
-    catalog.value = items
-    catalogReady.value = true
-  } catch (failure) {
-    error.value = failure instanceof Error ? failure.message : '权限目录读取失败'
-  } finally {
-    busy.value = false
-  }
-}
-onMounted(async () => {
-  await nextTick()
-  // 与资源编辑一致使用原生模态，权限修改期间背景账号和团队列表不可误操作。
-  panelOpen.value = true
-  heading.value?.focus()
-  await reload(true)
-  await loadCatalog()
-})
-onBeforeUnmount(() => (panelOpen.value = false))
+onMounted(() => draft.load())
 </script>

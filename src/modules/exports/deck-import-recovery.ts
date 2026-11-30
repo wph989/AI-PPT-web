@@ -71,17 +71,36 @@ export async function saveDeckImport(state: DeckImportState, valid: () => boolea
   await validateDeckImportState(state, state.ownerId)
   await getDatabase().transaction('rw', getDatabase().imports, async () => {
     if (!valid()) throw new Error('导入资格已失效。')
+    const stored = await getDatabase().imports.get(state.ownerId)
+    if (stored && stored.importKey !== state.importKey)
+      throw new Error('另一份导入正在使用恢复记录，请重新打开文件核对。')
     await getDatabase().imports.put(structuredClone(state))
     // 与登出清理串行，防止迟到响应重新留下私密 Office 原件。
     if (!valid()) throw new Error('导入资格已失效。')
   })
 }
 
-export async function readDeckImport(ownerId: string) {
+export async function readDeckImport(ownerId: string, observed: (key: string | null) => void) {
   const state = await getDatabase().imports.get(ownerId)
   if (!state) return null
+  // 即使内容校验失败，用户清理时也只能删除本次实际读到的那份记录。
+  observed(typeof state.importKey === 'string' ? state.importKey : null)
   await validateDeckImportState(state, ownerId)
   return state
 }
 
-export const removeDeckImport = (ownerId: string) => getDatabase().imports.delete(ownerId)
+export function removeDeckImport(ownerId: string, expectedKey: string | null) {
+  const db = getDatabase()
+  return db.transaction('rw', db.imports, async () => {
+    const stored = await db.imports.get(ownerId)
+    if (!stored) return true
+    // 标签页共用此表；核对和删除必须在同一事务里，期间其他页不能替换这条记录。
+    const key = typeof stored.importKey === 'string' ? stored.importKey : null
+    if (key !== expectedKey) return false
+    await db.imports.delete(ownerId)
+    return true
+  })
+}
+
+/** 退出登录时清除该账号的私有文件，包括其他标签页留下的恢复记录。 */
+export const clearDeckImports = (ownerId: string) => getDatabase().imports.delete(ownerId)

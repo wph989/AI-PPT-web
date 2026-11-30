@@ -1,0 +1,64 @@
+/* 模型管理的列表与编辑器共用的样式；只属于某一个组件的规则写在那个组件里。由 AiManagement.vue 引入一次。 */
+
+/* 列表：模型标识在模型清单和调用记录里都按等宽字体显示，过长时可以断行。 */
+.ai-catalog .model-key {
+  overflow-wrap: anywhere;
+  font-family: Consolas, monospace;
+}
+
+/* 编辑器：供应商、模型、调用详情三个抽屉，以及嵌在页面里的功能绑定编辑器。 */
+.ai-editor .editor-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 19px 20px;
+}
+.ai-editor .editor-wide {
+  grid-column: 1 / -1;
+}
+.ai-editor fieldset > label {
+  display: grid;
+  gap: 7px;
+  align-content: start;
+  margin: 0;
+}
+.ai-editor fieldset small {
+  color: #52647d;
+  font-size: 13px;
+  line-height: 1.7;
+}
+.ai-editor .editor-actions {
+  display: flex;
+  gap: 12px;
+  margin-top: 20px;
+}
+.ai-editor form > .editor-actions {
+  justify-content: flex-end;
+  padding-top: 18px;
+  border-top: 1px solid #e3e9f2;
+}
+.ai-editor .editor-actions:empty {
+  display: none;
+}
+.ai-editor .ai-readonly-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 14px;
+  margin: 18px 0;
+}
+.ai-editor .ai-readonly-grid > div {
+  min-width: 0;
+  padding: 13px;
+  border-radius: 6px;
+  background: #f5f7fb;
+  overflow-wrap: anywhere;
+}
+.ai-editor .ai-readonly-grid dt {
+  margin-bottom: 6px;
+  color: #52647d;
+  font-size: 13px;
+}
+.ai-editor .ai-readonly-grid dd {
+  margin: 0;
+  font-size: 15px;
+  line-height: 1.7;
+}

@@ -22,23 +22,23 @@
           :label="`${value} 条`"
         />
       </ElSelect>
-      <ElButton :disabled="disabled || page <= 1" @click="emit('previous')"
+      <ElButton ref="previousButton" :disabled="disabled || page <= 1" @click="move('previous')"
         ><AppIcon name="back" />上一页</ElButton
       >
-      <ElButton :disabled="disabled || !hasNext" @click="emit('next')"
+      <ElButton ref="nextButton" :disabled="disabled || !hasNext" @click="move('next')"
         >下一页<AppIcon name="arrow"
       /></ElButton>
     </div>
   </footer>
 </template>
 <script setup lang="ts">
-import { computed, ref } from 'vue'
+import { computed, nextTick, ref, watch } from 'vue'
 import { ElButton, ElOption, ElSelect } from 'element-plus'
 import AppIcon from './AppIcon.vue'
 const pagerRoot = ref<HTMLElement>()
 // 原生 dialog 位于浏览器顶层，弹层需挂载到其中；独立页面仍挂载到 body 以免被卡片裁切。
 const popupContainer = computed(() => pagerRoot.value?.closest('dialog') ?? undefined)
-defineProps<{
+const props = defineProps<{
   id: string
   page: number
   count: number
@@ -54,6 +54,34 @@ const emit = defineEmits<{
   size: [value: number]
   'update:size': [value: number]
 }>()
+type Direction = 'previous' | 'next'
+const previousButton = ref<InstanceType<typeof ElButton>>(),
+  nextButton = ref<InstanceType<typeof ElButton>>()
+/** 正在读取的那次翻页；读取期间按钮被禁用，焦点会掉回页面，读完要还回来。 */
+let moving: Direction | null = null
+async function move(direction: Direction) {
+  if (direction === 'next') emit('next')
+  else emit('previous')
+  await nextTick()
+  moving = props.disabled ? direction : null
+}
+watch(
+  () => props.disabled,
+  async (disabled) => {
+    const direction = moving
+    if (disabled || !direction) return
+    moving = null
+    await nextTick()
+    // 焦点已被别处接走（例如读取失败的提示）时不抢。
+    if (document.activeElement && document.activeElement !== document.body) return
+    const buttons = { previous: previousButton.value?.ref, next: nextButton.value?.ref }
+    // 翻到头时原按钮已禁用，交给另一个方向。
+    const target = buttons[direction]?.disabled
+      ? buttons[direction === 'next' ? 'previous' : 'next']
+      : buttons[direction]
+    target?.focus()
+  }
+)
 function changeSize(value: unknown) {
   emit('update:size', Number(value))
   emit('size', Number(value))

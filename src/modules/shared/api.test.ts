@@ -10,8 +10,33 @@ function clientFixture() {
   return new ApiClient(runtime)
 }
 import { afterEach, expect, test, vi } from 'vitest'
-import { ApiClient, ApiError } from './api'
+import { ApiClient, ApiError, isOutcomeUnknown } from './api'
 afterEach(() => vi.unstubAllGlobals())
+
+test('只有无法确定是否执行的写入失败才算结果未知', () => {
+  const failure = (status: number, code = 'HTTP_ERROR', requestNotSent = false) =>
+    new ApiError(status, code, '失败', null, requestNotSent)
+  for (const unknown of [
+    new TypeError('Failed to fetch'),
+    failure(500),
+    failure(502, 'RESPONSE_INVALID'),
+    failure(408),
+    failure(429),
+    failure(409, 'PROTOCOL_VERSION_MISMATCH'),
+  ])
+    expect(isOutcomeUnknown(unknown)).toBe(true)
+  for (const settled of [
+    failure(400),
+    failure(401),
+    failure(403),
+    failure(404),
+    failure(409),
+    failure(412),
+    failure(413, 'REQUEST_TOO_LARGE', true),
+    failure(409, 'PROTOCOL_VERSION_MISMATCH', true),
+  ])
+    expect(isOutcomeUnknown(settled)).toBe(false)
+})
 
 test('UTF-8容量预检阻止超限外发，文稿正文按公开规则允许超过1 MiB', async () => {
   const fetch = vi.fn().mockResolvedValue(new Response('{}', { headers }))

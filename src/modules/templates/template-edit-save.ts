@@ -2,7 +2,7 @@ import type { Dexie, Table } from 'dexie'
 import { recoveryDatabase } from '../shared/recovery-storage'
 import type { Accepted, NewTemplateVersion, Template } from '@aippt/protocol/types'
 import { publicValidator } from '@aippt/protocol/validate'
-import { api, ApiError } from '../shared/api'
+import { api, ApiError, isOutcomeUnknown } from '../shared/api'
 import { fileSha256 } from '../shared/asset-upload'
 import {
   resumeTemplateUpload,
@@ -29,7 +29,9 @@ const getDatabase = recoveryDatabase<
   database.version(1).stores({ saves: '[ownerId+templateId], ownerId' })
 })
 
-async function validate(state: TemplateEditSave, ownerId: string, templateId: string) {
+const mismatch = '本地模板保存记录与当前账号、模板或原件不一致。'
+/** 记录的归属、请求身份和原件登记是否自洽。不读原件内容：摘要只在从本机读回时核对。 */
+function inspect(state: TemplateEditSave, ownerId: string, templateId: string) {
   if (
     state.ownerId !== ownerId ||
     state.templateId !== templateId ||
@@ -41,10 +43,9 @@ async function validate(state: TemplateEditSave, ownerId: string, templateId: st
     state.blob.size !== state.input.sizeBytes ||
     publicValidator.check('UploadInput', state.input).length ||
     state.input.purpose !== 'template' ||
-    state.input.mimeType !== templateMime ||
-    (await fileSha256(state.blob)) !== state.input.sha256
+    state.input.mimeType !== templateMime
   )
-    throw new Error('本地模板保存记录与当前账号、模板或原件不一致。')
+    throw new Error(mismatch)
   if (
     state.command &&
     (publicValidator.check('NewTemplateVersion', state.command.body).length ||
@@ -60,7 +61,8 @@ async function validate(state: TemplateEditSave, ownerId: string, templateId: st
     throw new Error('本地模板保存回执无效。')
 }
 export async function saveTemplateEdit(state: TemplateEditSave, valid: () => boolean) {
-  await validate(state, state.ownerId, state.templateId)
+  // 保存流程每走一步都要落盘。内存里的原件在生成时已经算过摘要，这里不再重读整份文件。
+  inspect(state, state.ownerId, state.templateId)
   await getDatabase().transaction('rw', getDatabase().saves, async () => {
     if (!valid()) throw new Error('模板保存资格已变化。')
     await getDatabase().saves.put(structuredClone(state))
@@ -71,7 +73,8 @@ export async function saveTemplateEdit(state: TemplateEditSave, valid: () => boo
 export async function readTemplateEdit(ownerId: string, templateId: string) {
   const state = await getDatabase().saves.get([ownerId, templateId])
   if (!state) return null
-  await validate(state, ownerId, templateId)
+  inspect(state, ownerId, templateId)
+  if ((await fileSha256(state.blob)) !== state.input.sha256) throw new Error(mismatch)
   return state
 }
 export const removeTemplateEdit = (ownerId: string, templateId: string) =>
@@ -157,12 +160,11 @@ export async function resumeTemplateEdit(
     await save()
     return data
   } catch (failure) {
+    // 仅首次发送且服务器确定没有执行时可以结束；登录或权限变化恢复后仍按原请求继续。
     if (
       !previouslyAttempted &&
-      failure instanceof ApiError &&
-      failure.status >= 400 &&
-      failure.status < 500 &&
-      ![401, 403, 408, 429].includes(failure.status)
+      !isOutcomeUnknown(failure) &&
+      !(failure instanceof ApiError && [401, 403].includes(failure.status))
     ) {
       state.rejected = true
       await save()

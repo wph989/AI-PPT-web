@@ -755,8 +755,10 @@ test('资料条件变化失败清空快照，状态和类型传到接口，索�
     }
   )
   const panel = await sources(page)
-  await expect.poll(() => modelRead).toBe(true)
+  // 索引与可用模型在第一次打开页签时才读取。
+  expect(modelRead).toBe(false)
   await panel.getByRole('tab', { name: '索引与模型', exact: true }).click()
+  await expect.poll(() => modelRead).toBe(true)
   await expect(panel.getByRole('button', { name: '完整重建索引' })).toBeVisible()
   await panel.getByRole('tab', { name: '文档', exact: true }).click()
   await expect(panel.getByLabel('原件文件')).toBeDisabled()

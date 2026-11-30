@@ -6,21 +6,30 @@
     </p>
     <p v-if="!allowed" role="status">需要资料检索及文稿读取权限。</p>
     <template v-else>
-      <ElButton :disabled="busy || !!command" @click="loadDecks()" native-type="button"
-        >读取可用文稿</ElButton
+      <ElButton
+        :disabled="busy || decks.busy || !!command"
+        :title="command ? '当前这次检索结束后才能刷新文稿' : undefined"
+        @click="decks.reload()"
+        native-type="button"
       >
+        刷新可用文稿
+      </ElButton>
+      <p v-if="decksLoaded && !decks.items.length" role="status">
+        还没有可以用来检索的文稿。检索按某一份文稿的来源设置执行，请先创建文稿。
+      </p>
       <form @submit.prevent="search">
         <label
           >检索文稿<select v-model="deckId" aria-label="检索文稿" :disabled="busy || !!command">
             <option value="">请选择文稿</option>
-            <option v-for="deck in decks" :key="deck.id" :value="deck.id">{{ deck.title }}</option>
+            <option v-for="deck in decks.items" :key="deck.id" :value="deck.id">
+              {{ deck.title }}
+            </option>
           </select></label
         >
         <LoadMoreButton
-          v-if="deckCursor"
-          native-type="button"
-          :disabled="busy || !!command"
-          @click="loadDecks(true)"
+          v-if="decks.nextCursor"
+          :disabled="busy || decks.busy || !!command"
+          @click="decks.more()"
         >
           加载更多文稿
         </LoadMoreButton>
@@ -33,9 +42,13 @@
         <label
           >检索关键词<input v-model="query" maxlength="2000" :disabled="busy || !!command"
         /></label>
-        <ElButton :disabled="busy || !!command || !deckId || !query.trim()" native-type="submit"
-          >试用检索</ElButton
+        <ElButton
+          :disabled="busy || !!searchBlock"
+          :title="searchBlock || undefined"
+          native-type="submit"
         >
+          试用检索
+        </ElButton>
       </form>
       <ElButton v-if="command" :disabled="busy" @click="reconcile" native-type="button">
         {{ command.taskId ? '刷新检索结果' : '核对原检索请求' }}
@@ -48,8 +61,10 @@
       >
         重新检索
       </ElButton>
-      <p v-if="busy" role="status">正在读取检索状态…</p>
-      <p v-if="error" class="error" role="alert">{{ error }}</p>
+      <p v-if="busy || decks.busy" role="status">
+        {{ busy ? busyText : '正在读取可用文稿…' }}
+      </p>
+      <p v-if="error || decks.error" class="error" role="alert">{{ error || decks.error }}</p>
       <template v-if="result">
         <p v-if="result.outcome === 'empty'" role="status">当前来源没有匹配内容。</p>
         <p v-if="result.outcome === 'pending'" role="status">检索任务正在处理，请刷新结果。</p>
@@ -63,14 +78,16 @@
           <p>{{ hit.excerpt }}</p>
           <small v-if="hit.kind === 'web'" class="result-meta">
             <a
-              v-if="safeLink(hit.url)"
-              :href="safeLink(hit.url)"
+              v-if="externalLink(hit.url, true)"
+              :href="externalLink(hit.url, true)"
               target="_blank"
               rel="noopener noreferrer"
               >打开网页来源</a
             >
             <span v-else>未提供网页地址</span>
-            · 许可{{ licenseNames[hit.licenseStatus] }} · 抓取于{{ formatFetchedAt(hit.fetchedAt) }}
+            · 许可{{ licenseNames[hit.licenseStatus] }} · 抓取于{{
+              formatDateTime(hit.fetchedAt, '时间未知')
+            }}
           </small>
           <small v-else class="result-meta"
             >{{ hit.location || '未提供来源位置' }} · 版本
@@ -82,10 +99,8 @@
   </section>
 </template>
 <script setup lang="ts">
-import LoadMoreButton from '../ui/LoadMoreButton.vue'
+import { computed, onBeforeUnmount, reactive, ref, watch } from 'vue'
 import { ElButton } from 'element-plus'
-
-import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import type {
   KnowledgeBase,
   Deck,
@@ -95,21 +110,27 @@ import type {
   SearchResult,
   Accepted,
 } from '@aippt/protocol/types'
-import { api, ApiError } from '../shared/api'
+import { api, isOutcomeUnknown, isAccessDenied } from '../shared/api'
+import { useAppendList } from '../shared/cursor-list'
+import { formatDateTime } from '../shared/format'
 import { useSession } from '../identity/session'
-const props = defineProps<{ knowledge: KnowledgeBase; actions: string[] }>()
+import LoadMoreButton from '../ui/LoadMoreButton.vue'
+import { externalLink, licenseNames } from './source-links'
+// shown：检索页签当前是否显示；面板随工作区一起创建，第一次显示时才读取可用文稿。
+const props = defineProps<{ knowledge: KnowledgeBase; actions: string[]; shown: boolean }>()
 const emit = defineEmits<{ locked: [boolean] }>()
 const session = useSession()
 const allowed = computed(
   () =>
     props.actions.includes('source.search') && !!session.me?.personalActions.includes('deck.read')
 )
-const decks = ref<Deck[]>([]),
-  deckCursor = ref<string | null>(null),
+// 可用文稿是否已经读到；没读到时回到页签或点“重新检索”会再读一次。
+const decksLoaded = ref(false),
   deckId = ref(''),
   query = ref(''),
   kind = ref<SearchInput['kind']>('knowledge'),
   busy = ref(false),
+  busyText = ref(''),
   error = ref(''),
   result = ref<SearchResult | null>(null)
 const command = ref<{
@@ -118,61 +139,86 @@ const command = ref<{
   taskId?: string
   attempted?: boolean
 } | null>(null)
+// “试用检索”置灰时的原因；读取中另有可见状态。
+const searchBlock = computed(() => {
+  if (command.value)
+    return command.value.taskId
+      ? '当前这次检索结束后，点“重新检索”再开始下一次'
+      : '请先核对原检索请求'
+  if (!deckId.value) return '请先选择检索文稿'
+  return query.value.trim() ? '' : '请输入检索关键词'
+})
 let epoch = 0
 const ownerId = session.me?.user.id ?? ''
+const denied = (failure: unknown) => isAccessDenied(failure)
+// 检索要选一份文稿；文稿列表的读取状态独立于检索请求。
+const decks = reactive(
+  useAppendList<Deck>({
+    canRead: () => allowed.value,
+    key: (deck) => deck.id,
+    failureText: '可用文稿读取失败',
+    async read(cursor) {
+      const params = new URLSearchParams({ limit: '20' })
+      if (cursor) params.set('cursor', cursor)
+      const { data } = await api.request<DeckList>(`/decks?${params}`, { schema: 'DeckList' })
+      decksLoaded.value = true
+      return data
+    },
+    onFailure(failure) {
+      if (!denied(failure)) return
+      result.value = null
+      forgetDecks()
+    },
+  })
+)
+// 读取被拒：已读到的文稿和当前选择一并作废，失败说明保留。
+function forgetDecks() {
+  decks.items = []
+  decks.nextCursor = null
+  decksLoaded.value = false
+  deckId.value = ''
+}
 watch(
   [() => props.actions.join(','), () => session.me?.user.id],
   () => {
     epoch++
     if (!allowed.value) {
-      decks.value = []
-      deckCursor.value = null
-      deckId.value = ''
+      // 权限收回时连同在途的读取一起作废。
+      decks.clear()
+      forgetDecks()
       command.value = null
       result.value = null
-      error.value = '当前没有资料检索或文稿读取权限。'
+      error.value = ''
     }
   },
   { flush: 'sync' }
 )
-// 尚无任务身份的检索不能随切库销毁，否则未知受理只能换键重发。
+// 尚无任务身份的检索不能随切库销毁，否则未知受理只能换键重发；读取文稿和结果不占用工作区。
 watch(
-  () => busy.value || (!!command.value && !command.value.taskId),
+  () => !!command.value && !command.value.taskId,
   (locked) => emit('locked', locked),
   { immediate: true }
 )
 let active = true
 const scope = () =>
   props.knowledge.workspaceId ? { workspaceId: props.knowledge.workspaceId } : {}
-async function run(action: () => Promise<void>) {
+async function run(action: () => Promise<void>, text = '正在读取检索状态…') {
   if (busy.value) return
   busy.value = true
+  busyText.value = text
   error.value = ''
   try {
     await action()
   } catch (failure) {
     if (!active) return
-    if (failure instanceof ApiError && [401, 403, 404].includes(failure.status)) {
+    if (denied(failure)) {
       result.value = null
-      decks.value = []
-      deckId.value = ''
-      deckCursor.value = null
+      forgetDecks()
     }
     error.value = failure instanceof Error ? failure.message : '检索失败'
   } finally {
     if (active) busy.value = false
   }
-}
-async function loadDecks(append = false) {
-  if (!allowed.value) return
-  await run(async () => {
-    const params = new URLSearchParams({ limit: '20' })
-    if (append && deckCursor.value) params.set('cursor', deckCursor.value)
-    const page = (await api.request<DeckList>(`/decks?${params}`, { schema: 'DeckList' })).data
-    if (!active) return
-    decks.value = append ? [...decks.value, ...page.items] : page.items
-    deckCursor.value = page.nextCursor
-  })
 }
 async function perform() {
   if (!allowed.value || session.me?.user.id !== ownerId) return
@@ -193,15 +239,8 @@ async function perform() {
         })
       ).data
     } catch (failure) {
-      // 首次明确拒绝才能重新编辑；未知请求的重放失败不能证明原检索没有受理。
-      if (
-        active &&
-        !replaying &&
-        failure instanceof ApiError &&
-        failure.status < 500 &&
-        ![408, 429].includes(failure.status)
-      )
-        command.value = null
+      // 首次发送且结果明确（被拒绝或没有发出）才能重新编辑；重放失败不能证明原检索没有受理。
+      if (active && !replaying && !isOutcomeUnknown(failure)) command.value = null
       throw failure
     }
     if (!active) return
@@ -242,41 +281,32 @@ async function search() {
       },
     }
     await perform()
-  })
+  }, '正在检索…')
 }
 const reconcile = () => run(perform)
 function reset() {
   command.value = null
   result.value = null
   error.value = ''
+  if (!decksLoaded.value) void decks.reload()
 }
+// 页签显示出来而文稿还没读到时自动读一次，不用先点按钮。
+watch(
+  () => props.shown && allowed.value,
+  (ready) => {
+    if (ready && !decksLoaded.value) void decks.reload()
+  },
+  { immediate: true }
+)
 onBeforeUnmount(() => {
   active = false
+  // 检索命令只在这个面板里；面板卸载后没有可核对的请求，不能让工作区继续被它占着。
+  emit('locked', false)
 })
-const licenseNames: Record<string, string> = {
-  unknown: '未知',
-  declared: '来源声明',
-  verified: '已核验',
-}
-function formatFetchedAt(value: string) {
-  const date = new Date(value)
-  return Number.isNaN(date.valueOf()) ? '时间未知' : date.toLocaleString('zh-CN')
-}
-function safeLink(value?: string) {
-  if (!value) return undefined
-  try {
-    const url = new URL(value)
-    return ['https:', 'http:'].includes(url.protocol) && !url.username && !url.password
-      ? url.href
-      : undefined
-  } catch {
-    return undefined
-  }
-}
 </script>
 <style scoped>
 .search-trial {
-  border-top: 1px solid #dbe3f1;
+  border-top: 1px solid var(--ui-border);
   margin-top: 24px;
   padding-top: 20px;
 }
@@ -293,15 +323,15 @@ label {
 }
 article {
   padding: 16px;
-  border: 1px solid #dbe3f1;
+  border: 1px solid var(--ui-border);
   margin: 16px 0;
   overflow-wrap: anywhere;
 }
 .result-meta {
   display: block;
-  color: #52647d;
+  color: var(--ui-muted);
 }
 .result-meta a {
-  color: #3157d5;
+  color: var(--ui-brand);
 }
 </style>

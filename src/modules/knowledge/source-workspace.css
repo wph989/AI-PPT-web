@@ -1,0 +1,21 @@
+/* 资料工作区各子区域共用的标题行与操作组；子组件都渲染在工作区之内，由工作区引入一次。 */
+.source-heading {
+  display: flex;
+  align-items: start;
+  justify-content: space-between;
+  gap: 24px;
+}
+.source-heading > div:first-child {
+  min-width: 0;
+  flex: 1;
+  overflow-wrap: anywhere;
+}
+.source-heading > .source-actions {
+  /* 长名称让正文换行，操作按钮保留完整文字与稳定的关闭入口。 */
+  flex: 0 0 auto;
+}
+.source-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}

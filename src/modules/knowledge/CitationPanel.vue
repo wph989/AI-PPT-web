@@ -2,16 +2,17 @@
   <details class="citation-panel" aria-label="当前引用状态" @toggle="toggle">
     <summary>当前引用状态</summary>
     <p class="muted">按当前正文核对；演讲备注保留采用时的来源记录。</p>
-    <p v-if="busy" role="status">正在核对引用状态…</p>
-    <p v-else-if="error" class="error" role="alert">{{ error }}</p>
+    <p v-if="list.busy && !quietly" role="status">正在核对引用状态…</p>
+    <p v-else-if="list.error" class="error" role="alert">{{ list.error }}</p>
     <p v-else-if="!canRead" role="status">当前账号没有文稿引用读取权限。</p>
     <template v-else-if="checkedAt">
-      <p v-if="!items.length" role="status">当前正文没有来源引用。</p>
+      <p v-if="!list.items.length" role="status">当前正文没有来源引用。</p>
       <p v-else role="status">
-        已核对 {{ items.length }} 条{{ cursor ? '，还有更多引用' : '' }} · {{ checkedAt }}
+        已核对 {{ list.items.length }} 条{{ list.nextCursor ? '，还有更多引用' : '' }} ·
+        {{ checkedAt }}
       </p>
       <ul>
-        <li v-for="item in items" :key="item.id">
+        <li v-for="item in list.items" :key="item.id">
           <strong>{{ item.sourceMetadata.title }}</strong>
           <p :class="{ 'citation-attention': item.status !== 'valid' }">
             {{ statuses[item.status] }}
@@ -24,24 +25,34 @@
         </li>
       </ul>
     </template>
-    <div v-if="canRead" class="row-actions">
-      <ElButton native-type="button" :aria-disabled="busy" @click="load(false)"
+    <div v-if="canRead || list.error" class="row-actions">
+      <ElButton native-type="button" :aria-disabled="list.busy" @click="check()"
         >刷新引用状态</ElButton
       >
-      <LoadMoreButton v-if="cursor" native-type="button" :aria-disabled="busy" @click="load(true)">
+      <LoadMoreButton v-if="list.nextCursor" :aria-disabled="list.busy" @click="more">
         加载更多引用
       </LoadMoreButton>
     </div>
   </details>
 </template>
 <script setup lang="ts">
-import LoadMoreButton from '../ui/LoadMoreButton.vue'
+import {
+  computed,
+  onActivated,
+  onBeforeUnmount,
+  onDeactivated,
+  onMounted,
+  reactive,
+  ref,
+  watch,
+} from 'vue'
 import { ElButton } from 'element-plus'
-
-import { computed, onActivated, onBeforeUnmount, onDeactivated, onMounted, ref, watch } from 'vue'
 import type { Citation, CitationList, Workspace } from '@aippt/protocol/types'
 import { api } from '../shared/api'
+import { useAppendList } from '../shared/cursor-list'
+import { formatClock } from '../shared/format'
 import { useSession } from '../identity/session'
+import LoadMoreButton from '../ui/LoadMoreButton.vue'
 
 const props = defineProps<{ deckId: string; revision: number; workspaceId?: string }>()
 const session = useSession()
@@ -62,75 +73,90 @@ const statuses: Record<Citation['status'], string> = {
   policy_changed: '来源权限或使用策略已变化',
 }
 const opened = ref(false),
-  busy = ref(false),
-  error = ref(''),
+  // 这次读取不显示“正在核对”：已核对的列表留到新结果到达。
+  quietly = ref(false),
   checkedAt = ref('')
-const items = ref<Citation[]>([]),
-  cursor = ref<string | null>(null)
-let generation = 0,
+// 来源授权、正文修订、主体或范围每变一次加一；在途读取读到的团队授权和核对时间不再写回。
+let epoch = 0,
   active = true
-
-function clear() {
-  items.value = []
-  cursor.value = null
-  checkedAt.value = ''
-}
-async function load(more = false) {
-  // 使用aria-disabled保留刷新入口的键盘焦点，实际请求仍由busy阻止重复触发。
-  if (!active || !opened.value || !sameOwner() || busy.value) return
-  if (!props.workspaceId && !canRead.value) return
-  const current = ++generation
-  const { deckId, revision, workspaceId } = props
-  const valid = () =>
-    active &&
-    opened.value &&
-    sameOwner() &&
-    current === generation &&
-    props.deckId === deckId &&
-    props.revision === revision &&
-    props.workspaceId === workspaceId
-  const query = new URLSearchParams({ limit: '20' })
-  if (more && cursor.value) query.set('cursor', cursor.value)
-  if (!more) clear()
-  busy.value = true
-  error.value = ''
-  try {
-    if (workspaceId) {
-      // 列表只缓存已加载团队，不能据第一页或个人权限推断当前团队的来源授权。
-      const { data } = await api.request<Workspace>(`/workspaces/${workspaceId}`, {
-        schema: 'Workspace',
+// 团队范围要先读到当前团队的授权才知道能不能读，所以这里不看团队的 canRead。
+const readable = () =>
+  active && opened.value && sameOwner() && (!!props.workspaceId || canRead.value)
+const none = () => ({ items: [], nextCursor: null })
+const list = reactive(
+  useAppendList<Citation>({
+    canRead: readable,
+    key: (item) => item.id,
+    failureText: '引用读取失败，请刷新重试。',
+    async read(cursor) {
+      const current = epoch
+      const { deckId, revision, workspaceId } = props
+      const valid = () =>
+        readable() &&
+        current === epoch &&
+        props.deckId === deckId &&
+        props.revision === revision &&
+        props.workspaceId === workspaceId
+      if (workspaceId) {
+        // 列表只缓存已加载团队，不能据第一页或个人权限推断当前团队的来源授权。
+        const { data } = await api.request<Workspace>(`/workspaces/${workspaceId}`, {
+          schema: 'Workspace',
+          workspaceId,
+        })
+        if (!valid()) return none()
+        if (data.id !== workspaceId) throw new Error('团队授权范围不一致，请刷新重试。')
+        teamActions.value = data.actions
+      }
+      if (!canRead.value) {
+        forget()
+        return none()
+      }
+      const query = new URLSearchParams({ limit: '20' })
+      if (cursor) query.set('cursor', cursor)
+      const { data } = await api.request<CitationList>(`/decks/${deckId}/citations?${query}`, {
+        schema: 'CitationList',
         workspaceId,
       })
-      if (!valid()) return
-      if (data.id !== workspaceId) throw new Error('团队授权范围不一致，请刷新重试。')
-      teamActions.value = data.actions
-    }
-    if (!canRead.value) {
-      clear()
-      return
-    }
-    const { data } = await api.request<CitationList>(`/decks/${deckId}/citations?${query}`, {
-      schema: 'CitationList',
-      workspaceId,
-    })
-    if (!valid() || !canRead.value) return
-    items.value = more ? [...items.value, ...data.items] : data.items
-    cursor.value = data.nextCursor
-    checkedAt.value = new Date(data.snapshotAt).toLocaleTimeString('zh-CN', { hour12: false })
-  } catch (failure) {
-    if (!valid()) return
+      if (!valid() || !canRead.value) return none()
+      checkedAt.value = formatClock(data.snapshotAt)
+      return data
+    },
     // 失败或撤权后移除旧状态，避免旧的“有效”结论继续为当前正文背书。
-    clear()
-    error.value = failure instanceof Error ? failure.message : '引用读取失败，请刷新重试。'
-  } finally {
-    if (valid()) busy.value = false
-  }
+    onFailure: forget,
+  })
+)
+function forget() {
+  list.items = []
+  list.nextCursor = null
+  checkedAt.value = ''
+}
+// quiet：回到窗口时的重新核对。已核对的列表留到新结果到达，只有读取失败才撤下。
+function check(quiet = false) {
+  // 使用aria-disabled保留刷新入口的键盘焦点，实际请求仍由busy阻止重复触发。
+  if (!readable() || list.busy) return
+  // 没有可保留的结果时照常显示读取中。
+  quietly.value = quiet && !!checkedAt.value
+  if (!quietly.value) forget()
+  void list.reload()
+}
+function more() {
+  if (!readable() || list.busy) return
+  // 追加下一页时已核对的引用留在原处。
+  quietly.value = true
+  void list.more()
 }
 function toggle(event: Event) {
   opened.value = (event.currentTarget as HTMLDetailsElement).open
 }
 function refreshVisible() {
-  if (document.visibilityState === 'visible') void load()
+  if (document.visibilityState === 'visible') check(true)
+}
+// 作废在途读取并撤下已显示的引用。
+function reset() {
+  epoch++
+  teamActions.value = []
+  list.clear()
+  checkedAt.value = ''
 }
 watch(
   [
@@ -145,12 +171,8 @@ watch(
   ],
   () => {
     // 来源授权、页面修订、主体或范围变化立即隔离旧分页及迟到响应。
-    generation++
-    busy.value = false
-    error.value = ''
-    teamActions.value = []
-    clear()
-    void load()
+    reset()
+    check()
   }
 )
 onMounted(() => {
@@ -159,19 +181,16 @@ onMounted(() => {
 })
 onDeactivated(() => {
   active = false
-  generation++
-  busy.value = false
-  teamActions.value = []
-  clear()
+  reset()
 })
 onActivated(() => {
   if (active) return
   active = true
-  void load()
+  check()
 })
 onBeforeUnmount(() => {
   active = false
-  generation++
+  epoch++
   window.removeEventListener('focus', refreshVisible)
   document.removeEventListener('visibilitychange', refreshVisible)
 })
@@ -180,7 +199,7 @@ onBeforeUnmount(() => {
 .citation-panel {
   margin-block: 24px;
   padding-block: 18px;
-  border-block: 1px solid #dbe3f1;
+  border-block: 1px solid var(--ui-border);
   overflow-wrap: anywhere;
 }
 summary {
@@ -193,7 +212,7 @@ ul {
 }
 li {
   padding-block: 14px;
-  border-bottom: 1px solid #dbe3f1;
+  border-bottom: 1px solid var(--ui-border);
 }
 li:last-child {
   border-bottom: 0;

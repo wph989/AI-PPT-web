@@ -12,9 +12,10 @@ const fail = (message: string): never => {
   throw new Error(`线条适配失败：${message}`)
 }
 const same = (a: unknown, b: unknown) => canonicalJson(a ?? null) === canonicalJson(b ?? null)
-// 原生属性输入框直接展示数值，单位换算的浮点尾差不应变成用户看到的长小数；
-// 只整理视图值，未编辑字段仍由 lineFromView 保留权威正文，避免刷新产生伪修改。
-const scalarToView = (value: number, scale: number) => Number((value * scale).toPrecision(12))
+// 原生属性输入框直接展示数值，单位换算的浮点尾差（如 -1.9999999999999998）不应变成用户看到的长小数；
+// 只整理视图值，未编辑字段仍由各适配器保留权威正文，避免刷新产生伪修改。
+export const scalarToView = (value: number, scale: number) =>
+  Number((value * scale).toPrecision(12))
 const markerToView = (marker: DocWriteConnectorElement['content']['startMarker']): LinePoint => {
   if (marker === 'none') return ''
   if (marker === 'triangle') return 'arrow'

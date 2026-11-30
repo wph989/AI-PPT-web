@@ -66,6 +66,8 @@
                 :key="item.key"
                 :index="item.key"
                 :aria-current="active === item.key ? 'page' : undefined"
+                @pointerenter="emit('intent', item.key)"
+                @focus="emit('intent', item.key)"
               >
                 <AppIcon :name="item.icon" /><template #title
                   ><span>{{ item.label }}</span></template
@@ -80,6 +82,8 @@
           v-if="!management"
           class="settings-link"
           aria-label="⚙ 管理设置"
+          @pointerenter="emit('intent', 'settings')"
+          @focus="emit('intent', 'settings')"
           @click="emit('navigate', 'settings')"
           ><AppIcon name="settings" /><span v-if="!collapsed">管理中心</span></ElButton
         >
@@ -159,6 +163,8 @@ const props = defineProps<{
 }>()
 const emit = defineEmits<{
   navigate: [view: View]
+  /** 指针或键盘焦点落在导航入口上，页面可借此提前加载目标内容。 */
+  intent: [view: View]
   create: [action: CreationAction, trigger: HTMLElement]
   logout: []
 }>()

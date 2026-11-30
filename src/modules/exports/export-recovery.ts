@@ -15,6 +15,8 @@ export interface ExportRecovery {
   blob?: Blob
   upload?: AssetUpload
   completion?: CompleteBrowserExport
+  /** 原请求已被明确拒绝或原上传已失效，按原身份无法继续；只能结束本次导出后重新选择版本。 */
+  terminal?: { stage: 'create' | 'upload' | 'completion'; message: string }
 }
 const getDatabase = recoveryDatabase<
   Dexie & {
@@ -57,6 +59,11 @@ async function validate(state: ExportRecovery, ownerId: string, deckId: string) 
       state.completion.uploadId !== state.upload?.uploadId)
   )
     throw new Error('本地文件完成请求不一致。')
+  if (
+    state.terminal &&
+    (!['create', 'upload', 'completion'].includes(state.terminal.stage) || !state.terminal.message)
+  )
+    throw new Error('本地导出终止记录无效。')
 }
 export async function saveExportRecovery(state: ExportRecovery, valid: () => boolean) {
   await validate(state, state.ownerId, state.deckId)

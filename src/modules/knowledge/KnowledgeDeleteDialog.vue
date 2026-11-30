@@ -1,12 +1,11 @@
 <template>
-  <dialog
-    ref="dialog"
+  <ModalDialog
     class="knowledge-delete-dialog resource-dialog"
-    aria-labelledby="knowledge-delete-title"
-    @cancel.prevent="close"
+    labelledby="knowledge-delete-title"
+    @dismiss="close"
   >
     <header>
-      <h2 id="knowledge-delete-title" ref="heading" tabindex="-1">删除知识库</h2>
+      <h2 id="knowledge-delete-title" tabindex="-1">删除知识库</h2>
       <ElButton :disabled="busy" @click="close" native-type="button">关闭</ElButton>
     </header>
     <p>{{ knowledge.name }}</p>
@@ -15,8 +14,12 @@
     </p>
     <p v-if="error" class="error" role="alert">{{ error }}</p>
     <p v-if="notice" role="status">{{ notice }}</p>
+    <p v-if="!canManage" class="design-notice" role="status">
+      当前账号没有删除这个知识库的权限，不能读取版本、确认删除或核对原请求。
+    </p>
     <template v-if="!pending">
       <p v-if="current">当前 {{ current.documentCount }} 份资料 · 修订 {{ current.revision }}</p>
+      <p v-else-if="busy" role="status">正在读取知识库的当前版本…</p>
       <ElButton :disabled="busy || !canManage" @click="read" native-type="button"
         >刷新当前版本</ElButton
       >
@@ -28,8 +31,8 @@
         />我确认删除此知识库及其中资料，并移除引用摘录</label
       >
       <ElButton
-        class="primary"
-        :disabled="busy || blocked || !confirmed || !current || !etag || !canManage"
+        :disabled="!!confirmBlock || !canManage"
+        :title="confirmBlock || undefined"
         @click="submit"
         native-type="button"
         type="primary"
@@ -49,26 +52,21 @@
         {{ pending.receipt.taskId }}
       </p>
     </template>
-  </dialog>
+  </ModalDialog>
 </template>
 <script setup lang="ts">
-import { ElButton } from 'element-plus'
-
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { ElButton } from 'element-plus'
+import ModalDialog from '../ui/ModalDialog.vue'
 import type { KnowledgeBase, SourceDeletionAccepted, Task } from '@aippt/protocol/types'
 import { api, ApiError } from '../shared/api'
 import { useSession } from '../identity/session'
-import {
-  readKnowledgeCommand,
-  removeKnowledgeCommand,
-  saveKnowledgeCommand,
-  type KnowledgeCommand,
-} from './knowledge-command-recovery'
+import type { KnowledgeCommand } from './knowledge-command-recovery'
+import { neverExecuted, usePendingCommand } from './use-pending-command'
+type DeleteCommand = Extract<KnowledgeCommand, { kind: 'delete' }>
 const props = defineProps<{ knowledge: KnowledgeBase; canManage: boolean; canReadTask: boolean }>()
 const emit = defineEmits<{ close: []; changed: [] }>()
 const session = useSession(),
-  heading = ref<HTMLElement>(),
-  dialog = ref<HTMLDialogElement>(),
   current = ref<KnowledgeBase | null>(null),
   etag = ref<string | null>(null)
 const busy = ref(false),
@@ -76,8 +74,16 @@ const busy = ref(false),
   error = ref(''),
   notice = ref(''),
   confirmed = ref(false)
-const pending = ref<Extract<KnowledgeCommand, { kind: 'delete' }> | null>(null)
+const original = usePendingCommand<DeleteCommand>('delete', () => props.knowledge),
+  pending = original.pending
 const owner = computed(() => session.me?.user.id ?? '')
+// 确认按钮置灰时的原因；没有权限另有可见说明。
+const confirmBlock = computed(() => {
+  if (blocked.value) return '本地保存的删除请求读不出来，暂时不能发起新的删除'
+  if (busy.value) return '正在处理'
+  if (!current.value || !etag.value) return '请先读取到知识库的当前版本'
+  return confirmed.value ? '' : '请先勾选确认'
+})
 let alive = true,
   epoch = 0
 const options = () =>
@@ -93,14 +99,14 @@ watch(
       current.value = null
       confirmed.value = false
       notice.value = ''
-      error.value = '当前没有删除知识库的权限。'
+      error.value = ''
     }
   }
 )
 watch(owner, () => {
   epoch++
   current.value = null
-  pending.value = null
+  original.detach()
   confirmed.value = false
   notice.value = ''
 })
@@ -148,7 +154,7 @@ async function submit() {
   )
     return
   try {
-    const value: Extract<KnowledgeCommand, { kind: 'delete' }> = {
+    const value: DeleteCommand = {
       version: 1,
       kind: 'delete',
       ownerId: owner.value,
@@ -158,8 +164,7 @@ async function submit() {
       body: { excerptPolicy: 'remove_excerpts' },
       snapshot: JSON.parse(JSON.stringify(current.value)) as KnowledgeBase,
     }
-    saveKnowledgeCommand(value)
-    pending.value = value
+    original.freeze(value)
     await perform()
   } catch (failure) {
     error.value = failure instanceof Error ? failure.message : '原请求无法保存，尚未发送删除'
@@ -172,8 +177,10 @@ async function perform() {
   error.value = ''
   const actor = owner.value,
     generation = epoch
+  let first = false
   try {
     if (!saved.receipt) {
+      first = original.sending()
       const value = (
         await api.request<SourceDeletionAccepted>(`/knowledge-bases/${saved.knowledgeId}`, {
           method: 'DELETE',
@@ -187,8 +194,7 @@ async function perform() {
       if (value.resourceId !== saved.knowledgeId)
         throw new Error('删除回执不属于原知识库，请保留原请求核对。')
       saved.receipt = value
-      saveKnowledgeCommand(saved)
-      pending.value = { ...saved }
+      original.update(saved)
       emit('changed')
       notice.value = '知识库已停用，清理任务已受理；稍后核对实际清理结果。'
       return
@@ -204,8 +210,7 @@ async function perform() {
     if (task.id !== saved.receipt.taskId || task.capability !== 'knowledge.cleanup')
       throw new Error('任务回执与知识库清理不一致。')
     if (task.state === 'succeeded') {
-      removeKnowledgeCommand(saved)
-      pending.value = null
+      original.release()
       current.value = null
       etag.value = null
       confirmed.value = false
@@ -217,10 +222,13 @@ async function perform() {
         : '资料已停用，清理仍在进行或等待原处理安全结束。'
   } catch (failure) {
     if (!valid(actor, generation)) return
-    // 412是受理前的明确拒绝，可先读取最新版本再让用户重新确认；网络及5xx保留原身份。
-    if (failure instanceof ApiError && failure.status === 412 && !saved.receipt) {
-      removeKnowledgeCommand(saved)
-      pending.value = null
+    // 受理前的明确拒绝可以放开原请求：412是版本已变化，读取最新版本后重新确认；
+    // 第一次发出就被明确拒绝，或者根本没有发出，同样说明删除没有执行。网络及5xx保留原身份。
+    if (
+      !saved.receipt &&
+      ((failure instanceof ApiError && failure.status === 412) || neverExecuted(failure, first))
+    ) {
+      original.release()
       current.value = null
       etag.value = null
       confirmed.value = false
@@ -234,16 +242,8 @@ function close() {
   if (!busy.value) emit('close')
 }
 onMounted(async () => {
-  dialog.value?.showModal()
-  heading.value?.focus()
   try {
-    const saved = owner.value
-      ? readKnowledgeCommand(owner.value, props.knowledge.id, 'delete')
-      : null
-    if (saved?.kind === 'delete' && saved.workspaceId === props.knowledge.workspaceId) {
-      pending.value = saved
-      return
-    }
+    if (original.restore(owner.value)) return
   } catch (failure) {
     blocked.value = true
     error.value = failure instanceof Error ? failure.message : '原请求无法恢复'
@@ -254,14 +254,13 @@ onMounted(async () => {
 onBeforeUnmount(() => {
   alive = false
   epoch++
-  dialog.value?.close()
 })
 </script>
 <style scoped>
 .knowledge-delete-dialog {
   width: min(600px, calc(100vw - 80px));
   padding: 26px;
-  border: 1px solid #dbe3f1;
+  border: 1px solid var(--ui-border);
   border-radius: 10px;
   color: #263c60;
 }

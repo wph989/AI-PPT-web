@@ -1,16 +1,23 @@
 <template>
-  <section class="chunk-preview" aria-label="解析片段预览" :aria-busy="busy">
+  <section class="chunk-preview" aria-label="解析片段预览" :aria-busy="chunks.busy">
     <header>
       <h3 ref="heading" tabindex="-1">第 {{ version.version }} 版 · 解析片段</h3>
       <ElButton @click="emit('close')" native-type="button">关闭片段预览</ElButton>
     </header>
-    <p v-if="error" class="error" role="alert">{{ error }}</p>
-    <ElButton v-if="error" :disabled="busy" @click="load()" native-type="button"
-      >重新读取片段</ElButton
+    <p v-if="chunks.error" class="error" role="alert">{{ chunks.error }}</p>
+    <ElButton
+      v-if="chunks.error"
+      :disabled="chunks.busy"
+      @click="chunks.reload()"
+      native-type="button"
     >
-    <p v-if="busy" role="status">正在读取当前版本的解析片段…</p>
-    <p v-if="!busy && !error && !items.length" role="status">此版本暂无可读片段。</p>
-    <article v-for="chunk in items" :key="chunk.id">
+      重新读取片段
+    </ElButton>
+    <p v-if="chunks.busy" role="status">正在读取当前版本的解析片段…</p>
+    <p v-if="!chunks.busy && !chunks.error && !chunks.items.length" role="status">
+      此版本暂无可读片段。
+    </p>
+    <article v-for="chunk in chunks.items" :key="chunk.id">
       <h4>{{ chunk.page ? `第 ${chunk.page} 页` : '无页码' }} · {{ chunk.section || '无章节' }}</h4>
       <p v-if="chunk.needsReview" class="design-notice">
         需要复核{{
@@ -22,90 +29,80 @@
       <p class="chunk-text">{{ chunk.text }}</p>
       <small>版本 {{ chunk.versionId }} · 片段 {{ chunk.id }}</small>
     </article>
-    <LoadMoreButton :disabled="busy || !cursor" @click="load(true)" native-type="button"
-      >加载更多解析片段</LoadMoreButton
-    >
+    <LoadMoreButton :disabled="chunks.busy || !chunks.nextCursor" @click="chunks.more()">
+      加载更多解析片段
+    </LoadMoreButton>
   </section>
 </template>
 <script setup lang="ts">
-import LoadMoreButton from '../ui/LoadMoreButton.vue'
+import { nextTick, onMounted, reactive, ref, watch } from 'vue'
 import { ElButton } from 'element-plus'
-
-import { nextTick, onMounted, onBeforeUnmount, ref, watch } from 'vue'
 import type { SourceVersion, SourceChunk, SourceChunkList } from '@aippt/protocol/types'
-import { api, ApiError } from '../shared/api'
+import { api, isAccessDenied } from '../shared/api'
+import { useAppendList } from '../shared/cursor-list'
+import LoadMoreButton from '../ui/LoadMoreButton.vue'
+
+// 一个确切原件版本的解析片段。片段属于确切版本：换版本时已读内容和在途读取一并作废。
 const props = defineProps<{
   sourceId: string
   version: SourceVersion
   workspaceId: string | null
 }>()
-const emit = defineEmits<{ close: [] }>()
-const items = ref<SourceChunk[]>([]),
-  cursor = ref<string | null>(null),
-  busy = ref(false),
-  error = ref(''),
-  heading = ref<HTMLElement>()
-let active = true,
-  requestId = 0
-async function load(append = false) {
-  if (busy.value) return
-  const request = ++requestId
-  busy.value = true
-  error.value = ''
-  try {
-    const params = new URLSearchParams({ limit: '20' })
-    if (append && cursor.value) params.set('cursor', cursor.value)
-    const result = await api.request<SourceChunkList>(
-      `/source-documents/${props.sourceId}/versions/${props.version.id}/chunks?${params}`,
-      {
-        schema: 'SourceChunkList',
-        ...(props.workspaceId ? { workspaceId: props.workspaceId } : {}),
+const emit = defineEmits<{
+  close: []
+  /** 片段读取失败；访问被收回时由资料工作区收起整份资料。 */
+  failed: [failure: unknown]
+}>()
+const heading = ref<HTMLElement>()
+const chunks = reactive(
+  useAppendList<SourceChunk>({
+    canRead: () => true,
+    key: (chunk) => chunk.id,
+    failureText: '片段读取失败',
+    async read(cursor) {
+      const versionId = props.version.id
+      const params = new URLSearchParams({ limit: '20' })
+      if (cursor) params.set('cursor', cursor)
+      const { data } = await api.request<SourceChunkList>(
+        `/source-documents/${props.sourceId}/versions/${versionId}/chunks?${params}`,
+        {
+          schema: 'SourceChunkList',
+          ...(props.workspaceId ? { workspaceId: props.workspaceId } : {}),
+        }
+      )
+      if (data.items.some((chunk) => chunk.versionId !== versionId))
+        throw new Error('片段回执与当前版本不一致。')
+      return data
+    },
+    onFailure(failure) {
+      // 访问被收回后不继续显示已读到的片段。
+      if (isAccessDenied(failure)) {
+        chunks.items = []
+        chunks.nextCursor = null
       }
-    )
-    if (!active || request !== requestId) return
-    if (result.data.items.some((chunk) => chunk.versionId !== props.version.id))
-      throw new Error('片段回执与当前版本不一致。')
-    items.value = append ? [...items.value, ...result.data.items] : result.data.items
-    cursor.value = result.data.nextCursor
-  } catch (failure) {
-    if (!active || request !== requestId) return
-    if (failure instanceof ApiError && [401, 403, 404].includes(failure.status)) {
-      items.value = []
-      cursor.value = null
-    }
-    error.value = failure instanceof Error ? failure.message : '片段读取失败'
-  } finally {
-    if (active && request === requestId) busy.value = false
-  }
+      emit('failed', failure)
+    },
+  })
+)
+async function show() {
+  await chunks.reload()
+  await nextTick()
+  heading.value?.focus()
 }
 watch(
   () => props.version.id,
-  async () => {
-    requestId++
-    // 旧请求已失效，必须同时释放它的加载锁；其finally不能再改写新请求的状态。
-    busy.value = false
-    items.value = []
-    cursor.value = null
-    await load()
-    await nextTick()
-    heading.value?.focus()
+  () => {
+    chunks.clear()
+    void show()
   }
 )
-onMounted(async () => {
-  await load()
-  await nextTick()
-  heading.value?.focus()
-})
-onBeforeUnmount(() => {
-  active = false
-  requestId++
-})
+onMounted(show)
 </script>
 <style scoped>
 .chunk-preview {
   margin-top: 24px;
   padding-top: 20px;
-  border-top: 1px solid #dbe3f1;
+  border-top: 1px solid var(--ui-border);
 }
 header {
   display: flex;
@@ -115,13 +112,13 @@ header {
 article {
   padding: 16px;
   margin: 16px 0;
-  border: 1px solid #dbe3f1;
+  border: 1px solid var(--ui-border);
   border-radius: 8px;
-  background: #f7f9fc;
+  background: var(--ui-surface);
 }
 .chunk-text {
   padding: 12px 16px;
-  border-left: 1px solid #cedbf3;
+  border-left: 1px solid var(--ui-border);
   background: white;
   white-space: pre-wrap;
   overflow-wrap: anywhere;

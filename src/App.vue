@@ -63,11 +63,12 @@
         :busy="session.busy"
         :editing="authoringEditing"
         @navigate="navigate"
+        @intent="prefetchView"
         @create="createPresentation"
         @logout="session.logout"
       >
         <!-- 缓存随会话销毁；切换分区只隐藏容器，避免连同定时草稿一起卸载。 -->
-        <section v-show="taskViews.includes(view)" class="design-page task-workspace">
+        <section v-show="isTaskView(view)" class="design-page task-workspace">
           <PageHeader
             :title="view === 'schedules' ? '定时任务' : '任务中心'"
             :description="
@@ -86,11 +87,11 @@
           /><RuntimeSettings />
         </section>
         <KeepAlive
-          ><AiManagement v-if="aiViews.includes(view)" :view="aiTab" @navigate="navigateAi"
+          ><AiManagement v-if="isAiView(view)" :view="aiTab" @navigate="navigateAi"
         /></KeepAlive>
         <KeepAlive
           ><IdentitySettings
-            v-if="identityViews.includes(view)"
+            v-if="isIdentityView(view)"
             :key="session.me.user.id"
             :view="identityTab"
             @navigate="navigateIdentity"
@@ -160,53 +161,79 @@
   </ElConfigProvider>
 </template>
 <script setup lang="ts">
-import {
-  computed,
-  defineAsyncComponent,
-  nextTick,
-  onBeforeUnmount,
-  onMounted,
-  ref,
-  shallowRef,
-  watch,
-} from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, shallowRef, watch } from 'vue'
 import { readLocation, writeLocation, type View } from './modules/shared/page-location'
 import { useSession } from './modules/identity/session'
 import ProtocolNotice from './modules/shared/ProtocolNotice.vue'
-import IdentitySettings from './modules/identity/IdentitySettings.vue'
 import LocalLoginForm from './modules/identity/LocalLoginForm.vue'
-import TaskCenter from './modules/tasks/TaskCenter.vue'
-import RuntimeSettings from './modules/settings/RuntimeSettings.vue'
-import ScheduleCenter from './modules/tasks/ScheduleCenter.vue'
-import AiManagement from './modules/settings/AiManagement.vue'
 import WorkbenchHome from './modules/workbench/WorkbenchHome.vue'
 import DeckOverview from './modules/workbench/DeckOverview.vue'
-import DownloadRecords from './modules/exports/DownloadRecords.vue'
 import DeckCreateDialog from './modules/workbench/DeckCreateDialog.vue'
 import type { Deck } from '@aippt/protocol/types'
 import { loadEditorWorkspace } from './modules/editor/load-editor-workspace'
-const TemplateCatalog = defineAsyncComponent(
-  () => import('./modules/templates/TemplateCatalog.vue')
-)
-const KnowledgeCatalog = defineAsyncComponent(
-  () => import('./modules/knowledge/KnowledgeCatalog.vue')
-)
-const ConversationWorkspace = defineAsyncComponent(
-  () => import('./modules/authoring/ConversationWorkspace.vue')
-)
+import { asyncView } from './modules/ui/async-view'
 import './modules/ui/workspace.css'
 import './modules/ui/element-plus-styles'
 import zhCn from 'element-plus/es/locale/lang/zh-cn'
 import { ElAlert, ElButton, ElConfigProvider, ElSkeleton } from 'element-plus'
-import ApplicationShell, {
-  type CreationAction,
-  type NavigationGroup,
-} from './modules/ui/ApplicationShell.vue'
+import ApplicationShell, { type CreationAction } from './modules/ui/ApplicationShell.vue'
 import AppIcon from './modules/ui/AppIcon.vue'
 import PageHeader from './modules/ui/PageHeader.vue'
-const PptxImportWorkspace = defineAsyncComponent(
-  () => import('./modules/exports/PptxImportWorkspace.vue')
+import {
+  aiViewOf,
+  identityViewOf,
+  isAiView,
+  isIdentityView,
+  isTaskView,
+  useAppNavigation,
+} from './modules/ui/app-navigation'
+// 入口只携带登录页和创作工作台；其余页面在进入时加载，并在侧栏入口获得指针或焦点时预取。
+const loadTaskCenter = () => import('./modules/tasks/TaskCenter.vue')
+const loadScheduleCenter = () => import('./modules/tasks/ScheduleCenter.vue')
+const loadRuntimeSettings = () => import('./modules/settings/RuntimeSettings.vue')
+const loadAiManagement = () => import('./modules/settings/AiManagement.vue')
+const loadIdentitySettings = () => import('./modules/identity/IdentitySettings.vue')
+const loadTemplateCatalog = () => import('./modules/templates/TemplateCatalog.vue')
+const loadKnowledgeCatalog = () => import('./modules/knowledge/KnowledgeCatalog.vue')
+const TaskCenter = asyncView(loadTaskCenter, { label: '任务中心' })
+const ScheduleCenter = asyncView(loadScheduleCenter, { label: '定时任务' })
+const RuntimeSettings = asyncView(loadRuntimeSettings, { label: '平台运行' })
+const AiManagement = asyncView(loadAiManagement, { label: 'AI 管理' })
+const IdentitySettings = asyncView(loadIdentitySettings, { label: '成员与权限' })
+const TemplateCatalog = asyncView(loadTemplateCatalog, { label: '模板与布局' })
+const KnowledgeCatalog = asyncView(loadKnowledgeCatalog, { label: '我的知识库' })
+const DownloadRecords = asyncView(() => import('./modules/exports/DownloadRecords.vue'), {
+  label: '下载记录',
+})
+const ConversationWorkspace = asyncView(
+  () => import('./modules/authoring/ConversationWorkspace.vue'),
+  { label: '文稿工作区' }
 )
+const pendingImportFile = shallowRef<File | null>(null)
+const importTrigger = ref<HTMLElement | null>(null)
+const PptxImportWorkspace = asyncView(() => import('./modules/exports/PptxImportWorkspace.vue'), {
+  label: '本地 PPTX 工作区',
+  onDismiss: () => {
+    pendingImportFile.value = null
+    importTrigger.value?.focus()
+  },
+})
+const viewLoaders: Partial<Record<View, () => Promise<unknown>>> = {
+  tasks: loadTaskCenter,
+  schedules: loadScheduleCenter,
+  runtime: loadRuntimeSettings,
+  ai: loadAiManagement,
+  'ai-policies': loadAiManagement,
+  settings: loadIdentitySettings,
+  'settings-users': loadIdentitySettings,
+  'settings-roles': loadIdentitySettings,
+  templates: loadTemplateCatalog,
+  knowledge: loadKnowledgeCatalog,
+}
+function prefetchView(target: View) {
+  // 预取失败不提示；真正进入页面时由页面自身的加载状态给出重试。
+  void viewLoaders[target]?.().catch(() => {})
+}
 const session = useSession()
 const view = ref<View>('home')
 const conversationDeckId = ref<string | null>(null)
@@ -254,8 +281,6 @@ const libraryRevision = ref(0)
 const templateCatalog = ref<InstanceType<typeof TemplateCatalog>>()
 const conversationWorkspace = ref<InstanceType<typeof ConversationWorkspace>>()
 let libraryReturn: { hash: string; state: unknown } | null = null
-const pendingImportFile = shallowRef<File | null>(null)
-const importTrigger = ref<HTMLElement | null>(null)
 const canCreateDeck = computed(() => session.me?.personalActions.includes('deck.create'))
 function openCreateDeck(event: Event) {
   openBlankDeck(event.currentTarget as HTMLElement)
@@ -293,175 +318,29 @@ function cloudImportCompleted(deckId: string) {
   if (session.me?.personalActions.includes('authoring.read')) openConversation(deckId)
   else void navigate('library')
 }
-const taskViews: View[] = ['tasks', 'schedules']
-const identityViews: View[] = ['settings', 'settings-users', 'settings-roles']
-const identityTab = computed(() =>
-  view.value === 'settings-users' ? 'users' : view.value === 'settings-roles' ? 'roles' : 'teams'
-)
-const aiTab = computed(
-  () =>
-    (
-      ({
-        ai: 'providers',
-        'ai-models': 'models',
-        'ai-features': 'features',
-        'ai-logs': 'logs',
-        'ai-policies': 'policies',
-        'ai-budgets': 'budgets',
-      }) as const
-    )[(aiViews.includes(view.value) ? view.value : lastAiView.value) as 'ai'] ?? 'providers'
-)
-function navigateAi(tab: string) {
-  void navigate(
-    (
-      {
-        providers: 'ai',
-        models: 'ai-models',
-        features: 'ai-features',
-        logs: 'ai-logs',
-        policies: 'ai-policies',
-        budgets: 'ai-budgets',
-      } as Record<string, View>
-    )[tab] ?? 'ai'
-  )
-}
-function navigateIdentity(tab: string) {
-  void navigate(
-    tab === 'users' ? 'settings-users' : tab === 'roles' ? 'settings-roles' : 'settings'
-  )
-}
-const aiViews: View[] = ['ai', 'ai-models', 'ai-features', 'ai-logs', 'ai-policies', 'ai-budgets']
-const lastAiView = ref<View>(aiViews.includes(view.value) ? view.value : 'ai')
-watch(view, (value) => {
-  if (aiViews.includes(value)) lastAiView.value = value
-})
-const canTasks = computed(() => session.me?.personalActions.includes('task.read'))
-const canSchedules = computed(() => session.me?.personalActions.includes('schedule.read'))
-const canRuntime = computed(
-  () =>
-    session.me?.platformActions.includes('runtime.read') ||
-    session.me?.platformActions.includes('platform.status.read') ||
-    session.me?.platformActions.includes('queue.read') ||
-    session.me?.platformActions.includes('platform.manage')
-)
-const canScopedAi = computed(
-  () =>
-    session.me?.personalActions.includes('ai.use') ||
-    session.me?.personalActions.includes('ai.manage') ||
-    session.workspaces.some(
-      (team) => team.actions.includes('ai.use') || team.actions.includes('ai.manage')
-    )
-)
-const canPolicyAi = computed(
-  () =>
-    session.me?.personalActions.includes('ai.read') ||
-    session.me?.platformActions.includes('platform.ai.read') ||
-    session.me?.platformActions.includes('platform.ai.manage') ||
-    session.me?.platformActions.includes('platform.manage')
-)
-const canAi = computed(() => canScopedAi.value || canPolicyAi.value)
-const aiEntryView = computed<View>(() => (canScopedAi.value ? 'ai' : 'ai-policies'))
-const managementMode = computed(
-  () =>
-    aiViews.includes(view.value) || identityViews.includes(view.value) || view.value === 'runtime'
-)
-const navigationGroups = computed<NavigationGroup[]>(() =>
-  managementMode.value
-    ? ([
-        {
-          label: 'AI 能力',
-          items: canAi.value ? [{ key: aiEntryView.value, label: 'AI 管理', icon: 'cpu' }] : [],
-        },
-        {
-          label: '组织与访问',
-          items: [
-            { key: 'settings', label: '团队成员', icon: 'user' },
-            ...(session.me?.platformActions.includes('platform.identity.read')
-              ? [{ key: 'settings-users' as View, label: '系统账号', icon: 'user' as const }]
-              : []),
-            ...(session.me?.platformActions.includes('platform.roles.manage')
-              ? [{ key: 'settings-roles' as View, label: '角色与权限', icon: 'shield' as const }]
-              : []),
-          ],
-        },
-        {
-          label: '平台',
-          items: canRuntime.value ? [{ key: 'runtime', label: '平台运行', icon: 'settings' }] : [],
-        },
-      ].filter((group) => group.items.length) as NavigationGroup[])
-    : ([
-        {
-          label: '创作',
-          items: [
-            { key: 'home', label: '创作工作台', icon: 'home' },
-            { key: 'library', label: '我的演示文稿', icon: 'folder' },
-          ],
-        },
-        {
-          label: '资源',
-          items: [
-            { key: 'knowledge', label: '我的知识库', icon: 'book' },
-            { key: 'templates', label: '模板与布局', icon: 'layout' },
-          ],
-        },
-        {
-          label: '任务',
-          items: [
-            ...(canTasks.value
-              ? [{ key: 'tasks' as View, label: '任务中心', icon: 'tasks' as const }]
-              : []),
-            ...(canSchedules.value
-              ? [{ key: 'schedules' as View, label: '定时任务', icon: 'tasks' as const }]
-              : []),
-          ],
-        },
-      ].filter((group) => group.items.length) as NavigationGroup[])
-)
-const activeGroup = computed(() =>
-  aiViews.includes(view.value)
-    ? aiEntryView.value
-    : ['authoring', 'downloads'].includes(view.value)
-      ? 'library'
-      : view.value
-)
-const currentTitle = computed(
-  () =>
-    (
-      ({
-        home: '创作工作台',
-        library: '我的演示文稿',
-        downloads: '下载记录',
-        templates: '模板与布局',
-        knowledge: '我的知识库',
-        settings: '团队成员',
-        'settings-users': '系统账号',
-        'settings-roles': '角色与权限',
-        authoring: '文稿工作区',
-        tasks: '任务中心',
-        schedules: '定时任务',
-        runtime: '平台运行',
-        ai: '模型与连接',
-        'ai-models': '模型',
-        'ai-features': '功能绑定',
-        'ai-logs': '调用记录',
-        'ai-policies': '模型运行策略',
-        'ai-budgets': 'Agent 预算',
-      }) as Record<View, string>
-    )[view.value]
-)
+const {
+  lastAiView,
+  managementMode,
+  navigationGroups,
+  activeGroup,
+  currentTitle,
+  aiTab,
+  identityTab,
+} = useAppNavigation(view)
+const navigateAi = (tab: string) => void navigate(aiViewOf(tab))
+const navigateIdentity = (tab: string) => void navigate(identityViewOf(tab))
 async function navigate(target: View) {
+  // 页面仍在加载时引用指向占位组件，没有需要保护的草稿，可直接离开。
   if (
     view.value === 'authoring' &&
     target !== 'authoring' &&
-    conversationWorkspace.value &&
-    !(await conversationWorkspace.value.requestLeave())
+    (await conversationWorkspace.value?.requestLeave?.()) === false
   )
     return
   if (
     view.value === 'templates' &&
     target !== 'templates' &&
-    templateCatalog.value &&
-    !templateCatalog.value.requestLeave()
+    templateCatalog.value?.requestLeave?.() === false
   )
     return
   if (view.value === 'library' && ['authoring', 'downloads'].includes(target)) {
@@ -480,8 +359,7 @@ async function navigate(target: View) {
     }
   }
   // 离开管理中心再返回时继续原页签，保留尚未核对的模型与绑定草稿入口。
-  if (target === 'ai' && !aiViews.includes(view.value)) target = lastAiView.value
-  if (aiViews.includes(target)) lastAiView.value = target
+  if (target === 'ai' && !isAiView(view.value)) target = lastAiView.value
   if (target !== 'authoring') saveVersionRequest.value = 0
   authoringEditing.value = false
   view.value = target
@@ -518,8 +396,7 @@ async function restoreLocation() {
   if (
     view.value === 'authoring' &&
     (location.view !== 'authoring' || location.deckId !== conversationDeckId.value) &&
-    conversationWorkspace.value &&
-    !(await conversationWorkspace.value.requestLeave())
+    (await conversationWorkspace.value?.requestLeave?.()) === false
   ) {
     // 后退已改变地址；草稿不能安全落盘时恢复当前文稿地址，让可见页面与路由保持一致。
     writeLocation('authoring', conversationDeckId.value, true)
@@ -528,8 +405,7 @@ async function restoreLocation() {
   if (
     view.value === 'templates' &&
     location.view !== 'templates' &&
-    templateCatalog.value &&
-    !templateCatalog.value.requestLeave()
+    templateCatalog.value?.requestLeave?.() === false
   ) {
     // 浏览器后退与侧栏离开采用相同的草稿保护，避免隐藏仍有快捷键的原生模板画布。
     writeLocation('templates', null, true)

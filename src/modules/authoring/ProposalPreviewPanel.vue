@@ -65,8 +65,7 @@ import { computed, onBeforeUnmount, ref, shallowRef, watch } from 'vue'
 import type { DocumentModel, DocumentPage, Proposal, ProposalPreview } from '@aippt/protocol/types'
 import { api } from '../shared/api'
 import { toPptistDocument, type PptistDocument } from '../editor/pptist-adapter'
-import { loadEditorImages } from '../editor/image-resources'
-import { loadDocumentFonts } from '../editor/font-resources'
+import { loadDocumentResources, type DocumentResources } from '../editor/document-resources'
 import ProposalPreviewSlide from './ProposalPreviewSlide.vue'
 
 const props = defineProps<{ proposal: Proposal; disabled: boolean }>()
@@ -108,8 +107,8 @@ function sourceBindings(page: DocumentPage) {
 }
 let proposalEtag: string | null = null
 let generation = 0
-const urls = new Set<string>()
-const fonts = new Set<() => void>()
+/** 眼前这份预览用到的字体和图片。 */
+let resources: DocumentResources | undefined
 function clear() {
   generation++
   rendered.clear()
@@ -117,10 +116,8 @@ function clear() {
   view.value = null
   proposalEtag = null
   loading.value = false
-  for (const url of urls) URL.revokeObjectURL(url)
-  urls.clear()
-  for (const release of fonts) release()
-  fonts.clear()
+  resources?.release()
+  resources = undefined
   emit('ready', null)
 }
 async function load() {
@@ -172,10 +169,13 @@ async function load() {
       slideOrder: previewPages.map((page) => page.slideId),
       pages: previewPages,
     }
-    await loadDocumentFonts(model, valid, (release) => fonts.add(release))
-    const images = await loadEditorImages(model, valid, (url) => urls.add(url))
-    if (!valid()) return
-    view.value = toPptistDocument(model, images)
+    const loaded = await loadDocumentResources(model, valid)
+    if (!valid()) {
+      loaded.release()
+      return
+    }
+    resources = loaded
+    view.value = toPptistDocument(model, loaded.images)
     preview.value = data.preview
     // 实际预览全部挂载并等待字体/图片完成后才开放确认；失败不能只展示补丁JSON冒充实画面。
   } catch (failure) {
@@ -200,13 +200,8 @@ function renderedSlide(slideId: string) {
   )
     emit('ready', { candidateSha256: preview.value.candidateSha256, etag: proposalEtag })
 }
-watch(
-  () => [props.proposal.revision, props.disabled],
-  () => {
-    rendered.clear()
-    clear()
-  }
-)
+// 逐项比较：提案列表每次刷新都会换新对象，只有修订或可用状态真的变了才作废已加载的预览。
+watch([() => props.proposal.revision, () => props.disabled], clear)
 onBeforeUnmount(clear)
 </script>
 <style scoped>

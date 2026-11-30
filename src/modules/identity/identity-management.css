@@ -1,5 +1,4 @@
-/* 设置目录与内容分开，表单按需展开，保留当前字号与流动留白。 */
-.identity-settings .page-heading,
+/* 成员与权限页的版式。各分区和编辑区是独立组件，样式统一限定在页面根类之下。 */
 .identity-settings .panel-heading,
 .identity-settings .heading-actions,
 .identity-settings .list-toolbar {
@@ -8,13 +7,12 @@
   justify-content: space-between;
   gap: 16px;
 }
-.identity-settings .page-heading {
-  margin-bottom: 24px;
-  align-items: flex-start;
-}
 .identity-settings .heading-actions {
   justify-content: flex-start;
   flex-wrap: wrap;
+}
+.identity-settings .error {
+  margin: 12px 0;
 }
 .identity-settings .settings-layout {
   display: grid;
@@ -22,12 +20,10 @@
   gap: 24px;
   align-items: start;
 }
-.identity-settings .settings-content {
-  min-width: 0;
-}
 .identity-settings .settings-grid {
   display: grid;
   gap: 20px;
+  min-width: 0;
 }
 .identity-settings .panel {
   /* 网格已提供区域间距，不叠加基础卡片的页间距。 */
@@ -78,6 +74,11 @@
 .identity-settings .team-choice span:last-child {
   font-size: 13px;
   color: #52647d;
+}
+.identity-settings .team-choice .app-icon {
+  width: 14px;
+  height: 14px;
+  margin-left: 4px;
 }
 .identity-settings .team-choice[aria-pressed='true'] {
   border-color: #9db4f3;
@@ -141,10 +142,6 @@
   display: block;
   overflow-wrap: anywhere;
   font-size: 13px;
-}
-.identity-settings .member-add > input {
-  max-width: 520px;
-  margin-top: 7px;
 }
 .identity-settings .team-settings input {
   max-width: 420px;
@@ -230,19 +227,14 @@
   font-size: 13px;
   color: #52647d;
 }
+.identity-settings .permission-summary summary {
+  white-space: nowrap;
+}
 .identity-settings .empty {
   color: #52647d;
   font-size: 15px;
   padding: 26px 16px;
   text-align: center;
-}
-.identity-settings .error-banner {
-  padding: 14px 18px;
-  background: #fff1ef;
-  color: #9b2c26;
-  border: 1px solid #f2d5d0;
-  border-radius: 8px;
-  margin: 12px 0;
 }
 .identity-settings .status {
   font-size: 14px;
@@ -252,6 +244,8 @@
 .identity-settings .status:empty {
   display: none;
 }
+
+/* 编辑区：角色与角色分配抽屉，以及成员表下方的成员编辑。 */
 .identity-settings .management-editor form {
   border-top: 1px solid #e5eaf1;
   padding-top: 20px;
@@ -280,42 +274,15 @@
 .identity-settings .management-editor fieldset input {
   margin-top: 6px;
 }
-.identity-settings .management-editor button {
-  margin: 6px 8px 6px 0;
-}
-.identity-settings .management-editor [role='alert'] {
-  background: #fff1ef;
-  color: #9b2c26;
-  padding: 12px;
-  border-radius: 7px;
-}
-.identity-settings .management-editor [role='status'] {
-  background: #eef4ff;
-  color: #244e8c;
-  padding: 12px;
-  border-radius: 7px;
-}
 .identity-settings .management-editor [role='alertdialog'] {
+  margin-top: 12px;
   padding: 16px;
   border: 1px solid #edc5bd;
   background: #fff8f6;
   border-radius: 8px;
 }
-.identity-settings .editor-actions {
-  display: flex;
-  gap: 8px;
-  flex-wrap: wrap;
-  border-top: 1px solid #e5eaf1;
-  padding-top: 18px;
-}
-
-.identity-settings svg.navigation-icon {
-  height: 22px;
-  width: 22px;
-}
-
-.identity-settings .permission-summary summary {
-  white-space: nowrap;
+.identity-settings :is(.management-editor, .credential-editor) .el-drawer__body > header {
+  margin-bottom: 24px;
 }
 .identity-settings .editor-resource {
   color: #52647d;
@@ -327,10 +294,26 @@
   overflow-wrap: anywhere;
   font-family: Consolas, monospace;
 }
-
-.identity-settings .management-editor .el-drawer__body > header {
-  margin-bottom: 24px;
-}
 .identity-settings .management-editor .editor-resource {
   margin: 16px 0;
+}
+.identity-settings .member-edit {
+  margin-top: 24px;
+  padding-top: 20px;
+  border-top: 1px solid #e5eaf1;
+}
+.identity-settings .member-edit > header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+}
+.identity-settings .member-edit > header h3 {
+  margin: 0;
+}
+.identity-settings .member-edit .editor-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-top: 16px;
 }

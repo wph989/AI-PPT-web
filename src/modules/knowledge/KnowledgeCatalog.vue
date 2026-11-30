@@ -5,32 +5,24 @@
     :aria-busy="busy || checkingAuthorization"
     :inert="checkingAuthorization"
   >
-    <header v-if="!sourceKnowledge" class="page-header">
-      <div class="page-header-copy">
-        <h1 id="knowledge-title" ref="heading" tabindex="-1">我的知识库</h1>
-        <p class="muted">按主题整理资料，在创作中随时引用。</p>
-      </div>
-      <div v-if="!sourceKnowledge" class="page-header-actions">
+    <PageHeader
+      v-if="!sourceKnowledge"
+      id="knowledge-title"
+      title="我的知识库"
+      description="按主题整理资料，在创作中随时引用。"
+    >
+      <template #actions>
         <ElButton
-          class="primary"
-          :disabled="!canCreate || busy || editorOpen || !!sourceKnowledge"
-          :title="
-            !canCreate
-              ? '当前范围没有新建知识库的权限'
-              : busy
-                ? '正在读取知识库，请稍候'
-                : editorOpen || sourceKnowledge
-                  ? '请先关闭当前知识库编辑或资料工作区'
-                  : '新建知识库'
-          "
-          @click="open(null, $event)"
+          :disabled="!!createReason"
+          :title="createReason || '新建知识库'"
           native-type="button"
           type="primary"
+          @click="open(null, $event)"
         >
           ＋ 新建知识库
         </ElButton>
-      </div>
-    </header>
+      </template>
+    </PageHeader>
     <div v-show="!sourceKnowledge" class="knowledge-overview">
       <SurfaceCard as="div" variant="inline" class="catalog-scope-bar">
         <label
@@ -82,6 +74,9 @@
           刷新列表
         </ElButton>
       </form>
+      <p v-if="listError" class="error" role="alert">
+        {{ listError }}{{ items.length ? '；当前显示上次成功读取的快照。' : '' }}
+      </p>
       <p v-if="error" class="error" role="alert">{{ error }}</p>
       <p v-if="notice" role="status">{{ notice }}</p>
       <div class="knowledge-results-heading">
@@ -93,11 +88,7 @@
       <ResourceGrid v-if="layout === 'cards'" class="catalog-cards">
         <ResourceCard v-for="item in items" :key="item.id">
           <div class="knowledge-card-heading">
-            <span class="knowledge-card-icon" aria-hidden="true">
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6">
-                <path d="M12 5v16M3 4c4-1 7 0 9 2 2-2 5-3 9-2v15c-4-1-7 0-9 2-2-2-5-3-9-2z" />
-              </svg>
-            </span>
+            <AppIcon name="book" class="knowledge-card-icon" />
             <span class="design-pill">
               {{ item.visibility === 'private' ? '个人' : '团队共享' }}
             </span>
@@ -150,7 +141,8 @@
           v-if="layout === 'list'"
           class="design-table"
           :data="items"
-          :row-class-name="uiTableRowClass0"
+          :selected="(item) => editorOpen && editingId === item.id"
+          hide-empty
           ><UiTableColumn0 min-width="200"
             ><template #header>知识库</template
             ><template #default="{ row: item }">
@@ -221,34 +213,20 @@
                 </ElButton>
               </div>
             </template></UiTableColumn0
-          ><template #empty><span class="table-empty-placeholder" /></template
-        ></ResourceTable>
-        <div v-if="!items.length" class="design-empty" role="status">
-          {{
-            !canRead
-              ? '当前范围没有读取知识库的权限。'
-              : busy
-                ? '正在读取知识库…'
-                : error
-                  ? '知识库读取失败，请重试。'
-                  : query
-                    ? '没有匹配的知识库，请调整查询。'
-                    : canCreate
-                      ? '当前范围暂无知识库，可以新建知识库整理资料。'
-                      : '当前范围暂无知识库。'
-          }}
-        </div>
+          ></ResourceTable
+        >
+        <div v-if="!items.length" class="design-empty" role="status">{{ emptyText }}</div>
       </div>
       <CursorPager
         id="knowledge-page-size"
-        :page="pageHistory.length + 1"
+        :page="pageIndex + 1"
         :count="items.length"
         :total="total"
         v-model:size="limit"
         :has-next="!!nextCursor"
         :disabled="busy || editorOpen || !!sourceKnowledge"
-        @previous="previousPage"
-        @next="more"
+        @previous="previous"
+        @next="next"
         @size="resetPage"
       />
     </div>
@@ -309,6 +287,8 @@
   </section>
 </template>
 <script setup lang="ts">
+import AppIcon from '../ui/AppIcon.vue'
+import PageHeader from '../ui/PageHeader.vue'
 import SurfaceCard from '../ui/SurfaceCard.vue'
 import LoadMoreButton from '../ui/LoadMoreButton.vue'
 import CollectionViewToggle from '../ui/CollectionViewToggle.vue'
@@ -319,8 +299,10 @@ import { ElTableColumn, ElButton } from 'element-plus'
 
 import { computed, nextTick, onActivated, onBeforeUnmount, onDeactivated, ref, watch } from 'vue'
 import type { KnowledgeBase, KnowledgeList, Workspace } from '@aippt/protocol/types'
-import { api, ApiError } from '../shared/api'
+import { api, isAccessDenied } from '../shared/api'
+import { managesResource } from '../shared/team-admin'
 import { useSession } from '../identity/session'
+import { useCursorList } from '../shared/cursor-list'
 import KnowledgeEditor from './KnowledgeEditor.vue'
 import CursorPager from '../ui/CursorPager.vue'
 import SourceDocuments from './SourceDocuments.vue'
@@ -328,37 +310,15 @@ import KnowledgeDeleteDialog from './KnowledgeDeleteDialog.vue'
 import { pendingKnowledgeDeletions } from './knowledge-command-recovery'
 const session = useSession()
 const sourceLocked = ref(false)
-const layout = ref<'cards' | 'list'>('list'),
-  limit = ref(10),
-  total = ref<number | null>(null),
-  pageCursor = ref<string | null>(null),
-  pageHistory = ref<(string | null)[]>([])
-function resetPage() {
-  items.value = []
-  nextCursor.value = null
-  total.value = null
-  pageCursor.value = null
-  pageHistory.value = []
-  void load()
-}
-async function previousPage() {
-  if (
-    pageHistory.value.length &&
-    (await load(pageHistory.value[pageHistory.value.length - 1] ?? null))
-  )
-    pageHistory.value.pop()
-}
+const layout = ref<'cards' | 'list'>('list')
 const scope = ref('personal'),
   teamActions = ref<string[]>([]),
   checkingAuthorization = ref(false),
   authorizationFailed = ref(false),
-  items = ref<KnowledgeBase[]>([]),
-  busy = ref(false),
   error = ref(''),
   notice = ref(''),
   query = ref(''),
-  queryDraft = ref(''),
-  nextCursor = ref<string | null>(null)
+  queryDraft = ref('')
 const editorOpen = ref(false),
   editingId = ref<string | null>(null)
 const sourceKnowledge = ref<KnowledgeBase | null>(null)
@@ -370,21 +330,64 @@ const actions = computed(() =>
 )
 const canRead = computed(() => actions.value.includes('knowledge.read')),
   canCreate = computed(() => actions.value.includes('knowledge.create'))
-const heading = ref<HTMLElement>()
+const createReason = computed(() => {
+  if (!canCreate.value) return '当前范围没有新建知识库的权限'
+  if (busy.value) return '正在读取知识库，请稍候'
+  return editorOpen.value ? '请先关闭当前知识库编辑' : ''
+})
+const focusHeading = () => document.getElementById('knowledge-title')?.focus()
 let trigger: HTMLElement | null = null,
   sourceTrigger: HTMLElement | null = null,
   active = true,
   requestEpoch = 0,
   scopeEpoch = 0
 const owner = computed(() => session.me?.user.id ?? '')
+const {
+  items,
+  busy,
+  error: listError,
+  limit,
+  nextCursor,
+  pageIndex,
+  total,
+  load,
+  resetPage,
+  restart,
+  previous,
+  next,
+} = useCursorList<KnowledgeBase>({
+  // 缓存页面停用期间不读取；回到页面时 onActivated 会重新核对授权再读。
+  canRead: () => active && canRead.value,
+  read: async (cursor, size) => {
+    const epoch = requestEpoch
+    error.value = ''
+    readPendingDeletions()
+    const params = new URLSearchParams({ limit: String(size), query: query.value })
+    if (cursor) params.set('cursor', cursor)
+    try {
+      return (
+        await api.request<KnowledgeList>(`/knowledge-bases?${params}`, {
+          schema: 'KnowledgeList',
+          ...(workspaceId.value ? { workspaceId: workspaceId.value } : {}),
+        })
+      ).data
+    } catch (failure) {
+      // 列表自己会清空；这里收起依附于这个范围的资料工作区、编辑和删除窗口。
+      if (epoch === requestEpoch && isAccessDenied(failure)) clearPrivateState()
+      throw failure
+    }
+  },
+  failureText: '知识库读取失败',
+  keepOnFailure: (failure) => !isAccessDenied(failure),
+})
+// 资料工作区显示的是列表里那一项：列表重读后换成最新的记录。
+watch(items, (list) => {
+  const selected = list.find((item) => item.id === sourceKnowledge.value?.id)
+  if (selected) sourceKnowledge.value = selected
+})
+/** 撤下依附于当前账号和范围的工作区、窗口及待核对记录；列表由调用方另行重读或清空。 */
 function clearPrivateState() {
   requestEpoch++
-  busy.value = false
-  items.value = []
-  nextCursor.value = null
-  total.value = null
-  pageCursor.value = null
-  pageHistory.value = []
   sourceKnowledge.value = null
   sourceLocked.value = false
   editorOpen.value = false
@@ -403,14 +406,16 @@ watch(
     scope.value = 'personal'
     query.value = ''
     queryDraft.value = ''
-    if (active) void load()
+    restart()
   },
   { flush: 'sync' }
 )
 watch(
   canRead,
   (allowed) => {
-    if (!allowed) clearPrivateState()
+    if (allowed) return
+    clearPrivateState()
+    restart()
   },
   { flush: 'sync' }
 )
@@ -426,24 +431,10 @@ watch(
 )
 const manages = (item: KnowledgeBase) =>
   actions.value.includes('knowledge.manage') &&
-  (item.ownerId === session.me?.user.id ||
-    (item.visibility === 'workspace' &&
-      [
-        'workspace.read',
-        'workspace.manage',
-        'workspace.members.manage',
-        'workspace.roles.assign',
-      ].every((action) => actions.value.includes(action))))
+  managesResource(item, actions.value, session.me?.user.id)
 const managesSources = (item: KnowledgeBase) =>
   actions.value.includes('source.manage') &&
-  (item.ownerId === session.me?.user.id ||
-    (item.visibility === 'workspace' &&
-      [
-        'workspace.read',
-        'workspace.manage',
-        'workspace.members.manage',
-        'workspace.roles.assign',
-      ].every((action) => actions.value.includes(action))))
+  managesResource(item, actions.value, session.me?.user.id)
 function readPendingDeletions() {
   try {
     pendingDeletions.value = session.me
@@ -485,55 +476,7 @@ async function closeSources() {
   sourceLocked.value = false
   await nextTick()
   if (sourceTrigger?.isConnected) sourceTrigger.focus()
-  else heading.value?.focus()
-}
-async function load(targetCursor: string | null = pageCursor.value) {
-  if (!active || busy.value) return false
-  if (!canRead.value) {
-    clearPrivateState()
-    return false
-  }
-  readPendingDeletions()
-  const epoch = ++requestEpoch,
-    actor = owner.value,
-    selectedScope = scope.value
-  const current = () =>
-    active &&
-    epoch === requestEpoch &&
-    actor === owner.value &&
-    selectedScope === scope.value &&
-    canRead.value
-  busy.value = true
-  error.value = ''
-  try {
-    const params = new URLSearchParams({ limit: String(limit.value), query: query.value })
-    if (targetCursor) params.set('cursor', targetCursor)
-    const data = (
-      await api.request<KnowledgeList>(`/knowledge-bases?${params}`, {
-        schema: 'KnowledgeList',
-        ...(workspaceId.value ? { workspaceId: workspaceId.value } : {}),
-      })
-    ).data
-    if (!current()) return false
-    items.value = data.items
-    const selected = data.items.find((item) => item.id === sourceKnowledge.value?.id)
-    if (selected) sourceKnowledge.value = selected
-    nextCursor.value = data.nextCursor
-    pageCursor.value = targetCursor
-    total.value = data.totalCount
-    return true
-  } catch (failure) {
-    if (!current()) return false
-    if (failure instanceof ApiError && [401, 403, 404].includes(failure.status)) {
-      clearPrivateState()
-    }
-    error.value =
-      (failure instanceof Error ? failure.message : '知识库读取失败') +
-      (items.value.length ? '；当前显示上次成功读取的快照。' : '')
-    return false
-  } finally {
-    if (epoch === requestEpoch) busy.value = false
-  }
+  else focusHeading()
 }
 async function refreshWorkspace() {
   const selected = sourceKnowledge.value
@@ -567,27 +510,32 @@ async function refreshWorkspace() {
     sourceKnowledge.value = result.data
   } catch (failure) {
     if (!active || epoch !== requestEpoch || actor !== owner.value) return
-    if (failure instanceof ApiError && [401, 403, 404].includes(failure.status)) {
+    if (isAccessDenied(failure)) {
       sourceKnowledge.value = null
       sourceLocked.value = false
     }
     error.value = failure instanceof Error ? failure.message : '当前知识库刷新失败'
   }
 }
+// 团队权限正在核对或没有核对成功时，不能显示成“没有权限”。
+const emptyText = computed(() => {
+  if (checkingAuthorization.value) return '正在核对团队权限…'
+  if (authorizationFailed.value) return '团队权限没有核对成功，请点击“重新核对团队权限”。'
+  if (!canRead.value) return '当前范围没有读取知识库的权限。'
+  if (busy.value) return '正在读取知识库…'
+  if (listError.value) return '知识库读取失败，请重试。'
+  if (query.value) return '没有匹配的知识库，请调整查询。'
+  return canCreate.value ? '当前范围暂无知识库，可以新建知识库整理资料。' : '当前范围暂无知识库。'
+})
 async function changeScope() {
   scopeEpoch++
   clearPrivateState()
-  items.value = []
-  nextCursor.value = null
-  pageCursor.value = null
-  pageHistory.value = []
-  total.value = null
   teamActions.value = []
   query.value = ''
   queryDraft.value = ''
-  notice.value = ''
   error.value = ''
-  await refreshCurrentScope()
+  restart()
+  if (workspaceId.value) await refreshCurrentScope()
 }
 async function refreshCurrentScope() {
   const generation = ++scopeEpoch,
@@ -633,10 +581,6 @@ function clearSearch() {
   queryDraft.value = ''
   search()
 }
-async function more() {
-  const previous = pageCursor.value
-  if (nextCursor.value && (await load(nextCursor.value))) pageHistory.value.push(previous)
-}
 function open(id: string | null, event: Event) {
   trigger = event.currentTarget as HTMLElement
   editingId.value = id
@@ -661,7 +605,6 @@ onDeactivated(() => {
   active = false
   requestEpoch++
   scopeEpoch++
-  busy.value = false
   checkingAuthorization.value = false
 })
 onBeforeUnmount(() => {
@@ -670,9 +613,6 @@ onBeforeUnmount(() => {
   scopeEpoch++
 })
 type UiTableRow0 = (typeof items.value)[number]
-function uiTableRowClass0({ row: item }: { row: UiTableRow0 }) {
-  return editorOpen.value && editingId.value === item.id ? 'is-selected' : ''
-}
 // 列组件独立于表格推导类型，显式绑定协议行类型才能保留单元格的严格检查。
 const UiTableColumn0 = ElTableColumn<UiTableRow0>
 </script>
@@ -739,12 +679,10 @@ const UiTableColumn0 = ElTableColumn<UiTableRow0>
   justify-content: space-between;
   margin-bottom: 18px;
 }
-.knowledge-card-icon {
-  color: var(--ui-brand);
-}
-.knowledge-card-icon svg {
+.knowledge-card-heading .knowledge-card-icon {
   width: 27px;
   height: 27px;
+  color: var(--ui-brand);
 }
 .knowledge-name {
   font-size: 18px;

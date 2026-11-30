@@ -22,8 +22,8 @@
         <ElButton
           type="primary"
           native-type="submit"
-          class="primary"
-          :disabled="busy || invalidRecovery || !!command || !query.trim() || !channels"
+          :disabled="!!searchReason"
+          :title="searchReason || undefined"
         >
           搜索配图
         </ElButton>
@@ -32,11 +32,11 @@
       <p v-if="error" class="error" role="alert">{{ error }}</p>
       <p v-if="notice" role="status">{{ notice }}</p>
       <div v-if="command" class="row-actions">
-        <ElButton native-type="submit" :disabled="busy" @click="reconcile">
+        <ElButton native-type="button" :disabled="busy" @click="reconcile">
           {{ command.accepted ? '刷新配图状态' : '核对原配图请求' }}
         </ElButton>
         <ElButton
-          native-type="submit"
+          native-type="button"
           v-if="
             command.kind === 'search' && result && !['queued', 'running'].includes(result.status)
           "
@@ -46,7 +46,7 @@
           重新搜索
         </ElButton>
         <ElButton
-          native-type="submit"
+          native-type="button"
           v-if="selection && ['preparing', 'ready'].includes(selection.state)"
           :disabled="busy || !canEdit"
           @click="cancelSelection"
@@ -84,8 +84,8 @@
               }}
             </p>
             <a
-              v-if="safeLink(hit.licenseSnapshot?.sourcePageUrl)"
-              :href="safeLink(hit.licenseSnapshot?.sourcePageUrl)"
+              v-if="externalLink(hit.licenseSnapshot?.sourcePageUrl)"
+              :href="externalLink(hit.licenseSnapshot?.sourcePageUrl)"
               target="_blank"
               rel="noopener noreferrer"
               >查看来源与许可</a
@@ -98,15 +98,9 @@
               />我已核对用途与许可，确认自行承担使用风险</label
             >
             <ElButton
-              native-type="submit"
-              :disabled="
-                busy ||
-                !canEdit ||
-                command?.kind === 'selection' ||
-                !hit.licenseSnapshot ||
-                (!hit.autoUseEligible && !risks[hit.id]) ||
-                stale
-              "
+              native-type="button"
+              :disabled="!!selectReason(hit)"
+              :title="selectReason(hit) || undefined"
               @click="select(hit)"
             >
               选择并准备此图片
@@ -121,7 +115,7 @@
           许可：{{ licenseNames[selection.licenseSnapshot.status] }}；确认不会把未知许可改成已授权。
         </p>
         <p v-if="selection.state === 'ready'">
-          准备有效期至 {{ new Date(selection.expiresAt).toLocaleString('zh-CN') }}
+          准备有效期至 {{ formatDateTime(selection.expiresAt) }}
         </p>
         <template v-if="selection.state === 'ready' && !command?.application">
           <label for="image-target-page">{{ replacing ? '替换页面' : '插入页面' }}</label>
@@ -152,7 +146,7 @@
           <p v-if="targetModel && !targetModel.slideOrder.length" class="muted">
             文稿尚无页面，请先创建页面。
           </p>
-          <ElButton native-type="submit" :disabled="busy || !canEdit" @click="run(loadTargets)">
+          <ElButton native-type="button" :disabled="busy || !canEdit" @click="run(loadTargets)">
             刷新{{ replacing ? '替换' : '插入' }}页面
           </ElButton>
         </template>
@@ -161,28 +155,20 @@
         </p>
         <div class="row-actions">
           <ElButton
-            native-type="submit"
+            native-type="button"
             v-if="selection.assetId && ['ready', 'applied'].includes(selection.state)"
             :disabled="busy || !canDownload"
+            :title="canDownload ? undefined : '需要资产下载权限'"
             @click="download"
           >
             下载图片
           </ElButton>
           <ElButton
             type="primary"
-            native-type="submit"
+            native-type="button"
             v-if="selection.state === 'ready' || applying"
-            class="primary"
-            :disabled="
-              busy ||
-              !canEdit ||
-              (stale && !command?.application) ||
-              (!command?.application && !targetPage) ||
-              (!command?.application &&
-                replacing &&
-                !targetImages.some((image) => image.elementId === targetElement)) ||
-              command?.applicationReceipt?.status === 'rejected'
-            "
+            :disabled="!!applyReason"
+            :title="applyReason || undefined"
             @click="apply"
           >
             {{
@@ -196,7 +182,7 @@
             }}
           </ElButton>
           <ElButton
-            native-type="submit"
+            native-type="button"
             v-if="['applied', 'cancelled', 'failed', 'stale'].includes(selection.state)"
             :disabled="busy"
             @click="resetSearch"
@@ -259,7 +245,11 @@ import type {
 import { publicValidator } from '@aippt/protocol/validate'
 import { api, ApiError } from '../shared/api'
 import { useSession } from '../identity/session'
+import { formatDateTime } from '../shared/format'
+import { saveTicketFile } from '../shared/ticket-download'
 import { imageSearchRecoveryKey } from './image-search-recovery'
+import { externalLink, licenseNames } from './source-links'
+import { neverExecuted } from './use-pending-command'
 import { indexElements } from '@aippt/protocol/model'
 import {
   createImageInsertion,
@@ -352,32 +342,52 @@ const targetImages = computed(() =>
 const stale = computed(
   () => !!command.value && command.value.body.sourcePolicyVersion !== props.policy.version
 )
-const licenseNames = { unknown: '许可未知', declared: '来源声明', verified: '已核验' },
-  selectionNames = {
-    preparing: '正在准备图片',
-    ready: '图片已就绪',
-    applied: '文稿素材已登记',
-    failed: '图片准备失败',
-    stale: '图片选择已失效',
-    cancelled: '已取消图片选择',
-  }
+const selectionNames = {
+  preparing: '正在准备图片',
+  ready: '图片已就绪',
+  applied: '文稿素材已登记',
+  failed: '图片准备失败',
+  stale: '图片选择已失效',
+  cancelled: '已取消图片选择',
+}
 let active = true
 const eligible = () => active && allowed.value
-function safeLink(value?: string) {
-  try {
-    const url = new URL(value ?? '')
-    return url.protocol === 'https:' && !url.username && !url.password ? url.href : undefined
-  } catch {
-    return undefined
-  }
+// 各动作现在不能做的原因；可以做时为空。
+const searchReason = computed(() => {
+  if (busy.value) return '正在处理配图请求，请稍候'
+  if (invalidRecovery.value) return '本地原配图请求损坏，请核对任务记录'
+  if (command.value) return '请先完成当前这次配图请求'
+  if (!channels.value) return '图片来源均未开启'
+  return query.value.trim() ? '' : '请输入配图关键词'
+})
+function selectReason(hit: SearchHit) {
+  if (busy.value) return '正在处理配图请求，请稍候'
+  if (!canEdit.value) return '需要文稿编辑权限'
+  if (command.value?.kind === 'selection') return '已选择一张图片，请先完成或取消当前选择'
+  if (stale.value) return '来源范围已变化，请重新搜索'
+  if (!hit.licenseSnapshot) return '来源没有提供许可信息，不能选择'
+  return !hit.autoUseEligible && !risks.value[hit.id] ? '请先勾选许可核对确认' : ''
 }
+const applyReason = computed(() => {
+  const fixed = !!command.value?.application
+  if (busy.value) return '正在处理配图请求，请稍候'
+  if (!canEdit.value) return '需要文稿编辑权限'
+  if (command.value?.applicationReceipt?.status === 'rejected')
+    return '原操作已被拒绝，请取消选择后重新准备'
+  if (fixed) return ''
+  if (stale.value) return '来源范围已变化，请重新搜索'
+  if (!targetPage.value) return '请先选择页面'
+  return replacing.value &&
+    !targetImages.value.some((image) => image.elementId === targetElement.value)
+    ? '请先选择要替换的图片'
+    : ''
+})
 function persist(value: Command) {
   recoverySession.setItem(storageKey, JSON.stringify(value))
   command.value = value
 }
-function resetSearch() {
-  if (busy.value) return
-  recoverySession.removeItem(storageKey)
+/** 撤下这次检索的结果、选择和插入目标。 */
+function clearResults() {
   command.value = null
   selection.value = null
   result.value = null
@@ -388,6 +398,11 @@ function resetSearch() {
   purpose.value = 'insert'
   altText.value = ''
   risks.value = {}
+}
+function resetSearch() {
+  if (busy.value) return
+  recoverySession.removeItem(storageKey)
+  clearResults()
   notice.value = ''
   error.value = ''
 }
@@ -458,7 +473,7 @@ async function send(wasUnknown: boolean) {
     await read()
   } catch (failure) {
     if (!eligible()) return
-    if (!wasUnknown && !cmd.accepted && failure instanceof ApiError && failure.status < 500) {
+    if (!cmd.accepted && neverExecuted(failure, !wasUnknown)) {
       recoverySession.removeItem(storageKey)
       command.value = null
     }
@@ -615,36 +630,16 @@ async function download() {
       schema: 'DownloadTicket',
     })
     if (!eligible()) return
-    const url = new URL(data.url, location.origin)
-    if (
-      data.assetId !== assetId ||
-      !['http:', 'https:'].includes(url.protocol) ||
-      url.username ||
-      url.password ||
-      Date.parse(data.expiresAt) <= Date.now()
-    )
+    if (data.assetId !== assetId || Date.parse(data.expiresAt) <= Date.now())
       throw new Error('图片下载回执无效。')
-    const link = document.createElement('a')
-    link.href = url.href
-    link.download = data.filename
-    link.rel = 'noopener noreferrer'
-    link.click()
+    saveTicketFile(data, '图片下载回执无效。')
     notice.value = '已发起图片下载。'
   })
 }
 watch(allowed, (value) => {
-  if (!value) {
-    result.value = null
-    selection.value = null
-    command.value = null
-    query.value = ''
-    risks.value = {}
-    targetModel.value = null
-    targetPage.value = ''
-    targetElement.value = ''
-    purpose.value = 'insert'
-    altText.value = ''
-  }
+  if (value) return
+  clearResults()
+  query.value = ''
 })
 onMounted(() => {
   try {
@@ -688,7 +683,7 @@ onBeforeUnmount(() => {
 </script>
 <style scoped>
 .image-search-panel {
-  border-top: 1px solid #dbe3f1;
+  border-top: 1px solid var(--ui-border);
   margin-top: 24px;
   padding-top: 8px;
 }
@@ -713,7 +708,7 @@ form button {
 }
 .image-hits li,
 .selection-result {
-  border: 1px solid #dbe3f1;
+  border: 1px solid var(--ui-border);
   border-radius: 10px;
   padding: 16px;
   overflow-wrap: anywhere;
@@ -748,6 +743,6 @@ form button {
   margin-top: 12px;
 }
 a {
-  color: #3157d5;
+  color: var(--ui-brand);
 }
 </style>

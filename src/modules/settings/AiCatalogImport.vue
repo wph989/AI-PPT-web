@@ -5,26 +5,25 @@
       供应商列表只提供模型标识。先勾选，再明确种类、API
       模式和允许能力；新模型默认停用，不自动绑定。列表不可用时可到模型分区手动登记。
     </p>
-    <p v-if="error" class="error" role="alert">{{ error }}</p>
+    <p v-if="error || pullError" class="error" role="alert">{{ error || pullError }}</p>
     <p v-if="notice" class="design-notice" role="status">{{ notice }}</p>
+    <p v-if="!provider.enabled" class="muted">供应商已停用，启用并保存后才能拉取模型。</p>
     <ElButton
-      :disabled="blocked || busy || unknown || !provider.enabled"
-      @click="read(true)"
+      :disabled="halted || !provider.enabled"
+      :title="blocked ? '供应商配置正在保存或等待核对，完成后才能拉取' : undefined"
       native-type="button"
+      @click="pull"
     >
-      {{ busy ? '正在拉取…' : '重新拉取' }}
+      {{ pulling ? '正在拉取…' : loaded ? '重新拉取' : '拉取模型' }}
     </ElButton>
     <div v-if="loaded">
       <p class="muted">
         已拉取 {{ candidates.length }} 个模型。勾选最多 100 个，筛选仅覆盖已拉取列表。
       </p>
       <label class="catalog-filter"
-        >筛选已拉取列表<input
-          v-model="query"
-          :disabled="busy || unknown || blocked"
-          placeholder="模型标识或名称"
+        >筛选已拉取列表<input v-model="query" :disabled="halted" placeholder="模型标识或名称"
       /></label>
-      <fieldset class="catalog-candidates" :disabled="busy || unknown || blocked || !canManage">
+      <fieldset class="catalog-candidates" :disabled="halted || !canManage">
         <label v-for="candidate in filtered" :key="candidate.modelKey" class="catalog-choice">
           <input
             type="checkbox"
@@ -42,16 +41,9 @@
       <p v-if="!filtered.length" role="status">
         {{ candidates.length ? '没有匹配的模型。' : '供应商尚未返回模型。' }}
       </p>
-      <LoadMoreButton
-        v-if="cursor"
-        :disabled="busy || unknown || blocked"
-        @click="read(false)"
-        native-type="button"
-      >
-        拉取更多
-      </LoadMoreButton>
+      <LoadMoreButton v-if="cursor" :disabled="halted" @click="more">拉取更多</LoadMoreButton>
       <form v-if="canManage && selected.length" @submit.prevent="submit">
-        <fieldset :disabled="busy || unknown || blocked">
+        <fieldset :disabled="halted">
           <details v-for="draft in selected" :key="draft.modelKey" open class="catalog-config">
             <summary>{{ draft.modelKey }}</summary>
             <label>展示名称<input v-model="draft.displayName" required maxlength="100" /></label>
@@ -66,7 +58,11 @@
             <label
               >API 模式<select v-model="draft.apiMode" required>
                 <option value="" disabled>请选择模式</option>
-                <option v-for="mode in modes(draft.kind)" :key="mode" :value="mode">
+                <option
+                  v-for="mode in importModesFor(provider.protocol, draft.kind)"
+                  :key="mode"
+                  :value="mode"
+                >
                   {{ mode }}
                 </option>
               </select></label
@@ -76,7 +72,7 @@
               role="group"
               :aria-label="`${draft.modelKey} 允许能力`"
             >
-              <label v-for="capability in capabilities(draft.kind)" :key="capability">
+              <label v-for="capability in importCapabilities(draft.kind)" :key="capability">
                 <input v-model="draft.capabilities" type="checkbox" :value="capability" />{{
                   capabilityLabels[capability]
                 }}
@@ -92,8 +88,7 @@
           >
         </fieldset>
         <ElButton
-          class="primary"
-          :disabled="busy || unknown || blocked || !confirmed || !activeEtag"
+          :disabled="halted || !confirmed || !activeEtag"
           native-type="submit"
           type="primary"
         >
@@ -105,8 +100,8 @@
     <div v-if="unknown || conflict" class="editor-actions">
       <ElButton
         :disabled="busy || blocked"
-        @click="unknown ? replay() : refreshProvider()"
         native-type="button"
+        @click="unknown ? replay() : refreshProvider()"
       >
         {{ unknown ? '核对原导入结果' : '读取供应商并保留勾选' }}
       </ElButton>
@@ -114,10 +109,8 @@
   </section>
 </template>
 <script setup lang="ts">
-import LoadMoreButton from '../ui/LoadMoreButton.vue'
-import { ElButton } from 'element-plus'
-
 import { computed, onMounted, ref, watch } from 'vue'
+import { ElButton } from 'element-plus'
 import { publicValidator } from '@aippt/protocol/validate'
 import type {
   AiImportInput,
@@ -127,56 +120,97 @@ import type {
   AiRemoteModel,
   AiRemoteModelList,
 } from '@aippt/protocol/types'
-import { api, ApiError } from '../shared/api'
-import { capabilityLabels, activeKindLabels } from './ai-model-view'
+import { api } from '../shared/api'
+import { useAppendList } from '../shared/cursor-list'
+import LoadMoreButton from '../ui/LoadMoreButton.vue'
+import { activeKindLabels, capabilityLabels } from './ai-labels'
+import { importCapabilities, importModesFor } from './ai-model-kinds'
+import { useGuardedWrite } from './guarded-write'
+
 const props = defineProps<{
   provider: AiProvider
   etag: string | null
   workspaceId: string | null
   canManage: boolean
+  /** 宿主的配置正在保存或待核对：期间不拉取也不导入。 */
   blocked: boolean
 }>()
 const emit = defineEmits<{
+  /** 导入请求在途或结果待核对：宿主据此锁住关闭。拉取目录、重读供应商是只读请求，不算。 */
   pending: [boolean]
   imported: []
   refreshed: [AiProvider, string | null]
 }>()
-type Draft = {
+interface Draft {
   modelKey: string
   displayName: string
   kind: AiImportModel['kind'] | ''
   apiMode: AiImportModel['apiMode'] | ''
   capabilities: AiImportModel['capabilities']
 }
-const busy = ref(false),
-  unknown = ref(false),
+interface ImportCommand {
+  body: AiImportInput
+  key: string
+  etag: string
+}
+
+const unknownText = '导入结果尚未确认。请用原请求核对；权限拒绝不能证明原导入没有提交。'
+// 代理超时或限流时导入仍可能已经提交：核对沿用原来的键、版本和正文。
+const writes = useGuardedWrite<ImportCommand>({
+  unknown: unknownText,
+  conflict: '供应商已修改，勾选和配置保留。读取当前供应商后再确认。',
+  denied: unknownText,
+})
+const { saving: importing, unknown, error } = writes
+const refreshing = ref(false),
   conflict = ref(false),
   loaded = ref(false),
-  error = ref(''),
   notice = ref(''),
   query = ref(''),
   confirmed = ref(false)
-const candidates = ref<AiRemoteModel[]>([]),
-  cursor = ref<string | null>(null),
-  drafts = ref(new Map<string, Draft>()),
+const drafts = ref(new Map<string, Draft>()),
   activeEtag = ref(props.etag)
+const scope = () => (props.workspaceId ? { workspaceId: props.workspaceId } : {})
+const {
+  items: candidates,
+  busy: pulling,
+  error: pullError,
+  nextCursor: cursor,
+  reload,
+  more: readMore,
+} = useAppendList<AiRemoteModel>({
+  canRead: () => true,
+  key: (candidate) => candidate.modelKey,
+  failureText: '拉取模型失败',
+  async read(after) {
+    const params = new URLSearchParams({ limit: '20' })
+    if (after) params.set('cursor', after)
+    return (
+      await api.request<AiRemoteModelList>(
+        `/ai/providers/${props.provider.id}/remote-models?${params}`,
+        { schema: 'AiRemoteModelList', ...scope() }
+      )
+    ).data
+  },
+})
+const busy = computed(() => pulling.value || refreshing.value || importing.value)
+/** 此刻不能操作目录和勾选：有请求在途、导入结果待核对，或宿主占用。 */
+const halted = computed(() => busy.value || unknown.value || props.blocked)
 const selected = computed(() => [...drafts.value.values()])
-const filtered = computed(() =>
-  candidates.value.filter((candidate) =>
-    ((candidate.displayName ?? '') + candidate.modelKey)
-      .toLowerCase()
-      .includes(query.value.trim().toLowerCase())
+const filtered = computed(() => {
+  const keyword = query.value.trim().toLowerCase()
+  return candidates.value.filter((candidate) =>
+    ((candidate.displayName ?? '') + candidate.modelKey).toLowerCase().includes(keyword)
   )
-)
-const workspace = () => (props.workspaceId ? { workspaceId: props.workspaceId } : {})
-let sent: { body: AiImportInput; key: string; etag: string } | null = null
-watch([busy, unknown], () => emit('pending', busy.value || unknown.value))
+})
+watch([importing, unknown], () => emit('pending', importing.value || unknown.value))
 watch(
   () => props.etag,
   (value) => {
     if (!unknown.value) activeEtag.value = value
   }
 )
+// 勾选或配置一有改动，上一次的“已核对”就不再成立。
 watch(
   drafts,
   () => {
@@ -184,31 +218,6 @@ watch(
   },
   { deep: true }
 )
-function capabilities(kind: Draft['kind']): AiImportModel['capabilities'] {
-  return kind === 'language'
-    ? ['text_input', 'text_output', 'image_input', 'structured_output', 'tool_calling', 'streaming']
-    : kind === 'embedding'
-      ? ['text_input', 'embedding']
-      : kind === 'rerank'
-        ? ['text_input', 'rerank']
-        : kind === 'image_generation'
-          ? ['text_input', 'image_output']
-          : []
-}
-function modes(kind: Draft['kind']): AiImportModel['apiMode'][] {
-  const protocol = props.provider.protocol
-  if (protocol === 'anthropic') return kind === 'language' ? ['messages'] : []
-  if (protocol === 'gemini')
-    return kind === 'language' ? ['generate_content'] : kind === 'embedding' ? ['embeddings'] : []
-  if (protocol === 'rerank_http') return kind === 'rerank' ? ['rerank'] : []
-  return kind === 'language'
-    ? ['responses', 'chat_completions']
-    : kind === 'embedding'
-      ? ['embeddings']
-      : kind === 'image_generation'
-        ? ['image_generation']
-        : []
-}
 function resetKind(draft: Draft) {
   draft.apiMode = ''
   draft.capabilities = []
@@ -225,71 +234,78 @@ function toggle(candidate: AiRemoteModel) {
     })
   else error.value = '一次最多勾选100个模型。'
 }
-// 列表入口就是拉取动作；打开后直接读取，失败时在同一面板重试。
-onMounted(() => {
-  void read(true)
-})
-async function read(first: boolean) {
-  if (busy.value || unknown.value || props.blocked) return
-  busy.value = true
+async function pull() {
+  if (halted.value) return
   error.value = ''
   notice.value = ''
-  try {
-    const params = new URLSearchParams({ limit: '20' })
-    if (!first && cursor.value) params.set('cursor', cursor.value)
-    const result = await api.request<AiRemoteModelList>(
-      `/ai/providers/${props.provider.id}/remote-models?${params}`,
-      { schema: 'AiRemoteModelList', ...workspace() }
-    )
-    if (first) {
-      candidates.value = []
-      query.value = ''
-      // 保留手填配置，但新目录不能沿用上一次确认。
-      confirmed.value = false
-    }
-    candidates.value = [
-      ...new Map(
-        [...candidates.value, ...result.data.items].map((item) => [item.modelKey, item])
-      ).values(),
-    ]
-    cursor.value = result.data.nextCursor
-    loaded.value = true
-  } catch (value) {
-    error.value = value instanceof Error ? value.message : '拉取模型失败'
-  } finally {
-    busy.value = false
-  }
+  await reload()
+  if (pullError.value) return
+  loaded.value = true
+  query.value = ''
+  // 手填的配置保留，但新目录不能沿用上一次确认。
+  confirmed.value = false
+}
+async function more() {
+  if (halted.value) return
+  error.value = ''
+  notice.value = ''
+  await readMore()
 }
 async function refreshProvider() {
   if (busy.value || props.blocked) return
-  busy.value = true
+  refreshing.value = true
   error.value = ''
+  pullError.value = ''
   try {
-    const result = await api.request<AiProvider>(`/ai/providers/${props.provider.id}`, {
+    const saved = await api.request<AiProvider>(`/ai/providers/${props.provider.id}`, {
       schema: 'AiProvider',
-      ...workspace(),
+      ...scope(),
     })
-    activeEtag.value = result.etag
+    activeEtag.value = saved.etag
     conflict.value = false
-    emit('refreshed', result.data, result.etag)
+    emit('refreshed', saved.data, saved.etag)
     notice.value = '已读取供应商，勾选和配置保留。请重新核对后再导入。'
     confirmed.value = false
-  } catch (value) {
-    error.value = value instanceof Error ? value.message : '供应商读取失败'
+  } catch (failure) {
+    error.value = failure instanceof Error ? failure.message : '供应商读取失败'
   } finally {
-    busy.value = false
+    refreshing.value = false
+  }
+}
+async function send(command: ImportCommand) {
+  if (busy.value || props.blocked || !props.canManage) return
+  notice.value = ''
+  pullError.value = ''
+  const outcome = await writes.send(
+    command,
+    () =>
+      api.request<AiImportResult>(`/ai/providers/${props.provider.id}/imports`, {
+        method: 'POST',
+        schema: 'AiImportResult',
+        body: command.body,
+        idempotencyKey: command.key,
+        etag: command.etag,
+        ...scope(),
+      }),
+    true
+  )
+  if (outcome.state === 'done') {
+    const { created, skippedModelKeys } = outcome.result.data
+    notice.value = `已确认导入：新建 ${created.length} 个停用模型，跳过 ${skippedModelKeys.length} 个已有标识。未自动绑定。`
+    conflict.value = false
+    confirmed.value = false
+    drafts.value = new Map()
+    emit('imported')
+  } else if (outcome.state === 'rejected') {
+    conflict.value = outcome.status === 412
+    if (conflict.value) {
+      activeEtag.value = null
+      confirmed.value = false
+    }
   }
 }
 async function submit() {
-  if (
-    busy.value ||
-    unknown.value ||
-    props.blocked ||
-    !props.canManage ||
-    !confirmed.value ||
-    !activeEtag.value
-  )
-    return
+  if (halted.value || !props.canManage || !confirmed.value || !activeEtag.value) return
   const body = {
     models: selected.value.map((draft) => ({ ...draft, capabilities: [...draft.capabilities] })),
   }
@@ -297,60 +313,20 @@ async function submit() {
     error.value = '请为每个模型明确种类、模式和完整的必需能力。'
     return
   }
-  sent = { body: body as AiImportInput, key: crypto.randomUUID(), etag: activeEtag.value }
-  await replay()
+  await send({ body: body as AiImportInput, key: crypto.randomUUID(), etag: activeEtag.value })
 }
 async function replay() {
-  if (busy.value || props.blocked || !sent || !props.canManage) return
-  busy.value = true
-  error.value = ''
-  notice.value = ''
-  try {
-    const result = await api.request<AiImportResult>(`/ai/providers/${props.provider.id}/imports`, {
-      method: 'POST',
-      schema: 'AiImportResult',
-      body: sent.body,
-      idempotencyKey: sent.key,
-      etag: sent.etag,
-      ...workspace(),
-    })
-    notice.value = `已确认导入：新建 ${result.data.created.length} 个停用模型，跳过 ${result.data.skippedModelKeys.length} 个已有标识。未自动绑定。`
-    sent = null
-    unknown.value = false
-    conflict.value = false
-    confirmed.value = false
-    drafts.value = new Map()
-    emit('imported')
-  } catch (value) {
-    // 代理超时或限流时导入仍可能已提交，核对必须沿用原键、版本和正文。
-    if (
-      !(value instanceof ApiError) ||
-      value.status >= 500 ||
-      [408, 429].includes(value.status) ||
-      (unknown.value && [401, 403, 404].includes(value.status))
-    ) {
-      unknown.value = true
-      error.value = '导入结果尚未确认。请用原请求核对；权限拒绝不能证明原导入没有提交。'
-    } else {
-      sent = null
-      unknown.value = false
-      conflict.value = value.status === 412
-      if (conflict.value) {
-        activeEtag.value = null
-        confirmed.value = false
-      }
-      error.value = conflict.value
-        ? '供应商已修改，勾选和配置保留。读取当前供应商后再确认。'
-        : value.message
-    }
-  } finally {
-    busy.value = false
-  }
+  const held = writes.pending.value
+  if (held) await send(held)
 }
+// 列表里的入口就是拉取动作：打开后直接读取，失败时在同一面板重试。停用的供应商服务端不允许拉取，不发请求。
+onMounted(() => {
+  if (props.provider.enabled) void pull()
+})
 </script>
 <style scoped>
 .catalog-section {
-  border-top: 1px solid #e5eaf1;
+  border-top: 1px solid var(--ui-border);
   padding-top: 20px;
   margin-top: 20px;
 }
@@ -361,7 +337,7 @@ async function replay() {
   margin: 16px 0;
 }
 .catalog-section fieldset > .catalog-choice {
-  /* 覆盖供应商配置表单的通用纵向label规则，复选框须与对应模型保持在同一行。 */
+  /* 覆盖编辑表单通用的纵向 label 规则：复选框须与对应模型保持在同一行。 */
   display: flex;
   align-items: start;
   gap: 10px;
@@ -384,11 +360,11 @@ async function replay() {
   overflow: auto;
   padding: 0;
   margin: 16px 0;
-  border: 1px solid #dbe3f1;
+  border: 1px solid var(--ui-border);
   border-radius: 8px;
 }
 .catalog-candidates > label + label {
-  border-top: 1px solid #e5eaf1;
+  border-top: 1px solid var(--ui-border);
 }
 .catalog-candidates > label:hover,
 .catalog-candidates > label:focus-within {
@@ -402,7 +378,7 @@ async function replay() {
 }
 .catalog-config {
   padding: 16px;
-  border: 1px solid #dbe3f1;
+  border: 1px solid var(--ui-border);
   border-radius: 8px;
   margin: 16px 0;
 }

@@ -12,8 +12,8 @@
           :disabled="busy || unknown"
       /></label>
       <ElButton
-        class="primary"
-        :disabled="busy || unknown || !etag || !title.trim()"
+        :disabled="busy || !!saveBlock"
+        :title="saveBlock || undefined"
         native-type="submit"
         type="primary"
       >
@@ -22,19 +22,20 @@
       <ElButton native-type="button" :disabled="busy" @click="emit('close')">取消重命名</ElButton>
     </form>
     <p v-if="error" class="error" role="alert">{{ error }}</p>
-    <p v-if="unknown || !etag" class="design-notice">
+    <p v-if="!loaded" role="status">正在读取资料当前名称…</p>
+    <p v-else-if="unknown || !etag" class="design-notice">
       请先核对服务器保存的名称，再决定是否继续修改。
       <ElButton :disabled="busy" @click="load" native-type="button">核对资料名称</ElButton>
     </p>
   </section>
 </template>
 <script setup lang="ts">
+import { computed, nextTick, onBeforeUnmount, onMounted, ref } from 'vue'
 import { ElButton } from 'element-plus'
-
-import { nextTick, onBeforeUnmount, onMounted, ref } from 'vue'
 import type { SourceDocument } from '@aippt/protocol/types'
-import { api, ApiError } from '../shared/api'
+import { isAccessDenied } from '../shared/api'
 import { useSession } from '../identity/session'
+import { patchSource, readSource } from './source-requests'
 
 const props = defineProps<{ source: SourceDocument; workspaceId: string | null }>()
 const emit = defineEmits<{ close: []; changed: [source: SourceDocument]; denied: [] }>()
@@ -44,26 +45,30 @@ const title = ref(props.source.title),
   etag = ref<string | null>(null),
   busy = ref(false),
   unknown = ref(false),
+  // 第一次读取结束之前还谈不上“需要核对”，只说明正在读取。
+  loaded = ref(false),
   error = ref(''),
   input = ref<HTMLInputElement>()
+// 保存按钮置灰时的原因。
+const saveBlock = computed(() => {
+  if (!loaded.value) return '正在读取资料当前名称'
+  if (unknown.value || !etag.value) return '请先核对服务器保存的名称'
+  return title.value.trim() ? '' : '请填写资料名称'
+})
 let active = true,
   sentTitle: string | null = null
 const current = () => active && session.me?.user.id === owner
-const scope = () => (props.workspaceId ? { workspaceId: props.workspaceId } : {})
 function fail(failure: unknown) {
   if (!current()) return
   error.value = failure instanceof Error ? failure.message : '资料名称读取失败'
-  if (failure instanceof ApiError && [401, 403, 404].includes(failure.status)) emit('denied')
+  if (isAccessDenied(failure)) emit('denied')
 }
 async function load() {
   if (busy.value) return
   busy.value = true
   error.value = ''
   try {
-    const result = await api.request<SourceDocument>(`/source-documents/${props.source.id}`, {
-      ...scope(),
-      schema: 'SourceDocument',
-    })
+    const result = await readSource(props.source.id, props.workspaceId)
     if (!current()) return
     if (!result.etag) throw new Error('资料修订信息缺失，请重试读取。')
     etag.value = result.etag
@@ -75,7 +80,10 @@ async function load() {
   } catch (failure) {
     fail(failure)
   } finally {
-    if (current()) busy.value = false
+    if (current()) {
+      busy.value = false
+      loaded.value = true
+    }
   }
 }
 async function save() {
@@ -84,12 +92,8 @@ async function save() {
   error.value = ''
   sentTitle = title.value.trim()
   try {
-    const result = await api.request<SourceDocument>(`/source-documents/${props.source.id}`, {
-      ...scope(),
-      method: 'PATCH',
-      schema: 'SourceDocument',
-      etag: etag.value,
-      body: { title: sentTitle },
+    const result = await patchSource(props.source.id, props.workspaceId, etag.value, {
+      title: sentTitle,
     })
     if (current()) emit('changed', result.data)
   } catch (failure) {
@@ -116,9 +120,9 @@ onBeforeUnmount(() => {
 .rename-panel {
   margin: 20px 0;
   padding: 20px;
-  border: 1px solid #dbe3f1;
+  border: 1px solid var(--ui-border);
   border-radius: 8px;
-  background: #f7f9fd;
+  background: var(--ui-surface);
 }
 .rename-panel form {
   display: flex;

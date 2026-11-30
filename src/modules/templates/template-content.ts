@@ -2,12 +2,25 @@ import type {
   Asset,
   DownloadTicket,
   Template,
+  TemplatePreviewBundle,
   TemplateVersion,
   TemplateVersionList,
 } from '@aippt/protocol/types'
 import { api } from '../shared/api'
 import { fileSha256 } from '../shared/asset-upload'
+import { ticketUrl } from '../shared/ticket-download'
 import { templateMime } from './template-import'
+
+/** 读取某个版本的预览包（原件样本与容量样本），并核对它确实属于这个版本。 */
+export async function readTemplatePreviewBundle(versionId: string, workspaceId?: string) {
+  const { data } = await api.request<TemplatePreviewBundle>(
+    `/template-versions/${versionId}/preview`,
+    { schema: 'TemplatePreviewBundle', workspaceId }
+  )
+  if (data.templateVersionId !== versionId)
+    throw new Error('模板预览与当前版本不一致，请重新读取。')
+  return data
+}
 
 /** 发布模板保持已发布版本；未发布模板读取最新草稿，封面不再以发布作为前置条件。 */
 export async function readTemplateVersion(template: Template, workspaceId?: string) {
@@ -69,10 +82,10 @@ export async function readTemplateFile(
     Date.parse(ticket.expiresAt) <= Date.now()
   )
     throw new Error('模板下载回执已失效，请重新预览。')
-  const url = new URL(ticket.url, location.origin)
-  if (!['http:', 'https:'].includes(url.protocol) || url.username || url.password)
-    throw new Error('模板下载地址无效。')
-  const response = await fetch(url, { credentials: 'omit', redirect: 'error' })
+  const response = await fetch(ticketUrl(ticket, '模板下载地址无效。'), {
+    credentials: 'omit',
+    redirect: 'error',
+  })
   check()
   if (!response.ok) throw new Error('模板原件读取失败，请重试。')
   const reader = response.body?.getReader()

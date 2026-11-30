@@ -43,6 +43,13 @@ export interface WorkbenchDraft {
   libraries: { id: string; name: string }[]
 }
 export const workbenchDraftKey = (ownerId: string) => `aippt:workbench-draft:${ownerId}`
+/** 保存尚未提交的主题和资料选择；全部清空后不留记录。 */
+export function saveWorkbenchDraft(ownerId: string, draft: WorkbenchDraft) {
+  const key = workbenchDraftKey(ownerId)
+  if (!draft.topic && !draft.attachments.length && !draft.libraries.length)
+    recoverySession.removeItem(key)
+  else recoverySession.setItem(key, JSON.stringify(draft))
+}
 export function readWorkbenchDraft(ownerId: string): WorkbenchDraft | null {
   const raw = recoverySession.getItem(workbenchDraftKey(ownerId))
   if (!raw) return null

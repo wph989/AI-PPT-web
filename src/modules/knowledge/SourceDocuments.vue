@@ -12,7 +12,8 @@
         </div>
         <div class="source-actions">
           <slot name="settings" /><ElButton
-            :disabled="listLocked"
+            :disabled="!!lockCause"
+            :title="lockCause ? `暂时不能返回知识库：${lockCause.text}。` : undefined"
             @click="close"
             native-type="button"
             >返回知识库</ElButton
@@ -30,6 +31,13 @@
       </nav>
     </div>
     <SurfaceCard as="div" class="source-workspace-content">
+      <p v-if="lockCause?.tab && lockCause.tab !== activeTab" class="design-notice" role="status">
+        {{ lockCause.text }}，处理之前不能返回知识库，也不能操作文档列表。
+        <ElButton native-type="button" @click="activeTab = lockCause?.tab || activeTab">
+          前往“{{ lockCause.label }}”页签处理
+        </ElButton>
+      </p>
+      <p v-if="error" class="error" role="alert">{{ error }}</p>
       <section
         v-if="activeTab === 'overview'"
         class="knowledge-summary"
@@ -38,7 +46,7 @@
         <h2>库总览</h2>
         <p>{{ knowledge.description || '暂无知识库说明。' }}</p>
         <dl>
-          <div class="source-heading-copy">
+          <div>
             <dt>文档</dt>
             <dd>{{ knowledge.documentCount }} 份</dd>
           </div>
@@ -52,10 +60,6 @@
           </div>
         </dl>
         <p class="muted">原件与解析版本独立保留，新版处理失败时继续使用旧有效版本。</p>
-        <div class="source-actions">
-          <ElButton @click="activeTab = 'documents'" native-type="button">管理文档</ElButton
-          ><ElButton @click="activeTab = 'indexes'" native-type="button">查看索引与模型</ElButton>
-        </div>
       </section>
       <div v-show="activeTab === 'documents'">
         <header class="source-heading document-heading">
@@ -64,470 +68,66 @@
             <p class="muted">管理文档，查看处理状态与引用版本。</p>
           </div>
           <ElButton
-            :aria-expanded="uploadOpen"
-            aria-controls="source-upload-form"
-            :disabled="!canManage || (listLocked && !unknown)"
-            :title="
-              !canManage
-                ? uploadRestriction
-                : listLocked && !unknown
-                  ? '当前上传或批量操作完成后才能添加文档'
-                  : '添加文档'
-            "
+            aria-haspopup="dialog"
+            :disabled="!!addBlock"
+            :title="addBlock || undefined"
             @click="openUpload($event)"
             native-type="button"
           >
-            {{ uploadOpen ? '收起添加文档' : '＋ 添加文档' }}
+            ＋ 添加文档
           </ElButton>
         </header>
         <p v-if="canRead && uploadRestriction" class="design-notice" role="status">
           {{ uploadRestriction }}
         </p>
-        <dialog
-          ref="uploadDialog"
-          id="source-upload-form"
-          class="source-upload-dialog resource-dialog"
-          aria-labelledby="source-upload-title"
-          :aria-busy="busy"
-          @cancel.prevent="closeUpload"
-        >
-          <header class="source-heading">
-            <div>
-              <h2 id="source-upload-title" ref="uploadHeading" tabindex="-1">
-                {{ replacing ? '替换资料原件' : '添加文档' }}
-              </h2>
-              <p class="muted">
-                {{
-                  replacing
-                    ? `为“${replacing.title}”创建新版本，历史引用保持。`
-                    : '上传原件后由后台解析，传输完成尚未可检索。'
-                }}
-              </p>
-            </div>
-            <ElButton :disabled="busy" @click="closeUpload" native-type="button">关闭上传</ElButton>
-          </header>
-          <form class="source-upload" @submit.prevent="upload">
-            <label
-              >资料标题<input
-                v-model="title"
-                maxlength="200"
-                required
-                :disabled="busy || unknown || !canManage"
-            /></label>
-            <label
-              >原件文件<input
-                ref="fileInput"
-                type="file"
-                accept=".txt,.md,.markdown,.docx,.pptx,.pdf"
-                :multiple="!replacing"
-                :disabled="busy || unknown || !canManage"
-                @change="selectFile"
-            /></label>
-            <p class="muted">
-              支持TXT、Markdown、PDF、DOCX和PPTX结构解析。OCR按当前解析配置执行，低置信度内容保留待复核标识。
-              一次最多100份，每份非空且不超过256MiB；服务端会按当前配置继续校验大小和格式。
-            </p>
-            <ElButton
-              class="primary"
-              :disabled="busy || unknown || !canManage || !file || !title.trim()"
-              native-type="submit"
-              type="primary"
-            >
-              {{ replacing ? '上传新的原件版本' : '上传资料' }}
-            </ElButton>
-            <ElButton
-              v-if="replacing"
-              native-type="button"
-              :disabled="busy || unknown"
-              @click="reset"
-            >
-              取消替换
-            </ElButton>
-            <p v-if="phase" role="status">{{ phase }}</p>
-            <ul v-if="uploadQueue.length" aria-label="逐文件上传结果">
-              <li v-for="entry in uploadQueue" :key="entry.id">
-                {{ entry.file.name }} · {{ entry.message }}
-                <TaskLink
-                  v-if="entry.taskId"
-                  :task-id="entry.taskId"
-                  :can-read="actions.includes('task.read')"
-                />
-                <ElButton
-                  v-if="entry.status === 'failed'"
-                  native-type="button"
-                  :disabled="busy || unknown"
-                  @click="retryFile(entry)"
-                >
-                  重试该文件
-                </ElButton>
-              </li>
-            </ul>
-            <progress
-              v-if="busy && uploadTotal"
-              :value="uploaded"
-              :max="uploadTotal"
-              aria-label="上传进度"
-            ></progress>
-          </form>
-          <p v-if="error" class="error" role="alert">{{ error }}</p>
-          <p v-if="unknown" class="design-notice">
-            上次请求结果尚未确认。保留原请求身份核对后，再开始新的上传。
-            <ElButton :disabled="busy || !canManage" @click="reconcile" native-type="button"
-              >核对上次请求</ElButton
-            >
-            <ElButton
-              v-if="canDiscard"
-              :disabled="busy || !canManage"
-              @click="discardUpload"
-              native-type="button"
-            >
-              结束本次上传
-            </ElButton>
-          </p>
-        </dialog>
+        <p v-if="upload.recoveryError" class="design-notice" role="alert">
+          {{ upload.recoveryError }}
+          <ElButton :disabled="upload.recovering" @click="upload.recover()" native-type="button">
+            重新读取上传记录
+          </ElButton>
+        </p>
       </div>
-      <p v-if="error && !uploadOpen" class="error" role="alert">{{ error }}</p>
-      <p v-if="notice" role="status">{{ notice }}</p>
-      <p v-if="unknown && !uploadOpen" class="design-notice">
-        上次请求结果尚未确认。保留原请求身份核对后，再开始新的上传。<ElButton
-          :disabled="busy"
-          @click="reconcile"
-          native-type="button"
-        >
-          核对上次请求
-        </ElButton>
-        <ElButton v-if="canDiscard" :disabled="busy" @click="discardUpload" native-type="button"
-          >结束本次上传</ElButton
-        >
-      </p>
-      <div v-show="activeTab === 'documents'">
-        <form class="resource-toolbar" @submit.prevent="search">
-          <label
-            >搜索资料<input
-              v-model="queryDraft"
-              :disabled="listLocked"
-              maxlength="200"
-              placeholder="按资料名称搜索"
-          /></label>
-          <label
-            >资料状态<select v-model="stateDraft" aria-label="资料状态" :disabled="listLocked">
-              <option value="">全部状态</option>
-              <option v-for="(name, value) in filterStateNames" :key="value" :value="value">
-                {{ name }}
-              </option>
-            </select></label
-          >
-          <label
-            >文件类型<select v-model="fileTypeDraft" aria-label="文件类型" :disabled="listLocked">
-              <option value="">全部类型</option>
-              <option
-                v-for="type in ['pdf', 'docx', 'pptx', 'txt', 'md']"
-                :key="type"
-                :value="type"
-              >
-                {{ type.toUpperCase() }}
-              </option>
-            </select></label
-          >
-          <ElButton
-            :disabled="listLocked || !canRead"
-            :title="canRead ? '查询资料' : '需要资料读取权限才能查询资料'"
-            native-type="submit"
-          >
-            查询资料</ElButton
-          ><ElButton
-            native-type="button"
-            :disabled="listLocked || !canRead"
-            :title="canRead ? '刷新资料' : '需要资料读取权限才能刷新资料'"
-            @click="load()"
-          >
-            刷新资料</ElButton
-          ><ElButton
-            v-if="queryDraft || stateDraft || fileTypeDraft || query || state || fileType"
-            native-type="button"
-            :disabled="listLocked"
-            @click="clearFilters"
-          >
-            清除筛选</ElButton
-          ><span class="muted">{{ items.length }} 份已加载资料</span>
-        </form>
-        <ResourceTable class="design-table source-document-table" :data="items"
-          ><UiTableColumn0 width="52" v-if="canBatchManage"
-            ><template #header>
-              <input
-                type="checkbox"
-                aria-label="选择本页全部资料"
-                :checked="allSelected"
-                :indeterminate="selectedIds.length > 0 && !allSelected"
-                :disabled="listLocked || !selectable.length"
-                @change="selectPage"
-              /> </template
-            ><template #default="{ row: item }">
-              <input
-                v-model="selectedIds"
-                type="checkbox"
-                :value="item.id"
-                :aria-label="`选择资料：${item.title}`"
-                :disabled="listLocked || item.status === 'deleting'"
-              /> </template></UiTableColumn0
-          ><UiTableColumn0 min-width="240"
-            ><template #header>资料</template
-            ><template #default="{ row: item }">
-              <span class="source-file-type">{{ item.fileType?.toUpperCase() ?? '文件' }}</span>
-              <strong>{{ item.title }}</strong><small>{{ item.assetName }}</small
-              ><small v-if="item.failureCode" class="error"
-                >{{ item.failureCode }} ·
-                {{ item.currentVersionId ? '旧有效版保留' : '未生成有效版' }}</small
-              >
-            </template></UiTableColumn0
-          ><UiTableColumn0 min-width="160"
-            ><template #header>状态</template
-            ><template #default="{ row: item }">
-              <span class="design-pill" :class="{ failed: item.status === 'failed' }">{{
-                stateNames[item.status]
-              }}</span>
-              <small v-if="item.pendingVersionId"
-                >新版{{ item.activeTaskId ? '正在处理' : '处理失败' }}</small
-              >
-            </template></UiTableColumn0
-          ><UiTableColumn0 min-width="160"
-            ><template #header>版本</template
-            ><template #default="{ row: item }">
-              <span>{{ item.currentVersionId ? '有有效版本' : '尚无有效版本' }}</span>
-            </template></UiTableColumn0
-          ><UiTableColumn0 min-width="240"
-            ><template #header>操作</template
-            ><template #default="{ row: item }">
-              <div class="source-actions">
-                <TaskLink
-                  v-if="item.activeTaskId"
-                  :task-id="item.activeTaskId"
-                  :can-read="actions.includes('task.read')"
-                />
-                <ElButton
-                  :disabled="listLocked"
-                  @click="showVersions(item, $event)"
-                  native-type="button"
-                >
-                  查看版本
-                </ElButton>
-                <ElButton
-                  :disabled="listLocked || !canBatchManage || item.status === 'deleting'"
-                  :title="canBatchManage ? undefined : '需要资料管理权限'"
-                  @click="rename(item, $event)"
-                  native-type="button"
-                >
-                  重命名</ElButton
-                ><ElButton
-                  :disabled="
-                    listLocked || !canManage || !!item.activeTaskId || item.status === 'deleting'
-                  "
-                  :title="
-                    !canManage
-                      ? uploadRestriction
-                      : item.activeTaskId
-                        ? '当前资料仍有处理任务，完成后才能替换原件'
-                        : item.status === 'deleting'
-                          ? '资料删除处理中'
-                          : '替换原件'
-                  "
-                  @click="replace(item, $event)"
-                  native-type="button"
-                >
-                  替换原件</ElButton
-                ><ElButton
-                  :disabled="listLocked || !canBatchManage || item.status === 'deleting'"
-                  :title="
-                    !canBatchManage
-                      ? '需要资料管理权限才能切换状态'
-                      : item.status === 'deleting'
-                        ? '资料删除处理中'
-                        : '启用或停用资料'
-                  "
-                  @click="toggle(item)"
-                  native-type="button"
-                >
-                  {{ item.enabled === false ? '启用' : '停用' }}
-                </ElButton>
-                <ElButton
-                  v-if="item.failureCode || item.status === 'failed'"
-                  :disabled="listLocked || !canBatchManage || !actions.includes('task.control')"
-                  :title="
-                    !canBatchManage
-                      ? '需要资料管理权限才能重试解析'
-                      : !actions.includes('task.control')
-                        ? '需要任务控制权限才能重试解析'
-                        : '重试失败解析'
-                  "
-                  @click="rowAction(item, 'retry_failed')"
-                  native-type="button"
-                >
-                  重试解析
-                </ElButton>
-                <ElButton
-                  :disabled="listLocked || !canBatchManage || item.status === 'deleting'"
-                  :title="canBatchManage ? '先确认资料与引用影响，再受理删除' : '需要资料管理权限'"
-                  @click="rowAction(item, 'delete')"
-                  native-type="button"
-                >
-                  删除
-                </ElButton>
-              </div>
-            </template></UiTableColumn0
-          ><template #empty><span class="table-empty-placeholder" /></template
-        ></ResourceTable>
-        <SourceRenamePanel
-          v-if="renaming"
-          :key="renaming.id"
-          :source="renaming"
-          :workspace-id="knowledge.workspaceId"
-          @close="closeRename"
-          @changed="renamed"
-          @denied="renameDenied"
+      <!-- 上传窗口关着时，它的结果和待核对的请求留在页面上，任何页签都能看到并处理。 -->
+      <template v-if="!upload.open">
+        <p v-if="upload.error" class="error" role="alert">{{ upload.error }}</p>
+        <p v-if="upload.notice" role="status">{{ upload.notice }}</p>
+        <SourceUploadUnknown
+          v-if="upload.unknown"
+          :upload="upload"
+          :restriction="uploadRestriction"
         />
-        <SourceBatchPanel
-          ref="batchPanel"
-          v-if="canBatchManage"
-          :knowledge="knowledge"
-          :selected="selectedSources"
-          :can-manage="canBatchManage"
-          :can-retry="actions.includes('task.control')"
-          :can-read-task="actions.includes('task.read')"
-          :disabled="busy || unknown || reading || !!renaming"
-          @locked="batchLocked = $event"
-          @completed="batchCompleted"
-        />
-        <p v-if="!items.length" class="design-empty" role="status">
-          {{
-            !canRead
-              ? '当前没有读取资料的权限。'
-              : reading
-                ? '正在读取资料…'
-                : readFailed
-                  ? '资料读取失败。'
-                  : query || state || fileType
-                    ? '没有匹配的资料，请调整查询。'
-                    : canManage
-                      ? '暂无资料，上传原件后开始整理。'
-                      : '当前知识库暂无资料。'
-          }}
-        </p>
-        <CursorPager
-          id="sourcedocuments-page-size"
-          :page="pageHistory.length + 1"
-          :count="items.length"
-          :total="total"
-          v-model:size="limit"
-          :has-next="!!cursor"
-          :disabled="listLocked"
-          @size="refresh"
-          @previous="previousPage"
-          @next="nextPage"
-        />
-      </div>
-      <section
-        v-show="activeTab === 'details'"
-        v-if="versionSource"
-        class="source-versions"
-        aria-labelledby="versions-title"
-      >
-        <header class="source-heading">
-          <h3 id="versions-title" ref="versionsHeading" tabindex="-1">
-            {{ versionSource.title }} · 原件版本
-          </h3>
-          <ElButton @click="closeVersions" native-type="button">关闭版本列表</ElButton>
-        </header>
-        <p v-if="versionLoading" role="status">正在读取原件版本…</p>
-        <p v-if="versionError" class="error" role="alert">{{ versionError }}</p>
-        <p v-if="!versionLoading && !versionError && !versions.length" class="design-empty">
-          此资料暂无原件版本。
-        </p>
-        <ElButton
-          :disabled="versionLoading || !canRead"
-          @click="reloadVersions"
-          native-type="button"
-          >重新读取版本</ElButton
-        >
-        <p v-if="canRead && !canDownload" class="design-notice" role="status">
-          当前账号可查看版本与就绪版本的解析片段，下载原件和解析产物需要资产下载权限。
-        </p>
-        <ResourceTable class="design-table" :data="versions"
-          ><UiTableColumn1 min-width="200"
-            ><template #header>版本/原件</template
-            ><template #default="{ row: version }">
-              第 {{ version.version }} 版<small>{{ version.assetName }}</small>
-            </template></UiTableColumn1
-          ><UiTableColumn1 min-width="160"
-            ><template #header>处理结果</template
-            ><template #default="{ row: version }">
-              {{ versionStateNames[version.state] }}{{ version.active ? ' · 当前有效版' : ''
-              }}<small v-if="version.failure" class="error">{{ version.failure.code }}</small
-              ><small v-for="warning in version.parserSnapshot?.warnings" :key="warning">{{
-                warning
-              }}</small>
-            </template></UiTableColumn1
-          ><UiTableColumn1 min-width="240"
-            ><template #header>文件</template
-            ><template #default="{ row: version }">
-              <div class="source-actions">
-                <ElButton
-                  :disabled="busy || !canDownload"
-                  :title="canDownload ? '下载原件' : '需要原件下载权限'"
-                  @click="download(version.assetId)"
-                  native-type="button"
-                >
-                  下载原件</ElButton
-                ><ElButton
-                  :disabled="busy || !canDownload || !version.parseArtifactAssetId"
-                  :title="
-                    !canDownload
-                      ? '需要解析产物下载权限'
-                      : version.parseArtifactAssetId
-                        ? '下载解析产物'
-                        : '当前版本没有解析产物'
-                  "
-                  @click="download(version.parseArtifactAssetId!)"
-                  native-type="button"
-                >
-                  下载解析产物
-                </ElButton>
-                <ElButton
-                  :disabled="busy || !canRead || version.state !== 'ready'"
-                  :title="
-                    !canRead
-                      ? '需要资料读取权限才能预览'
-                      : version.state === 'ready'
-                        ? '预览解析片段'
-                        : '当前版本尚未就绪'
-                  "
-                  @click="openPreview(version, $event)"
-                  native-type="button"
-                >
-                  预览解析片段
-                </ElButton>
-              </div>
-              <small v-if="!version.parseArtifactAssetId">此版本暂无可下载的解析产物。</small>
-            </template></UiTableColumn1
-          ><template #empty><span class="table-empty-placeholder" /></template
-        ></ResourceTable>
-        <LoadMoreButton
-          :disabled="versionLoading || !versionCursor"
-          @click="moreVersions"
-          native-type="button"
-        >
-          加载更多版本
-        </LoadMoreButton>
-      </section>
-      <SourceChunkPreview
-        v-if="previewVersion && versionSource && activeTab === 'details'"
-        :key="previewVersion.id"
-        :source-id="versionSource.id"
-        :version="previewVersion"
-        :workspace-id="knowledge.workspaceId"
-        @close="closePreview"
-        @denied="previewDenied"
+      </template>
+      <SourceDocumentList
+        v-show="activeTab === 'documents'"
+        ref="documents"
+        :knowledge="knowledge"
+        :actions="actions"
+        :can-read="canRead"
+        :read-denied="readDenied"
+        :can-manage-sources="canBatchManage"
+        :can-upload="canManage"
+        :replace-block="replaceBlock"
+        :lock-reason="outsideLock"
+        @locked="listLock = $event"
+        @changed="emit('changed')"
+        @loaded="loaded"
+        @failed="failed"
+        @replace="replace"
+        @versions="showVersions"
+        @renamed="renamed"
       />
-      <p v-if="activeTab === 'details' && !versionSource" class="design-empty">
+      <SourceVersions
+        v-if="versionSource"
+        v-show="activeTab === 'details'"
+        :key="versionSource.id"
+        :source="versionSource"
+        :workspace-id="knowledge.workspaceId"
+        :can-read="canRead"
+        :can-download="canDownload"
+        @close="closeVersions"
+        @failed="versionsFailed"
+      />
+      <p v-else-if="activeTab === 'details'" class="design-empty">
         请从文档列表选择“查看版本”，查看原件、处理结果及解析片段。
         <ElButton native-type="button" @click="activeTab = 'documents'">选择文档</ElButton>
       </p>
@@ -536,6 +136,7 @@
           v-if="!readDenied"
           :knowledge="knowledge"
           :actions="actions"
+          :shown="activeTab === 'search'"
           @locked="searchLocked = $event"
         />
       </div>
@@ -544,10 +145,11 @@
           v-if="!readDenied"
           :knowledge="knowledge"
           :can-manage="canManageIndex"
+          :shown="activeTab === 'indexes'"
           @locked="indexLocked = $event"
         />
       </div>
-      <section v-if="activeTab === 'policy'" class="knowledge-policy" aria-label="权限与数据策略">
+      <section v-if="activeTab === 'policy'" aria-label="权限与数据策略">
         <h3>权限与数据策略</h3>
         <p>
           {{
@@ -566,42 +168,35 @@
         </p>
         <slot name="settings" />
       </section>
+      <SourceUploadDialog
+        v-if="upload.open"
+        :upload="upload"
+        :trigger="uploadTrigger"
+        :restriction="uploadRestriction"
+        :can-read-task="actions.includes('task.read')"
+      />
     </SurfaceCard>
   </section>
 </template>
 <script setup lang="ts">
-import SurfaceCard from '../ui/SurfaceCard.vue'
-import LoadMoreButton from '../ui/LoadMoreButton.vue'
-import ResourceTable from '../ui/ResourceTable.vue'
-import CursorPager from '../ui/CursorPager.vue'
-import { ElTableColumn, ElButton, ElTabs, ElTabPane } from 'element-plus'
-
-import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
-import type {
-  DownloadTicket,
-  KnowledgeBase,
-  SourceDocument,
-  SourceList,
-  SourceVersion,
-  SourceVersionList,
-} from '@aippt/protocol/types'
-import { api, ApiError } from '../shared/api'
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, shallowRef, watch } from 'vue'
+import { ElButton, ElTabPane, ElTabs } from 'element-plus'
+import type { KnowledgeBase, SourceDocument } from '@aippt/protocol/types'
+import { isAccessDenied } from '../shared/api'
+import { managesResource } from '../shared/team-admin'
 import { useSession } from '../identity/session'
-import { fileSha256 } from '../shared/asset-upload'
-import { resumeSourceUpload, type SourceUpload } from './source-upload'
-import {
-  readSourceUpload,
-  removeSourceUpload,
-  saveSourceUpload,
-  SourceUploadConflictError,
-} from './source-upload-recovery'
+import SurfaceCard from '../ui/SurfaceCard.vue'
 import KnowledgeIndexes from './KnowledgeIndexes.vue'
-import SourceBatchPanel from './SourceBatchPanel.vue'
-import SourceRenamePanel from './SourceRenamePanel.vue'
-import TaskLink from '../tasks/TaskLink.vue'
-import SourceChunkPreview from './SourceChunkPreview.vue'
 import KnowledgeSearchTrial from './KnowledgeSearchTrial.vue'
-// 同一资料工作区既用于独立目录，也嵌入会话附件，标题按所在层级呈现。
+import SourceDocumentList from './SourceDocumentList.vue'
+import SourceUploadDialog from './SourceUploadDialog.vue'
+import SourceUploadUnknown from './SourceUploadUnknown.vue'
+import SourceVersions from './SourceVersions.vue'
+import { useSourceUpload } from './use-source-upload'
+import './source-workspace.css'
+
+// 一个知识库的资料工作区：决定权限、当前页签和整体占用状态，各页签的内容交给子组件。
+// 同一工作区既用于独立目录，也嵌入会话附件，标题按所在层级呈现。
 const props = defineProps<{
   knowledge: KnowledgeBase
   actions: string[]
@@ -609,30 +204,6 @@ const props = defineProps<{
   standalone?: boolean
 }>()
 const emit = defineEmits<{ close: []; changed: []; locked: [boolean] }>()
-const activeTab = ref('documents')
-// 隐藏上传区时保留同一表单实例，避免切分区丢失已选原件或未知请求。
-const uploadOpen = ref(false)
-const uploadDialog = ref<HTMLDialogElement>(),
-  uploadHeading = ref<HTMLElement>()
-let uploadTrigger: HTMLElement | null = null
-function openUpload(event: Event) {
-  uploadTrigger = event.currentTarget as HTMLElement
-  uploadOpen.value = true
-}
-async function closeUpload() {
-  if (busy.value) return
-  uploadOpen.value = false
-  await nextTick()
-  if (uploadTrigger?.isConnected) uploadTrigger.focus()
-  else heading.value?.focus()
-}
-watch(uploadOpen, async (open) => {
-  await nextTick()
-  if (open && active) {
-    uploadDialog.value?.showModal()
-    uploadHeading.value?.focus()
-  } else uploadDialog.value?.close()
-})
 const workspaceTabs = [
   { key: 'overview', label: '库总览' },
   { key: 'documents', label: '文档' },
@@ -643,58 +214,32 @@ const workspaceTabs = [
 ]
 const session = useSession()
 const ownerId = session.me?.user.id ?? ''
-const fileInput = ref<HTMLInputElement>()
-type UploadEntry = {
-  id: string
-  file: File
-  title: string
-  status: 'pending' | 'uploading' | 'accepted' | 'failed' | 'unknown'
-  message: string
-  taskId?: string
-}
-const uploadQueue = ref<UploadEntry[]>([])
-let queueEntry: UploadEntry | null = null
-const canDiscard = ref(false)
-// 上传、启停等操作与列表读取独立，操作失败不能把已读空列表误报为读取失败。
-const reading = ref(false),
-  readFailed = ref(false),
-  readDenied = ref(false)
-let active = true
-let versionRequest = 0
-let uploadState: SourceUpload | null = null
-const valid = () => active && session.me?.user.id === ownerId && canManage.value
-const items = ref<SourceDocument[]>([]),
-  cursor = ref<string | null>(null),
-  busy = ref(false),
-  error = ref(''),
-  notice = ref(''),
-  phase = ref(''),
-  title = ref(''),
-  file = ref<File | null>(null),
-  unknown = ref(false),
+const activeTab = ref('documents'),
   heading = ref<HTMLElement>(),
-  replacing = ref<SourceDocument | null>(null),
-  uploaded = ref(0),
-  uploadTotal = ref(0)
-const versionSource = ref<SourceDocument | null>(null),
-  previewVersion = ref<SourceVersion | null>(null),
-  versions = ref<SourceVersion[]>([]),
-  versionCursor = ref<string | null>(null)
-const versionLoading = ref(false),
-  versionError = ref(''),
-  versionsHeading = ref<HTMLElement>()
-let versionTrigger: HTMLElement | null = null,
-  previewTrigger: HTMLElement | null = null
+  documents = ref<InstanceType<typeof SourceDocumentList>>(),
+  versionSource = ref<SourceDocument | null>(null),
+  // 读取被拒之后，到下一次读取成功之前：依赖读取资格的检索和索引面板保持卸载。
+  readDenied = ref(false),
+  error = ref(''),
+  listLock = ref(''),
+  searchLocked = ref(false),
+  indexLocked = ref(false)
+const uploadTrigger = shallowRef<HTMLElement | null>(null)
+let versionTrigger: HTMLElement | null = null
 const canRead = computed(
     () => session.me?.user.id === ownerId && props.actions.includes('source.read')
   ),
+  // 添加和替换原件除了资料管理，还需要资产的上传、归属和读取权限。
   canManage = computed(
     () =>
       canRead.value &&
       props.canManage &&
-      ['source.manage', 'asset.create', 'asset.owner', 'asset.read'].every((a) =>
-        props.actions.includes(a)
+      ['source.manage', 'asset.create', 'asset.owner', 'asset.read'].every((action) =>
+        props.actions.includes(action)
       )
+  ),
+  canBatchManage = computed(
+    () => canRead.value && props.canManage && props.actions.includes('source.manage')
   ),
   canDownload = computed(() => canRead.value && props.actions.includes('asset.download'))
 const canManageIndex = computed(
@@ -702,155 +247,7 @@ const canManageIndex = computed(
     props.actions.includes('knowledge.manage') &&
     props.actions.includes('source.read') &&
     props.actions.includes('asset.read') &&
-    (props.knowledge.ownerId === session.me?.user.id ||
-      (props.knowledge.visibility === 'workspace' &&
-        [
-          'workspace.read',
-          'workspace.manage',
-          'workspace.members.manage',
-          'workspace.roles.assign',
-        ].every((a) => props.actions.includes(a))))
-)
-const scope = computed(() =>
-  props.knowledge.workspaceId ? { workspaceId: props.knowledge.workspaceId } : {}
-)
-const selectedIds = ref<string[]>([]),
-  batchLocked = ref(false)
-const query = ref(''),
-  queryDraft = ref(''),
-  limit = ref(10),
-  total = ref<number | null>(null),
-  pageCursor = ref<string | null>(null),
-  pageHistory = ref<(string | null)[]>([]),
-  renaming = ref<SourceDocument | null>(null),
-  batchPanel = ref<InstanceType<typeof SourceBatchPanel>>()
-const stateDraft = ref(''),
-  fileTypeDraft = ref(''),
-  state = ref(''),
-  fileType = ref('')
-let renameTrigger: HTMLElement | null = null
-const searchLocked = ref(false),
-  indexLocked = ref(false)
-const listLocked = computed(
-  () =>
-    busy.value ||
-    versionLoading.value ||
-    reading.value ||
-    unknown.value ||
-    batchLocked.value ||
-    !!renaming.value ||
-    searchLocked.value ||
-    indexLocked.value
-)
-// 分区切换不卸载上传和批量请求；切库则须等待原操作完成，避免丢失未确认请求。
-watch(listLocked, (locked) => emit('locked', locked), { immediate: true, flush: 'sync' })
-watch(
-  () => [canRead.value, props.canManage, props.actions.includes('source.manage')],
-  ([allowed, manages, managesSources]) => {
-    // 只读资格可保留；销毁旧管理面板使在途响应失效，解除其工作区锁。
-    if (!manages || !managesSources) {
-      renaming.value = null
-      selectedIds.value = []
-      batchLocked.value = false
-    }
-    if (!allowed) {
-      versionRequest++
-      items.value = []
-      versions.value = []
-      versionSource.value = null
-      previewVersion.value = null
-      renaming.value = null
-      selectedIds.value = []
-      cursor.value = null
-      total.value = null
-      pageHistory.value = []
-      reset()
-      uploadQueue.value = []
-      uploadOpen.value = false
-      unknown.value = false
-      readDenied.value = true
-    }
-  },
-  { flush: 'sync' }
-)
-const selectable = computed(() => items.value.filter((item) => item.status !== 'deleting'))
-const allSelected = computed(
-  () =>
-    !!selectable.value.length &&
-    selectable.value.every((item) => selectedIds.value.includes(item.id))
-)
-function selectPage(event: Event) {
-  selectedIds.value = (event.target as HTMLInputElement).checked
-    ? selectable.value.map((item) => item.id)
-    : []
-}
-function refresh() {
-  // 条件变化时先清空整份快照；失败不能把旧第二页标成新条件第一页。
-  items.value = []
-  total.value = null
-  cursor.value = null
-  pageCursor.value = null
-  pageHistory.value = []
-  selectedIds.value = []
-  void load()
-}
-function search() {
-  if (listLocked.value || !canRead.value) return
-  query.value = queryDraft.value.trim()
-  state.value = stateDraft.value
-  fileType.value = fileTypeDraft.value
-  refresh()
-}
-function clearFilters() {
-  queryDraft.value = ''
-  stateDraft.value = ''
-  fileTypeDraft.value = ''
-  search()
-}
-async function nextPage() {
-  if (listLocked.value || !cursor.value) return
-  const previous = pageCursor.value
-  if (await load(cursor.value)) {
-    pageHistory.value.push(previous)
-    selectedIds.value = []
-  }
-}
-async function previousPage() {
-  if (listLocked.value || !pageHistory.value.length) return
-  if (await load(pageHistory.value[pageHistory.value.length - 1] ?? null)) {
-    pageHistory.value.pop()
-    selectedIds.value = []
-  }
-}
-function rename(item: SourceDocument, event: Event) {
-  if (listLocked.value || !canBatchManage.value) return
-  renameTrigger = event.currentTarget as HTMLElement
-  renaming.value = item
-}
-async function closeRename() {
-  renaming.value = null
-  await nextTick()
-  renameTrigger?.focus()
-}
-async function renamed(item: SourceDocument) {
-  items.value = items.value.map((value) => (value.id === item.id ? item : value))
-  if (versionSource.value?.id === item.id) versionSource.value = item
-  notice.value = '资料名称已保存。'
-  await closeRename()
-  emit('changed')
-}
-async function renameDenied() {
-  await closeRename()
-  await load()
-}
-async function rowAction(item: SourceDocument, action: 'delete' | 'retry_failed') {
-  if (listLocked.value || !canBatchManage.value) return
-  selectedIds.value = [item.id]
-  await nextTick()
-  await batchPanel.value?.choose(action)
-}
-const canBatchManage = computed(
-  () => canRead.value && props.canManage && props.actions.includes('source.manage')
+    managesResource(props.knowledge, props.actions, session.me?.user.id)
 )
 // 资料管理与资产上传是独立授权，不能让可重命名/启停的账号误以为缺少资料管理权限。
 const uploadRestriction = computed(() =>
@@ -860,521 +257,177 @@ const uploadRestriction = computed(() =>
       ? '可重命名、启停和删除资料；添加或替换原件还需要资产上传、归属和读取权限。'
       : ''
 )
-const selectedSources = computed(() =>
-  items.value.filter((item) => selectedIds.value.includes(item.id))
+const upload = useSourceUpload({
+  knowledge: () => props.knowledge,
+  canManage: () => canManage.value,
+  async accepted() {
+    emit('changed')
+    await documents.value?.reload()
+  },
+  failed,
+})
+// 工作区被占用的原因：有写入在进行或结果等待核对。要到别的页签才能处理的带上页签。
+const lockCause = computed(() => {
+  const held = (text: string, tab = '', label = '') => ({ text, tab, label })
+  if (upload.unknown) return held('上次上传的结果还没有核对')
+  if (upload.busy) return held('上传正在处理')
+  if (listLock.value) return held(listLock.value, 'documents', '文档')
+  if (indexLocked.value) return held('索引重建请求还没有确认结果', 'indexes', '索引与模型')
+  return searchLocked.value ? held('检索请求还没有确认受理', 'search', '检索测试') : null
+})
+// 文档列表以外的占用原因；列表自己的写入由它自己掌握。
+const outsideLock = computed(() =>
+  lockCause.value && lockCause.value.tab !== 'documents' ? lockCause.value.text : ''
 )
-async function batchCompleted(failedIds: string[]) {
-  selectedIds.value = failedIds
-  await load()
-  emit('changed')
+// 分区切换不卸载上传、批量和检索；切库则须等待原操作完成，避免丢失未确认请求。只读请求不占用工作区。
+watch(
+  () => !!lockCause.value,
+  (locked) => emit('locked', locked),
+  { immediate: true, flush: 'sync' }
+)
+const addBlock = computed(() => {
+  if (!canManage.value) return uploadRestriction.value
+  // 有待核对的上传时仍可打开窗口去核对。
+  if (upload.unknown) return ''
+  return (
+    upload.startBlock() || (lockCause.value ? `${lockCause.value.text}，处理之后才能添加文档` : '')
+  )
+})
+const replaceBlock = computed(() => {
+  if (!canManage.value) return uploadRestriction.value
+  return upload.unknown ? '请先核对上次上传的结果' : upload.startBlock()
+})
+const denied = (failure: unknown) => isAccessDenied(failure)
+// 读取或写入被拒：立即收起依赖读取资格的内容，检索和索引面板一并卸载。
+function failed(failure: unknown) {
+  if (!denied(failure)) return
+  readDenied.value = true
+  versionSource.value = null
+  documents.value?.clear()
 }
-const stateNames = {
-  processing: '处理中',
-  available: '可用',
-  failed: '失败',
-  disabled: '已停用',
-  deleting: '删除中',
-}
-// 筛选状态来自公开契约；新版失败与旧有效版可用可以同时成立。
-const filterStateNames = {
-  ready: '可检索',
-  processing: '处理中',
-  failed: '解析失败',
-  disabled: '已停用',
-}
-// 原件版本有独立处理阶段，不能直接显示内部状态码或套用资料可用状态。
-const versionStateNames: Record<SourceVersion['state'], string> = {
-  queued: '等待处理',
-  parsing: '正在解析',
-  ocr: '文字识别中',
-  indexing: '正在建立索引',
-  ready: '已就绪',
-  failed: '处理失败',
-  deleted: '已删除',
-}
-async function load(targetCursor: string | null = pageCursor.value): Promise<boolean> {
-  if (reading.value) return false
-  if (!canRead.value) {
-    items.value = []
-    cursor.value = null
-    selectedIds.value = []
-    return false
-  }
-  reading.value = true
-  readFailed.value = false
-  error.value = ''
-  try {
-    const params = new URLSearchParams({ limit: String(limit.value), query: query.value })
-    if (state.value) params.set('state', state.value)
-    if (fileType.value) params.set('fileType', fileType.value)
-    if (targetCursor) params.set('cursor', targetCursor)
-    const data = (
-      await api.request<SourceList>(`/knowledge-bases/${props.knowledge.id}/documents?${params}`, {
-        ...scope.value,
-        schema: 'SourceList',
-      })
-    ).data
-    if (!active || !canRead.value) return false
-    readDenied.value = false
-    items.value = data.items
-    cursor.value = data.nextCursor
-    pageCursor.value = targetCursor
-    total.value = data.totalCount
-    selectedIds.value = selectedIds.value.filter((id) => data.items.some((item) => item.id === id))
-    return true
-  } catch (failure) {
-    if (!active || !canRead.value) return false
-    readFailed.value = true
-    handleError(failure)
-    return false
-  } finally {
-    reading.value = false
-  }
-}
-function handleError(failure: unknown) {
-  if (failure instanceof ApiError && [401, 403, 404].includes(failure.status)) {
-    versionRequest++
-    readDenied.value = true
-    readFailed.value = true
-    items.value = []
-    versions.value = []
-    cursor.value = null
-    versionCursor.value = null
-    versionSource.value = null
-    previewVersion.value = null
-    selectedIds.value = []
-    pageHistory.value = []
-    total.value = null
-  }
+function versionsFailed(failure: unknown) {
+  if (!denied(failure)) return
+  failed(failure)
+  // 版本区已随撤权收起，原因留在工作区顶部。
   error.value = failure instanceof Error ? failure.message : '资料操作失败'
 }
-function selectFile(event: Event) {
-  const selected = Array.from((event.target as HTMLInputElement).files ?? [])
-  if (selected.length > 100) {
-    error.value = '一次最多选择100份资料，请减少文件数量。'
-    file.value = null
-    uploadQueue.value = []
-    return
-  }
-  uploadQueue.value = selected.map((original) => ({
-    id: crypto.randomUUID(),
-    file: original,
-    title: original.name.replace(/\.[^.]+$/, ''),
-    status: 'pending',
-    message: '等待上传',
-  }))
-  file.value = selected[0] ?? null
-  if (file.value && !title.value) title.value = file.value.name.replace(/\.[^.]+$/, '')
+function loaded() {
+  readDenied.value = false
+  error.value = ''
 }
-function reset() {
-  file.value = null
-  title.value = ''
-  replacing.value = null
-  phase.value = ''
-  uploaded.value = 0
-  uploadTotal.value = 0
-  uploadState = null
-  canDiscard.value = false
-  if (fileInput.value) fileInput.value.value = ''
+watch(
+  canRead,
+  (allowed) => {
+    if (allowed) return
+    versionSource.value = null
+    upload.revoke()
+    readDenied.value = true
+  },
+  { flush: 'sync' }
+)
+function openUpload(event: Event) {
+  uploadTrigger.value = event.currentTarget as HTMLElement
+  upload.show()
 }
-function restoreUpload(saved: SourceUpload | null) {
-  reset()
-  uploadState = saved
-  unknown.value = !!saved
-  if (saved) {
-    activeTab.value = 'documents'
-    uploadOpen.value = true
-    title.value = saved.title
-    canDiscard.value = !saved.source || !!saved.sourceRejected
-    phase.value = '已恢复原件与原请求，请核对上次请求继续。'
-  }
+function replace(item: SourceDocument, trigger: HTMLElement) {
+  uploadTrigger.value = trigger
+  upload.replace(item)
 }
-async function handleUploadError(failure: unknown) {
-  if (failure instanceof SourceUploadConflictError && valid()) {
-    try {
-      const saved = await readSourceUpload(ownerId, props.knowledge.id, props.knowledge.workspaceId)
-      if (!valid()) return
-      // 冲突后只展示最新请求，不自动接续其他页面的上传，也不再次覆盖它。
-      restoreUpload(saved)
-      notice.value = saved
-        ? '其他页面已有上传或更新了进度。已恢复该请求，请先核对，再重新选择本次原件。'
-        : '原上传记录已结束，请刷新资料核对结果。'
-      return
-    } catch (readFailure) {
-      if (active) handleError(readFailure)
+watch(
+  () => upload.open,
+  async (open) => {
+    if (open) {
+      activeTab.value = 'documents'
       return
     }
+    // 打开窗口的那一行可能已被重读替换：焦点没有着落时交给工作区标题。
+    await nextTick()
+    if (document.activeElement === document.body) heading.value?.focus()
   }
-  if (active) handleError(failure)
-}
-async function uploadFile() {
-  if (!file.value || !valid() || unknown.value || busy.value) return
-  busy.value = true
-  error.value = ''
-  notice.value = ''
-  try {
-    const original = file.value
-    if (!original.size || original.size > 268435456)
-      throw new Error('请选择非空且不超过256MiB的原件。')
-    const ext = original.name.split('.').pop()?.toLowerCase() ?? ''
-    const mimes: Record<string, string> = {
-      txt: 'text/plain',
-      md: 'text/markdown',
-      markdown: 'text/markdown',
-      docx: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
-      pptx: 'application/vnd.openxmlformats-officedocument.presentationml.presentation',
-      pdf: 'application/pdf',
-    }
-    if (!mimes[ext]) throw new Error('不支持的原件格式。')
-    phase.value = '计算原件摘要…'
-    const digest = await fileSha256(original)
-    if (!valid()) return
-    uploadState = {
-      ownerId,
-      knowledgeId: props.knowledge.id,
-      workspaceId: props.knowledge.workspaceId,
-      blob: original,
-      title: title.value.trim(),
-      replacing: replacing.value
-        ? { id: replacing.value.id, revision: replacing.value.revision }
-        : null,
-      input: {
-        purpose: 'source',
-        filename: original.name,
-        mimeType: mimes[ext],
-        sizeBytes: original.size,
-        sha256: digest,
-        visibility: props.knowledge.visibility,
-        ...(props.knowledge.workspaceId ? { workspaceId: props.knowledge.workspaceId } : {}),
-      },
-      createKey: crypto.randomUUID(),
-      completeKey: crypto.randomUUID(),
-      sourceKey: crypto.randomUUID(),
-    }
-    await continueUpload()
-  } catch (failure) {
-    await handleUploadError(failure)
-    if (
-      uploadState &&
-      canDiscard.value &&
-      failure instanceof ApiError &&
-      failure.status < 500 &&
-      ![401, 403, 408, 429].includes(failure.status) &&
-      valid()
-    ) {
-      await removeSourceUpload(uploadState, valid)
-      unknown.value = false
-      reset()
-    }
-    if (queueEntry) {
-      queueEntry.status = unknown.value ? 'unknown' : 'failed'
-      queueEntry.message = unknown.value ? '结果待核对，保留原请求' : error.value
-    }
-  } finally {
-    busy.value = false
-  }
-}
-async function upload() {
-  if (busy.value || unknown.value || !valid()) return
-  if (uploadQueue.value.length <= 1) {
-    queueEntry = uploadQueue.value[0] ?? null
-    if (queueEntry) queueEntry.title = title.value.trim()
-    await uploadFile()
-    return
-  }
-  // 每份原件仍走已有落盘/原键流程；未确认登记暂停队列，明确拒绝的文件不阻塞其他文件。
-  for (const entry of uploadQueue.value.filter((value) => value.status === 'pending')) {
-    queueEntry = entry
-    file.value = entry.file
-    title.value = entry.title
-    entry.status = 'uploading'
-    entry.message = '正在上传'
-    await uploadFile()
-    if (unknown.value || !valid()) break
-  }
-  queueEntry = null
-}
-async function retryFile(entry: UploadEntry) {
-  entry.status = 'pending'
-  file.value = entry.file
-  title.value = entry.title
-  queueEntry = entry
-  await uploadFile()
-  queueEntry = null
-}
-async function continueUpload() {
-  const state = uploadState
-  if (!state || !valid()) return
-  unknown.value = true
-  try {
-    const result = await resumeSourceUpload(
-      state,
-      () => saveSourceUpload(state, valid),
-      valid,
-      (message, count) => {
-        phase.value = message
-        uploadTotal.value = state.blob.size
-        uploaded.value = count ?? uploaded.value
-      }
-    )
-    if (!valid()) return
-    if (!result) {
-      if (queueEntry) {
-        queueEntry.status = 'unknown'
-        queueEntry.message = '后台验证中，请核对原请求'
-      }
-      return
-    }
-    if (queueEntry) {
-      queueEntry.status = 'accepted'
-      queueEntry.message = '解析已受理'
-      queueEntry.taskId = result.taskId
-    }
-    await removeSourceUpload(state, valid)
-    if (!valid()) return
-    unknown.value = false
-    reset()
-    // 多文件需继续展示逐项结果及关联任务，不能在首份受理后收起整个上传窗口。
-    if (uploadQueue.value.length <= 1) uploadOpen.value = false
-    notice.value = '资料解析已受理，刷新列表查看处理结果。'
-    emit('changed')
-    await load()
-  } finally {
-    // 已发出的资料登记可能成功，任何重放错误都不能释放其原请求身份。
-    canDiscard.value = !!uploadState && (!uploadState.source || !!uploadState.sourceRejected)
-  }
-}
-async function reconcile() {
-  if (busy.value || !valid()) return
-  busy.value = true
-  error.value = ''
-  try {
-    queueEntry = uploadQueue.value.find((value) => value.status === 'unknown') ?? null
-    await continueUpload()
-  } catch (failure) {
-    await handleUploadError(failure)
-  } finally {
-    busy.value = false
-    queueEntry = null
-  }
-  if (!unknown.value && uploadQueue.value.some((value) => value.status === 'pending'))
-    await upload()
-}
-async function discardUpload() {
-  if (busy.value || !canDiscard.value || !uploadState || !valid()) return
-  // 删除本地记录期间互斥核对操作，避免已结束上传又被并发接续登记成资料。
-  busy.value = true
-  try {
-    await removeSourceUpload(uploadState, valid)
-    if (!active) return
-    unknown.value = false
-    const entry = uploadQueue.value.find((value) => value.status === 'unknown')
-    if (entry) {
-      entry.status = 'failed'
-      entry.message = '本次上传已结束，可重新准备'
-    }
-    reset()
-    error.value = ''
-  } catch (failure) {
-    await handleUploadError(failure)
-  } finally {
-    busy.value = false
-  }
-  if (!unknown.value && uploadQueue.value.some((value) => value.status === 'pending'))
-    await upload()
-}
-function replace(item: SourceDocument, event: Event) {
-  if (listLocked.value || !canManage.value) return
-  uploadTrigger = event.currentTarget as HTMLElement
-  activeTab.value = 'documents'
-  uploadOpen.value = true
-  uploadQueue.value = []
-  replacing.value = item
-  title.value = item.title
-  file.value = null
-  notice.value = ''
-  void nextTick(() => heading.value?.focus())
-}
-async function toggle(item: SourceDocument) {
-  if (listLocked.value || !canBatchManage.value) return
-  busy.value = true
-  error.value = ''
-  try {
-    const current = await api.request<SourceDocument>(`/source-documents/${item.id}`, {
-      ...scope.value,
-      schema: 'SourceDocument',
-    })
-    if (!active || !canBatchManage.value) return
-    if (
-      current.data.id !== item.id ||
-      current.data.knowledgeBaseId !== props.knowledge.id ||
-      !current.etag
-    )
-      throw new Error('资料身份或修订信息不完整，请重新读取。')
-    if (current.data.revision !== item.revision) throw new Error('资料已经更新，请刷新后核对。')
-    try {
-      await api.request<SourceDocument>(`/source-documents/${item.id}`, {
-        ...scope.value,
-        method: 'PATCH',
-        body: { enabled: item.enabled === false },
-        etag: current.etag ?? undefined,
-        schema: 'SourceDocument',
-      })
-    } catch (failure) {
-      if (failure instanceof ApiError) throw failure
-      const actual = (
-        await api.request<SourceDocument>(`/source-documents/${item.id}`, {
-          ...scope.value,
-          schema: 'SourceDocument',
-        })
-      ).data
-      if (actual.enabled !== (item.enabled === false))
-        throw new Error('启停请求结果尚未确认，请刷新资料核对状态。', { cause: failure })
-    }
-    if (!active || !canBatchManage.value) return
-    notice.value = item.enabled === false ? '资料已启用。' : '资料已停用，新检索不会选择该资料。'
-    emit('changed')
-    await load()
-  } catch (failure) {
-    handleError(failure)
-  } finally {
-    busy.value = false
-  }
-}
-async function showVersions(item: SourceDocument, event: Event) {
-  if (listLocked.value || !canRead.value) return
-  versionTrigger = event.currentTarget as HTMLElement
-  // 片段属于确切资料版本；切资料必须卸载旧预览，并隔离旧版本列表的迟到响应。
-  versionRequest++
-  previewVersion.value = null
-  activeTab.value = 'details'
+)
+function showVersions(item: SourceDocument, trigger: HTMLElement) {
+  if (!canRead.value) return
+  versionTrigger = trigger
   versionSource.value = item
-  versions.value = []
-  versionCursor.value = null
-  await nextTick()
-  versionsHeading.value?.focus()
-  await moreVersions()
+  activeTab.value = 'details'
 }
 async function closeVersions() {
   activeTab.value = 'documents'
-  versionRequest++
-  previewVersion.value = null
   versionSource.value = null
-  versions.value = []
-  versionCursor.value = null
   await nextTick()
-  versionTrigger?.focus()
+  if (versionTrigger?.isConnected) versionTrigger.focus()
+  else heading.value?.focus()
 }
-async function reloadVersions() {
-  if (versionLoading.value) return
-  versionRequest++
-  versions.value = []
-  versionCursor.value = null
-  await moreVersions()
+function renamed(item: SourceDocument) {
+  if (versionSource.value?.id === item.id) versionSource.value = item
 }
-function openPreview(version: SourceVersion, event: Event) {
-  previewTrigger = event.currentTarget as HTMLElement
-  previewVersion.value = version
+function close(event?: Event) {
+  // 上传和任务详情弹窗是本区块的后代：弹窗里的 Esc 只关闭弹窗本身，不连带关闭整个资料工作区。
+  const dialog = event?.target instanceof Element ? event.target.closest('dialog[open]') : null
+  if (dialog && (event!.currentTarget as Element).contains(dialog)) return
+  if (!lockCause.value) emit('close')
 }
-async function closePreview() {
-  previewVersion.value = null
-  await nextTick()
-  previewTrigger?.focus()
-}
-function previewDenied() {
-  handleError(
-    new ApiError(403, 'PERMISSION_DENIED', '当前解析片段不可访问，请重新读取资料。', null)
-  )
-}
-async function moreVersions() {
-  if (!versionSource.value || versionLoading.value || !canRead.value) return
-  const request = versionRequest,
-    sourceId = versionSource.value.id
-  versionLoading.value = true
-  versionError.value = ''
-  try {
-    const params = new URLSearchParams({ limit: '20' })
-    if (versionCursor.value) params.set('cursor', versionCursor.value)
-    const data = (
-      await api.request<SourceVersionList>(`/source-documents/${sourceId}/versions?${params}`, {
-        ...scope.value,
-        schema: 'SourceVersionList',
-      })
-    ).data
-    if (
-      !active ||
-      !canRead.value ||
-      request !== versionRequest ||
-      versionSource.value?.id !== sourceId
-    )
-      return
-    if (data.items.some((version) => version.sourceId !== sourceId))
-      throw new Error('版本回执与当前资料不一致。')
-    versions.value = [...versions.value, ...data.items]
-    versionCursor.value = data.nextCursor
-  } catch (failure) {
-    if (active && canRead.value && request === versionRequest) {
-      versionError.value = failure instanceof Error ? failure.message : '原件版本读取失败'
-      if (failure instanceof ApiError && [401, 403, 404].includes(failure.status))
-        handleError(failure)
-    }
-  } finally {
-    versionLoading.value = false
-  }
-}
-async function download(id: string) {
-  if (busy.value || !canDownload.value) return
-  busy.value = true
-  try {
-    const ticket = (
-      await api.request<DownloadTicket>(`/assets/${id}/download`, {
-        ...scope.value,
-        schema: 'DownloadTicket',
-      })
-    ).data
-    if (!active || !canDownload.value) return
-    const target = new URL(ticket.url)
-    if (!['https:', 'http:'].includes(target.protocol) || target.username || target.password)
-      throw new Error('下载入口无效')
-    const link = document.createElement('a')
-    link.href = ticket.url
-    link.download = ticket.filename
-    link.rel = 'noreferrer'
-    link.click()
-  } catch (failure) {
-    handleError(failure)
-  } finally {
-    busy.value = false
-  }
-}
-function close() {
-  if (!listLocked.value) emit('close')
-}
-onMounted(async () => {
-  busy.value = true
-  try {
-    const saved = canManage.value
-      ? await readSourceUpload(ownerId, props.knowledge.id, props.knowledge.workspaceId)
-      : null
-    if (!active) return
-    if (saved && valid()) restoreUpload(saved)
-    await load()
-    heading.value?.focus()
-  } catch (failure) {
-    if (active) handleError(failure)
-  } finally {
-    busy.value = false
-  }
+onMounted(() => {
+  heading.value?.focus()
+  // 列表和本地上传记录各读各的：记录要核对整份原件，列表不必等它，也不因它读不出来而不读。
+  void upload.recover()
 })
-onBeforeUnmount(() => {
-  active = false
-  uploadDialog.value?.close()
-  emit('locked', false)
-})
-type UiTableRow0 = (typeof items.value)[number]
-type UiTableRow1 = (typeof versions.value)[number]
-// 列组件独立于表格推导类型，显式绑定协议行类型才能保留单元格的严格检查。
-const UiTableColumn0 = ElTableColumn<UiTableRow0>
-const UiTableColumn1 = ElTableColumn<UiTableRow1>
+onBeforeUnmount(() => emit('locked', false))
 </script>
-<style scoped src="./source-documents.css"></style>
+<style scoped>
+.source-panel {
+  margin-top: 0;
+  min-width: 0;
+}
+.source-workspace-heading,
+.source-workspace-content,
+.source-workspace-content > div {
+  min-width: 0;
+}
+.source-workspace-heading {
+  margin-bottom: 16px;
+  padding: 0;
+}
+.source-workspace-content {
+  /* 工作区已经在页面容器内，底部留白由页面负责，面板外观由共享组件负责。 */
+  margin-bottom: 0;
+}
+.knowledge-summary dl {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 16px;
+  margin: 24px 0;
+}
+.knowledge-summary dl > div {
+  padding: 16px;
+  border: 1px solid var(--ui-border);
+  border-radius: 8px;
+  background: var(--ui-surface);
+}
+.knowledge-summary dt {
+  font-size: 13px;
+  color: var(--ui-muted);
+}
+.knowledge-summary dd {
+  margin: 8px 0 0;
+  font-size: 21px;
+}
+.knowledge-tabs {
+  margin-top: 20px;
+}
+.knowledge-tabs :deep(.el-tabs__content) {
+  display: none;
+}
+.knowledge-tabs :deep(.el-tabs__header) {
+  margin-bottom: 0;
+}
+.document-heading {
+  margin-bottom: 24px;
+}
+.document-heading h2 {
+  margin: 0 0 10px;
+}
+.document-heading p {
+  margin: 0;
+}
+</style>

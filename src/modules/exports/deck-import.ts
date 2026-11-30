@@ -5,18 +5,30 @@ import type {
   DeckImportRun,
   DocumentModel,
   ImportDecision,
-  UploadSession,
 } from '@aippt/protocol/types'
-import { api, ApiError } from '../shared/api'
-import {
-  fileSha256,
-  putUploadParts,
-  verifyUploadSession,
-  type AssetUpload,
-} from '../shared/asset-upload'
+import { api, ApiError, isDefinitiveRejection } from '../shared/api'
+import { advanceUpload, type AssetUpload } from '../shared/asset-upload'
+import { pollWhile } from '../shared/wait-until'
 
 export const deckImportMime =
   'application/vnd.openxmlformats-officedocument.presentationml.presentation'
+
+/** 导入状态名称。 */
+export const deckImportStateNames: Record<DeckImportRun['state'], string> = {
+  queued: '等待后台解析',
+  parsing: '正在核对 PPTX 与规范化文稿',
+  awaiting_decision: '等待导入处理确认',
+  compiling: '正在创建文稿',
+  completed: '云端文稿已创建',
+  failed: '导入失败',
+  cancelled: '导入已取消',
+}
+/** 后台还在处理、不需要用户做任何事的状态：这期间只需读取进度。 */
+export const deckImportWorking = (run: DeckImportRun | undefined) =>
+  !!run && ['queued', 'parsing', 'compiling'].includes(run.state)
+/** 导入已有最终结果，不会再变。 */
+export const deckImportSettled = (run: DeckImportRun | undefined) =>
+  !!run && ['completed', 'failed', 'cancelled'].includes(run.state)
 
 export interface DeckImportTerminal {
   stage: 'upload' | 'import'
@@ -44,28 +56,54 @@ export interface DeckImportState extends AssetUpload {
   decisionsAttempted?: boolean
 }
 
-function isDefinitiveRejection(failure: unknown): failure is ApiError {
-  return (
-    failure instanceof ApiError &&
-    !failure.requestNotSent &&
-    failure.status >= 400 &&
-    failure.status < 500 &&
-    ![401, 403, 408, 429].includes(failure.status)
-  )
+const qualification = (valid: () => boolean) => () => {
+  if (!valid()) throw new Error('导入资格已变化，请重新核对当前会话。')
+}
+function dropDecisions(state: DeckImportState) {
+  state.decisionsAttempted = undefined
+  state.decisions = undefined
+  state.decisionsKey = undefined
+}
+
+/**
+ * 读取导入在服务器上的最新状态并记进原请求。
+ * 返回状态有没有变化：没有变化就不必落盘。
+ */
+async function readRun(state: DeckImportState, check: () => void): Promise<boolean> {
+  check()
+  const response = await api.request<DeckImportRun>(`/deck-imports/${state.importId}`, {
+    schema: 'DeckImportRun',
+  })
+  check()
+  const etag = response.etag ?? undefined
+  const changed = response.data.revision !== state.run?.revision || etag !== state.runEtag
+  state.run = response.data
+  state.runEtag = etag
+  // 服务端已离开该份决策报告时，继续保留旧请求只会在下一次决策中错误重放。
+  if (
+    state.decisionsAttempted &&
+    (response.data.state !== 'awaiting_decision' ||
+      response.data.differenceReportHash !== state.decisions?.reportHash)
+  ) {
+    dropDecisions(state)
+    return true
+  }
+  return changed
 }
 
 /**
  * 上传和导入分别保留原请求身份；后台验证或导入响应未知时只读取原资源，不能重建文件和任务。
+ * 上传仍在后台验证时返回 null。uploadWait 是这次调用刚把文件交上去之后最多等多久（毫秒）：
+ * 验证通常几秒内完成，等到了就接着创建导入；之后的核对读一次就返回，不让每次核对都等满时限。
  */
 export async function resumeDeckImport(
   state: DeckImportState,
   persist: () => Promise<void>,
   valid: () => boolean,
-  progress: (message: string) => void
+  progress: (message: string) => void,
+  uploadWait = 0
 ): Promise<DeckImportRun | null> {
-  const check = () => {
-    if (!valid()) throw new Error('导入资格已变化，请重新核对当前会话。')
-  }
+  const check = qualification(valid)
   const save = async () => {
     check()
     await persist()
@@ -79,21 +117,32 @@ export async function resumeDeckImport(
   if (!state.importId) {
     try {
       progress('正在核对原上传…')
-      let upload = (
-        state.uploadId
-          ? await api.request<UploadSession>(`/uploads/${state.uploadId}`, {
-              schema: 'UploadSession',
-            })
-          : await api.request<UploadSession>('/uploads', {
-              method: 'POST',
-              body: state.input,
-              idempotencyKey: state.createKey,
-              schema: 'UploadSession',
-            })
-      ).data
-      check()
-      verifyUploadSession(upload, state, 'deck_import')
-      if (['failed', 'expired'].includes(upload.status)) {
+      let submitted = false
+      const advance = () =>
+        advanceUpload(state, state.blob, {
+          persist,
+          check,
+          purpose: 'deck_import',
+          changedText: '本地 Office 文件与原上传摘要不一致，不能覆盖原请求。',
+          onPart: (partNumber, _, partCount) =>
+            progress(`正在上传 Office 文件 ${partNumber}/${partCount}…`),
+          onCompleting: () => {
+            submitted = true
+            progress('正在提交 Office 文件验证…')
+          },
+        })
+      let upload = await advance()
+      if (submitted && upload.status === 'verifying' && uploadWait > 0) {
+        progress('Office 文件正在后台验证…')
+        // 等待期间只读取原上传，不重发文件，也不重复提交完成。
+        upload = await pollWhile(
+          upload,
+          advance,
+          (session) => session.status === 'verifying',
+          uploadWait
+        )
+      }
+      if (upload.status === 'failed' || upload.status === 'expired') {
         const message = upload.failure?.message ?? '原 Office 文件上传已失败或到期。'
         state.terminal = {
           stage: 'upload',
@@ -102,38 +151,6 @@ export async function resumeDeckImport(
         }
         await save()
         throw new Error(message)
-      }
-      state.uploadId = upload.id
-      await save()
-
-      if (upload.status === 'uploading' && !state.parts) {
-        if (
-          state.blob.size !== state.input.sizeBytes ||
-          (await fileSha256(state.blob)) !== state.input.sha256
-        )
-          throw new Error('本地 Office 文件与原上传摘要不一致，不能覆盖原请求。')
-        check()
-        state.parts = await putUploadParts(state.blob, upload.parts, check, {
-          onPart: (partNumber) =>
-            progress(`正在上传 Office 文件 ${partNumber}/${upload.parts.length}…`),
-        })
-        await save()
-      }
-      if (upload.status === 'uploading') {
-        if (!state.parts) throw new Error('原上传分片回执缺失，请核对原上传。')
-        progress('正在提交 Office 文件验证…')
-        await api.request(`/uploads/${upload.id}/completion`, {
-          method: 'POST',
-          body: { sha256: state.input.sha256, parts: state.parts },
-          idempotencyKey: state.completeKey,
-          schema: 'Accepted',
-        })
-        check()
-        upload = (
-          await api.request<UploadSession>(`/uploads/${upload.id}`, { schema: 'UploadSession' })
-        ).data
-        check()
-        verifyUploadSession(upload, state, 'deck_import')
       }
       if (upload.status !== 'ready') {
         progress('Office 文件正在后台验证，请稍后核对。')
@@ -192,25 +209,28 @@ export async function resumeDeckImport(
       throw failure
     }
   }
-  check()
-  const response = await api.request<DeckImportRun>(`/deck-imports/${state.importId}`, {
-    schema: 'DeckImportRun',
-  })
-  check()
-  state.run = response.data
-  state.runEtag = response.etag ?? undefined
-  // 服务端已离开该份决策报告时，继续保留旧请求只会在下一次决策中错误重放。
-  if (
-    state.decisionsAttempted &&
-    (response.data.state !== 'awaiting_decision' ||
-      response.data.differenceReportHash !== state.decisions?.reportHash)
-  ) {
-    state.decisionsAttempted = undefined
-    state.decisions = undefined
-    state.decisionsKey = undefined
-  }
+  await readRun(state, check)
   await save()
-  return response.data
+  return state.run!
+}
+
+/**
+ * 只读取已受理导入的最新状态，不发任何写请求；有变化才落盘。供受理之后的自动跟进使用。
+ * 返回状态有没有变化。
+ */
+export async function followDeckImport(
+  state: DeckImportState,
+  persist: () => Promise<void>,
+  valid: () => boolean
+): Promise<boolean> {
+  if (!state.importId) return false
+  const check = qualification(valid)
+  const changed = await readRun(state, check)
+  if (changed) {
+    await persist()
+    check()
+  }
+  return changed
 }
 
 export async function submitDeckImportDecisions(
@@ -219,6 +239,7 @@ export async function submitDeckImportDecisions(
   persist: () => Promise<void>,
   valid: () => boolean
 ): Promise<DeckImportRun> {
+  const check = qualification(valid)
   if (!state.importId || !state.runEtag) throw new Error('导入报告尚未准备完成，请先刷新导入状态。')
   // 决策 POST 的响应未知时只能重放原请求体；换选择或换键会让后端按幂等冲突拒绝。
   const replaying = !!state.decisionsAttempted && !!state.decisionsKey && !!state.decisions
@@ -234,7 +255,7 @@ export async function submitDeckImportDecisions(
     state.decisionsAttempted = true
     await persist()
   }
-  if (!valid()) throw new Error('导入资格已变化，请重新核对当前会话。')
+  check()
   try {
     const { data } = await api.request<DeckImportRun>(`/deck-imports/${state.importId}/decisions`, {
       method: 'POST',
@@ -243,24 +264,15 @@ export async function submitDeckImportDecisions(
       etag: state.runEtag,
       schema: 'DeckImportRun',
     })
-    if (!valid()) throw new Error('导入资格已变化，请重新核对当前会话。')
+    check()
     state.run = data
-    state.decisionsAttempted = undefined
-    state.decisions = undefined
-    state.decisionsKey = undefined
+    dropDecisions(state)
     await persist()
     return data
   } catch (failure) {
-    // 明确 4xx 才能证明本次决策未被受理；网络、5xx 和限流保留原请求体等待核对。
-    if (
-      failure instanceof ApiError &&
-      !failure.requestNotSent &&
-      failure.status < 500 &&
-      ![401, 403, 408, 429].includes(failure.status)
-    ) {
-      state.decisionsAttempted = undefined
-      state.decisions = undefined
-      state.decisionsKey = undefined
+    // 明确拒绝才能证明本次决策未被受理；网络、5xx、限流和版本不符都保留原请求体等待核对。
+    if (isDefinitiveRejection(failure)) {
+      dropDecisions(state)
       await persist().catch(() => undefined)
     }
     throw failure

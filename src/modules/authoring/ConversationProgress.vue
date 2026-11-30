@@ -19,15 +19,15 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 import type { Task } from '@aippt/protocol/types'
+import { isTaskFinished } from './task-state'
+
 const props = defineProps<{
   task: Task | null
   awaiting: boolean
   sending: boolean
   interrupted: boolean
 }>()
-const terminal = computed(
-  () => !!props.task && ['succeeded', 'failed', 'cancelled', 'skipped'].includes(props.task.state)
-)
+const terminal = computed(() => !!props.task && isTaskFinished(props.task))
 const names = {
   queued: '准备回复',
   running: '正在创作',

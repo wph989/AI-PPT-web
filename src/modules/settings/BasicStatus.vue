@@ -1,21 +1,21 @@
 <template>
-  <SurfaceCard as="article" class="design-card basic-status" aria-labelledby="basic-status-heading">
-    <header>
-      <div>
-        <h2 id="basic-status-heading" tabindex="-1">基本运行状态</h2>
-        <p>查看当前服务可用性，不包含私有文稿或模型内容。</p>
-      </div>
-      <ElButton :disabled="busy" @click="load" native-type="button">刷新运行状态</ElButton>
-    </header>
+  <SurfaceCard as="article" aria-labelledby="basic-status-heading">
+    <PanelHeading
+      id="basic-status-heading"
+      title="基本运行状态"
+      description="查看当前服务可用性，不包含私有文稿或模型内容。"
+    >
+      <ElButton :disabled="busy" @click="load">刷新运行状态</ElButton>
+    </PanelHeading>
     <p v-if="busy" role="status">正在核对各项服务…</p>
-    <p v-if="error" class="failure" role="alert">{{ error }}</p>
+    <p v-if="error" class="error" role="alert">{{ error }}</p>
     <template v-if="status">
       <p class="muted" role="status">
         {{ error ? '以下为上次结果，当前状态尚未确认。' : '已核对服务状态。' }} 读取时间：{{
           observedAt
         }}
       </p>
-      <ResourceTable class="design-table" :data="tableRows">
+      <ResourceTable :data="tableRows">
         <StatusColumn prop="label" label="服务" />
         <StatusColumn prop="state" label="状态" />
       </ResourceTable>
@@ -23,16 +23,20 @@
   </SurfaceCard>
 </template>
 <script setup lang="ts">
-import SurfaceCard from '../ui/SurfaceCard.vue'
-import { ElButton, ElTableColumn } from 'element-plus'
-import ResourceTable from '../ui/ResourceTable.vue'
-
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { ElButton, ElTableColumn } from 'element-plus'
 import type { BasicStatus } from '@aippt/protocol/types'
-import { api, ApiError } from '../shared/api'
 import { useSession } from '../identity/session'
+import { api, ApiError } from '../shared/api'
+import { formatDateTime } from '../shared/format'
+import ResourceTable from '../ui/ResourceTable.vue'
+import SurfaceCard from '../ui/SurfaceCard.vue'
+import { usePlatformAccess } from './access'
+import PanelHeading from './PanelHeading.vue'
+
 const session = useSession(),
-  owner = session.me!.user.id
+  owner = session.me?.user.id
+const access = usePlatformAccess()
 const status = ref<BasicStatus | null>(null),
   busy = ref(false),
   error = ref(''),
@@ -53,20 +57,14 @@ const tableRows = computed(() =>
 )
 const StatusColumn = ElTableColumn<{ label: string; state: string }>
 let active = true
-const allowed = () =>
-  active &&
-  session.me?.user.id === owner &&
-  session.me.platformActions.includes('platform.status.read')
-watch(
-  () => session.me,
-  () => {
-    if (!allowed()) {
-      status.value = null
-      observedAt.value = ''
-    }
-  },
-  { deep: true }
-)
+const allowed = () => active && session.me?.user.id === owner && access.statusRead.value
+// 换了账号或被收回权限后，不能继续展示先前读到的平台状态。
+watch([() => session.me?.user.id, access.statusRead], () => {
+  if (!allowed()) {
+    status.value = null
+    observedAt.value = ''
+  }
+})
 async function load() {
   if (busy.value || !allowed()) return
   busy.value = true
@@ -75,7 +73,7 @@ async function load() {
     const { data } = await api.request<BasicStatus>('/runtime/status', { schema: 'BasicStatus' })
     if (!allowed()) return
     status.value = data
-    observedAt.value = new Date().toLocaleString('zh-CN', { hour12: false })
+    observedAt.value = formatDateTime(new Date())
   } catch (failure) {
     if (!allowed()) return
     if (failure instanceof ApiError && [401, 403].includes(failure.status)) status.value = null
@@ -89,17 +87,3 @@ onBeforeUnmount(() => {
   active = false
 })
 </script>
-<style scoped>
-header {
-  display: flex;
-  justify-content: space-between;
-  gap: 24px;
-  align-items: flex-start;
-}
-h2 {
-  margin-top: 0;
-}
-.design-table {
-  margin-top: 20px;
-}
-</style>

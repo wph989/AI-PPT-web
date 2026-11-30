@@ -1,0 +1,197 @@
+import { ref, watch, type Ref } from 'vue'
+import type {
+  AgentMissingDecision,
+  MessageAccepted,
+  Task,
+  WorkspaceSnapshot,
+} from '@aippt/protocol/types'
+import { indexElements } from '@aippt/protocol/model'
+import { api, isOutcomeUnknown } from '../shared/api'
+import { recoverySession } from '../shared/recovery-storage'
+import { sourcePolicyRecoveryKey } from '../knowledge/source-policy-recovery'
+import type { ConversationAttachment } from './conversation-attachments'
+import type { PendingMessage, TemplateSelection } from './conversation-recovery'
+import { isTaskFinished } from './task-state'
+
+interface MessageSendingOptions {
+  deckId: string
+  ownerId(): string | undefined
+  /** 工作区处于激活状态；停用后只保存受理身份，不再发起核对。 */
+  active(): boolean
+  canRead(): boolean
+  canWrite(): boolean
+  canReadTasks(): boolean
+  /** 工作区读取的代次；失效后的失败不再呈现。 */
+  generation(): number
+  snapshot: Ref<WorkspaceSnapshot | null>
+  /** 当前绑定的创作任务及其资源范围。 */
+  task: {
+    acceptedTaskId: Ref<string | null>
+    taskWorkspaceId: Ref<string | null | undefined>
+    task: Ref<Task | null>
+    decisions: Ref<AgentMissingDecision[]>
+    decisionError: Ref<string>
+    accept(taskId: string, workspaceId: string | null): void
+    restart(): void
+  }
+  error: Ref<string>
+  notice: Ref<string>
+  failure(value: unknown): void
+  refresh(): Promise<void>
+  /** 原请求身份、草稿和附件随会话恢复记录一起保存。 */
+  persist(): void
+  /** 新消息已受理，消息流回到末尾。 */
+  onAccepted(): void
+}
+
+/**
+ * 消息发送：草稿、附件、待提案模板，以及结果未知时保留的原请求身份。
+ * 先把完整请求落到恢复记录再发出；只有服务器明确没有执行时才释放原幂等键。
+ */
+export function useMessageSending(options: MessageSendingOptions) {
+  const { deckId, snapshot, error, notice } = options
+  const { acceptedTaskId, taskWorkspaceId, task, decisions, decisionError } = options.task
+  const draft = ref(''),
+    attachments = ref<ConversationAttachment[]>([]),
+    templateSelection = ref<TemplateSelection | null>(null)
+  const pending = ref<PendingMessage | null>(null),
+    outgoing = ref<{ id?: string; text: string } | null>(null),
+    sending = ref(false)
+  const taskRunning = () => !!task.value && !isTaskFinished(task.value)
+
+  async function retry() {
+    if (!pending.value || sending.value || !options.canWrite()) return
+    const command = pending.value,
+      current = options.generation()
+    sending.value = true
+    error.value = ''
+    notice.value = ''
+    outgoing.value = { text: command.body.text }
+    try {
+      const result = (
+        await api.request<MessageAccepted>(`/decks/${deckId}/messages`, {
+          method: 'POST',
+          body: command.body,
+          idempotencyKey: command.key,
+          workspaceId: command.workspaceId,
+          schema: 'MessageAccepted',
+        })
+      ).data
+      // 即使用户离开视图，已受理身份仍须保存；不可用新键重发同一消息。
+      pending.value = null
+      options.task.accept(result.taskId, command.workspaceId ?? null)
+      outgoing.value = { id: result.messageId, text: command.body.text }
+      if (!command.body.respondsToDecisionId || draft.value === command.body.text) draft.value = ''
+      if (!command.body.respondsToDecisionId) attachments.value = []
+      templateSelection.value = null
+      options.persist()
+      // 停用或失去读取资格时不在这里发起核对，重新激活或恢复权限时会补上；
+      // 其余情况即使期间重新读取过工作区，也必须接上新任务，否则输入区会一直等待任务核对。
+      if (!options.active() || !options.canRead()) return
+      options.onAccepted()
+      // 新一轮的首次核对连同消息、提案和正文一起读取：发送状态不必等它，也不必先单独刷新一遍。
+      if (options.canReadTasks()) options.task.restart()
+      else void options.refresh()
+    } catch (value) {
+      // 网络失败、5xx、超时限流和协议不符的响应都不能证明未受理，保留原键、正文、目标与基准。
+      if (!isOutcomeUnknown(value)) pending.value = null
+      options.persist()
+      if (current === options.generation() && options.active()) options.failure(value)
+    } finally {
+      sending.value = false
+    }
+  }
+  /** 发送输入区的草稿；传入answer时改为回答助手提出的问题。 */
+  async function send(answer?: { decision: AgentMissingDecision; text: string }) {
+    if (
+      !snapshot.value ||
+      sending.value ||
+      pending.value ||
+      (acceptedTaskId.value && !task.value) ||
+      !(answer?.text ?? draft.value).trim() ||
+      !options.canWrite()
+    )
+      return
+    // 来源保存结果未知时沿原请求核对，不能用旧知识库范围开始新一轮创作。
+    const ownerId = options.ownerId()
+    if (ownerId && recoverySession.getItem(sourcePolicyRecoveryKey(ownerId, deckId))) {
+      error.value = '知识库来源保存结果待核对，请打开知识库选择并完成原保存请求。'
+      return
+    }
+    if (taskRunning() && taskWorkspaceId.value === undefined) {
+      error.value = '正在核对原任务的资源范围，请稍后刷新会话。'
+      return
+    }
+    if (
+      taskRunning() &&
+      templateSelection.value &&
+      (templateSelection.value.workspaceId ?? null) !== taskWorkspaceId.value
+    ) {
+      error.value = '所选模板与当前任务的资源范围不同，请先结束当前任务。'
+      return
+    }
+    const model = snapshot.value.documentModel
+    const workspaceId = taskRunning() ? taskWorkspaceId.value : templateSelection.value?.workspaceId
+    pending.value = {
+      key: crypto.randomUUID(),
+      ...(workspaceId ? { workspaceId } : {}),
+      body: {
+        clientMessageId: crypto.randomUUID(),
+        text: answer?.text ?? draft.value,
+        ...(answer
+          ? {
+              respondsToDecisionId: answer.decision.decisionId,
+              decisionBasisHash: answer.decision.basisHash,
+            }
+          : {}),
+        // 范围和执行方式由Agent依据自然语言选择，输入区不预设只能问答或指定页面。
+        intentHint: 'auto',
+        attachmentIds: answer ? [] : attachments.value.map((item) => item.assetId),
+        target: { scope: 'deck' },
+        basis: {
+          contentRevision: model.contentRevision,
+          // 冻结消息发送时的对象及关系基准；服务端仅保留实际补丁读取的对象，
+          // 无关手改可以合并，目标变化仍必须返回冲突。
+          elementRevisions: [...indexElements(model).values()].map(({ element }) => ({
+            elementId: element.elementId,
+            elementRevision: element.elementRevision,
+          })),
+          structureRevision: model.structureRevision,
+          environmentRevision: model.environmentRevision,
+        },
+      },
+    }
+    options.persist()
+    await retry()
+  }
+  async function answerDecision(decision: AgentMissingDecision, option: string) {
+    if (
+      decisionError.value ||
+      !decisions.value.some(
+        (entry) =>
+          entry.decisionId === decision.decisionId && entry.basisHash === decision.basisHash
+      )
+    )
+      return
+    await send({ decision, text: option })
+  }
+  /** 选定模板后把更换要求写进草稿，由用户确认发送；模板的资源范围随消息一起提交。 */
+  function chooseTemplate(versionId: string, workspaceId: string | undefined) {
+    templateSelection.value = { versionId, workspaceId }
+    draft.value = `请将整份文稿更换为模板版本 ${versionId}。保留原正文、来源、锁定对象和手工覆盖，先说明页面、固定元素、槽位及手调影响，生成提案供我预览确认。`
+    options.persist()
+  }
+  watch([draft, attachments], () => options.persist())
+  return {
+    draft,
+    attachments,
+    templateSelection,
+    pending,
+    outgoing,
+    sending,
+    send,
+    retry,
+    answerDecision,
+    chooseTemplate,
+  }
+}

@@ -36,6 +36,7 @@ async function setup(page: Page) {
   let messages: unknown[] = []
   const submissions: Record<string, unknown>[] = [],
     sourceWrites: Record<string, unknown>[] = []
+  const reads = { task: 0, messages: 0, proposals: 0 }
   const list = (items: unknown[]) => ({
     items,
     nextCursor: null,
@@ -110,6 +111,9 @@ async function setup(page: Page) {
           json: path.endsWith('/brief') ? f.workspace.brief : f.workspace.outline,
         })
       )
+    if (path === `/tasks/${draftIds.task}`) reads.task += 1
+    else if (path.endsWith('/messages')) reads.messages += 1
+    else if (path.endsWith('/proposals')) reads.proposals += 1
     const data =
       path === '/me'
         ? {
@@ -200,6 +204,7 @@ async function setup(page: Page) {
     f,
     submissions,
     sourceWrites,
+    reads,
     notify,
     setMessages: (value: unknown[]) => {
       expect(publicValidator.check('MessageList', list(value))).toEqual([])
@@ -248,6 +253,18 @@ test('自然语言发送、执行结束前持续回复与工具反馈、断线�
   await f.notify()
   await expect(page.getByText('我先读取产品资料，再组织五页内容。', { exact: true })).toBeVisible()
   await expect(page.locator('.message-list .assistant')).toHaveCount(1)
+  // 任务快照没有变化时只核对任务本身。任务读取逐次进行：后一次发出时，前一次带出的读取已全部结束。
+  const readTaskAgain = async () => {
+    const count = f.reads.task
+    await f.notify()
+    await expect.poll(() => f.reads.task).toBeGreaterThan(count)
+  }
+  await readTaskAgain()
+  const settled = { ...f.reads }
+  await readTaskAgain()
+  await readTaskAgain()
+  expect(f.reads.messages).toBe(settled.messages)
+  expect(f.reads.proposals).toBe(settled.proposals)
   f.f.task.progress = {
     ...f.f.task.progress,
     phase: 'tool_running',

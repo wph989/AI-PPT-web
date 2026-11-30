@@ -4,6 +4,7 @@
     class="cloud-pptist"
     :inert="disabled || undefined"
     @contextmenu.capture="contextMenu"
+    @contextmenu.prevent
   >
     <Screen v-if="screening" />
     <Editor
@@ -22,7 +23,8 @@ import 'animate.css'
 import { onMounted, onBeforeUnmount, ref, watch, provide } from 'vue'
 import { storeToRefs } from 'pinia'
 import { useMainStore, useScreenStore, useSnapshotStore, useSlidesStore } from '@/store'
-import useImport from '@/hooks/useImport'
+import useImport, { loadPptxParser } from '@/hooks/useImport'
+import { usePptistDirectives } from '@/directive'
 import type { PptistDocument } from './modules/editor/pptist-adapter'
 import { clearPptistStorage } from './utils/database'
 import { cloudEditorKey, cloudOverlayKey } from './modules/editor/pptist-context'
@@ -30,6 +32,7 @@ import Editor from './views/Editor/index.vue'
 import Screen from './views/Screen/index.vue'
 const props = defineProps<{ document: PptistDocument; disabled?: boolean; local?: boolean; toolbarTarget?: string; ribbonTarget?: string; initialSlideId?: string }>()
 const emit = defineEmits<{ ready: []; dirty: []; changed: []; save: []; unsupported: [message: string] }>()
+usePptistDirectives()
 provide(cloudEditorKey, !props.local)
 const host = ref<HTMLElement>()
 const overlays = ref<HTMLElement>()
@@ -104,6 +107,7 @@ function up() {
     timer = setTimeout(notify, 300)
   }
 }
+// 画布内只使用PPTist自己的菜单，浏览器菜单在工作台根节点统一屏蔽；业务页面保留浏览器菜单。
 function contextMenu(event: MouseEvent) {
   // 单元格菜单已具备稳定身份和受控保存；仅开放这个原生范围，避免其他菜单绕过业务入口。
   const target = event.target instanceof Element ? event.target : null
@@ -166,7 +170,9 @@ defineExpose({
     host.value?.querySelector<HTMLElement>('.canvas')?.focus()
     return true
   },
-  importPptx(file: File) {
+  async importPptx(file: File) {
+    // 解析组件没加载成功时在这里抛出，业务入口据此提示检查网络，而不是让用户去检查文件。
+    await loadPptxParser()
     return importPPTXFile([file], { cover: true })
   },
 })

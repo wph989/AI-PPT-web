@@ -1,5 +1,24 @@
 import type { DocumentModel, DownloadTicket } from '@aippt/protocol/types'
+import { mapLimit } from '../shared/concurrency'
 import { createScopedReader } from '../shared/resource-scope'
+import {
+  bytesToBase64,
+  readVerifiedBytes,
+  resourceConcurrency,
+  type DownloadMessages,
+} from './verified-download'
+
+type FontEntry = DocumentModel['fontManifest'][number]
+
+const messages: DownloadMessages = {
+  ticket: '字体下载回执与固定资源不一致。',
+  address: '字体下载地址无效。',
+  response: '字体实际文件读取失败或大小不一致。',
+  length: '字体实际文件读取失败或大小不一致。',
+  body: '字体响应没有文件内容。',
+  overflow: '字体读取资格变化或超出登记大小。',
+  digest: '字体实际字节与不可变文件摘要不一致。',
+}
 
 // FontFace属于浏览器全局集合；同名字形不同文件不能同时混用，否则一个预览会改变另一个画面。
 const activeFaces = new Map<
@@ -7,20 +26,22 @@ const activeFaces = new Map<
   { sha256: string; face: FontFace; users: number; bytes: Uint8Array }
 >()
 
+/** 清单里的一项字体对应的浏览器字形：字重、样式，以及它在全局集合里的键。 */
+function faceOf(font: FontEntry) {
+  const weight = ['bold', 'boldItalic'].includes(font.faceStyle) ? 700 : 400
+  const style = ['italic', 'boldItalic'].includes(font.faceStyle) ? 'italic' : 'normal'
+  return { weight, style, key: `${font.fontFamily}\0${weight}\0${style}` }
+}
+
 /** html-to-image在独立SVG图像中渲染，不能继承document.fonts；须内嵌同一份已核验字节。 */
 export function fontPreviewCss(model: Pick<DocumentModel, 'fontManifest'>): string {
   return model.fontManifest
     .map((font) => {
-      const weight = ['bold', 'boldItalic'].includes(font.faceStyle) ? 700 : 400
-      const style = ['italic', 'boldItalic'].includes(font.faceStyle) ? 'italic' : 'normal'
-      const loaded = activeFaces.get(`${font.fontFamily}\0${weight}\0${style}`)
+      const { weight, style, key } = faceOf(font)
+      const loaded = activeFaces.get(key)
       if (!loaded || loaded.sha256 !== font.fileSha256 || font.embeddingPermission !== 'allowed')
         throw new Error('固定字体尚未加载，不能生成正式预览。')
-      const encoded: string[] = []
-      // 分块长度为3的倍数，既避免展开大字体导致栈溢出，又保证base64中间不出现padding。
-      for (let offset = 0; offset < loaded.bytes.length; offset += 24576)
-        encoded.push(btoa(String.fromCharCode(...loaded.bytes.subarray(offset, offset + 24576))))
-      return `@font-face{font-family:${JSON.stringify(font.fontFamily)};font-style:${style};font-weight:${weight};src:url(data:font/ttf;base64,${encoded.join('')})}`
+      return `@font-face{font-family:${JSON.stringify(font.fontFamily)};font-style:${style};font-weight:${weight};src:url(data:font/ttf;base64,${bytesToBase64(loaded.bytes)})}`
     })
     .join('\n')
 }
@@ -34,10 +55,12 @@ export async function loadDocumentFonts(
 ): Promise<void> {
   const releases: Array<() => void> = []
   const read = createScopedReader(valid, workspaceId)
+  const manifest = new Map(model.resourceManifest.map((entry) => [entry.assetId, entry]))
   try {
-    for (const font of model.fontManifest) {
-      if (!valid()) throw new Error('字体读取资格已变化。')
-      const resource = model.resourceManifest.find((entry) => entry.assetId === font.fontAssetId)
+    // 先把整份字体清单核对一遍，再开始读取：有一项不合格，就不必白读其余的。
+    const pinned = new Map<string, string>()
+    const fonts = model.fontManifest.map((font) => {
+      const resource = font.fontAssetId ? manifest.get(font.fontAssetId) : undefined
       if (
         font.status !== 'available' ||
         font.embeddingPermission !== 'allowed' ||
@@ -51,76 +74,41 @@ export async function loadDocumentFonts(
         !/^[\p{L}\p{N}\s,_-]+$/u.test(font.fontFamily)
       )
         throw new Error(`字体“${font.fontFamily}”缺少有效文件、许可或可用字形。`)
-      const weight = ['bold', 'boldItalic'].includes(font.faceStyle) ? 700 : 400
-      const style = ['italic', 'boldItalic'].includes(font.faceStyle) ? 'italic' : 'normal'
+      const face = faceOf(font)
       if (
         font.axes.some(
           (axis) =>
             axis.tag !== 'wght' ||
-            axis.default !== weight ||
-            axis.minimum > weight ||
-            axis.maximum < weight
+            axis.default !== face.weight ||
+            axis.minimum > face.weight ||
+            axis.maximum < face.weight
         )
       )
         throw new Error('字体变量轴不能映射到已固定的原生字形。')
-      const key = `${font.fontFamily}\0${weight}\0${style}`
-      if (activeFaces.has(key) && activeFaces.get(key)!.sha256 !== resource.sha256)
+      // 同一字形只能对应一份文件：别的预览正在用另一份，或这份清单自己就给了两份，都不能加载。
+      const occupied = activeFaces.get(face.key)?.sha256 ?? pinned.get(face.key)
+      if (occupied && occupied !== resource.sha256)
         throw new Error(`字体“${font.fontFamily}”的其他文件版本正在使用，请先关闭该预览。`)
+      pinned.set(face.key, resource.sha256)
+      return { font, resource, ...face }
+    })
+    if (!valid()) throw new Error('字体读取资格已变化。')
+    // 每个消费者都重新取得授权票据并校验字节；只共享已验证的浏览器实例，不跨账号缓存凭证。
+    const files = await mapLimit(fonts, resourceConcurrency, async ({ resource }) => {
       const { data } = await read<DownloadTicket>(
         `/assets/${resource.assetId}/download`,
         'DownloadTicket',
         'asset.download'
       )
-      if (
-        !valid() ||
-        data.assetId !== resource.assetId ||
-        data.sha256 !== resource.sha256 ||
-        Date.parse(data.expiresAt) <= Date.now()
-      )
-        throw new Error('字体下载回执与固定资源不一致。')
-      const url = new URL(data.url, location.origin)
-      if (!['http:', 'https:'].includes(url.protocol) || url.username || url.password)
-        throw new Error('字体下载地址无效。')
-      const response = await fetch(url, { credentials: 'omit', redirect: 'error' })
-      if (
-        !response.ok ||
-        (response.headers.has('content-length') &&
-          Number(response.headers.get('content-length')) !== resource.byteLength)
-      )
-        throw new Error('字体实际文件读取失败或大小不一致。')
-      const reader = response.body?.getReader()
-      if (!reader) throw new Error('字体响应没有文件内容。')
-      const chunks: Uint8Array[] = []
-      let size = 0
-      try {
-        for (;;) {
-          const part = await reader.read()
-          if (part.done) break
-          size += part.value.byteLength
-          if (!valid() || size > resource.byteLength)
-            throw new Error('字体读取资格变化或超出登记大小。')
-          chunks.push(part.value)
-        }
-      } finally {
-        await reader.cancel()
-      }
-      const bytes = new Uint8Array(size)
-      let offset = 0
-      for (const chunk of chunks) {
-        bytes.set(chunk, offset)
-        offset += chunk.length
-      }
-      const hash = Array.from(
-        new Uint8Array(await crypto.subtle.digest('SHA-256', bytes)),
-        (byte) => byte.toString(16).padStart(2, '0')
-      ).join('')
-      if (!valid() || size !== resource.byteLength || hash !== resource.sha256)
-        throw new Error('字体实际字节与不可变文件摘要不一致。')
-      // 每个消费者都重新取得授权票据并校验字节；只共享已验证的浏览器实例，不跨账号缓存凭证。
+      return readVerifiedBytes(data, resource, valid, messages)
+    })
+    // 字节可以一起读，写进浏览器全局集合必须逐个来：每一步都按当时的占用情况重新判断。
+    for (const [index, { font, resource, weight, style, key }] of fonts.entries()) {
+      const hash = resource.sha256
       let loaded = activeFaces.get(key)
       if (loaded && loaded.sha256 !== hash) throw new Error('字体文件版本已被另一个预览占用。')
       if (!loaded) {
-        const face = new FontFace(font.fontFamily, bytes, {
+        const face = new FontFace(font.fontFamily, files[index], {
           weight: String(weight),
           style,
           ...(font.axes.length ? { variationSettings: `"wght" ${weight}` } : {}),
@@ -132,7 +120,7 @@ export async function loadDocumentFonts(
         if (loaded && loaded.sha256 !== hash) throw new Error('字体文件版本已被另一个预览占用。')
         if (!loaded) {
           document.fonts.add(face)
-          loaded = { sha256: hash, face, users: 0, bytes }
+          loaded = { sha256: hash, face, users: 0, bytes: files[index] }
           activeFaces.set(key, loaded)
         }
       }

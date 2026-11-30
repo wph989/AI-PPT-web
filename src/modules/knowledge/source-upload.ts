@@ -1,11 +1,6 @@
-import type { Accepted, SourceDocument, SourceInput, UploadSession } from '@aippt/protocol/types'
-import { api, ApiError } from '../shared/api'
-import {
-  fileSha256,
-  putUploadParts,
-  verifyUploadSession,
-  type AssetUpload,
-} from '../shared/asset-upload'
+import type { Accepted, SourceDocument, SourceInput } from '@aippt/protocol/types'
+import { api, isDefinitiveRejection } from '../shared/api'
+import { advanceUpload, type AssetUpload } from '../shared/asset-upload'
 
 export interface SourceUpload extends AssetUpload {
   ownerId: string
@@ -44,62 +39,22 @@ export async function resumeSourceUpload(
   if (state.accepted) return state.accepted
   if (state.sourceRejected) throw new Error('资料登记已被明确拒绝，请结束本次上传后重新准备。')
   progress('正在核对原上传…')
-  let upload = (
-    await api.request<UploadSession>(state.uploadId ? `/uploads/${state.uploadId}` : '/uploads', {
-      ...scope,
-      schema: 'UploadSession',
-      ...(!state.uploadId
-        ? { method: 'POST' as const, body: state.input, idempotencyKey: state.createKey }
-        : {}),
-    })
-  ).data
-  check()
-  const verify = () => {
-    verifyUploadSession(upload, state, 'source')
-    if (['failed', 'expired'].includes(upload.status))
-      throw new Error(upload.failure?.message ?? '原上传已失败或到期，请结束本次上传。')
-    if (upload.status === 'ready' && state.source && state.source.assetId !== upload.assetId)
-      throw new Error('已验证原件的摘要或资产身份不一致，不能登记资料。')
-  }
-  verify()
-  state.uploadId = upload.id
-  await save()
-  if (upload.status === 'uploading') {
-    if (!state.parts) {
-      if (
-        state.blob.size !== state.input.sizeBytes ||
-        (await fileSha256(state.blob)) !== state.input.sha256
-      )
-        throw new Error('本地原件与原上传摘要不一致。')
-      check()
-      state.parts = await putUploadParts(state.blob, upload.parts, check, {
-        onPart: (_, uploaded) => progress('上传原件分片…', uploaded),
-      })
-      await save()
-    }
-    await api.request(`/uploads/${upload.id}/completion`, {
-      ...scope,
-      method: 'POST',
-      body: { sha256: state.input.sha256, parts: state.parts },
-      idempotencyKey: state.completeKey,
-      schema: 'Accepted',
-    })
-    check()
-  }
-  if (upload.status !== 'ready') {
-    upload = (
-      await api.request<UploadSession>(`/uploads/${upload.id}`, {
-        ...scope,
-        schema: 'UploadSession',
-      })
-    ).data
-    check()
-    verify()
-  }
+  const upload = await advanceUpload(state, state.blob, {
+    persist,
+    check,
+    workspaceId: state.workspaceId ?? undefined,
+    purpose: 'source',
+    changedText: '本地原件与原上传摘要不一致。',
+    onPart: (_, uploaded) => progress('上传原件分片…', uploaded),
+  })
+  if (upload.status === 'failed' || upload.status === 'expired')
+    throw new Error(upload.failure?.message ?? '原上传已失败或到期，请结束本次上传。')
   if (upload.status !== 'ready') {
     progress('原件正在后台验证，请稍后核对。')
     return null
   }
+  if (state.source && state.source.assetId !== upload.assetId)
+    throw new Error('已验证原件的摘要或资产身份不一致，不能登记资料。')
   if (!state.source) {
     if (state.replacing) {
       const current = await api.request<SourceDocument>(`/source-documents/${state.replacing.id}`, {
@@ -111,7 +66,7 @@ export async function resumeSourceUpload(
         throw new Error('资料在上传期间已更新或缺少修订回执，请先核对当前版本。')
       state.etag = current.etag
     }
-    state.source = { assetId: upload.assetId!, title: state.title }
+    state.source = { assetId: upload.assetId, title: state.title }
     await save()
   }
   progress('正在核对资料受理结果…')
@@ -140,13 +95,7 @@ export async function resumeSourceUpload(
     return result
   } catch (failure) {
     // 只有首次明确拒绝能结束；未知请求重放的冲突不能证明之前没有成功。
-    if (
-      !replaying &&
-      failure instanceof ApiError &&
-      failure.status >= 400 &&
-      failure.status < 500 &&
-      ![401, 403, 408, 429].includes(failure.status)
-    ) {
+    if (!replaying && isDefinitiveRejection(failure)) {
       check()
       state.sourceRejected = true
       await save()

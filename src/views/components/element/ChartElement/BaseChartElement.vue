@@ -43,7 +43,7 @@
 import type { PPTChartElement } from '@/types/slides'
 
 import ElementOutline from '@/views/components/element/ElementOutline.vue'
-import Chart from './Chart.vue'
+import { AsyncChart as Chart } from './async-chart'
 
 defineProps<{
   elementInfo: PPTChartElement

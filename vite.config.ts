@@ -96,9 +96,12 @@ export default defineConfig(({ mode }) => {
     },
     resolve: {
       dedupe: editorDependencies,
-      alias: {
-        '@': fileURLToPath(new URL('./src', import.meta.url)),
-      },
+      alias: [
+        { find: '@', replacement: fileURLToPath(new URL('./src', import.meta.url)) },
+        // vuedraggable只有UMD构建，其require('vue')会选中带模板编译器的完整版；
+        // 项目不在运行时编译模板，统一指向运行时构建，避免编辑器多带一份编译器。
+        { find: /^vue$/, replacement: 'vue/dist/vue.runtime.esm-bundler.js' },
+      ],
     },
   }
 })

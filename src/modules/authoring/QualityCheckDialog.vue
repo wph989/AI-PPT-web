@@ -1,13 +1,14 @@
 <template>
-  <dialog
-    ref="dialog"
+  <ModalDialog
+    v-if="!minimized"
     class="quality-check-dialog resource-dialog"
-    aria-labelledby="quality-check-title"
-    @cancel.prevent="close"
+    labelledby="quality-check-title"
+    :trigger
+    @dismiss="busy || close()"
   >
     <header>
       <div>
-        <h2 id="quality-check-title" ref="heading" tabindex="-1">检查已保存版本</h2>
+        <h2 id="quality-check-title" tabindex="-1">检查已保存版本</h2>
         <p class="muted">固定版本 {{ deckVersionId }} · 整份文稿</p>
       </div>
       <ElButton native-type="button" :disabled="busy" @click="close">关闭</ElButton>
@@ -34,9 +35,9 @@
         <span class="muted">至少选择一项检查。</span>
         <ElButton
           type="primary"
-          class="primary"
           native-type="submit"
           :disabled="busy || !checks.length || !canSubmit"
+          :title="submitReason || undefined"
         >
           {{ busy ? '正在提交…' : pending ? '核对原检查请求' : '开始检查' }}
         </ElButton>
@@ -49,7 +50,7 @@
           <h3>{{ result ? statusName(result.status) : '检查任务已受理' }}</h3>
           <p class="muted">任务 {{ accepted.taskId }}</p>
         </div>
-        <ElButton native-type="button" :disabled="busy || !canRead" @click="readResult(false)">
+        <ElButton native-type="button" :disabled="busy || !canRead" @click="readResult()">
           {{ busy ? '正在读取…' : '刷新结果' }}
         </ElButton>
       </div>
@@ -80,9 +81,9 @@
           <span>{{ finding.message }}</span>
           <p v-if="finding.suggestion" class="finding-suggestion">建议：{{ finding.suggestion }}</p>
           <div class="finding-location">
-            <span class="muted">{{ location(finding).label }}</span>
+            <span class="muted">{{ locations.get(finding.id)?.label }}</span>
             <ElButton
-              v-if="location(finding).available"
+              v-if="locations.get(finding.id)?.available"
               native-type="button"
               :disabled="busy || !canAccess || !canLocate"
               @click="locate(finding)"
@@ -110,7 +111,7 @@
       <p v-if="result?.error" class="error" role="alert">{{ result.error.message }}</p>
       <p class="muted">检查结果可在任务中心继续查看任务状态。</p>
     </section>
-  </dialog>
+  </ModalDialog>
   <ElButton
     v-if="minimized && canAccess"
     native-type="button"
@@ -124,7 +125,7 @@
 <script setup lang="ts">
 import { ElButton } from 'element-plus'
 
-import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import type {
   Accepted,
   DocumentModel,
@@ -133,8 +134,10 @@ import type {
   QualityInput,
 } from '@aippt/protocol/types'
 import { findingLocation } from './finding-location'
-import { api, ApiError } from '../shared/api'
+import { api, ApiError, isAccessDenied, isDefinitiveRejection } from '../shared/api'
+import { useBackgroundPolling } from '../shared/background-polling'
 import { useSession } from '../identity/session'
+import ModalDialog from '../ui/ModalDialog.vue'
 import {
   readQualityCheckRequest,
   removeQualityCheckRequest,
@@ -151,18 +154,26 @@ const props = defineProps<{
 }>()
 const emit = defineEmits<{ close: []; locate: [finding: Finding] }>()
 const minimized = ref(false)
-const location = (finding: Finding) =>
-  findingLocation(finding, props.model, props.deckVersionId, result.value?.stale)
+// 位置说明要为整份正文建索引：按当前列出的问题各算一次，模板和定位入口共用。
+const locations = computed(
+  () =>
+    new Map(
+      visibleFindings.value.map(
+        (finding) =>
+          [
+            finding.id,
+            findingLocation(finding, props.model, props.deckVersionId, result.value?.stale),
+          ] as const
+      )
+    )
+)
 function locate(finding: Finding) {
-  if (!canAccess.value || !props.canLocate || !location(finding).available) return
+  if (!canAccess.value || !props.canLocate || !locations.value.get(finding.id)?.available) return
   minimized.value = true
-  dialog.value?.close()
   emit('locate', finding)
 }
 function reopen() {
   minimized.value = false
-  dialog.value?.showModal()
-  heading.value?.focus()
 }
 const session = useSession()
 const ownerId = session.me?.user.id ?? ''
@@ -181,8 +192,6 @@ const checkOptions: Array<{ value: Check; label: string; description: string }> 
 ]
 const allChecks = checkOptions.map((item) => item.value)
 const checks = ref<Check[]>([...allChecks])
-const dialog = ref<HTMLDialogElement>()
-const heading = ref<HTMLElement>()
 const accepted = ref<Accepted | null>(null)
 const result = ref<QualityCheck | null>(null)
 const pending = ref<QualityCheckRequest | null>(null)
@@ -192,8 +201,14 @@ const error = ref('')
 const notice = ref('')
 const active = ref(true)
 let generation = 0
-
-const pollTimer = ref<ReturnType<typeof setTimeout>>()
+// 受理后一直跟进到终态：手动刷新和临时失败都不会让自动读取停下来。
+let following = false,
+  // 临时读取失败后放慢跟进，读到结果再恢复。
+  pollDelay = 1800
+const polling = useBackgroundPolling({
+  nextDelay: () => (following && canRead.value ? pollDelay : null),
+  read: () => readResult(true),
+})
 const canAccess = computed(
   () =>
     active.value &&
@@ -204,6 +219,10 @@ const canRead = computed(() => canAccess.value && !!accepted.value)
 const canSubmit = computed(
   () => canAccess.value && !!session.me?.personalActions.includes('quality.run')
 )
+const submitReason = computed(() => {
+  if (!canSubmit.value) return '需要内容检查权限'
+  return checks.value.length ? '' : '至少选择一项检查'
+})
 const visibleFindings = computed(() => {
   const findings = result.value?.findings ?? []
   return showAllFindings.value ? findings : findings.slice(0, 8)
@@ -224,16 +243,12 @@ function severityName(severity: 'info' | 'warning' | 'blocking') {
   return { info: '提示', warning: '建议', blocking: '阻断' }[severity]
 }
 
-function clearPoll() {
-  if (pollTimer.value) clearTimeout(pollTimer.value)
-  pollTimer.value = undefined
-}
-
 watch(canAccess, (allowed) => {
   if (allowed) return
   // 撤权后清除私有结果；保留原任务和未知请求身份，恢复时只能显式核对。
   generation++
-  clearPoll()
+  polling.stop()
+  following = false
   result.value = null
   showAllFindings.value = false
   busy.value = false
@@ -241,12 +256,16 @@ watch(canAccess, (allowed) => {
   error.value = '当前账号没有读取检查结果的权限，请恢复权限后刷新原检查。'
 })
 
-async function readResult(schedule = false) {
+async function readResult(quiet = false) {
   if (!canRead.value || busy.value) return
   const current = ++generation
-  clearPoll()
-  busy.value = true
-  error.value = ''
+  polling.stop()
+  // 自动跟进不占用“正在读取”，也不撤下上一次的失败说明；读到结果才撤下。
+  if (!quiet) {
+    busy.value = true
+    error.value = ''
+  }
+  let delay = 1800
   try {
     const checkId = accepted.value!.resourceId
     const response = await api.request<QualityCheck>(`/quality-checks/${checkId}`, {
@@ -254,18 +273,17 @@ async function readResult(schedule = false) {
     })
     if (current !== generation || !canRead.value) return
     result.value = response.data
-    if (schedule && ['queued', 'running'].includes(response.data.status)) {
-      clearPoll()
-      pollTimer.value = setTimeout(() => void readResult(true), 1800)
-    }
+    error.value = ''
+    following = ['queued', 'running'].includes(response.data.status)
   } catch (failure) {
     if (current === generation && canRead.value) {
-      if (failure instanceof ApiError && [401, 403, 404].includes(failure.status)) {
+      if (isAccessDenied(failure)) {
         // 明确失去访问资格后不能继续展示旧详情；临时服务故障仍保留已读结果。
         result.value = null
         showAllFindings.value = false
         notice.value = ''
-      }
+        following = false
+      } else delay = 5000
       error.value =
         failure instanceof ApiError && failure.status === 403
           ? '当前账号没有读取检查结果的权限。'
@@ -274,7 +292,11 @@ async function readResult(schedule = false) {
             : '检查结果读取失败，请稍后重试。'
     }
   } finally {
-    if (current === generation && active.value) busy.value = false
+    if (current === generation && active.value) {
+      if (!quiet) busy.value = false
+      pollDelay = delay
+      polling.schedule()
+    }
   }
 }
 
@@ -333,11 +355,7 @@ async function submit() {
   } catch (failure) {
     if (current !== generation || !canAccess.value) return
     // 只有明确的 4xx 才能证明未受理；网络断连、5xx 和限流必须保留原请求身份。
-    if (
-      failure instanceof ApiError &&
-      failure.status < 500 &&
-      ![401, 403, 408, 429].includes(failure.status)
-    ) {
+    if (isDefinitiveRejection(failure)) {
       try {
         removeQualityCheckRequest(request)
         pending.value = null
@@ -352,22 +370,20 @@ async function submit() {
   } finally {
     if (current === generation && active.value) busy.value = false
   }
-  if (current === generation && accepted.value) await readResult(true)
+  if (current === generation && accepted.value) {
+    following = true
+    await readResult(true)
+  }
 }
 
 function close() {
   active.value = false
   generation++
-  clearPoll()
-  dialog.value?.close()
-  props.trigger?.focus()
+  polling.stop()
   emit('close')
 }
 
-onMounted(async () => {
-  await nextTick()
-  dialog.value?.showModal()
-  heading.value?.focus()
+onMounted(() => {
   try {
     const saved = readQualityCheckRequest(ownerId, props.deckId, props.deckVersionId)
     if (!saved) return
@@ -382,9 +398,6 @@ onMounted(async () => {
 onBeforeUnmount(() => {
   active.value = false
   generation++
-  clearPoll()
-  dialog.value?.close()
-  props.trigger?.focus()
 })
 </script>
 
@@ -404,7 +417,7 @@ footer,
 
 header {
   padding-bottom: 20px;
-  border-bottom: 1px solid #e4e9f2;
+  border-bottom: 1px solid var(--ui-border);
 }
 
 h2,
@@ -432,8 +445,8 @@ legend {
   gap: 10px;
   align-items: start;
   padding: 12px 14px;
-  border: 1px solid #dbe3f1;
-  border-radius: 8px;
+  border: 1px solid var(--ui-border);
+  border-radius: var(--ui-radius);
 }
 
 .check-option span {
@@ -442,13 +455,13 @@ legend {
 }
 
 .check-option small {
-  color: #64748b;
+  color: var(--ui-muted);
 }
 
 footer {
   align-items: center;
   padding-top: 16px;
-  border-top: 1px solid #e4e9f2;
+  border-top: 1px solid var(--ui-border);
 }
 
 .result-summary {
@@ -460,12 +473,12 @@ footer {
 
 .result-summary div {
   padding: 12px;
-  background: #f7f9fd;
-  border-radius: 8px;
+  background: var(--ui-surface);
+  border-radius: var(--ui-radius);
 }
 
 .result-summary dt {
-  color: #64748b;
+  color: var(--ui-muted);
   font-size: 13px;
 }
 

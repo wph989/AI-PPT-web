@@ -36,7 +36,7 @@ import {
   preserveTextReferences,
 } from './text-adapter'
 import { PPTIST_IMPORT_PARSER } from './pptist-import-contract'
-import { lineView, lineFromView, newLineElement } from './line-adapter'
+import { lineView, lineFromView, newLineElement, scalarToView } from './line-adapter'
 import { tableElementFromView, type DataIdentity } from './table-adapter'
 import { tableDataView } from './data-adapter'
 import {
@@ -143,8 +143,6 @@ function outline(value: DocWriteObjectStyle['line'], model: DocumentModel, scale
           : ('solid' as const),
   }
 }
-// 属性输入展示物理尺寸换算后的有效数值，消除-1.9999999999999998等浮点尾差。
-const scalarToView = (value: number, scale: number) => Number((value * scale).toPrecision(12))
 function pathText(path: DocWritePathGeometry): string {
   return path.commands
     .map((command) => {

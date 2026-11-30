@@ -1,14 +1,21 @@
 <template>
-  <dialog
-    ref="dialog"
+  <ModalDialog
     class="resource-dialog template-import-dialog"
-    aria-labelledby="template-editor-title"
+    labelledby="template-editor-title"
+    :trigger="trigger"
     :aria-busy="busy"
-    @cancel.prevent="close"
+    @dismiss="close"
   >
     <header>
       <h2 id="template-editor-title" ref="heading" tabindex="-1">导入模板</h2>
-      <ElButton :disabled="busy" @click="close" native-type="button">关闭</ElButton>
+      <ElButton
+        native-type="button"
+        :disabled="busy"
+        :title="busy ? '正在处理，完成后才能关闭' : undefined"
+        @click="close"
+      >
+        关闭
+      </ElButton>
     </header>
     <p v-if="error" class="error" role="alert">{{ error }}</p>
     <p v-if="notice" role="status">{{ notice }}</p>
@@ -41,10 +48,10 @@
       >
       <div class="row-actions template-import-actions">
         <ElButton
-          class="primary"
-          :disabled="busy || !!state || !file || !name.trim()"
           native-type="submit"
           type="primary"
+          :disabled="!!submitReason"
+          :title="submitReason || undefined"
         >
           提交验证
         </ElButton>
@@ -68,15 +75,16 @@
       <p class="muted">
         先上传原件并校验摘要，再交后台隔离验证。验证通过后才创建模板；模板仍需完成布局确认与发布。
       </p>
-      <p v-if="state" class="muted">
+      <p v-if="state?.accepted" class="muted">
+        验证在后台进行。关闭窗口即结束本次导入，本机不再保留原文件；也可以结束本次导入后继续导入其他模板。
+      </p>
+      <p v-else-if="state" class="muted">
         关闭或刷新会保留原文件和请求。核对会继续原请求；放弃本地导入不会取消已受理的上传验证，临时资产按后台策略清理。
       </p>
     </form>
-  </dialog>
+  </ModalDialog>
 </template>
 <script setup lang="ts">
-import { ElButton } from 'element-plus'
-
 import {
   computed,
   nextTick,
@@ -87,10 +95,13 @@ import {
   triggerRef,
   watch,
 } from 'vue'
+import { ElButton } from 'element-plus'
 import type { Accepted, TemplateInput } from '@aippt/protocol/types'
-import { ApiError } from '../shared/api'
 import { useSession } from '../identity/session'
+import { ApiError } from '../shared/api'
 import { fileSha256 } from '../shared/asset-upload'
+import { formatSize } from '../shared/format'
+import ModalDialog from '../ui/ModalDialog.vue'
 import { resumeTemplateImport, templateMime, type TemplateImport } from './template-import'
 import {
   readTemplateImport,
@@ -98,12 +109,15 @@ import {
   saveTemplateImport,
 } from './template-import-recovery'
 
+/**
+ * 导入个人模板：选择 PPTX 原件，上传并交后台验证。
+ * 原文件和各步请求身份先落在本机；结果不明或中途关闭后，重新打开可以按原请求继续核对。
+ */
+defineProps<{
+  /** 打开窗口的按钮；关闭后焦点回到这里。 */
+  trigger?: HTMLElement | null
+}>()
 const emit = defineEmits<{ close: []; accepted: [receipt: Accepted] }>()
-const dialog = ref<HTMLDialogElement>()
-function close() {
-  // 上传在途时保留窗口；结果未知但已持久化的原文件仍可在重新打开后核对。
-  if (!busy.value) emit('close')
-}
 const session = useSession(),
   ownerId = session.me!.user.id
 const state = shallowRef<TemplateImport | null>(null),
@@ -126,10 +140,22 @@ const allowed = computed(
     )
 )
 const valid = () => active && allowed.value
-const formatSize = (bytes: number) => {
-  if (bytes < 1024) return `${bytes} B`
-  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KiB`
-  return `${(bytes / 1024 / 1024).toFixed(2)} MiB`
+const submitReason = computed(() => {
+  if (state.value) return '本次导入已经提交，请先核对或结束'
+  if (!file.value) return '请先选择 PPTX 原件'
+  if (!name.value.trim()) return '请填写模板名称'
+  return busy.value ? '正在处理，请稍候' : ''
+})
+async function close() {
+  // 上传在途时保留窗口；结果未知但已持久化的原文件仍可在重新打开后核对。
+  if (busy.value) return
+  if (state.value?.accepted && valid()) {
+    // 已受理的导入没有需要核对的内容：关闭即结束本地记录，下次打开直接准备新的导入。
+    // 清理失败不妨碍关闭，记录留着时下次仍显示“已受理”，可以手动结束。
+    busy.value = true
+    await removeTemplateImport(ownerId).catch(() => undefined)
+  }
+  emit('close')
 }
 async function clearPrivate() {
   state.value = null
@@ -172,20 +198,34 @@ async function persist() {
   await saveTemplateImport(state.value, valid)
   if (valid()) triggerRef(state)
 }
-async function start() {
-  if (
-    busy.value ||
-    recoveryBlocked.value ||
-    !valid() ||
-    state.value ||
-    !file.value ||
-    !name.value.trim()
-  )
-    return
+/** 按本机记录继续导入；首次提交和“核对上次请求”走同一条路。 */
+async function run() {
+  const result = await resumeTemplateImport(state.value!, persist, valid, (text) => {
+    if (valid()) notice.value = text
+  })
+  if (!valid()) return
+  triggerRef(state)
+  if (result) {
+    notice.value = `模板已受理验证，任务 ${result.taskId}`
+    emit('accepted', result)
+  }
+}
+/** 占用窗口执行一步；失败原因统一交给 failure 说明。 */
+async function guarded(action: () => Promise<void>) {
   busy.value = true
   error.value = ''
   try {
-    const original = file.value
+    await action()
+  } catch (value) {
+    await failure(value)
+  } finally {
+    if (active) busy.value = false
+  }
+}
+async function start() {
+  if (submitReason.value || recoveryBlocked.value || !valid() || !file.value) return
+  const original = file.value
+  await guarded(async () => {
     if (!/\.pptx$/i.test(original.name) || !original.size)
       throw new Error('请选择非空的.pptx文件；旧版.ppt请先在PowerPoint或WPS中另存为.pptx。')
     notice.value = '正在计算原件摘要…'
@@ -210,34 +250,10 @@ async function start() {
       templateKey: crypto.randomUUID(),
     }
     await run()
-  } catch (value) {
-    await failure(value)
-  } finally {
-    if (active) busy.value = false
-  }
-}
-async function run() {
-  const result = await resumeTemplateImport(state.value!, persist, valid, (text) => {
-    if (valid()) notice.value = text
   })
-  if (!valid()) return
-  triggerRef(state)
-  if (result) {
-    notice.value = `模板已受理验证，任务 ${result.taskId}`
-    emit('accepted', result)
-  }
 }
 async function resume() {
-  if (busy.value || !valid() || !state.value) return
-  busy.value = true
-  error.value = ''
-  try {
-    await run()
-  } catch (value) {
-    await failure(value)
-  } finally {
-    if (active) busy.value = false
-  }
+  if (!busy.value && valid() && state.value) await guarded(run)
 }
 async function reset() {
   if (
@@ -246,27 +262,19 @@ async function reset() {
     (state.value?.template && !state.value.accepted && !state.value.templateRejected)
   )
     return
-  busy.value = true
-  try {
+  await guarded(async () => {
     await removeTemplateImport(ownerId)
     if (!valid()) return
     state.value = null
     file.value = null
     name.value = ''
     notice.value = ''
-    error.value = ''
+    // 被点击的按钮随记录一起消失：把焦点交回标题。
     await nextTick()
     heading.value?.focus()
-  } catch (value) {
-    await failure(value)
-  } finally {
-    if (active) busy.value = false
-  }
+  })
 }
 onMounted(async () => {
-  await nextTick()
-  dialog.value?.showModal()
-  heading.value?.focus()
   try {
     if (!valid()) return
     const saved = await readTemplateImport(ownerId)
@@ -285,16 +293,11 @@ onMounted(async () => {
     recoveryBlocked.value = true
     await failure(value)
   } finally {
-    if (active) {
-      busy.value = false
-      await nextTick()
-      heading.value?.focus()
-    }
+    if (active) busy.value = false
   }
 })
 onBeforeUnmount(() => {
   active = false
-  dialog.value?.close()
   file.value = null
   state.value = null
 })
@@ -305,8 +308,8 @@ onBeforeUnmount(() => {
 }
 header {
   display: flex;
-  justify-content: space-between;
   align-items: center;
+  justify-content: space-between;
 }
 form {
   display: grid;

@@ -41,7 +41,7 @@ interface SaveTransport {
   snapshot(): Promise<WorkspaceSnapshot>
   receipt(id: string): Promise<DocumentOperationReceipt>
   submit(command: ManualDocumentOperationInput): Promise<DocumentOperationReceipt>
-  saveVersion?(key: string, body: SaveInput): Promise<DeckVersion>
+  saveVersion(key: string, body: SaveInput): Promise<DeckVersion>
 }
 
 export function editorTransport(deckId: string): SaveTransport {
@@ -175,6 +175,23 @@ export class DocumentSaveQueue {
   get snapshot(): EditorRecovery {
     return cloneJson(this.state)
   }
+  // 界面每次编辑后都要读下面几项；它们不复制草稿，snapshot 则会整份深拷贝。
+  /** 待服务器确认的编辑笔数。 */
+  get pendingEdits(): number {
+    return this.state.edits.length
+  }
+  /** 排在最前的是撤销或重做请求。 */
+  get historyPending(): boolean {
+    return !!this.state.edits[0]?.command.undoRelation
+  }
+  /** 历史版本保存的原请求尚待核对。 */
+  get versionPending(): boolean {
+    return !!this.state.saveRequest
+  }
+  /** 服务器已确认的正文。队列每次变更都换成新对象、不会原地修改；调用方只读，不得改动。 */
+  get baseline(): Readonly<DocumentModel> {
+    return this.state.baseline
+  }
   get history(): WorkspaceSnapshot['operationHistory'] | null {
     return this.currentHistory ? cloneJson(this.currentHistory) : null
   }
@@ -298,7 +315,6 @@ export class DocumentSaveQueue {
   }
   private async persistVersion(reason: SaveInput['reason']): Promise<DeckVersion> {
     this.requireAccess()
-    if (!this.transport.saveVersion) throw new Error('历史版本保存端口未接通。')
     // 未知版本写入优先核对原请求；不能先保存新稿、再把原键绑定到不同内容修订。
     if (!this.state.saveRequest) {
       const model = await this.flush()

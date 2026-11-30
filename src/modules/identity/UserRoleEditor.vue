@@ -1,36 +1,35 @@
 <template>
-  <ElDrawer
-    v-model="panelOpen"
-    :with-header="false"
-    @opened="heading?.focus()"
-    :show-close="false"
-    :close-on-click-modal="false"
-    :before-close="() => !busy && !unknown && emit('close')"
-    :append-to-body="false"
-    size="min(760px, calc(100vw - 80px))"
-    ref="dialog"
-    class="binding-editor management-editor resource-editor-drawer"
-    aria-labelledby="bindings-title"
+  <EditorDrawer
+    class="binding-editor management-editor"
+    labelledby="bindings-title"
     :aria-busy="busy"
+    @dismiss="dismiss"
   >
     <header class="editor-topline">
-      <div>
-        <h3 ref="heading" id="bindings-title" tabindex="-1">分配角色</h3>
-      </div>
-      <ElButton :disabled="busy || unknown" @click="emit('close')" native-type="button"
-        >关闭角色分配</ElButton
+      <h3 id="bindings-title" tabindex="-1">分配角色</h3>
+      <ElButton
+        aria-label="关闭角色分配"
+        :disabled="!!closeReason"
+        :title="closeReason || undefined"
+        native-type="button"
+        @click="emit('close')"
       >
+        <AppIcon name="close" />
+      </ElButton>
     </header>
     <p class="editor-resource">
       用户 ID <span>{{ userId }}</span>
     </p>
-    <p v-if="error" role="alert">{{ error }}</p>
-    <p v-if="notice" role="status">{{ notice }}</p>
-    <ElButton v-if="!catalogReady" :disabled="busy" @click="loadCatalog" native-type="button"
-      >重试读取角色目录</ElButton
-    >
+    <p v-if="error" class="error" role="alert">{{ error }}</p>
+    <p v-if="notice" class="design-notice" role="status">{{ notice }}</p>
+    <div v-if="catalogError && !catalog" class="error" role="alert">
+      <p>{{ catalogError }}</p>
+      <ElButton :disabled="catalogBusy" native-type="button" @click="loadCatalog">
+        重试读取角色目录
+      </ElButton>
+    </div>
     <label
-      >绑定范围<select v-model="scope" :disabled="busy || unknown" @change="load(true)">
+      >绑定范围<select v-model="scope" :disabled="busy || unknown" @change="draft.load(true)">
         <option value="personal">个人业务</option>
         <option value="platform">平台管理</option>
       </select></label
@@ -38,140 +37,141 @@
     <form @submit.prevent="save">
       <fieldset :disabled="busy || unknown || !etag">
         <legend>当前范围的角色集合</legend>
-        <label
-          v-for="role in roles.filter(
-            (r) => r.scope === (scope === 'platform' ? 'platform' : 'business')
-          )"
-          :key="role.id"
+        <label v-for="role in scopedRoles" :key="role.id"
           ><input v-model="selected" type="checkbox" :value="role.id" />{{ role.name }}
           <small>{{ role.code }}</small></label
         >
       </fieldset>
-      <p>保存会完整替换当前范围的绑定。个人与平台范围分别保存。</p>
-      <ElButton
-        class="primary"
-        :disabled="busy || unknown || !etag || !catalogReady"
-        native-type="submit"
-        type="primary"
-      >
-        保存角色绑定
-      </ElButton>
+      <p class="muted">保存会完整替换当前范围的绑定。个人与平台范围分别保存。</p>
+      <div class="editor-actions">
+        <ElButton
+          :disabled="!!saveReason"
+          :title="saveReason || undefined"
+          native-type="submit"
+          type="primary"
+        >
+          保存角色绑定
+        </ElButton>
+        <ElButton :disabled="busy" native-type="button" @click="draft.load(staleDraft)">
+          {{ unknown ? '核对绑定结果' : staleDraft ? '重新读取绑定' : '读取当前绑定并保留草稿' }}
+        </ElButton>
+      </div>
     </form>
-    <ElButton :disabled="busy" @click="load(false)" native-type="button">
-      {{ unknown ? '核对绑定结果' : '读取当前绑定并保留草稿' }}
-    </ElButton>
-  </ElDrawer>
+  </EditorDrawer>
 </template>
 <script setup lang="ts">
-import { ElDrawer, ElButton } from 'element-plus'
-const panelOpen = ref(true)
-
-import { nextTick, onBeforeUnmount, onMounted, ref } from 'vue'
+import { computed, onMounted, ref } from 'vue'
+import { ElButton } from 'element-plus'
 import type { Role, RoleList, UserRoleList } from '@aippt/protocol/types'
-import { api, ApiError } from '../shared/api'
-const props = defineProps<{ userId: string }>()
+import { api } from '../shared/api'
+import AppIcon from '../ui/AppIcon.vue'
+import EditorDrawer from '../ui/EditorDrawer.vue'
+import { cursorQuery, readAllPages } from './cursor-pages'
+import { sameIds, useVersionedDraft } from '../shared/versioned-draft'
+
+/**
+ * 给一个账号分配角色。个人业务范围和平台管理范围各是一组绑定，分别读取、分别保存；
+ * 保存会用勾选的集合完整替换当前范围的绑定。
+ */
+const props = defineProps<{
+  userId: string
+  /** 页面已经读到完整的角色目录时直接使用；否则抽屉自己逐页读完。 */
+  roles?: Role[] | null
+}>()
 const emit = defineEmits<{ close: []; changed: [] }>()
-const dialog = ref<InstanceType<typeof ElDrawer>>()
-const heading = ref<HTMLElement>(),
-  scope = ref<'personal' | 'platform'>('personal'),
+
+type Scope = 'personal' | 'platform'
+const scope = ref<Scope>('personal'),
   selected = ref<string[]>([]),
-  roles = ref<Role[]>([]),
-  catalogReady = ref(false),
-  etag = ref<string | null>(null),
-  busy = ref(false),
-  unknown = ref(false),
-  error = ref(''),
-  notice = ref('')
-let sent: string[] | null = null
-async function load(reset: boolean) {
-  if (busy.value) return
-  busy.value = true
-  error.value = ''
-  etag.value = null
-  try {
+  /** 草稿取自哪个范围。换范围后读取失败时草稿还是旧范围的，下一次读到必须重新取用。 */
+  draftScope = ref<Scope | null>(null)
+const ownCatalog = ref<Role[] | null>(null),
+  catalogBusy = ref(false),
+  catalogError = ref('')
+const catalog = computed(() => props.roles ?? ownCatalog.value)
+const scopedRoles = computed(() =>
+  (catalog.value ?? []).filter(
+    (role) => role.scope === (scope.value === 'platform' ? 'platform' : 'business')
+  )
+)
+const roleName = (id: string) => catalog.value?.find((role) => role.id === id)?.name ?? id
+
+const draft = useVersionedDraft<string[], string[]>({
+  async read() {
     const result = await api.request<UserRoleList>(
       `/users/${props.userId}/roles?scope=${scope.value}`,
       { schema: 'UserRoleList' }
     )
-    const current = result.data.bindings.map((binding) => binding.roleId)
-    if (reset) {
-      selected.value = current
-      notice.value = ''
-    } else
-      notice.value =
-        unknown.value && sent && [...sent].sort().join(',') === [...current].sort().join(',')
-          ? '已核对：当前绑定与发送内容一致。'
-          : `当前角色：${current.map((id) => roles.value.find((r) => r.id === id)?.name ?? id).join('、') || '无'}。草稿已保留，请比较后保存。`
-    etag.value = result.etag
-    unknown.value = false
-    sent = null
-  } catch (failure) {
-    error.value = failure instanceof Error ? failure.message : '绑定读取失败'
-  } finally {
-    busy.value = false
-  }
+    return { data: result.data.bindings.map((binding) => binding.roleId), etag: result.etag }
+  },
+  adopt(current) {
+    selected.value = [...current]
+    draftScope.value = scope.value
+  },
+  matches: sameIds,
+  describe: (current) =>
+    `当前角色：${current.map(roleName).join('、') || '无'}。草稿已保留，请比较后保存。`,
+  texts: {
+    readFailed: '绑定读取失败',
+    writeFailed: '绑定保存失败',
+    confirmed: '已核对：当前绑定与发送内容一致。',
+    conflict: '绑定已更新。草稿已保留，请读取当前绑定后比较。',
+    unknown: '尚未确认绑定结果，请先核对当前绑定。',
+  },
+})
+const { etag, busy, saving, unknown, error, notice } = draft
+const staleDraft = computed(() => draftScope.value !== scope.value)
+
+const saveReason = computed(() => {
+  if (busy.value) return '正在处理，请稍候'
+  if (unknown.value) return '上次保存的结果待核对，请先核对'
+  if (!etag.value || staleDraft.value) return '请先读取当前范围的绑定'
+  return catalog.value ? '' : '角色目录尚未读取完成'
+})
+const closeReason = computed(() => {
+  if (saving.value) return '正在保存，完成后才能关闭'
+  return unknown.value ? '上次保存的结果待核对，核对后才能关闭' : ''
+})
+function dismiss() {
+  if (!closeReason.value) emit('close')
 }
+
 async function save() {
-  if (busy.value || unknown.value || !etag.value || !catalogReady.value) return
-  busy.value = true
-  error.value = ''
-  notice.value = ''
-  sent = [...selected.value]
-  try {
-    const result = await api.request<UserRoleList>(`/users/${props.userId}/roles`, {
+  const version = etag.value
+  if (!version || saveReason.value) return
+  const roleIds = [...selected.value]
+  const saved = await draft.submit(roleIds, () =>
+    api.request<UserRoleList>(`/users/${props.userId}/roles`, {
       method: 'PUT',
-      body: { scope: scope.value, workspaceId: null, roleIds: sent },
-      etag: etag.value,
+      body: { scope: scope.value, workspaceId: null, roleIds },
+      etag: version,
       schema: 'UserRoleList',
     })
-    etag.value = result.etag
-    selected.value = result.data.bindings.map((b) => b.roleId)
-    sent = null
-    notice.value = '角色绑定已保存。'
-    emit('changed')
-  } catch (failure) {
-    if (failure instanceof ApiError && failure.status < 500) {
-      error.value =
-        failure.status === 412 ? '绑定已更新。草稿已保留，请读取当前绑定后比较。' : failure.message
-      if (failure.status === 412 || failure.status === 403) etag.value = null
-    } else {
-      unknown.value = true
-      error.value = '尚未确认绑定结果，请先核对当前绑定。'
-    }
-  } finally {
-    busy.value = false
-  }
+  )
+  if (!saved) return
+  selected.value = saved.data.bindings.map((binding) => binding.roleId)
+  notice.value = '角色绑定已保存。'
+  emit('changed')
 }
 async function loadCatalog() {
-  if (busy.value) return
-  busy.value = true
-  catalogReady.value = false
-  error.value = ''
-  const items: Role[] = []
+  if (props.roles || catalogBusy.value) return
+  catalogBusy.value = true
+  catalogError.value = ''
   try {
-    let cursor: string | null = null
-    do {
-      const result: { data: RoleList } = await api.request<RoleList>(
-        `/roles${cursor ? `?cursor=${encodeURIComponent(cursor)}` : ''}`,
-        { schema: 'RoleList' }
-      )
-      items.push(...result.data.items)
-      cursor = result.data.nextCursor
-    } while (cursor)
-    roles.value = items
-    catalogReady.value = true
+    ownCatalog.value = await readAllPages<Role>(
+      async (cursor) =>
+        (await api.request<RoleList>(`/roles${cursorQuery(cursor)}`, { schema: 'RoleList' })).data
+    )
   } catch (failure) {
-    error.value = failure instanceof Error ? failure.message : '角色目录读取失败'
+    // 目录读不到单独说明，不盖住绑定读取失败的提示。
+    catalogError.value = failure instanceof Error ? failure.message : '角色目录读取失败'
   } finally {
-    busy.value = false
+    catalogBusy.value = false
   }
 }
-onMounted(async () => {
-  await nextTick()
-  panelOpen.value = true
-  heading.value?.focus()
-  await load(true)
-  await loadCatalog()
+onMounted(() => {
+  // 绑定和角色目录互不依赖，一起读。
+  void draft.load(true)
+  void loadCatalog()
 })
-onBeforeUnmount(() => (panelOpen.value = false))
 </script>

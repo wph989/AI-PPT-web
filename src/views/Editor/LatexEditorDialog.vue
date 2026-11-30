@@ -20,7 +20,7 @@ import type { PPTLatexElement } from '@/types/slides'
 import emitter, { EmitterEvents } from '@/utils/emitter'
 import useHistorySnapshot from '@/hooks/useHistorySnapshot'
 
-import LaTeXEditor from '@/components/LaTeXEditor/index.vue'
+import LaTeXEditor from '@/components/LaTeXEditor/async'
 import Modal from '@/components/Modal.vue'
 
 const mainStore = useMainStore()

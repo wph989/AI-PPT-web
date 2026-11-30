@@ -3,7 +3,10 @@
     <h3>当前布局预览</h3>
     <p class="muted">选择槽位后，画面中会标出对应对象。</p>
     <p v-if="loading" role="status">正在读取真实布局…</p>
-    <p v-if="error" role="status" class="error">{{ error }}</p>
+    <div v-if="error" class="preview-failure">
+      <p class="error" role="alert">{{ error }}</p>
+      <ElButton native-type="button" :disabled="loading" @click="load">重新读取</ElButton>
+    </div>
     <div v-if="view && sample" class="preview-stage">
       <ProposalPreviewSlide
         :key="sample.sampleId"
@@ -23,18 +26,26 @@
 </template>
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref, shallowRef, watch } from 'vue'
+import { ElButton } from 'element-plus'
 import type { TemplatePreviewBundle } from '@aippt/protocol/types'
-import { api } from '../shared/api'
-import { useSession } from '../identity/session'
-import { loadDocumentFonts } from '../editor/font-resources'
 import ProposalPreviewSlide from '../authoring/ProposalPreviewSlide.vue'
-import { templatePreviewView } from './template-preview-view'
+import { loadDocumentFonts } from '../editor/font-resources'
 import type { PptistDocument } from '../editor/pptist-adapter'
+import { useSession } from '../identity/session'
+import { isAccessDenied } from '../shared/api'
+import { readTemplatePreviewBundle } from './template-content'
+import { templatePreviewView } from './template-preview-view'
+
+/** 布局确认时的对照画面：显示当前布局的原件样本，并标出所选槽位的位置。 */
 const props = defineProps<{
   versionId: string
   layoutId?: string
   objectId?: string
   workspaceId?: string
+}>()
+const emit = defineEmits<{
+  /** 当前账号已读不到这个版本的预览。 */
+  denied: []
 }>()
 const session = useSession(),
   owner = session.me?.user.id
@@ -58,7 +69,7 @@ const highlight = computed(() => {
     (item) => item.originRef?.placeholderRef === props.objectId
   )
   if (!element || !model || !props.objectId) return null
-  const geometry = element.geometry
+  const { geometry } = element
   return {
     left: `${(geometry.x / model.pageSize.width) * 100}%`,
     top: `${(geometry.y / model.pageSize.height) * 100}%`,
@@ -67,11 +78,17 @@ const highlight = computed(() => {
     transform: `rotate(${geometry.rotation}deg)`,
   }
 })
-watch(sample, async (current) => {
+function failed(failure: unknown, fallback: string) {
+  if (isAccessDenied(failure)) emit('denied')
+  error.value = failure instanceof Error ? failure.message : fallback
+}
+/** 换布局时重新准备画面；字体按样本加载，换走的样本随即释放。 */
+async function render(current = sample.value) {
   const token = ++generation
   view.value = undefined
   releases.splice(0).forEach((release) => release())
   if (!current || !valid()) return
+  error.value = ''
   try {
     await loadDocumentFonts(
       current.model,
@@ -81,24 +98,28 @@ watch(sample, async (current) => {
     )
     if (valid() && token === generation) view.value = templatePreviewView(current.model)
   } catch (failure) {
-    if (valid() && token === generation)
-      error.value = failure instanceof Error ? failure.message : '布局预览失败'
+    if (valid() && token === generation) failed(failure, '布局预览失败')
   }
-})
-onMounted(async () => {
+}
+watch(sample, (current) => void render(current))
+async function load() {
+  if (loading.value) return
   loading.value = true
+  error.value = ''
   try {
-    const response = await api.request<TemplatePreviewBundle>(
-      `/template-versions/${props.versionId}/preview`,
-      { schema: 'TemplatePreviewBundle', workspaceId: props.workspaceId }
-    )
-    if (valid()) bundle.value = response.data
+    const data = await readTemplatePreviewBundle(props.versionId, props.workspaceId)
+    if (!valid()) return
+    // 样本没有变化时侦听不会触发：重试读到同一份预览包时也要重新准备画面。
+    const before = sample.value
+    bundle.value = data
+    if (sample.value === before) await render()
   } catch (failure) {
-    if (valid()) error.value = failure instanceof Error ? failure.message : '布局读取失败'
+    if (valid()) failed(failure, '布局读取失败')
   } finally {
     if (valid()) loading.value = false
   }
-})
+}
+onMounted(load)
 onBeforeUnmount(() => {
   active = false
   generation++
@@ -113,6 +134,9 @@ onBeforeUnmount(() => {
   min-width: 0;
   padding: 24px 0 24px 24px;
   border-left: 1px solid var(--ui-border);
+}
+.preview-failure .el-button {
+  margin-bottom: 12px;
 }
 .preview-stage {
   position: relative;

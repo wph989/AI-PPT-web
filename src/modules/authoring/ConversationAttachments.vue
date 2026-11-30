@@ -112,6 +112,11 @@
                 :disabled="
                   disabled || busy || item.status !== 'available' || item.enabled === false
                 "
+                :title="
+                  item.status !== 'available' || item.enabled === false
+                    ? '资料可用并已启用后才能选择版本'
+                    : undefined
+                "
                 @click="loadVersions(item)"
               >
                 选择原件版本
@@ -136,17 +141,8 @@
               {{ item.state === 'ready' ? '解析完成' : '尚不可附加' }}
               <ElButton
                 native-type="button"
-                :disabled="
-                  disabled ||
-                  busy ||
-                  item.state !== 'ready' ||
-                  (modelValue.length >= 20 &&
-                    !(
-                      selectedLibraries &&
-                      modelValue.some((entry) => entry.sourceId === item.sourceId)
-                    )) ||
-                  modelValue.some((entry) => entry.assetId === item.assetId)
-                "
+                :disabled="disabled || busy || !!attachReason(item)"
+                :title="attachReason(item) || undefined"
                 @click="select(item)"
               >
                 附加此版本
@@ -211,6 +207,7 @@ import type {
   SourceVersionList,
 } from '@aippt/protocol/types'
 import { api } from '../shared/api'
+import { useAppendList } from '../shared/cursor-list'
 import { useSession } from '../identity/session'
 import type { ConversationAttachment } from './conversation-attachments'
 
@@ -243,8 +240,6 @@ const canManage = computed(() =>
   ['source.manage', 'asset.create', 'asset.owner'].every((action) => actions.value.includes(action))
 )
 const opened = ref(false),
-  busy = ref(false),
-  error = ref(''),
   uploadOpen = ref(false)
 const knowledgeOpen = ref(false)
 const uploadLocked = ref(false)
@@ -279,14 +274,7 @@ async function closeKnowledge() {
   await nextTick()
   knowledgeTrigger?.focus()
 }
-const libraries = ref<KnowledgeBase[]>([]),
-  libraryCursor = ref<string | null>(null),
-  libraryId = ref('')
-const sources = ref<SourceDocument[]>([]),
-  sourceCursor = ref<string | null>(null)
-const versionSource = ref<SourceDocument | null>(null),
-  versions = ref<SourceVersion[]>([]),
-  versionCursor = ref<string | null>(null)
+const libraryId = ref('')
 const library = computed(() => libraries.value.find((item) => item.id === libraryId.value))
 const sourceNames: Record<SourceDocument['status'], string> = {
   processing: '解析中',
@@ -295,12 +283,84 @@ const sourceNames: Record<SourceDocument['status'], string> = {
   disabled: '已停用',
   deleting: '删除中',
 }
-let epoch = 0,
-  active = true
-const valid = (value: number) => active && value === epoch && canRead.value
-function fail(value: unknown) {
-  error.value = value instanceof Error ? value.message : '附件读取失败。'
+let active = true
+const readable = () => active && canRead.value
+const page = (cursor: string | null) => {
+  const query = new URLSearchParams({ limit: '50' })
+  if (cursor) query.set('cursor', cursor)
+  return query
 }
+const {
+  items: libraries,
+  nextCursor: libraryCursor,
+  busy: librariesBusy,
+  error: librariesError,
+  reload: reloadLibraries,
+  more: moreLibraries,
+  clear: clearLibraries,
+} = useAppendList<KnowledgeBase>({
+  canRead: readable,
+  read: async (cursor) => {
+    const { data } = await api.request<KnowledgeList>(`/knowledge-bases?${page(cursor)}`, {
+      schema: 'KnowledgeList',
+    })
+    // 消息没有团队上下文时只附加本人私有资料，避免把其他团队身份带入个人任务。
+    return {
+      ...data,
+      items: data.items.filter(
+        (item) => item.visibility === 'private' && item.workspaceId === null
+      ),
+    }
+  },
+  key: (item) => item.id,
+  failureText: '附件读取失败。',
+})
+const {
+  items: sources,
+  nextCursor: sourceCursor,
+  busy: sourcesBusy,
+  error: sourcesError,
+  reload: reloadSources,
+  more: moreSources,
+  clear: clearSources,
+} = useAppendList<SourceDocument>({
+  canRead: () => readable() && !!library.value,
+  read: async (cursor) =>
+    (
+      await api.request<SourceList>(
+        `/knowledge-bases/${library.value!.id}/documents?${page(cursor)}`,
+        {
+          schema: 'SourceList',
+        }
+      )
+    ).data,
+  key: (item) => item.id,
+  failureText: '附件读取失败。',
+})
+const versionSource = ref<SourceDocument | null>(null)
+const {
+  items: versions,
+  nextCursor: versionCursor,
+  busy: versionsBusy,
+  error: versionsError,
+  reload: reloadVersions,
+  more: moreVersions,
+  clear: clearVersions,
+} = useAppendList<SourceVersion>({
+  canRead: () => readable() && !!versionSource.value,
+  read: async (cursor) =>
+    (
+      await api.request<SourceVersionList>(
+        `/source-documents/${versionSource.value!.id}/versions?${page(cursor)}`,
+        { schema: 'SourceVersionList' }
+      )
+    ).data,
+  key: (item) => item.id,
+  failureText: '附件读取失败。',
+})
+// 三份列表逐级依附：任何一份在读时整块暂停操作，免得读到一半又切换了上一级。
+const busy = computed(() => librariesBusy.value || sourcesBusy.value || versionsBusy.value)
+const error = computed(() => librariesError.value || sourcesError.value || versionsError.value)
 function openUpload(event: Event) {
   if (props.disabled || uploadLocked.value || !canManage.value) return
   uploadTrigger = event.currentTarget as HTMLElement
@@ -320,101 +380,49 @@ async function toggle() {
 }
 async function loadLibraries(append = false) {
   if (!canRead.value || busy.value || uploadLocked.value) return
-  const current = ++epoch
-  busy.value = true
-  error.value = ''
-  try {
-    const query = new URLSearchParams({ limit: '50' })
-    if (append && libraryCursor.value) query.set('cursor', libraryCursor.value)
-    const { data } = await api.request<KnowledgeList>(`/knowledge-bases?${query}`, {
-      schema: 'KnowledgeList',
-    })
-    if (!valid(current)) return
-    // 消息没有团队上下文时只附加本人私有资料，避免把其他团队身份带入个人任务。
-    const items = data.items.filter(
-      (item) => item.visibility === 'private' && item.workspaceId === null
-    )
-    libraries.value = append ? [...libraries.value, ...items] : items
-    libraryCursor.value = data.nextCursor
-  } catch (value) {
-    if (valid(current)) fail(value)
-  } finally {
-    if (valid(current)) busy.value = false
-  }
+  await (append ? moreLibraries() : reloadLibraries())
+}
+function closeVersions() {
+  versionSource.value = null
+  clearVersions()
 }
 function changeLibrary() {
   if (uploadLocked.value) return
-  ++epoch
-  busy.value = false
-  sources.value = []
-  sourceCursor.value = null
-  versionSource.value = null
-  versions.value = []
+  closeVersions()
+  clearSources()
   uploadOpen.value = false
-  void loadSources(false)
+  void reloadSources()
 }
 async function loadSources(append = false) {
   if (!library.value || !canRead.value || busy.value) return
-  if (!append) {
-    versionSource.value = null
-    versions.value = []
-    versionCursor.value = null
-  }
-  const current = ++epoch,
-    id = library.value.id
-  busy.value = true
-  error.value = ''
-  try {
-    const query = new URLSearchParams({ limit: '50' })
-    if (append && sourceCursor.value) query.set('cursor', sourceCursor.value)
-    const { data } = await api.request<SourceList>(`/knowledge-bases/${id}/documents?${query}`, {
-      schema: 'SourceList',
-    })
-    if (!valid(current)) return
-    sources.value = append ? [...sources.value, ...data.items] : data.items
-    sourceCursor.value = data.nextCursor
-  } catch (value) {
-    if (valid(current)) fail(value)
-  } finally {
-    if (valid(current)) busy.value = false
-  }
+  if (append) return moreSources()
+  closeVersions()
+  await reloadSources()
 }
 async function loadVersions(source: SourceDocument, append = false) {
   if (!canRead.value || busy.value) return
-  const current = ++epoch
+  if (append && versionSource.value?.id === source.id) return moreVersions()
+  clearVersions()
   versionSource.value = source
-  if (!append) versions.value = []
-  busy.value = true
-  error.value = ''
-  try {
-    const query = new URLSearchParams({ limit: '50' })
-    if (append && versionCursor.value) query.set('cursor', versionCursor.value)
-    const { data } = await api.request<SourceVersionList>(
-      `/source-documents/${source.id}/versions?${query}`,
-      { schema: 'SourceVersionList' }
-    )
-    if (!valid(current)) return
-    versions.value = append ? [...versions.value, ...data.items] : data.items
-    versionCursor.value = data.nextCursor
-  } catch (value) {
-    if (valid(current)) fail(value)
-  } finally {
-    if (valid(current)) busy.value = false
-  }
+  await reloadVersions()
+}
+/** 这个版本现在不能附加的原因；可以附加时为空。 */
+function attachReason(version: SourceVersion) {
+  if (props.modelValue.some((entry) => entry.assetId === version.assetId)) return '已附加此版本'
+  if (version.state !== 'ready') return '原件尚未解析完成'
+  // 整库范围里给已附加的资料换版本不占新名额。
+  const replacing =
+    !!props.selectedLibraries &&
+    props.modelValue.some((entry) => entry.sourceId === version.sourceId)
+  return props.modelValue.length >= 20 && !replacing ? '每条消息最多附加 20 个原件版本' : ''
 }
 function select(version: SourceVersion) {
   if (
     props.disabled ||
     !canRead.value ||
     !versionSource.value ||
-    version.state !== 'ready' ||
     version.sourceId !== versionSource.value.id ||
-    (props.modelValue.length >= 20 &&
-      !(
-        props.selectedLibraries &&
-        props.modelValue.some((item) => item.sourceId === version.sourceId)
-      )) ||
-    props.modelValue.some((item) => item.assetId === version.assetId)
+    attachReason(version)
   )
     return
   emit('update:modelValue', [
@@ -446,11 +454,6 @@ function selectLibrary(event: Event) {
     selected.push({ id: library.value.id, name: library.value.name })
   emit('update:selectedLibraries', selected)
 }
-function deactivate() {
-  active = false
-  ++epoch
-  busy.value = false
-}
 onActivated(() => {
   active = true
 })
@@ -460,18 +463,20 @@ onMounted(() => {
     void loadLibraries(false)
   }
 })
-onDeactivated(deactivate)
-onBeforeUnmount(deactivate)
+// 缓存停用期间不再发起读取；已读内容留着，回来时接着用。
+onDeactivated(() => {
+  active = false
+})
+onBeforeUnmount(() => {
+  active = false
+})
 watch(canRead, (allowed) => {
   if (allowed) return
-  ++epoch
-  busy.value = false
   opened.value = false
   uploadOpen.value = false
-  libraries.value = []
-  sources.value = []
-  versions.value = []
-  versionSource.value = null
+  closeVersions()
+  clearSources()
+  clearLibraries()
 })
 </script>
 <style scoped>

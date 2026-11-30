@@ -14,6 +14,48 @@ export class ApiError extends Error {
     this.name = 'ApiError'
   }
 }
+/**
+ * 服务器明确拒绝了这次写入：请求已送达且没有执行，按原样重发也不会成功。
+ * 网络失败、5xx、超时与限流（408/429）、会话或权限变化（401/403）都不算；协议不符的响应
+ * 可能来自已经执行的请求，同样不算。这些情况须保留原请求身份，先核对结果。
+ */
+export function isDefinitiveRejection(failure: unknown): failure is ApiError {
+  return (
+    failure instanceof ApiError &&
+    !failure.requestNotSent &&
+    failure.code !== 'PROTOCOL_VERSION_MISMATCH' &&
+    failure.status >= 400 &&
+    failure.status < 500 &&
+    ![401, 403, 408, 429].includes(failure.status)
+  )
+}
+/**
+ * 已经发出的写入有没有执行无法确定：网络失败、5xx（含响应不符合协议）、超时与限流（408/429），
+ * 以及版本不符的响应。此时须保留原请求身份并先核对结果；其余失败都是服务器没有执行这次请求。
+ */
+export function isOutcomeUnknown(failure: unknown): boolean {
+  if (!(failure instanceof ApiError)) return true
+  if (failure.requestNotSent) return false
+  return (
+    failure.status >= 500 ||
+    [408, 429].includes(failure.status) ||
+    failure.code === 'PROTOCOL_VERSION_MISMATCH'
+  )
+}
+/**
+ * 当前账号已经读不到这项资源：会话失效、权限被收回，或资源对它不再可见（401/403/404）。
+ * 页面据此收起已经显示的内容，不把它当成可以原地重试的临时失败。
+ */
+export function isAccessDenied(failure: unknown): failure is ApiError {
+  return failure instanceof ApiError && [401, 403, 404].includes(failure.status)
+}
+/**
+ * 服务器明确表示当前账号不能访问这项资源，或它已不可见（403/404）。
+ * 会话失效（401）不算：重新登录后可以原样再读，不能据此认定资源已经收回。
+ */
+export function isForbidden(failure: unknown): failure is ApiError {
+  return failure instanceof ApiError && [403, 404].includes(failure.status)
+}
 export interface ApiOptions {
   method?: 'GET' | 'POST' | 'PATCH' | 'PUT' | 'DELETE'
   body?: unknown

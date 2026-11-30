@@ -20,6 +20,10 @@ import Shield from '~icons/icon-park-outline/shield'
 import Cpu from '~icons/icon-park-outline/cpu'
 import Logout from '~icons/icon-park-outline/logout'
 import Down from '~icons/icon-park-outline/down'
+import Close from '~icons/icon-park-outline/close'
+import Refresh from '~icons/icon-park-outline/refresh'
+import ArrowDown from '~icons/icon-park-outline/arrow-down'
+import FullScreen from '~icons/icon-park-outline/full-screen-one'
 const icons = {
   home: Home,
   folder: Folder,
@@ -41,6 +45,10 @@ const icons = {
   cpu: Cpu,
   logout: Logout,
   down: Down,
+  close: Close,
+  refresh: Refresh,
+  arrowDown: ArrowDown,
+  fullScreen: FullScreen,
 }
 export type AppIconName = keyof typeof icons
 defineProps<{ name: AppIconName }>()

@@ -158,19 +158,11 @@ body:has(.product-app) {
   padding: 0;
   border: 0;
 }
-.app-icon,
-.ui-icon {
+.app-icon {
   width: 19px;
   height: 19px;
   flex: none;
   vertical-align: middle;
-}
-.ui-icon {
-  fill: none;
-  stroke: currentColor;
-  stroke-width: 1.7;
-  stroke-linecap: round;
-  stroke-linejoin: round;
 }
 .product-app .el-button {
   font-size: 15px;
@@ -433,16 +425,6 @@ body:has(.product-app) {
   border: 0;
   font-size: 14px;
 }
-.topbar-actions {
-  display: flex;
-  align-items: center;
-  gap: 22px;
-  margin-left: auto;
-}
-.topbar-account {
-  color: var(--ui-muted);
-  font-size: 13px;
-}
 #workspace-content:focus {
   outline: none;
 }
@@ -567,6 +549,14 @@ body:has(.product-app) {
 .resource-dialog::backdrop {
   background: #15223466;
 }
+/* 模态窗口打开时滚动不传到背后的页面；遮罩默认不是滚动容器，须显式声明才会拦住滚动。 */
+dialog:modal {
+  overscroll-behavior: contain;
+}
+dialog::backdrop {
+  overflow: hidden;
+  overscroll-behavior: contain;
+}
 .resource-dialog > header {
   position: sticky;
   top: 0;
@@ -579,25 +569,6 @@ body:has(.product-app) {
   margin-bottom: 20px;
   border-bottom: 1px solid var(--ui-border);
   background: #fff;
-}
-.workflow-tabs,
-.line-tabs {
-  display: flex;
-  gap: 24px;
-  margin-bottom: 22px;
-  border-bottom: 1px solid var(--ui-border);
-}
-.product-app :is(.workflow-tabs, .line-tabs) button {
-  padding: 10px 0 14px;
-  border: 0;
-  border-bottom: 2px solid transparent;
-  border-radius: 0;
-  background: transparent;
-  color: var(--ui-muted);
-}
-.product-app :is(.workflow-tabs, .line-tabs) button[aria-current='page'] {
-  color: var(--ui-brand);
-  border-bottom-color: var(--ui-brand);
 }
 .session-loading {
   width: 580px;
@@ -734,9 +705,6 @@ body:has(.product-app) {
 }
 .product-app .el-drawer__body > header p {
   margin: 6px 0 0;
-}
-.product-app .el-drawer__body .provider-dialog-content {
-  padding: 0;
 }
 .product-app .el-drawer__body label {
   display: grid;

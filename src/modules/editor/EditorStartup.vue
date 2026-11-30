@@ -1,34 +1,42 @@
 <template>
   <section class="editor-startup" aria-label="在线编辑器准备状态">
     <header>
-      <button aria-label="返回文稿列表" @click="$emit('close')">
-        <svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true">
-          <path d="M19 12H5m5-5-5 5 5 5" />
-        </svg>
-        <strong>页序</strong>
+      <button type="button" aria-label="返回文稿列表" @click="$emit('close')">
+        <AppIcon name="back" /><strong>页序</strong>
       </button>
       <h2 id="editor-title">{{ initialSnapshot?.deck.title || '文稿编辑' }}</h2>
     </header>
     <div class="startup-ribbon" aria-hidden="true">
-      <span v-for="tab in ['开始', '插入', '设计', '视图']" :key="tab">{{ tab }}</span>
+      <span v-for="tab in ['开始', '插入', '排列']" :key="tab">{{ tab }}</span>
     </div>
     <div class="startup-canvas" :aria-busy="!failed && !error">
       <div>
         <p :role="failed || error ? 'alert' : 'status'">
           {{ error ? '在线编辑器加载失败，请重新加载。' : message || '正在准备在线编辑器…' }}
         </p>
-        <button v-if="error" @click="reload">重新加载</button>
-        <button v-else-if="failed" @click="$emit('retry')">重新读取</button>
+        <ElButton v-if="error" native-type="button" @click="reload">重新加载</ElButton>
+        <ElButton v-else-if="failed" native-type="button" @click="$emit('retry')">
+          重新读取
+        </ElButton>
       </div>
     </div>
     <footer>{{ failed || error ? '编辑器尚未就绪' : '正文、草稿与编辑工具正在准备' }}</footer>
   </section>
 </template>
 <script setup lang="ts">
+import { ElButton } from 'element-plus'
 import type { WorkspaceSnapshot } from '@aippt/protocol/types'
+import AppIcon from '../ui/AppIcon.vue'
+
+/**
+ * 编辑器就绪之前占住它的位置：编辑模块还在下载、文稿还在读取，或其中一样失败了。
+ * 版式与正式编辑器的页头、功能区、画布和状态栏对齐，就绪时画面不跳动。
+ */
 defineProps<{
   initialSnapshot?: WorkspaceSnapshot
+  /** 编辑模块加载失败（由异步组件传入）：只能重新加载页面。 */
   error?: Error
+  /** 文稿读取失败：可以原地重新读取。 */
   failed?: boolean
   message?: string
 }>()
@@ -46,14 +54,17 @@ header {
   grid-area: 1 / 1 / 2 / -1;
   display: flex;
   align-items: center;
-  gap: 24px;
-  padding: 10px 24px;
+  gap: 18px;
+  padding: 10px 20px;
   background: #fff;
   border-bottom: 1px solid #dbe3f1;
 }
 header button {
+  flex-shrink: 0;
   border: 0;
+  background: transparent;
   font-size: 18px;
+  white-space: nowrap;
 }
 h2 {
   margin: 0;
@@ -64,14 +75,20 @@ h2 {
   font-size: 18px;
 }
 .startup-ribbon {
+  /* 与正式功能区同高（页签 36px、工具区 80px 加分隔线），页签位置也对齐：就绪时画布不会下移。 */
   grid-area: 2 / 1 / 3 / -1;
   display: flex;
   align-items: flex-start;
-  gap: 32px;
-  padding: 16px 32px;
+  gap: 6px;
+  height: 117px;
+  padding: 0 20px;
   border-bottom: 1px solid #dbe3f1;
   background: #fff;
   color: #52647d;
+}
+.startup-ribbon span {
+  padding: 0 20px;
+  line-height: 36px;
 }
 .startup-canvas {
   grid-area: 3 / 1;

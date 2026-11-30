@@ -66,7 +66,8 @@
         </ElButton>
         <ElButton
           v-if="issues.length || pending"
-          :disabled="busy || !canWrite || (!pending && !writable)"
+          :disabled="!!feedbackReason"
+          :title="feedbackReason || undefined"
           @click="feedback"
           native-type="button"
         >
@@ -78,13 +79,12 @@
       </p>
       <div
         v-if="
-          envelope.receipt.state === 'awaiting_conversion' &&
-          (previewUrl || pendingCandidate || pendingPreview)
+          pendingCandidate ||
+          (envelope.receipt.state === 'awaiting_conversion' && (previewUrl || pendingPreview))
         "
         class="row-actions draft-actions"
       >
         <ElButton
-          class="primary"
           :disabled="busy || !canSubmit"
           @click="submitCandidate"
           native-type="button"
@@ -100,20 +100,6 @@
         </ElButton>
         <span v-if="!canSubmit" class="muted">当前账号缺少页面候选上传或编辑权限。</span>
       </div>
-      <div
-        v-if="pendingCandidate && envelope.receipt.state !== 'awaiting_conversion'"
-        class="row-actions draft-actions"
-      >
-        <ElButton
-          class="primary"
-          :disabled="busy || !canSubmit"
-          @click="submitCandidate"
-          native-type="button"
-          type="primary"
-        >
-          核对上次候选提交
-        </ElButton>
-      </div>
       <p v-if="envelope.receipt.state === 'checking'" class="pending-notice" role="status">
         实际画面检查尚未完成，当前候选尚未写入正文。
       </p>
@@ -128,7 +114,11 @@
         v-if="envelope.receipt.state === 'awaiting_confirmation'"
         class="row-actions draft-actions"
       >
-        <ElButton :disabled="busy || !canAdopt" @click="adoptCandidate" native-type="button"
+        <ElButton
+          :disabled="busy || !canAdopt"
+          :title="adoptReason || undefined"
+          @click="adoptCandidate"
+          native-type="button"
           >确认采用此页面</ElButton
         >
         <span class="muted">
@@ -185,7 +175,9 @@ import type {
 } from '@aippt/protocol/types'
 import { publicValidator } from '@aippt/protocol/validate'
 import { useSession } from '../identity/session'
-import { api, ApiError } from '../shared/api'
+import { api, ApiError, isAccessDenied, isDefinitiveRejection } from '../shared/api'
+import { useBackgroundPolling } from '../shared/background-polling'
+import { isTaskFinished } from './task-state'
 import {
   convertPageDraft,
   draftDocument,
@@ -279,9 +271,24 @@ const stateLabel = computed(() =>
 const saved = computed(() =>
   ['adopted', 'no_changes'].includes(envelope.value?.receipt.state ?? '')
 )
+const feedbackReason = computed(() => {
+  if (busy.value) return '正在处理页面草稿，请稍候'
+  if (!canWrite.value) return '需要文稿编辑权限'
+  return !pending.value && !writable.value ? '任务当前只读，恢复后才能反馈' : ''
+})
+const adoptReason = computed(() => {
+  if (!canWrite.value) return '需要文稿编辑权限'
+  return canAdopt.value ? '' : 'Agent 完成本轮、进入页面交接后才能采用'
+})
 let epoch = 0,
   active = true,
-  timer: ReturnType<typeof setTimeout> | undefined
+  finalReadPending = false
+// 任务结束前持续跟进后台草稿；标签页隐藏或视图停用时停表。
+const polling = useBackgroundPolling({
+  nextDelay: () =>
+    active && canRead.value && (finalReadPending || !isTaskFinished(props.task)) ? 5000 : null,
+  read: () => load(),
+})
 const storageKey = () =>
   `aippt:page-feedback:${session.me?.user.id}:${props.deckId}:${props.task.id}`
 function persist() {
@@ -304,17 +311,18 @@ function clearPage() {
 }
 function failure(value: unknown) {
   error.value = value instanceof Error ? value.message : '页面草稿读取失败，请刷新重试。'
-  if (value instanceof ApiError && [401, 403, 404].includes(value.status)) clearPage()
+  if (isAccessDenied(value)) clearPage()
   if (value instanceof PageConversionError) clearPage()
 }
 async function load() {
   if (!active || !canRead.value || loading.value) return
+  finalReadPending = false
   const current = epoch,
     taskId = props.task.id
   const valid = () => active && current === epoch && taskId === props.task.id && canRead.value
   loading.value = true
   error.value = ''
-  clearTimeout(timer)
+  polling.stop()
   try {
     const steps = (
       await api.request<TaskStepList>(`/tasks/${taskId}/steps?limit=100`, {
@@ -449,8 +457,7 @@ async function load() {
     if (valid()) failure(value)
   } finally {
     if (current === epoch) loading.value = false
-    if (valid() && !['succeeded', 'failed', 'cancelled', 'skipped'].includes(props.task.state))
-      timer = setTimeout(() => void load(), 5000)
+    if (valid()) polling.schedule()
   }
 }
 async function renderPreview() {
@@ -615,12 +622,7 @@ async function submitCandidate() {
     await load()
   } catch (value) {
     if (current !== epoch || !active) return
-    if (
-      value instanceof ApiError &&
-      !value.requestNotSent &&
-      value.status < 500 &&
-      ![408, 429].includes(value.status)
-    ) {
+    if (isDefinitiveRejection(value)) {
       pendingCandidate.value = null
       persistCandidate()
     }
@@ -685,7 +687,7 @@ async function feedback() {
   } catch (value) {
     if (current !== epoch || !active) return
     // 断连、5xx、无效回执均保留原身份；即使重开后草稿已变化，也先核对旧反馈。
-    if (value instanceof ApiError && value.status < 500 && ![408, 429].includes(value.status)) {
+    if (isDefinitiveRejection(value)) {
       pending.value = null
       persist()
     }
@@ -806,14 +808,16 @@ function start() {
 }
 function stop() {
   active = false
+  finalReadPending = false
   epoch++
   loading.value = false
   busy.value = false
-  clearTimeout(timer)
+  polling.stop()
   clearPreview()
 }
+// 逐项比较身份：任务快照每次变化都会换新的任务对象，只有任务、文稿、范围或账号真的变了才重置面板。
 watch(
-  () => [props.task.id, props.deckId, props.workspaceId, session.me?.user.id],
+  [() => props.task.id, () => props.deckId, () => props.workspaceId, () => session.me?.user.id],
   () => {
     stop()
     clearPage()
@@ -824,6 +828,16 @@ watch(
     if (canRead.value) start()
   },
   { flush: 'sync' }
+)
+// 终态可能在后台或旧快照读取期间到达；保留一次读取资格，下一次真正开始读取才消费。
+watch(
+  () => isTaskFinished(props.task),
+  (finished) => {
+    if (finished && active && canRead.value) {
+      finalReadPending = true
+      polling.resume()
+    }
+  }
 )
 watch(canRead, (allowed) => {
   if (!allowed) {
@@ -860,9 +874,9 @@ onBeforeUnmount(stop)
 .page-draft-panel {
   margin: 22px 0;
   padding: 20px;
-  border: 1px solid #d7e0ef;
-  border-radius: 8px;
-  background: #f8faff;
+  border: 1px solid var(--ui-border);
+  border-radius: var(--ui-radius);
+  background: var(--ui-surface);
 }
 .draft-heading {
   display: flex;
@@ -903,24 +917,24 @@ onBeforeUnmount(stop)
   width: 100%;
   margin-top: 16px;
   /* 描边不参与图像尺寸，窄资料栏里也保持原始页面比例。 */
-  outline: 1px solid #d7e0ef;
+  outline: 1px solid var(--ui-border);
 }
 .pending-notice {
   padding: 12px;
-  border: 1px solid #d7e0ef;
+  border: 1px solid var(--ui-border);
   background: #eef2ff;
 }
 .review-options {
   margin: 16px 0;
   padding: 12px 16px;
-  border: 1px solid #d7e0ef;
+  border: 1px solid var(--ui-border);
   background: #fff;
 }
 .review-options label {
   display: flex;
   align-items: center;
   gap: 8px;
-  color: #172949;
+  color: var(--ui-text);
 }
 .review-options p {
   margin: 8px 0 0;

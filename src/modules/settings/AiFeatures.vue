@@ -1,9 +1,9 @@
 <template>
-  <section class="ai-providers" aria-labelledby="features-title" :aria-busy="busy">
+  <section class="ai-features" aria-labelledby="features-title" :aria-busy="busy">
     <h2 id="features-title" class="sr-only">功能绑定</h2>
     <p v-if="error" class="error" role="alert">{{ error }}</p>
     <div class="feature-workspace">
-      <nav class="feature-navigation" aria-label="选择AI功能">
+      <nav ref="navigation" class="feature-navigation" aria-label="选择AI功能">
         <div class="feature-navigation-tools">
           <ElButton
             :disabled="busy || !canRead"
@@ -15,8 +15,8 @@
                   : '刷新功能绑定'
             "
             aria-label="刷新功能"
-            @click="load"
             native-type="button"
+            @click="load"
           >
             刷新
           </ElButton>
@@ -28,11 +28,16 @@
           :data-selected="editingKey === feature.key"
         >
           <ElButton
-            :aria-label="`${manages(feature) ? '编辑' : '查看'}功能绑定：${feature.name}`"
+            :aria-label="`${owns(feature.ownerId, !!workspaceId) ? '编辑' : '查看'}功能绑定：${feature.name}`"
             :disabled="editorLocked && editingKey !== feature.key"
+            :title="
+              editorLocked && editingKey !== feature.key
+                ? '当前功能有未保存的更改或待确认的保存，处理后才能切换'
+                : undefined
+            "
             :aria-current="editingKey === feature.key ? 'page' : undefined"
-            @click="open(feature.key, $event)"
             native-type="button"
+            @click="open(feature.key)"
           >
             <strong>{{ feature.name }}</strong><small>{{ feature.bindings.length }} 个已绑定</small>
           </ElButton>
@@ -49,20 +54,18 @@
           }}
         </p>
       </nav>
-      <SurfaceCard as="div" v-if="editingKey" class="feature-editor-shell design-card">
+      <SurfaceCard v-if="editingKey" as="div">
         <AiFeatureEditor
           :key="`${workspaceId ?? 'personal'}:${editingKey}`"
           :feature-key="editingKey"
           :workspace-id="workspaceId"
           :actions="actions"
-          embedded
           @close="close"
           @changed="load"
-          @pending="emit('pending', $event)"
           @locked="setLocked"
         />
       </SurfaceCard>
-      <SurfaceCard as="section" v-else class="design-card feature-overview">
+      <SurfaceCard v-else as="section" class="feature-overview">
         <h3>配置创作 Agent 与资料服务</h3>
         <p>创作 Agent 共用一套模型与预算；资料服务按需要配置。</p>
         <p class="muted">保存绑定不会发起模型请求。</p>
@@ -74,108 +77,89 @@
   </section>
 </template>
 <script setup lang="ts">
-import SurfaceCard from '../ui/SurfaceCard.vue'
+import { nextTick, onMounted, ref, watch } from 'vue'
 import { ElButton } from 'element-plus'
-
-import { computed, nextTick, onMounted, ref, watch } from 'vue'
 import type { AiFeature, AiFeatureList } from '@aippt/protocol/types'
 import { api } from '../shared/api'
-import { useSession } from '../identity/session'
+import { useCursorList } from '../shared/cursor-list'
+import SurfaceCard from '../ui/SurfaceCard.vue'
+import { useAiAccess } from './ai-access'
 import AiFeatureEditor from './AiFeatureEditor.vue'
-import './ai-providers.css'
+
 const props = defineProps<{ workspaceId: string | null; actions: string[] }>()
-const emit = defineEmits<{ editing: [boolean]; pending: [boolean]; loading: [boolean] }>()
-const session = useSession(),
-  items = ref<AiFeature[]>([]),
-  busy = ref(false),
-  error = ref(''),
-  editingKey = ref<AiFeature['key'] | null>(null)
-const editorLocked = ref(false)
-// 默认展示首个授权功能；仅草稿和在途请求阻止切换，保持左侧为可直接操作的导航。
-let autoSelect = true
-function setLocked(value: boolean) {
-  editorLocked.value = value
-  emit('editing', value)
-}
-const canRead = computed(
-  () => props.actions.includes('ai.use') || props.actions.includes('ai.manage')
-)
-let trigger: HTMLElement | null = null,
-  restore = false
-function manages(feature: AiFeature) {
-  return (
-    props.actions.includes('ai.manage') &&
-    (feature.ownerId === session.me?.user.id ||
-      (!!props.workspaceId &&
-        [
-          'workspace.read',
-          'workspace.manage',
-          'workspace.members.manage',
-          'workspace.roles.assign',
-        ].every((action) => props.actions.includes(action))))
-  )
-}
-async function load() {
-  if (busy.value) return
-  error.value = ''
-  if (!canRead.value) {
-    items.value = []
-    return
-  }
-  busy.value = true
-  try {
-    items.value = (
+const emit = defineEmits<{ editing: [boolean]; loading: [boolean] }>()
+const { canRead, owns } = useAiAccess(() => props.actions)
+const navigation = ref<HTMLElement>(),
+  editingKey = ref<AiFeature['key'] | null>(null),
+  editorLocked = ref(false)
+// 默认展开第一项功能；用户自己关掉之后不再替他展开。
+let autoSelect = true,
+  /** 编辑器关闭后，焦点要回到这项功能的入口。 */
+  closedKey: AiFeature['key'] | null = null
+
+// 功能清单一次读完，没有下一页；读取状态、无权限清空和读取途中条件变化后的重读沿用列表的共用实现。
+const {
+  items,
+  busy,
+  error,
+  load: read,
+} = useCursorList<AiFeature>({
+  canRead: () => canRead.value,
+  failureText: '功能读取失败',
+  async read() {
+    const { items: features } = (
       await api.request<AiFeatureList>('/ai/features', {
         schema: 'AiFeatureList',
         ...(props.workspaceId ? { workspaceId: props.workspaceId } : {}),
       })
-    ).data.items
-    if (autoSelect && !editingKey.value && items.value.length) editingKey.value = items.value[0].key
-  } catch (value) {
-    items.value = []
-    error.value = value instanceof Error ? value.message : '功能读取失败'
-  } finally {
-    busy.value = false
-  }
+    ).data
+    return { items: features, nextCursor: null }
+  },
+})
+const load = () => void read()
+
+function setLocked(value: boolean) {
+  editorLocked.value = value
+  emit('editing', value)
 }
-function open(key: AiFeature['key'], event: Event) {
+async function open(key: AiFeature['key']) {
   if (editorLocked.value && editingKey.value !== key) return
-  trigger = event.currentTarget as HTMLElement
-  if (editingKey.value === key) {
-    document.getElementById('feature-editor-title')?.focus()
-    return
-  }
+  closedKey = null
   editingKey.value = key
-}
-async function close() {
-  autoSelect = false
-  editingKey.value = null
-  editorLocked.value = false
-  emit('editing', false)
-  emit('pending', false)
-  restore = true
-  await restoreFocus()
+  // 用户点开某项功能才把焦点交给编辑器标题；自动展开第一项时焦点留在页签上。
+  await nextTick()
+  document.getElementById('feature-editor-title')?.focus()
 }
 async function restoreFocus() {
   await nextTick()
-  if (restore && !busy.value && !editingKey.value) {
-    restore = false
-    trigger?.focus()
-  }
+  if (!closedKey || busy.value || editingKey.value) return
+  navigation.value?.querySelector<HTMLElement>(`[data-feature-key="${closedKey}"] button`)?.focus()
+  closedKey = null
 }
+async function close() {
+  autoSelect = false
+  closedKey = editingKey.value
+  editingKey.value = null
+  setLocked(false)
+  await restoreFocus()
+}
+watch(items, (features) => {
+  if (autoSelect && !editingKey.value && features.length) editingKey.value = features[0].key
+})
 watch(busy, (value) => {
   emit('loading', value)
   if (!value) void restoreFocus()
 })
-watch(
-  () => props.workspaceId,
-  () => {
+watch([() => props.workspaceId, canRead], ([workspaceId], [before]) => {
+  if (workspaceId !== before) {
     editingKey.value = null
-    editorLocked.value = false
+    closedKey = null
+    setLocked(false)
     autoSelect = true
-    void load()
   }
-)
+  // 换了范围，或读取权限有变化（重新核对后恢复、被撤销）都要重读；没有权限时这一步只清空。
+  load()
+})
 onMounted(load)
 </script>
 <style scoped>
@@ -227,27 +211,11 @@ onMounted(load)
   font-size: 13px;
   white-space: nowrap;
 }
-.feature-overview {
-  min-height: 260px;
-  padding: 28px;
-}
 .feature-navigation-tools {
   display: flex;
   align-items: center;
   gap: 6px;
   margin-bottom: 10px;
-}
-.feature-editor-shell {
-  min-width: 0;
-  padding: 0;
-}
-.feature-editor-shell :deep(.embedded-editor) {
-  border: 0;
-  padding: 24px;
-}
-.feature-editor-shell :deep(.editor-topline) {
-  padding: 0 0 16px;
-  border-bottom: 1px solid #e1e7ef;
 }
 .feature-navigation-tools button {
   width: auto;
@@ -256,11 +224,8 @@ onMounted(load)
   border-color: #dbe3f1;
   background: #fff;
 }
-.sr-only {
-  position: absolute;
-  width: 1px;
-  height: 1px;
-  overflow: hidden;
-  clip-path: inset(50%);
+.feature-overview {
+  min-height: 260px;
+  padding: 28px;
 }
 </style>

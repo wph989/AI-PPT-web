@@ -2,7 +2,9 @@
   <section class="template-preview" aria-labelledby="template-preview-title">
     <header>
       <h3 id="template-preview-title">实际预览与容量核验</h3>
-      <ElButton :disabled="busy" @click="load" native-type="button">重新读取样本</ElButton>
+      <ElButton :disabled="busy || loading" native-type="button" @click="load"
+        >重新读取样本</ElButton
+      >
     </header>
     <p>
       逐页查看原型及最大中文容量样本。文字溢出时请调整布局容量，再重新验证；确认后仍需单独发布版本。
@@ -38,9 +40,10 @@
         当前样本有 {{ overflow.length }} 个文字框溢出，无法通过容量核验。
       </p>
       <ElButton
-        :disabled="busy || !ready || uploadStarted || !!recovery?.command || !canSubmit"
-        @click="inspect"
+        :disabled="!!inspectReason"
+        :title="inspectReason || undefined"
         native-type="button"
+        @click="inspect"
       >
         {{ inspected ? '重新核验当前样本' : '确认当前样本画面并核验容量' }}
       </ElButton>
@@ -48,11 +51,11 @@
         已核验 {{ recovery?.samples.length ?? 0 }} / {{ bundle.samples.length }} 个样本。
       </p>
       <ElButton
-        class="primary"
-        :disabled="busy || !canSubmit || !complete"
-        @click="submit"
+        :disabled="!!submitReason"
+        :title="submitReason || undefined"
         native-type="button"
         type="primary"
+        @click="submit"
       >
         {{ recovery?.command ? '核对原核验提交' : '提交全部样本核验' }}
       </ElButton>
@@ -60,8 +63,8 @@
     <ElButton
       v-if="recovery?.command && !bundle"
       :disabled="busy || !canSubmit"
-      @click="submit"
       native-type="button"
+      @click="submit"
     >
       核对原核验提交
     </ElButton>
@@ -69,18 +72,18 @@
   </section>
 </template>
 <script setup lang="ts">
-import { ElButton } from 'element-plus'
-
 import { computed, onBeforeUnmount, onMounted, ref, shallowRef, triggerRef, watch } from 'vue'
+import { ElButton } from 'element-plus'
 import { toBlob } from 'html-to-image'
 import type { TemplatePreviewBundle, TemplateVersion } from '@aippt/protocol/types'
-import { api, ApiError } from '../shared/api'
+import { api, isAccessDenied } from '../shared/api'
 import { useSession } from '../identity/session'
 import { loadDocumentFonts, fontPreviewCss } from '../editor/font-resources'
 import type { PptistDocument } from '../editor/pptist-adapter'
 import ProposalPreviewSlide from '../authoring/ProposalPreviewSlide.vue'
 import { previewSha256 } from '../authoring/page-preview'
 import { resumePreviewUpload } from '../shared/preview-upload'
+import { readTemplatePreviewBundle } from './template-content'
 import { templateOverflow, templatePreviewView } from './template-preview-view'
 import {
   readTemplatePreview,
@@ -88,6 +91,11 @@ import {
   removeTemplatePreview,
   type TemplatePreviewRecovery,
 } from './template-preview-recovery'
+
+/**
+ * 实际预览与容量核验：逐个样本确认画面、检查文字溢出，全部通过后上传截图并提交核验。
+ * 截图和请求身份在首次上传前落盘；提交结果不明时保留原请求，由“核对原核验提交”继续。
+ */
 const props = defineProps<{
   version: TemplateVersion
   canManage: boolean
@@ -132,6 +140,18 @@ const complete = computed(
       recovery.value?.samples.length === bundle.value.samples.length &&
       recovery.value.samples.every((s) => !s.overflowElementIds.length))
 )
+const inspectReason = computed(() => {
+  if (!canSubmit.value) return '核验提交需要模板管理与资产上传权限'
+  if (recovery.value?.command) return '核验已提交，结果待核对，不能再修改样本'
+  if (uploadStarted.value) return '此样本的画面已开始上传，不能重新核验'
+  if (!ready.value) return '样本画面尚未准备好'
+  return busy.value ? '正在处理，请稍候' : ''
+})
+const submitReason = computed(() => {
+  if (!canSubmit.value) return '核验提交需要模板管理与资产上传权限'
+  if (!complete.value) return '全部样本核验通过后才能提交'
+  return busy.value ? '正在处理，请稍候' : ''
+})
 // 截图与本地落盘也属于核验过程；从开始忙碌就锁住父级，避免中途收起导致请求失去归属。
 watch(
   () =>
@@ -179,8 +199,7 @@ async function select(value: number) {
     if (!valid() || current !== generation) return
     view.value = templatePreviewView(sample.value.model)
   } catch (failure) {
-    if (valid() && failure instanceof ApiError && [401, 403, 404].includes(failure.status))
-      emit('denied')
+    if (valid() && isAccessDenied(failure)) emit('denied')
     if (current === generation) fail(failure instanceof Error ? failure.message : '样本预览失败。')
   }
 }
@@ -200,12 +219,7 @@ async function load() {
       await submit()
       return
     }
-    const data = (
-      await api.request<TemplatePreviewBundle>(`/template-versions/${props.version.id}/preview`, {
-        schema: 'TemplatePreviewBundle',
-        workspaceId,
-      })
-    ).data
+    const data = await readTemplatePreviewBundle(props.version.id, workspaceId)
     if (!valid()) return
     if (recovery.value?.bundleHash !== data.bundleHash)
       recovery.value = {
@@ -219,7 +233,7 @@ async function load() {
     bundle.value = data
     await select(0)
   } catch (failure) {
-    if (failure instanceof ApiError && [401, 403, 404].includes(failure.status)) {
+    if (isAccessDenied(failure)) {
       bundle.value = undefined
       view.value = undefined
       if (valid()) emit('denied')
@@ -349,7 +363,7 @@ async function submit() {
         ? '实际预览与容量核验已保存，可单独发布此版本。'
         : '预览证据已保存，其他结构或能力问题仍需处理。'
   } catch (failure) {
-    if (failure instanceof ApiError && [401, 403, 404].includes(failure.status)) {
+    if (isAccessDenied(failure)) {
       bundle.value = undefined
       view.value = undefined
       ready.value = false
@@ -394,8 +408,5 @@ button {
 h3 {
   margin: 0;
   font-size: 21px;
-}
-.error {
-  color: #b42318;
 }
 </style>
