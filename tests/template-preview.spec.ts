@@ -388,17 +388,17 @@ for (const scenario of [
     }
     await open()
     if (scenario === 'team-revoked') {
-      await expect(page.locator('.proposal-slide')).toBeVisible()
+      await expect(page.locator('.template-preview .proposal-slide')).toBeVisible()
       revoked = true
       await page.getByRole('button', { name: '重新读取样本' }).click()
       await expect(page.getByRole('alert')).toContainText('访问资格已变化')
-      await expect(page.locator('.proposal-slide')).toHaveCount(0)
+      await expect(page.locator('.template-preview .proposal-slide')).toHaveCount(0)
       await expect(page.getByRole('combobox', { name: '模板范围', exact: true })).toBeEnabled()
       expect(uploads.size).toBe(0)
       return
     }
     if (readonly || noUpload) {
-      await expect(page.locator('.proposal-slide')).toBeVisible()
+      await expect(page.locator('.template-preview .proposal-slide')).toBeVisible()
       await expect(page.getByRole('button', { name: '确认当前样本画面并核验容量' })).toBeDisabled()
       await expect(page.getByRole('button', { name: '提交全部样本核验' })).toBeDisabled()
       expect(uploads.size).toBe(0)

@@ -149,7 +149,9 @@ test('任务通知读取快照，控制响应丢失后查回执且不重复写�
   await expect(page.getByRole('status').filter({ hasText: '已确认上次控制回执' })).toBeVisible()
   expect(writes).toBe(1)
   await page.getByRole('button', { name: '取消任务', exact: true }).click()
-  await expect(page.getByRole('alertdialog')).toBeFocused()
+  await expect(
+    page.getByRole('alertdialog').getByRole('button', { name: '返回', exact: true })
+  ).toBeFocused()
   await page.keyboard.press('Escape')
   await expect(page.getByRole('alertdialog')).toHaveCount(0)
   await expect(page.getByRole('button', { name: '取消任务', exact: true })).toBeFocused()
@@ -160,7 +162,9 @@ test('任务通知读取快照，控制响应丢失后查回执且不重复写�
   for (const method of ['escape', 'return']) {
     await page.getByRole('button', { name: '返回任务列表', exact: true }).click()
     await rowCancel.click()
-    await expect(page.getByRole('alertdialog')).toBeFocused()
+    await expect(
+      page.getByRole('alertdialog').getByRole('button', { name: '返回', exact: true })
+    ).toBeFocused()
     if (method === 'escape') await page.keyboard.press('Escape')
     else
       await page.getByRole('alertdialog').getByRole('button', { name: '返回', exact: true }).click()

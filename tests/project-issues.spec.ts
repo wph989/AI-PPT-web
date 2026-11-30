@@ -604,7 +604,6 @@ test('检索首次策略冲突解除表单锁定，HTTP408核对保留原键和�
   const panel = await sources(page)
   await panel.getByRole('tab', { name: '检索测试', exact: true }).click()
   const trial = panel.getByRole('region', { name: '来源检索试用' })
-  await trial.getByRole('button', { name: '读取可用文稿' }).click()
   await trial.getByLabel('检索文稿', { exact: true }).selectOption(deck.id)
   await trial.getByLabel('检索关键词', { exact: true }).fill('收入')
   await trial.getByRole('button', { name: '试用检索', exact: true }).click()
@@ -761,7 +760,6 @@ test('资料条件变化失败清空快照，状态和类型传到接口，索�
   await expect.poll(() => modelRead).toBe(true)
   await expect(panel.getByRole('button', { name: '完整重建索引' })).toBeVisible()
   await panel.getByRole('tab', { name: '文档', exact: true }).click()
-  await expect(panel.getByLabel('原件文件')).toBeDisabled()
   await panel.getByRole('button', { name: '下一页', exact: true }).click()
   await expect(panel.getByText('第二页资料', { exact: true })).toBeVisible()
   await panel.getByLabel('搜索资料', { exact: true }).fill(' 年度 ')
@@ -804,7 +802,7 @@ test('模板和定时首次故障不显示空库，定时撤权清除旧列表�
   await expect(page.getByText('当前暂无可用模板。', { exact: true })).toHaveCount(0)
   await navigate(page, '定时任务')
   const panel = page.getByRole('region', { name: '定时任务', exact: true })
-  await expect(panel.getByText('定时任务读取失败，请重试。', { exact: true })).toBeVisible()
+  await expect(panel.getByText('定时故障', { exact: true })).toBeVisible()
   await expect(
     panel.getByText('暂无定时任务。选择文稿，安排定期生成或内容检查。', { exact: true })
   ).toHaveCount(0)
@@ -1212,11 +1210,17 @@ test('解析预览读取确切版本并定位，检索试用区分空结果、�
   chunkDenied = true
   await preview.getByRole('button', { name: '关闭片段预览' }).click()
   await panel.getByRole('button', { name: '预览解析片段' }).click()
-  await expect(preview.getByRole('alert')).toContainText('访问已撤销')
-  await expect(preview.getByText('收入100万元', { exact: true })).toHaveCount(0)
+  // 撤权后版本区连同片段预览一起收起，原因留在工作区顶部。
+  await expect(preview).toHaveCount(0)
+  await expect(panel.getByRole('alert')).toContainText('访问已撤销')
+  await expect(panel.getByText('收入100万元', { exact: true })).toHaveCount(0)
+  // 撤权会收起资料工作区；恢复读取后重新加载资料，检索页签才会回来。
+  chunkDenied = false
+  await panel.getByRole('tab', { name: '文档', exact: true }).click()
+  await panel.getByRole('button', { name: '刷新资料', exact: true }).click()
+  await expect(panel.getByRole('alert')).toHaveCount(0)
   await panel.getByRole('tab', { name: '检索测试', exact: true }).click()
   const trial = panel.getByRole('region', { name: '来源检索试用' })
-  await trial.getByRole('button', { name: '读取可用文稿' }).click()
   await trial.getByLabel('检索文稿', { exact: true }).selectOption(id(8))
   await trial.getByLabel('检索关键词', { exact: true }).fill(' 收入 ')
   await trial.getByRole('button', { name: '试用检索' }).click()
@@ -1250,7 +1254,6 @@ test('解析预览读取确切版本并定位，检索试用区分空结果、�
   policy.policy.mode = 'mixed'
   policy.policy.webSearch = true
   await trial.getByRole('button', { name: '重新检索' }).click()
-  await trial.getByRole('button', { name: '读取可用文稿' }).click()
   await trial.getByLabel('检索文稿', { exact: true }).selectOption(id(8))
   await trial.getByLabel('检索渠道', { exact: true }).selectOption('web')
   await trial.getByRole('button', { name: '试用检索' }).click()

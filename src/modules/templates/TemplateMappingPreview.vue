@@ -32,7 +32,7 @@ import ProposalPreviewSlide from '../authoring/ProposalPreviewSlide.vue'
 import { loadDocumentFonts } from '../editor/font-resources'
 import type { PptistDocument } from '../editor/pptist-adapter'
 import { useSession } from '../identity/session'
-import { isAccessDenied } from '../shared/api'
+import { ApiError } from '../shared/api'
 import { readTemplatePreviewBundle } from './template-content'
 import { templatePreviewView } from './template-preview-view'
 
@@ -79,7 +79,9 @@ const highlight = computed(() => {
   }
 })
 function failed(failure: unknown, fallback: string) {
-  if (isAccessDenied(failure)) emit('denied')
+  // 预览 404 表示这个版本还没有可用画面，不等于访问被撤销。
+  if (failure instanceof ApiError && (failure.status === 401 || failure.status === 403))
+    emit('denied')
   error.value = failure instanceof Error ? failure.message : fallback
 }
 /** 换布局时重新准备画面；字体按样本加载，换走的样本随即释放。 */

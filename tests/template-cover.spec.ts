@@ -116,7 +116,7 @@ for (const pageHeight of [405, 540]) {
     unavailable = true
     await page.getByRole('button', { name: '列表', exact: true }).click()
     await page.getByRole('button', { name: '卡片', exact: true }).click()
-    await expect(cover.getByText('封面暂不可用，请查看版本')).toBeVisible()
+    await expect(cover.getByText('无权读取封面')).toBeVisible()
     await expect(cover.getByRole('img', { name: 'PPTist 原生候选页面' })).toHaveCount(0)
     await page.setViewportSize({ width: 1440, height: 1000 })
     await page.screenshot({ path: info.outputPath('template-cover-unavailable-1440.png') })

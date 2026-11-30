@@ -277,7 +277,7 @@ test('新建菜单和文稿操作沿用桌面风格，四档布局与键盘焦�
       page
         .getByRole('dialog')
         .filter({ has: page.getByLabel('文稿名称') })
-        .getByRole('heading', { name: '新建演示文稿', exact: true })
+        .getByLabel('文稿名称')
     ).toBeFocused()
     await page.getByLabel('文稿名称').fill('2026 年度经营复盘与增长计划')
     await page.screenshot({

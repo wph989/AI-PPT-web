@@ -269,14 +269,32 @@ test('团队乱序响应不能串组，加载期间不可添加或移除成员',
     await page.getByRole('button', { name: '团队A 查看成员 →' }).click()
     await requestedA
     await expect(page.getByRole('checkbox', { name: 'A阅读者' })).toHaveCount(0)
-    await expect(page.getByLabel('选择已有账号')).toHaveValue('')
-    await expect(page.getByRole('button', { name: '添加成员', exact: true })).toBeDisabled()
+    // 读取中“团队成员尚未读取完成”：添加表单要么收起，要么提交保持禁用。
+    await expect
+      .poll(() =>
+        page
+          .getByRole('button', { name: '添加成员', exact: true })
+          .evaluateAll(
+            (nodes) => nodes.filter((node) => !(node as HTMLButtonElement).disabled).length
+          )
+      )
+      .toBe(0)
     await expect(page.getByRole('button', { name: '移除', exact: true })).toHaveCount(0)
     await page.getByRole('button', { name: '团队B 查看成员 →' }).click()
     await requestedB
     await expect(page.getByRole('heading', { name: '团队B · 成员' })).toBeVisible()
-    await expect(page.getByRole('button', { name: '添加成员', exact: true })).toBeDisabled()
+    await expect
+      .poll(() =>
+        page
+          .getByRole('button', { name: '添加成员', exact: true })
+          .evaluateAll(
+            (nodes) => nodes.filter((node) => !(node as HTMLButtonElement).disabled).length
+          )
+      )
+      .toBe(0)
     releaseB()
+    // 切到团队B后添加表单随团队重挂载收起，重新展开核对角色勾选已清空。
+    await page.getByRole('button', { name: '＋ 添加团队成员', exact: true }).click()
     await page.getByText('账号身份', { exact: true }).click()
     const memberIdentity = page
       .getByRole('region', { name: '团队成员，可横向滚动查看' })
@@ -300,6 +318,7 @@ test('团队乱序响应不能串组，加载期间不可添加或移除成员',
     await expect(memberIdentity).not.toContainText(memberA.userId)
     await expect(memberIdentity).toContainText(memberB.userId)
     await expect(page.getByRole('checkbox', { name: 'A阅读者' })).toHaveCount(0)
+    await expect(page.getByLabel('选择已有账号')).toHaveValue('')
     await expect(page.getByRole('button', { name: '添加成员', exact: true })).toBeEnabled()
     expect(writes).toBe(0)
     await page.evaluate(() => window.scrollTo(0, 0))

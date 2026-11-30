@@ -79,8 +79,8 @@ test('Agent预算未知保存核对、CAS冲突保留草稿及桌面布局', asy
   await page.goto('/')
   await navigate(page, 'AI 管理')
   await page.getByRole('tab', { name: 'Agent 预算', exact: true }).click()
-  const panel = page.getByRole('region', { name: 'Agent 预算' })
-  const limit = panel.getByLabel('任务模型请求上限（次）')
+  const panel = page.getByRole('article', { name: 'Agent 预算' })
+  const limit = panel.getByLabel('任务模型请求上限')
   await expect(limit).toHaveValue('120')
   for (const label of [
     '摘要触发消息数（条）',
@@ -120,7 +120,7 @@ test('Agent预算未知保存核对、CAS冲突保留草稿及桌面布局', asy
   await panel.getByRole('button', { name: '保存 Agent 预算', exact: true }).click()
   await expect(panel.getByRole('alert')).toContainText('尚未确认')
   await expect(panel.getByRole('button', { name: '保存 Agent 预算', exact: true })).toBeDisabled()
-  await panel.getByRole('button', { name: '核对预算保存结果' }).click()
+  await panel.getByRole('button', { name: '核对保存结果' }).click()
   await expect(panel.getByRole('status')).toContainText('已核对')
   expect(writes).toBe(1)
   await limit.fill('50')
@@ -130,7 +130,7 @@ test('Agent预算未知保存核对、CAS冲突保留草稿及桌面布局', asy
   await expect(panel.getByText('当前保存值：60')).toBeVisible()
   await panel.getByRole('button', { name: '保存 Agent 预算', exact: true }).click()
   await expect(panel.getByRole('status')).toContainText('预算已保存')
-  await panel.getByLabel('保留输出预算（token）').fill('24000')
+  await panel.getByLabel('保留输出预算').fill('24000')
   await panel.getByRole('button', { name: '保存 Agent 预算', exact: true }).click()
   await expect(panel.getByRole('alert')).toContainText('小于')
   expect(writes).toBe(3)

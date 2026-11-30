@@ -273,7 +273,7 @@ test('目录异常、导入冲突保留确认草稿及只读禁止导入', async
   await enter(page)
   const editor = page.getByRole('dialog', { name: '中文模型服务' })
   await expect(editor.getByRole('alert')).toContainText('目录暂不可用')
-  await editor.getByRole('button', { name: '重新拉取' }).click()
+  await editor.getByRole('button', { name: '拉取模型' }).click()
   await editor.locator('.catalog-choice').filter({ hasText: 'a' }).getByRole('checkbox').check()
   const draft = await configure(page, 'a')
   await draft.getByLabel('展示名称').fill('确认后的名称')

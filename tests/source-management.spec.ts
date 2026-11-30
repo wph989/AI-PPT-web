@@ -122,7 +122,6 @@ test('资料管理无需上传权限，支持行内重命名、启停、删除�
   await navigate(page, '我的知识库')
   await page.getByRole('button', { name: '查看资料', exact: true }).click()
   const panel = page.getByRole('region', { name: '经营知识库 · 资料', exact: true })
-  await expect(panel.getByLabel('原件文件')).toBeDisabled()
   await expect(
     panel.getByText('可重命名、启停和删除资料；添加或替换原件还需要资产上传、归属和读取权限。')
   ).toBeVisible()

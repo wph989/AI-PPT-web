@@ -467,7 +467,7 @@ test('P09逐布局编辑、重新确认、草稿保护、加载更多及修订�
   await expect(page.getByLabel('最大字数', { exact: true })).toHaveValue('48')
   f.version = { ...f.version, revision: 2 }
   await page.getByRole('button', { name: '刷新状态', exact: true }).click()
-  await expect(page.getByRole('alert')).toContainText('服务端版本已变化')
+  await expect(page.getByRole('alert').filter({ hasText: '服务端版本已变化' })).toBeVisible()
   await expect(page.getByRole('button', { name: '保存布局确认', exact: true })).toBeDisabled()
   await page.getByRole('button', { name: '放弃未保存修改', exact: true }).click()
   await expect(page.getByLabel('最大字数', { exact: true })).toHaveValue('40')
@@ -541,7 +541,7 @@ for (const status of [408, 429]) {
     await openReport(page)
     f.failures = [status, 422]
     await page.getByRole('button', { name: '验证当前版本', exact: true }).click()
-    await expect(page.getByRole('alert')).toContainText('尚未确认')
+    await expect(page.getByRole('alert').filter({ hasText: '尚未确认' })).toBeVisible()
     await page.getByRole('button', { name: '核对上次操作', exact: true }).click()
     await expect.poll(() => f.writes.length).toBe(2)
     await expect(page.getByRole('button', { name: '返回模板列表', exact: true })).toBeDisabled()
@@ -613,7 +613,7 @@ test('P07加载、失败快照、查询空、资源空和无权限分别呈现',
   const f = await fixture(page)
   f.mode = 'failure'
   await page.getByRole('button', { name: '下一页', exact: true }).click()
-  await expect(page.getByRole('alert')).toContainText('上次成功读取的快照')
+  await expect(page.getByRole('alert').filter({ hasText: '上次成功读取的快照' })).toBeVisible()
   await expect(page.locator('.cursor-pager')).toContainText('第 1 页')
   await expect(page.locator('.catalog-cards article')).toHaveCount(6)
   f.mode = 'normal'

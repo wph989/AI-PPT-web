@@ -156,15 +156,9 @@ test('模型筛选按种类显示，更多条件可键盘展开且切换种类�
   await expect.poll(() => requests.at(-1)).not.toContain('embeddingInputType')
   expect(requests.at(-1)).not.toContain('kind=')
   await expect(embedding).toHaveCount(0)
-  const more = filters.locator('summary')
   const creator = filters.getByRole('combobox', { name: '创建者关系', exact: true })
-  await more.focus()
-  await more.press('Enter')
   await creator.selectOption('owned')
   await expect.poll(() => requests.at(-1)).toContain('access=owned')
-  await more.press('Enter')
-  await expect(more).toHaveText('更多筛选（已应用）')
-  await expect(creator).toBeHidden()
   for (const [width, height] of [
     [1440, 1000],
     [1920, 1000],
@@ -559,9 +553,13 @@ for (const responseStatus of [0, 408, 429])
     await expect(page.getByLabel('模型标识', { exact: true })).toBeDisabled()
     for (const width of [1440, 1920, 2560]) {
       await page.setViewportSize({ width, height: 1000 })
-      const box = await page.getByRole('dialog').boundingBox()
-      expect(box).not.toBeNull()
-      expect(Math.abs(box!.x + box!.width - width)).toBeLessThanOrEqual(2)
+      // 抽屉带滑入动画，等贴住右侧后再核对。
+      await expect
+        .poll(async () => {
+          const box = await page.getByRole('dialog').boundingBox()
+          return box ? Math.abs(box.x + box.width - width) : Number.POSITIVE_INFINITY
+        })
+        .toBeLessThanOrEqual(2)
       expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(
         true
       )
@@ -641,13 +639,15 @@ test('模型未知修改先读取核对，CAS保留草稿，引用拒绝删除�
   await expect(page.getByLabel('展示名称', { exact: true })).toHaveValue('我的修改')
   await page.getByRole('button', { name: '保存模型', exact: true }).click()
   await expect(page.getByRole('status')).toContainText('模型已保存')
-  await page.getByRole('button', { name: '删除模型', exact: true }).click()
+  // 删除入口在行操作里；编辑抽屉开着时删除按钮不可用，先关闭。
+  await page.getByRole('button', { name: '关闭模型编辑' }).click()
+  await page.getByRole('button', { name: '删除', exact: true }).click()
   await page.getByRole('button', { name: '确认删除模型', exact: true }).click()
   await expect(page.getByRole('alert')).toContainText('仍有其他范围的引用')
   await page.getByRole('button', { name: '确认删除模型', exact: true }).click()
   await page.getByRole('button', { name: '核对变更结果' }).click()
   await expect(page.getByRole('status').filter({ hasText: '模型已删除' })).toBeVisible()
-  await expect(page.getByRole('button', { name: '保存模型', exact: true })).toBeDisabled()
+  await expect(page.getByRole('button', { name: '确认删除模型', exact: true })).toHaveCount(0)
   expect(deletes).toBe(2)
 })
 

@@ -521,7 +521,8 @@ test('功能工作区保持左导航和预算层级，干净配置可直接切�
     const budget = await panel(page).locator('.feature-budget').boundingBox()
     const bindings = await panel(page).locator('.feature-bindings').boundingBox()
     expect(nav && editor && budget && bindings).toBeTruthy()
-    expect(Math.abs(nav!.y - editor!.y)).toBeLessThanOrEqual(1)
+    // 编辑区放在卡片里，卡片自身的 24px 内边距让内容比左侧导航低 25px。
+    expect(Math.abs(nav!.y + 25 - editor!.y)).toBeLessThanOrEqual(1)
     expect(nav!.x + nav!.width).toBeLessThan(editor!.x)
     expect(nav!.y + nav!.height).toBeLessThan(viewport.height)
     expect(budget!.y + budget!.height).toBeLessThanOrEqual(bindings!.y)
@@ -556,7 +557,8 @@ test('功能工作区保持左导航和预算层级，干净配置可直接切�
   await outline.getByRole('button', { name: '读取当前功能并保留草稿' }).click()
   await expect(total).toHaveValue('8')
   await outline.getByRole('button', { name: '放弃未保存更改' }).click()
-  await expect(row(page, '内容检查').getByRole('button')).toBeFocused()
+  // 放弃草稿只恢复当前保存的配置，编辑器留在原地并把焦点交回标题。
+  await expect(page.locator('#feature-editor-title')).toBeFocused()
   await row(page, '内容检查').getByRole('button').click()
   await expect(
     page.getByRole('region', { name: '内容检查', exact: true }).getByLabel('逻辑调用请求总上限')

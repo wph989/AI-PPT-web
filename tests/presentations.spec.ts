@@ -320,7 +320,8 @@ test('P10加载、失败、无资源和筛选空态分别展示', async ({ page 
   })
   await page.getByRole('button', { name: '刷新文稿', exact: true }).click()
   await expect(page.getByText('正在读取文稿…', { exact: true })).toBeVisible()
-  await expect(page.locator('.deck-card')).toHaveCount(0)
+  // 已有列表时原位提示正在读取，旧卡片留到新结果回来再替换。
+  await expect(page.locator('.deck-card')).toHaveCount(6)
   await page.screenshot({ path: info.outputPath('p10-loading.png') })
   f.setMode('failure')
   release()

@@ -105,7 +105,7 @@
 import { onBeforeUnmount, onMounted, ref, shallowRef } from 'vue'
 import { ElButton } from 'element-plus'
 import type { AiCallLog, AiInvocation } from '@aippt/protocol/types'
-import { api } from '../shared/api'
+import { api, isAccessDenied } from '../shared/api'
 import { formatDateTime } from '../shared/format'
 import SurfaceCard from '../ui/SurfaceCard.vue'
 import {
@@ -166,7 +166,14 @@ async function read() {
     call.value = record
     chain.value = invocation
   } catch (failure) {
-    if (!disposed) error.value = failure instanceof Error ? failure.message : '调用链读取失败'
+    if (!disposed) {
+      // 读取资格被收回后旧内容不再可信：清空详情，原因保留在顶部；其它失败继续显示上次结果。
+      if (isAccessDenied(failure)) {
+        call.value = null
+        chain.value = null
+      }
+      error.value = failure instanceof Error ? failure.message : '调用链读取失败'
+    }
   } finally {
     busy.value = false
   }

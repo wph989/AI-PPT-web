@@ -58,7 +58,7 @@ test('定时草稿跨创作与管理页面往返仍可继续编辑', async ({ pa
   await page.getByLabel('任务名称', { exact: true }).fill('跨页面保留的定时草稿')
   await page.getByLabel('任务指令', { exact: true }).fill('核对数据单位并保留修改要求')
   await page
-    .getByRole('dialog', { name: '定时任务编辑' })
+    .getByRole('dialog', { name: '编辑定时任务' })
     .getByRole('button', { name: '关闭', exact: true })
     .click()
   await navigate(page, '创作工作台')
@@ -85,7 +85,7 @@ test('定时草稿切换需确认，刷新和重读保留草稿，三档规则�
   await page.getByRole('button', { name: '读取当前规则并保留草稿' }).click()
   await expect(page.getByLabel('任务名称', { exact: true })).toHaveValue('未保存的定时草稿')
   await page
-    .getByRole('dialog', { name: '定时任务编辑' })
+    .getByRole('dialog', { name: '编辑定时任务' })
     .getByRole('button', { name: '关闭', exact: true })
     .click()
   await page.getByRole('button', { name: '新建定时任务', exact: true }).click()
@@ -102,7 +102,7 @@ test('定时草稿切换需确认，刷新和重读保留草稿，三档规则�
     })
   }
   await page
-    .getByRole('dialog', { name: '定时任务编辑' })
+    .getByRole('dialog', { name: '编辑定时任务' })
     .getByRole('button', { name: '关闭', exact: true })
     .click()
   await page.getByRole('button', { name: '新建定时任务', exact: true }).click()
@@ -182,7 +182,7 @@ test('定时创建429和未知重放422保留原请求，浏览器刷新仍能�
   await expect(page.getByLabel('任务名称', { exact: true })).toHaveValue('不能重复安排的检查')
   await expect(page.getByLabel('任务名称', { exact: true })).toBeDisabled()
   await page
-    .getByRole('dialog', { name: '定时任务编辑' })
+    .getByRole('dialog', { name: '新建定时任务' })
     .getByRole('button', { name: '关闭', exact: true })
     .click()
   await page.getByRole('button', { name: '刷新列表', exact: true }).click()
@@ -243,8 +243,9 @@ test('定时读取和管理权限恢复后，未知创建仍核对原键及正�
       const { useSession } = await import(modulePath)
       useSession().me.personalActions = value
     }, actions)
+    // 读取权限被收回时编辑抽屉一并关闭，权限恢复后由本机记录接回原创建。
     if (!actions.includes('schedule.read'))
-      await expect(page.getByLabel('任务名称', { exact: true })).toHaveValue('')
+      await expect(page.getByLabel('任务名称', { exact: true })).toHaveCount(0)
   }
   await expect(page.getByRole('button', { name: '重试原创建请求' })).toBeEnabled()
   await expect(page.getByLabel('任务名称', { exact: true })).toHaveValue('权限恢复后核对的定时任务')
@@ -417,7 +418,7 @@ test('定时创建响应丢失重放原命令，桌面历史表格分页与DST�
   await expect(page.getByLabel('任务名称', { exact: true })).toBeDisabled()
   // 页面切换不能丢失未知创建的原命令，否则返回后会换键重复受理。
   await page
-    .getByRole('dialog', { name: '定时任务编辑' })
+    .getByRole('dialog', { name: '新建定时任务' })
     .getByRole('button', { name: '关闭', exact: true })
     .click()
   await navigate(page, '管理设置')

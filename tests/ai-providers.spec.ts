@@ -372,7 +372,6 @@ test('供应商修改先核对未知结果，CAS冲突保留草稿，显式清�
   await expect(page.getByRole('status')).toContainText('供应商已保存')
   await page.getByRole('button', { name: '关闭供应商编辑' }).click()
   await page.getByRole('button', { name: '删除', exact: true }).click()
-  await page.getByRole('button', { name: '删除供应商', exact: true }).click()
   await page.getByRole('button', { name: '确认删除供应商', exact: true }).click()
   await expect(page.getByRole('button', { name: '关闭供应商编辑' })).toHaveCount(0)
   expect(patches).toBe(3)

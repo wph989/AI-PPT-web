@@ -12,13 +12,21 @@ export async function checkDesktopDialog(
   if (!drawer) expect(await dialog.evaluate((node) => node.matches(':modal'))).toBe(true)
   for (const width of [1440, 1920, 2560]) {
     await page.setViewportSize({ width, height: 1000 })
+    // 抽屉有滑入动画；等位置稳定后再核对，避免读到动画中途的坐标。
+    await expect
+      .poll(async () => {
+        const current = await dialog.boundingBox()
+        if (!current) return Number.POSITIVE_INFINITY
+        return drawer
+          ? Math.abs(current.x + current.width - width)
+          : Math.abs(current.x + current.width / 2 - width / 2)
+      })
+      .toBeLessThanOrEqual(1)
     const box = (await dialog.boundingBox())!
     if (drawer) {
-      expect(Math.abs(box.x + box.width - width)).toBeLessThanOrEqual(1)
       expect(box.y).toBe(0)
       expect(box.height).toBe(1000)
     } else {
-      expect(Math.abs(box.x + box.width / 2 - width / 2)).toBeLessThanOrEqual(1)
       expect(box.y).toBeGreaterThanOrEqual(32)
       expect(box.y + box.height).toBeLessThanOrEqual(968)
     }

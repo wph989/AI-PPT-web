@@ -211,7 +211,7 @@ test('任务分页失败保持页码、条件失败清空旧快照，卡片和�
   await screenshot(page, info, 'p36-cards')
   await page.locator('.task-cards').getByRole('button', { name: '取消', exact: true }).click()
   const cancel = page.getByRole('alertdialog')
-  await expect(cancel).toBeFocused()
+  await expect(cancel.getByRole('button', { name: '返回', exact: true })).toBeFocused()
   await checkDesktopDialog(page, cancel, info, 'p36-cancel')
   await page.keyboard.press('Escape')
   await expect(cancel).toHaveCount(0)

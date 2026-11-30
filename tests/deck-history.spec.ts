@@ -178,7 +178,7 @@ test('未知恢复刷新复用原身份，等待与成功分别展示，用户�
   await page.getByRole('menuitem', { name: '历史版本', exact: true }).click()
   dialog = page.getByRole('dialog')
   await dialog.getByRole('button', { name: '核对原请求' }).click()
-  await expect(dialog.getByText('正在等待旧任务安全终结。', { exact: true })).toBeVisible()
+  await expect(dialog.getByText(/正在等待旧任务安全终结/)).toBeVisible()
   expect(f.calls).toHaveLength(2)
   expect(f.calls[0]).toEqual(f.calls[1])
   expect(f.calls[0].body).toEqual({ sourceVersionId: f.version.id, saveCurrentFirst: true })

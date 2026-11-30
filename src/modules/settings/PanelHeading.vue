@@ -1,7 +1,7 @@
 <template>
   <header class="panel-heading">
     <div>
-      <h2 :id="id">{{ title }}</h2>
+      <h2 :id="id" tabindex="-1">{{ title }}</h2>
       <p v-if="description" class="muted">{{ description }}</p>
     </div>
     <slot />

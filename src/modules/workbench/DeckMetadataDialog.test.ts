@@ -153,7 +153,7 @@ test('读取失败的可见窗口在撤权后关闭并恢复入口焦点', async
   expect(wrapper.find('dialog').attributes('open')).toBeDefined()
   revokeManagement()
   await flushPromises()
-  expect(wrapper.find('dialog').attributes('open')).toBeUndefined()
+  expect(wrapper.find('dialog').exists()).toBe(false)
   expect(wrapper.emitted('close')).toHaveLength(1)
   expect(document.activeElement).toBe(trigger)
 })

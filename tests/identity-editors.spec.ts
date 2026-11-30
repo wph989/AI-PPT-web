@@ -708,8 +708,11 @@ test('账号启停携带明确原因和当前ETag，空原因不能提交', asyn
   await expect(page.getByRole('button', { name: '停用', exact: true })).toBeDisabled()
   await page.getByLabel('账号状态变更原因', { exact: true }).fill(' 已核对账号生命周期 ')
   await page.getByRole('button', { name: '停用', exact: true }).click()
+  // 原因随已确认的变更清空，下一次启停要重新填写。
+  await page.getByLabel('账号状态变更原因', { exact: true }).fill('已核对账号生命周期')
   await expect(page.getByRole('button', { name: '启用', exact: true })).toBeEnabled()
   await page.getByRole('button', { name: '启用', exact: true }).click()
+  await page.getByLabel('账号状态变更原因', { exact: true }).fill('已核对账号生命周期')
   await expect(page.getByRole('button', { name: '停用', exact: true })).toBeEnabled()
   expect(commands).toEqual([
     { status: 'disabled', reason: '已核对账号生命周期' },

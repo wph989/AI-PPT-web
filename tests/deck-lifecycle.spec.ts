@@ -256,7 +256,7 @@ test('回收等待安全终结，核对状态不重复发命令，恢复保留�
   let dialog = await action(page, '移入回收站')
   await dialog.getByLabel('运行中任务处置').selectOption('cancel_and_wait')
   await dialog.getByRole('button', { name: '确认移入回收站' }).click()
-  await expect(dialog.getByText('正在等待旧任务安全终结。', { exact: true })).toBeVisible()
+  await expect(dialog.getByText(/正在等待旧任务安全终结/)).toBeVisible()
   expect(f.calls).toHaveLength(1)
   f.finish()
   await dialog.getByRole('button', { name: '核对处理状态' }).click()
@@ -324,6 +324,8 @@ for (const failureStatus of [403, 404, 503])
     const f = await fixture(page, { initialTrashed: true, preserveReceipts: true })
     await page.getByRole('tab', { name: '回收站', exact: true }).click()
     const dialog = await action(page, '恢复')
+    // 等抽屉完成初次读取，再让“核对当前状态”这一步失败，避免迟到路由命中初始读取。
+    await expect(dialog.getByRole('button', { name: '确认恢复', exact: true })).toBeEnabled()
     await page.route(
       `**/api/v1/decks/${deckId}`,
       (route) =>

@@ -170,7 +170,7 @@ test('调用记录分页筛选、未知调用链只读刷新、焦点与桌面�
     await page.screenshot({ path: info.outputPath(`ai-calls-${width}.png`), fullPage: true })
   }
   await page.setViewportSize({ width: 1440, height: 1000 })
-  await region.getByRole('button', { name: '查看详情', exact: true }).click()
+  await region.getByRole('button', { name: '查看调用链', exact: true }).click()
   const detail = page.getByRole('dialog', { name: '调用详情', exact: true })
   await expect(detail.getByText('等待结果核对', { exact: true })).toBeVisible()
   await expect(
@@ -184,7 +184,7 @@ test('调用记录分页筛选、未知调用链只读刷新、焦点与桌面�
   await page.screenshot({ path: info.outputPath('ai-call-detail-1440.png'), fullPage: true })
   await detail.getByRole('button', { name: '关闭调用详情' }).focus()
   await page.keyboard.press('Escape')
-  await expect(region.getByRole('button', { name: '查看详情', exact: true })).toBeFocused()
+  await expect(region.getByRole('button', { name: '查看调用链', exact: true })).toBeFocused()
 })
 test('调用列表失败/日期拒绝、详情撤权清理、团队范围与无权限不外呼', async ({ page }) => {
   let reads = 0,
@@ -254,7 +254,7 @@ test('调用列表失败/日期拒绝、详情撤权清理、团队范围与无�
   await page.getByRole('button', { name: '查询', exact: true }).click()
   await expect(page.getByRole('alert')).toContainText('开始时间不得晚于结束时间')
   expect(reads).toBe(2)
-  await page.getByRole('button', { name: '查看详情', exact: true }).click()
+  await page.getByRole('button', { name: '查看调用链', exact: true }).click()
   const detail = page.getByRole('dialog', { name: '调用详情', exact: true })
   await expect(detail.getByText('等待结果核对', { exact: true })).toBeVisible()
   await detail.getByRole('button', { name: '刷新调用链' }).click()
