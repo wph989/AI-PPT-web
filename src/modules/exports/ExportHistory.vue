@@ -1,96 +1,148 @@
 <template>
-  <ModalDialog
-    class="export-history resource-dialog"
+  <Dialog
+    open
+    class="export-history max-w-3xl"
     labelledby="export-history-title"
     :trigger="trigger"
     @dismiss="emit('close')"
   >
-    <header>
-      <div>
-        <h2 id="export-history-title" tabindex="-1">导出历史</h2>
-        <p class="muted">{{ deck.title }}</p>
+    <header class="flex items-start justify-between gap-4 pb-4 border-b border-border">
+      <div class="min-w-0">
+        <h2
+          id="export-history-title"
+          tabindex="-1"
+          class="text-lg font-semibold text-foreground focus:outline-none"
+        >
+          导出历史
+        </h2>
+        <p class="mt-0.5 truncate text-xs text-muted-foreground">{{ deck.title }}</p>
       </div>
-      <ElButton native-type="button" @click="emit('close')">关闭</ElButton>
+      <Button variant="outline" size="sm" @click="emit('close')">关闭</Button>
     </header>
-    <p class="muted">每份文件对应导出时的保存版本。只有已完成存储的文件可以下载。</p>
-    <BrowserExportPanel
-      v-if="canCreate"
-      :deck="deck"
-      @changed="refresh"
-      @save-version="emit('saveVersion')"
-    />
-    <p v-else class="muted">当前账号没有导出权限，仍可查看并下载已发布的文件。</p>
-    <ElButton :disabled="records.busy" native-type="button" @click="refresh">刷新历史</ElButton>
-    <p v-if="records.busy" role="status">正在读取导出记录…</p>
-    <p v-if="records.error" class="error" role="alert">{{ records.error }}</p>
-    <p
-      v-if="!records.busy && !records.error && !records.items.length"
-      role="status"
-      class="design-empty"
-    >
-      此文稿还没有导出记录。
-    </p>
-    <ol v-if="records.items.length" class="export-records">
-      <li v-for="item in records.items" :key="item.id" :data-export-id="item.id">
-        <div class="record-heading">
-          <strong>{{ exportStateNames[item.state] }}</strong>
-          <span>{{ item.isHistorical ? '历史保存版本' : '当前保存版本' }}</span>
-        </div>
-        <dl>
-          <div>
-            <dt>保存版本</dt>
-            <dd>{{ item.source.deckVersionId }}</dd>
+
+    <div class="flex-1 min-h-0 overflow-y-auto py-4 space-y-4">
+      <p class="text-xs text-muted-foreground">
+        每份文件对应导出时的保存版本。只有已完成存储的文件可以下载。
+      </p>
+
+      <BrowserExportPanel
+        v-if="canCreate"
+        :deck="deck"
+        @changed="refresh"
+        @save-version="emit('saveVersion')"
+      />
+      <p v-else class="text-xs text-muted-foreground">
+        当前账号没有导出权限，仍可查看并下载已发布的文件。
+      </p>
+
+      <div class="flex items-center justify-between gap-2">
+        <Button variant="outline" size="sm" :disabled="records.busy" @click="refresh"
+          >刷新历史</Button
+        >
+        <span class="text-xs text-muted-foreground tabular-nums"
+          >已显示 {{ records.items.length }} 条授权记录</span
+        >
+      </div>
+
+      <p v-if="records.busy" role="status" class="text-xs text-muted-foreground">
+        正在读取导出记录…
+      </p>
+      <Alert v-if="records.error" tone="error">{{ records.error }}</Alert>
+
+      <EmptyState
+        v-if="!records.busy && !records.error && !records.items.length"
+        role="status"
+        title="此文稿还没有导出记录。"
+      />
+
+      <ol v-if="records.items.length" class="space-y-3">
+        <li
+          v-for="item in records.items"
+          :key="item.id"
+          :data-export-id="item.id"
+          class="rounded-xl border border-border bg-card p-4 space-y-3"
+        >
+          <div class="flex items-center justify-between gap-3">
+            <strong class="text-sm font-semibold text-foreground">{{
+              exportStateNames[item.state]
+            }}</strong>
+            <Badge :tone="item.isHistorical ? 'warning' : 'success'" effect="soft">
+              {{ item.isHistorical ? '历史保存版本' : '当前保存版本' }}
+            </Badge>
           </div>
-          <div>
-            <dt>导出内容</dt>
-            <dd>
-              {{ inputOf(item)?.pageIds.length ?? '待确认' }} 页 · 内容修订
-              {{ inputOf(item)?.contentRevision ?? '待确认' }}
-            </dd>
+          <dl class="grid grid-cols-2 sm:grid-cols-3 gap-3 text-xs">
+            <div>
+              <dt class="text-muted-foreground">版本范围</dt>
+              <dd class="mt-0.5 text-foreground">
+                {{ item.isHistorical ? '历史快照' : '当前已保存版本' }}
+              </dd>
+            </div>
+            <div>
+              <dt class="text-muted-foreground">导出内容</dt>
+              <dd class="mt-0.5 tabular-nums text-foreground">
+                共 {{ inputOf(item)?.pageIds.length ?? '待确认' }} 页
+              </dd>
+            </div>
+            <div v-if="item.manifest">
+              <dt class="text-muted-foreground">文件校验</dt>
+              <dd class="mt-0.5 text-emerald-700">已完成存储与校验，可直接下载</dd>
+            </div>
+          </dl>
+          <p v-if="item.error" class="text-xs text-destructive">{{ item.error.message }}</p>
+          <p v-if="item.state === 'waiting_browser'" class="text-xs text-muted-foreground">
+            服务器尚未收到完成登记；本地已生成的文件可从上方面板继续上传，后台不会代替浏览器生成文件。
+          </p>
+          <div class="flex flex-wrap items-center gap-2">
+            <Button
+              variant="outline"
+              size="sm"
+              :disabled="!!downloadReason(item) || attemptOf(item)?.state === 'pending'"
+              :title="downloadReason(item) || undefined"
+              @click="save(item)"
+            >
+              {{ attemptOf(item)?.state === 'pending' ? '获取下载链接…' : '下载 PPTX' }}
+            </Button>
+            <span
+              v-if="attemptOf(item)?.state === 'done'"
+              role="status"
+              class="text-xs text-emerald-700"
+            >
+              已发起文件下载。
+            </span>
           </div>
-          <div v-if="item.manifest">
-            <dt>文件摘要</dt>
-            <dd>{{ item.manifest.finalSha256 }}</dd>
-          </div>
-        </dl>
-        <p v-if="item.error" class="error">{{ item.error.message }}</p>
-        <p v-if="item.state === 'waiting_browser'" class="muted">
-          服务器尚未收到完成登记；本地已生成的文件可从上方面板继续上传，后台不会代替浏览器生成文件。
-        </p>
-        <!-- 下载的结果显示在这条记录自己的按钮旁边：列表很长时不必回到顶部去找。 -->
-        <div class="row-actions">
-          <ElButton
-            :disabled="!!downloadReason(item) || attemptOf(item)?.state === 'pending'"
-            :title="downloadReason(item) || undefined"
-            native-type="button"
-            @click="save(item)"
+          <p
+            v-if="attemptOf(item)?.state === 'failed'"
+            class="text-xs text-destructive"
+            role="alert"
           >
-            {{ attemptOf(item)?.state === 'pending' ? '获取下载链接…' : '下载 PPTX' }}
-          </ElButton>
-          <span v-if="attemptOf(item)?.state === 'done'" role="status">已发起文件下载。</span>
-        </div>
-        <p v-if="attemptOf(item)?.state === 'failed'" class="error" role="alert">
-          {{ attemptOf(item)?.message }}
-        </p>
-      </li>
-    </ol>
-    <footer>
-      <span>已显示 {{ records.items.length }} 条授权记录</span>
+            {{ attemptOf(item)?.message }}
+          </p>
+        </li>
+      </ol>
+    </div>
+
+    <footer class="flex items-center justify-between gap-3 pt-3 border-t border-border">
+      <span class="text-xs text-muted-foreground tabular-nums"
+        >已显示 {{ records.items.length }} 条授权记录</span
+      >
       <LoadMoreButton v-if="records.nextCursor" :disabled="records.busy" @click="records.more()">
         加载更多
       </LoadMoreButton>
     </footer>
-  </ModalDialog>
+  </Dialog>
 </template>
 <script setup lang="ts">
 import { computed, defineAsyncComponent, onBeforeUnmount, reactive, ref } from 'vue'
-import { ElButton } from 'element-plus'
 import type { Deck, ExportList, ExportRun } from '@aippt/protocol/types'
+import Alert from '@/components/ui/Alert.vue'
+import Badge from '@/components/ui/Badge.vue'
+import Button from '@/components/ui/Button.vue'
+import Dialog from '@/components/ui/Dialog.vue'
+import EmptyState from '@/components/ui/EmptyState.vue'
 import { useSession } from '../identity/session'
 import { api } from '../shared/api'
 import { useAppendList } from '../shared/cursor-list'
 import LoadMoreButton from '../ui/LoadMoreButton.vue'
-import ModalDialog from '../ui/ModalDialog.vue'
 import { downloadExport } from './export-download'
 import { exportCreateActions, exportStateNames } from './export-state'
 
@@ -208,11 +260,11 @@ header > button {
 }
 .export-records li {
   padding: 20px 0;
-  border-top: 1px solid #e1e7ef;
+  border-top: 1px solid var(--ui-border);
 }
 .record-heading span {
-  color: #52647d;
-  font-size: 15px;
+  color: var(--ui-muted);
+  font-size: var(--ui-text-sm);
 }
 dl {
   margin: 12px 0;
@@ -220,21 +272,22 @@ dl {
 dl > div {
   display: grid;
   grid-template-columns: 90px minmax(0, 1fr);
+  align-items: center;
   gap: 12px;
   margin: 6px 0;
-  font-size: 15px;
+  font-size: var(--ui-text-sm);
 }
 dt {
-  color: #52647d;
+  color: var(--ui-muted);
 }
 dd {
   margin: 0;
   overflow-wrap: anywhere;
 }
 footer {
-  border-top: 1px solid #e1e7ef;
+  border-top: 1px solid var(--ui-border);
   padding-top: 16px;
-  font-size: 15px;
-  color: #52647d;
+  font-size: var(--ui-text-sm);
+  color: var(--ui-muted);
 }
 </style>

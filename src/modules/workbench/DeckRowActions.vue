@@ -1,29 +1,35 @@
 <template>
-  <ElButton
+  <Button
     v-if="row.deck.status === 'trashed'"
-    type="primary"
+    size="sm"
     :disabled="!row.canRestore"
     @click="emit('restore', target($event))"
-    >恢复</ElButton
   >
+    恢复
+  </Button>
   <template v-else>
-    <ElButton
-      :link="link"
+    <Button
+      :variant="link ? 'link' : 'outline'"
+      size="sm"
       :disabled="!!row.openBlocked"
       :title="row.openBlocked || undefined"
       @click="emit('open')"
-      >打开文稿</ElButton
-    ><ElButton
-      :link="link"
+    >
+      打开文稿
+    </Button>
+    <Button
+      :variant="link ? 'link' : 'outline'"
+      size="sm"
       :disabled="!canExport"
       :title="canExport ? undefined : '需要文稿和导出历史读取权限'"
       @click="emit('exports', target($event))"
-      >导出历史</ElButton
     >
+      导出历史
+    </Button>
   </template>
 </template>
 <script setup lang="ts">
-import { ElButton } from 'element-plus'
+import Button from '@/components/ui/Button.vue'
 import type { DeckRow } from './use-deck-actions'
 
 /** 一份文稿最常用的操作：回收站里是“恢复”，其余是“打开文稿”和“导出历史”。卡片和表格共用。 */
@@ -35,7 +41,6 @@ defineProps<{
 }>()
 const emit = defineEmits<{
   open: []
-  /** 窗口关闭后焦点要回到的按钮一并交出。 */
   exports: [trigger: HTMLElement]
   restore: [trigger: HTMLElement]
 }>()

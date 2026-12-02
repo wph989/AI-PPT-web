@@ -1,125 +1,176 @@
 <template>
-  <section class="task-list" aria-label="任务列表" :aria-busy="list.busy">
-    <header class="design-heading">
+  <section class="task-list min-w-0 space-y-4" aria-label="任务列表" :aria-busy="list.busy">
+    <header class="flex flex-wrap items-center justify-between gap-4">
       <div>
         <h2 id="tasks-heading" class="sr-only" tabindex="-1">任务列表</h2>
-        <p class="muted">已加载 {{ list.items.length }} 项任务</p>
+        <p class="text-sm text-muted-foreground">已加载 {{ list.items.length }} 项任务</p>
       </div>
-      <CollectionViewToggle v-model="layout" label="显示方式">
-        <ElButton :disabled="list.busy || !canRead" native-type="button" @click="list.refresh">
+      <div class="flex items-center gap-2">
+        <ToggleGroup v-model="layout" :items="layoutOptions" label="显示方式" />
+        <Button variant="outline" size="sm" :disabled="list.busy || !canRead" @click="list.refresh">
           刷新
-        </ElButton>
-      </CollectionViewToggle>
+        </Button>
+      </div>
     </header>
-    <form class="resource-toolbar task-filters" @submit.prevent="list.search(draft)">
-      <!-- 读取途中不置灰：回车查询后焦点留在输入框里，期间改了条件会在读完后按最新的再读一次。 -->
-      <fieldset :disabled="!canRead" class="task-filter-fields">
-        <label class="search-field"
-          >搜索任务<input v-model="draft.query" placeholder="搜索任务类型或编号" maxlength="200"
-        /></label>
-        <label
-          >状态<select v-model="draft.state">
-            <option value="">全部状态</option>
-            <option v-for="(name, value) in taskStateLabels" :key="value" :value="value">
-              {{ name }}
-            </option>
-          </select></label
-        >
-        <label
-          >任务类型<select v-model="draft.capability">
-            <option value="">全部类型</option>
-            <option v-for="(name, value) in taskCapabilityLabels" :key="value" :value="value">
-              {{ name }}
-            </option>
-          </select></label
-        >
-        <details class="advanced-filters">
-          <summary>
-            更多筛选{{ draft.queueId || draft.from || draft.to ? '（已设置）' : '' }}
-          </summary>
-          <div class="row-actions">
-            <label>队列<input v-model="draft.queueId" placeholder="全部队列" /></label>
-            <label>起始日期<input v-model="draft.from" type="date" /></label>
-            <label>结束日期<input v-model="draft.to" type="date" /></label>
-          </div>
-          <p class="muted">日期包含起止当天，按 UTC+08:00 筛选。</p>
-        </details>
-        <ElButton native-type="submit">查询</ElButton>
-        <ElButton v-if="hasInput || list.filtered" native-type="button" @click="clearFilters">
-          清除筛选
-        </ElButton>
-      </fieldset>
-    </form>
-    <p v-if="list.filterError" role="alert" class="error">{{ list.filterError }}</p>
-    <p v-if="list.busy" role="status">正在读取任务…</p>
-    <p v-if="list.error" role="alert" class="error">
-      {{ list.error }}{{ list.items.length ? '；当前为上次成功读取的快照。' : '' }}
-    </p>
-    <ResourceTable
-      v-if="list.items.length && layout === 'list'"
-      class="task-table"
-      :data="list.items"
-      hide-empty
+    <form
+      class="space-y-3 rounded-xl border border-border bg-secondary/35 p-4"
+      @submit.prevent="list.search(draft)"
     >
-      <TaskColumn min-width="200">
-        <template #header>任务</template>
-        <template #default="{ row: task }">
-          <strong class="task-capability">{{ taskCapabilityLabel(task.capability) }}</strong>
-          <span class="task-id" :title="task.id">编号 {{ task.id.slice(0, 8) }}</span>
-        </template>
-      </TaskColumn>
-      <TaskColumn min-width="160">
-        <template #header>状态</template>
-        <template #default="{ row: task }">
-          <span class="design-pill" :class="{ failed: task.state === 'failed' }">{{
-            taskStateLabels[task.state]
-          }}</span>
-        </template>
-      </TaskColumn>
-      <TaskColumn min-width="160">
-        <template #header>进度</template>
-        <template #default="{ row: task }">
-          {{ taskWaitMessage(task, canOpenDeck) }}<small>{{ progressText(task) }}</small>
-        </template>
-      </TaskColumn>
-      <TaskColumn min-width="160">
-        <template #header>创建时间</template>
-        <template #default="{ row: task }">{{ formatDateTime(task.createdAt) }}</template>
-      </TaskColumn>
-      <TaskColumn min-width="240">
-        <template #header>操作</template>
-        <template #default="{ row: task }">
+      <!-- 读取途中不置灰：回车查询后焦点留在输入框里，期间改了条件会在读完后按最新的再读一次。 -->
+      <fieldset :disabled="!canRead" class="flex flex-wrap items-end gap-3">
+        <div class="min-w-[220px] max-w-sm flex-[2] space-y-1.5">
+          <label :for="searchId" class="block text-xs font-medium text-muted-foreground"
+            >搜索任务</label
+          >
+          <Input
+            :id="searchId"
+            v-model="draft.query"
+            :disabled="!canRead"
+            clearable
+            placeholder="搜索任务类型或编号"
+            maxlength="200"
+          />
+        </div>
+        <div class="w-40 space-y-1.5">
+          <label :for="stateId" class="block text-xs font-medium text-muted-foreground">状态</label>
+          <Select
+            :id="stateId"
+            v-model="draft.state"
+            :disabled="!canRead"
+            :options="stateOptions"
+            placeholder="全部状态"
+            class="w-full"
+          />
+        </div>
+        <div class="w-44 space-y-1.5">
+          <label :for="capabilityId" class="block text-xs font-medium text-muted-foreground">
+            任务类型
+          </label>
+          <Select
+            :id="capabilityId"
+            v-model="draft.capability"
+            :disabled="!canRead"
+            :options="capabilityOptions"
+            placeholder="全部类型"
+            class="w-full"
+          />
+        </div>
+        <Button type="submit" variant="secondary">查询</Button>
+        <Button v-if="hasInput || list.filtered" variant="outline" @click="clearFilters">
+          清除筛选
+        </Button>
+      </fieldset>
+      <Accordion v-model="advancedOpen">
+        <AccordionItem
+          value="advanced"
+          :title="`更多筛选${draft.queueId || draft.from || draft.to ? '（已设置）' : ''}`"
+        >
+          <div class="space-y-3">
+            <div class="flex flex-wrap items-end gap-3">
+              <div class="min-w-[160px] flex-1 space-y-1.5">
+                <label :for="queueId" class="block text-xs font-medium text-muted-foreground"
+                  >队列</label
+                >
+                <Input
+                  :id="queueId"
+                  v-model="draft.queueId"
+                  :disabled="!canRead"
+                  placeholder="全部队列"
+                />
+              </div>
+              <div class="min-w-[160px] flex-1 space-y-1.5">
+                <label :for="fromId" class="block text-xs font-medium text-muted-foreground"
+                  >起始日期</label
+                >
+                <Input :id="fromId" v-model="draft.from" :disabled="!canRead" type="date" />
+              </div>
+              <div class="min-w-[160px] flex-1 space-y-1.5">
+                <label :for="toId" class="block text-xs font-medium text-muted-foreground"
+                  >结束日期</label
+                >
+                <Input :id="toId" v-model="draft.to" :disabled="!canRead" type="date" />
+              </div>
+            </div>
+            <p class="text-xs text-muted-foreground">日期包含起止当天，按 UTC+08:00 筛选。</p>
+          </div>
+        </AccordionItem>
+      </Accordion>
+    </form>
+    <Alert v-if="list.filterError" tone="error">{{ list.filterError }}</Alert>
+    <p v-if="list.busy" class="text-sm text-muted-foreground" role="status">正在读取任务…</p>
+    <Alert v-if="list.error" tone="error">
+      {{ list.error }}{{ list.items.length ? '；当前为上次成功读取的快照。' : '' }}
+    </Alert>
+    <Table v-if="list.items.length && layout === 'list'" class="task-table">
+      <TableHeader>
+        <TableRow>
+          <TableHead class="min-w-[180px]">任务</TableHead>
+          <TableHead class="min-w-[120px]">状态</TableHead>
+          <TableHead class="min-w-[180px]">进度</TableHead>
+          <TableHead class="min-w-[160px]">创建时间</TableHead>
+          <TableHead class="min-w-[200px]">操作</TableHead>
+        </TableRow>
+      </TableHeader>
+      <TableBody>
+        <TableRow v-for="task in list.items" :key="task.id">
+          <TableCell>
+            <strong class="block text-sm font-semibold text-foreground">
+              {{ taskCapabilityLabel(task.capability) }}
+            </strong>
+            <span
+              class="mt-1 block break-all font-mono text-xs text-muted-foreground"
+              :title="task.id"
+            >
+              编号 {{ task.id.slice(0, 8) }}
+            </span>
+          </TableCell>
+          <TableCell class="whitespace-nowrap">
+            <Badge :tone="taskStateTones[task.state]">{{ taskStateLabels[task.state] }}</Badge>
+          </TableCell>
+          <TableCell>
+            <span class="block text-sm text-foreground">{{
+              taskWaitMessage(task, canOpenDeck)
+            }}</span>
+            <small class="block text-xs text-muted-foreground">{{ progressText(task) }}</small>
+          </TableCell>
+          <TableCell class="whitespace-nowrap text-muted-foreground">
+            {{ formatDateTime(task.createdAt) }}
+          </TableCell>
+          <TableCell class="whitespace-nowrap">
+            <TaskRowActions
+              :task="task"
+              :control-reason="controlReason(task)"
+              @open="open(task, $event)"
+              @control="(action, event) => open(task, event, action)"
+            />
+          </TableCell>
+        </TableRow>
+      </TableBody>
+    </Table>
+    <div v-else-if="list.items.length" class="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
+      <Card v-for="task in list.items" :key="task.id" class="flex flex-col gap-3 p-5">
+        <header class="flex items-start justify-between gap-3">
+          <h3 class="text-base font-semibold text-foreground">
+            {{ taskCapabilityLabel(task.capability) }}
+          </h3>
+          <Badge :tone="taskStateTones[task.state]">{{ taskStateLabels[task.state] }}</Badge>
+        </header>
+        <p class="text-sm text-muted-foreground">{{ taskWaitMessage(task, canOpenDeck) }}</p>
+        <p class="text-xs text-muted-foreground">{{ progressText(task) }}</p>
+        <time :datetime="task.createdAt" class="text-xs text-muted-foreground">
+          {{ formatDateTime(task.createdAt) }}
+        </time>
+        <div class="mt-auto pt-2">
           <TaskRowActions
             :task="task"
             :control-reason="controlReason(task)"
             @open="open(task, $event)"
             @control="(action, event) => open(task, event, action)"
           />
-        </template>
-      </TaskColumn>
-    </ResourceTable>
-    <ResourceGrid v-else-if="list.items.length" class="task-cards">
-      <ResourceCard v-for="task in list.items" :key="task.id">
-        <header>
-          <h3>{{ taskCapabilityLabel(task.capability) }}</h3>
-          <span class="design-pill" :class="{ failed: task.state === 'failed' }">{{
-            taskStateLabels[task.state]
-          }}</span>
-        </header>
-        <p class="muted">{{ taskWaitMessage(task, canOpenDeck) }}</p>
-        <p class="task-progress">{{ progressText(task) }}</p>
-        <time :datetime="task.createdAt">{{ formatDateTime(task.createdAt) }}</time>
-        <TaskRowActions
-          :task="task"
-          :control-reason="controlReason(task)"
-          @open="open(task, $event)"
-          @control="(action, event) => open(task, event, action)"
-        />
-      </ResourceCard>
-    </ResourceGrid>
-    <p v-else-if="!list.busy && !list.error" class="design-empty">
-      {{ emptyText }}
-    </p>
+        </div>
+      </Card>
+    </div>
+    <EmptyState v-else-if="!list.busy && !list.error" :title="emptyText" />
     <CursorPager
       id="task-page-size"
       :page="list.pageIndex + 1"
@@ -135,19 +186,31 @@
   </section>
 </template>
 <script setup lang="ts">
-import { computed, reactive, ref } from 'vue'
-import { ElButton, ElTableColumn } from 'element-plus'
+import { computed, reactive, ref, useId } from 'vue'
 import type { Task, TaskAction } from '@aippt/protocol/types'
+import Accordion from '@/components/ui/Accordion.vue'
+import AccordionItem from '@/components/ui/AccordionItem.vue'
+import Alert from '@/components/ui/Alert.vue'
+import Badge from '@/components/ui/Badge.vue'
+import Button from '@/components/ui/Button.vue'
+import Card from '@/components/ui/Card.vue'
+import EmptyState from '@/components/ui/EmptyState.vue'
+import Input from '@/components/ui/Input.vue'
+import Select from '@/components/ui/Select.vue'
+import Table from '@/components/ui/Table.vue'
+import TableBody from '@/components/ui/TableBody.vue'
+import TableCell from '@/components/ui/TableCell.vue'
+import TableHead from '@/components/ui/TableHead.vue'
+import TableHeader from '@/components/ui/TableHeader.vue'
+import TableRow from '@/components/ui/TableRow.vue'
+import ToggleGroup from '@/components/ui/ToggleGroup.vue'
 import { formatDateTime } from '../shared/format'
-import CollectionViewToggle from '../ui/CollectionViewToggle.vue'
 import CursorPager from '../ui/CursorPager.vue'
-import ResourceCard from '../ui/ResourceCard.vue'
-import ResourceGrid from '../ui/ResourceGrid.vue'
-import ResourceTable from '../ui/ResourceTable.vue'
 import {
   taskCapabilityLabel,
   taskCapabilityLabels,
   taskStateLabels,
+  taskStateTones,
   taskWaitMessage,
 } from './task-labels'
 import TaskRowActions from './TaskRowActions.vue'
@@ -168,10 +231,27 @@ const emit = defineEmits<{
   /** 打开任务详情。intent：用户在行上直接点了某个控制，进入详情后接着发起。 */
   open: [task: Task, trigger: HTMLElement | null, intent?: TaskAction]
 }>()
-// 列组件不随表格推导行类型，显式绑定协议类型才能保留单元格的严格检查。
-const TaskColumn = ElTableColumn<Task>
 
+const searchId = useId(),
+  stateId = useId(),
+  capabilityId = useId(),
+  queueId = useId(),
+  fromId = useId(),
+  toId = useId()
 const layout = ref<'list' | 'cards'>('list')
+const layoutOptions = [
+  { value: 'list', label: '列表' },
+  { value: 'cards', label: '卡片' },
+]
+const advancedOpen = ref<string[]>([])
+const stateOptions = [
+  { label: '全部状态', value: '' },
+  ...Object.entries(taskStateLabels).map(([value, label]) => ({ value, label })),
+]
+const capabilityOptions = [
+  { label: '全部类型', value: '' },
+  ...Object.entries(taskCapabilityLabels).map(([value, label]) => ({ value, label })),
+]
 /** 筛选表单里还没有提交的输入：点“查询”才生效。 */
 const draft = reactive(noTaskFilters())
 const hasInput = computed(() => Object.values(draft).some(Boolean))
@@ -192,67 +272,3 @@ function open(task: Task, event: MouseEvent, intent?: TaskAction) {
   emit('open', task, trigger, intent)
 }
 </script>
-<style scoped>
-.task-list {
-  min-width: 0;
-}
-.task-filters {
-  flex-wrap: wrap;
-  gap: 14px 12px;
-}
-.task-filter-fields {
-  display: contents;
-}
-.task-filters label {
-  flex: 1 1 132px;
-  max-width: 180px;
-  font-size: 15px;
-}
-.task-filters .search-field {
-  flex: 2 1 260px;
-  max-width: 360px;
-}
-.task-filters input,
-.task-filters select {
-  padding: 9px 8px;
-  font-size: 15px;
-}
-.advanced-filters {
-  flex-basis: 100%;
-  order: 1;
-}
-.advanced-filters summary {
-  padding: 10px 0;
-  color: var(--ui-muted);
-  cursor: pointer;
-}
-.task-capability {
-  display: block;
-  font-size: 16px;
-}
-.task-id {
-  display: block;
-  max-width: 200px;
-  margin-top: 6px;
-  color: #52647d;
-  font-size: 13px;
-  overflow-wrap: anywhere;
-}
-.task-cards header {
-  display: flex;
-  align-items: start;
-  justify-content: space-between;
-  gap: 14px;
-}
-.task-cards h3 {
-  margin: 0;
-}
-.task-cards time,
-.task-progress {
-  color: var(--ui-muted);
-  font-size: 14px;
-}
-.task-cards .row-actions {
-  margin-top: 20px;
-}
-</style>

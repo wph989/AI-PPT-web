@@ -1,62 +1,60 @@
 <template>
-  <component
-    :is="dismissible ? 'dialog' : 'section'"
-    ref="root"
-    :class="['async-view-state', { 'resource-dialog': dismissible }]"
-    :aria-label="dismissible ? label : undefined"
+  <Dialog v-if="dismissible" open class="max-w-md" :aria-busy="!failed" @dismiss="emit('dismiss')">
+    <div class="space-y-4">
+      <template v-if="failed">
+        <Alert tone="error" :title="`${label}加载失败`">
+          可能是网络中断，或页面刚发布了新版本。重试仍然失败时，请刷新页面。
+        </Alert>
+        <div class="flex items-center justify-end gap-2">
+          <Button variant="outline" @click="emit('dismiss')">关闭</Button>
+          <Button @click="emit('retry')">重试</Button>
+        </div>
+      </template>
+      <template v-else>
+        <div class="space-y-2.5">
+          <Skeleton class="h-4 w-3/4" />
+          <Skeleton class="h-4 w-full" />
+          <Skeleton class="h-4 w-2/3" />
+        </div>
+        <p role="status" class="text-sm text-muted-foreground">正在加载{{ label }}…</p>
+        <div class="flex justify-end">
+          <Button variant="outline" size="sm" @click="emit('dismiss')">取消</Button>
+        </div>
+      </template>
+    </div>
+  </Dialog>
+
+  <section
+    v-else
+    class="async-view-state mx-auto max-w-2xl px-[var(--workspace-gutter)] py-10 space-y-4 text-sm text-muted-foreground"
     :aria-busy="!failed"
-    @cancel.prevent="emit('dismiss')"
   >
     <template v-if="failed">
-      <ElAlert
-        type="error"
-        show-icon
-        :closable="false"
-        :title="`${label}加载失败`"
-        description="可能是网络中断，或页面刚发布了新版本。重试仍然失败时，请刷新页面。"
-      />
-      <div class="row-actions">
-        <ElButton type="primary" native-type="button" @click="emit('retry')">重试</ElButton>
-        <ElButton v-if="dismissible" native-type="button" @click="emit('dismiss')">关闭</ElButton>
+      <Alert tone="error" :title="`${label}加载失败`">
+        可能是网络中断，或页面刚发布了新版本。重试仍然失败时，请刷新页面。
+      </Alert>
+      <div class="flex items-center gap-2">
+        <Button @click="emit('retry')">重试</Button>
       </div>
     </template>
     <template v-else>
-      <ElSkeleton :rows="3" animated />
-      <p role="status">正在加载{{ label }}…</p>
-      <div v-if="dismissible" class="row-actions">
-        <ElButton native-type="button" @click="emit('dismiss')">取消</ElButton>
+      <div class="space-y-3">
+        <Skeleton class="h-5 w-1/3" />
+        <Skeleton class="h-4 w-full" />
+        <Skeleton class="h-4 w-5/6" />
+        <Skeleton class="h-4 w-2/3" />
       </div>
+      <p role="status">正在加载{{ label }}…</p>
     </template>
-  </component>
+  </section>
 </template>
 <script setup lang="ts">
-import { onMounted, ref } from 'vue'
-import { ElAlert, ElButton, ElSkeleton } from 'element-plus'
+import Alert from '@/components/ui/Alert.vue'
+import Button from '@/components/ui/Button.vue'
+import Dialog from '@/components/ui/Dialog.vue'
+import Skeleton from '@/components/ui/Skeleton.vue'
 
 // 按需加载内容的等待与失败状态；弹层类内容以模态窗口呈现，页面类内容占据原位置。
-const props = defineProps<{ label: string; failed: boolean; dismissible?: boolean }>()
+defineProps<{ label: string; failed: boolean; dismissible?: boolean }>()
 const emit = defineEmits<{ retry: []; dismiss: [] }>()
-const root = ref<HTMLElement>()
-onMounted(() => {
-  if (props.dismissible) (root.value as HTMLDialogElement | undefined)?.showModal()
-})
 </script>
-<style scoped>
-.async-view-state {
-  display: grid;
-  gap: 16px;
-  color: var(--ui-muted);
-  font-size: 15px;
-}
-/* 直接位于工作区时补上页面留白；嵌在页面区块内时沿用区块自身的留白。 */
-#workspace-content > .async-view-state {
-  padding: 30px var(--workspace-gutter) 40px;
-}
-.async-view-state.resource-dialog {
-  width: 480px;
-  padding: 28px;
-}
-.async-view-state p {
-  margin: 0;
-}
-</style>

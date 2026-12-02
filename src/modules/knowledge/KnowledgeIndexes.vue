@@ -1,77 +1,89 @@
 <template>
-  <section class="index-panel" aria-labelledby="index-title">
-    <header class="index-heading">
+  <section class="mt-6 space-y-4 border-t border-border pt-6" aria-labelledby="index-title">
+    <header class="flex items-start justify-between gap-4">
       <div>
-        <h3 id="index-title">向量索引</h3>
-        <p class="muted">完整重建成功后切换有效代次；失败时保留当前索引。</p>
+        <h3 id="index-title" class="text-base font-semibold text-foreground">向量索引</h3>
+        <p class="mt-1 text-sm text-muted-foreground">
+          完整重建成功后切换有效代次；失败时保留当前索引。
+        </p>
       </div>
-      <ElButton :disabled="reading || busy" @click="load" native-type="button">刷新索引</ElButton>
+      <Button variant="outline" size="sm" :disabled="reading || busy" @click="load"
+        >刷新索引</Button
+      >
     </header>
-    <p v-if="error || list.error" class="error" role="alert">{{ error || list.error }}</p>
-    <p v-if="notice" role="status">{{ notice }}</p>
-    <p v-if="reading" class="muted" role="status">正在读取索引与可用模型…</p>
-    <p v-else-if="followFailed" class="muted" role="status">
+    <Alert v-if="error || list.error" tone="error">{{ error || list.error }}</Alert>
+    <p v-if="notice" class="text-sm text-muted-foreground" role="status">{{ notice }}</p>
+    <p v-if="reading" class="text-sm text-muted-foreground" role="status">
+      正在读取索引与可用模型…
+    </p>
+    <p v-else-if="followFailed" class="text-sm text-muted-foreground" role="status">
       构建进度暂时没有读到，稍后会自动再读；也可以点“刷新索引”。
     </p>
-    <form v-if="canManage" class="index-form" @submit.prevent="rebuild">
-      <label
-        >Embedding 功能绑定模型<select v-model="modelId" :disabled="busy || !!pending">
-          <option value="">选择固定向量模型</option>
-          <option v-for="model in models" :key="model.id" :value="model.id">
-            {{ model.displayName }} · {{ model.parameters.dimensions }} 维 · 修订
-            {{ model.revision }}
-          </option>
-        </select></label
-      >
-      <ElButton
-        :disabled="busy || !!rebuildBlock"
-        :title="rebuildBlock || undefined"
-        native-type="submit"
-        type="primary"
-      >
+    <form v-if="canManage" class="flex flex-wrap items-end gap-4" @submit.prevent="rebuild">
+      <div class="min-w-[300px] flex-1 space-y-1.5">
+        <label :for="modelSelectId" class="block text-sm font-medium text-foreground">
+          Embedding 功能绑定模型
+        </label>
+        <Select
+          :id="modelSelectId"
+          :model-value="modelId || undefined"
+          :options="modelOptions"
+          placeholder="选择固定向量模型"
+          :disabled="busy || !!pending"
+          class="w-full"
+          @update:model-value="modelId = String($event ?? '')"
+        />
+      </div>
+      <Button :disabled="busy || !!rebuildBlock" :title="rebuildBlock || undefined" type="submit">
         {{ busy ? '正在核对…' : pending ? '核对原重建请求' : '完整重建索引' }}
-      </ElButton>
+      </Button>
     </form>
-    <p v-if="canManage && !reading && !error && !list.error && !models.length" class="muted">
+    <p
+      v-if="canManage && !reading && !error && !list.error && !models.length"
+      class="text-sm text-muted-foreground"
+    >
       尚无固定维度的可用 Embedding 功能绑定。可在模型与功能设置中配置。
     </p>
-    <ResourceTable v-if="list.items.length" class="design-table" :data="list.items"
-      ><IndexColumn min-width="200"
-        ><template #header>代次</template
-        ><template #default="{ row: index }">
-          {{ index.generation }}{{ index.generation === activeGeneration ? '（当前有效）' : '' }}
-        </template></IndexColumn
-      ><IndexColumn min-width="160"
-        ><template #header>状态</template
-        ><template #default="{ row: index }">{{ states[index.state] }}</template></IndexColumn
-      ><IndexColumn min-width="160"
-        ><template #header>空间与维度</template
-        ><template #default="{ row: index }"
-          >{{ index.dimensions }} 维 · 模型修订 {{ index.modelRevision }}</template
-        ></IndexColumn
-      ><IndexColumn min-width="160"
-        ><template #header>片段</template
-        ><template #default="{ row: index }"
-          >{{ index.completedChunkCount }} / {{ index.chunkCount }}</template
-        ></IndexColumn
-      ><IndexColumn min-width="240"
-        ><template #header>说明</template
-        ><template #default="{ row: index }">
-          {{ index.failure?.message ?? formatDateTime(index.activatedAt, '等待完整构建') }}
-        </template></IndexColumn
-      ></ResourceTable
-    >
-    <p v-else-if="!reading && !error && !list.error" class="muted">
+    <Table v-if="list.items.length">
+      <TableHeader>
+        <TableRow>
+          <TableHead class="min-w-[160px]">代次</TableHead>
+          <TableHead class="min-w-[120px]">状态</TableHead>
+          <TableHead class="min-w-[160px]">空间与维度</TableHead>
+          <TableHead class="min-w-[120px]">片段</TableHead>
+          <TableHead class="min-w-[220px]">说明</TableHead>
+        </TableRow>
+      </TableHeader>
+      <TableBody>
+        <TableRow v-for="index in list.items" :key="index.id">
+          <TableCell class="whitespace-nowrap font-medium">
+            {{ index.generation }}{{ index.generation === activeGeneration ? '（当前有效）' : '' }}
+          </TableCell>
+          <TableCell class="whitespace-nowrap">
+            <Badge :tone="indexStateTones[index.state]">{{ states[index.state] }}</Badge>
+          </TableCell>
+          <TableCell class="whitespace-nowrap text-muted-foreground">
+            {{ index.dimensions }} 维 · 模型修订 {{ index.modelRevision }}
+          </TableCell>
+          <TableCell class="whitespace-nowrap tabular-nums">
+            {{ index.completedChunkCount }} / {{ index.chunkCount }}
+          </TableCell>
+          <TableCell class="text-muted-foreground">
+            {{ index.failure?.message ?? formatDateTime(index.activatedAt, '等待完整构建') }}
+          </TableCell>
+        </TableRow>
+      </TableBody>
+    </Table>
+    <p v-else-if="!reading && !error && !list.error" class="text-sm text-muted-foreground">
       暂无索引，检索会明确降级为中文词法召回。
     </p>
-    <LoadMoreButton v-if="list.nextCursor" :disabled="reading" @click="more"
-      >加载更多索引</LoadMoreButton
-    >
+    <LoadMoreButton v-if="list.nextCursor" :disabled="reading" @click="more">
+      加载更多索引
+    </LoadMoreButton>
   </section>
 </template>
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
-import { ElTableColumn, ElButton } from 'element-plus'
+import { computed, onBeforeUnmount, onMounted, reactive, ref, useId, watch } from 'vue'
 import type {
   Accepted,
   AiFeature,
@@ -80,18 +92,25 @@ import type {
   KnowledgeIndex,
   KnowledgeIndexList,
 } from '@aippt/protocol/types'
+import Alert from '@/components/ui/Alert.vue'
+import Badge, { type BadgeTone } from '@/components/ui/Badge.vue'
+import Button from '@/components/ui/Button.vue'
+import Select from '@/components/ui/Select.vue'
+import Table from '@/components/ui/Table.vue'
+import TableBody from '@/components/ui/TableBody.vue'
+import TableCell from '@/components/ui/TableCell.vue'
+import TableHead from '@/components/ui/TableHead.vue'
+import TableHeader from '@/components/ui/TableHeader.vue'
+import TableRow from '@/components/ui/TableRow.vue'
 import { useSession } from '../identity/session'
 import { api, isOutcomeUnknown, isAccessDenied } from '../shared/api'
 import { useBackgroundPolling } from '../shared/background-polling'
 import { useAppendList } from '../shared/cursor-list'
 import { formatDateTime } from '../shared/format'
 import LoadMoreButton from '../ui/LoadMoreButton.vue'
-import ResourceTable from '../ui/ResourceTable.vue'
 import type { KnowledgeCommand } from './knowledge-command-recovery'
 import { usePendingCommand } from './use-pending-command'
 type RebuildCommand = Extract<KnowledgeCommand, { kind: 'rebuild' }>
-// 列组件独立于表格推导类型，显式绑定协议行类型才能保留单元格的严格检查。
-const IndexColumn = ElTableColumn<KnowledgeIndex>
 // shown：所在页签是否正在显示。没有打开过时不读取，离开后不再跟进构建进度。
 const props = defineProps<{ knowledge: KnowledgeBase; canManage: boolean; shown: boolean }>()
 const emit = defineEmits<{ locked: [boolean] }>()
@@ -112,6 +131,20 @@ const states: Record<KnowledgeIndex['state'], string> = {
   failed: '失败',
   retired: '已退役',
 }
+const indexStateTones: Record<KnowledgeIndex['state'], BadgeTone> = {
+  building: 'brand',
+  ready: 'success',
+  active: 'success',
+  failed: 'danger',
+  retired: 'neutral',
+}
+const modelSelectId = useId()
+const modelOptions = computed(() =>
+  models.value.map((model) => ({
+    label: `${model.displayName} · ${model.parameters.dimensions} 维 · 修订 ${model.revision}`,
+    value: model.id,
+  }))
+)
 const original = usePendingCommand<RebuildCommand>('rebuild', () => props.knowledge),
   pending = original.pending
 watch(
@@ -342,35 +375,3 @@ onBeforeUnmount(() => {
   active = false
 })
 </script>
-<style scoped>
-.index-panel {
-  margin-top: 28px;
-  border-top: 1px solid var(--ui-border);
-  padding-top: 24px;
-}
-.index-heading {
-  display: flex;
-  justify-content: space-between;
-  gap: 20px;
-  align-items: flex-start;
-}
-.index-heading h3 {
-  margin: 0;
-  font-size: 21px;
-}
-.index-form {
-  display: flex;
-  gap: 16px;
-  align-items: flex-end;
-  margin: 20px 0;
-}
-.index-form label {
-  display: grid;
-  gap: 8px;
-  flex: 1;
-}
-.index-form select {
-  min-height: 44px;
-  width: 100%;
-}
-</style>

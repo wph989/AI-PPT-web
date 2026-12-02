@@ -1,48 +1,74 @@
 <template>
-  <div class="settings-grid">
-    <SurfaceCard as="section" variant="panel" class="panel" aria-labelledby="teams-title">
-      <div class="panel-heading">
+  <div class="grid min-w-0 gap-5">
+    <Card as="section" class="space-y-5 p-6" aria-labelledby="teams-title">
+      <div class="flex flex-wrap items-start justify-between gap-4">
         <div>
-          <h2 id="teams-title">我的团队</h2>
-          <p class="muted">选择团队，管理信息与成员。</p>
+          <h2 id="teams-title" class="text-base font-semibold text-foreground">我的团队</h2>
+          <p class="mt-1 text-sm text-muted-foreground">选择团队，管理信息与成员。</p>
         </div>
-        <span class="count-label">已加载 {{ session.workspaces.length }} 个</span>
+        <span class="whitespace-nowrap text-xs text-muted-foreground">
+          已加载 {{ session.workspaces.length }} 个
+        </span>
       </div>
-      <ul class="team-list">
-        <li v-for="team in session.workspaces" :key="team.id">
+      <ul v-if="session.workspaces.length" class="flex flex-wrap gap-3">
+        <li
+          v-for="team in session.workspaces"
+          :key="team.id"
+          class="min-w-[200px] max-w-[340px] flex-1"
+        >
           <button
-            class="team-choice"
             type="button"
+            class="flex min-h-[68px] w-full flex-col items-start justify-center gap-1 rounded-xl border px-4 py-3 text-left transition-colors cursor-pointer disabled:cursor-not-allowed disabled:opacity-55"
+            :class="
+              teams.current?.id === team.id
+                ? 'border-primary bg-primary/8 text-primary'
+                : 'border-border bg-card text-foreground hover:border-stone-300 hover:bg-secondary/45'
+            "
             :aria-label="`${team.name} 查看成员 →`"
             :aria-pressed="teams.current?.id === team.id"
             :disabled="!!teams.switchReason"
             :title="teams.switchReason || undefined"
             @click="teams.select(team)"
           >
-            <span>{{ team.name }}</span><span>查看成员<AppIcon name="arrow" /></span>
+            <span class="font-semibold">{{ team.name }}</span>
+            <span
+              class="inline-flex items-center gap-1 text-xs"
+              :class="teams.current?.id === team.id ? 'text-primary' : 'text-muted-foreground'"
+            >
+              查看成员
+              <ArrowRight class="size-3.5" aria-hidden="true" />
+            </span>
           </button>
         </li>
       </ul>
-      <p v-if="!session.workspaces.length" class="empty">你还没有可访问的团队。</p>
-      <details v-if="teams.canCreate" class="create-disclosure">
-        <summary>新建团队</summary>
-        <SurfaceCard as="div" variant="inline" class="form-surface">
-          <p class="muted">创建一个独立的团队空间，随后添加已有账号。</p>
-          <form @submit.prevent="create">
-            <label for="team-name">团队名称</label>
-            <div class="form-row">
-              <input id="team-name" v-model="newName" maxlength="120" required /><ElButton
-                :disabled="!!createReason"
-                :title="createReason || undefined"
-                native-type="submit"
-                type="primary"
-              >
-                创建团队
-              </ElButton>
-            </div>
-          </form>
-        </SurfaceCard>
-      </details>
+      <EmptyState v-if="!session.workspaces.length" title="你还没有可访问的团队。" />
+      <Accordion v-if="teams.canCreate">
+        <AccordionItem value="create" title="新建团队">
+          <div class="space-y-3 rounded-xl bg-secondary/45 p-4">
+            <p class="text-xs text-muted-foreground">创建一个独立的团队空间，随后添加已有账号。</p>
+            <form @submit.prevent="create">
+              <div class="space-y-1.5">
+                <label for="team-name" class="block text-xs font-medium text-muted-foreground">
+                  团队名称
+                </label>
+                <div class="flex flex-wrap items-center gap-3">
+                  <div class="min-w-[200px] max-w-sm flex-1">
+                    <Input id="team-name" v-model="newName" maxlength="120" required />
+                  </div>
+                  <Button
+                    :disabled="!!createReason"
+                    :title="createReason || undefined"
+                    type="submit"
+                    size="sm"
+                  >
+                    创建团队
+                  </Button>
+                </div>
+              </div>
+            </form>
+          </div>
+        </AccordionItem>
+      </Accordion>
       <LoadMoreButton
         v-if="session.workspaceCursor"
         :disabled="page.busy || session.busy"
@@ -50,7 +76,7 @@
       >
         加载更多团队
       </LoadMoreButton>
-    </SurfaceCard>
+    </Card>
     <TeamMembersPanel
       v-if="teams.current"
       :key="teams.opening"
@@ -62,10 +88,14 @@
 </template>
 <script setup lang="ts">
 import { computed, ref } from 'vue'
-import { ElButton } from 'element-plus'
-import AppIcon from '../ui/AppIcon.vue'
+import { ArrowRight } from '@lucide/vue'
+import Accordion from '@/components/ui/Accordion.vue'
+import AccordionItem from '@/components/ui/AccordionItem.vue'
+import Button from '@/components/ui/Button.vue'
+import Card from '@/components/ui/Card.vue'
+import EmptyState from '@/components/ui/EmptyState.vue'
+import Input from '@/components/ui/Input.vue'
 import LoadMoreButton from '../ui/LoadMoreButton.vue'
-import SurfaceCard from '../ui/SurfaceCard.vue'
 import { useSession } from './session'
 import TeamMembersPanel from './TeamMembersPanel.vue'
 import type { IdentityPage } from './use-identity-page'

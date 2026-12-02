@@ -1,4 +1,5 @@
 import type { Task, TaskAction, TaskCommand, TaskState } from '@aippt/protocol/types'
+import type { BadgeTone } from '@/components/ui/Badge.vue'
 
 /** 任务状态的叫法。定时任务的触发记录用的是同一组状态，共用这一份。 */
 export const taskStateLabels: Record<TaskState, string> = {
@@ -12,6 +13,18 @@ export const taskStateLabels: Record<TaskState, string> = {
   succeeded: '已完成',
   failed: '失败',
   skipped: '已跳过',
+}
+export const taskStateTones: Record<TaskState, BadgeTone> = {
+  queued: 'neutral',
+  running: 'brand',
+  waiting: 'warning',
+  pausing: 'warning',
+  paused: 'neutral',
+  cancelling: 'warning',
+  cancelled: 'neutral',
+  succeeded: 'success',
+  failed: 'danger',
+  skipped: 'neutral',
 }
 /** 不会再变化的状态：到了这里就不必继续跟进。 */
 export const settledTaskStates: readonly TaskState[] = [

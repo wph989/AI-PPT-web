@@ -4,12 +4,18 @@ import type {
   TemplateValidation,
   TemplateVersion,
 } from '@aippt/protocol/types'
+import type { BadgeTone } from '@/components/ui/Badge.vue'
 
 /** 模板、版本与验证各状态在界面上的名称；目录、版本表和版本详情共用这一份。 */
 export const templateStatusLabels: Record<Template['status'], string> = {
   draft: '草稿',
   published: '已发布',
   inactive: '已停用',
+}
+export const templateStatusTones: Record<Template['status'], BadgeTone> = {
+  draft: 'warning',
+  published: 'success',
+  inactive: 'neutral',
 }
 export const versionStatusLabels: Record<TemplateVersion['status'], string> = {
   parsing: '正在解析',
@@ -19,10 +25,23 @@ export const versionStatusLabels: Record<TemplateVersion['status'], string> = {
   published: '已发布',
   failed: '验证失败',
 }
+export const versionStatusTones: Record<TemplateVersion['status'], BadgeTone> = {
+  parsing: 'brand',
+  draft: 'warning',
+  validating: 'brand',
+  validated: 'success',
+  published: 'success',
+  failed: 'danger',
+}
 export const readinessLabels: Record<TemplateVersion['generationReadiness']['state'], string> = {
   preparing: '准备中',
   ready: '可用于生成',
   blocked: '需要处理问题',
+}
+export const readinessTones: Record<TemplateVersion['generationReadiness']['state'], BadgeTone> = {
+  preparing: 'brand',
+  ready: 'success',
+  blocked: 'warning',
 }
 export const validationLabels: Record<TemplateValidation['status'], string> = {
   queued: '验证排队中',

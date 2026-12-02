@@ -1,7 +1,7 @@
 <template>
   <div
     ref="host"
-    class="template-cover"
+    class="w-full aspect-[16/9] overflow-hidden border-b border-border bg-secondary/45"
     :style="coverStyle"
     :aria-label="`${template.name}的封面`"
     :aria-busy="loading"
@@ -13,8 +13,11 @@
       :height="view.height"
       @failed="fail()"
     />
-    <div v-else class="cover-state">
-      <AppIcon name="layout" />
+    <div
+      v-else
+      class="flex h-full flex-col items-center justify-center gap-2.5 p-5 text-center text-sm text-muted-foreground"
+    >
+      <LayoutTemplate class="size-8 text-primary/70" aria-hidden="true" />
       <span>{{ loading ? '正在读取封面…' : message }}</span>
     </div>
   </div>
@@ -29,7 +32,7 @@ import type { PptistDocument } from '../editor/pptist-adapter'
 import { useSession } from '../identity/session'
 import { ApiError } from '../shared/api'
 import { acquireCoverSlot } from '../shared/cover-queue'
-import AppIcon from '../ui/AppIcon.vue'
+import { LayoutTemplate } from '@lucide/vue'
 import {
   readTemplateFile,
   readTemplatePreviewBundle,
@@ -151,29 +154,3 @@ onBeforeUnmount(() => {
   clear()
 })
 </script>
-<style scoped>
-.template-cover {
-  width: 100%;
-  aspect-ratio: 16 / 9;
-  overflow: hidden;
-  border-bottom: 1px solid #dbe3f1;
-  background: #eef2fb;
-}
-.cover-state {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  gap: 10px;
-  height: 100%;
-  padding: 20px;
-  color: #52647d;
-  font-size: 14px;
-  text-align: center;
-}
-.cover-state > .app-icon {
-  width: 32px;
-  height: 32px;
-  color: #3157d5;
-}
-</style>

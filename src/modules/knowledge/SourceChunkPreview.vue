@@ -1,33 +1,62 @@
 <template>
-  <section class="chunk-preview" aria-label="解析片段预览" :aria-busy="chunks.busy">
-    <header>
-      <h3 ref="heading" tabindex="-1">第 {{ version.version }} 版 · 解析片段</h3>
-      <ElButton @click="emit('close')" native-type="button">关闭片段预览</ElButton>
+  <section
+    class="mt-6 space-y-4 border-t border-border pt-5"
+    aria-label="解析片段预览"
+    :aria-busy="chunks.busy"
+  >
+    <header class="flex items-center justify-between gap-4">
+      <h3
+        ref="heading"
+        tabindex="-1"
+        class="text-base font-semibold text-foreground focus:outline-none"
+      >
+        第 {{ version.version }} 版 · 解析片段
+      </h3>
+      <Button variant="outline" size="sm" @click="emit('close')">关闭片段预览</Button>
     </header>
-    <p v-if="chunks.error" class="error" role="alert">{{ chunks.error }}</p>
-    <ElButton
+    <Alert v-if="chunks.error" tone="error">{{ chunks.error }}</Alert>
+    <Button
       v-if="chunks.error"
+      variant="outline"
+      size="sm"
       :disabled="chunks.busy"
       @click="chunks.reload()"
-      native-type="button"
     >
       重新读取片段
-    </ElButton>
-    <p v-if="chunks.busy" role="status">正在读取当前版本的解析片段…</p>
-    <p v-if="!chunks.busy && !chunks.error && !chunks.items.length" role="status">
+    </Button>
+    <p v-if="chunks.busy" class="text-sm text-muted-foreground" role="status">
+      正在读取当前版本的解析片段…
+    </p>
+    <p
+      v-if="!chunks.busy && !chunks.error && !chunks.items.length"
+      class="text-sm text-muted-foreground"
+      role="status"
+    >
       此版本暂无可读片段。
     </p>
-    <article v-for="chunk in chunks.items" :key="chunk.id">
-      <h4>{{ chunk.page ? `第 ${chunk.page} 页` : '无页码' }} · {{ chunk.section || '无章节' }}</h4>
-      <p v-if="chunk.needsReview" class="design-notice">
+    <article
+      v-for="chunk in chunks.items"
+      :key="chunk.id"
+      class="space-y-2 rounded-xl border border-border bg-secondary/35 p-4"
+    >
+      <h4 class="text-sm font-semibold text-foreground">
+        {{ chunk.page ? `第 ${chunk.page} 页` : '无页码' }} · {{ chunk.section || '无章节' }}
+      </h4>
+      <Alert v-if="chunk.needsReview" tone="warning">
         需要复核{{
           chunk.ocrConfidence !== null
             ? ` · OCR置信度 ${Math.round(chunk.ocrConfidence * 100)}%`
             : ''
         }}
+      </Alert>
+      <p
+        class="whitespace-pre-wrap break-words rounded-lg border border-border bg-card px-4 py-3 text-sm leading-relaxed text-foreground"
+      >
+        {{ chunk.text }}
       </p>
-      <p class="chunk-text">{{ chunk.text }}</p>
-      <small>版本 {{ chunk.versionId }} · 片段 {{ chunk.id }}</small>
+      <small class="block break-words text-xs text-muted-foreground">
+        版本 {{ chunk.versionId }} · 片段 {{ chunk.id }}
+      </small>
     </article>
     <LoadMoreButton :disabled="chunks.busy || !chunks.nextCursor" @click="chunks.more()">
       加载更多解析片段
@@ -36,8 +65,9 @@
 </template>
 <script setup lang="ts">
 import { nextTick, onMounted, reactive, ref, watch } from 'vue'
-import { ElButton } from 'element-plus'
 import type { SourceVersion, SourceChunk, SourceChunkList } from '@aippt/protocol/types'
+import Alert from '@/components/ui/Alert.vue'
+import Button from '@/components/ui/Button.vue'
 import { api, isAccessDenied } from '../shared/api'
 import { useAppendList } from '../shared/cursor-list'
 import LoadMoreButton from '../ui/LoadMoreButton.vue'
@@ -98,32 +128,3 @@ watch(
 )
 onMounted(show)
 </script>
-<style scoped>
-.chunk-preview {
-  margin-top: 24px;
-  padding-top: 20px;
-  border-top: 1px solid var(--ui-border);
-}
-header {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-}
-article {
-  padding: 16px;
-  margin: 16px 0;
-  border: 1px solid var(--ui-border);
-  border-radius: 8px;
-  background: var(--ui-surface);
-}
-.chunk-text {
-  padding: 12px 16px;
-  border-left: 1px solid var(--ui-border);
-  background: white;
-  white-space: pre-wrap;
-  overflow-wrap: anywhere;
-}
-small {
-  overflow-wrap: anywhere;
-}
-</style>

@@ -1,129 +1,187 @@
 <template>
-  <ModalDialog
+  <Dialog
     v-if="!minimized"
-    class="quality-check-dialog resource-dialog"
+    open
+    class="quality-check-dialog max-w-2xl"
     labelledby="quality-check-title"
-    :trigger
+    :trigger="trigger"
     @dismiss="busy || close()"
   >
-    <header>
+    <header class="flex items-start justify-between gap-4 pb-4 border-b border-border">
       <div>
-        <h2 id="quality-check-title" tabindex="-1">检查已保存版本</h2>
-        <p class="muted">固定版本 {{ deckVersionId }} · 整份文稿</p>
+        <h2
+          id="quality-check-title"
+          tabindex="-1"
+          class="text-lg font-semibold text-foreground focus:outline-none"
+        >
+          检查已保存版本
+        </h2>
+        <p class="mt-0.5 text-xs text-muted-foreground">当前已保存版本 · 整份文稿</p>
       </div>
-      <ElButton native-type="button" :disabled="busy" @click="close">关闭</ElButton>
+      <Button variant="outline" size="sm" :disabled="busy" @click="close">关闭</Button>
     </header>
 
-    <p class="muted">
-      检查结果只针对当前已保存版本，后续编辑不会覆盖这次结果。检查期间不会修改正文。
-    </p>
-    <p v-if="error" class="error" role="alert">{{ error }}</p>
-    <p v-if="notice" role="status">{{ notice }}</p>
-
-    <form v-if="!accepted" @submit.prevent="submit">
-      <fieldset :disabled="busy || !!pending || !canSubmit">
-        <legend>检查项目</legend>
-        <label v-for="item in checkOptions" :key="item.value" class="check-option">
-          <input v-model="checks" type="checkbox" :value="item.value" />
-          <span>
-            <strong>{{ item.label }}</strong>
-            <small>{{ item.description }}</small>
-          </span>
-        </label>
-      </fieldset>
-      <footer>
-        <span class="muted">至少选择一项检查。</span>
-        <ElButton
-          type="primary"
-          native-type="submit"
-          :disabled="busy || !checks.length || !canSubmit"
-          :title="submitReason || undefined"
-        >
-          {{ busy ? '正在提交…' : pending ? '核对原检查请求' : '开始检查' }}
-        </ElButton>
-      </footer>
-    </form>
-
-    <section v-else class="quality-result" aria-live="polite">
-      <div class="result-heading">
-        <div>
-          <h3>{{ result ? statusName(result.status) : '检查任务已受理' }}</h3>
-          <p class="muted">任务 {{ accepted.taskId }}</p>
-        </div>
-        <ElButton native-type="button" :disabled="busy || !canRead" @click="readResult()">
-          {{ busy ? '正在读取…' : '刷新结果' }}
-        </ElButton>
-      </div>
-      <p v-if="result?.stale" class="design-notice" role="status">
-        这次结果对应旧版本，当前正文已有新保存内容，请重新发起检查。
+    <div class="flex-1 min-h-0 overflow-y-auto py-4 space-y-4">
+      <p class="text-xs text-muted-foreground leading-relaxed">
+        检查结果只针对当前已保存版本，后续编辑不会覆盖这次结果。检查期间不会修改正文。
       </p>
-      <dl v-if="result" class="result-summary">
-        <div>
-          <dt>问题总数</dt>
-          <dd>{{ result.findingCount }}</dd>
-        </div>
-        <div>
-          <dt>阻断问题</dt>
-          <dd>{{ result.blockingCount }}</dd>
-        </div>
-        <div>
-          <dt>已完成项目</dt>
-          <dd>{{ result.completedChecks.length }}</dd>
-        </div>
-        <div>
-          <dt>失败项目</dt>
-          <dd>{{ result.failedChecks.length }}</dd>
-        </div>
-      </dl>
-      <ul v-if="visibleFindings.length" class="finding-list">
-        <li v-for="finding in visibleFindings" :key="finding.id">
-          <strong>{{ severityName(finding.severity) }}</strong>
-          <span>{{ finding.message }}</span>
-          <p v-if="finding.suggestion" class="finding-suggestion">建议：{{ finding.suggestion }}</p>
-          <div class="finding-location">
-            <span class="muted">{{ locations.get(finding.id)?.label }}</span>
-            <ElButton
-              v-if="locations.get(finding.id)?.available"
-              native-type="button"
-              :disabled="busy || !canAccess || !canLocate"
-              @click="locate(finding)"
+      <Alert v-if="error" tone="error">{{ error }}</Alert>
+      <p v-if="notice" role="status" class="text-xs text-emerald-700">{{ notice }}</p>
+
+      <form v-if="!accepted" class="space-y-4" @submit.prevent="submit">
+        <fieldset class="space-y-3 border-0 p-0 m-0" :disabled="busy || !!pending || !canSubmit">
+          <legend class="text-sm font-medium text-foreground mb-2">检查项目</legend>
+          <div class="grid gap-2.5">
+            <Checkbox
+              v-for="item in checkOptions"
+              :key="item.value"
+              :model-value="checks.includes(item.value)"
+              :disabled="busy || !!pending || !canSubmit"
+              class="items-start rounded-xl border border-border p-3 hover:bg-secondary/40 transition-colors"
+              @update:model-value="toggleCheck(item.value, Boolean($event))"
             >
-              查看位置
-            </ElButton>
+              <span class="grid gap-0.5">
+                <strong class="text-sm font-medium text-foreground">{{ item.label }}</strong>
+                <small class="text-xs text-muted-foreground">{{ item.description }}</small>
+              </span>
+            </Checkbox>
           </div>
-        </li>
-      </ul>
-      <ElButton
-        v-if="result && result.findings && result.findings.length > 8 && !showAllFindings"
-        native-type="button"
-        class="findings-toggle"
-        :disabled="busy"
-        @click="showAllFindings = true"
-      >
-        展开全部问题（{{ result.findings.length }}）
-      </ElButton>
-      <p v-else-if="result?.status === 'completed' && result.findingCount === 0" class="muted">
-        当前版本没有返回内容问题。
-      </p>
-      <p v-else-if="result?.status === 'completed' && !result.findings?.length" class="muted">
-        已发现 {{ result.findingCount }} 条问题，但详情暂未随摘要返回，请刷新结果。
-      </p>
-      <p v-if="result?.error" class="error" role="alert">{{ result.error.message }}</p>
-      <p class="muted">检查结果可在任务中心继续查看任务状态。</p>
-    </section>
-  </ModalDialog>
-  <ElButton
+        </fieldset>
+        <footer class="flex items-center justify-between gap-3 pt-2 border-t border-border/70">
+          <span class="text-xs text-muted-foreground">至少选择一项检查。</span>
+          <Button
+            type="submit"
+            :loading="busy"
+            :disabled="busy || !checks.length || !canSubmit"
+            :title="submitReason || undefined"
+          >
+            {{ busy ? '正在提交…' : pending ? '核对原检查请求' : '开始检查' }}
+          </Button>
+        </footer>
+      </form>
+
+      <section v-else class="space-y-4" aria-live="polite">
+        <div class="flex items-center justify-between gap-3">
+          <div>
+            <h3 class="text-base font-semibold text-foreground">
+              {{ result ? statusName(result.status) : '检查任务已受理' }}
+            </h3>
+            <p class="text-xs text-muted-foreground font-mono">任务 {{ accepted.taskId }}</p>
+          </div>
+          <Button variant="outline" size="sm" :disabled="busy || !canRead" @click="readResult()">
+            {{ busy ? '正在读取…' : '刷新结果' }}
+          </Button>
+        </div>
+
+        <Alert v-if="result?.stale" tone="info" live-role="status">
+          这次结果对应旧版本，当前正文已有新保存内容，请重新发起检查。
+        </Alert>
+
+        <dl
+          v-if="result"
+          class="grid grid-cols-2 sm:grid-cols-4 gap-3 rounded-xl border border-border bg-secondary/40 p-3.5 text-center"
+        >
+          <div>
+            <dt class="text-xs text-muted-foreground">问题总数</dt>
+            <dd class="mt-0.5 text-lg font-semibold tabular-nums text-foreground">
+              {{ result.findingCount }}
+            </dd>
+          </div>
+          <div>
+            <dt class="text-xs text-muted-foreground">阻断问题</dt>
+            <dd class="mt-0.5 text-lg font-semibold tabular-nums text-destructive">
+              {{ result.blockingCount }}
+            </dd>
+          </div>
+          <div>
+            <dt class="text-xs text-muted-foreground">已完成项目</dt>
+            <dd class="mt-0.5 text-lg font-semibold tabular-nums text-foreground">
+              {{ result.completedChecks.length }}
+            </dd>
+          </div>
+          <div>
+            <dt class="text-xs text-muted-foreground">失败项目</dt>
+            <dd class="mt-0.5 text-lg font-semibold tabular-nums text-foreground">
+              {{ result.failedChecks.length }}
+            </dd>
+          </div>
+        </dl>
+
+        <ul v-if="visibleFindings.length" class="finding-list space-y-2.5">
+          <li
+            v-for="finding in visibleFindings"
+            :key="finding.id"
+            class="rounded-xl border border-border bg-card p-3.5 space-y-1.5 text-sm"
+          >
+            <div class="flex items-start gap-2">
+              <strong class="shrink-0 text-xs font-semibold text-indigo-700">{{
+                severityName(finding.severity)
+              }}</strong>
+              <span class="text-foreground">{{ finding.message }}</span>
+            </div>
+            <p v-if="finding.suggestion" class="text-xs text-muted-foreground">
+              建议：{{ finding.suggestion }}
+            </p>
+            <div class="flex items-center justify-between gap-2 pt-1">
+              <span class="text-xs text-muted-foreground">{{
+                locations.get(finding.id)?.label
+              }}</span>
+              <Button
+                v-if="locations.get(finding.id)?.available"
+                variant="outline"
+                size="sm"
+                :disabled="busy || !canAccess || !canLocate"
+                @click="locate(finding)"
+              >
+                查看位置
+              </Button>
+            </div>
+          </li>
+        </ul>
+
+        <Button
+          v-if="result && result.findings && result.findings.length > 8 && !showAllFindings"
+          variant="outline"
+          size="sm"
+          class="findings-toggle"
+          :disabled="busy"
+          @click="showAllFindings = true"
+        >
+          展开全部问题（{{ result.findings.length }}）
+        </Button>
+        <p
+          v-else-if="result?.status === 'completed' && result.findingCount === 0"
+          class="text-xs text-muted-foreground"
+        >
+          当前版本没有返回内容问题。
+        </p>
+        <p
+          v-else-if="result?.status === 'completed' && !result.findings?.length"
+          class="text-xs text-muted-foreground"
+        >
+          已发现 {{ result.findingCount }} 条问题，但详情暂未随摘要返回，请刷新结果。
+        </p>
+        <Alert v-if="result?.error" tone="error">{{ result.error.message }}</Alert>
+        <p class="text-xs text-muted-foreground">检查结果可在任务中心继续查看任务状态。</p>
+      </section>
+    </div>
+  </Dialog>
+  <Button
     v-if="minimized && canAccess"
-    native-type="button"
-    class="quality-return"
+    variant="outline"
+    size="sm"
+    class="quality-return fixed bottom-5 right-5 z-40 shadow-lg"
     @click="reopen"
   >
     返回检查结果（{{ result?.findingCount ?? 0 }}）
-  </ElButton>
+  </Button>
 </template>
 
 <script setup lang="ts">
-import { ElButton } from 'element-plus'
+import Alert from '@/components/ui/Alert.vue'
+import Button from '@/components/ui/Button.vue'
+import Checkbox from '@/components/ui/Checkbox.vue'
+import Dialog from '@/components/ui/Dialog.vue'
 
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import type {
@@ -137,7 +195,6 @@ import { findingLocation } from './finding-location'
 import { api, ApiError, isAccessDenied, isDefinitiveRejection } from '../shared/api'
 import { useBackgroundPolling } from '../shared/background-polling'
 import { useSession } from '../identity/session'
-import ModalDialog from '../ui/ModalDialog.vue'
 import {
   readQualityCheckRequest,
   removeQualityCheckRequest,
@@ -192,6 +249,13 @@ const checkOptions: Array<{ value: Check; label: string; description: string }> 
 ]
 const allChecks = checkOptions.map((item) => item.value)
 const checks = ref<Check[]>([...allChecks])
+function toggleCheck(value: Check, checked: boolean) {
+  if (checked) {
+    if (!checks.value.includes(value)) checks.value = [...checks.value, value]
+  } else {
+    checks.value = checks.value.filter((item) => item !== value)
+  }
+}
 const accepted = ref<Accepted | null>(null)
 const result = ref<QualityCheck | null>(null)
 const pending = ref<QualityCheckRequest | null>(null)
@@ -440,21 +504,30 @@ legend {
 }
 
 .check-option {
-  display: grid;
-  grid-template-columns: 18px 1fr;
-  gap: 10px;
-  align-items: start;
+  display: flex;
+  align-items: flex-start;
+  height: auto;
+  margin-right: 0;
   padding: 12px 14px;
   border: 1px solid var(--ui-border);
   border-radius: var(--ui-radius);
 }
 
-.check-option span {
+.check-option :deep(.el-checkbox__input) {
+  margin-top: 3px;
+}
+
+.check-option :deep(.el-checkbox__label) {
+  white-space: normal;
+  line-height: 1.45;
+}
+
+.check-option-copy {
   display: grid;
   gap: 3px;
 }
 
-.check-option small {
+.check-option-copy small {
   color: var(--ui-muted);
 }
 
@@ -479,13 +552,14 @@ footer {
 
 .result-summary dt {
   color: var(--ui-muted);
-  font-size: 13px;
+  font-size: var(--ui-text-supporting);
 }
 
 .result-summary dd {
   margin: 4px 0 0;
-  font-size: 21px;
+  font-size: var(--ui-text-title);
   font-weight: 600;
+  font-variant-numeric: tabular-nums;
 }
 
 .finding-list {
@@ -501,8 +575,9 @@ footer {
   grid-template-columns: 52px 1fr;
   gap: 10px;
   padding: 10px 12px;
-  border: 1px solid #ecdfbe;
-  background: #fffaf0;
+  border: 1px solid var(--ui-warning-border);
+  border-radius: var(--ui-radius-control);
+  background: var(--ui-warning-bg);
 }
 
 .findings-toggle {

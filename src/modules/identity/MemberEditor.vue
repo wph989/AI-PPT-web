@@ -1,67 +1,80 @@
 <template>
   <section
-    class="member-edit management-editor"
+    class="mt-5 space-y-4 rounded-xl border border-border bg-secondary/35 p-5"
     aria-labelledby="member-edit-title"
     @keydown.esc.stop="close"
   >
-    <header>
-      <h3 id="member-edit-title" ref="heading" tabindex="-1">编辑成员</h3>
-      <ElButton
+    <header class="flex items-center justify-between gap-4 border-b border-border pb-3">
+      <h3
+        id="member-edit-title"
+        ref="heading"
+        tabindex="-1"
+        class="text-base font-semibold text-foreground focus:outline-none"
+      >
+        编辑成员
+      </h3>
+      <Button
+        variant="ghost"
+        size="icon-sm"
         aria-label="关闭成员编辑"
         :disabled="!!closeReason"
         :title="closeReason || undefined"
-        native-type="button"
         @click="close"
       >
-        <AppIcon name="close" />
-      </ElButton>
+        <X class="size-4" aria-hidden="true" />
+      </Button>
     </header>
-    <p class="editor-resource">
-      用户 ID <span>{{ member.userId }}</span>
+    <p class="text-xs text-muted-foreground">
+      用户 ID <span class="font-mono text-foreground">{{ member.userId }}</span>
     </p>
-    <p v-if="error" class="error" role="alert">{{ error }}</p>
-    <p v-if="notice" class="design-notice" role="status">{{ notice }}</p>
-    <form @submit.prevent="save">
-      <fieldset :disabled="busy || unknown">
-        <legend>成员状态与角色</legend>
-        <label
-          >成员状态<select v-model="status">
-            <option value="active">已启用</option>
-            <option value="disabled">已停用</option>
-          </select></label
-        >
-        <label v-for="role in team.assignableRoles" :key="role.id" class="checkbox"
-          ><input
-            v-model="roleIds"
-            type="checkbox"
-            :value="role.id"
-            :disabled="status === 'disabled'"
-          />{{ role.name }}</label
-        >
+    <Alert v-if="error" tone="error">{{ error }}</Alert>
+    <Alert v-if="notice" tone="info" role="status">{{ notice }}</Alert>
+    <form class="space-y-4" @submit.prevent="save">
+      <fieldset
+        :disabled="busy || unknown"
+        class="space-y-4 rounded-xl border border-border bg-card p-4"
+      >
+        <legend class="px-1 text-xs font-semibold text-foreground">成员状态与角色</legend>
+        <div class="max-w-xs space-y-1.5">
+          <label :for="statusId" class="block text-xs font-medium text-muted-foreground">
+            成员状态
+          </label>
+          <Select
+            :id="statusId"
+            v-model="status"
+            :options="statusOptions"
+            :disabled="busy || unknown"
+            class="w-full"
+          />
+        </div>
+        <CheckboxGroup
+          v-model="roleIds"
+          :options="assignableRoleOptions"
+          :disabled="busy || unknown || status === 'disabled'"
+          class="flex-row flex-wrap gap-x-5 gap-y-2"
+        />
       </fieldset>
-      <p class="muted">停用会清除该团队角色；重新启用时请明确选择角色。</p>
-      <div class="editor-actions">
-        <ElButton
-          :disabled="!!saveReason"
-          :title="saveReason || undefined"
-          native-type="submit"
-          type="primary"
-        >
+      <p class="text-xs text-muted-foreground">停用会清除该团队角色；重新启用时请明确选择角色。</p>
+      <div class="flex flex-wrap items-center gap-2.5">
+        <Button :disabled="!!saveReason" :title="saveReason || undefined" type="submit" size="sm">
           保存成员
-        </ElButton>
-        <ElButton :disabled="busy" native-type="button" @click="draft.load()">
+        </Button>
+        <Button variant="outline" size="sm" :disabled="busy" @click="draft.load()">
           {{ unknown ? '核对成员结果' : '读取当前成员并保留草稿' }}
-        </ElButton>
+        </Button>
       </div>
     </form>
   </section>
 </template>
 <script setup lang="ts">
-import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
-import { ElButton } from 'element-plus'
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, useId, watch } from 'vue'
 import type { Membership, MembershipPatch } from '@aippt/protocol/types'
+import { X } from '@lucide/vue'
+import Alert from '@/components/ui/Alert.vue'
+import Button from '@/components/ui/Button.vue'
+import CheckboxGroup from '@/components/ui/CheckboxGroup.vue'
+import Select from '@/components/ui/Select.vue'
 import { api } from '../shared/api'
-import AppIcon from '../ui/AppIcon.vue'
 import { useSession } from './session'
 import type { IdentityPage } from './use-identity-page'
 import type { TeamMembers } from './use-team-members'
@@ -72,15 +85,23 @@ import { sameIds, useVersionedDraft } from '../shared/versioned-draft'
  * 每次打开都是新的实例：草稿取自打开时读到的当前成员，关闭即丢弃。
  */
 const props = defineProps<{ page: IdentityPage; team: TeamMembers; member: Membership }>()
+const assignableRoleOptions = computed(() =>
+  props.team.assignableRoles.map((role) => ({ label: role.name, value: role.id }))
+)
 const emit = defineEmits<{
   close: []
   /** 不能换团队的原因；空串表示可以换。 */
   locked: [reason: string]
 }>()
 const session = useSession()
-const heading = ref<HTMLElement>()
+const heading = ref<HTMLElement>(),
+  statusId = useId()
 const status = ref(props.member.status),
   roleIds = ref([...props.member.roleIds])
+const statusOptions = [
+  { label: '已启用', value: 'active' as const },
+  { label: '已停用', value: 'disabled' as const },
+]
 const teamId = props.member.workspaceId,
   path = `/workspaces/${teamId}/members/${props.member.userId}`
 

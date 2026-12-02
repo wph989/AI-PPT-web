@@ -1,81 +1,97 @@
 <template>
-  <section class="template-preview" aria-labelledby="template-preview-title">
-    <header>
-      <h3 id="template-preview-title">实际预览与容量核验</h3>
-      <ElButton :disabled="busy || loading" native-type="button" @click="load"
-        >重新读取样本</ElButton
-      >
+  <section
+    class="template-preview mt-6 space-y-4 rounded-2xl border border-border bg-secondary/45 p-6"
+    aria-labelledby="template-preview-title"
+  >
+    <header class="flex items-center justify-between gap-4">
+      <h3 id="template-preview-title" class="text-base font-semibold text-foreground">
+        实际预览与容量核验
+      </h3>
+      <Button variant="outline" size="sm" :disabled="busy || loading" @click="load">
+        重新读取样本
+      </Button>
     </header>
-    <p>
+    <p class="text-sm leading-relaxed text-muted-foreground">
       逐页查看原型及最大中文容量样本。文字溢出时请调整布局容量，再重新验证；确认后仍需单独发布版本。
     </p>
-    <p v-if="error" class="error" role="alert">{{ error }}</p>
-    <p v-if="notice" role="status">{{ notice }}</p>
-    <p v-if="loading" role="status">正在加载固定模板与字体…</p>
+    <Alert v-if="error" tone="error">{{ error }}</Alert>
+    <p v-if="notice" class="text-sm text-muted-foreground" role="status">{{ notice }}</p>
+    <p v-if="loading" class="text-sm text-muted-foreground" role="status">
+      正在加载固定模板与字体…
+    </p>
     <template v-if="bundle && sample && view">
-      <nav aria-label="模板核验样本">
-        <ElButton :disabled="busy || index === 0" @click="select(index - 1)" native-type="button"
-          >上一个</ElButton
-        ><span
-          >{{ index + 1 }} / {{ bundle.samples.length }} ·
-          {{ sample.kind === 'capacity' ? '最大中文容量' : '原件原型' }}</span
-        ><ElButton
+      <nav class="flex items-center justify-between gap-4" aria-label="模板核验样本">
+        <Button
+          variant="outline"
+          size="sm"
+          :disabled="busy || index === 0"
+          @click="select(index - 1)"
+        >
+          上一个
+        </Button>
+        <span class="text-sm font-medium tabular-nums text-foreground">
+          {{ index + 1 }} / {{ bundle.samples.length }} ·
+          {{ sample.kind === 'capacity' ? '最大中文容量' : '原件原型' }}
+        </span>
+        <Button
+          variant="outline"
+          size="sm"
           :disabled="busy || index === bundle.samples.length - 1"
           @click="select(index + 1)"
-          native-type="button"
         >
           下一个
-        </ElButton>
+        </Button>
       </nav>
-      <ProposalPreviewSlide
-        :key="sample.sampleId"
-        ref="preview"
-        :slide="view.slides[0]"
-        :width="view.width"
-        :height="view.height"
-        @ready="ready = true"
-        @failed="fail"
-      />
-      <p v-if="overflow.length" class="error" role="alert">
+      <div class="overflow-hidden rounded-xl border border-border bg-card shadow-sm">
+        <ProposalPreviewSlide
+          :key="sample.sampleId"
+          ref="preview"
+          :slide="view.slides[0]"
+          :width="view.width"
+          :height="view.height"
+          @ready="ready = true"
+          @failed="fail"
+        />
+      </div>
+      <Alert v-if="overflow.length" tone="error">
         当前样本有 {{ overflow.length }} 个文字框溢出，无法通过容量核验。
-      </p>
-      <ElButton
-        :disabled="!!inspectReason"
-        :title="inspectReason || undefined"
-        native-type="button"
-        @click="inspect"
-      >
-        {{ inspected ? '重新核验当前样本' : '确认当前样本画面并核验容量' }}
-      </ElButton>
-      <p role="status">
-        已核验 {{ recovery?.samples.length ?? 0 }} / {{ bundle.samples.length }} 个样本。
-      </p>
-      <ElButton
-        :disabled="!!submitReason"
-        :title="submitReason || undefined"
-        native-type="button"
-        type="primary"
-        @click="submit"
-      >
-        {{ recovery?.command ? '核对原核验提交' : '提交全部样本核验' }}
-      </ElButton>
+      </Alert>
+      <div class="flex flex-wrap items-center gap-3 pt-1">
+        <Button
+          variant="outline"
+          :disabled="!!inspectReason"
+          :title="inspectReason || undefined"
+          @click="inspect"
+        >
+          {{ inspected ? '重新核验当前样本' : '确认当前样本画面并核验容量' }}
+        </Button>
+        <span class="text-sm text-muted-foreground" role="status">
+          已核验 {{ recovery?.samples.length ?? 0 }} / {{ bundle.samples.length }} 个样本。
+        </span>
+        <Button :disabled="!!submitReason" :title="submitReason || undefined" @click="submit">
+          {{ recovery?.command ? '核对原核验提交' : '提交全部样本核验' }}
+        </Button>
+      </div>
     </template>
-    <ElButton
+    <Button
       v-if="recovery?.command && !bundle"
+      variant="secondary"
       :disabled="busy || !canSubmit"
-      native-type="button"
       @click="submit"
     >
       核对原核验提交
-    </ElButton>
-    <p v-if="!canSubmit" class="muted">核验提交需要模板管理与资产上传权限。</p>
+    </Button>
+    <p v-if="!canSubmit" class="text-xs text-muted-foreground">
+      核验提交需要模板管理与资产上传权限。
+    </p>
   </section>
 </template>
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref, shallowRef, triggerRef, watch } from 'vue'
-import { ElButton } from 'element-plus'
 import { toBlob } from 'html-to-image'
 import type { TemplatePreviewBundle, TemplateVersion } from '@aippt/protocol/types'
+import Alert from '@/components/ui/Alert.vue'
+import Button from '@/components/ui/Button.vue'
 import { api, isAccessDenied } from '../shared/api'
 import { useSession } from '../identity/session'
 import { loadDocumentFonts, fontPreviewCss } from '../editor/font-resources'
@@ -383,30 +399,3 @@ onBeforeUnmount(() => {
   emit('pending', false)
 })
 </script>
-<style scoped>
-.template-preview {
-  margin-top: 24px;
-  padding: 24px;
-  border: 1px solid #cbd6e8;
-  border-radius: 12px;
-  background: #f6f9ff;
-}
-header,
-nav {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 16px;
-  margin-bottom: 16px;
-}
-p {
-  line-height: 1.6;
-}
-button {
-  margin-top: 12px;
-}
-h3 {
-  margin: 0;
-  font-size: 21px;
-}
-</style>

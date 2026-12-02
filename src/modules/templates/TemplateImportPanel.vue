@@ -1,88 +1,113 @@
 <template>
-  <ModalDialog
-    class="resource-dialog template-import-dialog"
+  <Dialog
+    class="w-[min(700px,calc(100vw-48px))] max-w-2xl"
     labelledby="template-editor-title"
     :trigger="trigger"
     :aria-busy="busy"
     @dismiss="close"
   >
-    <header>
-      <h2 id="template-editor-title" ref="heading" tabindex="-1">导入模板</h2>
-      <ElButton
-        native-type="button"
+    <header class="flex items-center justify-between gap-4 border-b border-border pb-4">
+      <h2
+        id="template-editor-title"
+        ref="heading"
+        tabindex="-1"
+        class="text-lg font-semibold text-foreground focus:outline-none"
+      >
+        导入模板
+      </h2>
+      <Button
+        variant="outline"
+        size="sm"
         :disabled="busy"
         :title="busy ? '正在处理，完成后才能关闭' : undefined"
         @click="close"
       >
         关闭
-      </ElButton>
+      </Button>
     </header>
-    <p v-if="error" class="error" role="alert">{{ error }}</p>
-    <p v-if="notice" role="status">{{ notice }}</p>
-    <p v-if="!allowed" role="status">导入需要个人模板创建、资产创建和上传管理权限。</p>
-    <p v-if="recoveryBlocked" role="status">
-      本地恢复记录不可读，未发送新请求；请检查浏览器存储后重新打开。
-    </p>
-    <form v-if="allowed && !recoveryBlocked" class="template-import-form" @submit.prevent="start">
-      <label
-        >模板名称<input v-model="name" :disabled="busy || !!state" required maxlength="120"
-      /></label>
-      <label class="template-file-field"
-        >模板原件（PPTX）<input
-          v-if="!state"
-          type="file"
-          accept=".pptx"
-          :disabled="busy"
-          required
-          @change="selectFile"
-        />
-        <span v-else class="original-file"
-          >{{ state.input.filename }} · {{ formatSize(state.input.sizeBytes) }} · 原文件已保留</span
-        >
-      </label>
-      <label
-        >页面比例<select v-model="aspectRatio" :disabled="busy || !!state">
-          <option value="16:9">16:9</option>
-          <option value="4:3">4:3</option>
-        </select></label
+    <div class="mt-4 space-y-3 overflow-y-auto">
+      <Alert v-if="error" tone="error">{{ error }}</Alert>
+      <p v-if="notice" class="text-sm text-muted-foreground" role="status">{{ notice }}</p>
+      <Alert v-if="!allowed" tone="warning" role="status">
+        导入需要个人模板创建、资产创建和上传管理权限。
+      </Alert>
+      <Alert v-if="recoveryBlocked" tone="warning" role="status">
+        本地恢复记录不可读，未发送新请求；请检查浏览器存储后重新打开。
+      </Alert>
+      <form
+        v-if="allowed && !recoveryBlocked"
+        class="grid grid-cols-1 gap-4 sm:grid-cols-2"
+        @submit.prevent="start"
       >
-      <div class="row-actions template-import-actions">
-        <ElButton
-          native-type="submit"
-          type="primary"
-          :disabled="!!submitReason"
-          :title="submitReason || undefined"
+        <div class="space-y-1.5">
+          <label :for="nameId" class="block text-sm font-medium text-foreground">模板名称</label>
+          <Input :id="nameId" v-model="name" :disabled="busy || !!state" required maxlength="120" />
+        </div>
+        <div class="space-y-1.5">
+          <label :for="aspectRatioId" class="block text-sm font-medium text-foreground"
+            >页面比例</label
+          >
+          <Select
+            :id="aspectRatioId"
+            v-model="aspectRatio"
+            :options="aspectRatioOptions"
+            :disabled="busy || !!state"
+            class="w-full"
+          />
+        </div>
+        <label
+          class="sm:col-span-2 grid gap-2 rounded-xl border border-dashed border-border bg-secondary/45 p-5 text-sm font-medium text-foreground cursor-pointer transition-colors hover:border-primary/50"
         >
-          提交验证
-        </ElButton>
-        <ElButton
-          v-if="state && !state.accepted && !state.templateRejected"
-          native-type="button"
-          :disabled="busy"
-          @click="resume"
+          模板原件（PPTX）
+          <input
+            v-if="!state"
+            type="file"
+            accept=".pptx"
+            :disabled="busy"
+            required
+            class="block w-full text-sm text-muted-foreground file:mr-3 file:rounded-lg file:border-0 file:bg-card file:px-3 file:py-1.5 file:text-xs file:font-medium file:text-foreground file:shadow-2xs hover:file:bg-accent"
+            @change="selectFile"
+          />
+          <span v-else class="break-all text-xs font-normal text-muted-foreground">
+            {{ state.input.filename }} · {{ formatSize(state.input.sizeBytes) }} · 原文件已保留
+          </span>
+        </label>
+        <div class="sm:col-span-2 flex flex-wrap items-center gap-2.5 pt-1">
+          <Button type="submit" :disabled="!!submitReason" :title="submitReason || undefined">
+            提交验证
+          </Button>
+          <Button
+            v-if="state && !state.accepted && !state.templateRejected"
+            variant="outline"
+            :disabled="busy"
+            @click="resume"
+          >
+            核对上次请求
+          </Button>
+          <Button
+            v-if="state && (!state.template || state.accepted || state.templateRejected)"
+            variant="outline"
+            :disabled="busy"
+            @click="reset"
+          >
+            {{ state.accepted || state.templateRejected ? '结束本次导入' : '放弃本地导入' }}
+          </Button>
+        </div>
+        <p class="sm:col-span-2 text-xs leading-relaxed text-muted-foreground">
+          先上传原件并校验摘要，再交后台隔离验证。验证通过后才创建模板；模板仍需完成布局确认与发布。
+        </p>
+        <p
+          v-if="state?.accepted"
+          class="sm:col-span-2 text-xs leading-relaxed text-muted-foreground"
         >
-          核对上次请求
-        </ElButton>
-        <ElButton
-          v-if="state && (!state.template || state.accepted || state.templateRejected)"
-          native-type="button"
-          :disabled="busy"
-          @click="reset"
-        >
-          {{ state.accepted || state.templateRejected ? '结束本次导入' : '放弃本地导入' }}
-        </ElButton>
-      </div>
-      <p class="muted">
-        先上传原件并校验摘要，再交后台隔离验证。验证通过后才创建模板；模板仍需完成布局确认与发布。
-      </p>
-      <p v-if="state?.accepted" class="muted">
-        验证在后台进行。关闭窗口即结束本次导入，本机不再保留原文件；也可以结束本次导入后继续导入其他模板。
-      </p>
-      <p v-else-if="state" class="muted">
-        关闭或刷新会保留原文件和请求。核对会继续原请求；放弃本地导入不会取消已受理的上传验证，临时资产按后台策略清理。
-      </p>
-    </form>
-  </ModalDialog>
+          验证在后台进行。关闭窗口即结束本次导入，本机不再保留原文件；也可以结束本次导入后继续导入其他模板。
+        </p>
+        <p v-else-if="state" class="sm:col-span-2 text-xs leading-relaxed text-muted-foreground">
+          关闭或刷新会保留原文件和请求。核对会继续原请求；放弃本地导入不会取消已受理的上传验证，临时资产按后台策略清理。
+        </p>
+      </form>
+    </div>
+  </Dialog>
 </template>
 <script setup lang="ts">
 import {
@@ -93,15 +118,19 @@ import {
   ref,
   shallowRef,
   triggerRef,
+  useId,
   watch,
 } from 'vue'
-import { ElButton } from 'element-plus'
 import type { Accepted, TemplateInput } from '@aippt/protocol/types'
+import Alert from '@/components/ui/Alert.vue'
+import Button from '@/components/ui/Button.vue'
+import Dialog from '@/components/ui/Dialog.vue'
+import Input from '@/components/ui/Input.vue'
+import Select from '@/components/ui/Select.vue'
 import { useSession } from '../identity/session'
 import { ApiError } from '../shared/api'
 import { fileSha256 } from '../shared/asset-upload'
 import { formatSize } from '../shared/format'
-import ModalDialog from '../ui/ModalDialog.vue'
 import { resumeTemplateImport, templateMime, type TemplateImport } from './template-import'
 import {
   readTemplateImport,
@@ -124,7 +153,13 @@ const state = shallowRef<TemplateImport | null>(null),
   file = shallowRef<File | null>(null)
 const name = ref(''),
   aspectRatio = ref<TemplateInput['aspectRatio']>('16:9'),
-  heading = ref<HTMLElement>()
+  heading = ref<HTMLElement>(),
+  nameId = useId(),
+  aspectRatioId = useId()
+const aspectRatioOptions = [
+  { label: '16:9', value: '16:9' as const },
+  { label: '4:3', value: '4:3' as const },
+]
 const busy = ref(true),
   error = ref(''),
   notice = ref(''),
@@ -302,41 +337,3 @@ onBeforeUnmount(() => {
   state.value = null
 })
 </script>
-<style scoped>
-.template-import-dialog {
-  width: min(720px, calc(100vw - 96px));
-}
-header {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-}
-form {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 16px;
-  margin-top: 20px;
-}
-.template-file-field,
-.template-import-actions,
-form > p {
-  grid-column: 1 / -1;
-}
-.template-file-field {
-  grid-row: 2;
-  padding: 24px;
-  border: 1px dashed #aebee5;
-  border-radius: 8px;
-  background: #f7f9fd;
-}
-.template-import-actions {
-  flex-wrap: wrap;
-}
-label {
-  display: grid;
-  gap: 8px;
-}
-.original-file {
-  overflow-wrap: anywhere;
-}
-</style>

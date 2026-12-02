@@ -1,39 +1,68 @@
 <template>
-  <details class="citation-panel" aria-label="当前引用状态" @toggle="toggle">
-    <summary>当前引用状态</summary>
-    <p class="muted">按当前正文核对；演讲备注保留采用时的来源记录。</p>
-    <p v-if="list.busy && !quietly" role="status">正在核对引用状态…</p>
-    <p v-else-if="list.error" class="error" role="alert">{{ list.error }}</p>
-    <p v-else-if="!canRead" role="status">当前账号没有文稿引用读取权限。</p>
-    <template v-else-if="checkedAt">
-      <p v-if="!list.items.length" role="status">当前正文没有来源引用。</p>
-      <p v-else role="status">
-        已核对 {{ list.items.length }} 条{{ list.nextCursor ? '，还有更多引用' : '' }} ·
-        {{ checkedAt }}
-      </p>
-      <ul>
-        <li v-for="item in list.items" :key="item.id">
-          <strong>{{ item.sourceMetadata.title }}</strong>
-          <p :class="{ 'citation-attention': item.status !== 'valid' }">
-            {{ statuses[item.status] }}
+  <section class="citation-panel my-6 break-words" aria-label="当前引用状态">
+    <Accordion v-model="panelExpanded">
+      <AccordionItem value="citations" title="当前引用状态">
+        <div class="space-y-3">
+          <p class="text-xs text-muted-foreground">
+            按当前正文核对；演讲备注保留采用时的来源记录。
           </p>
-          <p class="muted">{{ item.location }}</p>
-          <details>
-            <summary>查看关联正文</summary>
-            <p>{{ item.claim }}</p>
-          </details>
-        </li>
-      </ul>
-    </template>
-    <div v-if="canRead || list.error" class="row-actions">
-      <ElButton native-type="button" :aria-disabled="list.busy" @click="check()"
-        >刷新引用状态</ElButton
-      >
-      <LoadMoreButton v-if="list.nextCursor" :aria-disabled="list.busy" @click="more">
-        加载更多引用
-      </LoadMoreButton>
-    </div>
-  </details>
+          <p v-if="list.busy && !quietly" class="text-sm text-muted-foreground" role="status">
+            正在核对引用状态…
+          </p>
+          <Alert v-else-if="list.error" tone="error">{{ list.error }}</Alert>
+          <p v-else-if="!canRead" class="text-sm text-muted-foreground" role="status">
+            当前账号没有文稿引用读取权限。
+          </p>
+          <template v-else-if="checkedAt">
+            <p v-if="!list.items.length" class="text-sm text-muted-foreground" role="status">
+              当前正文没有来源引用。
+            </p>
+            <p v-else class="text-xs text-muted-foreground" role="status">
+              已核对 {{ list.items.length }} 条{{ list.nextCursor ? '，还有更多引用' : '' }} ·
+              {{ checkedAt }}
+            </p>
+            <ul class="divide-y divide-border/80">
+              <li
+                v-for="item in list.items"
+                :key="item.id"
+                class="space-y-1.5 py-3.5 first:pt-1 last:pb-1"
+              >
+                <strong class="block text-sm font-semibold text-foreground">
+                  {{ item.sourceMetadata.title }}
+                </strong>
+                <p
+                  class="text-xs font-medium"
+                  :class="item.status !== 'valid' ? 'text-amber-700' : 'text-emerald-700'"
+                >
+                  {{ statuses[item.status] }}
+                </p>
+                <p class="text-xs text-muted-foreground">{{ item.location }}</p>
+                <Accordion>
+                  <AccordionItem value="claim" title="查看关联正文">
+                    <p class="text-sm leading-relaxed text-foreground">{{ item.claim }}</p>
+                  </AccordionItem>
+                </Accordion>
+              </li>
+            </ul>
+          </template>
+          <div v-if="canRead || list.error" class="flex flex-wrap items-center gap-2 pt-1">
+            <Button
+              variant="outline"
+              size="sm"
+              :aria-disabled="list.busy"
+              :class="list.busy ? 'cursor-progress opacity-65' : ''"
+              @click="check()"
+            >
+              刷新引用状态
+            </Button>
+            <LoadMoreButton v-if="list.nextCursor" :aria-disabled="list.busy" @click="more">
+              加载更多引用
+            </LoadMoreButton>
+          </div>
+        </div>
+      </AccordionItem>
+    </Accordion>
+  </section>
 </template>
 <script setup lang="ts">
 import {
@@ -46,8 +75,11 @@ import {
   ref,
   watch,
 } from 'vue'
-import { ElButton } from 'element-plus'
 import type { Citation, CitationList, Workspace } from '@aippt/protocol/types'
+import Accordion from '@/components/ui/Accordion.vue'
+import AccordionItem from '@/components/ui/AccordionItem.vue'
+import Alert from '@/components/ui/Alert.vue'
+import Button from '@/components/ui/Button.vue'
 import { api } from '../shared/api'
 import { useAppendList } from '../shared/cursor-list'
 import { formatClock } from '../shared/format'
@@ -72,7 +104,8 @@ const statuses: Record<Citation['status'], string> = {
   source_removed: '来源已移除',
   policy_changed: '来源权限或使用策略已变化',
 }
-const opened = ref(false),
+const panelExpanded = ref<string[]>([]),
+  opened = computed(() => panelExpanded.value.includes('citations')),
   // 这次读取不显示“正在核对”：已核对的列表留到新结果到达。
   quietly = ref(false),
   checkedAt = ref('')
@@ -145,9 +178,6 @@ function more() {
   quietly.value = true
   void list.more()
 }
-function toggle(event: Event) {
-  opened.value = (event.currentTarget as HTMLDetailsElement).open
-}
 function refreshVisible() {
   if (document.visibilityState === 'visible') check(true)
 }
@@ -196,34 +226,6 @@ onBeforeUnmount(() => {
 })
 </script>
 <style scoped>
-.citation-panel {
-  margin-block: 24px;
-  padding-block: 18px;
-  border-block: 1px solid var(--ui-border);
-  overflow-wrap: anywhere;
-}
-summary {
-  cursor: pointer;
-  font-weight: 600;
-}
-ul {
-  padding: 0;
-  list-style: none;
-}
-li {
-  padding-block: 14px;
-  border-bottom: 1px solid var(--ui-border);
-}
-li:last-child {
-  border-bottom: 0;
-}
-li p {
-  margin-block: 6px;
-}
-.citation-attention {
-  color: #8a3b08;
-  font-weight: 600;
-}
 button[aria-disabled='true'] {
   cursor: progress;
   opacity: 0.65;

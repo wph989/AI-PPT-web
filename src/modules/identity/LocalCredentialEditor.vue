@@ -1,89 +1,114 @@
 <template>
-  <EditorDrawer
-    class="credential-editor"
+  <Sheet
+    class="max-w-[min(620px,calc(100vw-80px))]"
     labelledby="credential-editor-title"
-    size="min(620px, calc(100vw - 80px))"
     :aria-busy="busy"
     @dismiss="close"
   >
-    <header class="editor-topline">
-      <h3 id="credential-editor-title" tabindex="-1">
-        {{ userId ? '本地登录设置' : '创建本地账号' }}
-      </h3>
-      <ElButton
-        aria-label="关闭"
-        :disabled="!!closeReason"
-        :title="closeReason || undefined"
-        native-type="button"
-        @click="close"
-      >
-        <AppIcon name="close" />
-      </ElButton>
-    </header>
-    <p v-if="error" class="error" role="alert">{{ error }}</p>
-    <p v-if="unknown" class="design-notice" role="status">
-      {{
-        userId
-          ? '保存结果尚未确认。请先核对登录设置。'
-          : '创建结果尚未确认。请重试原创建请求完成核对。'
-      }}
-    </p>
-    <ElButton v-if="userId && (unknown || !loaded)" :disabled="busy" @click="read">
-      {{ unknown ? '核对登录设置' : '重新读取登录设置' }}
-    </ElButton>
-    <form class="credential-form" @submit.prevent="save">
-      <label v-if="!userId"
-        >姓名<ElInput v-model="displayName" maxlength="80" :disabled="busy || unknown"
-      /></label>
-      <label
-        >登录账号<ElInput
-          v-model="loginName"
-          autocomplete="off"
-          maxlength="80"
-          :disabled="busy || unknown"
-      /></label>
-      <p class="muted">3—80位英文字母、数字、点、下划线、@或连字符，不区分大小写。</p>
-      <label
-        >{{ userId ? '设置新密码' : '密码'
-        }}<ElInput
-          v-model="password"
-          type="password"
-          show-password
-          autocomplete="new-password"
-          maxlength="128"
-          :disabled="busy || unknown"
-      /></label>
-      <p class="muted">
-        12—128个字符。{{ userId ? '留空保留当前密码。' : '创建后通过“分配角色”授予业务权限。' }}
-      </p>
-      <ElCheckbox v-if="userId" v-model="enabled" :disabled="busy || unknown"
-        >启用本地登录</ElCheckbox
-      >
-      <p v-if="userId">
-        此操作可恢复该用户的登录身份，并以该身份访问其资料。保存后现有登录会话将退出。
-      </p>
-      <div class="editor-actions">
-        <ElButton
-          native-type="submit"
-          type="primary"
-          :loading="busy"
-          :disabled="!!submitReason"
-          :title="submitReason || undefined"
-          >{{
-            unknown && !userId ? '重试原创建请求' : userId ? '保存登录设置' : '创建账号'
-          }}</ElButton
+    <div class="space-y-5">
+      <header class="flex items-center justify-between gap-4 border-b border-border pb-4">
+        <h3
+          id="credential-editor-title"
+          tabindex="-1"
+          class="text-lg font-semibold text-foreground focus:outline-none"
         >
-      </div>
-    </form>
-  </EditorDrawer>
+          {{ userId ? '本地登录设置' : '创建本地账号' }}
+        </h3>
+        <Button
+          variant="ghost"
+          size="icon-sm"
+          aria-label="关闭"
+          :disabled="!!closeReason"
+          :title="closeReason || undefined"
+          @click="close"
+        >
+          <X class="size-4" aria-hidden="true" />
+        </Button>
+      </header>
+      <Alert v-if="error" tone="error">{{ error }}</Alert>
+      <Alert v-if="unknown" tone="warning" role="status">
+        {{
+          userId
+            ? '保存结果尚未确认。请先核对登录设置。'
+            : '创建结果尚未确认。请重试原创建请求完成核对。'
+        }}
+      </Alert>
+      <Button
+        v-if="userId && (unknown || !loaded)"
+        variant="outline"
+        size="sm"
+        :disabled="busy"
+        @click="read"
+      >
+        {{ unknown ? '核对登录设置' : '重新读取登录设置' }}
+      </Button>
+      <form class="space-y-4" @submit.prevent="save">
+        <div v-if="!userId" class="space-y-1.5">
+          <label :for="displayNameId" class="block text-sm font-medium text-foreground">姓名</label>
+          <Input
+            :id="displayNameId"
+            v-model="displayName"
+            maxlength="80"
+            :disabled="busy || unknown"
+          />
+        </div>
+        <div class="space-y-1.5">
+          <label :for="loginNameId" class="block text-sm font-medium text-foreground"
+            >登录账号</label
+          >
+          <Input
+            :id="loginNameId"
+            v-model="loginName"
+            autocomplete="off"
+            maxlength="80"
+            :disabled="busy || unknown"
+          />
+          <p class="text-xs text-muted-foreground">
+            3—80位英文字母、数字、点、下划线、@或连字符，不区分大小写。
+          </p>
+        </div>
+        <div class="space-y-1.5">
+          <label :for="passwordId" class="block text-sm font-medium text-foreground">
+            {{ userId ? '设置新密码' : '密码' }}
+          </label>
+          <Input
+            :id="passwordId"
+            v-model="password"
+            type="password"
+            show-password
+            autocomplete="new-password"
+            maxlength="128"
+            :disabled="busy || unknown"
+          />
+          <p class="text-xs text-muted-foreground">
+            12—128个字符。{{ userId ? '留空保留当前密码。' : '创建后通过“分配角色”授予业务权限。' }}
+          </p>
+        </div>
+        <Checkbox v-if="userId" v-model="enabled" :disabled="busy || unknown">
+          启用本地登录
+        </Checkbox>
+        <p v-if="userId" class="text-xs leading-relaxed text-muted-foreground">
+          此操作可恢复该用户的登录身份，并以该身份访问其资料。保存后现有登录会话将退出。
+        </p>
+        <div class="pt-1">
+          <Button type="submit" :disabled="!!submitReason" :title="submitReason || undefined">
+            {{ unknown && !userId ? '重试原创建请求' : userId ? '保存登录设置' : '创建账号' }}
+          </Button>
+        </div>
+      </form>
+    </div>
+  </Sheet>
 </template>
 <script setup lang="ts">
-import { computed, onMounted, ref } from 'vue'
-import { ElButton, ElCheckbox, ElInput } from 'element-plus'
+import { computed, onMounted, ref, useId } from 'vue'
 import type { LocalCredentialStatus, PlatformUserStatus } from '@aippt/protocol/types'
+import { X } from '@lucide/vue'
+import Alert from '@/components/ui/Alert.vue'
+import Button from '@/components/ui/Button.vue'
+import Checkbox from '@/components/ui/Checkbox.vue'
+import Input from '@/components/ui/Input.vue'
+import Sheet from '@/components/ui/Sheet.vue'
 import { api, ApiError, isOutcomeUnknown } from '../shared/api'
-import AppIcon from '../ui/AppIcon.vue'
-import EditorDrawer from '../ui/EditorDrawer.vue'
 
 /**
  * 创建本地账号，或修改已有账号的本地登录设置（登录账号、密码、是否启用）。
@@ -94,6 +119,9 @@ const props = defineProps<{
   userId?: string
 }>()
 const emit = defineEmits<{ close: []; changed: [] }>()
+const displayNameId = useId(),
+  loginNameId = useId(),
+  passwordId = useId()
 const busy = ref(false),
   /** 保存没有确定的答复：冻结表单，先核对（修改）或用同一请求重试（创建）。 */
   unknown = ref(false),
@@ -199,27 +227,3 @@ async function save() {
 }
 onMounted(read)
 </script>
-<style scoped>
-.credential-form {
-  display: grid;
-  gap: 18px;
-}
-/* 字段标签采用纵向布局，保留组件库复选框的标签同行布局。 */
-.credential-form > label:not(.el-checkbox) {
-  display: grid;
-  gap: 8px;
-  font-size: 15px;
-  font-weight: 600;
-}
-.credential-form .el-checkbox {
-  display: inline-flex;
-  gap: 0;
-}
-.credential-form .muted {
-  margin-top: -8px;
-  font-size: 15px;
-}
-.credential-form :deep(.el-input__inner) {
-  font-size: 16px;
-}
-</style>

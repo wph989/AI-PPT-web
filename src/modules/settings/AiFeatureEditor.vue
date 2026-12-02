@@ -1,76 +1,113 @@
 <template>
   <section
-    class="ai-editor feature-editor"
+    class="space-y-4"
     aria-labelledby="feature-editor-title"
     :aria-busy="busy"
     @keydown.esc.stop="closeByEscape"
   >
-    <div class="editor-topline">
-      <h2 id="feature-editor-title" ref="heading" tabindex="-1">
+    <div class="flex flex-wrap items-center justify-between gap-4 border-b border-border pb-4">
+      <h2
+        id="feature-editor-title"
+        ref="heading"
+        tabindex="-1"
+        class="flex min-h-8 items-center text-base font-semibold tracking-tight text-foreground focus:outline-none"
+      >
         {{ current?.name ?? '读取功能绑定' }}
       </h2>
-      <ElButton
+      <Button
         v-if="dirty"
-        native-type="button"
+        variant="outline"
+        size="sm"
+        type="button"
         :disabled="guarded"
         :title="guarded ? '保存结果确认后才能放弃更改' : undefined"
         @click="discard"
       >
         放弃未保存更改
-      </ElButton>
+      </Button>
     </div>
-    <p v-if="error" class="error" role="alert">{{ error }}</p>
-    <p v-if="notice" class="design-notice" role="status">{{ notice }}</p>
+
+    <Alert v-if="error" tone="error" class="my-0">{{ error }}</Alert>
+    <Alert v-if="notice" tone="info" live-role="status" class="my-0">{{ notice }}</Alert>
+
     <template v-if="current">
-      <p class="muted">{{ current.description }}</p>
-      <div class="feature-status-line">
-        <span class="design-pill">已保存 v{{ current.revision }}</span>
+      <p class="text-[13px] text-muted-foreground">{{ current.description }}</p>
+      <div class="flex flex-wrap items-center gap-3 text-xs text-muted-foreground">
+        <Badge tone="brand">已保存 v{{ current.revision }}</Badge>
         <span>{{ current.bindings.length }} 个候选模型</span>
       </div>
-      <SurfaceCard as="form" variant="inline" class="feature-budget" @submit.prevent="saveBudget">
+
+      <Card
+        as="form"
+        class="feature-budget grid items-end gap-x-4 gap-y-3 bg-surface-subtle/50 p-4 sm:grid-cols-[minmax(0,1fr)_auto]"
+        @submit.prevent="saveBudget"
+      >
         <h3 class="sr-only">调用上限</h3>
-        <p class="muted">
+        <fieldset
+          class="grid gap-4 border-0 p-0 m-0 sm:grid-cols-2"
+          :disabled="locked || !canManage"
+        >
+          <div class="grid gap-1.5">
+            <label :for="failoverId" class="text-xs font-medium text-muted-foreground">
+              最多尝试不同可用候选
+            </label>
+            <Input
+              :id="failoverId"
+              :model-value="budget.failoverLimit ?? ''"
+              size="sm"
+              class="max-w-[160px]"
+              type="number"
+              min="1"
+              :max="maxBindings"
+              required
+              :disabled="locked || !canManage"
+              @update:model-value="updateBudgetNumber('failoverLimit', $event)"
+            />
+          </div>
+          <div v-if="!isAuthoring" class="grid gap-1.5">
+            <label :for="totalReqId" class="text-xs font-medium text-muted-foreground">
+              逻辑调用请求总上限
+            </label>
+            <Input
+              :id="totalReqId"
+              :model-value="budget.maxTotalRequests ?? ''"
+              size="sm"
+              class="max-w-[160px]"
+              type="number"
+              min="1"
+              max="20"
+              required
+              :disabled="locked || !canManage"
+              @update:model-value="updateBudgetNumber('maxTotalRequests', $event)"
+            />
+          </div>
+        </fieldset>
+        <div v-if="canManage" class="flex justify-end">
+          <Button size="sm" type="submit" :disabled="locked || !etag" :title="saveTitle">
+            保存调用上限
+          </Button>
+        </div>
+        <p class="text-xs leading-relaxed text-muted-foreground sm:col-span-2">
           {{
             isAuthoring
               ? '整稿创作的请求总量和执行期限由“Agent 预算”统一设置。这里设置候选范围与顺序，保存后用于新任务。'
               : '分别保存上限和候选顺序。新调用固定预算，重试和未知请求计入总数。'
           }}
         </p>
-        <fieldset :disabled="locked || !canManage">
-          <label
-            >最多尝试不同可用候选<input
-              v-model.number="budget.failoverLimit"
-              type="number"
-              min="1"
-              :max="maxBindings"
-              required /></label
-          ><label v-if="!isAuthoring"
-            >逻辑调用请求总上限<input
-              v-model.number="budget.maxTotalRequests"
-              type="number"
-              min="1"
-              max="20"
-              required
-          /></label>
-        </fieldset>
-        <div class="editor-actions">
-          <ElButton
-            v-if="canManage"
-            type="primary"
-            native-type="submit"
-            :disabled="locked || !etag"
-            :title="saveTitle"
-          >
-            保存调用上限
-          </ElButton>
+      </Card>
+
+      <form class="feature-bindings space-y-4 pt-2" @submit.prevent="saveBindings">
+        <div class="space-y-1">
+          <h3 class="text-sm font-semibold text-foreground">候选模型顺序</h3>
+          <p class="text-[13px] text-muted-foreground">
+            优先级从上到下。最多{{ maxBindings }}个候选，可移除全部绑定；完整顺序一次保存。
+          </p>
         </div>
-      </SurfaceCard>
-      <form class="feature-bindings" @submit.prevent="saveBindings">
-        <h3>候选模型顺序</h3>
-        <p class="muted">
-          优先级从上到下。最多{{ maxBindings }}个候选，可移除全部绑定；完整顺序一次保存。
-        </p>
-        <fieldset :disabled="locked || !canManage">
+
+        <fieldset
+          class="rounded-xl border border-border bg-card px-4 pb-4 pt-1 m-0"
+          :disabled="locked || !canManage"
+        >
           <FeatureBindingList v-model="draftBindings" />
           <FeatureModelPicker
             v-if="canManage"
@@ -78,64 +115,86 @@
             :workspace-id="workspaceId"
             :taken="takenIds"
             :full="draftBindings.length >= maxBindings"
+            :disabled="locked || !canManage"
             @add="addBinding"
           />
         </fieldset>
+
         <!-- 草稿和未知写入需要与已保存值对照；干净配置使用上方候选列表即可。 -->
-        <details v-if="dirty || unknown" open class="feature-comparison">
-          <summary>比较当前保存配置</summary>
-          <ol>
-            <li v-for="binding in current.bindings" :key="binding.modelId">
-              {{ binding.priority }} · {{ binding.modelName }} ·
-              {{ availabilityLabels[binding.availability] }}
-            </li>
-          </ol>
-          <p>
-            上限对照：候选 {{ current.failoverLimit }} → {{ budget.failoverLimit }}
-            <template v-if="!isAuthoring">
-              · 总请求 {{ current.maxTotalRequests }} → {{ budget.maxTotalRequests }}</template
-            >
-          </p>
-          <p>
-            当前草稿：{{
-              draftBindings.map((binding) => binding.modelName).join(' → ') || '无候选'
-            }}
-          </p>
-          <p v-if="unavailable.length" class="binding-warning">
-            保存后会保留不可用项：{{
-              unavailable.map((binding) => binding.modelName).join('、')
-            }}。运行时会跳过，仍可移动或移除。
-          </p>
-        </details>
-        <div class="editor-actions">
-          <ElButton
+        <Accordion
+          v-if="dirty || unknown"
+          v-model="comparisonOpen"
+          type="multiple"
+          class="feature-comparison"
+        >
+          <AccordionItem value="compare" title="比较当前保存配置">
+            <div class="space-y-2 text-xs text-muted-foreground">
+              <ol class="list-decimal pl-5 space-y-1">
+                <li v-for="binding in current.bindings" :key="binding.modelId">
+                  {{ binding.priority }} · {{ binding.modelName }} ·
+                  {{ availabilityLabels[binding.availability] }}
+                </li>
+              </ol>
+              <p>
+                上限对照：候选 {{ current.failoverLimit }} → {{ budget.failoverLimit }}
+                <template v-if="!isAuthoring">
+                  · 总请求 {{ current.maxTotalRequests }} → {{ budget.maxTotalRequests }}
+                </template>
+              </p>
+              <p>
+                当前草稿：{{
+                  draftBindings.map((binding) => binding.modelName).join(' → ') || '无候选'
+                }}
+              </p>
+              <Alert v-if="unavailable.length" tone="warning" class="my-0">
+                保存后会保留不可用项：{{
+                  unavailable.map((binding) => binding.modelName).join('、')
+                }}。运行时会跳过，仍可移动或移除。
+              </Alert>
+            </div>
+          </AccordionItem>
+        </Accordion>
+
+        <div class="flex flex-wrap items-center gap-3">
+          <Button
             v-if="canManage"
-            type="primary"
-            native-type="submit"
+            size="sm"
+            type="submit"
             :disabled="locked || !etag"
             :title="saveTitle"
           >
-            保存完整绑定顺序</ElButton
-          ><span v-else class="muted">当前仅可查看绑定。</span>
+            保存完整绑定顺序
+          </Button>
+          <span v-else class="text-xs text-muted-foreground">当前仅可查看绑定。</span>
         </div>
       </form>
-      <p class="design-notice">
+
+      <p
+        class="rounded-xl border border-border bg-surface-subtle/60 px-4 py-2.5 text-xs leading-relaxed text-muted-foreground"
+      >
         保存绑定不会调用模型或自动收费测试。
         <template v-if="featureKey === 'content_review'">实际画面检查还需图片输入能力。</template>
         <template v-else-if="featureKey === 'embedding'">向量候选必须通过同空间兼容验证。</template>
       </p>
     </template>
-    <div class="editor-actions">
+
+    <div class="flex flex-wrap items-center gap-2 border-t border-border pt-4">
       <!-- 读取途中不置灰：置灰会让键盘焦点从这个核对入口上掉下去，重复点击由读取自己去重。 -->
-      <button ref="readButton" type="button" :aria-disabled="busy" @click="editor.recover">
+      <Button
+        ref="readButton"
+        variant="outline"
+        size="sm"
+        type="button"
+        :aria-disabled="busy"
+        @click="editor.recover"
+      >
         {{ recoverLabel }}
-      </button>
+      </Button>
     </div>
   </section>
 </template>
 <script setup lang="ts">
-import { computed, nextTick, onMounted, reactive, ref, watch } from 'vue'
-import { ElButton } from 'element-plus'
+import { computed, nextTick, onMounted, reactive, ref, useId, watch } from 'vue'
 import type {
   AiBinding,
   AiBindingsInput,
@@ -143,8 +202,14 @@ import type {
   AiFeaturePatch,
   AiModel,
 } from '@aippt/protocol/types'
+import Accordion from '@/components/ui/Accordion.vue'
+import AccordionItem from '@/components/ui/AccordionItem.vue'
+import Alert from '@/components/ui/Alert.vue'
+import Badge from '@/components/ui/Badge.vue'
+import Button from '@/components/ui/Button.vue'
+import Card from '@/components/ui/Card.vue'
+import Input from '@/components/ui/Input.vue'
 import { api } from '../shared/api'
-import SurfaceCard from '../ui/SurfaceCard.vue'
 import { useAiAccess } from './ai-access'
 import { availabilityLabels } from './ai-labels'
 import FeatureBindingList from './FeatureBindingList.vue'
@@ -184,9 +249,16 @@ const scope = () => (props.workspaceId ? { workspaceId: props.workspaceId } : {}
 
 const access = useAiAccess(() => props.actions)
 const heading = ref<HTMLElement>(),
-  readButton = ref<HTMLButtonElement>()
+  readButton = ref<InstanceType<typeof Button>>(),
+  failoverId = useId(),
+  totalReqId = useId(),
+  comparisonOpen = ref<string[]>(['compare'])
 const draftBindings = ref<AiBinding[]>([])
 const budget = reactive({ failoverLimit: 3, maxTotalRequests: 6 })
+function updateBudgetNumber(field: 'failoverLimit' | 'maxTotalRequests', raw: string) {
+  const parsed = Number(raw)
+  budget[field] = (raw === '' || Number.isNaN(parsed) ? '' : parsed) as unknown as number
+}
 
 const copy = (bindings: AiBinding[]) => bindings.map((binding) => ({ ...binding }))
 const limitsOf = (feature: AiFeature) => ({
@@ -324,7 +396,7 @@ async function send(command: Command) {
   )
   // 结果未知时表单整体置灰，刚才聚焦的保存按钮丢了焦点：交给核对入口。
   await nextTick()
-  if (unknown.value && document.activeElement === document.body) readButton.value?.focus()
+  if (unknown.value && document.activeElement === document.body) readButton.value?.el?.focus()
 }
 const saveBindings = () =>
   send({
@@ -343,84 +415,3 @@ const saveBudget = () =>
   })
 onMounted(() => void editor.load(true))
 </script>
-<style scoped>
-.editor-topline {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 16px;
-  padding-bottom: 16px;
-  margin-bottom: 8px;
-  border-bottom: 1px solid #e1e7ef;
-}
-.editor-topline h2 {
-  /* 标题行按控件高度留位：出现未保存更改时“放弃”按钮才显示，下面的内容不跟着跳动。 */
-  display: flex;
-  align-items: center;
-  min-height: var(--el-component-size);
-  margin: 0;
-}
-.feature-status-line {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 8px 14px;
-  margin: 14px 0 4px;
-  color: var(--el-text-color-secondary);
-  font-size: 13px;
-}
-.feature-budget {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
-  align-items: end;
-  gap: 10px 18px;
-  margin-top: 20px;
-}
-.feature-budget > p {
-  grid-column: 1 / -1;
-  grid-row: 2;
-  margin: 0;
-  font-size: 13px;
-}
-.feature-budget fieldset {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 18px;
-}
-.feature-budget input {
-  max-width: 150px;
-}
-.feature-budget .editor-actions {
-  /* 卡片里的保存按钮和输入框同一行，不带表单底部操作行的分隔线和留白。 */
-  margin: 0;
-  padding: 0;
-  border: 0;
-}
-.feature-bindings {
-  margin-top: 24px;
-}
-.feature-bindings > h3 {
-  font-size: 21px;
-}
-.feature-bindings > fieldset {
-  border: 1px solid var(--el-border-color-light);
-  border-radius: 8px;
-  background: #fff;
-  padding: 0 18px 18px;
-}
-.feature-comparison {
-  margin-top: 18px;
-  padding: 16px 18px;
-  background: #fff;
-  border: 1px dashed var(--el-border-color);
-  border-radius: 6px;
-  font-size: 13px;
-}
-.binding-warning {
-  padding: 12px;
-  border: 1px solid #edddbe;
-  border-radius: 6px;
-  color: var(--el-color-warning);
-  background: #fff9ee;
-}
-</style>

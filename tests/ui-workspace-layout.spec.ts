@@ -1,7 +1,7 @@
 import { protocolResponse } from './protocol-fixture'
 import { expect, test, type Page } from '@playwright/test'
 import { draftFixture, draftIds, draftNow } from './page-draft-fixture'
-import { navigate, openConversation, expandConversation } from './navigation'
+import { chooseSelectOption, expandConversation, navigate, openConversation } from './navigation'
 import { publicValidator } from '@aippt/protocol/validate'
 import { writeFile } from 'node:fs/promises'
 
@@ -126,8 +126,8 @@ test('点击文稿直接进入PPTist，返回列表后再次打开仍进入编�
   await expect(page.getByRole('button', { name: '在线编辑', exact: true })).toBeHidden()
   await page.getByLabel('消息', { exact: true }).fill('收起面板后保留的创作要求')
   const canvasBefore = await page.locator('.cloud-pptist').boundingBox()
-  await page.getByRole('button', { name: '收起辅助面板', exact: true }).click()
-  await expect(page.getByRole('button', { name: '✧ AI 助手', exact: true })).toBeFocused()
+  await page.getByRole('button', { name: '收起侧面板', exact: true }).click()
+  await expect(page.getByRole('button', { name: 'AI 协作', exact: true })).toBeFocused()
   await expect(page.getByLabel('消息', { exact: true })).toBeHidden()
   expect((await page.locator('.cloud-pptist').boundingBox())!.width).toBeGreaterThan(
     canvasBefore!.width + 300
@@ -138,7 +138,7 @@ test('点击文稿直接进入PPTist，返回列表后再次打开仍进入编�
     animations: 'disabled',
   })
   await page.setViewportSize({ width: 1440, height: 1000 })
-  await page.getByRole('button', { name: '✧ AI 助手', exact: true }).click()
+  await page.getByRole('button', { name: 'AI 协作', exact: true }).click()
   await expect(page.getByLabel('消息', { exact: true })).toHaveValue('收起面板后保留的创作要求')
   for (const width of [1440, 1920, 2560]) {
     await page.setViewportSize({ width, height: 1000 })
@@ -146,7 +146,7 @@ test('点击文稿直接进入PPTist，返回列表后再次打开仍进入编�
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
     await page.screenshot({ path: info.outputPath(`direct-editor-${width}.png`) })
   }
-  await page.getByRole('button', { name: '返回文稿列表', exact: true }).click()
+  await page.getByRole('button', { name: '返回工作台', exact: true }).click()
   await expect(open).toBeVisible()
   expect(new URL(page.url()).hash).toBe(listLocation)
   await expect(page.getByLabel('搜索文稿', { exact: true })).toHaveValue('季度')
@@ -157,9 +157,8 @@ test('点击文稿直接进入PPTist，返回列表后再次打开仍进入编�
   await expect(open).toBeVisible()
   await page.goForward()
   await expect(page.locator('.pptist-editor')).toBeVisible()
-  await expect(page.locator('.product-sidebar')).toHaveAttribute('inert', '')
-  await expect(page.locator('.workspace-topbar')).toHaveAttribute('inert', '')
-  await page.getByRole('button', { name: '展开对话', exact: true }).focus()
+  await expect(page.locator('.app-topbar')).toHaveAttribute('inert', '')
+  await page.getByRole('button', { name: '全屏展开对话', exact: true }).focus()
   await page.screenshot({ path: info.outputPath('editor-reactivated-focus-2560.png') })
 })
 
@@ -245,7 +244,7 @@ test('正文首次读取延迟时可返回列表，再次打开会重新读取�
     await page.goto(`/#/authoring?deck=${draftIds.deck}`)
     await expect(page.getByText('正在读取文稿…', { exact: true })).toBeVisible()
     await page.screenshot({ path: info.outputPath('editor-document-pending-1440.png') })
-    await page.getByRole('button', { name: '返回文稿列表', exact: true }).click()
+    await page.getByRole('button', { name: '返回工作台', exact: true }).click()
     await page.getByRole('button', { name: /^打开文稿：/ }).click()
     await expect(page.locator('.pptist-editor')).toBeVisible({ timeout: 20000 })
     await expect(page.getByRole('button', { name: '保存正文', exact: true })).toBeEnabled()
@@ -284,7 +283,7 @@ test('慢聊天读取中返回列表，重开补读全部消息并拒绝旧响�
     await page.goto(`/#/authoring?deck=${draftIds.deck}`)
     await expect.poll(() => reads).toBe(1)
     await expect(page.locator('.pptist-editor')).toBeVisible({ timeout: 20000 })
-    await page.getByRole('button', { name: '返回文稿列表', exact: true }).click()
+    await page.getByRole('button', { name: '返回工作台', exact: true }).click()
     await page.getByRole('button', { name: /^打开文稿：/ }).click()
     await expect(page.locator('.message-list li')).toHaveCount(24)
     await expect(page.getByText('正在读取对话记录…', { exact: true })).toBeHidden()
@@ -370,8 +369,7 @@ for (const editable of [true, false]) {
     if (editable) {
       await expect(page.locator('.pptist-editor')).toBeVisible({ timeout: 20000 })
       await expect(page.locator('#editor-title')).toHaveText(workspace.deck.title)
-      await expect(page.locator('.product-sidebar')).toHaveAttribute('inert', '')
-      await expect(page.locator('.workspace-topbar')).toHaveAttribute('inert', '')
+      await expect(page.locator('.app-topbar')).toHaveAttribute('inert', '')
       await page.screenshot({ path: info.outputPath('editor-permission-restored-1440.png') })
     } else {
       await expect(
@@ -395,9 +393,9 @@ test('编辑模块延迟与加载失败都有主区反馈及返回入口', async
   try {
     await page.goto(`/#/authoring?deck=${draftIds.deck}`)
     await expect(page.getByText('正在准备在线编辑器…', { exact: true })).toBeVisible()
-    await expect(page.getByRole('tab', { name: 'AI助手', exact: true })).toBeVisible()
+    await expect(page.getByRole('tab', { name: 'AI 协作', exact: true })).toBeVisible()
     await page.screenshot({ path: info.outputPath('editor-module-pending-1440.png') })
-    await page.getByRole('button', { name: '展开对话', exact: true }).click()
+    await page.getByRole('button', { name: '全屏展开对话', exact: true }).click()
     await expect(page.getByRole('button', { name: '在线编辑', exact: true })).toBeFocused()
     await page.getByRole('button', { name: '在线编辑', exact: true }).click()
     await expect(page.getByText('正在准备在线编辑器…', { exact: true })).toBeVisible()
@@ -407,17 +405,23 @@ test('编辑模块延迟与加载失败都有主区反馈及返回入口', async
   await expect(page.getByText('在线编辑器加载失败，请重新加载。', { exact: true })).toBeVisible()
   await expect(page.getByRole('button', { name: '重新加载', exact: true })).toBeVisible()
   await page.screenshot({ path: info.outputPath('editor-module-error-1440.png') })
-  await page.getByRole('button', { name: '展开对话', exact: true }).click()
+  await page.getByRole('button', { name: '全屏展开对话', exact: true }).click()
   await expect(page.getByRole('button', { name: '在线编辑', exact: true })).toBeFocused()
   await page.screenshot({ path: info.outputPath('editor-module-error-expanded-1440.png') })
-  await page.getByRole('button', { name: '返回文稿列表', exact: true }).click()
-  await expect(page.getByRole('heading', { name: '我的演示文稿', exact: true })).toBeVisible()
+  await page.getByRole('button', { name: '返回工作台', exact: true }).click()
+  await expect(
+    page.getByRole('heading', { name: '开始创建新的演示文稿', exact: true })
+  ).toBeVisible()
 })
 
-test('完整工作区分组导航、长会话固定输入、资料定位和PPTist往返保留草稿', async ({ page }, info) => {
+test('完整工作区顶栏导航、长会话固定输入、资料定位和PPTist往返保留草稿', async ({ page }, info) => {
   await installWorkspace(page)
   await page.goto('/')
-  await expect(page.locator('.el-menu-item-group__title')).toHaveText(['创作', '资源', '任务'])
+  await expect(page.locator('.topbar-nav .topbar-nav-link')).toHaveText([
+    '工作台',
+    '模板库',
+    '知识库',
+  ])
   await expect(page.locator('.deck-cover-preview .proposal-slide')).toBeVisible()
   for (const width of [1440, 1920, 2560]) {
     await page.setViewportSize({ width, height: 1000 })
@@ -451,7 +455,7 @@ test('完整工作区分组导航、长会话固定输入、资料定位和PPTis
     await expect(input).toBeInViewport()
     await page.screenshot({ path: info.outputPath(`editor-${width}.png`) })
   }
-  await page.getByRole('button', { name: '展开对话', exact: true }).click()
+  await page.getByRole('button', { name: '全屏展开对话', exact: true }).click()
   await expect(input).toHaveValue('尚未发送的修改要求')
   await expect(page.getByRole('button', { name: '在线编辑', exact: true })).toBeFocused()
 })
@@ -506,9 +510,9 @@ test('会话自动显示末尾，新消息不打断历史阅读，编辑页签�
   await page.mouse.wheel(0, -10000)
   await expect(latest).toBeVisible()
   const editorPosition = await history.evaluate((el) => el.scrollTop)
-  await page.getByRole('tab', { name: '对象', exact: true }).click()
+  await page.getByRole('tab', { name: '对象属性', exact: true }).click()
   await expect(history).toBeHidden()
-  await page.getByRole('tab', { name: 'AI助手', exact: true }).click()
+  await page.getByRole('tab', { name: 'AI 协作', exact: true }).click()
   await expect(latest).toBeVisible()
   await expect.poll(() => history.evaluate((el) => el.scrollTop)).toBe(editorPosition)
   // 回看旧消息时窗口变矮，也不能被布局观察器带回末尾。
@@ -629,7 +633,7 @@ test('矮桌面附件支持Tab进入和滚动到深处，焦点轮廓完整保�
     })
     await page.screenshot({ path: info.outputPath(`${name}-1440.png`) })
   }
-  await page.locator('.message-options summary').focus()
+  await page.locator('.message-options button[aria-expanded]').first().focus()
   await page.keyboard.press('Enter')
   await page.keyboard.press('Tab')
   await expect(page.getByRole('button', { name: '选择或上传附件', exact: true })).toBeFocused()
@@ -642,7 +646,7 @@ test('矮桌面附件支持Tab进入和滚动到深处，焦点轮廓完整保�
   await page.keyboard.press('Tab')
   await expect(library).toBeFocused()
   await captureFocus('conversation-library-focus')
-  await library.selectOption(draftIds.slide)
+  await chooseSelectOption(page, page, '知识库', '经营资料库')
   const versions = page.getByRole('button', { name: '选择原件版本', exact: true })
   await expect(versions).toHaveCount(8)
   await library.focus()
@@ -654,7 +658,7 @@ test('矮桌面附件支持Tab进入和滚动到深处，焦点轮廓完整保�
 
   await page.getByRole('button', { name: '在线编辑', exact: true }).click()
   await expect(page.locator('.cloud-pptist')).toBeVisible()
-  await page.locator('.message-options summary').focus()
+  await page.locator('.message-options button[aria-expanded]').first().focus()
   await page.keyboard.press('Tab')
   await expect(page.getByRole('button', { name: '收起附件选择', exact: true })).toBeFocused()
   await captureFocus('editor-attachment-entry-focus')

@@ -1,132 +1,160 @@
 <template>
-  <details
-    class="source-policy-panel"
-    ref="details"
-    :open="initialOpen || undefined"
-    @toggle="opened"
-  >
-    <summary>{{ factsOnly ? '知识库与资料范围' : '资料与配图来源' }}</summary>
-    <p v-if="!canRead" role="status">当前账号没有文稿来源读取权限。</p>
-    <p v-else-if="!canEdit" class="design-notice">
-      当前账号只能查看这份文稿的来源设置，修改需要文稿编辑权限。
-    </p>
-    <p v-if="busy" role="status">正在核对资料范围…</p>
-    <p v-if="error" class="error" role="alert">{{ error }}</p>
-    <p v-if="notice" role="status">{{ notice }}</p>
-    <form v-if="draft" @submit.prevent="save">
-      <label
-        >事实资料范围<select v-model="draft.mode" :disabled="locked" @change="modeChanged">
-          <option value="selected_only">仅使用所选资料</option>
-          <option value="mixed">允许所选资料与联网来源</option>
-        </select></label
-      >
-      <!-- 勾选项各自按 locked 禁用，不禁用整个分组：只读或待核对时仍然可以继续读取后面的知识库。 -->
-      <fieldset>
-        <legend>知识库范围</legend>
-        <p v-if="libraries.error" class="error">{{ libraries.error }}</p>
-        <p v-else-if="!libraries.items.length" class="muted">{{ libraryHint }}</p>
-        <label v-for="library in libraries.items" :key="library.id" class="checkbox"
-          ><input
-            v-model="draft.knowledgeBaseIds"
-            type="checkbox"
-            :value="library.id"
-            :disabled="locked"
-          />{{ library.name }}</label
-        >
-        <p
-          v-for="id in draft.knowledgeBaseIds.filter(
-            (id) => !libraries.items.some((item) => item.id === id)
-          )"
-          :key="id"
-          class="muted"
-        >
-          已选知识库：{{ id }}（保留原选择）
-        </p>
-        <p v-if="draft.sourceVersionIds.length" class="muted">
-          已固定 {{ draft.sourceVersionIds.length }} 个资料版本，本次更改保留原版本选择。
-        </p>
-        <LoadMoreButton
-          v-if="libraries.nextCursor"
-          :disabled="libraries.busy"
-          @click="libraries.more()"
-        >
-          加载更多知识库
-        </LoadMoreButton>
-      </fieldset>
-      <fieldset v-if="!factsOnly" :disabled="locked">
-        <legend>独立渠道</legend>
-        <label class="checkbox" :title="draft.mode !== 'mixed' ? needsMixed : undefined"
-          ><input
-            v-model="draft.webSearch"
-            type="checkbox"
-            :disabled="draft.mode !== 'mixed'"
-          />联网检索事实资料</label
-        >
-        <label
-          class="checkbox"
-          :title="
-            !draft.knowledgeBaseIds.length && !draft.sourceVersionIds.length
-              ? '先在上面选择知识库，才能从其中取图'
-              : undefined
-          "
-          ><input
-            v-model="draft.knowledgeBaseImages"
-            type="checkbox"
-            :disabled="!draft.knowledgeBaseIds.length && !draft.sourceVersionIds.length"
-          />从所选知识库或资料取图</label
-        >
-        <label class="checkbox" :title="draft.mode !== 'mixed' ? needsMixed : undefined"
-          ><input
-            v-model="draft.imageSearch"
-            type="checkbox"
-            :disabled="draft.mode !== 'mixed'"
-          />联网搜索配图</label
-        >
-        <p class="muted">事实资料与两种图片渠道分别控制；许可不明的图片仍需手动确认。</p>
-      </fieldset>
-      <div class="row-actions">
-        <ElButton native-type="button" :disabled="busy" @click="load">
-          {{ pending ? '核对原来源设置' : '刷新来源设置' }}
-        </ElButton>
-        <ElButton
-          v-if="pending && frozen"
-          native-type="button"
-          :disabled="busy || !canEdit"
-          @click="save"
-        >
-          核对原来源保存请求
-        </ElButton>
-        <ElButton v-if="!pending" :disabled="busy || !canEdit" native-type="submit" type="primary"
-          >保存来源范围</ElButton
-        >
-      </div>
-      <p v-if="pending" role="status" class="design-notice">
-        保存结果待核对，原选择和请求身份已保留；可读取当前设置或按原身份核对保存请求。
-      </p>
-    </form>
-    <ImageSearchPanel
-      v-if="current && !factsOnly"
-      :key="deckId"
-      :deck-id="deckId"
-      :policy="current"
-      :replacement-target="imageTarget"
-      @changed="emit('changed')"
-    />
-  </details>
+  <div ref="policyRoot" class="mt-6">
+    <Accordion v-model="policyExpanded">
+      <AccordionItem value="policy" :title="factsOnly ? '知识库与资料范围' : '资料与配图来源'">
+        <div class="space-y-4">
+          <p v-if="!canRead" class="text-sm text-muted-foreground" role="status">
+            当前账号没有文稿来源读取权限。
+          </p>
+          <Alert v-else-if="!canEdit" tone="info">
+            当前账号只能查看这份文稿的来源设置，修改需要文稿编辑权限。
+          </Alert>
+          <p v-if="busy" class="text-sm text-muted-foreground" role="status">正在核对资料范围…</p>
+          <Alert v-if="error" tone="error">{{ error }}</Alert>
+          <p v-if="notice" class="text-sm text-muted-foreground" role="status">{{ notice }}</p>
+          <form v-if="draft" class="space-y-4" @submit.prevent="save">
+            <div class="space-y-1.5">
+              <label :for="modeSelectId" class="block text-sm font-medium text-foreground">
+                事实资料范围
+              </label>
+              <Select
+                :id="modeSelectId"
+                v-model="draft.mode"
+                :options="modeOptions"
+                :disabled="locked"
+                class="w-full"
+                @change="modeChanged"
+              />
+            </div>
+            <!-- 勾选项各自按 locked 禁用，不禁用整个分组：只读或待核对时仍然可以继续读取后面的知识库。 -->
+            <fieldset
+              class="min-w-0 space-y-2.5 rounded-xl border border-border bg-secondary/25 p-3.5"
+            >
+              <legend class="px-1 text-xs font-semibold text-foreground">知识库范围</legend>
+              <Alert v-if="libraries.error" tone="error">{{ libraries.error }}</Alert>
+              <p v-else-if="!libraries.items.length" class="text-xs text-muted-foreground">
+                {{ libraryHint }}
+              </p>
+              <div class="space-y-2">
+                <Checkbox
+                  v-for="library in libraries.items"
+                  :key="library.id"
+                  :model-value="draft.knowledgeBaseIds.includes(library.id)"
+                  :disabled="locked"
+                  @update:model-value="toggleLibrary(library.id, $event)"
+                >
+                  {{ library.name }}
+                </Checkbox>
+              </div>
+              <p
+                v-for="id in draft.knowledgeBaseIds.filter(
+                  (id) => !libraries.items.some((item) => item.id === id)
+                )"
+                :key="id"
+                class="text-xs text-muted-foreground"
+              >
+                已选知识库：{{ id }}（保留原选择）
+              </p>
+              <p v-if="draft.sourceVersionIds.length" class="text-xs text-muted-foreground">
+                已固定 {{ draft.sourceVersionIds.length }} 个资料版本，本次更改保留原版本选择。
+              </p>
+              <LoadMoreButton
+                v-if="libraries.nextCursor"
+                :disabled="libraries.busy"
+                @click="libraries.more()"
+              >
+                加载更多知识库
+              </LoadMoreButton>
+            </fieldset>
+            <fieldset
+              v-if="!factsOnly"
+              :disabled="locked"
+              class="min-w-0 space-y-2.5 rounded-xl border border-border bg-secondary/25 p-3.5"
+            >
+              <legend class="px-1 text-xs font-semibold text-foreground">独立渠道</legend>
+              <div class="space-y-2">
+                <Checkbox
+                  v-model="draft.webSearch"
+                  :title="draft.mode !== 'mixed' ? needsMixed : undefined"
+                  :disabled="locked || draft.mode !== 'mixed'"
+                >
+                  联网检索事实资料
+                </Checkbox>
+                <Checkbox
+                  v-model="draft.knowledgeBaseImages"
+                  :title="
+                    !draft.knowledgeBaseIds.length && !draft.sourceVersionIds.length
+                      ? '先在上面选择知识库，才能从其中取图'
+                      : undefined
+                  "
+                  :disabled="
+                    locked || (!draft.knowledgeBaseIds.length && !draft.sourceVersionIds.length)
+                  "
+                >
+                  从所选知识库或资料取图
+                </Checkbox>
+                <Checkbox
+                  v-model="draft.imageSearch"
+                  :title="draft.mode !== 'mixed' ? needsMixed : undefined"
+                  :disabled="locked || draft.mode !== 'mixed'"
+                >
+                  联网搜索配图
+                </Checkbox>
+              </div>
+              <p class="text-xs text-muted-foreground">
+                事实资料与两种图片渠道分别控制；许可不明的图片仍需手动确认。
+              </p>
+            </fieldset>
+            <div class="flex flex-wrap items-center gap-2">
+              <Button variant="outline" size="sm" :disabled="busy" @click="load">
+                {{ pending ? '核对原来源设置' : '刷新来源设置' }}
+              </Button>
+              <Button
+                v-if="pending && frozen"
+                variant="secondary"
+                size="sm"
+                :disabled="busy || !canEdit"
+                @click="save"
+              >
+                核对原来源保存请求
+              </Button>
+              <Button v-if="!pending" size="sm" :disabled="busy || !canEdit" type="submit">
+                保存来源范围
+              </Button>
+            </div>
+            <Alert v-if="pending" tone="warning" role="status">
+              保存结果待核对，原选择和请求身份已保留；可读取当前设置或按原身份核对保存请求。
+            </Alert>
+          </form>
+          <ImageSearchPanel
+            v-if="current && !factsOnly"
+            :key="deckId"
+            :deck-id="deckId"
+            :policy="current"
+            :replacement-target="imageTarget"
+            @changed="emit('changed')"
+          />
+        </div>
+      </AccordionItem>
+    </Accordion>
+  </div>
 </template>
 <script setup lang="ts">
-import { recoverySession } from '../shared/recovery-storage'
-
-import LoadMoreButton from '../ui/LoadMoreButton.vue'
-import { ElButton } from 'element-plus'
-
-import { computed, onBeforeUnmount, reactive, ref, watch, nextTick } from 'vue'
+import { computed, onBeforeUnmount, reactive, ref, useId, watch, nextTick } from 'vue'
 import type {
   KnowledgeBase,
   KnowledgeList,
   SourcePolicy,
   SourcePolicyRevision,
 } from '@aippt/protocol/types'
+import Accordion from '@/components/ui/Accordion.vue'
+import AccordionItem from '@/components/ui/AccordionItem.vue'
+import Alert from '@/components/ui/Alert.vue'
+import Button from '@/components/ui/Button.vue'
+import Checkbox from '@/components/ui/Checkbox.vue'
+import Select from '@/components/ui/Select.vue'
+import { recoverySession } from '../shared/recovery-storage'
+import LoadMoreButton from '../ui/LoadMoreButton.vue'
 import { api, ApiError, isOutcomeUnknown } from '../shared/api'
 import { useAppendList } from '../shared/cursor-list'
 import { useSession } from '../identity/session'
@@ -167,15 +195,30 @@ const libraryHint = computed(() => {
     : '正在读取知识库…'
 })
 const needsMixed = '事实资料范围选“允许所选资料与联网来源”后才能开启'
-const details = ref<HTMLDetailsElement>()
+const modeSelectId = useId()
+const modeOptions = [
+  { label: '仅使用所选资料', value: 'selected_only' as const },
+  { label: '允许所选资料与联网来源', value: 'mixed' as const },
+]
+const policyRoot = ref<HTMLElement>()
+const policyExpanded = ref<string[]>(props.initialOpen ? ['policy'] : [])
+const isPolicyOpen = computed(() => policyExpanded.value.includes('policy'))
+function toggleLibrary(id: string, checked: unknown) {
+  if (!draft.value) return
+  const exists = draft.value.knowledgeBaseIds.includes(id)
+  if (checked === true && !exists) draft.value.knowledgeBaseIds.push(id)
+  else if (checked !== true && exists)
+    draft.value.knowledgeBaseIds = draft.value.knowledgeBaseIds.filter((item) => item !== id)
+}
 watch(
   [() => props.imageTarget, current],
   async ([target]) => {
     if (!target) return
+    if (!policyExpanded.value.includes('policy')) policyExpanded.value = ['policy']
     await nextTick()
-    if (details.value) details.value.open = true
+    await nextTick()
     if (current.value) {
-      const input = details.value?.querySelector<HTMLInputElement>('.image-search-panel input')
+      const input = policyRoot.value?.querySelector<HTMLInputElement>('.image-search-panel input')
       input?.focus()
       input?.scrollIntoView({ block: 'nearest' })
     }
@@ -319,9 +362,13 @@ function clearRequest() {
   frozen.value = null
   pending.value = false
 }
-function opened(event: Event) {
-  if ((event.currentTarget as HTMLDetailsElement).open && !current.value) void load()
-}
+watch(
+  isPolicyOpen,
+  (open) => {
+    if (open && !current.value) void load()
+  },
+  { immediate: true }
+)
 watch(canRead, (value) => {
   if (!value) {
     current.value = null
@@ -336,54 +383,3 @@ onBeforeUnmount(() => {
   active = false
 })
 </script>
-<style scoped>
-.source-policy-panel {
-  margin-top: 24px;
-  padding-top: 18px;
-  border-top: 1px solid var(--ui-border);
-}
-summary {
-  cursor: pointer;
-  font-weight: 600;
-}
-form {
-  display: grid;
-  gap: 16px;
-  margin-top: 20px;
-}
-form > label {
-  display: grid;
-  gap: 8px;
-}
-select {
-  /* 选择器也在全局Drawer中使用，不能依赖页面壳层的表单样式来保证可读与可点击尺寸。 */
-  width: 100%;
-  min-height: 40px;
-  padding: 6px 10px;
-  border: 1px solid var(--el-border-color);
-  border-radius: 6px;
-  background: var(--el-bg-color, #fff);
-  color: var(--el-text-color-primary);
-  font: inherit;
-}
-fieldset {
-  border: 1px solid var(--ui-border);
-  border-radius: 10px;
-  min-width: 0;
-  padding: 12px;
-}
-legend {
-  padding: 0 6px;
-  font-weight: 600;
-}
-.checkbox {
-  display: flex;
-  gap: 8px;
-  align-items: flex-start;
-  margin: 10px 0;
-}
-.checkbox input {
-  width: auto;
-  margin-top: 5px;
-}
-</style>

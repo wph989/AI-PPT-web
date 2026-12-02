@@ -1,42 +1,65 @@
 <template>
-  <section class="ai-catalog" :aria-labelledby="headingId" :aria-busy="catalog.busy">
-    <header class="design-heading">
-      <div>
-        <h2 :id="headingId">{{ noun }}</h2>
-        <p v-if="description" class="muted">{{ description }}</p>
+  <section class="space-y-4" :aria-labelledby="headingId" :aria-busy="catalog.busy">
+    <header class="flex flex-wrap items-start justify-between gap-4">
+      <div class="space-y-1">
+        <h2 :id="headingId" class="text-base font-semibold tracking-tight text-foreground">
+          {{ noun }}
+        </h2>
+        <p v-if="description" class="text-[13px] text-muted-foreground">{{ description }}</p>
       </div>
-      <ElButton
+      <Button
         :id="createId"
-        type="primary"
+        size="sm"
         :disabled="!canManage || catalog.busy || catalog.editorOpen"
         :title="createTitle"
         @click="catalog.open(null, $event)"
       >
         ＋ 新增{{ noun }}
-      </ElButton>
+      </Button>
     </header>
-    <form class="resource-toolbar" @submit.prevent="catalog.search()">
-      <label class="search-field"
-        >{{ searchLabel
-        }}<input
+
+    <form
+      class="flex flex-wrap items-end gap-3 rounded-xl border border-border bg-card p-3.5 shadow-2xs"
+      @submit.prevent="catalog.search()"
+    >
+      <div class="grid min-w-[220px] flex-[1_1_280px] max-w-[420px] gap-1.5">
+        <label :for="searchId" class="text-xs font-medium text-muted-foreground">
+          {{ searchLabel }}
+        </label>
+        <Input
+          :id="searchId"
           v-model="query"
+          size="sm"
           maxlength="200"
           :placeholder="searchPlaceholder"
           :disabled="catalog.busy"
-      /></label>
-      <ElButton :disabled="catalog.busy || !canRead" native-type="submit">查询</ElButton>
-      <ElButton :disabled="catalog.busy || !canRead" native-type="button" @click="catalog.load()">
-        刷新列表
-      </ElButton>
+        />
+      </div>
+      <div class="flex flex-wrap items-center gap-2">
+        <Button size="sm" :disabled="catalog.busy || !canRead" type="submit">查询</Button>
+        <Button
+          variant="outline"
+          size="sm"
+          :disabled="catalog.busy || !canRead"
+          type="button"
+          @click="catalog.load()"
+        >
+          刷新列表
+        </Button>
+      </div>
     </form>
+
     <slot name="filters" />
-    <p v-if="catalog.error" class="error" role="alert">{{ catalog.error }}</p>
-    <SurfaceCard as="div" variant="resource" class="ai-table-panel">
-      <ResourceTable class="design-table" :data="catalog.items" hide-empty :selected="editing">
+
+    <Alert v-if="catalog.error" tone="error" class="my-0">{{ catalog.error }}</Alert>
+
+    <Card class="ai-table-panel overflow-hidden">
+      <Table v-if="catalog.items.length" class="design-table [&_table]:table-fixed">
         <slot />
-      </ResourceTable>
-      <div v-if="!catalog.items.length" class="design-empty" role="status">{{ emptyText }}</div>
-    </SurfaceCard>
+      </Table>
+      <EmptyState v-if="!catalog.items.length" :title="emptyText" role="status" />
+    </Card>
+
     <CursorPager
       :id="pagerId"
       :page="catalog.pageIndex + 1"
@@ -56,17 +79,20 @@
   lang="ts"
   generic="Item extends { id: string } & Record<string, unknown>, Mode extends string"
 >
-import { computed } from 'vue'
-import { ElButton } from 'element-plus'
+import { computed, useId } from 'vue'
+import Alert from '@/components/ui/Alert.vue'
+import Button from '@/components/ui/Button.vue'
+import Card from '@/components/ui/Card.vue'
+import EmptyState from '@/components/ui/EmptyState.vue'
+import Input from '@/components/ui/Input.vue'
+import Table from '@/components/ui/Table.vue'
 import CursorPager from '../ui/CursorPager.vue'
-import ResourceTable from '../ui/ResourceTable.vue'
-import SurfaceCard from '../ui/SurfaceCard.vue'
 import type { ResourceCatalog } from './resource-catalog'
 
 /**
  * 供应商、模型两张列表的共用版面：标题与“新增”、搜索栏、表格、空状态和翻页。
  * 翻页条放在表格卡片外面，和其他列表页一致，不贴着卡片边框。
- * 默认插槽放表格列；filters 插槽放搜索栏下方的筛选；footer 插槽放表格之后的说明和编辑器。
+ * 默认插槽放表格结构（TableHeader / TableBody）；filters 插槽放搜索栏下方的筛选；footer 插槽放表格之后的说明和编辑器。
  */
 const props = defineProps<{
   catalog: ResourceCatalog<Item, Mode>
@@ -85,8 +111,8 @@ const props = defineProps<{
 }>()
 /** 搜索框里的输入；提交后才成为查询条件。 */
 const query = defineModel<string>('query', { required: true })
+const searchId = useId()
 
-const editing = (row: Item) => props.catalog.editorOpen && props.catalog.editingId === row.id
 const createTitle = computed(() =>
   !props.canManage
     ? `需要${props.noun}管理权限才能新增${props.noun}`

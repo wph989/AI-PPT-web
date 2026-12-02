@@ -1,93 +1,77 @@
 <template>
-  <div class="editor-side-header">
-    <div class="editor-side-tabs" role="tablist" aria-label="编辑侧面板">
-      <ElButton
+  <div
+    class="editor-side-header flex h-11 shrink-0 items-center justify-between border-b border-border bg-card px-2"
+  >
+    <div
+      class="flex flex-1 min-w-0 items-center gap-1 rounded-lg bg-secondary/70 p-0.5"
+      role="tablist"
+      aria-label="工作室侧面板"
+    >
+      <button
         v-for="tab in sideTabs"
         :key="tab"
+        type="button"
         role="tab"
         :id="`side-tab-${tab}`"
         :aria-controls="`side-panel-${tab}`"
         :tabindex="modelValue === tab ? 0 : -1"
         :aria-selected="modelValue === tab"
+        :class="
+          cn(
+            'flex-1 min-w-0 truncate rounded-md px-2 py-1 text-xs font-medium transition-all cursor-pointer',
+            modelValue === tab
+              ? 'bg-card text-foreground shadow-2xs'
+              : 'text-muted-foreground hover:text-foreground'
+          )
+        "
         @keydown="tabKeydown($event, (index) => emit('update:modelValue', sideTabs[index]))"
         @click="emit('update:modelValue', tab)"
       >
-        {{ tab }}
-      </ElButton>
+        {{ tabLabels[tab] }}
+      </button>
     </div>
-    <ElButton
-      class="expand-conversation"
-      aria-label="展开对话"
-      title="展开对话与文稿资料"
-      @click="emit('expand')"
-    >
-      <AppIcon name="fullScreen" />
-    </ElButton>
-    <ElButton
-      class="collapse-side-panel"
-      aria-label="收起辅助面板"
-      title="扩大画布"
-      @click="emit('collapse')"
-    >
-      <AppIcon name="close" />
-    </ElButton>
+
+    <div class="ml-1.5 flex shrink-0 items-center gap-0.5">
+      <Button
+        variant="ghost"
+        size="icon-sm"
+        class="expand-conversation text-muted-foreground hover:text-foreground"
+        aria-label="全屏展开对话"
+        title="切换到对话主视图"
+        @click="emit('expand')"
+      >
+        <Maximize2 class="size-3.5" aria-hidden="true" />
+      </Button>
+      <Button
+        variant="ghost"
+        size="icon-sm"
+        class="collapse-side-panel text-muted-foreground hover:text-foreground"
+        aria-label="收起侧面板"
+        title="收起面板以扩大画布"
+        @click="emit('collapse')"
+      >
+        <X class="size-3.5" aria-hidden="true" />
+      </Button>
+    </div>
   </div>
 </template>
 <script setup lang="ts">
-import { ElButton } from 'element-plus'
-import AppIcon from '../ui/AppIcon.vue'
+import { Maximize2, X } from '@lucide/vue'
+import Button from '@/components/ui/Button.vue'
+import { cn } from '@/lib/utils'
 import { tabKeydown } from '../shared/tab-keyboard'
 import { sideTabs, type SideTab } from './use-editor-panel'
 
-// 编辑状态下右侧辅助面板的页签头：切换对话、对象属性和文稿资料，或把面板收起以扩大画布。
+const tabLabels: Record<SideTab, string> = {
+  AI助手: 'AI 协作',
+  资料: '资料与引用',
+  对象: '对象属性',
+}
+
 defineProps<{ modelValue: SideTab }>()
 const emit = defineEmits<{
   'update:modelValue': [SideTab]
-  /** 退出编辑布局，回到完整的对话与文稿资料。 */
   expand: []
   collapse: []
 }>()
 </script>
-<style scoped>
-.editor-side-header {
-  display: flex;
-  flex-shrink: 0;
-  min-height: 44px;
-  border-bottom: 1px solid #dbe3f1;
-}
-.editor-side-tabs {
-  display: flex;
-  flex: 1;
-  min-width: 0;
-}
-.editor-side-tabs button {
-  flex: 1;
-  border: 0;
-  border-radius: 0;
-  background: #fff;
-  font-size: 15px;
-}
-.editor-side-tabs button[aria-selected='true'] {
-  color: #3157d5;
-  box-shadow: inset 0 -2px #3157d5;
-  font-weight: 600;
-}
-.expand-conversation {
-  width: 44px;
-  min-height: 44px;
-  padding: 10px;
-  border: 0;
-  border-left: 1px solid #dbe3f1;
-  border-radius: 0;
-  background: #fff;
-}
-.expand-conversation:focus-visible {
-  outline-offset: -3px;
-}
-.collapse-side-panel {
-  width: 36px;
-  padding: 8px;
-  border: 0;
-  border-radius: 0;
-}
-</style>

@@ -274,7 +274,7 @@ for (const mode of ['update', 'delete', 'reorder'] as const) {
           parent = parent.parentElement
         }
       })
-      await expect(previewRegion.getByRole('button')).toBeInViewport()
+      await expect(previewRegion.getByRole('button', { name: '重新核对页面预览' })).toBeInViewport()
       await expect(previewRegion.locator('figcaption').first()).toBeInViewport()
       await expect(previewRegion.locator('figcaption').last()).toBeInViewport()
       await page.screenshot({ path: info.outputPath(`proposal-preview-${width}.png`) })

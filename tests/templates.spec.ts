@@ -1,6 +1,6 @@
 import { fixtureRecoveryKey, protocolResponse } from './protocol-fixture'
 import { expect, test } from '@playwright/test'
-import { navigate } from './navigation'
+import { chooseSelectOption, navigate } from './navigation'
 import { checkDesktopDialog } from './desktop-dialog'
 import { createHash } from 'node:crypto'
 import { draftFixture } from './page-draft-fixture'
@@ -70,13 +70,12 @@ test('切换团队范围后，迟到的旧团队模板列表不能覆盖个人�
   })
   await page.goto('/')
   await navigate(page, '模板与布局')
-  const scope = page.getByRole('combobox', { name: '模板范围', exact: true })
   const teamRequest = page.waitForRequest(
     (req) => req.url().includes('/templates?') && req.headers()['x-workspace-id'] === workspace.id
   )
-  await scope.selectOption(workspace.id)
+  await chooseSelectOption(page, page, '模板范围', '模板团队')
   await teamRequest
-  await scope.selectOption('personal')
+  await chooseSelectOption(page, page, '模板范围', '我的模板')
   await expect(page.getByRole('heading', { name: '个人模板', exact: true })).toBeVisible()
   const lateResponse = page.waitForResponse(
     (res) =>
@@ -343,8 +342,7 @@ for (const team of [false, true]) {
     })
     await page.goto('/')
     await navigate(page, '模板与布局')
-    if (team)
-      await page.getByRole('combobox', { name: '模板范围', exact: true }).selectOption(workspace.id)
+    if (team) await chooseSelectOption(page, page, '模板范围', '品牌团队')
     await page.getByRole('button', { name: '查看版本', exact: true }).click()
     await page.getByRole('button', { name: '使用此版本创作' }).first().click()
     const dialog = page.getByRole('dialog', { name: '新建演示文稿' })
@@ -355,8 +353,7 @@ for (const team of [false, true]) {
     await dialog.getByRole('button', { name: '关闭', exact: true }).click()
     await page.reload()
     await navigate(page, '模板与布局')
-    if (team)
-      await page.getByRole('combobox', { name: '模板范围', exact: true }).selectOption(workspace.id)
+    if (team) await chooseSelectOption(page, page, '模板范围', '品牌团队')
     await page.getByRole('button', { name: '查看版本', exact: true }).click()
     await page.getByRole('button', { name: '使用此版本创作' }).last().click()
     await expect(dialog).toContainText(a)

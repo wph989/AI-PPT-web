@@ -1,42 +1,57 @@
 <template>
-  <ElButton
+  <Button
     v-if="canRead && !missing"
-    native-type="button"
+    variant="outline"
+    size="sm"
     :disabled="checking"
     @click="open($event.currentTarget)"
   >
     {{ label ?? '查看解析任务' }}
-  </ElButton>
-  <span v-else-if="missing" role="status">关联任务已清理或不可访问</span>
-  <p v-if="error" class="error" role="alert">{{ error }}</p>
-  <ModalDialog
+  </Button>
+  <span v-else-if="missing" class="text-xs text-muted-foreground" role="status">
+    关联任务已清理或不可访问
+  </span>
+  <Alert v-if="error" tone="error">{{ error }}</Alert>
+  <Dialog
     v-if="preloaded"
-    class="linked-task resource-dialog"
+    class="w-[min(1080px,calc(100vw-48px))] max-w-5xl max-h-[88vh] overflow-hidden"
     labelledby="linked-task-title"
     :trigger="trigger"
     @dismiss="close"
   >
-    <header>
-      <h2 id="linked-task-title" tabindex="-1">关联任务详情</h2>
-      <ElButton native-type="button" @click="close">关闭任务详情</ElButton>
-    </header>
-    <TaskDetailPanel
-      :task-id="taskId"
-      :initial="preloaded"
-      fresh
-      @open-deck="openDeck"
-      @unavailable="unavailable"
-    />
-  </ModalDialog>
+    <div class="flex min-h-0 flex-1 flex-col gap-4">
+      <header class="flex items-center justify-between gap-4 border-b border-border pb-4 shrink-0">
+        <h2
+          id="linked-task-title"
+          tabindex="-1"
+          class="text-lg font-semibold text-foreground focus:outline-none"
+        >
+          关联任务详情
+        </h2>
+        <Button variant="outline" size="sm" @click="close">关闭任务详情</Button>
+      </header>
+      <div class="min-h-0 flex-1 overflow-y-auto pr-1">
+        <TaskDetailPanel
+          :task-id="taskId"
+          :initial="preloaded"
+          fresh
+          embedded
+          @open-deck="openDeck"
+          @unavailable="unavailable"
+        />
+      </div>
+    </div>
+  </Dialog>
 </template>
 <script setup lang="ts">
 import { onBeforeUnmount, ref, shallowRef, watch } from 'vue'
-import { ElButton } from 'element-plus'
 import type { Task } from '@aippt/protocol/types'
+import Alert from '@/components/ui/Alert.vue'
+import Button from '@/components/ui/Button.vue'
+import Dialog from '@/components/ui/Dialog.vue'
 import { useSession } from '../identity/session'
 import { api, isForbidden } from '../shared/api'
 import { writeLocation } from '../shared/page-location'
-import ModalDialog from '../ui/ModalDialog.vue'
 import TaskDetailPanel from './TaskDetailPanel.vue'
 
 /**
@@ -103,14 +118,3 @@ onBeforeUnmount(() => {
   epoch++
 })
 </script>
-<style scoped>
-.linked-task {
-  width: min(1120px, calc(100vw - 96px));
-}
-/* 窗口本身就是容器：里面的任务详情不再套一层带边框的卡片。 */
-.linked-task .task-detail {
-  padding: 0;
-  margin: 0;
-  border: 0;
-}
-</style>

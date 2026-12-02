@@ -1,7 +1,7 @@
 import { fixtureRecoveryKey, protocolResponse } from './protocol-fixture'
 import { expect, test, type Page, type Route } from '@playwright/test'
 import { publicValidator } from '@aippt/protocol/validate'
-import { navigate, selectPageSize } from './navigation'
+import { chooseSelectOption, navigate, selectPageSize } from './navigation'
 
 const id = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`
 const now = '2026-10-21T00:00:00Z'
@@ -470,7 +470,7 @@ test('未知知识库创建刷新后恢复原正文和原键，退出清理恢�
   expect(bodies[1]).toEqual(bodies[0])
   // 未知创建保持模态关闭保护；刷新退出编辑后仍保留原请求，登出必须清理这份记录。
   await page.reload()
-  await expect(page.getByRole('heading', { name: '我的知识库', exact: true })).toBeVisible()
+  await expect(page.getByRole('heading', { name: '知识库', exact: true })).toBeVisible()
   await page.getByRole('button', { name: '账号菜单', exact: true }).click()
   await page.getByRole('menuitem', { name: '退出登录', exact: true }).click()
   await expect
@@ -604,7 +604,7 @@ test('检索首次策略冲突解除表单锁定，HTTP408核对保留原键和�
   const panel = await sources(page)
   await panel.getByRole('tab', { name: '检索测试', exact: true }).click()
   const trial = panel.getByRole('region', { name: '来源检索试用' })
-  await trial.getByLabel('检索文稿', { exact: true }).selectOption(deck.id)
+  await chooseSelectOption(page, trial, '检索文稿', deck.title)
   await trial.getByLabel('检索关键词', { exact: true }).fill('收入')
   await trial.getByRole('button', { name: '试用检索', exact: true }).click()
   await expect(trial.getByRole('alert')).toContainText('来源策略已变化')
@@ -763,8 +763,8 @@ test('资料条件变化失败清空快照，状态和类型传到接口，索�
   await panel.getByRole('button', { name: '下一页', exact: true }).click()
   await expect(panel.getByText('第二页资料', { exact: true })).toBeVisible()
   await panel.getByLabel('搜索资料', { exact: true }).fill(' 年度 ')
-  await panel.getByLabel('资料状态', { exact: true }).selectOption('failed')
-  await panel.getByLabel('文件类型', { exact: true }).selectOption('pdf')
+  await chooseSelectOption(page, panel, '资料状态', '解析失败')
+  await chooseSelectOption(page, panel, '文件类型', 'PDF')
   await panel.getByRole('button', { name: '查询资料', exact: true }).click()
   await expect(panel.getByText('第二页资料', { exact: true })).toHaveCount(0)
   expect(last.get('query')).toBe('年度')
@@ -773,6 +773,14 @@ test('资料条件变化失败清空快照，状态和类型传到接口，索�
   expect(last.has('cursor')).toBe(false)
   const pager = panel.locator('.cursor-pager:has(#sourcedocuments-page-size)')
   await expect(pager.locator('.cursor-pager-summary')).toContainText('第 1 页')
+  await panel.getByLabel('搜索资料', { exact: true }).focus()
+  await panel.getByRole('button', { name: '清空输入', exact: true }).click()
+  await expect(panel.getByText('第一页资料', { exact: true })).toBeVisible()
+  expect(last.get('query')).toBe('')
+  expect(last.get('state')).toBe('failed')
+  expect(last.get('fileType')).toBe('pdf')
+  await panel.getByRole('button', { name: '清除筛选', exact: true }).click()
+  await expect.poll(() => last.has('state') || last.has('fileType')).toBe(false)
 })
 
 test('模板和定时首次故障不显示空库，定时撤权清除旧列表及分页', async ({ page }, info) => {
@@ -885,7 +893,9 @@ test('模板21个版本可达，分页及卡片切换保持身份，停用原ETa
     return false
   })
   await navigate(page, '模板与布局')
-  await expect(page.locator('.cursor-pager .el-select__selected-item').last()).toHaveText('10 条')
+  await expect(page.getByRole('combobox', { name: '每页条数', exact: true }).last()).toHaveText(
+    '10 条'
+  )
   await page.getByRole('button', { name: '下一页', exact: true }).click()
   await expect(page.getByText(/第 2 页/)).toBeVisible()
   await page.getByRole('button', { name: '上一页', exact: true }).click()
@@ -893,9 +903,10 @@ test('模板21个版本可达，分页及卡片切换保持身份，停用原ETa
   await page.getByRole('button', { name: '查看版本', exact: true }).click()
   await page.getByRole('button', { name: '加载更多模板版本' }).click()
   const lastVersion = page.getByRole('row').filter({ hasText: id(40) })
-  await lastVersion.getByText('版本编号', { exact: true }).click()
-  await expect(lastVersion.locator('details')).toHaveAttribute('open', '')
-  await expect(lastVersion.locator('details')).toContainText(id(40))
+  const versionTrigger = lastVersion.getByRole('button', { name: '版本编号', exact: true })
+  await versionTrigger.click()
+  await expect(versionTrigger).toHaveAttribute('aria-expanded', 'true')
+  await expect(lastVersion).toContainText(id(40))
   await page.getByText('共享与模板管理', { exact: true }).click()
   await page.getByRole('button', { name: '从发布版建立新草稿' }).click()
   await page.getByRole('button', { name: '核对原模板操作' }).click()
@@ -1183,7 +1194,7 @@ test('解析预览读取确切版本并定位，检索试用区分空结果、�
   for (const width of [1440, 1920, 2560]) {
     await page.setViewportSize({ width, height: 1000 })
     await page.evaluate(() => window.scrollTo(0, 0))
-    const nav = await page.getByRole('navigation', { name: '工作台导航' }).boundingBox()
+    const nav = await page.getByRole('navigation', { name: '主工作区' }).boundingBox()
     const heading = await panel.locator('.source-workspace-heading').boundingBox()
     const content = await panel.locator('.source-workspace-content').boundingBox()
     expect(nav && heading && content).toBeTruthy()
@@ -1221,7 +1232,7 @@ test('解析预览读取确切版本并定位，检索试用区分空结果、�
   await expect(panel.getByRole('alert')).toHaveCount(0)
   await panel.getByRole('tab', { name: '检索测试', exact: true }).click()
   const trial = panel.getByRole('region', { name: '来源检索试用' })
-  await trial.getByLabel('检索文稿', { exact: true }).selectOption(id(8))
+  await chooseSelectOption(page, trial, '检索文稿', '年度文稿')
   await trial.getByLabel('检索关键词', { exact: true }).fill(' 收入 ')
   await trial.getByRole('button', { name: '试用检索' }).click()
   await expect(trial.getByText('当前来源没有匹配内容。', { exact: true })).toBeVisible()
@@ -1254,8 +1265,8 @@ test('解析预览读取确切版本并定位，检索试用区分空结果、�
   policy.policy.mode = 'mixed'
   policy.policy.webSearch = true
   await trial.getByRole('button', { name: '重新检索' }).click()
-  await trial.getByLabel('检索文稿', { exact: true }).selectOption(id(8))
-  await trial.getByLabel('检索渠道', { exact: true }).selectOption('web')
+  await chooseSelectOption(page, trial, '检索文稿', '年度文稿')
+  await chooseSelectOption(page, trial, '检索渠道', '网页事实资料')
   await trial.getByRole('button', { name: '试用检索' }).click()
   await expect(trial.getByText('公开统计资料', { exact: true })).toBeVisible()
   await expect(trial.getByRole('link', { name: '打开网页来源' })).toHaveAttribute(
@@ -1358,7 +1369,9 @@ test('知识库分页和卡片视图保留身份、说明及管理入口', async
     }
   )
   await navigate(page, '我的知识库')
-  await expect(page.locator('.cursor-pager .el-select__selected-item').last()).toHaveText('10 条')
+  await expect(page.getByRole('combobox', { name: '每页条数', exact: true }).last()).toHaveText(
+    '10 条'
+  )
   await page.getByRole('button', { name: '下一页', exact: true }).click()
   await expect(page.getByText('下一页知识库', { exact: true })).toBeVisible()
   await page.getByRole('button', { name: '上一页', exact: true }).click()
@@ -1434,7 +1447,7 @@ test('模板共享使用当前ETag，未知回执读目标范围核对，只读�
   await navigate(page, '模板与布局')
   await page.getByRole('button', { name: '查看版本', exact: true }).click()
   await page.getByText('共享与模板管理', { exact: true }).click()
-  await page.getByLabel('共享范围', { exact: true }).selectOption(workspace.id)
+  await chooseSelectOption(page, page, '共享范围', '品牌团队')
   await page.getByRole('button', { name: '保存共享范围' }).click()
   await page.getByRole('button', { name: '核对原模板操作' }).click()
   expect(writes).toBe(1)

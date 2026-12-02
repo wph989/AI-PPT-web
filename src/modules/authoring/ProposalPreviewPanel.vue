@@ -1,31 +1,40 @@
 <template>
-  <section class="proposal-preview" aria-label="整组页面修改预览">
-    <ElButton :disabled="loading || disabled" @click="load" native-type="button">
+  <section class="space-y-3" aria-label="整组页面修改预览">
+    <Button variant="outline" size="sm" :disabled="loading || disabled" @click="load">
       {{ loading ? '正在准备预览…' : preview ? '重新核对页面预览' : '预览所有修改页面' }}
-    </ElButton>
-    <p v-if="error" role="alert" class="error">{{ error }}</p>
+    </Button>
+    <Alert v-if="error" tone="error">{{ error }}</Alert>
     <template v-if="preview && view">
       <template v-if="preview.structure">
-        <p class="structure-summary" role="status">
+        <p class="text-xs font-medium text-foreground" role="status">
           页面总数 {{ preview.structure.beforeSlideOrder.length }} →
           {{ preview.structure.afterSlideOrder.length }} 页；删除
           {{ preview.structure.removedPages.length }} 页。整组修改将作为一次操作应用。
         </p>
-        <p v-if="preview.structure.removedPages.length" class="deleted-range">
+        <p v-if="preview.structure.removedPages.length" class="text-xs text-destructive">
           删除范围：{{
             preview.structure.removedPages.map(({ page }) => originalLabel(page.slideId)).join('、')
           }}
         </p>
-        <p class="muted order-summary">
+        <p class="text-xs text-muted-foreground">
           应用后顺序：{{
             preview.structure.afterSlideOrder.map(originalLabel).join(' → ') || '文稿将没有页面'
           }}
         </p>
       </template>
-      <p v-else class="muted">共 {{ view.slides.length }} 页，将作为一次操作全部应用。</p>
+      <p v-else class="text-xs text-muted-foreground">
+        共 {{ view.slides.length }} 页，将作为一次操作全部应用。
+      </p>
       <div class="preview-pages">
-        <figure v-for="(slide, index) in view.slides" :key="slide.id">
-          <figcaption :class="{ 'deleted-range': entries[index].deleted }">
+        <figure
+          v-for="(slide, index) in view.slides"
+          :key="slide.id"
+          class="space-y-2 rounded-xl border border-border bg-secondary/40 p-2.5"
+        >
+          <figcaption
+            class="text-xs font-medium"
+            :class="entries[index].deleted ? 'text-destructive' : 'text-foreground'"
+          >
             {{
               entries[index].deleted
                 ? `将删除 · ${originalLabel(slide.id)}`
@@ -39,27 +48,43 @@
             @ready="renderedSlide"
             @failed="previewFailed"
           />
-          <details v-if="entries[index].page.notes">
-            <summary>{{ entries[index].deleted ? '原页演讲备注' : '候选演讲备注' }}</summary>
-            <p class="proposal-notes">{{ entries[index].page.notes }}</p>
-          </details>
-          <details v-if="entries[index].deleted && sourceBindings(entries[index].page).length">
-            <summary>
-              将随本页删除的来源绑定（{{ sourceBindings(entries[index].page).length }} 条）
-            </summary>
-            <ul>
-              <li v-for="binding in sourceBindings(entries[index].page)" :key="binding.bindingId">
-                {{ binding.locator || '未标注位置' }}
-              </li>
-            </ul>
-          </details>
+          <Accordion
+            v-if="
+              entries[index].page.notes ||
+              (entries[index].deleted && sourceBindings(entries[index].page).length)
+            "
+          >
+            <AccordionItem
+              v-if="entries[index].page.notes"
+              :title="entries[index].deleted ? '原页演讲备注' : '候选演讲备注'"
+              value="notes"
+            >
+              <p class="text-xs whitespace-pre-wrap text-muted-foreground">
+                {{ entries[index].page.notes }}
+              </p>
+            </AccordionItem>
+            <AccordionItem
+              v-if="entries[index].deleted && sourceBindings(entries[index].page).length"
+              :title="`将随本页删除的来源绑定（${sourceBindings(entries[index].page).length} 条）`"
+              value="bindings"
+            >
+              <ul class="space-y-1 text-xs text-muted-foreground">
+                <li v-for="binding in sourceBindings(entries[index].page)" :key="binding.bindingId">
+                  {{ binding.locator || '未标注位置' }}
+                </li>
+              </ul>
+            </AccordionItem>
+          </Accordion>
         </figure>
       </div>
     </template>
   </section>
 </template>
 <script setup lang="ts">
-import { ElButton } from 'element-plus'
+import Accordion from '@/components/ui/Accordion.vue'
+import AccordionItem from '@/components/ui/AccordionItem.vue'
+import Alert from '@/components/ui/Alert.vue'
+import Button from '@/components/ui/Button.vue'
 
 import { computed, onBeforeUnmount, ref, shallowRef, watch } from 'vue'
 import type { DocumentModel, DocumentPage, Proposal, ProposalPreview } from '@aippt/protocol/types'

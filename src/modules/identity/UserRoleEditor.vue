@@ -1,71 +1,86 @@
 <template>
-  <EditorDrawer
-    class="binding-editor management-editor"
-    labelledby="bindings-title"
-    :aria-busy="busy"
-    @dismiss="dismiss"
-  >
-    <header class="editor-topline">
-      <h3 id="bindings-title" tabindex="-1">分配角色</h3>
-      <ElButton
-        aria-label="关闭角色分配"
-        :disabled="!!closeReason"
-        :title="closeReason || undefined"
-        native-type="button"
-        @click="emit('close')"
-      >
-        <AppIcon name="close" />
-      </ElButton>
-    </header>
-    <p class="editor-resource">
-      用户 ID <span>{{ userId }}</span>
-    </p>
-    <p v-if="error" class="error" role="alert">{{ error }}</p>
-    <p v-if="notice" class="design-notice" role="status">{{ notice }}</p>
-    <div v-if="catalogError && !catalog" class="error" role="alert">
-      <p>{{ catalogError }}</p>
-      <ElButton :disabled="catalogBusy" native-type="button" @click="loadCatalog">
-        重试读取角色目录
-      </ElButton>
-    </div>
-    <label
-      >绑定范围<select v-model="scope" :disabled="busy || unknown" @change="draft.load(true)">
-        <option value="personal">个人业务</option>
-        <option value="platform">平台管理</option>
-      </select></label
-    >
-    <form @submit.prevent="save">
-      <fieldset :disabled="busy || unknown || !etag">
-        <legend>当前范围的角色集合</legend>
-        <label v-for="role in scopedRoles" :key="role.id"
-          ><input v-model="selected" type="checkbox" :value="role.id" />{{ role.name }}
-          <small>{{ role.code }}</small></label
+  <Sheet labelledby="bindings-title" :aria-busy="busy" @dismiss="dismiss">
+    <div class="space-y-5">
+      <header class="flex items-center justify-between gap-4 border-b border-border pb-4">
+        <h3
+          id="bindings-title"
+          tabindex="-1"
+          class="text-lg font-semibold text-foreground focus:outline-none"
         >
-      </fieldset>
-      <p class="muted">保存会完整替换当前范围的绑定。个人与平台范围分别保存。</p>
-      <div class="editor-actions">
-        <ElButton
-          :disabled="!!saveReason"
-          :title="saveReason || undefined"
-          native-type="submit"
-          type="primary"
+          分配角色
+        </h3>
+        <Button
+          variant="ghost"
+          size="icon-sm"
+          aria-label="关闭角色分配"
+          :disabled="!!closeReason"
+          :title="closeReason || undefined"
+          @click="emit('close')"
         >
-          保存角色绑定
-        </ElButton>
-        <ElButton :disabled="busy" native-type="button" @click="draft.load(staleDraft)">
-          {{ unknown ? '核对绑定结果' : staleDraft ? '重新读取绑定' : '读取当前绑定并保留草稿' }}
-        </ElButton>
+          <X class="size-4" aria-hidden="true" />
+        </Button>
+      </header>
+      <p class="text-xs text-muted-foreground">
+        用户 ID <span class="font-mono text-foreground">{{ userId }}</span>
+      </p>
+      <Alert v-if="error" tone="error">{{ error }}</Alert>
+      <Alert v-if="notice" tone="info" role="status">{{ notice }}</Alert>
+      <Alert v-if="catalogError && !catalog" tone="error">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <span>{{ catalogError }}</span>
+          <Button variant="outline" size="sm" :disabled="catalogBusy" @click="loadCatalog">
+            重试读取角色目录
+          </Button>
+        </div>
+      </Alert>
+      <div class="max-w-xs space-y-1.5">
+        <label :for="scopeId" class="block text-sm font-medium text-foreground">绑定范围</label>
+        <Select
+          :id="scopeId"
+          v-model="scope"
+          :options="scopeOptions"
+          :disabled="busy || unknown"
+          class="w-full"
+          @change="draft.load(true)"
+        />
       </div>
-    </form>
-  </EditorDrawer>
+      <form class="space-y-4" @submit.prevent="save">
+        <fieldset
+          :disabled="busy || unknown || !etag"
+          class="space-y-3 rounded-xl border border-border bg-secondary/25 p-4"
+        >
+          <legend class="px-1 text-xs font-semibold text-foreground">当前范围的角色集合</legend>
+          <CheckboxGroup
+            v-model="selected"
+            :options="scopedRoleOptions"
+            :disabled="busy || unknown || !etag"
+          />
+        </fieldset>
+        <p class="text-xs text-muted-foreground">
+          保存会完整替换当前范围的绑定。个人与平台范围分别保存。
+        </p>
+        <div class="flex flex-wrap items-center gap-2.5">
+          <Button :disabled="!!saveReason" :title="saveReason || undefined" type="submit" size="sm">
+            保存角色绑定
+          </Button>
+          <Button variant="outline" size="sm" :disabled="busy" @click="draft.load(staleDraft)">
+            {{ unknown ? '核对绑定结果' : staleDraft ? '重新读取绑定' : '读取当前绑定并保留草稿' }}
+          </Button>
+        </div>
+      </form>
+    </div>
+  </Sheet>
 </template>
 <script setup lang="ts">
-import { computed, onMounted, ref } from 'vue'
-import { ElButton } from 'element-plus'
+import { computed, onMounted, ref, useId } from 'vue'
 import type { Role, RoleList, UserRoleList } from '@aippt/protocol/types'
+import { X } from '@lucide/vue'
+import Alert from '@/components/ui/Alert.vue'
+import Button from '@/components/ui/Button.vue'
+import CheckboxGroup from '@/components/ui/CheckboxGroup.vue'
+import Select from '@/components/ui/Select.vue'
+import Sheet from '@/components/ui/Sheet.vue'
 import { api } from '../shared/api'
-import AppIcon from '../ui/AppIcon.vue'
-import EditorDrawer from '../ui/EditorDrawer.vue'
 import { cursorQuery, readAllPages } from './cursor-pages'
 import { sameIds, useVersionedDraft } from '../shared/versioned-draft'
 
@@ -81,6 +96,11 @@ const props = defineProps<{
 const emit = defineEmits<{ close: []; changed: [] }>()
 
 type Scope = 'personal' | 'platform'
+const scopeId = useId()
+const scopeOptions = [
+  { label: '个人业务', value: 'personal' as const },
+  { label: '平台管理', value: 'platform' as const },
+]
 const scope = ref<Scope>('personal'),
   selected = ref<string[]>([]),
   /** 草稿取自哪个范围。换范围后读取失败时草稿还是旧范围的，下一次读到必须重新取用。 */
@@ -93,6 +113,13 @@ const scopedRoles = computed(() =>
   (catalog.value ?? []).filter(
     (role) => role.scope === (scope.value === 'platform' ? 'platform' : 'business')
   )
+)
+const scopedRoleOptions = computed(() =>
+  scopedRoles.value.map((role) => ({
+    label: role.name,
+    value: role.id,
+    description: role.code,
+  }))
 )
 const roleName = (id: string) => catalog.value?.find((role) => role.id === id)?.name ?? id
 

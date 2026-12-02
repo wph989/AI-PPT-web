@@ -48,8 +48,7 @@ function result(status: Citation['status'] = 'valid', nextCursor: string | null 
 async function panel(workspaceId?: string) {
   const wrapper = mount(CitationPanel, { props: { deckId: 'deck-a', revision: 1, workspaceId } })
   wrappers.push(wrapper)
-  wrapper.get('details').element.open = true
-  await wrapper.get('details').trigger('toggle')
+  await wrapper.get('button[aria-expanded]').trigger('click')
   await flushPromises()
   return wrapper
 }
@@ -67,12 +66,18 @@ it('采用服务端当前状态；失败清除旧有效结论，重试空结果�
   expect(wrapper.text()).toContain('当前引用有效')
   expect(wrapper.text()).not.toContain('私有摘录')
   request.mockRejectedValueOnce(new ApiError(503, 'UNAVAILABLE', '暂时无法读取引用', null))
-  await wrapper.get('button').trigger('click')
+  await wrapper
+    .findAll('button')
+    .find((button) => button.text().includes('刷新引用状态'))!
+    .trigger('click')
   await flushPromises()
   expect(wrapper.text()).toContain('暂时无法读取引用')
   expect(wrapper.text()).not.toContain('经营报告')
   request.mockResolvedValueOnce({ ...result(), data: { ...result().data, items: [] } })
-  await wrapper.get('button').trigger('click')
+  await wrapper
+    .findAll('button')
+    .find((button) => button.text().includes('刷新引用状态'))!
+    .trigger('click')
   await flushPromises()
   expect(wrapper.text()).toContain('当前正文没有来源引用。')
 })
@@ -114,7 +119,10 @@ it('沿原游标加载更多；来源移除/策略变化有文字说明，切文
     })
     .mockResolvedValueOnce(result('needs_review'))
   const wrapper = await panel()
-  await wrapper.findAll('button')[1].trigger('click')
+  await wrapper
+    .findAll('button')
+    .find((button) => button.text().includes('加载更多引用'))!
+    .trigger('click')
   await flushPromises()
   expect(request.mock.calls[1][0]).toContain('cursor=page-2')
   expect(wrapper.text()).toContain('来源已移除')
@@ -135,7 +143,10 @@ it('仅撤销source.read即清除已显示引用和游标，迟到分页不能�
   expect(wrapper.text()).toContain('经营报告')
   const pending = deferred()
   request.mockImplementationOnce(() => pending.promise)
-  await wrapper.findAll('button')[1].trigger('click')
+  await wrapper
+    .findAll('button')
+    .find((button) => button.text().includes('加载更多引用'))!
+    .trigger('click')
   useSession().me!.personalActions = ['deck.read']
   await flushPromises()
   expect(wrapper.text()).toContain('当前账号没有文稿引用读取权限。')
@@ -174,7 +185,10 @@ it('团队不在列表首页且个人没有来源授权时，依据当前团队�
   request
     .mockImplementationOnce(() => Promise.resolve(team))
     .mockImplementationOnce(() => pending.promise)
-  await wrapper.get('button').trigger('click')
+  await wrapper
+    .findAll('button')
+    .find((button) => button.text().includes('刷新引用状态'))!
+    .trigger('click')
   await flushPromises()
   revoked = true
   // 会话重新读取时即使个人动作相同，也必须重新核对团队授权。

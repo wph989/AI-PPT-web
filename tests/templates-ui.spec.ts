@@ -2,7 +2,7 @@ import { protocolResponse } from './protocol-fixture'
 import { expect, test, type Page, type TestInfo } from '@playwright/test'
 import type { Template, TemplateVersion, TemplatePreviewBundle } from '@aippt/protocol/types'
 import { publicValidator } from '@aippt/protocol/validate'
-import { navigate, selectPageSize } from './navigation'
+import { chooseSelectOption, navigate, selectPageSize } from './navigation'
 import { draftFixture } from './page-draft-fixture'
 
 const owner = '00000000-0000-4000-8000-000000000001',
@@ -296,7 +296,7 @@ test('缓存返回团队模板核对权限，撤权只读且失败重试保留�
   })
   f.template = { ...f.template, workspaceId: teamId, visibility: 'workspace' }
   f.entries = [f.template]
-  await page.getByLabel('模板范围').selectOption(teamId)
+  await chooseSelectOption(page, page, '模板范围', '品牌团队')
   await page.getByRole('button', { name: '查看版本', exact: true }).click()
   await page.getByText('共享与模板管理', { exact: true }).click()
   await expect(page.getByRole('button', { name: '停用模板', exact: true })).toBeEnabled()
@@ -392,7 +392,7 @@ test('布局映射并置真实PPTist预览，槽位高亮随布局切换', async
       .locator('.mapping-workspace')
       .screenshot({ path: info.outputPath(`mapping-preview-${width}.png`) })
   }
-  await page.getByRole('combobox', { name: '当前布局', exact: true }).selectOption('1')
+  await chooseSelectOption(page, page, '当前布局', /^布局 2 ·/)
   await page.getByRole('button', { name: '在画面中查看槽位 1' }).click()
   await expect(page.getByText('已高亮所选槽位', { exact: true })).toBeVisible()
   expect(f.writes).toHaveLength(0)
@@ -446,10 +446,12 @@ test('P09逐布局编辑、重新确认、草稿保护、加载更多及修订�
   await openReport(page)
   await page.getByLabel('最大字数', { exact: true }).fill('48')
   await expect(page.getByLabel('确认布局 1 的槽位语义')).not.toBeChecked()
-  await expect(page.locator('.template-scope-field select')).toBeDisabled()
+  await expect(
+    page.getByRole('combobox', { name: '模板范围', exact: true, includeHidden: true })
+  ).toBeDisabled()
   await expect(page.getByRole('button', { name: '返回模板列表', exact: true })).toBeDisabled()
   await expect(page.getByRole('button', { name: '验证当前版本', exact: true })).toBeDisabled()
-  await page.getByRole('combobox', { name: '当前布局', exact: true }).selectOption('1')
+  await chooseSelectOption(page, page, '当前布局', /^布局 2 ·/)
   await expect(page.getByLabel('最大字数', { exact: true })).toHaveValue('160')
   await page.getByLabel('固定内容', { exact: true }).check()
   await expect(page.getByLabel('确认布局 2 的槽位语义')).not.toBeChecked()
@@ -463,7 +465,7 @@ test('P09逐布局编辑、重新确认、草稿保护、加载更多及修订�
   await expect(page.getByLabel('固定内容', { exact: true })).toBeChecked()
   await expect(page.getByRole('button', { name: '返回模板列表', exact: true })).toBeDisabled()
   await screenshots(page, info, 'p09-layout', '.version-details')
-  await page.getByRole('combobox', { name: '当前布局', exact: true }).selectOption('0')
+  await chooseSelectOption(page, page, '当前布局', /^布局 1 ·/)
   await expect(page.getByLabel('最大字数', { exact: true })).toHaveValue('48')
   f.version = { ...f.version, revision: 2 }
   await page.getByRole('button', { name: '刷新状态', exact: true }).click()
@@ -471,7 +473,7 @@ test('P09逐布局编辑、重新确认、草稿保护、加载更多及修订�
   await expect(page.getByRole('button', { name: '保存布局确认', exact: true })).toBeDisabled()
   await page.getByRole('button', { name: '放弃未保存修改', exact: true }).click()
   await expect(page.getByLabel('最大字数', { exact: true })).toHaveValue('40')
-  await page.getByLabel('槽位 1 用途').selectOption('body')
+  await chooseSelectOption(page, page, '槽位 1 用途', '正文')
   await page
     .getByRole('group', { name: '槽位 1 溢出策略', exact: true })
     .getByLabel('改写', { exact: true })
@@ -528,7 +530,7 @@ test('P09只读用户可逐布局查看用途、容量、固定内容及溢出�
   await expect(page.getByLabel('最大字数', { exact: true })).toBeDisabled()
   await expect(page.getByLabel('最大字数', { exact: true })).toHaveValue('40')
   await expect(page.getByText(/溢出策略：拆页、提示溢出/)).toBeVisible()
-  await page.getByRole('combobox', { name: '当前布局', exact: true }).selectOption('1')
+  await chooseSelectOption(page, page, '当前布局', /^布局 2 ·/)
   await expect(page.getByLabel('最大字数', { exact: true })).toHaveValue('160')
   await expect(page.getByRole('button', { name: '保存布局确认', exact: true })).toHaveCount(0)
   await screenshots(page, info, 'p09-readonly', '.version-details')
@@ -596,14 +598,14 @@ test('P07共享成功移出原范围并可在目标团队继续查看', async ({
   const f = await fixture(page)
   await page.getByRole('button', { name: '查看版本', exact: true }).first().click()
   await page.getByText('共享与模板管理', { exact: true }).click()
-  await page.getByRole('combobox', { name: '共享范围', exact: true }).selectOption(teamId)
+  await chooseSelectOption(page, page, '共享范围', '品牌团队')
   await screenshots(page, info, 'p28-sharing', '.resource-editor')
   await page.getByRole('button', { name: '保存共享范围', exact: true }).click()
   await expect(page.getByRole('region', { name: '经营分析品牌模板 · 版本' })).toHaveCount(0)
   await expect(page.getByText('当前暂无可用模板。', { exact: true })).toBeVisible()
   expect(f.writes[0]!.body).toEqual({ visibility: 'workspace', workspaceId: teamId })
   f.entries = [f.template]
-  await page.getByRole('combobox', { name: '模板范围', exact: true }).selectOption(teamId)
+  await chooseSelectOption(page, page, '模板范围', '品牌团队')
   await expect(page.getByRole('heading', { name: '经营分析品牌模板', exact: true })).toBeVisible()
   await page.getByRole('button', { name: '查看版本', exact: true }).first().click()
   await expect(page.getByRole('region', { name: '经营分析品牌模板 · 版本' })).toBeVisible()

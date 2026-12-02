@@ -22,5 +22,5 @@ export default defineConfig({
     alias: { '@': fileURLToPath(new URL('./src', import.meta.url)) },
   },
   plugins: [vue(), Icons({ compiler: 'vue3', autoInstall: false })],
-  test: { include: ['src/modules/**/*.test.ts'] },
+  test: { include: ['src/modules/**/*.test.ts', 'src/components/**/*.test.ts'] },
 })

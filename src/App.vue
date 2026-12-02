@@ -1,213 +1,269 @@
 <template>
-  <ElConfigProvider :locale="zhCn">
-    <div class="product-app">
-      <ProtocolNotice />
-      <main v-if="!session.ready" class="session-loading">
-        <ElSkeleton :rows="4" animated />
-        <p role="status">正在读取安全会话…</p>
-      </main>
-      <main v-else-if="!session.me" class="login-layout">
-        <section class="login-card" aria-label="页序登录">
-          <span class="login-brand"><AppIcon name="file" />页序</span>
-          <h1>让好想法，清晰呈现。</h1>
-          <p class="muted">整理资料、与 AI 协作，在同一空间完成演示文稿。</p>
+  <div class="product-app min-h-dvh bg-background text-foreground">
+    <ProtocolNotice />
+    <main v-if="!session.ready" class="mx-auto max-w-lg px-6 py-32 space-y-4">
+      <div class="space-y-2.5">
+        <Skeleton class="h-5 w-1/3" />
+        <Skeleton class="h-4 w-full" />
+        <Skeleton class="h-4 w-5/6" />
+        <Skeleton class="h-4 w-2/3" />
+      </div>
+      <p role="status" class="text-sm text-muted-foreground">正在读取安全会话…</p>
+    </main>
+
+    <main
+      v-else-if="!session.me"
+      class="min-h-dvh grid grid-cols-1 lg:grid-cols-[minmax(420px,520px)_1fr] bg-background"
+    >
+      <section
+        class="flex flex-col justify-center px-10 py-14 lg:px-16 bg-card border-r border-border"
+        aria-label="页序登录"
+      >
+        <div class="mx-auto w-full max-w-[360px]">
+          <div class="mb-8 inline-flex items-center gap-2.5">
+            <span
+              class="inline-flex size-8 items-center justify-center rounded-xl bg-gradient-to-br from-indigo-600 to-violet-600 text-white shadow-sm"
+              aria-hidden="true"
+            >
+              <AppIcon name="file" />
+            </span>
+            <span class="text-base font-semibold tracking-tight text-foreground">页序</span>
+          </div>
+
+          <h1 class="text-2xl font-semibold tracking-tight text-foreground">
+            让好想法，清晰呈现。
+          </h1>
+          <p class="mt-2 mb-7 text-sm leading-relaxed text-muted-foreground">
+            整理资料、与 AI 协作，在温暖专一的画布工作室完成演示文稿。
+          </p>
+
           <LocalLoginForm />
-          <ElButton size="large" :loading="session.busy" @click="session.login"
-            >{{ session.busy ? '正在连接身份服务…' : '使用组织账号登录' }}<AppIcon name="arrow"
-          /></ElButton>
-          <p class="login-account-note">已开通组织账号时，也可使用组织身份服务登录。</p>
-          <ElAlert
-            v-if="session.error"
-            :title="session.error"
-            type="error"
-            :closable="false"
-            show-icon
-          />
-        </section>
-        <aside class="login-visual" aria-label="创作流程">
-          <h2>从资料到演示，<br />让思路顺畅流动。</h2>
-          <ol class="login-workflow">
-            <li>
-              <AppIcon name="book" />
-              <div>
-                <strong>汇集你的知识</strong>
-                <p>让团队资料成为内容依据。</p>
+
+          <div class="relative my-5 flex items-center">
+            <span class="h-px flex-1 bg-border" />
+            <span class="px-3 text-xs text-muted-foreground">或</span>
+            <span class="h-px flex-1 bg-border" />
+          </div>
+
+          <Button
+            variant="outline"
+            size="lg"
+            class="w-full"
+            :loading="session.busy"
+            @click="session.login"
+          >
+            {{ session.busy ? '正在连接身份服务…' : '使用组织账号登录' }}
+            <AppIcon name="arrow" />
+          </Button>
+          <p class="mt-2.5 text-xs text-muted-foreground">
+            已开通组织账号时，也可使用组织身份服务登录。
+          </p>
+
+          <Alert v-if="session.error" tone="error" class="mt-4">
+            {{ session.error }}
+          </Alert>
+        </div>
+      </section>
+
+      <aside
+        class="login-visual hidden lg:flex flex-col justify-between p-16 bg-gradient-to-br from-[#FBF9F5] via-[#F5F3EC] to-[#EEF0F8] text-foreground"
+        aria-label="创作流程"
+      >
+        <div class="max-w-xl space-y-8 my-auto">
+          <div class="space-y-3">
+            <Badge tone="brand">Pagecraft Studio</Badge>
+            <h2 class="text-3xl font-semibold tracking-tight leading-snug text-foreground">
+              从资料到演示，<br />在一块画布从容完成。
+            </h2>
+          </div>
+
+          <ol class="space-y-4">
+            <li
+              class="flex items-start gap-4 rounded-2xl border border-border/80 bg-card/85 p-5 shadow-2xs"
+            >
+              <div
+                class="mt-0.5 flex size-9 shrink-0 items-center justify-center rounded-xl bg-indigo-50 text-indigo-600"
+              >
+                <AppIcon name="book" />
+              </div>
+              <div class="space-y-1">
+                <strong class="block text-sm font-semibold text-foreground">挂接事实依据</strong>
+                <p class="text-sm text-muted-foreground leading-relaxed">
+                  企业资料直连大纲，引用来源清晰可溯，避免空泛编造。
+                </p>
               </div>
             </li>
-            <li>
-              <AppIcon name="magic" />
-              <div>
-                <strong>与 AI 一起创作</strong>
-                <p>围绕主题梳理结构与表达。</p>
+            <li
+              class="flex items-start gap-4 rounded-2xl border border-border/80 bg-card/85 p-5 shadow-2xs"
+            >
+              <div
+                class="mt-0.5 flex size-9 shrink-0 items-center justify-center rounded-xl bg-indigo-50 text-indigo-600"
+              >
+                <AppIcon name="magic" />
+              </div>
+              <div class="space-y-1">
+                <strong class="block text-sm font-semibold text-foreground">AI 对话同屏精修</strong>
+                <p class="text-sm text-muted-foreground leading-relaxed">
+                  页面提案即时对照预览与采用，直接在画布里打磨细节。
+                </p>
               </div>
             </li>
-            <li>
-              <AppIcon name="layout" />
-              <div>
-                <strong>在画布上打磨</strong>
-                <p>使用 PPTist 编辑，保存并导出 PPTX。</p>
+            <li
+              class="flex items-start gap-4 rounded-2xl border border-border/80 bg-card/85 p-5 shadow-2xs"
+            >
+              <div
+                class="mt-0.5 flex size-9 shrink-0 items-center justify-center rounded-xl bg-indigo-50 text-indigo-600"
+              >
+                <AppIcon name="layout" />
+              </div>
+              <div class="space-y-1">
+                <strong class="block text-sm font-semibold text-foreground"
+                  >原生 PPTX 流畅交付</strong
+                >
+                <p class="text-sm text-muted-foreground leading-relaxed">
+                  版式、图表与文本保持原生可编辑，一键导出随时交付。
+                </p>
               </div>
             </li>
           </ol>
-          <span class="login-wordmark">页序 / PAGECRAFT</span>
-        </aside>
-      </main>
-      <ApplicationShell
-        v-else
-        :active="activeGroup"
-        :title="currentTitle"
-        :groups="navigationGroups"
-        :user-name="session.me.user.displayName"
-        :management="managementMode"
-        :can-create="!!canCreateDeck"
-        :busy="session.busy"
-        :editing="authoringEditing"
+        </div>
+
+        <span class="text-xs font-medium tracking-widest uppercase text-muted-foreground">
+          PAGECRAFT · 页序创作工作室
+        </span>
+      </aside>
+    </main>
+
+    <ApplicationShell
+      v-else
+      :active="activeGroup"
+      :title="currentTitle"
+      :items="navItems"
+      :user-name="session.me.user.displayName"
+      :management="managementMode"
+      :can-downloads="canDownloads"
+      :busy="session.busy"
+      :editing="authoringEditing"
+      @navigate="navigate"
+      @intent="prefetchView"
+      @logout="session.logout"
+    >
+      <WorkbenchHome
+        v-if="workspace === 'home'"
+        ref="workbench"
+        :revision="libraryRevision"
+        @choose-import="choosePptxFile"
         @navigate="navigate"
-        @intent="prefetchView"
-        @create="createPresentation"
-        @logout="session.logout"
-      >
-        <!-- 缓存随会话销毁；切换分区只隐藏容器，避免连同定时草稿一起卸载。 -->
-        <section v-show="isTaskView(view)" class="design-page task-workspace">
-          <PageHeader
-            :title="view === 'schedules' ? '定时任务' : '任务中心'"
-            :description="
-              view === 'schedules'
-                ? '管理定时执行规则，查看每次触发结果。'
-                : '跟踪创作与处理进度，继续等待处理的任务。'
-            "
-          />
-          <TaskCenter v-if="view === 'tasks'" @open-deck="openConversation" />
-          <KeepAlive><ScheduleCenter v-if="view === 'schedules'" /></KeepAlive>
-        </section>
-        <section v-if="view === 'runtime'" class="design-page">
-          <PageHeader
-            title="平台运行"
-            description="查看服务和队列，配置执行容量与运行策略。"
-          /><RuntimeSettings />
-        </section>
-        <KeepAlive
-          ><AiManagement v-if="isAiView(view)" :view="aiTab" @navigate="navigateAi"
-        /></KeepAlive>
-        <KeepAlive
-          ><IdentitySettings
-            v-if="isIdentityView(view)"
-            :key="session.me.user.id"
-            :view="identityTab"
-            @navigate="navigateIdentity"
-        /></KeepAlive>
-        <WorkbenchHome
-          ref="workbench"
-          v-if="view === 'home'"
-          @choose-import="choosePptxFile"
+        @open="openConversation"
+        @create-blank="openCreateDeck"
+      />
+
+      <KeepAlive>
+        <ConversationWorkspace
+          v-if="workspace === 'authoring' && conversationDeckId"
+          ref="conversationWorkspace"
+          :key="conversationDeckId"
+          :deck-id="conversationDeckId"
+          :save-version-request="saveVersionRequest"
+          @close="navigate('home')"
+          @editing="authoringEditing = $event"
+        />
+      </KeepAlive>
+
+      <KeepAlive>
+        <TemplateCatalog
+          v-if="workspace === 'templates'"
+          ref="templateCatalog"
+          @start="startFromTemplate"
+        />
+      </KeepAlive>
+
+      <KeepAlive>
+        <KnowledgeCatalog v-if="workspace === 'knowledge'" />
+      </KeepAlive>
+
+      <KeepAlive>
+        <SystemConsole
+          v-if="workspace === 'console'"
+          :section="consoleSection"
+          :ai-tab="aiTab"
+          :identity-tab="identityTab"
+          :user-id="session.me.user.id"
+          :can-tasks-section="canTasksSection"
+          :can-ai-section="canAiSection"
+          :can-downloads="canDownloads"
+          :can-runtime="canRuntime"
+          :ai-entry-view="aiEntryView"
           @navigate="navigate"
-          @open="openConversation"
-          @create-blank="openCreateDeck"
+          @navigate-ai="navigateAi"
+          @navigate-identity="navigateIdentity"
+          @open-deck="openConversation"
         />
-        <section v-if="view === 'library'" class="design-page library-page">
-          <PageHeader title="我的演示文稿" description="继续创作，或管理文稿版本、归档与导出。" />
-          <DeckOverview
-            :key="libraryRevision"
-            @downloads="navigate('downloads')"
-            @open="openConversation"
-            @choose-import="choosePptxFile"
-          />
-        </section>
-        <DownloadRecords v-if="view === 'downloads'" @back="navigate('library')" />
-        <KeepAlive
-          ><ConversationWorkspace
-            ref="conversationWorkspace"
-            v-if="view === 'authoring' && conversationDeckId"
-            :key="conversationDeckId"
-            :deck-id="conversationDeckId"
-            :save-version-request="saveVersionRequest"
-            @close="navigate('library')"
-            @editing="authoringEditing = $event"
-        /></KeepAlive>
-        <KeepAlive
-          ><TemplateCatalog
-            ref="templateCatalog"
-            v-if="view === 'templates'"
-            @start="startFromTemplate"
-        /></KeepAlive>
-        <KeepAlive><KnowledgeCatalog v-if="view === 'knowledge'" /></KeepAlive>
-        <input
-          ref="importPicker"
-          class="sr-only"
-          type="file"
-          accept=".pptx"
-          aria-label="选择导入的PPTX"
-          @change="pickImport"
-          @cancel="importPickerTrigger = null"
-        />
-        <DeckCreateDialog
-          v-if="createDeckOpen"
-          :key="session.me.user.id"
-          :trigger="createDeckTrigger"
-          :template-version-id="createTemplateVersionId"
-          :template-workspace-id="createTemplateWorkspaceId"
-          @close="createDeckOpen = false"
-          @created="deckCreated"
-        />
-        <PptxImportWorkspace
-          v-if="pendingImportFile"
-          :file="pendingImportFile"
-          :trigger="importTrigger"
-          @close="pendingImportFile = null"
-          @imported="cloudImportCompleted"
-        />
-      </ApplicationShell>
-    </div>
-  </ElConfigProvider>
+      </KeepAlive>
+
+      <input
+        ref="importPicker"
+        class="sr-only"
+        type="file"
+        accept=".pptx"
+        aria-label="选择导入的PPTX"
+        @change="pickImport"
+        @cancel="importPickerTrigger = null"
+      />
+      <DeckCreateDialog
+        v-if="createDeckOpen"
+        :key="session.me.user.id"
+        :trigger="createDeckTrigger"
+        :template-version-id="createTemplateVersionId"
+        :template-workspace-id="createTemplateWorkspaceId"
+        @close="createDeckOpen = false"
+        @created="deckCreated"
+      />
+      <PptxImportWorkspace
+        v-if="pendingImportFile"
+        :file="pendingImportFile"
+        :trigger="importTrigger"
+        @close="pendingImportFile = null"
+        @imported="cloudImportCompleted"
+      />
+    </ApplicationShell>
+  </div>
 </template>
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, shallowRef, watch } from 'vue'
-import { readLocation, writeLocation, type View } from './modules/shared/page-location'
+import {
+  canLeaveRoute,
+  readLocation,
+  restoreRouteScroll,
+  saveRouteScroll,
+  writeLocation,
+} from './modules/core/router'
 import { useSession } from './modules/identity/session'
 import ProtocolNotice from './modules/shared/ProtocolNotice.vue'
+import { primaryWorkspaceOf, type View } from './modules/shared/page-location'
 import LocalLoginForm from './modules/identity/LocalLoginForm.vue'
 import WorkbenchHome from './modules/workbench/WorkbenchHome.vue'
-import DeckOverview from './modules/workbench/DeckOverview.vue'
 import DeckCreateDialog from './modules/workbench/DeckCreateDialog.vue'
 import type { Deck } from '@aippt/protocol/types'
 import { loadEditorWorkspace } from './modules/editor/load-editor-workspace'
 import { asyncView } from './modules/ui/async-view'
-import './modules/ui/workspace.css'
-import './modules/ui/element-plus-styles'
-import zhCn from 'element-plus/es/locale/lang/zh-cn'
-import { ElAlert, ElButton, ElConfigProvider, ElSkeleton } from 'element-plus'
-import ApplicationShell, { type CreationAction } from './modules/ui/ApplicationShell.vue'
+import Alert from '@/components/ui/Alert.vue'
+import Badge from '@/components/ui/Badge.vue'
+import Button from '@/components/ui/Button.vue'
+import Skeleton from '@/components/ui/Skeleton.vue'
+import ApplicationShell from './modules/ui/ApplicationShell.vue'
 import AppIcon from './modules/ui/AppIcon.vue'
-import PageHeader from './modules/ui/PageHeader.vue'
-import {
-  aiViewOf,
-  identityViewOf,
-  isAiView,
-  isIdentityView,
-  isTaskView,
-  useAppNavigation,
-} from './modules/ui/app-navigation'
-// 入口只携带登录页和创作工作台；其余页面在进入时加载，并在侧栏入口获得指针或焦点时预取。
-const loadTaskCenter = () => import('./modules/tasks/TaskCenter.vue')
-const loadScheduleCenter = () => import('./modules/tasks/ScheduleCenter.vue')
-const loadRuntimeSettings = () => import('./modules/settings/RuntimeSettings.vue')
-const loadAiManagement = () => import('./modules/settings/AiManagement.vue')
-const loadIdentitySettings = () => import('./modules/identity/IdentitySettings.vue')
+import { aiViewOf, identityViewOf, isAiView, useAppNavigation } from './modules/ui/app-navigation'
+
 const loadTemplateCatalog = () => import('./modules/templates/TemplateCatalog.vue')
 const loadKnowledgeCatalog = () => import('./modules/knowledge/KnowledgeCatalog.vue')
-const TaskCenter = asyncView(loadTaskCenter, { label: '任务中心' })
-const ScheduleCenter = asyncView(loadScheduleCenter, { label: '定时任务' })
-const RuntimeSettings = asyncView(loadRuntimeSettings, { label: '平台运行' })
-const AiManagement = asyncView(loadAiManagement, { label: 'AI 管理' })
-const IdentitySettings = asyncView(loadIdentitySettings, { label: '成员与权限' })
-const TemplateCatalog = asyncView(loadTemplateCatalog, { label: '模板与布局' })
-const KnowledgeCatalog = asyncView(loadKnowledgeCatalog, { label: '我的知识库' })
-const DownloadRecords = asyncView(() => import('./modules/exports/DownloadRecords.vue'), {
-  label: '下载记录',
-})
+const loadSystemConsole = () => import('./modules/console/SystemConsole.vue')
+const TemplateCatalog = asyncView(loadTemplateCatalog, { label: '模板库' })
+const KnowledgeCatalog = asyncView(loadKnowledgeCatalog, { label: '知识库' })
+const SystemConsole = asyncView(loadSystemConsole, { label: '设置与后台' })
 const ConversationWorkspace = asyncView(
   () => import('./modules/authoring/ConversationWorkspace.vue'),
-  { label: '文稿工作区' }
+  { label: '创作工作室' }
 )
 const pendingImportFile = shallowRef<File | null>(null)
 const importTrigger = ref<HTMLElement | null>(null)
@@ -218,61 +274,53 @@ const PptxImportWorkspace = asyncView(() => import('./modules/exports/PptxImport
     importTrigger.value?.focus()
   },
 })
+
 const viewLoaders: Partial<Record<View, () => Promise<unknown>>> = {
-  tasks: loadTaskCenter,
-  schedules: loadScheduleCenter,
-  runtime: loadRuntimeSettings,
-  ai: loadAiManagement,
-  'ai-policies': loadAiManagement,
-  settings: loadIdentitySettings,
-  'settings-users': loadIdentitySettings,
-  'settings-roles': loadIdentitySettings,
   templates: loadTemplateCatalog,
   knowledge: loadKnowledgeCatalog,
+  assets: loadKnowledgeCatalog,
+  downloads: loadSystemConsole,
+  console: loadSystemConsole,
+  tasks: loadSystemConsole,
+  schedules: loadSystemConsole,
+  runtime: loadSystemConsole,
+  ai: loadSystemConsole,
+  settings: loadSystemConsole,
 }
 function prefetchView(target: View) {
-  // 预取失败不提示；真正进入页面时由页面自身的加载状态给出重试。
   void viewLoaders[target]?.().catch(() => {})
 }
+
 const session = useSession()
 const view = ref<View>('home')
+const workspace = computed(() => primaryWorkspaceOf(view.value))
 const conversationDeckId = ref<string | null>(null)
 const saveVersionRequest = ref(0)
 const authoringEditing = ref(false)
+
 watch([view, conversationDeckId], ([target, deckId]) => {
   if (target === 'authoring' && deckId && session.me?.personalActions.includes('deck.edit')) {
-    // 与工作区读取并行；失败由编辑区提供恢复入口，避免预加载产生未处理拒绝。
     void loadEditorWorkspace().catch(() => {})
   }
 })
+
 const importPicker = ref<HTMLInputElement>()
 const importPickerTrigger = ref<HTMLElement | null>(null)
 const workbench = ref<InstanceType<typeof WorkbenchHome>>()
-async function createPresentation(action: CreationAction, trigger: HTMLElement) {
-  if (!canCreateDeck.value) return
-  if (action === 'ai') {
-    await navigate('home')
-    await workbench.value?.focusAiCreation()
-  } else if (action === 'template') {
-    await navigate('templates')
-  } else if (action === 'import') {
-    choosePptxFile(trigger)
-  } else {
-    openBlankDeck(trigger)
-  }
-}
+
 function choosePptxFile(trigger: Event | HTMLElement) {
-  // 本地打开不要求云端创建权限；实际上传和建稿仍由导入工作区校验授权。
   importPickerTrigger.value =
     trigger instanceof HTMLElement ? trigger : (trigger.currentTarget as HTMLElement)
   importPicker.value?.click()
 }
+
 function pickImport(event: Event) {
   const input = event.target as HTMLInputElement
   if (input.files?.[0]) startPptxImport(input.files[0], importPickerTrigger.value ?? input)
   importPickerTrigger.value = null
   input.value = ''
 }
+
 const createDeckOpen = ref(false),
   createDeckTrigger = ref<HTMLElement | null>(null)
 const createTemplateVersionId = ref<string>()
@@ -282,6 +330,7 @@ const templateCatalog = ref<InstanceType<typeof TemplateCatalog>>()
 const conversationWorkspace = ref<InstanceType<typeof ConversationWorkspace>>()
 let libraryReturn: { hash: string; state: unknown } | null = null
 const canCreateDeck = computed(() => session.me?.personalActions.includes('deck.create'))
+
 function openCreateDeck(event: Event) {
   openBlankDeck(event.currentTarget as HTMLElement)
 }
@@ -302,9 +351,8 @@ function startFromTemplate(versionId: string, trigger: HTMLElement, workspaceId?
 function deckCreated(deck: Deck) {
   libraryReturn = null
   libraryRevision.value++
-  // 创建入口不冒充AI生成；有会话权限才打开创作，否则回到真实文稿列表。
   if (session.me?.personalActions.includes('authoring.read')) openConversation(deck.id)
-  else void navigate('library')
+  else void navigate('home')
 }
 function startPptxImport(file: File, trigger: HTMLElement) {
   if (!file.name.toLowerCase().endsWith('.pptx')) return
@@ -316,21 +364,30 @@ function cloudImportCompleted(deckId: string) {
   pendingImportFile.value = null
   libraryRevision.value++
   if (session.me?.personalActions.includes('authoring.read')) openConversation(deckId)
-  else void navigate('library')
+  else void navigate('home')
 }
+
 const {
   lastAiView,
   managementMode,
-  navigationGroups,
+  canTasksSection,
+  canAiSection,
+  canDownloads,
+  canRuntime,
+  aiEntryView,
+  consoleEntryView,
+  consoleSection,
+  navItems,
   activeGroup,
   currentTitle,
   aiTab,
   identityTab,
 } = useAppNavigation(view)
+
 const navigateAi = (tab: string) => void navigate(aiViewOf(tab))
 const navigateIdentity = (tab: string) => void navigate(identityViewOf(tab))
+
 async function navigate(target: View) {
-  // 页面仍在加载时引用指向占位组件，没有需要保护的草稿，可直接离开。
   if (
     view.value === 'authoring' &&
     target !== 'authoring' &&
@@ -338,13 +395,21 @@ async function navigate(target: View) {
   )
     return
   if (
-    view.value === 'templates' &&
-    target !== 'templates' &&
+    primaryWorkspaceOf(view.value) === 'templates' &&
+    primaryWorkspaceOf(target) !== 'templates' &&
     templateCatalog.value?.requestLeave?.() === false
   )
     return
-  if (view.value === 'library' && ['authoring', 'downloads'].includes(target)) {
-    // 从编辑或下载记录返回原搜索页，避免重复定位文稿；列表仍重新读取当前授权。
+  if (
+    !(await canLeaveRoute(
+      { view: target, deckId: conversationDeckId.value },
+      { view: view.value, deckId: conversationDeckId.value }
+    ))
+  )
+    return
+
+  saveRouteScroll({ view: view.value, deckId: conversationDeckId.value })
+  if (primaryWorkspaceOf(view.value) === 'home' && ['authoring', 'downloads'].includes(target)) {
     libraryReturn = {
       hash: window.location.hash,
       state: {
@@ -358,21 +423,29 @@ async function navigate(target: View) {
       },
     }
   }
-  // 离开管理中心再返回时继续原页签，保留尚未核对的模型与绑定草稿入口。
+
+  if (target === 'assets') target = 'knowledge'
+  if (target === 'console') target = consoleEntryView.value
   if (target === 'ai' && !isAiView(view.value)) target = lastAiView.value
   if (target !== 'authoring') saveVersionRequest.value = 0
+
   authoringEditing.value = false
   view.value = target
-  if (target === 'library' && libraryReturn) {
+  if (primaryWorkspaceOf(target) === 'home' && libraryReturn) {
     window.history.pushState(libraryReturn.state, '', libraryReturn.hash)
-  } else writeLocation(target, conversationDeckId.value)
+  } else {
+    writeLocation(target, conversationDeckId.value)
+    restoreRouteScroll({ view: target, deckId: conversationDeckId.value })
+  }
   await nextTick()
 }
+
 function openConversation(deckId: string, saveVersion = false) {
   conversationDeckId.value = deckId
   saveVersionRequest.value = saveVersion ? Date.now() : 0
   void navigate('authoring')
 }
+
 watch(
   () => session.me?.user.id,
   (id, previous) => {
@@ -390,6 +463,7 @@ watch(
     if (!id || previous) writeLocation('home', null, true)
   }
 )
+
 async function restoreLocation() {
   if (!session.me) return
   const location = readLocation()
@@ -398,17 +472,15 @@ async function restoreLocation() {
     (location.view !== 'authoring' || location.deckId !== conversationDeckId.value) &&
     (await conversationWorkspace.value?.requestLeave?.()) === false
   ) {
-    // 后退已改变地址；草稿不能安全落盘时恢复当前文稿地址，让可见页面与路由保持一致。
     writeLocation('authoring', conversationDeckId.value, true)
     return
   }
   if (
-    view.value === 'templates' &&
-    location.view !== 'templates' &&
+    primaryWorkspaceOf(view.value) === 'templates' &&
+    primaryWorkspaceOf(location.view) !== 'templates' &&
     templateCatalog.value?.requestLeave?.() === false
   ) {
-    // 浏览器后退与侧栏离开采用相同的草稿保护，避免隐藏仍有快捷键的原生模板画布。
-    writeLocation('templates', null, true)
+    writeLocation(view.value, null, true)
     return
   }
   authoringEditing.value = false
@@ -416,6 +488,7 @@ async function restoreLocation() {
   conversationDeckId.value = location.deckId
   view.value = location.view
 }
+
 watch(
   currentTitle,
   (title) => {
@@ -423,6 +496,7 @@ watch(
   },
   { immediate: true }
 )
+
 onMounted(() => window.addEventListener('popstate', restoreLocation))
 onBeforeUnmount(() => window.removeEventListener('popstate', restoreLocation))
 onMounted(session.restore)

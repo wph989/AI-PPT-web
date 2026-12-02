@@ -1,64 +1,85 @@
 <template>
-  <ModalDialog
-    class="knowledge-delete-dialog resource-dialog"
+  <Dialog
+    class="w-[min(560px,calc(100vw-48px))]"
     labelledby="knowledge-delete-title"
     @dismiss="close"
   >
-    <header>
-      <h2 id="knowledge-delete-title" tabindex="-1">删除知识库</h2>
-      <ElButton :disabled="busy" @click="close" native-type="button">关闭</ElButton>
-    </header>
-    <p>{{ knowledge.name }}</p>
-    <p>
-      确认后立即停用库内全部资料，取消处理并异步清理原件与索引。文稿保留来源失效标识，不再交付摘录。
-    </p>
-    <p v-if="error" class="error" role="alert">{{ error }}</p>
-    <p v-if="notice" role="status">{{ notice }}</p>
-    <p v-if="!canManage" class="design-notice" role="status">
-      当前账号没有删除这个知识库的权限，不能读取版本、确认删除或核对原请求。
-    </p>
-    <template v-if="!pending">
-      <p v-if="current">当前 {{ current.documentCount }} 份资料 · 修订 {{ current.revision }}</p>
-      <p v-else-if="busy" role="status">正在读取知识库的当前版本…</p>
-      <ElButton :disabled="busy || !canManage" @click="read" native-type="button"
-        >刷新当前版本</ElButton
-      >
-      <label
-        ><input
-          v-model="confirmed"
-          type="checkbox"
-          :disabled="busy || !current || !canManage"
-        />我确认删除此知识库及其中资料，并移除引用摘录</label
-      >
-      <ElButton
-        :disabled="!!confirmBlock || !canManage"
-        :title="confirmBlock || undefined"
-        @click="submit"
-        native-type="button"
-        type="primary"
-      >
-        确认删除知识库
-      </ElButton>
-    </template>
-    <template v-else>
-      <p class="design-notice">
-        删除原请求已保留。关闭页面后可以从“待核对知识库删除请求”继续，核对任务只读取状态。
+    <div class="space-y-4">
+      <header class="flex items-start justify-between gap-4 border-b border-border pb-4">
+        <div>
+          <h2
+            id="knowledge-delete-title"
+            tabindex="-1"
+            class="text-lg font-semibold text-foreground focus:outline-none"
+          >
+            删除知识库
+          </h2>
+          <p class="mt-1 break-words text-sm font-medium text-foreground">{{ knowledge.name }}</p>
+        </div>
+        <Button variant="outline" size="sm" :disabled="busy" @click="close">关闭</Button>
+      </header>
+      <p class="text-sm leading-relaxed text-muted-foreground">
+        确认后立即停用库内全部资料，取消处理并异步清理原件与索引。文稿保留来源失效标识，不再交付摘录。
       </p>
-      <ElButton :disabled="busy || !canManage" @click="perform" native-type="button">
-        {{ pending.receipt ? '核对知识库清理任务' : '核对删除原请求' }}
-      </ElButton>
-      <p v-if="pending.receipt">
-        受影响引用 {{ pending.receipt.affectedCitationCount }} 条 · 任务
-        {{ pending.receipt.taskId }}
-      </p>
-    </template>
-  </ModalDialog>
+      <Alert v-if="error" tone="error">{{ error }}</Alert>
+      <p v-if="notice" class="text-sm text-muted-foreground" role="status">{{ notice }}</p>
+      <Alert v-if="!canManage" tone="warning" role="status">
+        当前账号没有删除这个知识库的权限，不能读取版本、确认删除或核对原请求。
+      </Alert>
+      <template v-if="!pending">
+        <p v-if="current" class="text-sm text-muted-foreground">
+          当前 {{ current.documentCount }} 份资料 · 修订 {{ current.revision }}
+        </p>
+        <p v-else-if="busy" class="text-sm text-muted-foreground" role="status">
+          正在读取知识库的当前版本…
+        </p>
+        <div class="space-y-4 pt-1">
+          <Button variant="outline" size="sm" :disabled="busy || !canManage" @click="read">
+            刷新当前版本
+          </Button>
+          <Checkbox
+            v-model="confirmed"
+            :disabled="busy || !current || !canManage"
+            class="items-start"
+          >
+            我确认删除此知识库及其中资料，并移除引用摘录
+          </Checkbox>
+          <div>
+            <Button
+              variant="destructive"
+              :disabled="!!confirmBlock || !canManage"
+              :title="confirmBlock || undefined"
+              @click="submit"
+            >
+              确认删除知识库
+            </Button>
+          </div>
+        </div>
+      </template>
+      <template v-else>
+        <Alert tone="warning" live-role="status">
+          删除原请求已保留。关闭页面后可以从“待核对知识库删除请求”继续，核对任务只读取状态。
+        </Alert>
+        <div class="flex flex-wrap items-center gap-3">
+          <Button variant="secondary" :disabled="busy || !canManage" @click="perform">
+            {{ pending.receipt ? '核对知识库清理任务' : '核对删除原请求' }}
+          </Button>
+          <span v-if="pending.receipt" class="text-sm text-muted-foreground">
+            受影响引用 {{ pending.receipt.affectedCitationCount }} 条 · 任务
+            {{ pending.receipt.taskId }}
+          </span>
+        </div>
+      </template>
+    </div>
+  </Dialog>
 </template>
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
-import { ElButton } from 'element-plus'
-import ModalDialog from '../ui/ModalDialog.vue'
 import type { KnowledgeBase, SourceDeletionAccepted, Task } from '@aippt/protocol/types'
+import Alert from '@/components/ui/Alert.vue'
+import Button from '@/components/ui/Button.vue'
+import Checkbox from '@/components/ui/Checkbox.vue'
+import Dialog from '@/components/ui/Dialog.vue'
 import { api, ApiError } from '../shared/api'
 import { useSession } from '../identity/session'
 import type { KnowledgeCommand } from './knowledge-command-recovery'
@@ -256,37 +277,3 @@ onBeforeUnmount(() => {
   epoch++
 })
 </script>
-<style scoped>
-.knowledge-delete-dialog {
-  width: min(600px, calc(100vw - 80px));
-  padding: 26px;
-  border: 1px solid var(--ui-border);
-  border-radius: 10px;
-  color: #263c60;
-}
-.knowledge-delete-dialog::backdrop {
-  background: #263c6070;
-}
-header {
-  display: flex;
-  align-items: start;
-  justify-content: space-between;
-  gap: 20px;
-}
-h2 {
-  margin-top: 0;
-}
-label {
-  display: flex;
-  gap: 10px;
-  margin: 20px 0;
-  align-items: start;
-}
-input {
-  width: auto;
-  margin-top: 4px;
-}
-p {
-  overflow-wrap: anywhere;
-}
-</style>

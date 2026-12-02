@@ -1,5 +1,5 @@
 import { protocolResponse } from './protocol-fixture'
-import { navigate } from './navigation'
+import { chooseSelectOption, navigate } from './navigation'
 import { expect, test, type Page, type Route } from '@playwright/test'
 import { checkDesktopDialog } from './desktop-dialog'
 import { publicValidator } from '@aippt/protocol/validate'
@@ -182,7 +182,7 @@ test('权限树整组选中只提交注册权限 ID，创建后保留角色作�
   await page.getByLabel('角色代码', { exact: true }).fill('knowledge_reader')
   await page.getByLabel('角色名称', { exact: true }).fill('知识库阅读者')
   const tree = page.getByRole('tree')
-  await tree.locator('.el-tree-node__content .el-checkbox').first().click()
+  await tree.getByRole('checkbox').first().click()
   await expect(tree.getByRole('checkbox').first()).toBeChecked()
   await expect(page.getByText('已选择 1 项权限', { exact: true })).toBeVisible()
   await page.getByRole('button', { name: '创建角色', exact: true }).click()
@@ -351,8 +351,8 @@ test('缓存返回先隔离旧成员，再核对平台和团队撤权', async ({
   await expect(page.locator('.identity-settings .settings-layout')).toBeVisible()
   expect(teamReads).toBe(1)
   await expect(page.getByText('团队成员甲', { exact: true })).toHaveCount(0)
-  await expect(page.getByRole('menuitem', { name: '角色与权限', exact: true })).toHaveCount(0)
-  await expect(page.getByRole('menuitem', { name: '系统账号', exact: true })).toHaveCount(0)
+  await expect(page.getByRole('tab', { name: '角色与权限', exact: true })).toHaveCount(0)
+  await expect(page.getByRole('tab', { name: '系统账号', exact: true })).toHaveCount(0)
   for (const width of [1440, 1920, 2560]) {
     await page.setViewportSize({ width, height: 1000 })
     await page.getByRole('button', { name: '刷新', exact: true }).focus()
@@ -395,7 +395,7 @@ test('缓存返回保留未确认成员请求，团队核对失败可重试且�
   await page.getByRole('textbox', { name: '团队名称修改' }).fill('团队名称草稿')
   await page.getByRole('button', { name: '编辑成员', exact: true }).click()
   const editor = page.getByRole('region', { name: '编辑成员', exact: true })
-  await editor.getByRole('combobox', { name: '成员状态' }).selectOption('disabled')
+  await chooseSelectOption(page, editor, '成员状态', '已停用')
   await editor.getByRole('button', { name: '保存成员', exact: true }).click()
   await expect(editor.getByRole('button', { name: '核对成员结果' })).toBeEnabled()
   await navigate(page, '创作工作台')
@@ -407,7 +407,7 @@ test('缓存返回保留未确认成员请求，团队核对失败可重试且�
   await page.getByRole('button', { name: '重新核对权限', exact: true }).press('Enter')
   await expect(editor).toBeVisible()
   await expect(page.getByRole('textbox', { name: '团队名称修改' })).toHaveValue('团队名称草稿')
-  await expect(editor.getByRole('combobox', { name: '成员状态' })).toHaveValue('disabled')
+  await expect(editor.getByRole('combobox', { name: '成员状态', exact: true })).toHaveText('已停用')
   await expect(editor.getByRole('button', { name: '保存成员', exact: true })).toBeDisabled()
   expect(writes).toBe(1)
   await editor.getByRole('button', { name: '核对成员结果' }).click()
@@ -513,8 +513,8 @@ test('角色冲突保留草稿，读取新ETag后保存；已绑定角色禁止�
     return true
   })
   await page
-    .getByRole('navigation', { name: '工作台导航' })
-    .getByRole('menuitem', { name: '角色与权限', exact: true })
+    .getByRole('tablist', { name: '组织管理分区' })
+    .getByRole('tab', { name: '角色与权限', exact: true })
     .click()
   await page
     .getByRole('row')
@@ -599,8 +599,8 @@ test('个人和平台绑定分别保存，响应未知时禁止关闭并先核�
     return true
   })
   await page
-    .getByRole('navigation', { name: '工作台导航' })
-    .getByRole('menuitem', { name: '系统账号', exact: true })
+    .getByRole('tablist', { name: '组织管理分区' })
+    .getByRole('tab', { name: '系统账号', exact: true })
     .click()
   await page.getByRole('button', { name: '分配角色', exact: true }).click()
   const editor = page.getByRole('dialog', { name: /分配角色/ })
@@ -614,7 +614,7 @@ test('个人和平台绑定分别保存，响应未知时禁止关闭并先核�
   await expect(editor).toBeVisible()
   await editor.getByRole('button', { name: '核对绑定结果' }).click()
   await expect(editor.getByRole('status')).toContainText('当前绑定与发送内容一致')
-  await editor.getByRole('combobox', { name: '绑定范围' }).selectOption('platform')
+  await chooseSelectOption(page, editor, '绑定范围', '平台管理')
   await editor.getByRole('checkbox', { name: /平台管理员/ }).check()
   await editor.getByRole('button', { name: '保存角色绑定' }).click()
   await expect(editor.getByRole('status')).toContainText('角色绑定已保存')
@@ -652,8 +652,8 @@ test('角色保存后的权限刷新尚未结束时关闭，完成后仍回到�
     return true
   })
   await page
-    .getByRole('navigation', { name: '工作台导航' })
-    .getByRole('menuitem', { name: '系统账号', exact: true })
+    .getByRole('tablist', { name: '组织管理分区' })
+    .getByRole('tab', { name: '系统账号', exact: true })
     .click()
   const trigger = page.getByRole('button', { name: '分配角色', exact: true })
   await trigger.click()
@@ -661,7 +661,9 @@ test('角色保存后的权限刷新尚未结束时关闭，完成后仍回到�
   await editor.getByRole('checkbox', { name: /阅读者/ }).check()
   await editor.getByRole('button', { name: '保存角色绑定' }).click()
   await expect(editor.getByRole('status')).toContainText('角色绑定已保存')
-  await expect(trigger).toBeDisabled()
+  await expect(
+    page.getByRole('button', { name: '分配角色', exact: true, includeHidden: true })
+  ).toBeDisabled()
   await editor.getByRole('button', { name: '关闭角色分配' }).click()
   await expect(editor).toHaveCount(0)
   releaseRefresh!()
@@ -700,8 +702,8 @@ test('账号启停携带明确原因和当前ETag，空原因不能提交', asyn
     return true
   })
   await page
-    .getByRole('navigation', { name: '工作台导航' })
-    .getByRole('menuitem', { name: '系统账号', exact: true })
+    .getByRole('tablist', { name: '组织管理分区' })
+    .getByRole('tab', { name: '系统账号', exact: true })
     .click()
   await expect(page.getByRole('button', { name: '停用', exact: true })).toBeDisabled()
   await page.getByLabel('账号状态变更原因', { exact: true }).fill('   ')
@@ -748,7 +750,7 @@ for (const status of ['active', 'disabled'] as const)
     const editor = page.getByRole('region', { name: '编辑成员', exact: true })
     if (status === 'active')
       await editor.getByRole('checkbox', { name: '阅读者', exact: true }).uncheck()
-    else await editor.getByRole('combobox', { name: '成员状态' }).selectOption('disabled')
+    else await chooseSelectOption(page, editor, '成员状态', '已停用')
     await editor.getByRole('button', { name: '保存成员', exact: true }).click()
     await expect(page.getByRole('heading', { name: '产品团队 · 成员' })).toBeHidden()
     await expect(page.getByRole('button', { name: '＋ 添加团队成员', exact: true })).toBeHidden()
@@ -874,15 +876,15 @@ test('停用成员只提交状态并清空角色，最后管理员拒绝时保�
   await page.getByRole('button', { name: '产品团队 查看成员 →' }).click()
   await page.getByRole('button', { name: '编辑成员', exact: true }).click()
   const editor = page.getByRole('region', { name: /编辑成员/ })
-  await editor.getByRole('combobox', { name: '成员状态' }).selectOption('disabled')
+  await chooseSelectOption(page, editor, '成员状态', '已停用')
   await editor.getByRole('button', { name: '保存成员', exact: true }).click()
   await expect(editor.getByRole('status')).toContainText('成员已保存')
   await expect(editor.getByRole('checkbox')).not.toBeChecked()
-  await editor.getByRole('combobox', { name: '成员状态' }).selectOption('active')
+  await chooseSelectOption(page, editor, '成员状态', '已启用')
   await editor.getByRole('checkbox').check()
   await editor.getByRole('button', { name: '保存成员', exact: true }).click()
   await expect(page.getByRole('alert')).toContainText('最后一名管理员')
-  await expect(editor.getByRole('combobox')).toHaveValue('active')
+  await expect(editor.getByRole('combobox', { name: '成员状态', exact: true })).toHaveText('已启用')
   await expect(editor.getByRole('checkbox')).toBeChecked()
   await page.evaluate(() => window.scrollTo(0, 0))
   await page.screenshot({ path: testInfo.outputPath('identity-member-editor.png'), fullPage: true })

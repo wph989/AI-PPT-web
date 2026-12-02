@@ -1,51 +1,127 @@
 <template>
-  <section class="design-page ai-management" aria-labelledby="ai-management-title">
+  <section class="space-y-5" aria-labelledby="ai-management-title">
     <PageHeader
       id="ai-management-title"
-      title="模型与连接"
-      description="连接模型服务，为创作与知识检索配置合适的能力。"
-      ><template #actions
-        ><label v-if="scoped" class="scope-field"
-          >管理范围<select v-model="scope" :disabled="navigationLocked" @change="changeScope">
-            <option value="personal">个人空间</option>
-            <option v-for="team in session.workspaces" :key="team.id" :value="team.id">
-              团队 · {{ team.name }}
-            </option>
-          </select></label
-        >
-        <span v-else class="scope-field">{{ policyScopeName }}</span>
-        <div class="management-context">
-          <span v-if="scoped" class="sr-only">{{ scopeName }}</span><ElTag
-            size="small"
-            :type="canManage ? 'success' : 'info'"
-            effect="plain"
-            >{{ accessLabel }}</ElTag
-          >
-        </div></template
-      ></PageHeader
+      tag="h2"
+      title="AI 引擎配置"
+      description="按三步接入模型服务并绑定创作分工；调用记录与平台策略位于右侧高阶区。"
     >
-    <nav aria-label="AI 管理模块" :aria-disabled="navigationLocked">
-      <ElTabs :model-value="tab" @tab-change="changeTab"
-        ><ElTabPane
-          v-for="item in tabs"
-          :key="item.key"
-          :label="item.label"
-          :name="item.key"
+      <template #actions>
+        <div class="flex flex-wrap items-center gap-3">
+          <div v-if="scoped" class="flex items-center gap-2">
+            <label
+              :for="scopeId"
+              class="text-xs font-medium text-muted-foreground whitespace-nowrap"
+            >
+              管理范围
+            </label>
+            <Select
+              :id="scopeId"
+              v-model="scope"
+              size="sm"
+              class="min-w-[180px]"
+              :options="scopeOptions"
+              :disabled="navigationLocked"
+              @change="changeScope"
+            />
+          </div>
+          <span v-else class="text-[13px] font-medium text-muted-foreground">
+            {{ policyScopeName }}
+          </span>
+          <div class="flex items-center gap-2">
+            <span v-if="scoped" class="sr-only">{{ scopeName }}</span>
+            <Badge :tone="canManage ? 'success' : 'neutral'">{{ accessLabel }}</Badge>
+          </div>
+        </div>
+      </template>
+    </PageHeader>
+
+    <nav
+      class="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-border bg-card p-3 shadow-2xs"
+      aria-label="AI 管理模块"
+      :aria-disabled="navigationLocked"
+    >
+      <div
+        class="grid flex-1 min-w-[480px] gap-2 sm:grid-cols-3"
+        role="tablist"
+        aria-label="AI 接入向导"
+      >
+        <button
+          v-for="step in wizardSteps"
+          :key="step.key"
+          type="button"
+          role="tab"
+          :aria-selected="tab === step.key"
+          :title="step.hint"
+          :class="[
+            'flex items-center gap-3 rounded-xl border px-3.5 py-2.5 text-left transition-colors cursor-pointer disabled:cursor-not-allowed disabled:opacity-55',
+            tab === step.key
+              ? 'border-[var(--status-brand-border)] bg-[var(--status-brand-bg)]/80 text-[var(--status-brand-fg)] shadow-2xs'
+              : 'border-transparent bg-surface-subtle/60 text-foreground hover:bg-accent/70',
+          ]"
           :disabled="navigationLocked"
-      /></ElTabs>
+          @click="changeTab(step.key)"
+        >
+          <span
+            :class="[
+              'flex size-6 shrink-0 items-center justify-center rounded-full text-xs font-semibold tabular-nums',
+              tab === step.key
+                ? 'bg-primary text-primary-foreground'
+                : 'bg-muted text-muted-foreground',
+            ]"
+            aria-hidden="true"
+          >
+            {{ step.order }}
+          </span>
+          <span class="min-w-0">
+            <strong class="block text-[13px] font-semibold leading-tight">{{ step.label }}</strong>
+            <small class="block truncate text-xs text-muted-foreground" aria-hidden="true">
+              {{ step.hint }}
+            </small>
+          </span>
+        </button>
+      </div>
+
+      <div
+        class="flex flex-wrap items-center gap-1.5 rounded-xl bg-surface-subtle p-1.5"
+        role="tablist"
+        aria-label="高阶调控与审计"
+      >
+        <span class="px-2 text-[11px] font-medium text-muted-foreground" aria-hidden="true">
+          高阶区
+        </span>
+        <Button
+          v-for="item in advancedTabs"
+          :key="item.key"
+          size="sm"
+          role="tab"
+          :aria-selected="tab === item.key"
+          :variant="tab === item.key ? 'default' : 'ghost'"
+          :disabled="navigationLocked"
+          @click="changeTab(item.key)"
+        >
+          {{ item.label }}
+        </Button>
+      </div>
     </nav>
 
-    <!-- 团队权限的核对只关系到按范围管理的四个页签；平台策略和预算不受它影响。 -->
     <template v-if="scoped">
-      <p v-if="scopeError" class="error" role="alert">{{ scopeError }}</p>
-      <p v-if="checkingAuthorization" role="status">正在核对当前团队权限…</p>
-      <ElButton v-if="authorizationFailed || !canReadScope" @click="checkTeamAuthorization">
-        重新核对权限
-      </ElButton>
-      <p v-if="!checkingAuthorization && !authorizationFailed && !canReadScope" role="status">
-        当前团队没有 AI 配置读取权限。
+      <Alert v-if="scopeError" tone="error" class="my-0">{{ scopeError }}</Alert>
+      <p v-if="checkingAuthorization" class="text-sm text-muted-foreground" role="status">
+        正在核对当前团队权限…
       </p>
+      <div v-if="authorizationFailed || !canReadScope" class="flex flex-wrap items-center gap-3">
+        <Button variant="outline" size="sm" @click="checkTeamAuthorization">重新核对权限</Button>
+        <p
+          v-if="!checkingAuthorization && !authorizationFailed && !canReadScope"
+          class="text-sm text-muted-foreground"
+          role="status"
+        >
+          当前团队没有 AI 配置读取权限。
+        </p>
+      </div>
     </template>
+
     <LoadMoreButton
       v-if="session.workspaceCursor"
       :disabled="editing || session.busy"
@@ -53,9 +129,13 @@
     >
       读取更多团队
     </LoadMoreButton>
-    <p v-if="session.error" class="error" role="alert">{{ session.error }}</p>
-    <!-- 权限核对期间只隔离操作区，不卸载：草稿和待核对请求的身份都还在。 -->
-    <div v-show="!authorizationBlocked" class="ai-resource-workspace" :inert="authorizationBlocked">
+    <Alert v-if="session.error" tone="error" class="my-0">{{ session.error }}</Alert>
+
+    <div
+      v-show="!authorizationBlocked"
+      class="ai-resource-workspace space-y-4"
+      :inert="authorizationBlocked"
+    >
       <KeepAlive>
         <AiPolicySettings v-if="panel === 'policies'" />
         <AgentBudgetSettings v-else-if="panel === 'budgets'" />
@@ -64,13 +144,35 @@
         <AiFeatures v-else-if="panel === 'features'" v-bind="scopeProps" />
         <AiCallLogs v-else-if="panel === 'logs'" v-bind="scopeProps" />
       </KeepAlive>
+
+      <div
+        v-if="nextWizardStep && !authorizationBlocked"
+        class="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-border bg-surface-subtle/80 px-4 py-3"
+      >
+        <span class="text-[13px] text-muted-foreground">{{ nextWizardStep.prompt }}</span>
+        <Button size="sm" :disabled="navigationLocked" @click="changeTab(nextWizardStep.key)">
+          {{ nextWizardStep.cta }}
+        </Button>
+      </div>
     </div>
   </section>
 </template>
 <script setup lang="ts">
-import { computed, onActivated, onBeforeUnmount, onDeactivated, ref, watch } from 'vue'
-import { ElButton, ElTabPane, ElTabs, ElTag } from 'element-plus'
+import {
+  computed,
+  onActivated,
+  onBeforeUnmount,
+  onDeactivated,
+  provide,
+  ref,
+  useId,
+  watch,
+} from 'vue'
 import type { Workspace } from '@aippt/protocol/types'
+import Alert from '@/components/ui/Alert.vue'
+import Badge from '@/components/ui/Badge.vue'
+import Button from '@/components/ui/Button.vue'
+import Select from '@/components/ui/Select.vue'
 import { useSession } from '../identity/session'
 import { api } from '../shared/api'
 import LoadMoreButton from '../ui/LoadMoreButton.vue'
@@ -81,29 +183,29 @@ import AiFeatures from './AiFeatures.vue'
 import AiModels from './AiModels.vue'
 import AiPolicySettings from './AiPolicySettings.vue'
 import AiProviders from './AiProviders.vue'
-import './ai-resources.css'
+import { aiWorkspaceBlockedKey } from './ai-workspace-context'
 
 type Tab = 'providers' | 'models' | 'features' | 'logs' | 'policies' | 'budgets'
 const props = defineProps<{ view: Tab }>()
 const emit = defineEmits<{ navigate: [tab: Tab] }>()
 
-const session = useSession()
+const session = useSession(),
+  scopeId = useId()
 const tab = ref<Tab>(props.view),
   scope = ref('personal'),
-  // 当前页签的列表正在读取。
   listBusy = ref(false),
-  // 当前页签有打开的编辑器、未保存的更改或待核对的写入。
   editing = ref(false),
-  // 刚换了范围，新范围的权限还没有核对出来：期间不显示按范围管理的页签内容。
   scopeBusy = ref(false),
   scopeError = ref('')
 const teamActions = ref<string[]>([])
+const scopeOptions = computed(() => [
+  { label: '个人空间', value: 'personal' },
+  ...session.workspaces.map((team) => ({ label: `团队 · ${team.name}`, value: team.id })),
+])
 const checkingAuthorization = ref(false),
   authorizationFailed = ref(false)
 
-/** 供应商、模型、功能绑定和调用记录按所选范围管理；运行策略和 Agent 预算是平台级的。 */
 const scoped = computed(() => tab.value !== 'policies' && tab.value !== 'budgets')
-/** 页签和范围此刻不能切换。 */
 const navigationLocked = computed(() => editing.value || scopeBusy.value || listBusy.value)
 const platformActions = computed(() => session.me?.platformActions ?? [])
 const scopeActions = computed(() =>
@@ -130,6 +232,7 @@ const authorizationBlocked = computed(
     scoped.value &&
     (checkingAuthorization.value || authorizationFailed.value || !canReadScope.value)
 )
+provide(aiWorkspaceBlockedKey, authorizationBlocked)
 const canManage = computed(() =>
   tab.value === 'budgets'
     ? platformActions.value.includes('platform.manage')
@@ -146,19 +249,38 @@ const accessLabel = computed(() =>
         ? '可管理'
         : '只读'
 )
-const tabs = computed<{ key: Tab; label: string }[]>(() => [
-  { key: 'providers', label: '供应商' },
-  { key: 'models', label: '模型' },
-  { key: 'features', label: '功能绑定' },
+
+const wizardSteps: { key: Tab; order: string; label: string; hint: string }[] = [
+  { key: 'providers', order: '1', label: '供应商', hint: '连接接口与密钥' },
+  { key: 'models', order: '2', label: '模型', hint: '筛选并启用可用模型' },
+  { key: 'features', order: '3', label: '功能绑定', hint: '指定对话与生成默认能力' },
+]
+
+const advancedTabs = computed<{ key: Tab; label: string }[]>(() => [
   { key: 'logs', label: '调用记录' },
-  { key: 'policies', label: '模型运行策略' },
+  { key: 'policies', label: '运行策略' },
   ...(platformActions.value.includes('platform.manage')
     ? [{ key: 'budgets' as const, label: 'Agent 预算' }]
     : []),
 ])
-/** 此刻显示哪个页签的内容；各页签停用后保留在缓存里，草稿和列表位置不丢。 */
+
+const nextWizardStep = computed(() => {
+  if (tab.value === 'providers')
+    return {
+      key: 'models' as Tab,
+      prompt: '服务商连接就绪后，启用需要的模型：',
+      cta: '下一步：启用模型 →',
+    }
+  if (tab.value === 'models')
+    return {
+      key: 'features' as Tab,
+      prompt: '模型启用完毕后，为策划与生成绑定默认角色：',
+      cta: '下一步：指定创作分工 →',
+    }
+  return null
+})
+
 const panel = computed(() => (scoped.value && scopeBusy.value ? null : tab.value))
-// 四个按范围管理的页签入参相同：所选范围、这个范围里的权限，以及“正在编辑 / 正在读取”的回报。
 const setEditing = (value: boolean) => {
   editing.value = value
 }
@@ -180,7 +302,6 @@ function changeTab(value: string | number) {
 watch(
   () => props.view,
   (value) => {
-    // 浏览器历史不经过 changeTab；保留编辑中的页签，避免隐藏抽屉后留下无法解除的锁。
     if (value !== tab.value && navigationLocked.value) {
       emit('navigate', tab.value)
       return
@@ -204,7 +325,6 @@ async function checkTeamAuthorization() {
       workspaceId: workspace,
       schema: 'Workspace',
     })
-    // 核对可能被浏览器历史或再次切换范围中断，旧响应不能覆盖之后核对到的权限。
     if (current()) teamActions.value = result.data.actions
   } catch (failure) {
     if (!current()) return
@@ -218,7 +338,6 @@ async function checkTeamAuthorization() {
   }
 }
 async function changeScope() {
-  // 作废在途的核对并清掉上一个范围的权限；团队范围走同一套核对，核对中和核对失败各有状态，不会显示成没有权限。
   authorizationEpoch++
   checkingAuthorization.value = false
   authorizationFailed.value = false
@@ -233,24 +352,8 @@ function suspend() {
 }
 onActivated(() => {
   active = true
-  // 每次回到这个页面都重新核对团队权限；个人空间不需要核对，这一步直接返回。
   void checkTeamAuthorization()
 })
 onDeactivated(suspend)
 onBeforeUnmount(suspend)
 </script>
-<style scoped>
-.scope-field {
-  display: grid;
-  gap: 6px;
-  width: 220px;
-}
-.management-context {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  margin: 0;
-  color: var(--ui-muted);
-  font-size: 13px;
-}
-</style>

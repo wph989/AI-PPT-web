@@ -1,81 +1,126 @@
 <template>
-  <section class="source-versions" aria-labelledby="versions-title">
-    <header class="source-heading">
-      <h3 id="versions-title" ref="heading" tabindex="-1">{{ source.title }} · 原件版本</h3>
-      <ElButton @click="emit('close')" native-type="button">关闭版本列表</ElButton>
+  <section class="mt-6 space-y-4 border-t border-border pt-5" aria-labelledby="versions-title">
+    <header class="flex items-start justify-between gap-4">
+      <h3
+        id="versions-title"
+        ref="heading"
+        tabindex="-1"
+        class="text-base font-semibold text-foreground focus:outline-none"
+      >
+        {{ source.title }} · 原件版本
+      </h3>
+      <Button variant="outline" size="sm" @click="emit('close')">关闭版本列表</Button>
     </header>
-    <p v-if="versions.busy" role="status">正在读取原件版本…</p>
-    <p v-if="versions.error || downloadError" class="error" role="alert">
+    <p v-if="versions.busy" class="text-sm text-muted-foreground" role="status">
+      正在读取原件版本…
+    </p>
+    <Alert v-if="versions.error || downloadError" tone="error">
       {{ versions.error || downloadError }}
-    </p>
-    <p v-if="!versions.busy && !versions.error && !versions.items.length" class="design-empty">
-      此资料暂无原件版本。
-    </p>
-    <ElButton :disabled="versions.busy || !canRead" @click="versions.reload()" native-type="button">
-      重新读取版本
-    </ElButton>
-    <p v-if="canRead && !canDownload" class="design-notice" role="status">
+    </Alert>
+    <EmptyState
+      v-if="!versions.busy && !versions.error && !versions.items.length"
+      title="此资料暂无原件版本。"
+    />
+    <div>
+      <Button
+        variant="outline"
+        size="sm"
+        :disabled="versions.busy || !canRead"
+        @click="versions.reload()"
+      >
+        重新读取版本
+      </Button>
+    </div>
+    <Alert v-if="canRead && !canDownload" tone="info" role="status">
       当前账号可查看版本与就绪版本的解析片段，下载原件和解析产物需要资产下载权限。
-    </p>
-    <ResourceTable class="design-table" :data="versions.items" hide-empty
-      ><VersionColumn min-width="200"
-        ><template #header>版本/原件</template
-        ><template #default="{ row: version }">
-          第 {{ version.version }} 版<small>{{ version.assetName }}</small>
-        </template></VersionColumn
-      ><VersionColumn min-width="160"
-        ><template #header>处理结果</template
-        ><template #default="{ row: version }">
-          {{ versionStateNames[version.state] }}{{ version.active ? ' · 当前有效版' : ''
-          }}<small v-if="version.failure" class="error">{{ version.failure.code }}</small
-          ><small v-for="warning in version.parserSnapshot?.warnings" :key="warning">{{
-            warning
-          }}</small>
-        </template></VersionColumn
-      ><VersionColumn min-width="240"
-        ><template #header>文件</template
-        ><template #default="{ row: version }">
-          <div class="source-actions">
-            <ElButton
-              :disabled="downloading || !canDownload"
-              :title="canDownload ? '下载原件' : '需要原件下载权限'"
-              @click="download(version.assetId)"
-              native-type="button"
-            >
-              下载原件</ElButton
-            ><ElButton
-              :disabled="downloading || !canDownload || !version.parseArtifactAssetId"
-              :title="
-                !canDownload
-                  ? '需要解析产物下载权限'
-                  : version.parseArtifactAssetId
-                    ? '下载解析产物'
-                    : '当前版本没有解析产物'
-              "
-              @click="download(version.parseArtifactAssetId!)"
-              native-type="button"
-            >
-              下载解析产物
-            </ElButton>
-            <ElButton
-              :disabled="!canRead || version.state !== 'ready'"
-              :title="
-                !canRead
-                  ? '需要资料读取权限才能预览'
-                  : version.state === 'ready'
-                    ? '预览解析片段'
-                    : '当前版本尚未就绪'
-              "
-              @click="openPreview(version, $event)"
-              native-type="button"
-            >
-              预览解析片段
-            </ElButton>
-          </div>
-          <small v-if="!version.parseArtifactAssetId">此版本暂无可下载的解析产物。</small>
-        </template></VersionColumn
-      ></ResourceTable
-    >
+    </Alert>
+    <Table v-if="versions.items.length">
+      <TableHeader>
+        <TableRow>
+          <TableHead class="min-w-[200px]">版本/原件</TableHead>
+          <TableHead class="min-w-[160px]">处理结果</TableHead>
+          <TableHead class="min-w-[260px]">文件</TableHead>
+        </TableRow>
+      </TableHeader>
+      <TableBody>
+        <TableRow v-for="version in versions.items" :key="version.id">
+          <TableCell>
+            <div class="space-y-0.5">
+              <span class="font-medium text-foreground">第 {{ version.version }} 版</span>
+              <small class="block text-xs text-muted-foreground">{{ version.assetName }}</small>
+            </div>
+          </TableCell>
+          <TableCell>
+            <div class="space-y-1">
+              <span>
+                {{ versionStateNames[version.state] }}{{ version.active ? ' · 当前有效版' : '' }}
+              </span>
+              <small v-if="version.failure" class="block text-xs text-destructive">
+                {{ version.failure.code }}
+              </small>
+              <small
+                v-for="warning in version.parserSnapshot?.warnings"
+                :key="warning"
+                class="block text-xs text-muted-foreground"
+              >
+                {{ warning }}
+              </small>
+            </div>
+          </TableCell>
+          <TableCell>
+            <div class="space-y-1.5">
+              <div class="flex flex-wrap items-center gap-1.5">
+                <Button
+                  variant="outline"
+                  size="sm"
+                  :disabled="downloading || !canDownload"
+                  :title="canDownload ? '下载原件' : '需要原件下载权限'"
+                  @click="download(version.assetId)"
+                >
+                  下载原件
+                </Button>
+                <Button
+                  variant="outline"
+                  size="sm"
+                  :disabled="downloading || !canDownload || !version.parseArtifactAssetId"
+                  :title="
+                    !canDownload
+                      ? '需要解析产物下载权限'
+                      : version.parseArtifactAssetId
+                        ? '下载解析产物'
+                        : '当前版本没有解析产物'
+                  "
+                  @click="download(version.parseArtifactAssetId!)"
+                >
+                  下载解析产物
+                </Button>
+                <Button
+                  variant="secondary"
+                  size="sm"
+                  :disabled="!canRead || version.state !== 'ready'"
+                  :title="
+                    !canRead
+                      ? '需要资料读取权限才能预览'
+                      : version.state === 'ready'
+                        ? '预览解析片段'
+                        : '当前版本尚未就绪'
+                  "
+                  @click="openPreview(version, $event)"
+                >
+                  预览解析片段
+                </Button>
+              </div>
+              <small
+                v-if="!version.parseArtifactAssetId"
+                class="block text-xs text-muted-foreground"
+              >
+                此版本暂无可下载的解析产物。
+              </small>
+            </div>
+          </TableCell>
+        </TableRow>
+      </TableBody>
+    </Table>
     <LoadMoreButton :disabled="versions.busy || !versions.nextCursor" @click="versions.more()">
       加载更多版本
     </LoadMoreButton>
@@ -92,17 +137,24 @@
 </template>
 <script setup lang="ts">
 import { nextTick, onBeforeUnmount, onMounted, reactive, ref } from 'vue'
-import { ElButton, ElTableColumn } from 'element-plus'
 import type {
   DownloadTicket,
   SourceDocument,
   SourceVersion,
   SourceVersionList,
 } from '@aippt/protocol/types'
+import Alert from '@/components/ui/Alert.vue'
+import Button from '@/components/ui/Button.vue'
+import EmptyState from '@/components/ui/EmptyState.vue'
+import Table from '@/components/ui/Table.vue'
+import TableBody from '@/components/ui/TableBody.vue'
+import TableCell from '@/components/ui/TableCell.vue'
+import TableHead from '@/components/ui/TableHead.vue'
+import TableHeader from '@/components/ui/TableHeader.vue'
+import TableRow from '@/components/ui/TableRow.vue'
 import { api } from '../shared/api'
 import { useAppendList } from '../shared/cursor-list'
 import LoadMoreButton from '../ui/LoadMoreButton.vue'
-import ResourceTable from '../ui/ResourceTable.vue'
 import { saveTicketFile } from '../shared/ticket-download'
 import SourceChunkPreview from './SourceChunkPreview.vue'
 
@@ -192,13 +244,4 @@ onMounted(() => {
 onBeforeUnmount(() => {
   active = false
 })
-// 列组件独立于表格推导类型，显式绑定协议行类型才能保留单元格的严格检查。
-const VersionColumn = ElTableColumn<SourceVersion>
 </script>
-<style scoped>
-.source-versions {
-  margin-top: 24px;
-  padding-top: 20px;
-  border-top: 1px solid var(--ui-border);
-}
-</style>

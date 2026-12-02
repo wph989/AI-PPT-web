@@ -1,16 +1,17 @@
 <template>
-  <section class="runtime-settings" aria-label="平台运行">
+  <section class="space-y-6" aria-label="平台运行">
+    <h2 class="sr-only">平台运行</h2>
     <nav aria-label="运行设置分区">
-      <ElTabs v-model="activeSection">
-        <ElTabPane v-for="tab in tabs" :key="tab.name" :label="tab.label" :name="tab.name" />
-      </ElTabs>
+      <Tabs v-model="activeSection" :items="tabItems" aria-label="运行设置分区" />
     </nav>
-    <p v-if="!tabs.length" role="status">当前账号没有读取运行设置的权限。</p>
+    <p v-if="!tabs.length" class="text-sm text-muted-foreground" role="status">
+      当前账号没有读取运行设置的权限。
+    </p>
     <!-- 分区第一次打开才挂载并读取；之后切换只隐藏，草稿和待核对的写入都留在原处。 -->
-    <template v-if="visited.has('status')">
-      <BasicStatus v-if="access.statusRead.value" v-show="activeSection === 'status'" />
-      <QueueOverview v-if="access.queueRead.value" v-show="activeSection === 'status'" />
-    </template>
+    <div v-if="visited.has('status')" v-show="activeSection === 'status'" class="space-y-6">
+      <BasicStatus v-if="access.statusRead.value" />
+      <QueueOverview v-if="access.queueRead.value" />
+    </div>
     <template v-if="access.runtimeRead.value">
       <ConcurrencySettings v-if="visited.has('capacity')" v-show="activeSection === 'capacity'" />
       <SearchCredentials v-if="visited.has('search')" v-show="activeSection === 'search'" />
@@ -34,7 +35,7 @@
 </template>
 <script setup lang="ts">
 import { computed, reactive, ref, watch } from 'vue'
-import { ElTabPane, ElTabs } from 'element-plus'
+import Tabs from '@/components/ui/Tabs.vue'
 import { usePlatformAccess } from './access'
 import BasicStatus from './BasicStatus.vue'
 import ConcurrencySettings from './ConcurrencySettings.vue'
@@ -61,6 +62,7 @@ const tabs = computed(() => [
     : []),
   ...(access.platformManage.value ? [{ name: 'retention', label: '数据保留期限' }] : []),
 ])
+const tabItems = computed(() => tabs.value.map((tab) => ({ value: tab.name, label: tab.label })))
 const activeSection = ref('status')
 const visited = reactive(new Set<string>())
 // 权限变化后只停留在仍可访问的分区，不留在已经看不到的旧分区上。

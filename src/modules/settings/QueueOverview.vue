@@ -1,63 +1,83 @@
 <template>
-  <SurfaceCard as="article" aria-labelledby="queue-overview-heading">
+  <Card as="article" class="space-y-4 p-6" aria-labelledby="queue-overview-heading">
     <PanelHeading
       id="queue-overview-heading"
       title="队列运行概览"
       description="查看取件状态与消息计数。业务任务的进度、暂停和取消请在任务中心操作。"
     >
-      <ElButton :disabled="busy" @click="reload()">刷新队列状态</ElButton>
+      <Button variant="outline" size="sm" :disabled="busy" @click="reload()">刷新队列状态</Button>
     </PanelHeading>
-    <p v-if="busy" role="status">正在读取队列状态…</p>
-    <p v-if="error" class="error" role="alert">{{ error }}</p>
-    <p v-if="!busy && !error && !items.length" role="status">当前没有登记的执行队列。</p>
+    <p v-if="busy" class="text-sm text-muted-foreground" role="status">正在读取队列状态…</p>
+    <Alert v-if="error" tone="error">{{ error }}</Alert>
+    <p v-if="!busy && !error && !items.length" class="text-sm text-muted-foreground" role="status">
+      当前没有登记的执行队列。
+    </p>
     <template v-if="items.length">
-      <p class="muted" role="status">
+      <p class="text-xs text-muted-foreground" role="status">
         {{ error ? '以下为上次读取结果，当前状态尚未确认。' : '已读取队列状态。' }}
         读取时间：{{ formatDateTime(snapshotAt) }}
       </p>
-      <dl class="queue-counts" aria-label="已加载队列统计">
-        <div v-for="count in counts" :key="count.label">
-          <dt>{{ count.label }}</dt>
-          <dd>{{ count.value }}</dd>
+      <dl class="grid grid-cols-2 gap-3 sm:grid-cols-4" aria-label="已加载队列统计">
+        <div v-for="count in counts" :key="count.label" class="rounded-xl bg-secondary/50 p-4">
+          <dt class="text-xs text-muted-foreground">{{ count.label }}</dt>
+          <dd class="mt-1.5 text-2xl font-semibold tabular-nums text-foreground">
+            {{ count.value }}
+          </dd>
         </div>
       </dl>
-      <ResourceTable class="queue-table" :data="items">
-        <QueueColumn label="队列" min-width="200"
-          ><template #default="{ row }"
-            ><strong>{{ row.id }}</strong></template
-          ></QueueColumn
-        >
-        <QueueColumn label="取件状态" min-width="160"
-          ><template #default="{ row }">{{ states[row.state] }}</template></QueueColumn
-        >
-        <QueueColumn prop="waitingJobs" label="等待消息" min-width="160" />
-        <QueueColumn prop="activeJobs" label="活跃消息" min-width="160" />
-        <QueueColumn prop="runningTasks" label="运行任务" min-width="160" />
-        <QueueColumn label="最老等待" min-width="240"
-          ><template #default="{ row }">{{ row.oldestWaitingSeconds }} 秒</template></QueueColumn
-        >
-      </ResourceTable>
-      <p class="muted">
+      <Table>
+        <TableHeader>
+          <TableRow>
+            <TableHead class="min-w-[180px]">队列</TableHead>
+            <TableHead class="min-w-[130px]">取件状态</TableHead>
+            <TableHead class="min-w-[110px]">等待消息</TableHead>
+            <TableHead class="min-w-[110px]">活跃消息</TableHead>
+            <TableHead class="min-w-[110px]">运行任务</TableHead>
+            <TableHead class="min-w-[140px]">最老等待</TableHead>
+          </TableRow>
+        </TableHeader>
+        <TableBody>
+          <TableRow v-for="row in items" :key="row.id">
+            <TableCell class="font-semibold text-foreground">{{ row.id }}</TableCell>
+            <TableCell class="whitespace-nowrap text-muted-foreground">{{
+              states[row.state]
+            }}</TableCell>
+            <TableCell class="whitespace-nowrap tabular-nums">{{ row.waitingJobs }}</TableCell>
+            <TableCell class="whitespace-nowrap tabular-nums">{{ row.activeJobs }}</TableCell>
+            <TableCell class="whitespace-nowrap tabular-nums">{{ row.runningTasks }}</TableCell>
+            <TableCell class="whitespace-nowrap tabular-nums"
+              >{{ row.oldestWaitingSeconds }} 秒</TableCell
+            >
+          </TableRow>
+        </TableBody>
+      </Table>
+      <p class="text-xs leading-relaxed text-muted-foreground">
         消息是任务执行的唤醒通知，可能重复；消息数与业务任务数分别统计。无取件连接时显示待恢复，不推断任务已停止。
       </p>
-      <p class="design-notice">暂停、恢复或取消任务请使用任务详情。</p>
-      <LoadMoreButton v-if="nextCursor" :disabled="busy" @click="more()"
-        >读取更多队列</LoadMoreButton
-      >
+      <Alert tone="info">暂停、恢复或取消任务请使用任务详情。</Alert>
+      <LoadMoreButton v-if="nextCursor" :disabled="busy" @click="more()">
+        读取更多队列
+      </LoadMoreButton>
     </template>
-  </SurfaceCard>
+  </Card>
 </template>
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
-import { ElButton, ElTableColumn } from 'element-plus'
 import type { Queue, QueueList } from '@aippt/protocol/types'
+import Alert from '@/components/ui/Alert.vue'
+import Button from '@/components/ui/Button.vue'
+import Card from '@/components/ui/Card.vue'
+import Table from '@/components/ui/Table.vue'
+import TableBody from '@/components/ui/TableBody.vue'
+import TableCell from '@/components/ui/TableCell.vue'
+import TableHead from '@/components/ui/TableHead.vue'
+import TableHeader from '@/components/ui/TableHeader.vue'
+import TableRow from '@/components/ui/TableRow.vue'
 import { useSession } from '../identity/session'
 import { api, ApiError } from '../shared/api'
 import { useAppendList } from '../shared/cursor-list'
 import { formatDateTime } from '../shared/format'
 import LoadMoreButton from '../ui/LoadMoreButton.vue'
-import ResourceTable from '../ui/ResourceTable.vue'
-import SurfaceCard from '../ui/SurfaceCard.vue'
 import { usePlatformAccess } from './access'
 import PanelHeading from './PanelHeading.vue'
 
@@ -120,31 +140,4 @@ onBeforeUnmount(() => {
   active = false
   clear()
 })
-// 列组件独立于表格推导类型，显式绑定协议行类型才能保留单元格的严格检查。
-const QueueColumn = ElTableColumn<Queue>
 </script>
-<style scoped>
-.queue-table {
-  margin: 20px 0;
-}
-.queue-counts {
-  display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 12px;
-  margin: 20px 0;
-}
-.queue-counts > div {
-  padding: 16px;
-  background: #f6f8fc;
-  border-radius: 8px;
-}
-.queue-counts dt {
-  color: var(--ui-muted);
-  font-size: 15px;
-}
-.queue-counts dd {
-  margin: 6px 0 0;
-  font-size: 26px;
-  font-weight: 600;
-}
-</style>

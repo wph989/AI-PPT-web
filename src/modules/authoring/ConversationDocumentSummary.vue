@@ -1,62 +1,168 @@
 <template>
-  <SurfaceCard
-    as="aside"
-    :class="['document-summary', { docked: editorOpen }]"
-    aria-label="当前文稿"
+  <!-- 单实例挂载简报、大纲与资料面板；在工作室模式（折叠抽屉 / 资料页签）与展开模式之间仅通过 Teleport 移动节点，保留草稿与读取/错误状态。 -->
+  <div
+    :role="!editorOpen ? 'complementary' : undefined"
+    :aria-label="!editorOpen ? '当前文稿' : undefined"
+    :class="
+      !editorOpen
+        ? 'document-summary flex flex-col min-h-0 overflow-y-auto overscroll-contain p-5 space-y-4 rounded-2xl border border-border bg-card text-card-foreground shadow-[0_1px_2px_rgba(26,25,23,0.03),0_4px_12px_-4px_rgba(26,25,23,0.04)]'
+        : undefined
+    "
   >
-    <h2>当前文稿</h2>
-    <p class="muted">
-      {{ model.slideOrder.length }} 页 · 内容修订 {{ model.contentRevision }} ·
-      {{ editable ? '可编辑' : '正文只读' }}
-    </p>
-    <div v-if="!editorOpen" class="row-actions context-actions">
-      <ElButton
-        v-if="canEditDocument"
-        :disabled="sendingLocked || !editable"
-        @click="emit('changeTemplate', $event.currentTarget as HTMLElement)"
-      >
-        更换模板
-      </ElButton>
-      <ElButton :disabled="loading" @click="emit('refresh')">刷新会话</ElButton>
+    <div v-if="!editorOpen" class="flex items-center justify-between gap-2">
+      <div>
+        <h2 class="text-base font-semibold text-foreground">当前文稿</h2>
+        <p class="mt-0.5 text-xs text-muted-foreground tabular-nums">
+          共 {{ model.slideOrder.length }} 页 · {{ editable ? '可编辑' : '生成期间只读' }}
+        </p>
+      </div>
+      <div class="flex items-center gap-1.5">
+        <Button
+          v-if="canEditDocument"
+          variant="outline"
+          size="sm"
+          :disabled="sendingLocked || !editable"
+          @click="emit('changeTemplate', $event.currentTarget as HTMLElement)"
+        >
+          更换模板
+        </Button>
+        <Button
+          variant="ghost"
+          size="icon-sm"
+          :disabled="loading"
+          aria-label="刷新会话"
+          title="同步最新会话"
+          @click="emit('refresh')"
+        >
+          <AppIcon name="refresh" />
+        </Button>
+      </div>
     </div>
-    <ElTabs v-model="activeTab" class="context-tabs" aria-label="文稿资料定位"
-      ><ElTabPane label="页面概览" name="pages" /><ElTabPane
-        label="简报与大纲"
-        name="brief" /><ElTabPane label="资料来源" name="sources"
-    /></ElTabs>
-    <!-- 每个任务一份草稿面板：换任务时重建，上一轮的转换结果和待核对请求不会串到新任务。 -->
-    <PageDraftPanel
-      v-if="
-        task?.capability === 'agent.execute' &&
-        taskWorkspaceId !== undefined &&
-        (task.progress.pageProgress || task.waitReason === 'frontend_conversion')
-      "
-      :key="task.id"
-      :deck-id="deckId"
-      :task="task"
-      :workspace-id="taskWorkspaceId ?? undefined"
+
+    <Tabs
+      v-if="!editorOpen"
+      v-model="activeTab"
+      variant="pill"
+      aria-label="文稿资料定位"
+      :items="[
+        { value: 'brief', label: '简报与大纲' },
+        { value: 'sources', label: '资料来源' },
+        { value: 'pages', label: '页面概览' },
+      ]"
     />
-    <!-- 页签之间用 v-show 切换：未保存的简报、大纲草稿和来源选择在切走后仍然保留。 -->
-    <div v-show="activeTab === 'brief'" class="context-section">
-      <BriefOutlinePanel
-        :deck-id="deckId"
-        :readonly="!editable"
-        :revision="snapshot.deck.revision"
-        @changed="emit('refresh')"
-      />
-    </div>
-    <details v-show="activeTab === 'pages'" class="context-section page-overview" open>
-      <summary>页面概览 · {{ model.slideOrder.length }} 页</summary>
-      <ol class="page-list">
-        <li v-for="(id, index) in model.slideOrder" :key="id">
-          <strong>第 {{ index + 1 }} 页</strong>
-          <p>{{ pageSummaries.get(id) || '当前页没有文本内容' }}</p>
+
+    <Teleport to="#studio-brief-host" :disabled="!editorOpen" defer>
+      <div :class="editorOpen ? 'shrink-0 border-b border-border bg-secondary/50' : 'space-y-4'">
+        <PageDraftPanel
+          v-if="
+            task?.capability === 'agent.execute' &&
+            taskWorkspaceId !== undefined &&
+            (task.progress.pageProgress || task.waitReason === 'frontend_conversion')
+          "
+          :key="task.id"
+          :deck-id="deckId"
+          :task="task"
+          :workspace-id="taskWorkspaceId ?? undefined"
+        />
+
+        <div v-if="editorOpen" class="flex items-center justify-between gap-2 px-3 py-1.5">
+          <button
+            type="button"
+            class="flex flex-1 min-w-0 items-center gap-1.5 rounded-md px-1.5 py-1 text-left text-xs font-medium text-foreground hover:bg-card transition-colors cursor-pointer"
+            :aria-expanded="briefExpanded"
+            aria-controls="studio-brief-drawer"
+            @click="briefExpanded = !briefExpanded"
+          >
+            <ChevronDown
+              v-if="briefExpanded"
+              class="size-3.5 shrink-0 text-muted-foreground"
+              aria-hidden="true"
+            />
+            <ChevronRight
+              v-else
+              class="size-3.5 shrink-0 text-muted-foreground"
+              aria-hidden="true"
+            />
+            <span class="truncate">创作简报与大纲</span>
+            <small
+              class="ml-auto shrink-0 text-[11px] font-normal text-muted-foreground tabular-nums"
+            >
+              {{ model.slideOrder.length }} 页 · {{ editable ? '可编辑' : '生成只读' }}
+            </small>
+          </button>
+
+          <div class="flex shrink-0 items-center gap-1">
+            <Button
+              v-if="canEditDocument"
+              variant="link"
+              size="sm"
+              class="h-7 text-xs"
+              :disabled="sendingLocked || !editable"
+              @click="emit('changeTemplate', $event.currentTarget as HTMLElement)"
+            >
+              更换模板
+            </Button>
+            <Button
+              variant="ghost"
+              size="icon-sm"
+              :disabled="loading"
+              aria-label="刷新会话"
+              title="同步最新会话"
+              @click="emit('refresh')"
+            >
+              <AppIcon name="refresh" />
+            </Button>
+          </div>
+        </div>
+
+        <div
+          v-show="editorOpen ? briefExpanded : activeTab === 'brief'"
+          :id="editorOpen ? 'studio-brief-drawer' : undefined"
+          :class="
+            editorOpen
+              ? 'max-h-[45vh] overflow-y-auto border-t border-border/70 bg-card px-3.5 py-3'
+              : 'pt-1'
+          "
+        >
+          <BriefOutlinePanel
+            :deck-id="deckId"
+            :readonly="!editable"
+            :revision="snapshot.deck.revision"
+            @changed="emit('refresh')"
+          />
+        </div>
+      </div>
+    </Teleport>
+
+    <div v-if="!editorOpen" v-show="activeTab === 'pages'" class="pt-1 space-y-2">
+      <ol class="divide-y divide-border/70">
+        <li v-for="(id, index) in model.slideOrder" :key="id" class="py-3 space-y-1">
+          <strong class="text-xs font-semibold text-foreground">第 {{ index + 1 }} 页</strong>
+          <p class="text-xs text-muted-foreground whitespace-pre-wrap break-words">
+            {{ pageSummaries.get(id) || '当前页没有文本内容' }}
+          </p>
         </li>
       </ol>
-      <p v-if="!model.slideOrder.length" class="muted">正文尚无页面。</p>
-    </details>
-    <div v-show="activeTab === 'sources'" class="context-section">
-      <!-- 知识库选择抽屉打开期间卸下这里的来源面板，同一份来源设置不会有两处同时编辑。 -->
+      <p v-if="!model.slideOrder.length" class="text-sm text-muted-foreground">正文尚无页面。</p>
+    </div>
+
+    <div
+      v-show="editorOpen || activeTab === 'sources'"
+      :class="editorOpen ? 'studio-sources-flat flex flex-col gap-3' : 'pt-1 space-y-4'"
+    >
+      <div v-if="editorOpen" class="flex items-center justify-between gap-2">
+        <h2 class="text-sm font-semibold text-foreground">资料与引用</h2>
+        <Button
+          variant="ghost"
+          size="icon-sm"
+          :disabled="loading"
+          aria-label="刷新资料"
+          title="同步最新资料"
+          @click="emit('refresh')"
+        >
+          <AppIcon name="refresh" />
+        </Button>
+      </div>
       <SourcePolicyPanel
         v-if="!knowledgePickerOpen"
         :deck-id="deckId"
@@ -70,36 +176,31 @@
         :workspace-id="taskWorkspaceId ?? undefined"
       />
     </div>
-  </SurfaceCard>
+  </div>
 </template>
 <script setup lang="ts">
-import { computed, defineAsyncComponent } from 'vue'
-import { ElButton, ElTabPane, ElTabs } from 'element-plus'
+import { computed, defineAsyncComponent, ref } from 'vue'
+import { ChevronDown, ChevronRight } from '@lucide/vue'
 import type { Task, WorkspaceSnapshot } from '@aippt/protocol/types'
-import SurfaceCard from '../ui/SurfaceCard.vue'
+import Button from '@/components/ui/Button.vue'
+import Tabs from '@/components/ui/Tabs.vue'
+import AppIcon from '../ui/AppIcon.vue'
 import BriefOutlinePanel from './BriefOutlinePanel.vue'
 import { pageTexts } from './page-text'
 
-// 草稿转换与渲染只在实际页面任务中加载，普通问答不承担编辑器渲染依赖。
 const PageDraftPanel = defineAsyncComponent(() => import('./PageDraftPanel.vue'))
 const SourcePolicyPanel = defineAsyncComponent(() => import('../knowledge/SourcePolicyPanel.vue'))
 const CitationPanel = defineAsyncComponent(() => import('../knowledge/CitationPanel.vue'))
 
-// 当前文稿的资料：页面概览、简报与大纲、资料来源，以及进行中任务交付的页面草稿。
 const props = defineProps<{
   deckId: string
   snapshot: WorkspaceSnapshot
-  /** 当前资料页签；图片工具会从编辑器把它切到“资料来源”。 */
   tab: string
-  /** 编辑状态下停靠在右侧“资料”页签里，不再显示独立卡片外观和会话级操作。 */
   editorOpen: boolean
-  /** 资料区域当前可见；不可见时不挂载引用面板。 */
   sourcesShown: boolean
   task: Task | null
-  /** undefined表示任务的资源范围尚未核对，此时不读取页面草稿。 */
   taskWorkspaceId: string | null | undefined
   canEditDocument: boolean
-  /** 正在发送或上次消息待核对：暂不能发起模板更换。 */
   sendingLocked: boolean
   loading: boolean
   knowledgePickerOpen: boolean
@@ -110,70 +211,15 @@ const emit = defineEmits<{
   refresh: []
   changeTemplate: [trigger: HTMLElement]
 }>()
+
 const activeTab = computed({
   get: () => props.tab,
   set: (value: string) => emit('update:tab', value),
 })
 const model = computed(() => props.snapshot.documentModel)
 const editable = computed(() => props.snapshot.writeControl.mode === 'editable')
-// 页面概览的文本按正文各算一次，其余状态变化引起的重绘不逐页重算。
 const pageSummaries = computed(() => pageTexts(model.value))
+
+// 初稿尚无页面时默认展开简报与大纲方便快速调整，有页数时折叠为精简单行入口。
+const briefExpanded = ref(props.snapshot.documentModel.slideOrder.length === 0)
 </script>
-<style scoped>
-.document-summary {
-  min-height: 0;
-  overflow-y: auto;
-  overscroll-behavior: contain;
-  margin: 0;
-  padding: 20px;
-}
-.document-summary.docked {
-  padding: 12px 0;
-  border: 0;
-}
-.context-actions button {
-  min-height: 34px;
-  padding: 5px 10px;
-  font-size: 14px;
-}
-.context-tabs {
-  margin-top: 14px;
-}
-.context-section {
-  padding: 10px 0;
-  scroll-margin-top: 16px;
-}
-/* 嵌入的来源面板不再各带一层卡片外观。 */
-.document-summary :deep(.source-policy-panel),
-.document-summary :deep(.citation-panel) {
-  margin: 0;
-  padding: 0;
-  border: 0;
-  border-radius: 0;
-}
-.document-summary :deep(.citation-panel) {
-  margin-top: 18px;
-}
-.page-overview > summary {
-  font-size: 15px;
-  font-weight: 600;
-  cursor: pointer;
-}
-.page-list {
-  list-style: none;
-  padding: 0;
-  margin: 20px 0;
-}
-.page-list li {
-  padding: 12px 0;
-  margin: 0;
-  border-bottom: 1px solid #edf0f6;
-}
-.page-list p {
-  margin-bottom: 0;
-  color: #52647d;
-  font-size: 14px;
-  white-space: pre-wrap;
-  overflow-wrap: anywhere;
-}
-</style>

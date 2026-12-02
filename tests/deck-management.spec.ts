@@ -1,6 +1,6 @@
 import { fixtureRecoveryKey, protocolResponse } from './protocol-fixture'
 import { expect, test, type Page } from '@playwright/test'
-import { navigate } from './navigation'
+import { chooseSelectOption, navigate } from './navigation'
 
 const ownerId = '00000000-0000-4000-8000-000000000001'
 const deckCreateRecoveryKey = fixtureRecoveryKey(`aippt:deck-create:${ownerId}`)
@@ -109,7 +109,7 @@ async function fixture(
     await route.fulfill(protocolResponse({ status, json: data }))
   })
   await page.goto('/')
-  await expect(page.getByRole('heading', { name: '创作工作台' })).toBeVisible()
+  await expect(page.getByRole('heading', { name: '开始创建新的演示文稿' })).toBeVisible()
   return { creates, patches }
 }
 async function selectAction(page: Page, label: string) {
@@ -127,19 +127,17 @@ for (const mode of ['503', 'invalid'] as const) {
   test(`新建${mode}响应保留原请求，刷新后核对不重复创建`, async ({ page }) => {
     const f = await fixture(page, { createUnknown: mode })
     await navigate(page, '我的演示文稿')
-    await page.getByRole('button', { name: '＋ 新建演示文稿', exact: true }).click()
-    await page.getByRole('menuitem', { name: '空白文稿', exact: true }).click()
+    await page.getByRole('button', { name: '空白文稿', exact: true }).click()
     await page.getByLabel('文稿名称').fill('新季度计划')
-    await page.getByRole('button', { name: '创建空白文稿', exact: true }).click()
+    await page.getByRole('button', { name: '创建并打开', exact: true }).click()
     await expect(page.getByRole('button', { name: '核对上次创建', exact: true })).toBeEnabled()
     await expect(page.getByLabel('文稿名称')).toBeDisabled()
     await page.reload()
     await navigate(page, '我的演示文稿')
-    await page.getByRole('button', { name: '＋ 新建演示文稿', exact: true }).click()
-    await page.getByRole('menuitem', { name: '空白文稿', exact: true }).click()
+    await page.getByRole('button', { name: '空白文稿', exact: true }).click()
     await expect(page.getByLabel('文稿名称')).toHaveValue('新季度计划')
     await page.getByRole('button', { name: '核对上次创建', exact: true }).click()
-    await expect(page.getByRole('heading', { name: '我的演示文稿' })).toBeVisible()
+    await expect(page.getByRole('heading', { name: '开始创建新的演示文稿' })).toBeVisible()
     await expect(page.getByRole('heading', { name: '新季度计划', exact: true })).toBeVisible()
     expect(f.creates).toHaveLength(2)
     expect(f.creates[1]).toEqual(f.creates[0])
@@ -173,14 +171,14 @@ test('工作台菜单保存成功后刷新最近文稿，并向新的菜单节�
   await dialog.getByLabel('新名称').fill('工作台更新后的标题')
   await dialog.getByRole('button', { name: '确认重命名', exact: true }).click()
   await expect(page.getByRole('heading', { name: '工作台更新后的标题', exact: true })).toBeVisible()
-  await expect(page.locator('.recent-grid .row-menu-trigger')).toBeFocused()
+  await expect(page.locator('.deck-grid .row-menu-trigger')).toBeFocused()
   expect(f.patches[0].etag).toBe('"1"')
 })
 
 test('草稿筛选下归档后文稿离开当前页，焦点返回搜索框', async ({ page }) => {
   await fixture(page)
   await navigate(page, '我的演示文稿')
-  await page.getByRole('tab', { name: '草稿', exact: true }).click()
+  await chooseSelectOption(page, page, '按状态筛选文稿', '草稿')
   await selectAction(page, '归档')
   await expect(page.getByText('暂无草稿文稿', { exact: true })).toBeVisible()
   await expect(page.getByLabel('搜索文稿')).toBeFocused()
@@ -225,9 +223,12 @@ for (const status of [503, 408, 429])
 test('只读权限禁止新建和元数据动作，退出清理待核对请求', async ({ page }) => {
   const f = await fixture(page, { denied: true })
   await navigate(page, '我的演示文稿')
-  const createButton = page.getByRole('button', { name: '＋ 新建演示文稿', exact: true })
+  const createButton = page.getByRole('button', { name: '空白文稿', exact: true })
   await expect(createButton).toBeDisabled()
-  await expect(createButton).toHaveAttribute('title', '需要创建文稿权限')
+  await expect(createButton).toHaveAttribute(
+    'title',
+    '当前账号没有创建文稿的权限，请联系工作区管理员。'
+  )
   await page.locator('.deck-card .row-menu-trigger').click()
   for (const name of ['重命名', '收藏', '归档'])
     await expect(page.getByRole('menuitem', { name, exact: true })).toBeDisabled()
@@ -245,7 +246,7 @@ test('只读权限禁止新建和元数据动作，退出清理待核对请求',
   ).toBeNull()
 })
 
-test('新建菜单和文稿操作沿用桌面风格，四档布局与键盘焦点可用', async ({ page }, info) => {
+test('新建弹窗和文稿操作沿用桌面风格，四档布局与键盘焦点可用', async ({ page }, info) => {
   await fixture(page)
   await navigate(page, '我的演示文稿')
   for (const [width, height] of [
@@ -255,24 +256,9 @@ test('新建菜单和文稿操作沿用桌面风格，四档布局与键盘焦�
     [1440, 800],
   ]) {
     await page.setViewportSize({ width, height })
-    const trigger = page.getByRole('button', { name: '＋ 新建演示文稿', exact: true })
-    await trigger.click()
-    const menu = page.getByRole('menu')
-    await expect(menu.getByRole('menuitem')).toHaveCount(4)
-    const menuRect = (await menu.boundingBox())!
-    expect(menuRect.x).toBeGreaterThanOrEqual(0)
-    expect(menuRect.y + menuRect.height).toBeLessThanOrEqual(height)
-    await expect(page.locator('.el-dropdown__popper:visible')).toHaveCSS('opacity', '1')
-    await page.screenshot({
-      path: info.outputPath(`deck-create-menu-${width}x${height}.png`),
-      animations: 'disabled',
-    })
-    await menu.getByRole('menuitem', { name: '使用模板', exact: true }).focus()
-    await page.keyboard.press('Escape')
-    await expect(trigger).toBeFocused()
-    await expect(menu).toHaveCount(0)
+    const trigger = page.getByRole('button', { name: '空白文稿', exact: true })
+    await trigger.focus()
     await trigger.press('Enter')
-    await page.getByRole('menuitem', { name: '空白文稿', exact: true }).click()
     await expect(
       page
         .getByRole('dialog')

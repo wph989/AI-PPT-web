@@ -1,7 +1,7 @@
 import { computed, shallowRef, watch, type Ref } from 'vue'
 import type { Deck } from '@aippt/protocol/types'
+import type { MenuAction } from '@/components/ui/DropdownMenu.vue'
 import { useSession } from '../identity/session'
-import type { MenuAction } from '../ui/ActionMenu.vue'
 import {
   canRunLifecycle,
   lifecycleActions,
@@ -73,8 +73,7 @@ export function useDeckActions(options: {
   function menuFor(deck: Deck): MenuAction[] {
     const trashed = deck.status === 'trashed'
     const items: MenuAction[] = []
-    if (options.recent)
-      items.push({ key: 'export', label: '导出历史', disabled: !canExportRead.value || trashed })
+    items.push({ key: 'export', label: '导出历史', disabled: !canExportRead.value || trashed })
     if (!trashed) {
       const disabled =
         !canManage.value ||

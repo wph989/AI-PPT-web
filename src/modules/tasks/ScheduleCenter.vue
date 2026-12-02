@@ -1,101 +1,123 @@
 <template>
-  <section class="schedule-center" aria-label="定时任务">
-    <header class="design-heading">
-      <p class="muted">停用后停止后续触发，已受理任务继续执行。</p>
-      <div ref="toolbar" class="row-actions">
-        <ElButton :disabled="refreshing" native-type="button" @click="refresh">刷新列表</ElButton>
-        <ElButton
+  <section class="min-w-0 space-y-5" aria-label="定时任务">
+    <h2 class="sr-only">定时任务</h2>
+    <header class="flex flex-wrap items-center justify-between gap-4">
+      <p class="text-sm text-muted-foreground">停用后停止后续触发，已受理任务继续执行。</p>
+      <div ref="toolbar" class="flex flex-wrap items-center gap-2">
+        <Button variant="outline" size="sm" :disabled="refreshing" @click="refresh">
+          刷新列表
+        </Button>
+        <Button
           v-if="canManage"
+          size="sm"
           :disabled="!!switchReason"
           :title="switchReason || undefined"
-          native-type="button"
-          type="primary"
           @click="open(null, $event.currentTarget)"
         >
           新建定时任务
-        </ElButton>
+        </Button>
         <!-- 抽屉收起后草稿和待核对的结果都还在，这里是回去的入口。 -->
-        <ElButton
+        <Button
           v-if="editing && collapsed"
           data-resume
-          native-type="button"
+          variant="secondary"
+          size="sm"
           @click="collapsed = false"
         >
           {{ status.unknown ? '继续核对结果' : '继续编辑草稿' }}
-        </ElButton>
+        </Button>
       </div>
     </header>
-    <p v-if="storeBroken" class="error" role="alert">
+    <Alert v-if="storeBroken" tone="error">
       本机保存的原定时创建请求无法读取，新建和编辑已暂停。请检查浏览器存储后刷新列表。
-    </p>
-    <p v-if="error" class="error" role="alert">{{ error }}</p>
-    <section class="schedule-list" aria-label="定时定义列表" :aria-busy="list.busy">
-      <form class="resource-toolbar" @submit.prevent="list.search(searchDraft)">
+    </Alert>
+    <Alert v-if="error" tone="error">{{ error }}</Alert>
+    <section class="min-w-0 space-y-4" aria-label="定时定义列表" :aria-busy="list.busy">
+      <form class="flex flex-wrap items-end gap-3" @submit.prevent="list.search(searchDraft)">
         <!-- 读取途中不置灰：回车搜索后焦点留在输入框里。 -->
-        <label class="search-field"
-          >搜索定时任务<input
+        <div class="min-w-[240px] max-w-sm flex-1 space-y-1.5">
+          <label :for="searchId" class="block text-xs font-medium text-muted-foreground">
+            搜索定时任务
+          </label>
+          <Input
+            :id="searchId"
             v-model="searchDraft"
+            clearable
             :disabled="!canRead"
             maxlength="200"
-            type="search"
-        /></label>
-        <ElButton :disabled="!canRead" native-type="submit">搜索</ElButton>
-        <ElButton
+            placeholder="搜索定时任务名称"
+            @clear="clearSearch"
+          />
+        </div>
+        <Button :disabled="!canRead" type="submit" variant="secondary">搜索</Button>
+        <Button
           v-if="searchDraft || list.query"
+          variant="outline"
           :disabled="!canRead"
-          native-type="button"
           @click="clearSearch"
         >
           清除搜索
-        </ElButton>
+        </Button>
       </form>
-      <p v-if="list.busy && !list.items.length" role="status">正在读取定时任务…</p>
-      <p v-if="list.error" class="error" role="alert">
-        {{ list.error }}{{ list.items.length ? '；当前为上次成功读取的快照。' : '' }}
+      <p v-if="list.busy && !list.items.length" class="text-sm text-muted-foreground" role="status">
+        正在读取定时任务…
       </p>
-      <ResourceTable v-if="list.items.length" :data="list.items" :selected="isEditing" hide-empty>
-        <ScheduleColumn min-width="200">
-          <template #header>定时定义</template>
-          <template #default="{ row: item }">
-            <strong class="schedule-name" :title="item.name">{{ item.name }}</strong><small
-              >修订 {{ item.revision }}</small
-            >
-          </template>
-        </ScheduleColumn>
-        <ScheduleColumn min-width="160">
-          <template #header>规则 / 时区</template>
-          <template #default="{ row: item }">
-            {{ describeRule(item) }}<small>{{ item.timezone }}</small>
-          </template>
-        </ScheduleColumn>
-        <ScheduleColumn min-width="160">
-          <template #header>下一计划</template>
-          <template #default="{ row: item }">{{
-            formatDateTime(item.nextPlannedAt, '无未来触发')
-          }}</template>
-        </ScheduleColumn>
-        <ScheduleColumn min-width="160">
-          <template #header>状态</template>
-          <template #default="{ row: item }">
-            <span class="design-pill">{{ item.enabled ? '已启用' : '已停用' }}</span>
-          </template>
-        </ScheduleColumn>
-        <ScheduleColumn min-width="240">
-          <template #header>操作</template>
-          <template #default="{ row: item }">
-            <ElButton
-              :disabled="!!switchReason"
-              :title="switchReason || undefined"
-              :aria-label="`${item.name} ${item.enabled ? '已启用' : '已停用'} ${entryLabel}`"
-              native-type="button"
-              @click="open(item.id, $event.currentTarget)"
-            >
-              {{ entryLabel }}
-            </ElButton>
-          </template>
-        </ScheduleColumn>
-      </ResourceTable>
-      <p v-else-if="!list.busy && !list.error" class="design-empty">{{ emptyText }}</p>
+      <Alert v-if="list.error" tone="error">
+        {{ list.error }}{{ list.items.length ? '；当前为上次成功读取的快照。' : '' }}
+      </Alert>
+      <Table v-if="list.items.length">
+        <TableHeader>
+          <TableRow>
+            <TableHead class="min-w-[200px]">定时定义</TableHead>
+            <TableHead class="min-w-[160px]">规则 / 时区</TableHead>
+            <TableHead class="min-w-[160px]">下一计划</TableHead>
+            <TableHead class="min-w-[120px]">状态</TableHead>
+            <TableHead class="min-w-[140px]">操作</TableHead>
+          </TableRow>
+        </TableHeader>
+        <TableBody>
+          <TableRow
+            v-for="item in list.items"
+            :key="item.id"
+            :data-selected="isEditing(item) || undefined"
+          >
+            <TableCell>
+              <strong
+                class="line-clamp-2 break-words text-sm font-semibold text-foreground"
+                :title="item.name"
+              >
+                {{ item.name }}
+              </strong>
+              <small class="block text-xs text-muted-foreground">修订 {{ item.revision }}</small>
+            </TableCell>
+            <TableCell>
+              <span class="block text-sm text-foreground">{{ describeRule(item) }}</span>
+              <small class="block text-xs text-muted-foreground">{{ item.timezone }}</small>
+            </TableCell>
+            <TableCell class="whitespace-nowrap text-muted-foreground">
+              {{ formatDateTime(item.nextPlannedAt, '无未来触发') }}
+            </TableCell>
+            <TableCell class="whitespace-nowrap">
+              <Badge :tone="item.enabled ? 'success' : 'neutral'">
+                {{ item.enabled ? '已启用' : '已停用' }}
+              </Badge>
+            </TableCell>
+            <TableCell class="whitespace-nowrap">
+              <Button
+                variant="outline"
+                size="sm"
+                :disabled="!!switchReason"
+                :title="switchReason || undefined"
+                :aria-label="`${item.name} ${item.enabled ? '已启用' : '已停用'} ${entryLabel}`"
+                @click="open(item.id, $event.currentTarget)"
+              >
+                {{ entryLabel }}
+              </Button>
+            </TableCell>
+          </TableRow>
+        </TableBody>
+      </Table>
+      <EmptyState v-else-if="!list.busy && !list.error" :title="emptyText" />
       <CursorPager
         id="schedule-page-size"
         :page="list.pageIndex + 1"
@@ -124,33 +146,50 @@
       @unavailable="unavailable"
       @settled="settleFocus"
     />
-    <ModalDialog
+    <Dialog
       v-if="discardTarget"
-      class="schedule-discard resource-dialog"
+      class="w-[min(520px,calc(100vw-48px))]"
       labelledby="schedule-discard-heading"
       :trigger="trigger"
       @dismiss="keepDraft"
     >
-      <h2 id="schedule-discard-heading" tabindex="-1">放弃未保存的定时规则？</h2>
-      <p>当前草稿尚未保存，切换定义会丢弃这些修改。</p>
-      <div class="page-actions">
-        <ElButton autofocus native-type="button" @click="keepDraft">继续编辑</ElButton>
-        <ElButton native-type="button" @click="discardAndSwitch">放弃草稿并切换</ElButton>
+      <div class="space-y-4">
+        <h2
+          id="schedule-discard-heading"
+          tabindex="-1"
+          class="text-lg font-semibold text-foreground focus:outline-none"
+        >
+          放弃未保存的定时规则？
+        </h2>
+        <p class="text-sm text-muted-foreground">当前草稿尚未保存，切换定义会丢弃这些修改。</p>
+        <div class="flex flex-wrap items-center justify-end gap-2 pt-2">
+          <Button autofocus @click="keepDraft">继续编辑</Button>
+          <Button variant="outline" @click="discardAndSwitch">放弃草稿并切换</Button>
+        </div>
       </div>
-    </ModalDialog>
+    </Dialog>
   </section>
 </template>
 <script setup lang="ts">
-import { computed, nextTick, onActivated, onMounted, ref, shallowRef, watch } from 'vue'
-import { ElButton, ElTableColumn } from 'element-plus'
+import { computed, nextTick, onActivated, onMounted, ref, shallowRef, useId, watch } from 'vue'
 import type { Schedule } from '@aippt/protocol/types'
+import Alert from '@/components/ui/Alert.vue'
+import Badge from '@/components/ui/Badge.vue'
+import Button from '@/components/ui/Button.vue'
+import Dialog from '@/components/ui/Dialog.vue'
+import EmptyState from '@/components/ui/EmptyState.vue'
+import Input from '@/components/ui/Input.vue'
+import Table from '@/components/ui/Table.vue'
+import TableBody from '@/components/ui/TableBody.vue'
+import TableCell from '@/components/ui/TableCell.vue'
+import TableHead from '@/components/ui/TableHead.vue'
+import TableHeader from '@/components/ui/TableHeader.vue'
+import TableRow from '@/components/ui/TableRow.vue'
 import { useSession } from '../identity/session'
 import { holdFocus } from '../shared/focus'
 import { formatDateTime } from '../shared/format'
 import { useUnloadGuard } from '../shared/unload-guard'
 import CursorPager from '../ui/CursorPager.vue'
-import ModalDialog from '../ui/ModalDialog.vue'
-import ResourceTable from '../ui/ResourceTable.vue'
 import { readScheduleCreation, type ScheduleCreation } from './schedule-create-recovery'
 import { describeRule } from './schedule-rule'
 import ScheduleEditor from './ScheduleEditor.vue'
@@ -167,8 +206,6 @@ const session = useSession()
 const { ownerId, canRead, canManage, canReadDecks } = useScheduleAccess()
 const list = useScheduleList(() => canRead.value)
 const decks = useScheduleDecks(() => canReadDecks.value)
-// 列组件不随表格推导行类型，显式绑定协议类型才能保留单元格的严格检查。
-const ScheduleColumn = ElTableColumn<Schedule>
 
 /** 一次编辑。每次开始都换一个 key，抽屉随之换成新的实例。 */
 interface Editing {
@@ -195,6 +232,7 @@ const discardTarget = shallowRef<Pick<Editing, 'scheduleId'> | null>(null),
   /** 打开抽屉或确认窗口的按钮：关闭后焦点回到它上面。 */
   trigger = shallowRef<HTMLElement | null>(null),
   toolbar = ref<HTMLElement>()
+const searchId = useId()
 const searchDraft = ref(''),
   refreshing = ref(false),
   /** 编辑被迫结束（规则已不可读）的原因。 */
@@ -345,27 +383,3 @@ onMounted(() => {
 // 每次回到这个页面都重新核对；首次挂载时两个钩子先后触发，刷新自己会合并成一次。
 onActivated(() => void refresh())
 </script>
-<style scoped>
-.schedule-center,
-.schedule-list {
-  min-width: 0;
-}
-.schedule-name {
-  display: -webkit-box;
-  -webkit-line-clamp: 2;
-  -webkit-box-orient: vertical;
-  overflow: hidden;
-  overflow-wrap: anywhere;
-}
-.schedule-discard {
-  width: min(560px, calc(100vw - 96px));
-  padding: 24px 28px 28px;
-}
-.schedule-discard h2 {
-  margin: 0 0 12px;
-  font-size: 21px;
-}
-.schedule-discard .page-actions {
-  margin-top: 20px;
-}
-</style>

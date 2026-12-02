@@ -206,8 +206,10 @@ async function fixture(
   }
   await expect(panel.getByText('关键进展', { exact: true })).toBeVisible()
   await expect(panel.getByRole('button', { name: '读取最新' })).toHaveCount(0)
-  await expect(panel.locator('summary').filter({ hasText: '创作简报' })).toHaveText('创作简报')
-  await panel.locator('summary').filter({ hasText: '创作简报' }).click()
+  await expect(panel.locator('button[aria-expanded]').filter({ hasText: '创作简报' })).toHaveText(
+    '创作简报'
+  )
+  await panel.locator('button[aria-expanded]').filter({ hasText: '创作简报' }).click()
   return { panel, writes }
 }
 
@@ -323,7 +325,7 @@ test('已受理而无任务读取权限时不轮询，保留原请求', async ({
 
 test('简报折叠、编辑和取消可用键盘完成，取消不发送写入', async ({ page }) => {
   const { panel, writes } = await fixture(page)
-  const summary = panel.locator('summary').filter({ hasText: '创作简报' })
+  const summary = panel.locator('button[aria-expanded]').filter({ hasText: '创作简报' })
   await summary.focus()
   await page.keyboard.press('Enter')
   await expect(panel.getByRole('button', { name: '编辑简报', exact: true })).toBeHidden()

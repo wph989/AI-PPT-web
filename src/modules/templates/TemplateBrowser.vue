@@ -1,100 +1,133 @@
 <template>
-  <div class="template-browser">
-    <details class="template-introduction">
-      <summary>模板与布局使用说明</summary>
-      <p>模板管理配色与品牌，布局承载封面、观点、数据和行动计划。</p>
-    </details>
-    <div class="template-browse-heading">
-      <label class="template-scope-field"
-        >模板范围<select
+  <div class="space-y-5">
+    <Accordion>
+      <AccordionItem value="intro" title="模板与布局使用说明">
+        <p class="text-sm text-muted-foreground">
+          模板管理配色与品牌，布局承载封面、观点、数据和行动计划。
+        </p>
+      </AccordionItem>
+    </Accordion>
+    <div class="flex flex-wrap items-end justify-between gap-4">
+      <div class="w-56 space-y-1.5">
+        <label :for="scopeId" class="block text-sm font-medium text-foreground">模板范围</label>
+        <Select
+          :id="scopeId"
           ref="scopeSelect"
-          :value="catalog.scope"
+          :model-value="catalog.scope"
+          :options="scopeOptions"
           :disabled="!!lock || importing"
           :title="lock || undefined"
-          @change="catalog.changeScope(($event.target as HTMLSelectElement).value)"
-        >
-          <option value="personal">我的模板</option>
-          <option v-for="team in session.workspaces" :key="team.id" :value="team.id">
-            {{ team.name }}
-          </option>
-        </select>
-      </label>
-      <form class="resource-toolbar template-search" @submit.prevent="search">
-        <label class="search-field"
-          ><span class="sr-only">搜索模板</span
-          ><input
+          class="w-full"
+          @change="catalog.changeScope($event)"
+        />
+      </div>
+      <form class="flex flex-wrap items-center gap-2" @submit.prevent="search">
+        <div class="w-64 sm:w-72">
+          <Input
             v-model="queryDraft"
+            aria-label="搜索模板"
             maxlength="200"
             placeholder="搜索模板名称"
             :disabled="catalog.busy"
-        /></label>
-        <ElButton :disabled="catalog.busy || !catalog.canRead" native-type="submit">查询</ElButton>
-        <ElButton
+          />
+        </div>
+        <Button :disabled="catalog.busy || !catalog.canRead" type="submit" variant="secondary">
+          查询
+        </Button>
+        <Button
           v-if="catalog.criteria.query || queryDraft || hasFilters || hasDraftFilters"
-          native-type="button"
+          variant="outline"
           :disabled="catalog.busy"
           @click="clearSearch"
         >
           清除
-        </ElButton>
-        <ElButton
-          native-type="button"
+        </Button>
+        <Button
+          variant="outline"
           :aria-expanded="filtersExpanded"
           aria-controls="template-catalog-filters"
           @click="filtersExpanded = !filtersExpanded"
         >
           筛选{{ hasFilters ? ' · 已应用' : '' }}
-        </ElButton>
-        <ElButton native-type="button" :disabled="catalog.busy" @click="catalog.refresh"
-          >刷新列表</ElButton
-        >
+        </Button>
+        <Button variant="outline" :disabled="catalog.busy" @click="catalog.refresh">
+          刷新列表
+        </Button>
       </form>
     </div>
     <form
       v-show="filtersExpanded"
       id="template-catalog-filters"
-      class="template-catalog-filters"
+      class="space-y-4 rounded-2xl border border-border bg-secondary/45 p-5"
       @submit.prevent="search"
     >
-      <div class="template-filter-fields">
-        <label
-          >用途<input
+      <div class="grid grid-cols-1 gap-4 sm:grid-cols-3 2xl:grid-cols-6">
+        <div class="space-y-1.5 min-w-0">
+          <label :for="purposeId" class="block text-xs font-medium text-muted-foreground"
+            >用途</label
+          >
+          <Input
+            :id="purposeId"
             v-model="filtersDraft.purpose"
             maxlength="200"
             placeholder="用途关键词"
             :disabled="catalog.busy"
-        /></label>
-        <label
-          >页面比例<select v-model="filtersDraft.aspectRatio" :disabled="catalog.busy">
-            <option value="">全部比例</option>
-            <option value="16:9">16:9 宽屏</option>
-            <option value="4:3">4:3 标准</option>
-          </select></label
-        >
-        <label
-          >风格<input
+          />
+        </div>
+        <div class="space-y-1.5 min-w-0">
+          <label :for="aspectRatioId" class="block text-xs font-medium text-muted-foreground"
+            >页面比例</label
+          >
+          <Select
+            :id="aspectRatioId"
+            v-model="filtersDraft.aspectRatio"
+            :options="aspectRatioOptions"
+            placeholder="全部比例"
+            :disabled="catalog.busy"
+            class="w-full"
+          />
+        </div>
+        <div class="space-y-1.5 min-w-0">
+          <label :for="styleId" class="block text-xs font-medium text-muted-foreground">风格</label>
+          <Input
+            :id="styleId"
             v-model="filtersDraft.style"
             maxlength="200"
             placeholder="风格关键词"
             :disabled="catalog.busy"
-        /></label>
-        <label
-          >所有者<input
+          />
+        </div>
+        <div class="space-y-1.5 min-w-0">
+          <label :for="ownerQueryId" class="block text-xs font-medium text-muted-foreground"
+            >所有者</label
+          >
+          <Input
+            :id="ownerQueryId"
             v-model="filtersDraft.ownerQuery"
             maxlength="200"
             placeholder="所有者名称"
             :disabled="catalog.busy"
-        /></label>
-        <label
-          >状态<select v-model="filtersDraft.status" :disabled="catalog.busy">
-            <option value="">全部状态</option>
-            <option v-for="(label, status) in templateStatusLabels" :key="status" :value="status">
-              {{ label }}
-            </option>
-          </select></label
-        >
-        <label
-          >目录版本号<input
+          />
+        </div>
+        <div class="space-y-1.5 min-w-0">
+          <label :for="statusId" class="block text-xs font-medium text-muted-foreground"
+            >状态</label
+          >
+          <Select
+            :id="statusId"
+            v-model="filtersDraft.status"
+            :options="statusFilterOptions"
+            placeholder="全部状态"
+            :disabled="catalog.busy"
+            class="w-full"
+          />
+        </div>
+        <div class="space-y-1.5 min-w-0">
+          <label :for="versionNumberId" class="block text-xs font-medium text-muted-foreground"
+            >目录版本号</label
+          >
+          <Input
+            :id="versionNumberId"
             v-model="filtersDraft.versionNumber"
             type="number"
             min="1"
@@ -102,17 +135,20 @@
             step="1"
             placeholder="全部版本号"
             :disabled="catalog.busy"
-        /></label>
+          />
+        </div>
       </div>
-      <div class="template-filter-actions">
-        <p class="muted">比例与版本号按当前发布版筛选；没有发布版时使用最新版本。</p>
-        <ElButton native-type="submit" type="primary" :disabled="catalog.busy || !catalog.canRead"
-          >应用筛选</ElButton
-        >
+      <div class="flex flex-wrap items-center justify-between gap-4 border-t border-border/60 pt-3">
+        <p class="text-xs text-muted-foreground">
+          比例与版本号按当前发布版筛选；没有发布版时使用最新版本。
+        </p>
+        <Button type="submit" size="sm" :disabled="catalog.busy || !catalog.canRead">
+          应用筛选
+        </Button>
       </div>
     </form>
-    <div class="template-scope-note">
-      <p class="muted">
+    <div class="flex flex-wrap items-center gap-3 text-xs text-muted-foreground">
+      <p>
         {{
           catalog.workspaceId
             ? '按当前团队授权预览与核验共享模板。'
@@ -127,128 +163,148 @@
         加载更多团队
       </LoadMoreButton>
     </div>
-    <p v-if="catalog.error" class="error" role="alert">{{ catalog.error }}</p>
-    <p v-if="catalog.notice" role="status">{{ catalog.notice }}</p>
-    <div class="template-results-heading">
-      <p>
+    <Alert v-if="catalog.error" tone="error">{{ catalog.error }}</Alert>
+    <p v-if="catalog.notice" class="text-sm text-muted-foreground" role="status">
+      {{ catalog.notice }}
+    </p>
+    <div class="flex items-center justify-between gap-4">
+      <p class="text-sm font-medium text-foreground">
         {{
           catalog.total === null
             ? `本页 ${catalog.items.length} 套模板 · 总数待统计`
             : `找到 ${catalog.total} 套模板`
         }}
       </p>
-      <CollectionViewToggle v-model="layout" label="显示方式" :disabled="!!lock" />
+      <ToggleGroup v-model="layout" :items="layoutOptions" label="显示方式" />
     </div>
-    <ResourceTable v-if="layout === 'list'" class="design-table" :data="catalog.items" hide-empty>
-      <TemplateColumn min-width="200">
-        <template #header>模板</template>
-        <template #default="{ row: item }">
-          <ElButton
-            class="template-name"
-            link
-            native-type="button"
-            :title="item.name"
-            :disabled="!!lock"
-            @click="emit('preview', item, $event.currentTarget as HTMLElement)"
-          >
-            {{ item.name }}
-          </ElButton>
-        </template>
-      </TemplateColumn>
-      <TemplateColumn min-width="160">
-        <template #header>状态</template>
-        <template #default="{ row: item }">{{ templateStatusLabels[item.status] }}</template>
-      </TemplateColumn>
-      <TemplateColumn min-width="160">
-        <template #header>范围</template>
-        <template #default="{ row: item }">{{ visibilityLabel(item) }}</template>
-      </TemplateColumn>
-      <TemplateColumn min-width="200">
-        <template #header>用途与风格</template>
-        <template #default="{ row: item }">
-          <span :title="catalogLabels(item)">{{ catalogLabels(item) || '未填写' }}</span>
-        </template>
-      </TemplateColumn>
-      <TemplateColumn min-width="240">
-        <template #header>操作</template>
-        <template #default="{ row: item }">
-          <ElButton
-            native-type="button"
-            :disabled="!!lock"
-            @click="emit('preview', item, $event.currentTarget as HTMLElement)"
-          >
-            在线预览
-          </ElButton>
-          <ElButton
-            native-type="button"
-            :disabled="!!lock"
-            @click="emit('versions', item, $event.currentTarget as HTMLElement)"
-          >
-            查看版本
-          </ElButton>
-        </template>
-      </TemplateColumn>
-    </ResourceTable>
-    <ResourceGrid v-else class="catalog-cards">
-      <ResourceCard v-for="item in catalog.items" :key="item.id">
-        <template #cover>
-          <ElButton
-            class="template-cover-trigger"
-            text
-            native-type="button"
-            :disabled="!!lock"
-            :aria-label="`预览${item.name}`"
-            @click="emit('preview', item, $event.currentTarget as HTMLElement)"
-          >
-            <TemplateCover
-              :template="item"
-              :workspace-id="catalog.workspaceId"
-              :can-read="catalog.canRead"
-            />
-          </ElButton>
-        </template>
-        <div class="template-card-body">
-          <h3>
-            <ElButton
-              class="template-name"
-              link
-              native-type="button"
+    <Table v-if="layout === 'list' && catalog.items.length">
+      <TableHeader>
+        <TableRow>
+          <TableHead class="min-w-[200px]">模板</TableHead>
+          <TableHead class="min-w-[120px]">状态</TableHead>
+          <TableHead class="min-w-[120px]">范围</TableHead>
+          <TableHead class="min-w-[180px]">用途与风格</TableHead>
+          <TableHead class="min-w-[220px]">操作</TableHead>
+        </TableRow>
+      </TableHeader>
+      <TableBody>
+        <TableRow v-for="item in catalog.items" :key="item.id">
+          <TableCell>
+            <button
+              type="button"
+              class="text-left font-medium text-foreground hover:text-primary disabled:opacity-50 cursor-pointer"
               :title="item.name"
               :disabled="!!lock"
               @click="emit('preview', item, $event.currentTarget as HTMLElement)"
             >
               {{ item.name }}
-            </ElButton>
+            </button>
+          </TableCell>
+          <TableCell class="whitespace-nowrap">
+            <Badge :tone="templateStatusTones[item.status]">
+              {{ templateStatusLabels[item.status] }}
+            </Badge>
+          </TableCell>
+          <TableCell class="whitespace-nowrap text-muted-foreground">
+            {{ visibilityLabel(item) }}
+          </TableCell>
+          <TableCell>
+            <span class="text-muted-foreground" :title="catalogLabels(item)">
+              {{ catalogLabels(item) || '未填写' }}
+            </span>
+          </TableCell>
+          <TableCell class="whitespace-nowrap">
+            <div class="flex items-center gap-2">
+              <Button
+                variant="outline"
+                size="sm"
+                :disabled="!!lock"
+                @click="emit('preview', item, $event.currentTarget as HTMLElement)"
+              >
+                在线预览
+              </Button>
+              <Button
+                variant="ghost"
+                size="sm"
+                :disabled="!!lock"
+                @click="emit('versions', item, $event.currentTarget as HTMLElement)"
+              >
+                查看版本
+              </Button>
+            </div>
+          </TableCell>
+        </TableRow>
+      </TableBody>
+    </Table>
+    <div
+      v-else-if="layout === 'cards' && catalog.items.length"
+      class="catalog-cards grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-3"
+    >
+      <Card
+        v-for="item in catalog.items"
+        :key="item.id"
+        class="flex flex-col overflow-hidden transition-shadow hover:shadow-md"
+      >
+        <button
+          type="button"
+          class="block w-full text-left focus-visible:outline-2 focus-visible:outline-ring disabled:opacity-55 cursor-pointer"
+          :disabled="!!lock"
+          :aria-label="`预览${item.name}`"
+          @click="emit('preview', item, $event.currentTarget as HTMLElement)"
+        >
+          <TemplateCover
+            :template="item"
+            :workspace-id="catalog.workspaceId"
+            :can-read="catalog.canRead"
+          />
+        </button>
+        <div class="flex flex-1 flex-col p-4">
+          <h3>
+            <button
+              type="button"
+              class="line-clamp-2 text-left text-[15px] font-semibold leading-snug text-foreground hover:text-primary disabled:opacity-55 cursor-pointer"
+              :title="item.name"
+              :disabled="!!lock"
+              @click="emit('preview', item, $event.currentTarget as HTMLElement)"
+            >
+              {{ item.name }}
+            </button>
           </h3>
-          <p>{{ templateStatusLabels[item.status] }} · {{ visibilityLabel(item) }}</p>
+          <div class="mt-2.5 flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
+            <Badge :tone="templateStatusTones[item.status]">
+              {{ templateStatusLabels[item.status] }}
+            </Badge>
+            <span>{{ visibilityLabel(item) }}</span>
+          </div>
           <p
             v-if="catalogLabels(item)"
-            class="template-catalog-labels"
+            class="mt-2.5 line-clamp-2 break-words text-xs text-muted-foreground"
             :title="catalogLabels(item)"
           >
             {{ catalogLabels(item) }}
           </p>
-          <div class="template-card-actions">
-            <ElButton
-              native-type="button"
-              type="primary"
+          <div class="mt-auto flex items-center gap-2 pt-4">
+            <Button
+              variant="secondary"
+              size="sm"
               :disabled="!!lock"
               @click="emit('preview', item, $event.currentTarget as HTMLElement)"
             >
               在线预览
-            </ElButton>
-            <ElButton
-              native-type="button"
+            </Button>
+            <Button
+              variant="outline"
+              size="sm"
               :disabled="!!lock"
               @click="emit('versions', item, $event.currentTarget as HTMLElement)"
             >
               查看版本
-            </ElButton>
+            </Button>
           </div>
         </div>
-      </ResourceCard>
-    </ResourceGrid>
-    <p v-if="!catalog.items.length" class="design-empty" role="status">{{ emptyText }}</p>
+      </Card>
+    </div>
+    <EmptyState v-if="!catalog.items.length" :title="emptyText" role="status" />
     <CursorPager
       id="template-page-size"
       :page="catalog.page"
@@ -264,17 +320,28 @@
   </div>
 </template>
 <script setup lang="ts">
-import { computed, ref, watch } from 'vue'
-import { ElButton, ElTableColumn } from 'element-plus'
+import { computed, ref, useId, watch } from 'vue'
 import type { Template } from '@aippt/protocol/types'
+import Accordion from '@/components/ui/Accordion.vue'
+import AccordionItem from '@/components/ui/AccordionItem.vue'
+import Alert from '@/components/ui/Alert.vue'
+import Badge from '@/components/ui/Badge.vue'
+import Button from '@/components/ui/Button.vue'
+import Card from '@/components/ui/Card.vue'
+import EmptyState from '@/components/ui/EmptyState.vue'
+import Input from '@/components/ui/Input.vue'
+import Select from '@/components/ui/Select.vue'
+import Table from '@/components/ui/Table.vue'
+import TableBody from '@/components/ui/TableBody.vue'
+import TableCell from '@/components/ui/TableCell.vue'
+import TableHead from '@/components/ui/TableHead.vue'
+import TableHeader from '@/components/ui/TableHeader.vue'
+import TableRow from '@/components/ui/TableRow.vue'
+import ToggleGroup from '@/components/ui/ToggleGroup.vue'
 import { useSession } from '../identity/session'
-import CollectionViewToggle from '../ui/CollectionViewToggle.vue'
 import CursorPager from '../ui/CursorPager.vue'
 import LoadMoreButton from '../ui/LoadMoreButton.vue'
-import ResourceCard from '../ui/ResourceCard.vue'
-import ResourceGrid from '../ui/ResourceGrid.vue'
-import ResourceTable from '../ui/ResourceTable.vue'
-import { templateStatusLabels } from './template-labels'
+import { templateStatusLabels, templateStatusTones } from './template-labels'
 import TemplateCover from './TemplateCover.vue'
 import { emptyTemplateFilters, type TemplateCatalogModel } from './use-template-catalog'
 
@@ -294,14 +361,36 @@ const emit = defineEmits<{
   versions: [template: Template, trigger: HTMLElement]
 }>()
 const session = useSession()
-// 列组件独立于表格推导类型，显式绑定协议行类型才能保留单元格的严格检查。
-const TemplateColumn = ElTableColumn<Template>
 
-const scopeSelect = ref<HTMLSelectElement>(),
+const scopeSelect = ref<{ focus: () => void }>(),
+  scopeId = useId(),
+  purposeId = useId(),
+  aspectRatioId = useId(),
+  styleId = useId(),
+  ownerQueryId = useId(),
+  statusId = useId(),
+  versionNumberId = useId(),
   layout = ref<'cards' | 'list'>('cards'),
   filtersExpanded = ref(false),
   queryDraft = ref(''),
   filtersDraft = ref(emptyTemplateFilters())
+const layoutOptions = computed(() => [
+  { value: 'cards', label: '卡片', disabled: !!props.lock },
+  { value: 'list', label: '列表', disabled: !!props.lock },
+])
+const scopeOptions = computed(() => [
+  { label: '我的模板', value: 'personal' },
+  ...session.workspaces.map((team) => ({ label: team.name, value: team.id })),
+])
+const aspectRatioOptions = [
+  { label: '全部比例', value: '' },
+  { label: '16:9 宽屏', value: '16:9' },
+  { label: '4:3 标准', value: '4:3' },
+]
+const statusFilterOptions = [
+  { label: '全部状态', value: '' },
+  ...Object.entries(templateStatusLabels).map(([value, label]) => ({ label, value })),
+]
 // 生效的条件每次变化（应用、清除、换范围）后，输入框都以它为准。
 watch(
   () => props.catalog.criteria,
@@ -338,165 +427,3 @@ defineExpose({
   focusScope: () => scopeSelect.value?.focus(),
 })
 </script>
-<style scoped>
-.template-introduction {
-  margin: 0 0 16px;
-  color: #52647d;
-  font-size: 14px;
-}
-.template-introduction summary {
-  width: fit-content;
-  cursor: pointer;
-}
-.template-introduction p {
-  margin: 6px 0 0;
-  color: #52647d;
-  font-size: 15px;
-}
-.template-browse-heading {
-  display: flex;
-  align-items: flex-end;
-  gap: 16px;
-  margin-bottom: 18px;
-  padding: 16px 0;
-}
-.template-scope-field {
-  display: grid;
-  flex: 0 0 220px;
-  gap: 7px;
-}
-.template-browse-heading .template-search {
-  flex-wrap: nowrap;
-  margin: 0;
-  padding: 0;
-  border: 0;
-}
-.template-search .search-field {
-  flex: none;
-  width: min(300px, 25vw);
-}
-.template-catalog-filters {
-  margin: 16px 0;
-  padding: 20px;
-  border-radius: 12px;
-  background: var(--ui-surface-muted, #f4f6f8);
-}
-.template-filter-fields {
-  display: grid;
-  /* 六项条件使用完整行，避免桌面窄屏自动排成五项加孤立的一项。 */
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 16px;
-}
-@media (min-width: 1800px) {
-  .template-filter-fields {
-    grid-template-columns: repeat(6, minmax(0, 1fr));
-  }
-}
-.template-filter-fields label {
-  display: grid;
-  gap: 6px;
-  min-width: 0;
-}
-.template-filter-fields input,
-.template-filter-fields select {
-  width: 100%;
-  min-width: 0;
-}
-.template-filter-actions {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 20px;
-  margin-top: 16px;
-}
-.template-filter-actions p {
-  margin: 0;
-}
-.template-scope-note {
-  display: flex;
-  align-items: center;
-  gap: 16px;
-  margin: 0 0 18px;
-  font-size: 14px;
-}
-.template-scope-note p {
-  margin: 0;
-}
-.template-results-heading {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 20px;
-}
-.template-results-heading p {
-  margin: 0;
-  font-size: 15px;
-}
-.template-card-body {
-  display: flex;
-  flex: 1;
-  flex-direction: column;
-  align-items: flex-start;
-}
-.template-card-body h3 {
-  width: 100%;
-  min-height: 0;
-  margin: 0;
-  font-size: 16px;
-  overflow-wrap: anywhere;
-}
-.template-card-body p {
-  margin: 10px 0 0;
-  color: var(--ui-muted);
-  font-size: 13px;
-}
-.template-catalog-labels {
-  display: -webkit-box;
-  overflow: hidden;
-  -webkit-box-orient: vertical;
-  -webkit-line-clamp: 2;
-  overflow-wrap: anywhere;
-}
-.template-card-actions {
-  display: flex;
-  gap: 12px;
-  margin-top: 12px;
-}
-.template-cover-trigger {
-  display: block;
-  width: 100%;
-  height: auto;
-  padding: 0;
-  border: 0;
-  border-radius: 0;
-  background: #f5f7fb;
-  text-align: left;
-}
-.template-cover-trigger :deep(> span) {
-  display: block;
-  width: 100%;
-}
-.template-name {
-  min-height: 0;
-  padding: 0;
-  border: 0;
-  border-radius: 2px;
-  background: transparent;
-  color: #203450;
-  font-size: inherit;
-  font-weight: 600;
-  line-height: 1.5;
-  text-align: left;
-  white-space: normal;
-  overflow-wrap: anywhere;
-}
-.template-name:hover {
-  color: #3157d5;
-}
-.template-card-body .template-name {
-  display: -webkit-box;
-  overflow: hidden;
-  -webkit-box-orient: vertical;
-  -webkit-line-clamp: 2;
-}
-</style>

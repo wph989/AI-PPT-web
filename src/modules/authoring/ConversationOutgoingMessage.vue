@@ -1,10 +1,13 @@
 <template>
-  <ol class="message-list outgoing-message">
-    <li class="user">
-      <header>
-        <strong>你</strong><span class="muted">{{ status }}</span>
+  <ol class="message-list outgoing-message list-none p-0 m-0">
+    <li
+      class="user rounded-2xl bg-secondary/90 px-4 py-3 text-sm leading-relaxed text-foreground ml-4"
+    >
+      <header class="mb-1.5 flex flex-wrap items-center justify-between gap-2 text-xs">
+        <strong class="font-semibold text-foreground">你</strong>
+        <span class="text-muted-foreground">{{ status }}</span>
       </header>
-      <p>{{ text }}</p>
+      <p class="m-0 whitespace-pre-wrap break-words">{{ text }}</p>
     </li>
   </ol>
 </template>

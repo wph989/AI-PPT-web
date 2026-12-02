@@ -105,7 +105,7 @@ export function useEditorSaving(doc: EditorDocument, sync: EditorSync, onChanged
         const version = await queue.saveVersion()
         if (!doc.eligible()) return
         confirmed = version.snapshot.model
-        doc.notice = `已保存完整历史版本，内容修订 ${version.contentRevision}。`
+        doc.notice = '已保存完整历史版本，可用于正式导出与恢复。'
       } else {
         confirmed = await queue.flush()
         if (!doc.eligible()) return

@@ -1,44 +1,76 @@
 <template>
-  <div class="feature-model-row">
-    <label
-      >查询候选模型<input
-        v-model="query"
-        maxlength="200"
-        :disabled="busy"
-        placeholder="模型名称或标识"
-        @keydown.enter="searchOnEnter"
-    /></label>
-    <div class="editor-actions">
-      <ElButton native-type="button" :disabled="busy" @click="search">查询模型</ElButton
-      ><LoadMoreButton v-if="nextCursor" :disabled="busy" @click="more">
-        读取更多模型
-      </LoadMoreButton>
+  <div class="space-y-3 pt-4">
+    <div class="flex flex-wrap items-end gap-3">
+      <div class="grid min-w-[200px] flex-1 gap-1.5">
+        <label :for="queryId" class="text-xs font-medium text-muted-foreground">查询候选模型</label>
+        <Input
+          :id="queryId"
+          v-model="query"
+          size="sm"
+          maxlength="200"
+          :disabled="disabled || busy"
+          placeholder="模型名称或标识"
+          @keydown.enter="searchOnEnter"
+        />
+      </div>
+      <div class="flex flex-wrap items-center gap-2">
+        <Button
+          variant="outline"
+          size="sm"
+          type="button"
+          :disabled="disabled || busy"
+          @click="search"
+        >
+          查询模型
+        </Button>
+        <LoadMoreButton v-if="nextCursor" :disabled="disabled || busy" @click="more">
+          读取更多模型
+        </LoadMoreButton>
+      </div>
     </div>
+
+    <Alert v-if="error" tone="error" class="my-0">{{ error }}</Alert>
+
+    <div class="flex flex-wrap items-end gap-3">
+      <div class="grid min-w-[220px] flex-1 gap-1.5">
+        <label :for="selectId" class="text-xs font-medium text-muted-foreground"
+          >添加候选模型</label
+        >
+        <Select
+          :id="selectId"
+          v-model="selected"
+          size="sm"
+          class="w-full"
+          :options="eligibleOptions"
+          placeholder="选择当前范围可用模型"
+          :disabled="disabled || busy || full"
+          :title="fullTitle"
+        />
+      </div>
+      <Button
+        variant="secondary"
+        size="sm"
+        type="button"
+        :disabled="disabled || !selected || full || busy"
+        :title="fullTitle"
+        @click="add"
+      >
+        添加到候选末尾
+      </Button>
+    </div>
+
+    <p v-if="!eligible.length && !busy && !error" class="text-xs text-muted-foreground">
+      {{ emptyText }}
+    </p>
   </div>
-  <p v-if="error" class="error" role="alert">{{ error }}</p>
-  <div class="feature-model-row">
-    <label
-      >添加候选模型<select v-model="selected" :disabled="busy || full" :title="fullTitle">
-        <option value="" disabled>选择当前范围可用模型</option>
-        <option v-for="model in eligible" :key="model.id" :value="model.id">
-          {{ model.displayName }} · {{ model.providerName }}
-        </option>
-      </select></label
-    ><ElButton
-      native-type="button"
-      :disabled="!selected || full || busy"
-      :title="fullTitle"
-      @click="add"
-    >
-      添加到候选末尾
-    </ElButton>
-  </div>
-  <p v-if="!eligible.length && !busy && !error" class="muted">{{ emptyText }}</p>
 </template>
 <script setup lang="ts">
-import { computed, onMounted, ref, watch } from 'vue'
-import { ElButton } from 'element-plus'
+import { computed, onMounted, ref, useId, watch } from 'vue'
 import type { AiModel, AiModelList } from '@aippt/protocol/types'
+import Alert from '@/components/ui/Alert.vue'
+import Button from '@/components/ui/Button.vue'
+import Input from '@/components/ui/Input.vue'
+import Select from '@/components/ui/Select.vue'
 import { api } from '../shared/api'
 import { useAppendList } from '../shared/cursor-list'
 import LoadMoreButton from '../ui/LoadMoreButton.vue'
@@ -52,6 +84,8 @@ const props = defineProps<{
   taken: readonly string[]
   /** 候选已经到上限。 */
   full: boolean
+  /** 外部表单锁定或无管理权限。 */
+  disabled?: boolean
 }>()
 const emit = defineEmits<{ add: [AiModel] }>()
 
@@ -95,6 +129,14 @@ const eligible = computed(() =>
       !props.taken.includes(model.id)
   )
 )
+const queryId = useId(),
+  selectId = useId()
+const eligibleOptions = computed(() =>
+  eligible.value.map((model) => ({
+    label: `${model.displayName} · ${model.providerName}`,
+    value: model.id,
+  }))
+)
 const fullTitle = computed(() => (props.full ? '候选已到上限，移除一个后才能再添加' : undefined))
 // 没有可选项时说清是哪一种：查不到、都已经在候选里，还是这个范围根本没有可用模型。
 const emptyText = computed(() =>
@@ -118,10 +160,10 @@ function search() {
   clear()
   void reload()
 }
-function searchOnEnter(event: KeyboardEvent) {
+function searchOnEnter(event: KeyboardEvent | Event) {
   // 输入框在保存绑定顺序的表单里：回车一律不提交那张表单。输入法选字时的回车只是确认候选词，不发查询。
   event.preventDefault()
-  if (!event.isComposing) search()
+  if (!('isComposing' in event) || !event.isComposing) search()
 }
 function add() {
   const model = eligible.value.find((item) => item.id === selected.value)
@@ -131,19 +173,3 @@ function add() {
 }
 onMounted(reload)
 </script>
-<style scoped>
-.feature-model-row {
-  display: flex;
-  align-items: end;
-  gap: 12px;
-  margin-top: 18px;
-}
-.feature-model-row > label {
-  flex: 1;
-  min-width: 0;
-  margin-bottom: 0;
-}
-.feature-model-row > .editor-actions {
-  margin: 0;
-}
-</style>

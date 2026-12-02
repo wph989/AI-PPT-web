@@ -111,7 +111,7 @@ test('知识库创建丢响应原键核对、CAS草稿、焦点和三档桌面�
   await detail.getByLabel('知识库名称').press('Escape')
   await expect(edit).toBeFocused()
   await page.getByRole('button', { name: '卡片', exact: true }).click()
-  await page.getByRole('heading', { name: '我的知识库', exact: true }).click()
+  await page.getByRole('heading', { name: '知识库', exact: true }).click()
   await page.evaluate(() => window.scrollTo(0, 0))
   for (const width of [1440, 1920, 2560]) {
     await page.setViewportSize({ width, height: 1000 })

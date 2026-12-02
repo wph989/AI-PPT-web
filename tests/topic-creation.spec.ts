@@ -99,18 +99,18 @@ for (const invalid of [false, true])
         [1440, 800],
       ]) {
         await page.setViewportSize({ width, height })
-        await expect(page.getByRole('button', { name: '进入创作', exact: true })).toBeVisible()
+        await expect(page.getByRole('button', { name: '开始创作', exact: true })).toBeVisible()
         await page.screenshot({
           path: info.outputPath(`topic-entry-${width}x${height}.png`),
           animations: 'disabled',
         })
       }
-    await page.getByRole('button', { name: '进入创作', exact: false }).click()
-    await expect(page.getByRole('button', { name: '核对原创作请求', exact: false })).toBeEnabled()
+    await page.getByRole('button', { name: '开始创作', exact: false }).click()
+    await expect(page.getByRole('button', { name: '核对上次创作', exact: false })).toBeEnabled()
     await page.reload()
     await expect(page.getByLabel('演示主题')).toBeDisabled()
     expect(creates).toHaveLength(1)
-    await page.getByRole('button', { name: '核对原创作请求', exact: false }).click()
+    await page.getByRole('button', { name: '核对上次创作', exact: false }).click()
     await expect(page.getByRole('heading', { name: topic, exact: true })).toBeVisible()
     await expect(page.getByLabel('消息', { exact: true })).toHaveValue(topic)
     const handedOff = await page.evaluate(

@@ -1,6 +1,6 @@
 import { fixtureRecoveryKey, protocolResponse } from './protocol-fixture'
 import { expect, test, type Page } from '@playwright/test'
-import { navigate } from './navigation'
+import { chooseSelectOption, navigate } from './navigation'
 const owner = '10000000-0000-4000-8000-000000000001',
   deckId = '10000000-0000-4000-8000-000000000002',
   versionId = '10000000-0000-4000-8000-000000000003',
@@ -254,14 +254,14 @@ for (const mode of ['invalid', 503, 408, 429] as const)
 test('回收等待安全终结，核对状态不重复发命令，恢复保留原修订身份', async ({ page }) => {
   const f = await fixture(page, { waiting: true })
   let dialog = await action(page, '移入回收站')
-  await dialog.getByLabel('运行中任务处置').selectOption('cancel_and_wait')
+  await chooseSelectOption(page, dialog, '运行中任务处置', '取消任务并等待安全终结')
   await dialog.getByRole('button', { name: '确认移入回收站' }).click()
   await expect(dialog.getByText(/正在等待旧任务安全终结/)).toBeVisible()
   expect(f.calls).toHaveLength(1)
   f.finish()
   await dialog.getByRole('button', { name: '核对处理状态' }).click()
   await expect(page.getByText('文稿已移入回收站。', { exact: true })).toBeVisible()
-  await page.getByRole('tab', { name: '回收站', exact: true }).click()
+  await chooseSelectOption(page, page, '按状态筛选文稿', '回收站')
   await expect(page.getByText(/预计清理/)).toBeVisible()
   dialog = await action(page, '恢复')
   await dialog.getByRole('button', { name: '确认恢复', exact: true }).click()
@@ -272,14 +272,14 @@ test('回收等待安全终结，核对状态不重复发命令，恢复保留�
 })
 test('恢复响应丢失后，状态变化仍保留原请求核对入口', async ({ page }) => {
   const f = await fixture(page, { unknown: 'restore', initialTrashed: true })
-  await page.getByRole('tab', { name: '回收站', exact: true }).click()
+  await chooseSelectOption(page, page, '按状态筛选文稿', '回收站')
   let dialog = await action(page, '恢复')
   await dialog.getByRole('button', { name: '确认恢复', exact: true }).click()
   await expect(dialog.getByRole('button', { name: '核对原请求' })).toBeEnabled()
   await page.reload()
   await navigate(page, '我的演示文稿')
   // 筛选会在刷新后恢复；未知恢复已改变服务器状态，先查看全部文稿再核对原请求。
-  await page.getByRole('tab', { name: '全部', exact: true }).click()
+  await chooseSelectOption(page, page, '按状态筛选文稿', '全部状态')
   dialog = await action(page, '核对恢复')
   await dialog.getByRole('button', { name: '核对原请求' }).click()
   await expect(page.getByText('文稿已恢复，旧任务保持终结。', { exact: true })).toBeVisible()
@@ -292,7 +292,7 @@ test('旧恢复回执重放后明确当前已重新回收，不能宣称当前�
     unknown: 'restore',
     preserveReceipts: true,
   })
-  await page.getByRole('tab', { name: '回收站', exact: true }).click()
+  await chooseSelectOption(page, page, '按状态筛选文稿', '回收站')
   const dialog = await action(page, '恢复')
   await dialog.getByRole('button', { name: '确认恢复', exact: true }).click()
   await expect(dialog.getByRole('button', { name: '核对原请求' })).toBeEnabled()
@@ -322,7 +322,7 @@ test('旧回收任务已成功但文稿后来恢复，核对按当前状态展�
 for (const failureStatus of [403, 404, 503])
   test(`恢复成功后读取当前状态${failureStatus}仍保留原请求，不误报当前成功`, async ({ page }) => {
     const f = await fixture(page, { initialTrashed: true, preserveReceipts: true })
-    await page.getByRole('tab', { name: '回收站', exact: true }).click()
+    await chooseSelectOption(page, page, '按状态筛选文稿', '回收站')
     const dialog = await action(page, '恢复')
     // 等抽屉完成初次读取，再让“核对当前状态”这一步失败，避免迟到路由命中初始读取。
     await expect(dialog.getByRole('button', { name: '确认恢复', exact: true })).toBeEnabled()
@@ -380,7 +380,7 @@ test('回收响应丢失后可在回收站核对原请求，不重复创建回�
   await expect(dialog.getByRole('button', { name: '核对原请求' })).toBeEnabled()
   await page.reload()
   await navigate(page, '我的演示文稿')
-  await page.getByRole('tab', { name: '回收站', exact: true }).click()
+  await chooseSelectOption(page, page, '按状态筛选文稿', '回收站')
   dialog = await action(page, '核对移入回收站')
   await dialog.getByRole('button', { name: '核对原请求' }).click()
   await expect(page.getByText('文稿已移入回收站。', { exact: true })).toBeVisible()
@@ -410,7 +410,7 @@ test('退出仅清理当前账号的生命周期原请求', async ({ page }) => 
 test('没有保存版本时禁止复制，只读无专用权限时不发送生命周期命令', async ({ page }) => {
   let f = await fixture(page, { noVersion: true })
   const dialog = await action(page, '复制')
-  await expect(dialog.getByText('此文稿还没有保存版本，请先在编辑器中保存。')).toBeVisible()
+  await expect(dialog.getByText('此文稿还没有保存版本，请先在工作室中保存一次。')).toBeVisible()
   await expect(dialog.getByRole('button', { name: '确认复制', exact: true })).toBeDisabled()
   expect(f.calls).toHaveLength(0)
   await page.keyboard.press('Escape')
@@ -445,7 +445,7 @@ test('生命周期弹窗三档桌面可见，键盘焦点和预计清理时间�
 
 test('永久删除完整标题确认，响应丢失刷新后仍可原修订核对', async ({ page }) => {
   const f = await fixture(page, { initialTrashed: true, unknown: 'purge' })
-  await page.getByRole('tab', { name: '回收站', exact: true }).click()
+  await chooseSelectOption(page, page, '按状态筛选文稿', '回收站')
   let dialog = await action(page, '永久删除')
   const submit = dialog.getByRole('button', { name: '确认永久删除', exact: true })
   await expect(submit).toBeDisabled()
@@ -455,8 +455,8 @@ test('永久删除完整标题确认，响应丢失刷新后仍可原修订核�
   await expect(dialog.getByRole('button', { name: '核对原请求' })).toBeEnabled()
   await page.reload()
   await navigate(page, '我的演示文稿')
-  await page.getByRole('tab', { name: '回收站', exact: true }).click()
-  await page.getByRole('button', { name: '核对永久删除', exact: true }).click()
+  await chooseSelectOption(page, page, '按状态筛选文稿', '回收站')
+  await page.getByRole('button', { name: /^核对永久删除/ }).click()
   dialog = page.getByRole('dialog')
   await dialog.getByRole('button', { name: '核对原请求' }).click()
   await expect(page.getByText('文稿已永久删除。', { exact: true })).toBeVisible()

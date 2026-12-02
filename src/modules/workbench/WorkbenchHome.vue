@@ -1,155 +1,111 @@
 <template>
-  <section class="design-page workbench-home" aria-labelledby="workbench-title">
-    <PageHeader
-      id="workbench-title"
-      title="创作工作台"
-      description="从一个想法开始，或继续打磨你的演示文稿。"
-    />
-    <SurfaceCard
-      as="section"
-      variant="resource"
-      class="creation-workspace"
-      aria-label="创建演示文稿"
-    >
-      <div class="creation-mode-row">
-        <h2>开始一份新演示</h2>
-        <ElTabs v-model="creationMode" class="creation-mode-tabs">
-          <ElTabPane name="ai"
-            ><template #label><AppIcon name="magic" />AI 创作</template></ElTabPane
-          >
-          <ElTabPane name="blank"
-            ><template #label><AppIcon name="file" />空白文稿</template></ElTabPane
-          >
-          <ElTabPane name="import"
-            ><template #label><AppIcon name="upload" />导入 PPTX</template></ElTabPane
-          >
-        </ElTabs>
-      </div>
-      <TopicCreationForm
-        v-show="creationMode === 'ai'"
-        ref="topicForm"
-        @open="emit('open', $event)"
-        @browse-templates="emit('navigate', 'templates')"
-      />
-      <div v-show="creationMode === 'blank'" class="creation-alternative">
-        <AppIcon name="file" />
-        <div>
-          <h3>从一张空白画布开始</h3>
-          <p class="muted">创建文稿后，在 PPTist 中编辑页面、文字、图表和图片。</p>
-          <ElButton type="primary" :disabled="!canCreateDeck" @click="emit('createBlank', $event)"
-            >创建空白文稿<AppIcon name="arrow"
-          /></ElButton>
-          <p v-if="!canCreateDeck" class="blocked-reason">{{ createBlocked }}</p>
+  <section
+    class="workbench-home mx-auto w-full max-w-[1680px] px-[var(--workspace-gutter)] pt-10 pb-14 space-y-12"
+    aria-labelledby="workbench-title"
+  >
+    <div class="mx-auto w-full max-w-[820px]">
+      <header class="mb-6 text-center space-y-2.5">
+        <div
+          class="inline-flex items-center gap-1.5 rounded-full border border-indigo-200/80 bg-indigo-50/70 px-3 py-1 text-xs font-medium text-indigo-700"
+        >
+          <Sparkles class="size-3.5" aria-hidden="true" />
+          <span>AI 演示文稿创作工作室</span>
         </div>
-      </div>
-      <div v-show="creationMode === 'import'" class="creation-alternative">
-        <AppIcon name="upload" />
-        <div>
-          <h3>继续完善已有演示</h3>
-          <p class="muted">上传 .pptx 文件，检查导入结果后保存到你的文稿。</p>
-          <ElButton type="primary" :disabled="!canCreateDeck" @click="emit('chooseImport', $event)"
-            >选择 PPTX 文件</ElButton
-          >
-          <p v-if="!canCreateDeck" class="blocked-reason">{{ createBlocked }}</p>
-        </div>
-      </div>
-    </SurfaceCard>
-    <section class="recent-section" aria-labelledby="recent-title">
-      <DeckOverview recent @open="emit('open', $event)"
-        ><template #heading><h2 id="recent-title">最近文稿</h2></template
-        ><template #browse
-          ><ElButton link @click="emit('navigate', 'library')"
-            >查看全部<AppIcon name="arrow" /></ElButton></template
-      ></DeckOverview>
+        <h1
+          id="workbench-title"
+          class="text-[28px] sm:text-[32px] font-semibold tracking-tight text-foreground"
+        >
+          开始创建新的演示文稿
+        </h1>
+        <p class="text-sm text-muted-foreground">
+          输入演讲主题或粘贴已有大纲，一键结合知识库资料生成可编辑幻灯片。
+        </p>
+      </header>
+
+      <Card
+        as="section"
+        aria-label="快速发起演示文稿"
+        class="creation-composer-card border-stone-200/90 bg-card shadow-[0_2px_10px_-3px_rgba(26,25,23,0.05),0_14px_34px_-12px_rgba(79,70,229,0.10)] focus-within:border-indigo-400 focus-within:ring-2 focus-within:ring-indigo-500/15 transition-all"
+      >
+        <TopicCreationForm
+          ref="topicForm"
+          @open="emit('open', $event)"
+          @browse-templates="emit('navigate', 'templates')"
+        >
+          <template #extra-actions>
+            <Separator orientation="vertical" class="h-4 mx-0.5 hidden sm:block" />
+            <Button
+              variant="ghost"
+              size="sm"
+              :disabled="!canCreateDeck"
+              :title="canCreateDeck ? '从空白画布新建文稿' : createBlocked"
+              @click="emit('createBlank', $event)"
+            >
+              <AppIcon name="plus" />
+              空白文稿
+            </Button>
+            <Button
+              variant="ghost"
+              size="sm"
+              :disabled="!canCreateDeck"
+              :title="canCreateDeck ? '导入本地 .pptx 继续编辑' : createBlocked"
+              @click="emit('chooseImport', $event)"
+            >
+              <AppIcon name="upload" />
+              导入 PPTX
+            </Button>
+          </template>
+        </TopicCreationForm>
+      </Card>
+    </div>
+
+    <section class="library-wall recent-section" aria-labelledby="library-title">
+      <DeckOverview
+        :key="revision"
+        @downloads="emit('navigate', 'downloads')"
+        @choose-import="emit('chooseImport', $event)"
+        @open="(deckId, saveVersion) => emit('open', deckId, saveVersion)"
+      >
+        <template #heading>
+          <h2 id="library-title" class="text-lg font-semibold tracking-tight text-foreground">
+            最近文稿
+          </h2>
+        </template>
+      </DeckOverview>
     </section>
   </section>
 </template>
 <script setup lang="ts">
 import { computed, nextTick, ref } from 'vue'
-import { ElButton, ElTabPane, ElTabs } from 'element-plus'
+import { Sparkles } from '@lucide/vue'
+import Button from '@/components/ui/Button.vue'
+import Card from '@/components/ui/Card.vue'
+import Separator from '@/components/ui/Separator.vue'
 import { useSession } from '../identity/session'
 import AppIcon from '../ui/AppIcon.vue'
-import PageHeader from '../ui/PageHeader.vue'
-import SurfaceCard from '../ui/SurfaceCard.vue'
 import DeckOverview from './DeckOverview.vue'
 import TopicCreationForm from './TopicCreationForm.vue'
 
-/** 创作工作台首页：三种新建方式（AI 创作、空白文稿、导入 PPTX）和最近文稿。 */
+defineProps<{ revision?: number }>()
+
+/** Gamma 风格焦点工作台：上方居中叙事起稿区，下方清爽高质感最近文稿网格。 */
 const emit = defineEmits<{
   createBlank: [event: MouseEvent]
   chooseImport: [event: MouseEvent]
-  navigate: [view: 'library' | 'templates']
-  open: [deckId: string]
+  navigate: [view: 'templates' | 'downloads']
+  open: [deckId: string, saveVersion?: boolean]
 }>()
+
 const session = useSession()
 const canCreateDeck = computed(() => !!session.me?.personalActions.includes('deck.create'))
 const createBlocked = '当前账号没有创建文稿的权限，请联系工作区管理员。'
 
-const creationMode = ref('ai')
 const topicForm = ref<InstanceType<typeof TopicCreationForm>>()
 defineExpose({
-  /** 全局的“AI 创作”入口：切到 AI 表单并把焦点交给主题输入框，已写的主题保留。 */
+  /** 焦点快速回到创作输入框，已输入内容保持不变。 */
   async focusAiCreation() {
-    creationMode.value = 'ai'
-    // 表单显示出来之后输入框才能取得焦点。
     await nextTick()
     topicForm.value?.focus()
   },
 })
 </script>
-<style scoped>
-.creation-mode-row {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 24px;
-  padding: 14px 28px 0;
-}
-.creation-mode-row h2 {
-  margin: 0;
-}
-.creation-mode-tabs {
-  flex-shrink: 0;
-}
-.creation-mode-tabs :deep(.el-tabs__header) {
-  margin: 0;
-}
-.creation-mode-tabs :deep(.el-tabs__item) {
-  height: 44px;
-  gap: 8px;
-}
-/* 页签只用来切换新建方式，三种方式的内容在页签条下方按所选方式显示。 */
-.creation-mode-tabs :deep(.el-tabs__content) {
-  display: none;
-}
-.creation-alternative {
-  display: flex;
-  align-items: flex-start;
-  gap: 24px;
-  min-height: 220px;
-  padding: 36px 28px;
-}
-.creation-alternative > .app-icon {
-  width: 42px;
-  height: 42px;
-  color: var(--ui-brand);
-}
-/* 与卡片标题同级的区块标题字号。 */
-.creation-alternative h3 {
-  margin: 0 0 12px;
-  font-size: 21px;
-  line-height: 1.5;
-  overflow-wrap: anywhere;
-}
-.creation-alternative .el-button {
-  margin-top: 18px;
-}
-.blocked-reason {
-  margin: 12px 0 0;
-  color: var(--ui-muted);
-  font-size: 13px;
-}
-.recent-section {
-  margin-top: 34px;
-}
-</style>

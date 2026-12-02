@@ -1,116 +1,198 @@
 <template>
-  <section class="catalog-section" aria-labelledby="catalog-title">
-    <h3 id="catalog-title">拉取模型</h3>
-    <p class="muted">
-      供应商列表只提供模型标识。先勾选，再明确种类、API
-      模式和允许能力；新模型默认停用，不自动绑定。列表不可用时可到模型分区手动登记。
+  <section class="mt-5 space-y-4 border-t border-border pt-5" aria-labelledby="catalog-title">
+    <div class="space-y-1">
+      <h3 id="catalog-title" class="text-sm font-semibold text-foreground">拉取模型</h3>
+      <p class="text-[13px] leading-relaxed text-muted-foreground">
+        供应商列表只提供模型标识。先勾选，再明确种类、API
+        模式和允许能力；新模型默认停用，不自动绑定。列表不可用时可到模型分区手动登记。
+      </p>
+    </div>
+
+    <Alert v-if="error || pullError" tone="error" class="my-0">{{ error || pullError }}</Alert>
+    <Alert v-if="notice" tone="info" live-role="status" class="my-0">{{ notice }}</Alert>
+    <p v-if="!provider.enabled" class="text-[13px] text-muted-foreground">
+      供应商已停用，启用并保存后才能拉取模型。
     </p>
-    <p v-if="error || pullError" class="error" role="alert">{{ error || pullError }}</p>
-    <p v-if="notice" class="design-notice" role="status">{{ notice }}</p>
-    <p v-if="!provider.enabled" class="muted">供应商已停用，启用并保存后才能拉取模型。</p>
-    <ElButton
-      :disabled="halted || !provider.enabled"
-      :title="blocked ? '供应商配置正在保存或等待核对，完成后才能拉取' : undefined"
-      native-type="button"
-      @click="pull"
-    >
-      {{ pulling ? '正在拉取…' : loaded ? '重新拉取' : '拉取模型' }}
-    </ElButton>
-    <div v-if="loaded">
-      <p class="muted">
+
+    <div>
+      <Button
+        variant="outline"
+        size="sm"
+        :disabled="halted || !provider.enabled"
+        :title="blocked ? '供应商配置正在保存或等待核对，完成后才能拉取' : undefined"
+        type="button"
+        @click="pull"
+      >
+        {{ pulling ? '正在拉取…' : loaded ? '重新拉取' : '拉取模型' }}
+      </Button>
+    </div>
+
+    <div v-if="loaded" class="space-y-4">
+      <p class="text-xs text-muted-foreground">
         已拉取 {{ candidates.length }} 个模型。勾选最多 100 个，筛选仅覆盖已拉取列表。
       </p>
-      <label class="catalog-filter"
-        >筛选已拉取列表<input v-model="query" :disabled="halted" placeholder="模型标识或名称"
-      /></label>
-      <fieldset class="catalog-candidates" :disabled="halted || !canManage">
-        <label v-for="candidate in filtered" :key="candidate.modelKey" class="catalog-choice">
-          <input
-            type="checkbox"
-            :checked="drafts.has(candidate.modelKey)"
-            @change="toggle(candidate)"
-          />
-          <span
-            >{{ candidate.displayName ?? candidate.modelKey
-            }}<small v-if="candidate.displayName && candidate.displayName !== candidate.modelKey">{{
-              candidate.modelKey
-            }}</small></span
+
+      <div class="grid max-w-md gap-1.5">
+        <label :for="filterId" class="text-xs font-medium text-muted-foreground"
+          >筛选已拉取列表</label
+        >
+        <Input
+          :id="filterId"
+          v-model="query"
+          size="sm"
+          clearable
+          :disabled="halted"
+          placeholder="模型标识或名称"
+        />
+      </div>
+
+      <fieldset
+        class="catalog-candidates max-h-[min(42vh,400px)] divide-y divide-border overflow-y-auto rounded-xl border border-border bg-card p-0 m-0"
+        :disabled="candidatesDisabled"
+      >
+        <div
+          v-for="candidate in filtered"
+          :key="candidate.modelKey"
+          class="catalog-choice px-3.5 py-2.5 transition-colors hover:bg-accent/50 focus-within:bg-accent/50"
+        >
+          <Checkbox
+            class="w-full items-start"
+            :model-value="drafts.has(candidate.modelKey)"
+            :disabled="candidatesDisabled"
+            @update:model-value="toggle(candidate)"
           >
-        </label>
+            <span class="choice-title block min-w-0 break-words leading-snug">
+              <span class="block text-sm font-medium text-foreground">
+                {{ candidate.displayName ?? candidate.modelKey }}
+              </span>
+              <span
+                v-if="candidate.displayName && candidate.displayName !== candidate.modelKey"
+                class="mt-0.5 block font-mono text-xs text-muted-foreground break-all"
+              >
+                {{ candidate.modelKey }}
+              </span>
+            </span>
+          </Checkbox>
+        </div>
       </fieldset>
-      <p v-if="!filtered.length" role="status">
+
+      <p v-if="!filtered.length" class="text-xs text-muted-foreground" role="status">
         {{ candidates.length ? '没有匹配的模型。' : '供应商尚未返回模型。' }}
       </p>
+
       <LoadMoreButton v-if="cursor" :disabled="halted" @click="more">拉取更多</LoadMoreButton>
-      <form v-if="canManage && selected.length" @submit.prevent="submit">
-        <fieldset :disabled="halted">
-          <details v-for="draft in selected" :key="draft.modelKey" open class="catalog-config">
-            <summary>{{ draft.modelKey }}</summary>
-            <label>展示名称<input v-model="draft.displayName" required maxlength="100" /></label>
-            <label
-              >模型种类<select v-model="draft.kind" required @change="resetKind(draft)">
-                <option value="" disabled>请选择，不按名称推断</option>
-                <option v-for="(name, kind) in activeKindLabels" :key="kind" :value="kind">
-                  {{ name }}
-                </option>
-              </select></label
+
+      <form v-if="canManage && selected.length" class="space-y-4" @submit.prevent="submit">
+        <fieldset class="space-y-4 border-0 p-0 m-0" :disabled="halted">
+          <Accordion v-model="expandedDrafts" type="multiple">
+            <AccordionItem
+              v-for="(draft, draftIndex) in selected"
+              :key="draft.modelKey"
+              :value="draft.modelKey"
+              :title="draft.modelKey"
+              class="catalog-config"
             >
-            <label
-              >API 模式<select v-model="draft.apiMode" required>
-                <option value="" disabled>请选择模式</option>
-                <option
-                  v-for="mode in importModesFor(provider.protocol, draft.kind)"
-                  :key="mode"
-                  :value="mode"
-                >
-                  {{ mode }}
-                </option>
-              </select></label
-            >
-            <div
-              class="catalog-capabilities"
-              role="group"
-              :aria-label="`${draft.modelKey} 允许能力`"
-            >
-              <label v-for="capability in importCapabilities(draft.kind)" :key="capability">
-                <input v-model="draft.capabilities" type="checkbox" :value="capability" />{{
-                  capabilityLabels[capability]
-                }}
-              </label>
-            </div>
-            <p class="muted">
-              所选能力只登记允许声明，保存不会发起收费测试；参数可在模型分区继续设置。
-            </p>
-          </details>
-          <label class="catalog-choice"
-            ><input v-model="confirmed" type="checkbox" />已核对所选模型的种类、API
-            模式和允许能力</label
-          >
+              <div class="space-y-4 pt-1">
+                <div class="grid gap-3 sm:grid-cols-3">
+                  <div class="grid gap-1.5">
+                    <label
+                      :for="draftFieldId(draftIndex, 'name')"
+                      class="text-xs font-medium text-muted-foreground"
+                    >
+                      展示名称
+                    </label>
+                    <Input
+                      :id="draftFieldId(draftIndex, 'name')"
+                      v-model="draft.displayName"
+                      size="sm"
+                      required
+                      maxlength="100"
+                      :disabled="halted"
+                    />
+                  </div>
+                  <div class="grid gap-1.5">
+                    <label
+                      :for="draftFieldId(draftIndex, 'kind')"
+                      class="text-xs font-medium text-muted-foreground"
+                    >
+                      模型种类
+                    </label>
+                    <Select
+                      :id="draftFieldId(draftIndex, 'kind')"
+                      v-model="draft.kind"
+                      size="sm"
+                      class="w-full"
+                      :options="kindOptions"
+                      placeholder="请选择，不按名称推断"
+                      :disabled="halted"
+                      @change="resetKind(draft)"
+                    />
+                  </div>
+                  <div class="grid gap-1.5">
+                    <label
+                      :for="draftFieldId(draftIndex, 'mode')"
+                      class="text-xs font-medium text-muted-foreground"
+                    >
+                      API 模式
+                    </label>
+                    <Select
+                      :id="draftFieldId(draftIndex, 'mode')"
+                      v-model="draft.apiMode"
+                      size="sm"
+                      class="w-full"
+                      :options="modeOptions(draft.kind)"
+                      placeholder="请选择模式"
+                      :disabled="halted"
+                    />
+                  </div>
+                </div>
+                <CheckboxGroup
+                  :model-value="draft.capabilities"
+                  :options="capabilityOptions(draft.kind)"
+                  :aria-label="`${draft.modelKey} 允许能力`"
+                  :disabled="halted"
+                  class="flex-row flex-wrap gap-x-4 gap-y-2"
+                  @update:model-value="draft.capabilities = $event as Draft['capabilities']"
+                />
+                <p class="text-xs text-muted-foreground">
+                  所选能力只登记允许声明，保存不会发起收费测试；参数可在模型分区继续设置。
+                </p>
+              </div>
+            </AccordionItem>
+          </Accordion>
+
+          <Checkbox v-model="confirmed" :disabled="halted">
+            已核对所选模型的种类、API 模式和允许能力
+          </Checkbox>
         </fieldset>
-        <ElButton
-          :disabled="halted || !confirmed || !activeEtag"
-          native-type="submit"
-          type="primary"
-        >
-          导入所选模型（默认停用）
-        </ElButton>
+
+        <div>
+          <Button :disabled="halted || !confirmed || !activeEtag" type="submit" size="sm">
+            导入所选模型（默认停用）
+          </Button>
+        </div>
       </form>
-      <p v-if="!canManage" class="muted">当前可拉取模型列表，没有导入权限。</p>
+
+      <p v-if="!canManage" class="text-xs text-muted-foreground">
+        当前可拉取模型列表，没有导入权限。
+      </p>
     </div>
-    <div v-if="unknown || conflict" class="editor-actions">
-      <ElButton
+
+    <div v-if="unknown || conflict" class="flex flex-wrap items-center gap-2 pt-1">
+      <Button
+        variant="outline"
+        size="sm"
         :disabled="busy || blocked"
-        native-type="button"
+        type="button"
         @click="unknown ? replay() : refreshProvider()"
       >
         {{ unknown ? '核对原导入结果' : '读取供应商并保留勾选' }}
-      </ElButton>
+      </Button>
     </div>
   </section>
 </template>
 <script setup lang="ts">
-import { computed, onMounted, ref, watch } from 'vue'
-import { ElButton } from 'element-plus'
+import { computed, onMounted, ref, useId, watch } from 'vue'
 import { publicValidator } from '@aippt/protocol/validate'
 import type {
   AiImportInput,
@@ -120,6 +202,14 @@ import type {
   AiRemoteModel,
   AiRemoteModelList,
 } from '@aippt/protocol/types'
+import Accordion from '@/components/ui/Accordion.vue'
+import AccordionItem from '@/components/ui/AccordionItem.vue'
+import Alert from '@/components/ui/Alert.vue'
+import Button from '@/components/ui/Button.vue'
+import Checkbox from '@/components/ui/Checkbox.vue'
+import CheckboxGroup from '@/components/ui/CheckboxGroup.vue'
+import Input from '@/components/ui/Input.vue'
+import Select from '@/components/ui/Select.vue'
 import { api } from '../shared/api'
 import { useAppendList } from '../shared/cursor-list'
 import LoadMoreButton from '../ui/LoadMoreButton.vue'
@@ -193,10 +283,29 @@ const {
     ).data
   },
 })
+const filterId = useId(),
+  fieldIdPrefix = useId(),
+  draftFieldId = (index: number, field: string) => `${fieldIdPrefix}-${index}-${field}`,
+  expandedDrafts = ref<string[]>([])
 const busy = computed(() => pulling.value || refreshing.value || importing.value)
 /** 此刻不能操作目录和勾选：有请求在途、导入结果待核对，或宿主占用。 */
 const halted = computed(() => busy.value || unknown.value || props.blocked)
+const candidatesDisabled = computed(() => halted.value || !props.canManage)
 const selected = computed(() => [...drafts.value.values()])
+const kindOptions = Object.entries(activeKindLabels).map(([value, label]) => ({
+  label,
+  value: value as AiImportModel['kind'],
+}))
+const modeOptions = (kind: Draft['kind']) =>
+  importModesFor(props.provider.protocol, kind).map((mode) => ({
+    label: mode,
+    value: mode as AiImportModel['apiMode'],
+  }))
+const capabilityOptions = (kind: Draft['kind']) =>
+  importCapabilities(kind).map((capability) => ({
+    label: capabilityLabels[capability],
+    value: capability,
+  }))
 const filtered = computed(() => {
   const keyword = query.value.trim().toLowerCase()
   return candidates.value.filter((candidate) =>
@@ -223,8 +332,10 @@ function resetKind(draft: Draft) {
   draft.capabilities = []
 }
 function toggle(candidate: AiRemoteModel) {
-  if (drafts.value.has(candidate.modelKey)) drafts.value.delete(candidate.modelKey)
-  else if (selected.value.length < 100)
+  if (drafts.value.has(candidate.modelKey)) {
+    drafts.value.delete(candidate.modelKey)
+    expandedDrafts.value = expandedDrafts.value.filter((key) => key !== candidate.modelKey)
+  } else if (selected.value.length < 100) {
     drafts.value.set(candidate.modelKey, {
       modelKey: candidate.modelKey,
       displayName: (candidate.displayName ?? candidate.modelKey).slice(0, 100),
@@ -232,7 +343,10 @@ function toggle(candidate: AiRemoteModel) {
       apiMode: '',
       capabilities: [],
     })
-  else error.value = '一次最多勾选100个模型。'
+    if (!expandedDrafts.value.includes(candidate.modelKey)) {
+      expandedDrafts.value.push(candidate.modelKey)
+    }
+  } else error.value = '一次最多勾选100个模型。'
 }
 async function pull() {
   if (halted.value) return
@@ -295,6 +409,7 @@ async function send(command: ImportCommand) {
     conflict.value = false
     confirmed.value = false
     drafts.value = new Map()
+    expandedDrafts.value = []
     emit('imported')
   } else if (outcome.state === 'rejected') {
     conflict.value = outcome.status === 412
@@ -324,76 +439,3 @@ onMounted(() => {
   if (props.provider.enabled) void pull()
 })
 </script>
-<style scoped>
-.catalog-section {
-  border-top: 1px solid var(--ui-border);
-  padding-top: 20px;
-  margin-top: 20px;
-}
-.catalog-filter,
-.catalog-config label {
-  display: grid;
-  gap: 7px;
-  margin: 16px 0;
-}
-.catalog-section fieldset > .catalog-choice {
-  /* 覆盖编辑表单通用的纵向 label 规则：复选框须与对应模型保持在同一行。 */
-  display: flex;
-  align-items: start;
-  gap: 10px;
-  margin: 0;
-  padding: 12px;
-  cursor: pointer;
-}
-.catalog-choice > input[type='checkbox'] {
-  flex: 0 0 18px;
-  width: 18px;
-  height: 18px;
-  margin: 2px 0 0;
-}
-.catalog-choice > span {
-  min-width: 0;
-  overflow-wrap: anywhere;
-}
-.catalog-candidates {
-  max-height: min(42vh, 400px);
-  overflow: auto;
-  padding: 0;
-  margin: 16px 0;
-  border: 1px solid var(--ui-border);
-  border-radius: 8px;
-}
-.catalog-candidates > label + label {
-  border-top: 1px solid var(--ui-border);
-}
-.catalog-candidates > label:hover,
-.catalog-candidates > label:focus-within {
-  background: #f4f7fc;
-}
-.catalog-choice small {
-  display: block;
-  font-size: 13px;
-  margin-top: 5px;
-  overflow-wrap: anywhere;
-}
-.catalog-config {
-  padding: 16px;
-  border: 1px solid var(--ui-border);
-  border-radius: 8px;
-  margin: 16px 0;
-}
-.catalog-config summary {
-  overflow-wrap: anywhere;
-}
-.catalog-capabilities {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 12px;
-}
-.catalog-capabilities label {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  margin: 0;
-}
-</style>

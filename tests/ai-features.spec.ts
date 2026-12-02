@@ -1,7 +1,7 @@
 import { protocolResponse } from './protocol-fixture'
 import { expect, test, type Page } from '@playwright/test'
 import type { AiFeature, AiModel } from '@aippt/protocol/types'
-import { navigate } from './navigation'
+import { chooseSelectOption, navigate } from './navigation'
 const now = '2026-10-10T00:00:00Z'
 const owner = '00000000-0000-4000-8000-000000000001'
 const member = '00000000-0000-4000-8000-000000000002'
@@ -333,9 +333,9 @@ for (const responseStatus of [0, 408, 429])
     await expect(editor.getByRole('heading', { name: '创作 Agent' })).toBeFocused()
     await editor.getByRole('button', { name: '读取更多模型' }).click()
     await expect(editor.getByRole('combobox')).toHaveCount(1)
-    await editor.getByRole('combobox').selectOption(ids[0])
+    await chooseSelectOption(page, editor, '添加候选模型', '主模型 · 中文模型服务')
     await editor.getByRole('button', { name: '添加到候选末尾' }).click()
-    await editor.getByRole('combobox').selectOption(ids[1])
+    await chooseSelectOption(page, editor, '添加候选模型', '备选模型 · 中文模型服务')
     await editor.getByRole('button', { name: '添加到候选末尾' }).click()
     await editor.getByRole('button', { name: '上移 备选模型' }).click()
     await editor.getByLabel('查询候选模型', { exact: true }).fill('中文')
@@ -359,7 +359,7 @@ for (const responseStatus of [0, 408, 429])
       page
         .getByRole('navigation', { name: 'AI 管理模块' })
         .getByRole('tab', { name: '模型', exact: true })
-    ).toHaveClass(/is-disabled/)
+    ).toBeDisabled()
     await navigate(page, '创作工作台')
     await navigate(page, 'AI 管理')
     await expect(panel(page).getByRole('button', { name: '核对变更结果' })).toBeVisible()
@@ -433,7 +433,7 @@ test('团队管理员可维护、成员只读及无权限不查功能；撤权�
     )
   })
   await enter(page)
-  await page.getByLabel('管理范围').selectOption(team)
+  await chooseSelectOption(page, page, '管理范围', '团队 · 功能团队')
   await row(page)
     .getByRole('button', { name: /编辑功能绑定：/ })
     .click()
@@ -446,7 +446,7 @@ test('团队管理员可维护、成员只读及无权限不查功能；撤权�
   actions = ['ai.use']
   const beforeModels = modelReads
   await enter(page)
-  await page.getByLabel('管理范围').selectOption(team)
+  await chooseSelectOption(page, page, '管理范围', '团队 · 功能团队')
   await row(page)
     .getByRole('button', { name: /查看功能绑定：/ })
     .click()
@@ -457,7 +457,7 @@ test('团队管理员可维护、成员只读及无权限不查功能；撤权�
   actions = []
   const before = reads
   await enter(page)
-  await page.getByLabel('管理范围').selectOption(team)
+  await chooseSelectOption(page, page, '管理范围', '团队 · 功能团队')
   await expect(page.getByText('当前团队没有 AI 配置读取权限。')).toBeVisible()
   await expect(page.getByRole('button', { name: '重新核对权限', exact: true })).toBeEnabled()
   await expect(row(page)).toHaveCount(0)

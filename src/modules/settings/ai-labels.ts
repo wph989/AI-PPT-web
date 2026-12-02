@@ -1,4 +1,5 @@
 import type { AiModel, AiProvider, AiTestSummary } from '@aippt/protocol/types'
+import type { BadgeTone } from '@/components/ui/Badge.vue'
 
 export const protocols: Record<AiProvider['protocol'], string> = {
   openai: 'OpenAI',
@@ -45,6 +46,16 @@ export const availabilityLabels: Record<AiModel['availability'], string> = {
   authorization_revoked: '授权已撤销',
   network_denied: '网络策略拒绝',
   deleted: '已删除',
+}
+export const availabilityTones: Record<AiModel['availability'], BadgeTone> = {
+  available: 'success',
+  disabled: 'neutral',
+  provider_disabled: 'warning',
+  credential_missing: 'warning',
+  credential_unreadable: 'danger',
+  authorization_revoked: 'danger',
+  network_denied: 'danger',
+  deleted: 'neutral',
 }
 
 const testStatusLabels = {

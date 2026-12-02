@@ -1,0 +1,149 @@
+<template>
+  <div
+    :class="
+      cn(
+        'relative flex items-center w-full rounded-lg border border-input bg-card text-sm text-foreground shadow-2xs transition-[border-color,box-shadow] focus-within:border-ring focus-within:ring-2 focus-within:ring-ring/20',
+        disabled && 'bg-muted/60 opacity-65 cursor-not-allowed',
+        size === 'sm' ? 'min-h-8' : 'min-h-9',
+        props.class
+      )
+    "
+  >
+    <span v-if="$slots.prefix" class="flex items-center pl-2.5 text-muted-foreground shrink-0">
+      <slot name="prefix" />
+    </span>
+    <input
+      :id="id"
+      ref="inputEl"
+      v-model="value"
+      :type="effectiveType"
+      :name="name"
+      :disabled="disabled"
+      :readonly="readonly"
+      :required="required"
+      :maxlength="maxlength"
+      :minlength="minlength"
+      :min="min"
+      :max="max"
+      :step="step"
+      :pattern="pattern"
+      :spellcheck="spellcheck"
+      :autocomplete="autocomplete"
+      :placeholder="placeholder"
+      :aria-label="ariaLabel"
+      :aria-describedby="ariaDescribedby"
+      :aria-invalid="ariaInvalid"
+      :autofocus="autofocus"
+      :class="
+        cn(
+          'w-full min-w-0 bg-transparent px-3 py-1.5 text-sm placeholder:text-muted-foreground/75 focus:outline-none disabled:cursor-not-allowed',
+          $slots.prefix && 'pl-2',
+          (clearable && value) || (showPassword && type === 'password') || $slots.suffix
+            ? 'pr-8'
+            : ''
+        )
+      "
+      @focus="emit('focus', $event)"
+      @blur="emit('blur', $event)"
+      @keydown="emit('keydown', $event)"
+    />
+    <button
+      v-if="showPassword && type === 'password' && !disabled"
+      type="button"
+      :aria-label="passwordVisible ? '隐藏密码' : '显示密码'"
+      class="absolute right-1.5 inline-flex size-6 items-center justify-center rounded-md text-muted-foreground hover:bg-accent hover:text-foreground cursor-pointer"
+      @click="passwordVisible = !passwordVisible"
+    >
+      <EyeOff v-if="passwordVisible" class="size-3.5" aria-hidden="true" />
+      <Eye v-else class="size-3.5" aria-hidden="true" />
+    </button>
+    <button
+      v-else-if="clearable && value && !disabled && !readonly"
+      type="button"
+      aria-label="清空输入"
+      class="absolute right-1.5 inline-flex size-6 items-center justify-center rounded-md text-muted-foreground hover:bg-accent hover:text-foreground cursor-pointer"
+      @click="clear"
+    >
+      <X class="size-3.5" aria-hidden="true" />
+    </button>
+    <span v-else-if="$slots.suffix" class="flex items-center pr-2.5 text-muted-foreground shrink-0">
+      <slot name="suffix" />
+    </span>
+  </div>
+</template>
+<script setup lang="ts">
+import { computed, ref, type HTMLAttributes } from 'vue'
+import { Eye, EyeOff, X } from '@lucide/vue'
+import { cn } from '@/lib/utils'
+
+const props = withDefaults(
+  defineProps<{
+    modelValue?: string | number
+    id?: string
+    name?: string
+    type?: string
+    size?: 'sm' | 'default'
+    placeholder?: string
+    disabled?: boolean
+    readonly?: boolean
+    required?: boolean
+    clearable?: boolean
+    showPassword?: boolean
+    maxlength?: number | string
+    minlength?: number | string
+    min?: number | string
+    max?: number | string
+    step?: number | string
+    pattern?: string
+    spellcheck?: boolean
+    autocomplete?: string
+    ariaLabel?: string
+    ariaDescribedby?: string
+    ariaInvalid?: boolean | 'true' | 'false'
+    autofocus?: boolean
+    class?: HTMLAttributes['class']
+  }>(),
+  {
+    modelValue: '',
+    type: 'text',
+    size: 'default',
+    disabled: false,
+    readonly: false,
+    required: false,
+    clearable: false,
+    showPassword: false,
+    autofocus: false,
+    class: '',
+  }
+)
+
+const emit = defineEmits<{
+  'update:modelValue': [value: string]
+  clear: []
+  focus: [event: FocusEvent]
+  blur: [event: FocusEvent]
+  keydown: [event: KeyboardEvent]
+}>()
+
+const inputEl = ref<HTMLInputElement | null>(null)
+const passwordVisible = ref(false)
+const effectiveType = computed(() =>
+  props.type === 'password' && props.showPassword && passwordVisible.value ? 'text' : props.type
+)
+const value = computed({
+  get: () => String(props.modelValue ?? ''),
+  set: (next: string) => emit('update:modelValue', next),
+})
+
+function clear() {
+  emit('update:modelValue', '')
+  emit('clear')
+  inputEl.value?.focus()
+}
+
+defineExpose({
+  focus: (options?: FocusOptions) => inputEl.value?.focus(options),
+  select: () => inputEl.value?.select(),
+  el: inputEl,
+})
+</script>

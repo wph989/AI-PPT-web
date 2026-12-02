@@ -1,6 +1,6 @@
 import { fixtureRecoveryKey, protocolResponse } from './protocol-fixture'
 import { expect, test, type Page } from '@playwright/test'
-import { navigate } from './navigation'
+import { chooseSelectOption, navigate } from './navigation'
 
 const owner = '00000000-0000-4000-8000-000000000001'
 const id = '00000000-0000-4000-8000-000000000002'
@@ -124,10 +124,10 @@ test('模板六项筛选、跨页与布局切换保持条件，失败显示真�
   await page.getByRole('button', { name: '筛选', exact: true }).click()
   const filters = page.locator('#template-catalog-filters')
   await filters.getByLabel('用途', { exact: true }).fill('季度')
-  await filters.getByLabel('页面比例').selectOption('16:9')
+  await chooseSelectOption(page, filters, '页面比例', '16:9 宽屏')
   await filters.getByLabel('风格', { exact: true }).fill('商务')
   await filters.getByLabel('所有者').fill('目录用户')
-  await filters.getByRole('combobox', { name: '状态', exact: true }).selectOption('draft')
+  await chooseSelectOption(page, filters, '状态', '草稿')
   await filters.getByLabel('目录版本号').fill('1')
   await page.getByLabel('搜索模板', { exact: true }).fill('季度')
   await filters.getByRole('button', { name: '应用筛选' }).focus()

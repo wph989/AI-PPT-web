@@ -5,7 +5,7 @@ import { readFile } from 'node:fs/promises'
 import { publicValidator } from '@aippt/protocol/validate'
 import { browserExportFixture } from './browser-export-fixture'
 import { draftNow } from './page-draft-fixture'
-import { navigate } from './navigation'
+import { chooseSelectOption, navigate } from './navigation'
 
 async function setup(page: Page, loseCreate = false) {
   const f = browserExportFixture()
@@ -178,7 +178,7 @@ async function setup(page: Page, loseCreate = false) {
   await page.getByRole('button', { name: '导出历史', exact: true }).click()
   const panel = page.getByRole('region', { name: '导出保存版本' })
   await expect(panel.getByLabel('保存版本')).toBeEnabled()
-  await panel.getByLabel('保存版本').selectOption(f.version.id)
+  await chooseSelectOption(page, panel, '保存版本', /修订|手动保存/)
   return {
     ...f,
     panel,

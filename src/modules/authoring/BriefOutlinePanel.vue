@@ -1,168 +1,294 @@
 <template>
-  <section class="brief-outline-panel" aria-label="创作简报与大纲">
-    <header class="panel-heading">
-      <h3 ref="heading" tabindex="-1">创作简报与大纲</h3>
-      <ElButton
+  <section class="brief-outline-panel space-y-3" aria-label="创作简报与大纲">
+    <header class="flex items-center justify-between gap-2">
+      <h3
+        ref="heading"
+        tabindex="-1"
+        class="text-sm font-semibold text-foreground focus:outline-none"
+      >
+        创作简报与大纲
+      </h3>
+      <Button
         v-if="editing || pending || error || reloading"
+        variant="outline"
+        size="sm"
         :disabled="busy"
         @click="reload"
-        native-type="button"
-        >读取最新</ElButton
       >
+        读取最新
+      </Button>
     </header>
-    <p v-if="busy" role="status">正在核对简报与大纲…</p>
-    <p v-if="error" class="error" role="alert">{{ error }}</p>
-    <p v-if="notice" role="status">{{ notice }}</p>
-    <p v-if="readonly" class="muted">生成期间只读，可在对话中调整要求。</p>
-    <p v-if="editing && !pending && !editEtag" class="pending-notice" role="status">
+    <p v-if="busy" role="status" class="text-xs text-muted-foreground">正在核对简报与大纲…</p>
+    <Alert v-if="error" tone="error">{{ error }}</Alert>
+    <p v-if="notice" role="status" class="text-xs text-emerald-700">{{ notice }}</p>
+    <p v-if="readonly" class="text-xs text-muted-foreground">生成期间只读，可在对话中调整要求。</p>
+
+    <Alert v-if="editing && !pending && !editEtag" tone="info" live-role="status">
       编辑内容已保留。请比较最新状态，再决定是否按当前修订重新提交。
-      <ElButton
-        :disabled="busy || !canEdit || readonly"
-        @click="confirmRevision"
-        native-type="button"
-      >
-        使用当前修订继续编辑
-      </ElButton>
-    </p>
-    <p v-if="pending" class="pending-notice" role="status">
-      原保存请求待核对，已保留原内容与修订，不会自动覆盖新内容。
-      <ElButton :disabled="busy || !canEdit" @click="reconcile" native-type="button"
-        >核对原保存请求</ElButton
-      >
-    </p>
-    <details :open="editing === 'brief'">
-      <summary ref="briefSummary">
-        创作简报{{ brief && (editing || pending) ? ` · 修订 ${brief.revision}` : '' }}
-      </summary>
-      <template v-if="brief">
-        <form v-if="editing === 'brief' && briefDraft" @submit.prevent="save('brief')">
-          <fieldset :disabled="busy || !!pending || !canEdit || readonly">
-            <label>主题<input v-model="briefDraft.topic" required maxlength="500" /></label>
-            <label>受众<input v-model="briefDraft.audience" required maxlength="300" /></label>
-            <label
-              >表达目标<textarea v-model="briefDraft.goal" required maxlength="1000" rows="3" />
-            </label>
-            <div class="brief-grid">
-              <label>语言<input v-model="briefDraft.language" required maxlength="35" /></label>
-              <label
-                >期望页数<input
-                  v-model.number="briefDraft.pageCount"
-                  type="number"
-                  min="1"
-                  max="500"
-                  required
-              /></label>
-            </div>
-            <label>语气<input v-model="briefDraft.tone" required maxlength="200" /></label>
-            <label>附加约束（每行一项）<textarea v-model="constraints" rows="3" /></label>
-            <div class="row-actions">
-              <ElButton native-type="submit" type="primary">保存简报</ElButton
-              ><ElButton native-type="button" @click="cancelEdit">取消编辑</ElButton>
-            </div>
-          </fieldset>
-        </form>
-        <template v-else>
-          <p class="brief-topic">{{ brief.content.topic }}</p>
-          <dl>
-            <dt>受众</dt>
-            <dd>{{ brief.content.audience }}</dd>
-            <dt>目标</dt>
-            <dd>{{ brief.content.goal }}</dd>
-            <dt>语言 / 页数 / 语气</dt>
-            <dd>
-              {{ brief.content.language }} · {{ brief.content.pageCount }} 页 ·
-              {{ brief.content.tone }}
-            </dd>
-          </dl>
-          <ul v-if="brief.content.constraints.length">
-            <li v-for="(item, index) in brief.content.constraints" :key="index">{{ item }}</li>
-          </ul>
-          <ElButton
-            :disabled="!canEdit || readonly || busy || !!pending || !!editing"
-            @click="edit('brief')"
-            native-type="button"
-          >
-            编辑简报
-          </ElButton>
-        </template>
+      <template #actions>
+        <Button
+          size="sm"
+          variant="outline"
+          :disabled="busy || !canEdit || readonly"
+          @click="confirmRevision"
+        >
+          使用当前修订继续编辑
+        </Button>
       </template>
-      <p v-else class="muted">暂未读取到创作简报。</p>
-    </details>
-    <details :open="editing === 'outline' || !!outline?.content.pages.length">
-      <summary ref="outlineSummary">
-        当前大纲{{ outline ? ` · ${outline.content.pages.length} 页` : '' }}
-      </summary>
-      <template v-if="outline">
-        <form v-if="editing === 'outline' && outlineDraft" @submit.prevent="save('outline')">
-          <fieldset :disabled="busy || !!pending || !canEdit || readonly">
-            <article
-              v-for="(item, index) in outlineDraft.pages"
-              :key="item.clientItemId"
-              class="outline-item"
+    </Alert>
+
+    <Alert v-if="pending" tone="warning" live-role="status">
+      原保存请求待核对，已保留原内容与修订，不会自动覆盖新内容。
+      <template #actions>
+        <Button size="sm" variant="outline" :disabled="busy || !canEdit" @click="reconcile">
+          核对原保存请求
+        </Button>
+      </template>
+    </Alert>
+
+    <Accordion v-model="openPanels" class="bg-card">
+      <AccordionItem ref="briefItemRef" value="brief">
+        <template #title>
+          创作简报{{ brief && pending ? ` · 修订 ${brief.revision}` : '' }}
+        </template>
+        <template v-if="brief">
+          <form v-if="editing === 'brief' && briefDraft" @submit.prevent="save('brief')">
+            <fieldset
+              class="grid gap-3 border-0 p-0 m-0"
+              :disabled="busy || !!pending || !canEdit || readonly"
             >
-              <strong>第 {{ index + 1 }} 页</strong>
-              <label>标题<input v-model="item.title" required maxlength="200" /></label>
-              <label>本页目的<input v-model="item.purpose" required maxlength="1000" /></label>
-              <label
-                >要点（每行一项）<textarea
-                  :value="item.points.join('\n')"
-                  rows="3"
-                  @input="item.points = lines(($event.target as HTMLTextAreaElement).value)"
+              <label class="grid gap-1 text-xs font-medium text-foreground">
+                主题
+                <Input
+                  v-model="briefDraft.topic"
+                  size="sm"
+                  :disabled="busy || !!pending || !canEdit || readonly"
+                  required
+                  :maxlength="500"
                 />
               </label>
-              <div class="row-actions">
-                <ElButton native-type="button" :disabled="index === 0" @click="move(index, -1)"
-                  >上移</ElButton
-                >
-                <ElButton
-                  native-type="button"
-                  :disabled="index === outlineDraft.pages.length - 1"
-                  @click="move(index, 1)"
-                >
-                  下移
-                </ElButton>
-                <ElButton native-type="button" @click="outlineDraft.pages.splice(index, 1)">
-                  移除此大纲项
-                </ElButton>
+              <label class="grid gap-1 text-xs font-medium text-foreground">
+                受众
+                <Input
+                  v-model="briefDraft.audience"
+                  size="sm"
+                  :disabled="busy || !!pending || !canEdit || readonly"
+                  required
+                  :maxlength="300"
+                />
+              </label>
+              <label class="grid gap-1 text-xs font-medium text-foreground">
+                表达目标
+                <Textarea
+                  v-model="briefDraft.goal"
+                  :disabled="busy || !!pending || !canEdit || readonly"
+                  :rows="3"
+                  required
+                  :maxlength="1000"
+                />
+              </label>
+              <div class="grid grid-cols-2 gap-3">
+                <label class="grid gap-1 text-xs font-medium text-foreground">
+                  语言
+                  <Input
+                    v-model="briefDraft.language"
+                    size="sm"
+                    :disabled="busy || !!pending || !canEdit || readonly"
+                    required
+                    :maxlength="35"
+                  />
+                </label>
+                <label class="grid gap-1 text-xs font-medium text-foreground">
+                  期望页数
+                  <Input
+                    v-model="briefDraft.pageCount"
+                    size="sm"
+                    :disabled="busy || !!pending || !canEdit || readonly"
+                    type="number"
+                    min="1"
+                    max="500"
+                    required
+                    @update:model-value="briefDraft.pageCount = Number($event) || 1"
+                  />
+                </label>
               </div>
-            </article>
-            <div class="row-actions">
-              <ElButton native-type="button" @click="addPage">添加大纲项</ElButton
-              ><ElButton native-type="submit" type="primary">保存大纲</ElButton
-              ><ElButton native-type="button" @click="cancelEdit">取消编辑</ElButton>
-            </div>
-          </fieldset>
-        </form>
-        <template v-else>
-          <ol v-if="outline.content.pages.length" class="outline-list">
-            <li v-for="item in outline.content.pages" :key="item.clientItemId">
-              <strong>{{ item.title }}</strong>
-              <p>{{ item.purpose }}</p>
-              <ul>
-                <li v-for="(point, index) in item.points" :key="index">{{ point }}</li>
-              </ul>
-            </li>
-          </ol>
-          <p v-else class="muted">尚无大纲，可以先在对话中生成。</p>
-          <ElButton
-            :disabled="!canEdit || readonly || busy || !!pending || !!editing"
-            @click="edit('outline')"
-            native-type="button"
-          >
-            编辑大纲
-          </ElButton>
+              <label class="grid gap-1 text-xs font-medium text-foreground">
+                语气
+                <Input
+                  v-model="briefDraft.tone"
+                  size="sm"
+                  :disabled="busy || !!pending || !canEdit || readonly"
+                  required
+                  :maxlength="200"
+                />
+              </label>
+              <label class="grid gap-1 text-xs font-medium text-foreground">
+                附加约束（每行一项）
+                <Textarea
+                  v-model="constraints"
+                  :disabled="busy || !!pending || !canEdit || readonly"
+                  :rows="3"
+                />
+              </label>
+              <div class="flex flex-wrap items-center gap-2 pt-1">
+                <Button type="submit" size="sm">保存简报</Button>
+                <Button variant="outline" size="sm" @click="cancelEdit">取消编辑</Button>
+              </div>
+            </fieldset>
+          </form>
+          <div v-else class="space-y-3 text-xs">
+            <p class="text-sm font-medium text-foreground">{{ brief.content.topic }}</p>
+            <dl class="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1.5 m-0">
+              <dt class="text-muted-foreground">受众</dt>
+              <dd class="m-0 text-foreground">{{ brief.content.audience }}</dd>
+              <dt class="text-muted-foreground">目标</dt>
+              <dd class="m-0 text-foreground">{{ brief.content.goal }}</dd>
+              <dt class="text-muted-foreground">语言 / 页数 / 语气</dt>
+              <dd class="m-0 text-foreground">
+                {{ brief.content.language }} · {{ brief.content.pageCount }} 页 ·
+                {{ brief.content.tone }}
+              </dd>
+            </dl>
+            <ul
+              v-if="brief.content.constraints.length"
+              class="list-disc pl-4 space-y-0.5 text-muted-foreground"
+            >
+              <li v-for="(item, index) in brief.content.constraints" :key="index">{{ item }}</li>
+            </ul>
+            <Button
+              variant="outline"
+              size="sm"
+              :disabled="!canEdit || readonly || busy || !!pending || !!editing"
+              @click="edit('brief')"
+            >
+              编辑简报
+            </Button>
+          </div>
         </template>
-      </template>
-      <p v-else class="muted">暂未读取到当前大纲。</p>
-    </details>
+        <p v-else class="text-xs text-muted-foreground">暂未读取到创作简报。</p>
+      </AccordionItem>
+
+      <AccordionItem ref="outlineItemRef" value="outline">
+        <template #title>
+          当前大纲{{ outline ? ` · ${outline.content.pages.length} 页` : '' }}
+        </template>
+        <template v-if="outline">
+          <form v-if="editing === 'outline' && outlineDraft" @submit.prevent="save('outline')">
+            <fieldset
+              class="space-y-3 border-0 p-0 m-0"
+              :disabled="busy || !!pending || !canEdit || readonly"
+            >
+              <article
+                v-for="(item, index) in outlineDraft.pages"
+                :key="item.clientItemId"
+                class="rounded-xl border border-border bg-secondary/35 p-3 space-y-2.5"
+              >
+                <strong class="block text-xs font-semibold text-foreground"
+                  >第 {{ index + 1 }} 页</strong
+                >
+                <label class="grid gap-1 text-xs font-medium text-foreground">
+                  标题
+                  <Input
+                    v-model="item.title"
+                    size="sm"
+                    :disabled="busy || !!pending || !canEdit || readonly"
+                    required
+                    :maxlength="200"
+                  />
+                </label>
+                <label class="grid gap-1 text-xs font-medium text-foreground">
+                  本页目的
+                  <Input
+                    v-model="item.purpose"
+                    size="sm"
+                    :disabled="busy || !!pending || !canEdit || readonly"
+                    required
+                    :maxlength="1000"
+                  />
+                </label>
+                <label class="grid gap-1 text-xs font-medium text-foreground">
+                  要点（每行一项）
+                  <Textarea
+                    :model-value="item.points.join('\n')"
+                    :disabled="busy || !!pending || !canEdit || readonly"
+                    :rows="3"
+                    @update:model-value="item.points = lines($event)"
+                  />
+                </label>
+                <div class="flex flex-wrap items-center gap-1.5">
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    :disabled="index === 0"
+                    @click="move(index, -1)"
+                  >
+                    上移
+                  </Button>
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    :disabled="index === outlineDraft.pages.length - 1"
+                    @click="move(index, 1)"
+                  >
+                    下移
+                  </Button>
+                  <Button
+                    variant="destructive-outline"
+                    size="sm"
+                    @click="outlineDraft.pages.splice(index, 1)"
+                  >
+                    移除此大纲项
+                  </Button>
+                </div>
+              </article>
+              <div class="flex flex-wrap items-center gap-2 pt-1">
+                <Button variant="outline" size="sm" @click="addPage">添加大纲项</Button>
+                <Button type="submit" size="sm">保存大纲</Button>
+                <Button variant="outline" size="sm" @click="cancelEdit">取消编辑</Button>
+              </div>
+            </fieldset>
+          </form>
+          <div v-else class="space-y-3 text-xs">
+            <ol v-if="outline.content.pages.length" class="space-y-2.5">
+              <li
+                v-for="item in outline.content.pages"
+                :key="item.clientItemId"
+                class="rounded-lg bg-secondary/45 px-3 py-2 space-y-1"
+              >
+                <strong class="block text-foreground font-medium">{{ item.title }}</strong>
+                <p class="text-muted-foreground">{{ item.purpose }}</p>
+                <ul class="list-disc pl-4 text-muted-foreground space-y-0.5">
+                  <li v-for="(point, index) in item.points" :key="index">{{ point }}</li>
+                </ul>
+              </li>
+            </ol>
+            <p v-else class="text-muted-foreground">尚无大纲，可以先在对话中生成。</p>
+            <Button
+              variant="outline"
+              size="sm"
+              :disabled="!canEdit || readonly || busy || !!pending || !!editing"
+              @click="edit('outline')"
+            >
+              编辑大纲
+            </Button>
+          </div>
+        </template>
+        <p v-else class="text-xs text-muted-foreground">暂未读取到当前大纲。</p>
+      </AccordionItem>
+    </Accordion>
   </section>
 </template>
 <script setup lang="ts">
 import { recoverySession } from '../shared/recovery-storage'
 
-import { ElButton } from 'element-plus'
+import Accordion from '@/components/ui/Accordion.vue'
+import AccordionItem from '@/components/ui/AccordionItem.vue'
+import Alert from '@/components/ui/Alert.vue'
+import Button from '@/components/ui/Button.vue'
+import Input from '@/components/ui/Input.vue'
+import Textarea from '@/components/ui/Textarea.vue'
 
-import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue'
+import { computed, nextTick, onBeforeUnmount, ref, watch, type ComponentPublicInstance } from 'vue'
 import type {
   Accepted,
   Brief,
@@ -193,8 +319,12 @@ const briefDraft = ref<Brief | null>(null),
   outlineDraft = ref<OutlineInput | null>(null)
 const editing = ref<'brief' | 'outline' | null>(null),
   constraints = ref('')
-const briefSummary = ref<HTMLElement | null>(null),
-  outlineSummary = ref<HTMLElement | null>(null)
+const briefItemRef = ref<ComponentPublicInstance | null>(null),
+  outlineItemRef = ref<ComponentPublicInstance | null>(null)
+const openPanels = ref<string[]>([])
+function ensurePanelOpen(name: 'brief' | 'outline') {
+  if (!openPanels.value.includes(name)) openPanels.value = [...openPanels.value, name]
+}
 const heading = ref<HTMLElement | null>(null)
 const pending = ref<AuthoringRequest | null>(null),
   busy = ref(false),
@@ -272,11 +402,16 @@ async function reload() {
 }
 const editEtag = ref<string | null>(null)
 async function cancelEdit() {
-  const target = editing.value === 'brief' ? briefSummary : outlineSummary
+  const target = editing.value === 'brief' ? briefItemRef : outlineItemRef
   editing.value = null
   await nextTick()
   // 表单卸载时把焦点交还所属折叠标题，避免键盘焦点掉回文档根节点。
-  if (valid()) target.value?.focus()
+  if (valid()) {
+    const header = (target.value?.$el as HTMLElement | undefined)?.querySelector<HTMLElement>(
+      'button'
+    )
+    header?.focus()
+  }
 }
 function edit(kind: 'brief' | 'outline') {
   if (blocked || pending.value || !canEdit.value || props.readonly) return
@@ -487,6 +622,25 @@ watch(
   },
   { immediate: true }
 )
+watch(
+  editing,
+  (kind, previous) => {
+    if (kind) ensurePanelOpen(kind)
+    else if (previous === 'brief') {
+      openPanels.value = openPanels.value.filter((name) => name !== 'brief')
+    } else if (previous === 'outline' && !outline.value?.content.pages.length) {
+      openPanels.value = openPanels.value.filter((name) => name !== 'outline')
+    }
+  },
+  { immediate: true }
+)
+watch(
+  () => !!outline.value?.content.pages.length,
+  (hasPages) => {
+    if (hasPages) ensurePanelOpen('outline')
+  },
+  { immediate: true }
+)
 onBeforeUnmount(() => {
   active = false
 })
@@ -507,24 +661,17 @@ onBeforeUnmount(() => {
 .panel-heading h3 {
   margin: 0;
 }
-details {
+.brief-outline-collapse {
   margin-top: 16px;
 }
-summary {
-  font-size: 16px;
+.brief-outline-collapse :deep(.el-collapse-item__header) {
+  font-size: var(--ui-text-subtitle);
   font-weight: 600;
-  cursor: pointer;
 }
 label {
   display: grid;
   gap: 6px;
   margin-block: 12px;
-}
-input,
-textarea {
-  width: 100%;
-  min-width: 0;
-  box-sizing: border-box;
 }
 fieldset {
   border: 0;
@@ -542,7 +689,7 @@ dl {
 }
 dt {
   color: var(--ui-muted);
-  font-size: 14px;
+  font-size: var(--ui-text-sm);
   margin-top: 8px;
 }
 dd {
@@ -570,10 +717,5 @@ dd {
 }
 .outline-list ul {
   padding-left: 20px;
-}
-.pending-notice {
-  background: #eff5ff;
-  padding: 12px;
-  border-radius: var(--ui-radius);
 }
 </style>

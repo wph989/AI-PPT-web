@@ -1,5 +1,5 @@
 <template>
-  <p v-if="busy && !shown" role="status">正在处理文稿状态…</p>
+  <p v-if="busy && !shown" role="status" class="text-sm text-muted-foreground">正在处理文稿状态…</p>
   <DeckDialog
     v-if="shown"
     title-id="deck-metadata-title"
@@ -8,54 +8,48 @@
     :trigger="trigger"
     @close="close"
   >
-    <p class="muted">{{ deck.title }}</p>
-    <form @submit.prevent="save">
-      <label v-if="action === 'rename'"
-        >新名称<input
+    <p class="text-sm text-muted-foreground">{{ deck.title }}</p>
+    <form class="space-y-4" @submit.prevent="save">
+      <div v-if="action === 'rename'" class="grid gap-1.5">
+        <label for="deck-rename-input" class="text-sm font-medium text-foreground">新名称</label>
+        <Input
+          id="deck-rename-input"
           ref="nameInput"
           v-model="title"
-          required
-          maxlength="200"
+          :maxlength="200"
           :disabled="busy || unknown"
-      /></label>
-      <p v-if="busy" role="status">正在核对文稿…</p>
-      <p v-if="error" class="error" role="alert">{{ error }}</p>
-      <div v-if="review && current" class="design-notice" role="status">
-        文稿状态已重新读取，请核对后再保存。
-        <dl>
-          <dt>当前名称</dt>
-          <dd>{{ current.title }}</dd>
-          <dt>当前收藏</dt>
-          <dd>{{ current.favorite ? '已收藏' : '未收藏' }}</dd>
-          <dt>当前状态</dt>
-          <dd>{{ current.status === 'archived' ? '已归档' : '未归档' }}</dd>
-        </dl>
+        />
       </div>
-      <footer>
-        <ElButton
+      <p v-if="busy" role="status" class="text-sm text-muted-foreground">正在核对文稿…</p>
+      <Alert v-if="error" tone="error">{{ error }}</Alert>
+      <Alert v-if="review && current" tone="info" live-role="status">
+        <p class="mb-2">文稿状态已重新读取，请核对后再保存。</p>
+        <KeyValueList :items="reviewItems" :columns="3" />
+      </Alert>
+      <footer class="flex items-center justify-end gap-2.5 pt-2">
+        <Button
           v-if="unknown"
-          native-type="button"
+          variant="outline"
+          :loading="busy"
           :disabled="busy || !canManage"
           @click="reconcile"
         >
           核对当前状态
-        </ElButton>
-        <ElButton
-          v-else
-          native-type="submit"
-          type="primary"
-          :disabled="busy || !canManage || !current"
-        >
+        </Button>
+        <Button v-else type="submit" :loading="busy" :disabled="busy || !canManage || !current">
           {{ review ? '确认基于当前状态保存' : '确认' + label }}
-        </ElButton>
+        </Button>
       </footer>
     </form>
   </DeckDialog>
 </template>
 <script setup lang="ts">
-import { ElButton } from 'element-plus'
-import { nextTick, ref } from 'vue'
+import { computed, nextTick, ref } from 'vue'
 import type { Deck } from '@aippt/protocol/types'
+import Alert from '@/components/ui/Alert.vue'
+import Button from '@/components/ui/Button.vue'
+import Input from '@/components/ui/Input.vue'
+import KeyValueList from '../ui/KeyValueList.vue'
 import DeckDialog from './DeckDialog.vue'
 import { useDeckMetadata, type MetadataAction } from './use-deck-metadata'
 
@@ -64,8 +58,10 @@ const props = defineProps<{
   action: MetadataAction
   trigger: HTMLElement | null
 }>()
+
 const emit = defineEmits<{ close: []; changed: [deck: Deck, notice: string] }>()
-const nameInput = ref<HTMLInputElement>()
+const nameInput = ref<InstanceType<typeof Input>>()
+
 const {
   canManage,
   label,
@@ -82,13 +78,10 @@ const {
 } = useDeckMetadata(props, {
   changed: (deck, notice) => emit('changed', deck, notice),
   close() {
-    // 收藏与归档直接保存时没有窗口可以归还焦点，这里统一交还入口。
     props.trigger?.focus()
     emit('close')
   },
   nameReady() {
-    // 打开时名称还在读取、输入框不可用，焦点先落在标题上；读完后交给输入框并选中原名，可以直接改写。
-    // 用户已把焦点移到别处时不打扰。
     void nextTick(() => {
       if (document.activeElement?.id !== 'deck-metadata-title') return
       nameInput.value?.focus()
@@ -96,13 +89,18 @@ const {
     })
   },
 })
+
+const reviewItems = computed(() =>
+  current.value
+    ? [
+        { label: '当前名称', value: current.value.title, tabular: false },
+        { label: '当前收藏', value: current.value.favorite ? '已收藏' : '未收藏', tabular: false },
+        {
+          label: '当前状态',
+          value: current.value.status === 'archived' ? '已归档' : '未归档',
+          tabular: false,
+        },
+      ]
+    : []
+)
 </script>
-<style scoped>
-dd {
-  margin-left: 0;
-}
-dt {
-  margin-top: 8px;
-  color: #52647d;
-}
-</style>

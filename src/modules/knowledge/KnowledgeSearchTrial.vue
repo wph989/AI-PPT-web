@@ -1,31 +1,46 @@
 <template>
-  <section class="search-trial" aria-label="来源检索试用">
-    <h3>检索试用</h3>
-    <p class="muted">
-      选择文稿后按当前来源策略检索。网页事实检索只在文稿允许联网来源时开放，结果需要人工核对后才能引用。
+  <section class="mt-6 space-y-4 border-t border-border pt-5" aria-label="来源检索试用">
+    <div>
+      <h3 class="text-base font-semibold text-foreground">检索试用</h3>
+      <p class="mt-1 text-sm text-muted-foreground">
+        选择文稿后按当前来源策略检索。网页事实检索只在文稿允许联网来源时开放，结果需要人工核对后才能引用。
+      </p>
+    </div>
+    <p v-if="!allowed" class="text-sm text-muted-foreground" role="status">
+      需要资料检索及文稿读取权限。
     </p>
-    <p v-if="!allowed" role="status">需要资料检索及文稿读取权限。</p>
     <template v-else>
-      <ElButton
+      <Button
+        variant="outline"
+        size="sm"
         :disabled="busy || decks.busy || !!command"
         :title="command ? '当前这次检索结束后才能刷新文稿' : undefined"
         @click="decks.reload()"
-        native-type="button"
       >
         刷新可用文稿
-      </ElButton>
-      <p v-if="decksLoaded && !decks.items.length" role="status">
+      </Button>
+      <p
+        v-if="decksLoaded && !decks.items.length"
+        class="text-sm text-muted-foreground"
+        role="status"
+      >
         还没有可以用来检索的文稿。检索按某一份文稿的来源设置执行，请先创建文稿。
       </p>
-      <form @submit.prevent="search">
-        <label
-          >检索文稿<select v-model="deckId" aria-label="检索文稿" :disabled="busy || !!command">
-            <option value="">请选择文稿</option>
-            <option v-for="deck in decks.items" :key="deck.id" :value="deck.id">
-              {{ deck.title }}
-            </option>
-          </select></label
-        >
+      <form class="flex flex-wrap items-end gap-4" @submit.prevent="search">
+        <div class="min-w-[200px] flex-1 space-y-1.5">
+          <label :for="deckSelectId" class="block text-sm font-medium text-foreground"
+            >检索文稿</label
+          >
+          <Select
+            :id="deckSelectId"
+            :model-value="deckId || undefined"
+            :options="deckOptions"
+            placeholder="请选择文稿"
+            :disabled="busy || !!command"
+            class="w-full"
+            @update:model-value="deckId = String($event ?? '')"
+          />
+        </div>
         <LoadMoreButton
           v-if="decks.nextCursor"
           :disabled="busy || decks.busy || !!command"
@@ -33,55 +48,79 @@
         >
           加载更多文稿
         </LoadMoreButton>
-        <label
-          >检索渠道<select v-model="kind" aria-label="检索渠道" :disabled="busy || !!command">
-            <option value="knowledge">当前知识库</option>
-            <option value="web">网页事实资料</option>
-          </select></label
-        >
-        <label
-          >检索关键词<input v-model="query" maxlength="2000" :disabled="busy || !!command"
-        /></label>
-        <ElButton
-          :disabled="busy || !!searchBlock"
-          :title="searchBlock || undefined"
-          native-type="submit"
-        >
+        <div class="min-w-[180px] flex-1 space-y-1.5">
+          <label :for="kindSelectId" class="block text-sm font-medium text-foreground"
+            >检索渠道</label
+          >
+          <Select
+            :id="kindSelectId"
+            v-model="kind"
+            :options="kindOptions"
+            :disabled="busy || !!command"
+            class="w-full"
+          />
+        </div>
+        <div class="min-w-[260px] flex-[2] space-y-1.5">
+          <label :for="queryInputId" class="block text-sm font-medium text-foreground"
+            >检索关键词</label
+          >
+          <Input
+            :id="queryInputId"
+            v-model="query"
+            maxlength="2000"
+            :disabled="busy || !!command"
+          />
+        </div>
+        <Button :disabled="busy || !!searchBlock" :title="searchBlock || undefined" type="submit">
           试用检索
-        </ElButton>
+        </Button>
       </form>
-      <ElButton v-if="command" :disabled="busy" @click="reconcile" native-type="button">
-        {{ command.taskId ? '刷新检索结果' : '核对原检索请求' }}
-      </ElButton>
-      <ElButton
-        v-if="result && !['queued', 'running'].includes(result.status)"
-        :disabled="busy"
-        @click="reset"
-        native-type="button"
-      >
-        重新检索
-      </ElButton>
-      <p v-if="busy || decks.busy" role="status">
+      <div class="flex flex-wrap items-center gap-2">
+        <Button v-if="command" variant="secondary" size="sm" :disabled="busy" @click="reconcile">
+          {{ command.taskId ? '刷新检索结果' : '核对原检索请求' }}
+        </Button>
+        <Button
+          v-if="result && !['queued', 'running'].includes(result.status)"
+          variant="outline"
+          size="sm"
+          :disabled="busy"
+          @click="reset"
+        >
+          重新检索
+        </Button>
+      </div>
+      <p v-if="busy || decks.busy" class="text-sm text-muted-foreground" role="status">
         {{ busy ? busyText : '正在读取可用文稿…' }}
       </p>
-      <p v-if="error || decks.error" class="error" role="alert">{{ error || decks.error }}</p>
+      <Alert v-if="error || decks.error" tone="error">{{ error || decks.error }}</Alert>
       <template v-if="result">
-        <p v-if="result.outcome === 'empty'" role="status">当前来源没有匹配内容。</p>
-        <p v-if="result.outcome === 'pending'" role="status">检索任务正在处理，请刷新结果。</p>
-        <p v-if="result.failure" class="error" role="alert">{{ result.failure.message }}</p>
-        <p v-if="result.degradedStages.length" class="design-notice">
-          部分检索阶段降级：{{ result.degradedStages.join('、') }}
+        <p v-if="result.outcome === 'empty'" class="text-sm text-muted-foreground" role="status">
+          当前来源没有匹配内容。
         </p>
-        <p v-for="warning in result.warnings" :key="warning" class="design-notice">{{ warning }}</p>
-        <article v-for="hit in result.hits" :key="hit.id">
-          <strong>{{ hit.title }}</strong>
-          <p>{{ hit.excerpt }}</p>
-          <small v-if="hit.kind === 'web'" class="result-meta">
+        <p v-if="result.outcome === 'pending'" class="text-sm text-muted-foreground" role="status">
+          检索任务正在处理，请刷新结果。
+        </p>
+        <Alert v-if="result.failure" tone="error">{{ result.failure.message }}</Alert>
+        <Alert v-if="result.degradedStages.length" tone="warning">
+          部分检索阶段降级：{{ result.degradedStages.join('、') }}
+        </Alert>
+        <Alert v-for="warning in result.warnings" :key="warning" tone="warning">
+          {{ warning }}
+        </Alert>
+        <article
+          v-for="hit in result.hits"
+          :key="hit.id"
+          class="space-y-2 rounded-xl border border-border bg-secondary/35 p-4 break-words"
+        >
+          <strong class="block text-sm font-semibold text-foreground">{{ hit.title }}</strong>
+          <p class="text-sm leading-relaxed text-foreground">{{ hit.excerpt }}</p>
+          <small v-if="hit.kind === 'web'" class="block text-xs text-muted-foreground">
             <a
               v-if="externalLink(hit.url, true)"
               :href="externalLink(hit.url, true)"
               target="_blank"
               rel="noopener noreferrer"
+              class="font-medium text-primary hover:underline"
               >打开网页来源</a
             >
             <span v-else>未提供网页地址</span>
@@ -89,7 +128,7 @@
               formatDateTime(hit.fetchedAt, '时间未知')
             }}
           </small>
-          <small v-else class="result-meta"
+          <small v-else class="block text-xs text-muted-foreground"
             >{{ hit.location || '未提供来源位置' }} · 版本
             {{ hit.sourceVersionId || '外部来源' }}</small
           >
@@ -99,8 +138,11 @@
   </section>
 </template>
 <script setup lang="ts">
-import { computed, onBeforeUnmount, reactive, ref, watch } from 'vue'
-import { ElButton } from 'element-plus'
+import { computed, onBeforeUnmount, reactive, ref, useId, watch } from 'vue'
+import Alert from '@/components/ui/Alert.vue'
+import Button from '@/components/ui/Button.vue'
+import Input from '@/components/ui/Input.vue'
+import Select from '@/components/ui/Select.vue'
 import type {
   KnowledgeBase,
   Deck,
@@ -124,6 +166,13 @@ const allowed = computed(
   () =>
     props.actions.includes('source.search') && !!session.me?.personalActions.includes('deck.read')
 )
+const deckSelectId = useId(),
+  kindSelectId = useId(),
+  queryInputId = useId()
+const kindOptions: { label: string; value: SearchInput['kind'] }[] = [
+  { label: '当前知识库', value: 'knowledge' },
+  { label: '网页事实资料', value: 'web' },
+]
 // 可用文稿是否已经读到；没读到时回到页签或点“重新检索”会再读一次。
 const decksLoaded = ref(false),
   deckId = ref(''),
@@ -133,6 +182,9 @@ const decksLoaded = ref(false),
   busyText = ref(''),
   error = ref(''),
   result = ref<SearchResult | null>(null)
+const deckOptions = computed(() =>
+  decks.items.map((deck) => ({ label: deck.title, value: deck.id }))
+)
 const command = ref<{
   body: SearchInput
   key: string
@@ -304,34 +356,3 @@ onBeforeUnmount(() => {
   emit('locked', false)
 })
 </script>
-<style scoped>
-.search-trial {
-  border-top: 1px solid var(--ui-border);
-  margin-top: 24px;
-  padding-top: 20px;
-}
-form {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 16px;
-  align-items: end;
-  margin: 16px 0;
-}
-label {
-  display: grid;
-  gap: 8px;
-}
-article {
-  padding: 16px;
-  border: 1px solid var(--ui-border);
-  margin: 16px 0;
-  overflow-wrap: anywhere;
-}
-.result-meta {
-  display: block;
-  color: var(--ui-muted);
-}
-.result-meta a {
-  color: var(--ui-brand);
-}
-</style>

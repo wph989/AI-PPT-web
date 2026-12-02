@@ -1,50 +1,37 @@
 <template>
-  <section class="decision-panel" aria-label="助手待确认问题">
-    <h3>需要你的决定</h3>
-    <p v-if="error" class="error" role="alert">{{ error }}</p>
-    <SurfaceCard
-      v-for="decision in decisions"
-      :key="decision.decisionId"
-      variant="row"
-      class="decision-card"
-    >
-      <p>{{ decision.message }}</p>
-      <div class="row-actions">
-        <ElButton
+  <section class="space-y-3" aria-label="助手待确认问题">
+    <h3 class="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+      需要你的决定
+    </h3>
+    <Alert v-if="error" tone="error">{{ error }}</Alert>
+    <Card v-for="decision in decisions" :key="decision.decisionId" class="p-4 space-y-3 bg-card">
+      <p class="text-sm text-foreground leading-relaxed">{{ decision.message }}</p>
+      <div class="flex flex-wrap gap-2">
+        <Button
           v-for="option in decision.options"
           :key="option"
+          variant="outline"
+          size="sm"
           :disabled="disabled || !!error"
           @click="emit('answer', decision, option)"
         >
           {{ option }}
-        </ElButton>
+        </Button>
       </div>
-      <p class="muted">也可以在下方补充新的要求；新要求会取代当前问题。</p>
-    </SurfaceCard>
+      <p class="text-xs text-muted-foreground">也可以在下方补充新的要求；新要求会取代当前问题。</p>
+    </Card>
   </section>
 </template>
 <script setup lang="ts">
-import { ElButton } from 'element-plus'
 import type { AgentMissingDecision } from '@aippt/protocol/types'
-import SurfaceCard from '../ui/SurfaceCard.vue'
+import Alert from '@/components/ui/Alert.vue'
+import Button from '@/components/ui/Button.vue'
+import Card from '@/components/ui/Card.vue'
 
-// 助手在创作途中提出、需要用户回答后才能继续的问题。
 defineProps<{
   decisions: AgentMissingDecision[]
-  /** 问题没有读全时的说明；此时选项不可用，避免按过期的问题作答。 */
   error: string
   disabled: boolean
 }>()
 const emit = defineEmits<{ answer: [decision: AgentMissingDecision, option: string] }>()
 </script>
-<style scoped>
-.decision-panel {
-  margin: 18px 0;
-}
-.decision-card {
-  margin-top: 12px;
-}
-.decision-card p {
-  margin: 8px 0;
-}
-</style>

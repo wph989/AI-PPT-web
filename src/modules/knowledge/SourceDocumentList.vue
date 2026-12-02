@@ -1,190 +1,231 @@
 <template>
-  <div class="source-document-list">
-    <p v-if="list.error || error" class="error" role="alert">{{ list.error || error }}</p>
-    <p v-if="notice" role="status">{{ notice }}</p>
-    <form class="resource-toolbar" @submit.prevent="search">
-      <label
-        >搜索资料<input
+  <div class="min-w-0 space-y-4">
+    <Alert v-if="list.error || error" tone="error">{{ list.error || error }}</Alert>
+    <p v-if="notice" class="text-sm text-muted-foreground" role="status">{{ notice }}</p>
+    <form class="flex flex-wrap items-end gap-3" @submit.prevent="search">
+      <div class="min-w-[220px] max-w-xs flex-1 space-y-1.5">
+        <label :for="ids.query" class="block text-xs font-medium text-muted-foreground"
+          >搜索资料</label
+        >
+        <Input
+          :id="ids.query"
           v-model="draft.query"
+          clearable
           :disabled="!!writeLock"
           maxlength="200"
           placeholder="按资料名称搜索"
-      /></label>
-      <label
-        >资料状态<select v-model="draft.state" aria-label="资料状态" :disabled="!!writeLock">
-          <option value="">全部状态</option>
-          <option v-for="(name, value) in filterStateNames" :key="value" :value="value">
-            {{ name }}
-          </option>
-        </select></label
-      >
-      <label
-        >文件类型<select v-model="draft.fileType" aria-label="文件类型" :disabled="!!writeLock">
-          <option value="">全部类型</option>
-          <option v-for="type in ['pdf', 'docx', 'pptx', 'txt', 'md']" :key="type" :value="type">
-            {{ type.toUpperCase() }}
-          </option>
-        </select></label
-      >
-      <ElButton
-        :disabled="!!writeLock || !canRead"
-        :title="canRead ? lockedTitle('查询资料') : '需要资料读取权限才能查询资料'"
-        native-type="submit"
-      >
-        查询资料</ElButton
-      ><ElButton
-        native-type="button"
-        :disabled="!!writeLock || !canRead"
-        :title="canRead ? lockedTitle('刷新资料') : '需要资料读取权限才能刷新资料'"
-        @click="refresh"
-      >
-        刷新资料</ElButton
-      ><ElButton
-        v-if="Object.values(draft).some(Boolean) || Object.values(list.filters).some(Boolean)"
-        native-type="button"
-        :disabled="!!writeLock"
-        @click="clearFilters"
-      >
-        清除筛选</ElButton
-      ><span class="muted">{{ list.items.length }} 份已加载资料</span>
+          @clear="search"
+        />
+      </div>
+      <div class="w-44 space-y-1.5">
+        <label :for="ids.state" class="block text-xs font-medium text-muted-foreground"
+          >资料状态</label
+        >
+        <Select
+          :id="ids.state"
+          v-model="draft.state"
+          :options="stateOptions"
+          placeholder="全部状态"
+          :disabled="!!writeLock"
+          class="w-full"
+        />
+      </div>
+      <div class="w-44 space-y-1.5">
+        <label :for="ids.fileType" class="block text-xs font-medium text-muted-foreground"
+          >文件类型</label
+        >
+        <Select
+          :id="ids.fileType"
+          v-model="draft.fileType"
+          :options="fileTypeOptions"
+          placeholder="全部类型"
+          :disabled="!!writeLock"
+          class="w-full"
+        />
+      </div>
+      <div class="flex flex-wrap items-center gap-2">
+        <Button
+          :disabled="!!writeLock || !canRead"
+          :title="canRead ? lockedTitle('查询资料') : '需要资料读取权限才能查询资料'"
+          type="submit"
+          variant="secondary"
+        >
+          查询资料
+        </Button>
+        <Button
+          variant="outline"
+          :disabled="!!writeLock || !canRead"
+          :title="canRead ? lockedTitle('刷新资料') : '需要资料读取权限才能刷新资料'"
+          @click="refresh"
+        >
+          刷新资料
+        </Button>
+        <Button
+          v-if="Object.values(draft).some(Boolean) || Object.values(list.filters).some(Boolean)"
+          variant="outline"
+          :disabled="!!writeLock"
+          @click="clearFilters"
+        >
+          清除筛选
+        </Button>
+        <span class="text-xs text-muted-foreground">{{ list.items.length }} 份已加载资料</span>
+      </div>
     </form>
-    <ResourceTable class="design-table source-document-table" :data="list.items" hide-empty
-      ><SourceColumn width="52" v-if="canManageSources"
-        ><template #header>
-          <input
-            type="checkbox"
-            aria-label="选择本页全部资料"
-            :checked="allSelected"
-            :indeterminate="list.selectedIds.length > 0 && !allSelected"
-            :disabled="locked || !selectable.length"
-            @change="selectPage"
-          /> </template
-        ><template #default="{ row: item }">
-          <input
-            v-model="list.selectedIds"
-            type="checkbox"
-            :value="item.id"
-            :aria-label="`选择资料：${item.title}`"
-            :disabled="locked || item.status === 'deleting'"
-          /> </template></SourceColumn
-      ><SourceColumn min-width="240"
-        ><template #header>资料</template
-        ><template #default="{ row: item }">
-          <span class="source-file-type">{{ item.fileType?.toUpperCase() ?? '文件' }}</span>
-          <strong>{{ item.title }}</strong><small>{{ item.assetName }}</small
-          ><small v-if="item.failureCode" class="error"
-            >{{ item.failureCode }} ·
-            {{ item.currentVersionId ? '旧有效版保留' : '未生成有效版' }}</small
-          >
-        </template></SourceColumn
-      ><SourceColumn min-width="160"
-        ><template #header>状态</template
-        ><template #default="{ row: item }">
-          <span class="design-pill" :class="{ failed: item.status === 'failed' }">{{
-            stateNames[item.status]
-          }}</span>
-          <small v-if="item.pendingVersionId"
-            >新版{{ item.activeTaskId ? '正在处理' : '处理失败' }}</small
-          >
-        </template></SourceColumn
-      ><SourceColumn min-width="160"
-        ><template #header>版本</template
-        ><template #default="{ row: item }">
-          <span>{{ item.currentVersionId ? '有有效版本' : '尚无有效版本' }}</span>
-        </template></SourceColumn
-      ><SourceColumn min-width="240"
-        ><template #header>操作</template
-        ><template #default="{ row: item }">
-          <div class="source-actions">
-            <TaskLink
-              v-if="item.activeTaskId"
-              :task-id="item.activeTaskId"
-              :can-read="actions.includes('task.read')"
-            />
-            <ElButton
-              :disabled="locked"
-              :title="lockedTitle('查看版本')"
-              @click="emit('versions', item, $event.currentTarget as HTMLElement)"
-              native-type="button"
+    <Table v-if="list.items.length">
+      <TableHeader>
+        <TableRow>
+          <TableHead v-if="canManageSources" class="w-12">
+            <Checkbox
+              :model-value="allSelected"
+              :indeterminate="list.selectedIds.length > 0 && !allSelected"
+              :disabled="locked || !selectable.length"
+              @update:model-value="selectPage"
             >
-              查看版本
-            </ElButton>
-            <ElButton
-              :disabled="locked || !canManageSources || item.status === 'deleting'"
-              :title="
-                !canManageSources
-                  ? '需要资料管理权限'
-                  : item.status === 'deleting'
-                    ? '资料删除处理中'
-                    : lockedTitle('重命名')
-              "
-              @click="rename(item, $event)"
-              native-type="button"
+              <span class="sr-only">选择本页全部资料</span>
+            </Checkbox>
+          </TableHead>
+          <TableHead class="min-w-[220px]">资料</TableHead>
+          <TableHead class="min-w-[130px]">状态</TableHead>
+          <TableHead class="min-w-[130px]">版本</TableHead>
+          <TableHead class="min-w-[260px]">操作</TableHead>
+        </TableRow>
+      </TableHeader>
+      <TableBody>
+        <TableRow v-for="item in list.items" :key="item.id">
+          <TableCell v-if="canManageSources" class="w-12">
+            <Checkbox
+              :model-value="list.selectedIds.includes(item.id)"
+              :disabled="locked || item.status === 'deleting'"
+              @update:model-value="toggleItem(item.id, $event)"
             >
-              重命名</ElButton
-            ><ElButton
-              :disabled="
-                locked || !!replaceBlock || !!item.activeTaskId || item.status === 'deleting'
-              "
-              :title="
-                replaceBlock ||
-                (item.activeTaskId
-                  ? '当前资料仍有处理任务，完成后才能替换原件'
-                  : item.status === 'deleting'
-                    ? '资料删除处理中'
-                    : lockedTitle('替换原件'))
-              "
-              @click="emit('replace', item, $event.currentTarget as HTMLElement)"
-              native-type="button"
-            >
-              替换原件</ElButton
-            ><ElButton
-              :disabled="locked || !canManageSources || item.status === 'deleting'"
-              :title="
-                !canManageSources
-                  ? '需要资料管理权限才能切换状态'
-                  : item.status === 'deleting'
-                    ? '资料删除处理中'
-                    : lockedTitle('启用或停用资料')
-              "
-              @click="toggle(item)"
-              native-type="button"
-            >
-              {{ item.enabled === false ? '启用' : '停用' }}
-            </ElButton>
-            <ElButton
-              v-if="item.failureCode || item.status === 'failed'"
-              :disabled="locked || !canManageSources || !canRetry"
-              :title="
-                !canManageSources
-                  ? '需要资料管理权限才能重试解析'
-                  : !canRetry
-                    ? '需要任务控制权限才能重试解析'
-                    : lockedTitle('重试解析')
-              "
-              @click="rowAction(item, 'retry_failed')"
-              native-type="button"
-            >
-              重试解析
-            </ElButton>
-            <ElButton
-              :disabled="locked || !canManageSources || item.status === 'deleting'"
-              :title="
-                !canManageSources
-                  ? '需要资料管理权限'
-                  : item.status === 'deleting'
-                    ? '资料删除处理中'
-                    : lockedTitle('删除') || '先确认资料与引用影响，再受理删除'
-              "
-              @click="rowAction(item, 'delete')"
-              native-type="button"
-            >
-              删除
-            </ElButton>
-          </div>
-        </template></SourceColumn
-      ></ResourceTable
-    >
+              <span class="sr-only">选择资料：{{ item.title }}</span>
+            </Checkbox>
+          </TableCell>
+          <TableCell>
+            <div class="space-y-1">
+              <span
+                class="inline-block rounded-md bg-primary/10 px-1.5 py-0.5 text-[11px] font-semibold text-primary"
+              >
+                {{ item.fileType?.toUpperCase() ?? '文件' }}
+              </span>
+              <strong class="block text-sm font-semibold text-foreground">{{ item.title }}</strong>
+              <small class="block text-xs text-muted-foreground">{{ item.assetName }}</small>
+              <small v-if="item.failureCode" class="block text-xs text-destructive">
+                {{ item.failureCode }} ·
+                {{ item.currentVersionId ? '旧有效版保留' : '未生成有效版' }}
+              </small>
+            </div>
+          </TableCell>
+          <TableCell class="whitespace-nowrap">
+            <Badge :tone="stateTones[item.status]">{{ stateNames[item.status] }}</Badge>
+            <small v-if="item.pendingVersionId" class="mt-1 block text-xs text-muted-foreground">
+              新版{{ item.activeTaskId ? '正在处理' : '处理失败' }}
+            </small>
+          </TableCell>
+          <TableCell class="whitespace-nowrap text-muted-foreground">
+            {{ item.currentVersionId ? '有有效版本' : '尚无有效版本' }}
+          </TableCell>
+          <TableCell class="whitespace-nowrap">
+            <div class="flex flex-wrap items-center gap-1.5">
+              <TaskLink
+                v-if="item.activeTaskId"
+                :task-id="item.activeTaskId"
+                :can-read="actions.includes('task.read')"
+              />
+              <Button
+                variant="outline"
+                size="sm"
+                :disabled="locked"
+                :title="lockedTitle('查看版本')"
+                @click="emit('versions', item, $event.currentTarget as HTMLElement)"
+              >
+                查看版本
+              </Button>
+              <Button
+                variant="ghost"
+                size="sm"
+                :disabled="locked || !canManageSources || item.status === 'deleting'"
+                :title="
+                  !canManageSources
+                    ? '需要资料管理权限'
+                    : item.status === 'deleting'
+                      ? '资料删除处理中'
+                      : lockedTitle('重命名')
+                "
+                @click="rename(item, $event)"
+              >
+                重命名
+              </Button>
+              <Button
+                variant="ghost"
+                size="sm"
+                :disabled="
+                  locked || !!replaceBlock || !!item.activeTaskId || item.status === 'deleting'
+                "
+                :title="
+                  replaceBlock ||
+                  (item.activeTaskId
+                    ? '当前资料仍有处理任务，完成后才能替换原件'
+                    : item.status === 'deleting'
+                      ? '资料删除处理中'
+                      : lockedTitle('替换原件'))
+                "
+                @click="emit('replace', item, $event.currentTarget as HTMLElement)"
+              >
+                替换原件
+              </Button>
+              <Button
+                variant="ghost"
+                size="sm"
+                :disabled="locked || !canManageSources || item.status === 'deleting'"
+                :title="
+                  !canManageSources
+                    ? '需要资料管理权限才能切换状态'
+                    : item.status === 'deleting'
+                      ? '资料删除处理中'
+                      : lockedTitle('启用或停用资料')
+                "
+                @click="toggle(item)"
+              >
+                {{ item.enabled === false ? '启用' : '停用' }}
+              </Button>
+              <Button
+                v-if="item.failureCode || item.status === 'failed'"
+                variant="outline"
+                size="sm"
+                :disabled="locked || !canManageSources || !canRetry"
+                :title="
+                  !canManageSources
+                    ? '需要资料管理权限才能重试解析'
+                    : !canRetry
+                      ? '需要任务控制权限才能重试解析'
+                      : lockedTitle('重试解析')
+                "
+                @click="rowAction(item, 'retry_failed')"
+              >
+                重试解析
+              </Button>
+              <Button
+                variant="ghost"
+                size="sm"
+                class="text-destructive hover:bg-destructive/10 hover:text-destructive"
+                :disabled="locked || !canManageSources || item.status === 'deleting'"
+                :title="
+                  !canManageSources
+                    ? '需要资料管理权限'
+                    : item.status === 'deleting'
+                      ? '资料删除处理中'
+                      : lockedTitle('删除') || '先确认资料与引用影响，再受理删除'
+                "
+                @click="rowAction(item, 'delete')"
+              >
+                删除
+              </Button>
+            </div>
+          </TableCell>
+        </TableRow>
+      </TableBody>
+    </Table>
     <SourceRenamePanel
       v-if="renaming"
       :key="renaming.id"
@@ -206,8 +247,10 @@
       @locked="batchLocked = $event"
       @completed="batchCompleted"
     />
-    <p v-if="!list.items.length" class="design-empty" role="status">
-      {{
+    <EmptyState
+      v-if="!list.items.length"
+      role="status"
+      :title="
         !canRead || readDenied
           ? '当前无法访问资料列表。'
           : list.busy
@@ -219,8 +262,8 @@
                 : canUpload
                   ? '暂无资料，上传原件后开始整理。'
                   : '当前知识库暂无资料。'
-      }}
-    </p>
+      "
+    />
     <CursorPager
       id="sourcedocuments-page-size"
       :page="list.pageIndex + 1"
@@ -236,12 +279,23 @@
   </div>
 </template>
 <script setup lang="ts">
-import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
-import { ElButton, ElTableColumn } from 'element-plus'
+import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, useId, watch } from 'vue'
 import type { KnowledgeBase, SourceDocument } from '@aippt/protocol/types'
+import Alert from '@/components/ui/Alert.vue'
+import Badge, { type BadgeTone } from '@/components/ui/Badge.vue'
+import Button from '@/components/ui/Button.vue'
+import Checkbox from '@/components/ui/Checkbox.vue'
+import EmptyState from '@/components/ui/EmptyState.vue'
+import Input from '@/components/ui/Input.vue'
+import Select from '@/components/ui/Select.vue'
+import Table from '@/components/ui/Table.vue'
+import TableBody from '@/components/ui/TableBody.vue'
+import TableCell from '@/components/ui/TableCell.vue'
+import TableHead from '@/components/ui/TableHead.vue'
+import TableHeader from '@/components/ui/TableHeader.vue'
+import TableRow from '@/components/ui/TableRow.vue'
 import { ApiError } from '../shared/api'
 import CursorPager from '../ui/CursorPager.vue'
-import ResourceTable from '../ui/ResourceTable.vue'
 import TaskLink from '../tasks/TaskLink.vue'
 import SourceBatchPanel from './SourceBatchPanel.vue'
 import SourceRenamePanel from './SourceRenamePanel.vue'
@@ -275,12 +329,19 @@ const emit = defineEmits<{
   versions: [item: SourceDocument, trigger: HTMLElement]
   renamed: [item: SourceDocument]
 }>()
-const stateNames = {
+const stateNames: Record<SourceDocument['status'], string> = {
   processing: '处理中',
   available: '可用',
   failed: '失败',
   disabled: '已停用',
   deleting: '删除中',
+}
+const stateTones: Record<SourceDocument['status'], BadgeTone> = {
+  processing: 'brand',
+  available: 'success',
+  failed: 'danger',
+  disabled: 'neutral',
+  deleting: 'warning',
 }
 // 筛选状态来自公开契约；新版失败与旧有效版可用可以同时成立。
 const filterStateNames = {
@@ -289,6 +350,18 @@ const filterStateNames = {
   failed: '解析失败',
   disabled: '已停用',
 }
+const ids = { query: useId(), state: useId(), fileType: useId() }
+const stateOptions = [
+  { label: '全部状态', value: '' },
+  ...Object.entries(filterStateNames).map(([value, label]) => ({ value, label })),
+]
+const fileTypeOptions = [
+  { label: '全部类型', value: '' },
+  ...['pdf', 'docx', 'pptx', 'txt', 'md'].map((type) => ({
+    label: type.toUpperCase(),
+    value: type,
+  })),
+]
 const list = reactive(
   useSourceList({
     knowledge: () => props.knowledge,
@@ -337,10 +410,14 @@ const allSelected = computed(
     !!selectable.value.length &&
     selectable.value.every((item) => list.selectedIds.includes(item.id))
 )
-function selectPage(event: Event) {
-  list.selectedIds = (event.target as HTMLInputElement).checked
-    ? selectable.value.map((item) => item.id)
-    : []
+function selectPage(checked: unknown) {
+  list.selectedIds = checked === true ? selectable.value.map((item) => item.id) : []
+}
+function toggleItem(id: string, checked: unknown) {
+  const exists = list.selectedIds.includes(id)
+  if (checked === true && !exists) list.selectedIds = [...list.selectedIds, id]
+  else if (checked !== true && exists)
+    list.selectedIds = list.selectedIds.filter((item) => item !== id)
 }
 function search() {
   if (writeLock.value || !props.canRead) return
@@ -439,30 +516,4 @@ defineExpose({
   /** 读取被拒后立即清空已读内容。 */
   clear: () => list.clear(),
 })
-// 列组件独立于表格推导类型，显式绑定协议行类型才能保留单元格的严格检查。
-const SourceColumn = ElTableColumn<SourceDocument>
 </script>
-<style scoped>
-.source-document-list {
-  min-width: 0;
-}
-.resource-toolbar {
-  flex-wrap: wrap;
-}
-.resource-toolbar label {
-  width: 180px;
-  flex: 0 1 180px;
-}
-.source-file-type {
-  display: inline-block;
-  padding: 2px 7px;
-  margin-bottom: 8px;
-  color: var(--ui-brand);
-  background: #eef3ff;
-  border-radius: 4px;
-  font-size: 13px;
-}
-input[type='checkbox'] {
-  width: auto;
-}
-</style>

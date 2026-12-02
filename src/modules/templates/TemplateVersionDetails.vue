@@ -1,18 +1,30 @@
 <template>
-  <article class="version-details" aria-labelledby="version-detail-title">
-    <header>
-      <h3 id="version-detail-title" ref="reportHeading" tabindex="-1">版本解析与验证</h3>
-      <ElButton
+  <article
+    class="version-details mt-6 space-y-4 border-t border-border pt-6"
+    aria-labelledby="version-detail-title"
+  >
+    <header class="flex flex-wrap items-center justify-between gap-4">
+      <h3
+        id="version-detail-title"
+        ref="reportHeading"
+        tabindex="-1"
+        class="scroll-mt-6 text-lg font-semibold text-foreground focus:outline-none"
+      >
+        版本解析与验证
+      </h3>
+      <Button
+        variant="outline"
+        size="sm"
         :disabled="busy || previewPending || blocked"
         :title="blocked || previewPending ? actionLock : undefined"
-        native-type="button"
         @click="version.reload"
-        >刷新状态</ElButton
       >
+        刷新状态
+      </Button>
     </header>
-    <p v-if="error" class="error" role="alert">{{ error }}</p>
-    <p v-if="notice" role="status">{{ notice }}</p>
-    <p v-if="!current.parserSnapshot" role="status">
+    <Alert v-if="error" tone="error">{{ error }}</Alert>
+    <p v-if="notice" class="text-sm text-muted-foreground" role="status">{{ notice }}</p>
+    <p v-if="!current.parserSnapshot" class="text-sm text-muted-foreground" role="status">
       {{
         awaitingServer
           ? '原件正在解析，完成后会自动显示布局和对象报告。'
@@ -20,33 +32,54 @@
       }}
     </p>
     <template v-else>
-      <p class="version-summary">
+      <p class="text-sm text-muted-foreground">
         已确认
         {{ current.mapping?.layouts.filter((layout) => layout.confirmed).length ?? 0 }} 个布局 ·
         {{ current.blockingIssueCount }} 项待解决问题
       </p>
-      <details class="parser-details">
-        <summary>解析信息</summary>
-        <p>解析器：{{ current.parserSnapshot.parserId }}</p>
-      </details>
-      <ul v-if="current.generationReadiness.issues.length" class="version-issues">
-        <li v-for="(issue, index) in current.generationReadiness.issues" :key="index">
+      <Accordion>
+        <AccordionItem value="parser" title="解析信息">
+          <p class="text-sm text-muted-foreground">解析器：{{ current.parserSnapshot.parserId }}</p>
+        </AccordionItem>
+      </Accordion>
+      <ul
+        v-if="current.generationReadiness.issues.length"
+        class="space-y-1.5 rounded-xl border border-amber-300/70 bg-amber-50/70 p-4 pl-8 text-sm text-amber-900 list-disc"
+      >
+        <li
+          v-for="(issue, index) in current.generationReadiness.issues"
+          :key="index"
+          class="break-words"
+        >
           {{ issue.message }}
         </li>
       </ul>
-      <p v-else-if="current.generationReadiness.state !== 'ready'">
+      <p
+        v-else-if="current.generationReadiness.state !== 'ready'"
+        class="text-sm text-muted-foreground"
+      >
         生成准备尚未完成，请查看验证结果。
       </p>
-      <details v-if="current.capabilityReport">
-        <summary>查看对象检查报告</summary>
-        <ul>
-          <li v-for="(issue, index) in current.capabilityReport.issues" :key="index">
-            {{ issue.message
-            }}<small v-if="issue.sourcePart">来源部件：{{ issue.sourcePart }}</small>
-          </li>
-        </ul>
-      </details>
-      <div v-if="mapping" class="mapping-workspace">
+      <Accordion v-if="current.capabilityReport">
+        <AccordionItem value="capability" title="查看对象检查报告">
+          <ul class="space-y-2 pl-5 text-sm text-foreground list-disc">
+            <li
+              v-for="(issue, index) in current.capabilityReport.issues"
+              :key="index"
+              class="break-words"
+            >
+              {{ issue.message }}
+              <small v-if="issue.sourcePart" class="block text-xs text-muted-foreground">
+                来源部件：{{ issue.sourcePart }}
+              </small>
+            </li>
+          </ul>
+        </AccordionItem>
+      </Accordion>
+      <div
+        v-if="mapping"
+        class="mapping-workspace grid grid-cols-1 items-start gap-7 lg:grid-cols-[minmax(0,1fr)_minmax(320px,0.9fr)]"
+      >
         <TemplateMappingForm
           v-model="mapping"
           v-model:layout-index="layoutIndex"
@@ -68,16 +101,18 @@
         />
       </div>
     </template>
-    <ElButton
-      v-if="current.parserSnapshot && current.status !== 'validating'"
-      class="preview-trigger"
-      :disabled="!!actionLock"
-      :title="actionLock || undefined"
-      native-type="button"
-      @click="showPreview = !showPreview"
-    >
-      {{ showPreview ? '收起实际预览' : '实际预览与容量核验' }}
-    </ElButton>
+    <div>
+      <Button
+        v-if="current.parserSnapshot && current.status !== 'validating'"
+        variant="outline"
+        size="sm"
+        :disabled="!!actionLock"
+        :title="actionLock || undefined"
+        @click="showPreview = !showPreview"
+      >
+        {{ showPreview ? '收起实际预览' : '实际预览与容量核验' }}
+      </Button>
+    </div>
     <TemplatePreviewPanel
       v-if="showPreview"
       :key="`${current.id}:${current.revision}`"
@@ -89,46 +124,48 @@
       @pending="previewPending = $event"
       @denied="emit('denied')"
     />
-    <div v-if="canManage" class="row-actions version-actions">
-      <ElButton
+    <div v-if="canManage" class="flex flex-wrap items-center gap-2.5 pt-2">
+      <Button
+        variant="outline"
         :disabled="!!validateReason"
         :title="validateReason || undefined"
-        native-type="button"
         @click="version.validate"
       >
         验证当前版本
-      </ElButton>
-      <ElButton v-if="pending" :disabled="busy" native-type="button" @click="version.reconcile"
-        >核对上次操作</ElButton
-      >
-      <ElButton
+      </Button>
+      <Button v-if="pending" variant="secondary" :disabled="busy" @click="version.reconcile">
+        核对上次操作
+      </Button>
+      <Button
         :disabled="!!publishReason"
         :title="publishReason || undefined"
-        native-type="button"
         @click="version.publish"
       >
         发布版本
-      </ElButton>
+      </Button>
     </div>
-    <p v-if="blocked" class="muted">
+    <p v-if="blocked" class="text-xs text-muted-foreground">
       共享、停用或目录信息里还有未完成的操作，处理完后才能操作此版本。
     </p>
-    <p v-if="current.status === 'validating'" role="status">
+    <p v-if="current.status === 'validating'" class="text-sm text-muted-foreground" role="status">
       {{
         awaitingServer
           ? '验证进行中，完成后会自动显示结果。'
           : '验证进行中，请稍后点击“刷新状态”查看结果。'
       }}
     </p>
-    <p v-else-if="validation" role="status">
+    <p v-else-if="validation" class="text-sm text-muted-foreground" role="status">
       {{ validationLabels[validation.status] }}：{{ validation.blockingIssueCount }} 项阻断问题。
     </p>
   </article>
 </template>
 <script setup lang="ts">
 import { onBeforeUnmount, onMounted, ref, watch } from 'vue'
-import { ElButton } from 'element-plus'
 import type { TemplateVersion } from '@aippt/protocol/types'
+import Accordion from '@/components/ui/Accordion.vue'
+import AccordionItem from '@/components/ui/AccordionItem.vue'
+import Alert from '@/components/ui/Alert.vue'
+import Button from '@/components/ui/Button.vue'
 import { validationLabels } from './template-labels'
 import TemplateMappingForm from './TemplateMappingForm.vue'
 import TemplateMappingPreview from './TemplateMappingPreview.vue'
@@ -194,56 +231,3 @@ onBeforeUnmount(() => {
   emit('dirty', false)
 })
 </script>
-<style scoped>
-.version-details {
-  margin-top: 24px;
-  padding-top: 24px;
-  border-top: 1px solid #dbe3f1;
-}
-.version-details header {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 16px;
-}
-.version-details h3 {
-  margin: 0;
-  font-size: 21px;
-  scroll-margin-top: 24px;
-}
-.version-summary,
-.parser-details {
-  margin: 16px 0;
-  color: var(--ui-muted);
-  font-size: 15px;
-}
-.parser-details summary {
-  cursor: pointer;
-}
-.version-issues {
-  padding: 20px 20px 20px 40px;
-  border: 1px solid #eed7ac;
-  border-radius: 8px;
-  background: #fff8eb;
-}
-li {
-  margin: 8px 0;
-  overflow-wrap: anywhere;
-}
-small {
-  display: block;
-  color: #556174;
-}
-.mapping-workspace {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(320px, 0.9fr);
-  gap: 28px;
-  align-items: start;
-}
-.preview-trigger {
-  margin-top: 16px;
-}
-.version-actions {
-  margin-top: 20px;
-}
-</style>

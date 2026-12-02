@@ -1,18 +1,27 @@
 <template>
-  <section class="page-draft-panel" aria-labelledby="page-draft-title">
-    <header class="draft-heading">
+  <section
+    class="page-draft-panel rounded-xl border border-border bg-card p-3.5 m-2 space-y-3"
+    aria-labelledby="page-draft-title"
+  >
+    <header class="flex items-start justify-between gap-2">
       <div>
-        <h3 id="page-draft-title">页面草稿</h3>
-        <p class="muted">{{ stateLabel }}</p>
+        <h3 id="page-draft-title" class="text-sm font-semibold text-foreground">页面草稿</h3>
+        <p class="text-xs text-muted-foreground">{{ stateLabel }}</p>
       </div>
-      <ElButton :disabled="loading || busy" @click="load" native-type="button">刷新草稿</ElButton>
+      <Button variant="outline" size="sm" :disabled="loading || busy" @click="load"
+        >刷新草稿</Button
+      >
     </header>
-    <p v-if="error" class="error" role="alert">{{ error }}</p>
-    <p v-if="notice" role="status">{{ notice }}</p>
-    <p v-if="loading && !envelope" role="status">正在读取后台页面草稿…</p>
-    <p v-else-if="!envelope && !error" class="muted">后台尚未交付完整页面草稿。</p>
+    <p v-if="error" class="text-xs text-destructive font-medium" role="alert">{{ error }}</p>
+    <p v-if="notice" role="status" class="text-xs text-emerald-700">{{ notice }}</p>
+    <p v-if="loading && !envelope" role="status" class="text-xs text-muted-foreground">
+      正在读取后台页面草稿…
+    </p>
+    <p v-else-if="!envelope && !error" class="text-xs text-muted-foreground">
+      后台尚未交付完整页面草稿。
+    </p>
     <template v-if="envelope">
-      <p class="muted">
+      <p class="text-xs text-muted-foreground tabular-nums">
         {{ envelope.draft.mode === 'generate' ? '新页面' : '页面修改' }} ·
         {{ envelope.draft.environment.pageSize.width }} ×
         {{ envelope.draft.environment.pageSize.height }} pt
@@ -23,23 +32,32 @@
         :page="converted"
         label="页面草稿的原生对象预览"
       />
-      <p v-if="converted && busy" role="status">正在准备页面预览…</p>
-      <img v-if="previewUrl" class="rendered-preview" :src="previewUrl" alt="页面草稿预览" />
+      <p v-if="converted && busy" role="status" class="text-xs text-muted-foreground">
+        正在准备页面预览…
+      </p>
+      <img
+        v-if="previewUrl"
+        class="rendered-preview rounded-lg border border-border"
+        :src="previewUrl"
+        alt="页面草稿预览"
+      />
       <fieldset
         v-if="envelope.receipt.state === 'awaiting_conversion' && previewUrl"
-        class="review-options"
+        class="rounded-lg border border-border p-3 space-y-2"
         :disabled="busy || !canSubmit || !!pendingCandidate || !!pendingPreview"
       >
-        <legend>候选页面检查</legend>
-        <label>
-          <input v-model="visualReviewEnabled" type="checkbox" />
+        <legend class="px-1 text-xs font-medium text-foreground">候选页面检查</legend>
+        <Checkbox
+          v-model="visualReviewEnabled"
+          :disabled="busy || !canSubmit || !!pendingCandidate || !!pendingPreview"
+        >
           启用实际画面检查
-        </label>
-        <p class="muted">
+        </Checkbox>
+        <p class="text-xs text-muted-foreground">
           开启后提交候选会调用已配置的视觉模型；关闭时跳过视觉检查，仍需人工确认后才写入正文。
         </p>
       </fieldset>
-      <ul v-if="issues.length" class="conversion-issues" aria-label="转换问题">
+      <ul v-if="issues.length" class="space-y-1.5 text-xs text-destructive" aria-label="转换问题">
         <li v-for="(issue, index) in issues" :key="index">
           <strong>{{ issue.localKey ? `对象 ${issue.localKey}` : '页面' }}</strong>
           <p>{{ issue.message }}</p>
@@ -47,34 +65,39 @@
       </ul>
       <ul
         v-if="envelope.receipt.issues.length && !issues.length"
-        class="conversion-issues"
+        class="space-y-1 text-xs text-destructive"
         aria-label="检查问题"
       >
         <li v-for="(issue, index) in envelope.receipt.issues" :key="index">{{ issue.message }}</li>
       </ul>
       <div
         v-if="issues.length || pending || (converted && !previewUrl && error)"
-        class="row-actions draft-actions"
+        class="flex flex-wrap items-center gap-2"
       >
-        <ElButton
+        <Button
           v-if="converted && !previewUrl && error"
+          variant="outline"
+          size="sm"
           :disabled="busy || loading"
           @click="renderPreview"
-          native-type="button"
         >
           重试页面预览
-        </ElButton>
-        <ElButton
+        </Button>
+        <Button
           v-if="issues.length || pending"
+          variant="outline"
+          size="sm"
           :disabled="!!feedbackReason"
           :title="feedbackReason || undefined"
           @click="feedback"
-          native-type="button"
         >
           {{ pending ? '核对原反馈' : '反馈转换问题' }}
-        </ElButton>
+        </Button>
       </div>
-      <p v-if="converted && envelope.receipt.state === 'awaiting_conversion'" class="muted">
+      <p
+        v-if="converted && envelope.receipt.state === 'awaiting_conversion'"
+        class="text-xs text-muted-foreground"
+      >
         页面已转换，选择是否检查后提交候选，再确认采用。
       </p>
       <div
@@ -82,14 +105,9 @@
           pendingCandidate ||
           (envelope.receipt.state === 'awaiting_conversion' && (previewUrl || pendingPreview))
         "
-        class="row-actions draft-actions"
+        class="flex flex-wrap items-center gap-2"
       >
-        <ElButton
-          :disabled="busy || !canSubmit"
-          @click="submitCandidate"
-          native-type="button"
-          type="primary"
-        >
+        <Button size="sm" :disabled="busy || !canSubmit" @click="submitCandidate">
           {{
             pendingCandidate
               ? '核对上次候选提交'
@@ -97,13 +115,19 @@
                 ? '核对原预览上传'
                 : '提交页面候选'
           }}
-        </ElButton>
-        <span v-if="!canSubmit" class="muted">当前账号缺少页面候选上传或编辑权限。</span>
+        </Button>
+        <span v-if="!canSubmit" class="text-xs text-muted-foreground"
+          >当前账号缺少页面候选上传或编辑权限。</span
+        >
       </div>
-      <p v-if="envelope.receipt.state === 'checking'" class="pending-notice" role="status">
+      <p v-if="envelope.receipt.state === 'checking'" class="text-xs text-amber-700" role="status">
         实际画面检查尚未完成，当前候选尚未写入正文。
       </p>
-      <p v-if="envelope.receipt.state === 'repair_required'" class="pending-notice" role="status">
+      <p
+        v-if="envelope.receipt.state === 'repair_required'"
+        class="text-xs text-amber-700"
+        role="status"
+      >
         {{
           envelope.receipt.issues.some((issue) => issue.field === 'preview_merge')
             ? '无关手改改变了完整画面，后台正在保留手改并重新生成预览。新预览需要重新检查和确认。'
@@ -112,16 +136,18 @@
       </p>
       <div
         v-if="envelope.receipt.state === 'awaiting_confirmation'"
-        class="row-actions draft-actions"
+        class="flex flex-wrap items-center gap-2"
       >
-        <ElButton
+        <Button
+          variant="outline"
+          size="sm"
           :disabled="busy || !canAdopt"
           :title="adoptReason || undefined"
           @click="adoptCandidate"
-          native-type="button"
-          >确认采用此页面</ElButton
         >
-        <span class="muted">
+          确认采用此页面
+        </Button>
+        <span class="text-xs text-muted-foreground">
           {{
             envelope.receipt.visualReviewStatus === 'skipped' ? '已跳过视觉检查，请核对预览。' : ''
           }}采用后才会写入当前文稿。
@@ -129,21 +155,28 @@
       </div>
       <p
         v-if="envelope.receipt.state === 'awaiting_confirmation' && task.state === 'running'"
-        class="muted"
+        class="text-xs text-muted-foreground"
         role="status"
       >
         Agent 正在完成本轮，进入页面交接后可确认采用。
       </p>
-      <p v-if="envelope.receipt.state === 'adopted'" class="success" role="status">
+      <p
+        v-if="envelope.receipt.state === 'adopted'"
+        class="text-xs font-medium text-emerald-700"
+        role="status"
+      >
         页面候选已采用并保存到当前文稿。
       </p>
-      <p v-if="!writable && !saved && envelope.receipt.state !== 'repair_required'" class="muted">
+      <p
+        v-if="!writable && !saved && envelope.receipt.state !== 'repair_required'"
+        class="text-xs text-muted-foreground"
+      >
         任务当前只读，恢复后才能提交新的转换反馈。
       </p>
-      <p v-if="pending" class="pending-notice" role="status">
+      <p v-if="pending" class="text-xs text-amber-700" role="status">
         反馈结果待确认，已保留原请求。核对完成前不会提交新反馈。
       </p>
-      <p v-if="pendingCandidate" class="pending-notice" role="status">
+      <p v-if="pendingCandidate" class="text-xs text-amber-700" role="status">
         候选提交结果待确认，已保留原请求身份；核对完成前不会重复上传或提交。
       </p>
     </template>
@@ -152,7 +185,8 @@
 <script setup lang="ts">
 import { recoverySession } from '../shared/recovery-storage'
 
-import { ElButton } from 'element-plus'
+import Button from '@/components/ui/Button.vue'
+import Checkbox from '@/components/ui/Checkbox.vue'
 
 import {
   computed,
@@ -886,7 +920,7 @@ onBeforeUnmount(stop)
 }
 .draft-heading h3 {
   margin: 0;
-  font-size: 21px;
+  font-size: var(--ui-text-title);
 }
 .draft-heading p {
   margin: 8px 0 0;
@@ -902,8 +936,9 @@ onBeforeUnmount(stop)
 .conversion-issues li {
   padding: 12px;
   margin-top: 8px;
-  background: #fff5ec;
-  border: 1px solid #ecd8c8;
+  background: var(--ui-warning-bg);
+  border: 1px solid var(--ui-warning-border);
+  border-radius: var(--ui-radius-control);
   overflow-wrap: anywhere;
 }
 .conversion-issues p {
@@ -922,13 +957,15 @@ onBeforeUnmount(stop)
 .pending-notice {
   padding: 12px;
   border: 1px solid var(--ui-border);
-  background: #eef2ff;
+  border-radius: var(--ui-radius-control);
+  background: var(--ui-brand-tint);
 }
 .review-options {
   margin: 16px 0;
   padding: 12px 16px;
   border: 1px solid var(--ui-border);
-  background: #fff;
+  border-radius: var(--ui-radius);
+  background: var(--ui-white);
 }
 .review-options label {
   display: flex;

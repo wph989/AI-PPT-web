@@ -1,0 +1,170 @@
+<template>
+  <DialogRoot :open="isOpen" @update:open="handleOpenChange">
+    <DialogPortal :to="portalTo" force-mount>
+      <DialogOverlay
+        class="fixed inset-0 z-50 bg-stone-950/35 backdrop-blur-[2px] data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0"
+      />
+      <DialogContent
+        v-bind="id ? { id } : {}"
+        :role="role"
+        aria-modal="true"
+        :aria-labelledby="titleId"
+        :aria-describedby="undefined"
+        :aria-busy="ariaBusy"
+        :class="
+          cn(
+            'fixed left-1/2 top-1/2 z-50 w-[min(560px,calc(100vw-32px))] max-h-[min(86vh,780px)] -translate-x-1/2 -translate-y-1/2 flex flex-col overflow-y-auto overscroll-contain rounded-2xl border border-border bg-card p-6 text-card-foreground shadow-2xl focus:outline-none data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0 data-[state=closed]:zoom-out-95 data-[state=open]:zoom-in-95',
+            props.class
+          )
+        "
+        @escape-key-down.prevent="emit('dismiss')"
+        @pointer-down-outside.prevent="closeOnOutside ? emit('dismiss') : undefined"
+        @open-auto-focus="onOpenAutoFocus"
+        @close-auto-focus="onCloseAutoFocus"
+      >
+        <div
+          v-if="title"
+          class="sticky -top-6 z-10 -mx-6 -mt-6 mb-4 flex items-start justify-between gap-4 border-b border-border/70 bg-card/95 px-6 pt-5 pb-4 backdrop-blur-xs shrink-0"
+        >
+          <div class="space-y-1 min-w-0">
+            <DialogTitle
+              :id="titleId"
+              tabindex="-1"
+              class="text-lg font-semibold leading-snug text-foreground focus:outline-none"
+            >
+              {{ title }}
+            </DialogTitle>
+            <DialogDescription v-if="description" class="text-sm text-muted-foreground">
+              {{ description }}
+            </DialogDescription>
+          </div>
+          <div class="flex shrink-0 items-center gap-2">
+            <slot name="header-actions" />
+            <Button
+              v-if="showClose"
+              variant="ghost"
+              size="icon-sm"
+              aria-label="关闭"
+              :disabled="closeDisabled"
+              @click="emit('dismiss')"
+            >
+              <X class="size-4" aria-hidden="true" />
+            </Button>
+          </div>
+        </div>
+        <slot />
+      </DialogContent>
+    </DialogPortal>
+  </DialogRoot>
+</template>
+<script setup lang="ts">
+import { computed, onBeforeUnmount, onUnmounted, useId, type HTMLAttributes } from 'vue'
+import {
+  DialogContent,
+  DialogDescription,
+  DialogOverlay,
+  DialogPortal,
+  DialogRoot,
+  DialogTitle,
+} from 'reka-ui'
+import { X } from '@lucide/vue'
+import { cn } from '@/lib/utils'
+import Button from './Button.vue'
+
+/**
+ * 统一模态窗口：基于 Reka UI Dialog，支持 v-if 挂载即打开或受控 open，
+ * 自动隔离底层交互、保留未确认提交锁与焦点恢复。
+ */
+const props = withDefaults(
+  defineProps<{
+    id?: string
+    open?: boolean
+    role?: 'dialog' | 'alertdialog'
+    labelledby?: string
+    title?: string
+    description?: string
+    trigger?: HTMLElement | null
+    showClose?: boolean
+    closeDisabled?: boolean
+    closeOnOutside?: boolean
+    ariaBusy?: boolean
+    portalTo?: string | HTMLElement
+    class?: HTMLAttributes['class']
+  }>(),
+  {
+    open: true,
+    role: 'dialog',
+    showClose: false,
+    closeDisabled: false,
+    closeOnOutside: true,
+    portalTo: 'body',
+    class: '',
+  }
+)
+
+const emit = defineEmits<{
+  'update:open': [value: boolean]
+  dismiss: []
+}>()
+
+const fallbackId = useId()
+const titleId = computed(() => props.labelledby ?? fallbackId)
+const isOpen = computed(() => props.open)
+let restoreOnUnmount = false
+
+onBeforeUnmount(() => {
+  const active = document.activeElement
+  restoreOnUnmount =
+    !!props.open &&
+    !!props.trigger?.isConnected &&
+    (active === document.body ||
+      active === null ||
+      !!active.closest('[role="dialog"], [role="alertdialog"]'))
+})
+
+onUnmounted(() => {
+  if (!restoreOnUnmount) return
+  const active = document.activeElement
+  if (props.trigger?.isConnected && (active === document.body || active === null)) {
+    props.trigger.focus()
+  }
+})
+
+function handleOpenChange(next: boolean) {
+  if (!next) {
+    emit('dismiss')
+    emit('update:open', false)
+  } else {
+    emit('update:open', true)
+  }
+}
+
+function onOpenAutoFocus(event: Event) {
+  const active = document.activeElement
+  if (active?.hasAttribute('autofocus')) return
+  const content = event.currentTarget as HTMLElement | null
+  const autoTarget = content?.querySelector<HTMLElement>('[autofocus]:not([disabled])')
+  const focusTarget = autoTarget
+    ? autoTarget.matches('input, textarea, select, button, [tabindex]')
+      ? autoTarget
+      : (autoTarget.querySelector<HTMLElement>('input, textarea, select') ?? autoTarget)
+    : null
+  if (focusTarget) {
+    event.preventDefault()
+    focusTarget.focus()
+    return
+  }
+  const heading = document.getElementById(titleId.value)
+  if (heading) {
+    event.preventDefault()
+    heading.focus()
+  }
+}
+
+function onCloseAutoFocus(event: Event) {
+  if (props.trigger?.isConnected) {
+    event.preventDefault()
+    props.trigger.focus()
+  }
+}
+</script>

@@ -1,82 +1,120 @@
 <template>
-  <SurfaceCard as="article" aria-labelledby="concurrency-heading">
+  <Card as="article" class="space-y-4 p-6" aria-labelledby="concurrency-heading">
     <PanelHeading
       id="concurrency-heading"
       title="平台队列与并发"
       description="调整立即约束新的任务执行。调低限额会等待当前任务释放占用，已运行任务继续执行。"
     >
-      <ElButton :disabled="loading || rows.some((row) => row.busy)" @click="load()"
-        >刷新占用</ElButton
+      <Button
+        variant="outline"
+        size="sm"
+        :disabled="loading || rows.some((row) => row.busy)"
+        @click="load()"
       >
+        刷新占用
+      </Button>
     </PanelHeading>
-    <p v-if="error" role="alert" class="error">{{ error }}</p>
-    <p v-if="loading" role="status">正在读取并发配置…</p>
-    <p v-else-if="!rows.length && !error" role="status">当前没有可用的任务并发配置。</p>
-    <p v-if="error && rows.length" class="muted" role="status">
+    <Alert v-if="error" tone="error">{{ error }}</Alert>
+    <p v-if="loading" class="text-sm text-muted-foreground" role="status">正在读取并发配置…</p>
+    <p v-else-if="!rows.length && !error" class="text-sm text-muted-foreground" role="status">
+      当前没有可用的任务并发配置。
+    </p>
+    <p v-if="error && rows.length" class="text-xs text-muted-foreground" role="status">
       当前为上次读取的配置与占用，请刷新后核对。
     </p>
-    <ResourceTable
-      v-if="rows.length"
-      :data="rows"
-      class="config-table"
-      :selected="(row) => row.config.id === shownId"
-    >
-      <ConfigColumn label="作用域" min-width="220"
-        ><template #default="{ row }">{{ name(row.config) }}</template></ConfigColumn
-      >
-      <ConfigColumn label="保存上限" min-width="130"
-        ><template #default="{ row }">{{ row.config.value.maxConcurrency }}</template></ConfigColumn
-      >
-      <ConfigColumn label="当前占用" min-width="130"
-        ><template #default="{ row }">{{ row.config.occupancy }}</template></ConfigColumn
-      >
-      <ConfigColumn label="配置版本" min-width="130"
-        ><template #default="{ row }">v{{ row.config.revision }}</template></ConfigColumn
-      >
-      <ConfigColumn label="操作" min-width="160"
-        ><template #default="{ row }"
-          ><ElButton @click="selectRow(row.config.id)">查看与调整</ElButton></template
-        ></ConfigColumn
-      >
-    </ResourceTable>
-    <p class="muted">
+    <Table v-if="rows.length">
+      <TableHeader>
+        <TableRow>
+          <TableHead class="min-w-[200px]">作用域</TableHead>
+          <TableHead class="min-w-[110px]">保存上限</TableHead>
+          <TableHead class="min-w-[110px]">当前占用</TableHead>
+          <TableHead class="min-w-[110px]">配置版本</TableHead>
+          <TableHead class="min-w-[140px]">操作</TableHead>
+        </TableRow>
+      </TableHeader>
+      <TableBody>
+        <TableRow
+          v-for="row in rows"
+          :key="row.config.id"
+          :data-selected="row.config.id === shownId || undefined"
+        >
+          <TableCell class="font-medium text-foreground">{{ name(row.config) }}</TableCell>
+          <TableCell class="whitespace-nowrap tabular-nums">{{
+            row.config.value.maxConcurrency
+          }}</TableCell>
+          <TableCell class="whitespace-nowrap tabular-nums">{{ row.config.occupancy }}</TableCell>
+          <TableCell class="whitespace-nowrap text-muted-foreground"
+            >v{{ row.config.revision }}</TableCell
+          >
+          <TableCell class="whitespace-nowrap">
+            <Button variant="outline" size="sm" @click="selectRow(row.config.id)"
+              >查看与调整</Button
+            >
+          </TableCell>
+        </TableRow>
+      </TableBody>
+    </Table>
+    <p class="text-xs text-muted-foreground">
       此处显示已保存的执行限额与有效执行占用。队列取件状态另需队列读取权限，与并发配置分别核对。
     </p>
     <section
       v-for="row in rows"
       v-show="row.config.id === shownId"
       :key="row.config.id"
-      class="concurrency-row"
+      class="mt-5 space-y-3 border-t border-border pt-5"
       :aria-label="name(row.config)"
     >
-      <h3 :id="`concurrency-${row.config.id}`" tabindex="-1">{{ name(row.config) }}</h3>
-      <p class="muted">
+      <h3
+        :id="`concurrency-${row.config.id}`"
+        tabindex="-1"
+        class="text-base font-semibold text-foreground focus:outline-none"
+      >
+        {{ name(row.config) }}
+      </h3>
+      <p class="text-xs text-muted-foreground">
         当前占用 {{ row.config.occupancy }} · 保存上限 {{ row.config.value.maxConcurrency }} · 版本
         {{ row.config.revision }}
       </p>
-      <form class="concurrency-form" @submit.prevent="save(row)">
-        <label
-          >最大并发<input
-            v-model.number="row.draft"
+      <form class="flex flex-wrap items-end gap-3" @submit.prevent="save(row)">
+        <div class="min-w-[200px] max-w-xs flex-1 space-y-1.5">
+          <label
+            :for="`concurrency-max-${row.config.id}`"
+            class="block text-xs font-medium text-muted-foreground"
+          >
+            最大并发
+          </label>
+          <Input
+            :id="`concurrency-max-${row.config.id}`"
+            :model-value="row.draft ?? ''"
             type="number"
             min="1"
             max="100000"
             step="1"
             required
             :disabled="!canManage || row.busy || row.unknown"
-        /></label>
-        <label v-if="canManage"
-          >修改原因<input
+            @update:model-value="updateDraft(row, $event)"
+          />
+        </div>
+        <div v-if="canManage" class="min-w-[240px] max-w-md flex-1 space-y-1.5">
+          <label
+            :for="`concurrency-reason-${row.config.id}`"
+            class="block text-xs font-medium text-muted-foreground"
+          >
+            修改原因
+          </label>
+          <Input
+            :id="`concurrency-reason-${row.config.id}`"
             v-model="row.reason"
             required
             maxlength="2000"
             :disabled="row.busy || row.unknown"
-        /></label>
-        <div class="row-actions">
-          <ElButton
+          />
+        </div>
+        <div class="flex flex-wrap items-center gap-2">
+          <Button
             v-if="canManage"
-            type="primary"
-            native-type="submit"
+            type="submit"
+            size="sm"
             :disabled="row.busy || row.unknown || row.stale"
             :title="
               row.unknown
@@ -85,29 +123,38 @@
                   ? '保存的配置已变化，请先读取当前值'
                   : undefined
             "
-            >保存并发</ElButton
-          ><ElButton :disabled="row.busy" @click="read(row)">
+          >
+            保存并发
+          </Button>
+          <Button variant="outline" size="sm" :disabled="row.busy" @click="read(row)">
             {{ row.unknown ? '核对保存结果' : '读取当前值' }}
-          </ElButton>
+          </Button>
         </div>
       </form>
-      <p v-if="row.message" role="status" class="design-notice">{{ row.message }}</p>
-      <p v-if="row.error" role="alert" class="error">{{ row.error }}</p>
+      <Alert v-if="row.message" tone="info" role="status">{{ row.message }}</Alert>
+      <Alert v-if="row.error" tone="error">{{ row.error }}</Alert>
     </section>
-    <LoadMoreButton v-if="cursor" :disabled="loading" @click="load(true)"
-      >加载更多配置</LoadMoreButton
-    >
-  </SurfaceCard>
+    <LoadMoreButton v-if="cursor" :disabled="loading" @click="load(true)">
+      加载更多配置
+    </LoadMoreButton>
+  </Card>
 </template>
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
-import { ElButton, ElTableColumn } from 'element-plus'
 import type { ConfigList, RuntimeConfig, RuntimeSetting } from '@aippt/protocol/types'
+import Alert from '@/components/ui/Alert.vue'
+import Button from '@/components/ui/Button.vue'
+import Card from '@/components/ui/Card.vue'
+import Input from '@/components/ui/Input.vue'
+import Table from '@/components/ui/Table.vue'
+import TableBody from '@/components/ui/TableBody.vue'
+import TableCell from '@/components/ui/TableCell.vue'
+import TableHead from '@/components/ui/TableHead.vue'
+import TableHeader from '@/components/ui/TableHeader.vue'
+import TableRow from '@/components/ui/TableRow.vue'
 import { useSession } from '../identity/session'
 import { api, ApiError, isOutcomeUnknown, isAccessDenied } from '../shared/api'
 import LoadMoreButton from '../ui/LoadMoreButton.vue'
-import ResourceTable from '../ui/ResourceTable.vue'
-import SurfaceCard from '../ui/SurfaceCard.vue'
 import { usePlatformAccess } from './access'
 import PanelHeading from './PanelHeading.vue'
 
@@ -139,6 +186,10 @@ const rows = ref<Row[]>([]),
 const shownId = computed(() => selectedConfig.value ?? rows.value[0]?.config.id)
 const name = (config: RuntimeConfig) =>
   config.scope === 'platform' ? '平台任务' : `队列 · ${config.resourceKey}`
+function updateDraft(row: Row, raw: string) {
+  const parsed = Number(raw)
+  row.draft = (raw === '' || Number.isNaN(parsed) ? '' : parsed) as unknown as number
+}
 async function selectRow(id: string) {
   selectedConfig.value = id
   await nextTick()
@@ -317,31 +368,4 @@ onBeforeUnmount(() => {
   active = false
   epoch++
 })
-// 列组件独立于表格推导类型，显式绑定行类型才能保留单元格的严格检查。
-const ConfigColumn = ElTableColumn<Row>
 </script>
-<style scoped>
-.config-table {
-  margin: 18px 0;
-}
-.concurrency-row {
-  margin-top: 20px;
-  padding-top: 20px;
-  border-top: 1px solid var(--ui-border);
-}
-.concurrency-form {
-  display: flex;
-  align-items: end;
-  flex-wrap: wrap;
-  gap: 14px;
-}
-.concurrency-form label {
-  display: grid;
-  flex: 0 1 320px;
-  gap: 7px;
-}
-.concurrency-row .design-notice,
-.concurrency-row .error {
-  margin-top: 14px;
-}
-</style>

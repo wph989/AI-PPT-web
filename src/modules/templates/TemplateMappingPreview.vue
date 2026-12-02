@@ -1,33 +1,47 @@
 <template>
-  <aside class="mapping-preview" aria-label="当前布局实际预览">
-    <h3>当前布局预览</h3>
-    <p class="muted">选择槽位后，画面中会标出对应对象。</p>
-    <p v-if="loading" role="status">正在读取真实布局…</p>
-    <div v-if="error" class="preview-failure">
-      <p class="error" role="alert">{{ error }}</p>
-      <ElButton native-type="button" :disabled="loading" @click="load">重新读取</ElButton>
+  <aside
+    class="mapping-preview sticky top-6 min-w-0 space-y-3 border-l border-border py-2 pl-6"
+    aria-label="当前布局实际预览"
+  >
+    <div>
+      <h3 class="text-sm font-semibold text-foreground">当前布局预览</h3>
+      <p class="mt-0.5 text-xs text-muted-foreground">选择槽位后，画面中会标出对应对象。</p>
     </div>
-    <div v-if="view && sample" class="preview-stage">
+    <p v-if="loading" class="text-sm text-muted-foreground" role="status">正在读取真实布局…</p>
+    <div v-if="error" class="space-y-2">
+      <Alert tone="error">{{ error }}</Alert>
+      <Button variant="outline" size="sm" :disabled="loading" @click="load">重新读取</Button>
+    </div>
+    <div
+      v-if="view && sample"
+      class="preview-stage relative overflow-hidden rounded-xl border border-border bg-card shadow-xs"
+    >
       <ProposalPreviewSlide
         :key="sample.sampleId"
         :slide="view.slides[0]"
         :width="view.width"
         :height="view.height"
       />
-      <div v-if="highlight" class="slot-highlight" :style="highlight" aria-hidden="true"></div>
+      <div
+        v-if="highlight"
+        class="slot-highlight pointer-events-none absolute border-2 border-primary bg-primary/15"
+        :style="highlight"
+        aria-hidden="true"
+      />
     </div>
-    <p v-if="!loading && !sample && !error" class="muted">
+    <p v-if="!loading && !sample && !error" class="text-xs text-muted-foreground">
       此布局尚无可读取的原件样本，请刷新解析结果。
     </p>
-    <p v-if="objectId" class="muted">
+    <p v-if="objectId" class="text-xs text-muted-foreground">
       {{ highlight ? '已高亮所选槽位' : '此槽位未出现在当前原件样本中' }}
     </p>
   </aside>
 </template>
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref, shallowRef, watch } from 'vue'
-import { ElButton } from 'element-plus'
 import type { TemplatePreviewBundle } from '@aippt/protocol/types'
+import Alert from '@/components/ui/Alert.vue'
+import Button from '@/components/ui/Button.vue'
 import ProposalPreviewSlide from '../authoring/ProposalPreviewSlide.vue'
 import { loadDocumentFonts } from '../editor/font-resources'
 import type { PptistDocument } from '../editor/pptist-adapter'
@@ -128,25 +142,3 @@ onBeforeUnmount(() => {
   releases.splice(0).forEach((release) => release())
 })
 </script>
-<style scoped>
-.mapping-preview {
-  position: sticky;
-  top: 24px;
-  align-self: start;
-  min-width: 0;
-  padding: 24px 0 24px 24px;
-  border-left: 1px solid var(--ui-border);
-}
-.preview-failure .el-button {
-  margin-bottom: 12px;
-}
-.preview-stage {
-  position: relative;
-}
-.slot-highlight {
-  position: absolute;
-  border: 3px solid var(--ui-brand);
-  background: #3157d51a;
-  pointer-events: none;
-}
-</style>

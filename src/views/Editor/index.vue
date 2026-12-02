@@ -109,23 +109,70 @@ usePasteEvent()
   width: 178px;
   display: flex;
   flex-direction: column;
-  background: #fff;
+  background: #fbfbfa;
+  border-right: 1px solid #eae7e1;
 }
 .thumbnail-pane { height: 100%; }
 .office-layout .thumbnail-pane { flex: 1; min-height: 0; height: auto; }
-.page-navigation-tabs { display: flex; height: 44px; flex-shrink: 0; border-bottom: 1px solid $borderColor; }
-.page-navigation-tabs button { flex: 1; border: 0; border-radius: 0; background: #fff; color: #52647d; cursor: pointer; }
-.page-navigation-tabs button[aria-pressed='true'] { color: #3157d5; box-shadow: inset 0 -2px #3157d5; }
-.page-outline { list-style: none; padding: 12px; overflow: auto; }
-.page-outline button { width: 100%; padding: 12px; border: 1px solid $borderColor; border-radius: 6px; background: #fff; text-align: left; margin-bottom: 10px; overflow-wrap: anywhere; }
-.page-outline button[aria-current='page'] { border-color: #3157d5; }
-.page-outline small { display: block; margin-bottom: 8px; color: #64748b; }
+.page-navigation-tabs {
+  display: flex;
+  gap: 4px;
+  padding: 6px;
+  height: 44px;
+  flex-shrink: 0;
+  border-bottom: 1px solid #eae7e1;
+  background: #fbfbfa;
+}
+.page-navigation-tabs button {
+  flex: 1;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: #666159;
+  font-size: 12px;
+  font-weight: 500;
+  cursor: pointer;
+  transition: background-color 0.15s ease, color 0.15s ease;
+}
+.page-navigation-tabs button:hover {
+  color: #1a1917;
+  background: #f3f1ec;
+}
+.page-navigation-tabs button[aria-pressed='true'] {
+  color: #4338ca;
+  background: #eef2ff;
+  font-weight: 600;
+}
+.page-outline { list-style: none; padding: 10px; overflow: auto; }
+.page-outline button {
+  width: 100%;
+  padding: 10px 12px;
+  border: 1px solid #eae7e1;
+  border-radius: 10px;
+  background: #ffffff;
+  color: #1a1917;
+  font-size: 12px;
+  line-height: 1.5;
+  text-align: left;
+  margin-bottom: 8px;
+  overflow-wrap: anywhere;
+  transition: border-color 0.15s ease, box-shadow 0.15s ease;
+}
+.page-outline button[aria-current='page'] {
+  border-color: #4f46e5;
+  box-shadow: 0 0 0 2px rgba(79, 70, 229, 0.12);
+}
+.page-outline small { display: block; margin-bottom: 4px; color: #78716c; }
 .office-layout .layout-content-center {
   flex: 1;
   min-width: 0;
 }
 .office-layout :deep(.canvas), .office-layout :deep(.remark) {
-  background-color: #edf0f6;
+  background-color: #f3f1ec;
+}
+.office-layout :deep(.remark) {
+  background-color: #faf9f6;
+  border-top-color: #eae7e1;
 }
 /* 属性面板迁入产品右侧标签页，不能再常驻一列挤占画布。 */
 .office-properties {

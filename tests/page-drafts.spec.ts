@@ -629,7 +629,7 @@ test('不支持转换返回局部诊断，5xx和重开反馈使用原身份，�
   await expect(page.getByText('转换问题已反馈，等待后台修复。')).toBeVisible()
   fixture.task.state = 'paused'
   fixture.task.waitReason = null
-  await page.getByRole('button', { name: '返回文稿列表', exact: true }).click()
+  await page.getByRole('button', { name: '返回工作台', exact: true }).click()
   await openConversation(page)
   await expect(page.getByRole('button', { name: '反馈转换问题', exact: true })).toBeDisabled()
 })
@@ -805,7 +805,7 @@ test('草稿迟到响应不覆盖重开后的新页，撤权清除原生预览�
   await expect(page.getByText('正在读取后台页面草稿…')).toBeVisible()
   // 加载提示会先于步骤读取完成出现，须确认旧草稿请求确已发出才验证迟到响应隔离。
   await draftRequested
-  await page.getByRole('button', { name: '返回文稿列表', exact: true }).click()
+  await page.getByRole('button', { name: '返回工作台', exact: true }).click()
   fixture.envelope.draft.svgMarkup = fixture.envelope.draft.svgMarkup.replace('x="20"', 'x="400"')
   updateDraftHashes(fixture.envelope)
   await openConversation(page)

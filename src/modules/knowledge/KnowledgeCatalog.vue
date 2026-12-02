@@ -1,6 +1,6 @@
 <template>
   <section
-    class="design-page"
+    class="mx-auto w-full max-w-[1680px] px-[var(--workspace-gutter)] py-7 pb-12"
     :aria-labelledby="sourceKnowledge ? 'sources-title' : 'knowledge-title'"
     :aria-busy="busy || checkingAuthorization"
     :inert="checkingAuthorization"
@@ -8,120 +8,156 @@
     <PageHeader
       v-if="!sourceKnowledge"
       id="knowledge-title"
-      title="我的知识库"
+      tag="h1"
+      title="知识库"
       description="按主题整理资料，在创作中随时引用。"
     >
       <template #actions>
-        <ElButton
+        <Button
           :disabled="!!createReason"
           :title="createReason || '新建知识库'"
-          native-type="button"
-          type="primary"
           @click="open(null, $event)"
         >
           ＋ 新建知识库
-        </ElButton>
+        </Button>
       </template>
     </PageHeader>
-    <div v-show="!sourceKnowledge" class="knowledge-overview">
-      <SurfaceCard as="div" variant="inline" class="catalog-scope-bar">
-        <label
-          >知识库范围<select
+    <div v-show="!sourceKnowledge" class="space-y-5">
+      <div
+        class="flex flex-wrap items-center gap-4 rounded-xl border border-border bg-secondary/45 px-4 py-3"
+      >
+        <div class="flex items-center gap-3">
+          <label :for="scopeId" class="whitespace-nowrap text-sm font-medium text-foreground">
+            知识库范围
+          </label>
+          <Select
+            :id="scopeId"
             v-model="scope"
+            :options="scopeOptions"
             :disabled="busy || editorOpen || !!sourceKnowledge"
+            class="w-56"
             @change="changeScope"
-          >
-            <option value="personal">我的知识库</option>
-            <option v-for="team in session.workspaces" :key="team.id" :value="team.id">
-              {{ team.name }}
-            </option>
-          </select></label
-        ><span>{{ scope === 'personal' ? '个人资料' : '团队共享资料' }}</span
-        ><LoadMoreButton
+          />
+        </div>
+        <span class="text-xs text-muted-foreground">
+          {{ scope === 'personal' ? '个人资料' : '团队共享资料' }}
+        </span>
+        <LoadMoreButton
           v-if="session.workspaceCursor"
           :disabled="session.busy || editorOpen || !!sourceKnowledge"
           @click="session.moreWorkspaces"
-          >加载更多团队</LoadMoreButton
-        ><ElButton v-if="authorizationFailed" @click="refreshCurrentScope"
-          >重新核对团队权限</ElButton
         >
-      </SurfaceCard>
-      <p
+          加载更多团队
+        </LoadMoreButton>
+        <Button v-if="authorizationFailed" variant="outline" size="sm" @click="refreshCurrentScope">
+          重新核对团队权限
+        </Button>
+      </div>
+      <Alert
         v-if="canRead && (!canCreate || !actions.includes('source.read'))"
-        class="design-notice"
+        tone="info"
         role="status"
       >
         <span v-if="!canCreate">当前范围可查看知识库，新建需要知识库创建权限。</span>
         <span v-if="!actions.includes('source.read')">查看库内资料还需要资料读取权限。</span>
-      </p>
-      <form class="resource-toolbar knowledge-toolbar" @submit.prevent="search">
-        <label class="search-field"
-          >搜索知识库<input
+      </Alert>
+      <form class="flex flex-wrap items-end gap-3" @submit.prevent="search">
+        <div class="min-w-[240px] max-w-sm flex-1 space-y-1.5">
+          <label :for="searchId" class="block text-sm font-medium text-foreground"
+            >搜索知识库</label
+          >
+          <Input
+            :id="searchId"
             v-model="queryDraft"
+            clearable
             :disabled="busy || editorOpen || !!sourceKnowledge"
             maxlength="200"
             placeholder="按知识库名称或简介查询"
-        /></label>
-        <ElButton :disabled="busy || !canRead || editorOpen" native-type="submit">查询</ElButton
-        ><ElButton
+            @clear="clearSearch"
+          />
+        </div>
+        <Button :disabled="busy || !canRead || editorOpen" type="submit" variant="secondary">
+          查询
+        </Button>
+        <Button
           v-if="queryDraft || query"
-          native-type="button"
+          variant="outline"
           :disabled="busy || editorOpen"
           @click="clearSearch"
         >
-          清除搜索</ElButton
-        ><ElButton native-type="button" :disabled="busy || !canRead || editorOpen" @click="load()">
+          清除搜索
+        </Button>
+        <Button variant="outline" :disabled="busy || !canRead || editorOpen" @click="load()">
           刷新列表
-        </ElButton>
+        </Button>
       </form>
-      <p v-if="listError" class="error" role="alert">
+      <Alert v-if="listError" tone="error">
         {{ listError }}{{ items.length ? '；当前显示上次成功读取的快照。' : '' }}
-      </p>
-      <p v-if="error" class="error" role="alert">{{ error }}</p>
-      <p v-if="notice" role="status">{{ notice }}</p>
-      <div class="knowledge-results-heading">
-        <p class="muted">
+      </Alert>
+      <Alert v-if="error" tone="error">{{ error }}</Alert>
+      <p v-if="notice" class="text-sm text-muted-foreground" role="status">{{ notice }}</p>
+      <div class="flex items-center justify-between gap-4">
+        <p class="text-sm text-muted-foreground">
           本页 {{ items.length }} 个知识库 · {{ total === null ? '总数待统计' : `共 ${total} 个` }}
         </p>
-        <CollectionViewToggle v-model="layout" label="知识库显示方式" />
+        <ToggleGroup v-model="layout" :items="layoutOptions" label="知识库显示方式" />
       </div>
-      <ResourceGrid v-if="layout === 'cards'" class="catalog-cards">
-        <ResourceCard v-for="item in items" :key="item.id">
-          <div class="knowledge-card-heading">
-            <AppIcon name="book" class="knowledge-card-icon" />
-            <span class="design-pill">
+      <div
+        v-if="layout === 'cards' && items.length"
+        class="grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-3"
+      >
+        <Card
+          v-for="item in items"
+          :key="item.id"
+          class="flex flex-col p-5 transition-shadow hover:shadow-md"
+        >
+          <div class="mb-4 flex items-center justify-between">
+            <BookOpen class="size-6 text-primary/80" aria-hidden="true" />
+            <Badge :tone="item.visibility === 'private' ? 'neutral' : 'brand'">
               {{ item.visibility === 'private' ? '个人' : '团队共享' }}
-            </span>
+            </Badge>
           </div>
           <h2>
-            <ElButton
-              class="knowledge-name"
-              link
+            <button
+              type="button"
+              class="line-clamp-2 text-left text-base font-semibold leading-snug text-foreground hover:text-primary disabled:opacity-55 cursor-pointer"
               :title="item.name"
               :disabled="editorOpen || !!sourceKnowledge || !actions.includes('source.read')"
               @click="openSources(item, $event)"
-              >{{ item.name }}</ElButton
             >
+              {{ item.name }}
+            </button>
           </h2>
-          <p class="knowledge-card-description">{{ item.description || '暂无说明' }}</p>
-          <p class="knowledge-card-counts">
+          <p
+            class="mt-2 line-clamp-3 whitespace-pre-wrap break-words text-sm text-muted-foreground"
+          >
+            {{ item.description || '暂无说明' }}
+          </p>
+          <p class="mt-auto pt-4 text-xs text-muted-foreground">
             {{ item.documentCount }} 份资料 · 已启用 {{ item.enabledDocumentCount ?? '待统计' }} 份
           </p>
-          <div class="knowledge-card-actions">
-            <ElButton
+          <div class="mt-4 flex flex-wrap items-center gap-2 border-t border-border pt-3.5">
+            <Button
+              variant="secondary"
+              size="sm"
               :disabled="editorOpen || !!sourceKnowledge || !actions.includes('source.read')"
               :title="actions.includes('source.read') ? '查看资料' : '需要资料读取权限才能查看资料'"
               @click="openSources(item, $event)"
-              native-type="button"
             >
-              查看资料</ElButton
-            ><ElButton
+              查看资料
+            </Button>
+            <Button
+              variant="outline"
+              size="sm"
               :disabled="editorOpen || !!sourceKnowledge"
               @click="open(item.id, $event)"
-              native-type="button"
             >
-              {{ manages(item) ? '编辑知识库' : '查看知识库' }}</ElButton
-            ><ElButton
+              {{ manages(item) ? '编辑知识库' : '查看知识库' }}
+            </Button>
+            <Button
+              variant="ghost"
+              size="sm"
+              class="text-destructive hover:bg-destructive/10 hover:text-destructive"
               :disabled="editorOpen || !!sourceKnowledge || !manages(item) || !managesSources(item)"
               :title="
                 manages(item) && managesSources(item)
@@ -129,93 +165,101 @@
                   : '需要知识库和资料管理权限才能删除'
               "
               @click="openDelete(item, $event)"
-              native-type="button"
             >
               删除知识库
-            </ElButton>
+            </Button>
           </div>
-        </ResourceCard>
-      </ResourceGrid>
-      <div v-if="layout === 'list' || !items.length" class="knowledge-table">
-        <ResourceTable
-          v-if="layout === 'list'"
-          class="design-table"
-          :data="items"
-          :selected="(item) => editorOpen && editingId === item.id"
-          hide-empty
-          ><UiTableColumn0 min-width="200"
-            ><template #header>知识库</template
-            ><template #default="{ row: item }">
-              <ElButton
-                link
-                :title="item.name"
-                :disabled="editorOpen || !!sourceKnowledge || !actions.includes('source.read')"
-                @click="openSources(item, $event)"
-                >{{ item.name }}</ElButton><small class="knowledge-id">{{ item.id }}</small>
-            </template></UiTableColumn0
-          ><UiTableColumn0 min-width="160"
-            ><template #header>说明</template
-            ><template #default="{ row: item }">{{
-              item.description || '暂无说明'
-            }}</template></UiTableColumn0
-          ><UiTableColumn0 min-width="160"
-            ><template #header>资料</template
-            ><template #default="{ row: item }">
-              {{ item.documentCount }} 份<small>{{
-                item.enabledDocumentCount === null || item.enabledDocumentCount === undefined
-                  ? '启用数量待统计'
-                  : `已启用 ${item.enabledDocumentCount} 份`
-              }}</small>
-            </template></UiTableColumn0
-          ><UiTableColumn0 min-width="160"
-            ><template #header>范围</template
-            ><template #default="{ row: item }">{{
-              item.visibility === 'private' ? '个人' : '团队共享'
-            }}</template></UiTableColumn0
-          ><UiTableColumn0 min-width="240"
-            ><template #header>操作</template
-            ><template #default="{ row: item }">
-              <div class="row-actions knowledge-row-actions">
-                <ElButton
-                  link
+        </Card>
+      </div>
+      <div v-if="layout === 'list' || !items.length">
+        <Table v-if="layout === 'list' && items.length">
+          <TableHeader>
+            <TableRow>
+              <TableHead class="min-w-[200px]">知识库</TableHead>
+              <TableHead class="min-w-[180px]">说明</TableHead>
+              <TableHead class="min-w-[140px]">资料</TableHead>
+              <TableHead class="min-w-[120px]">范围</TableHead>
+              <TableHead class="min-w-[240px]">操作</TableHead>
+            </TableRow>
+          </TableHeader>
+          <TableBody>
+            <TableRow
+              v-for="item in items"
+              :key="item.id"
+              :data-selected="(editorOpen && editingId === item.id) || undefined"
+            >
+              <TableCell>
+                <button
+                  type="button"
+                  class="text-left font-medium text-foreground hover:text-primary disabled:opacity-50 cursor-pointer"
+                  :title="item.name"
                   :disabled="editorOpen || !!sourceKnowledge || !actions.includes('source.read')"
-                  :title="
-                    actions.includes('source.read') ? '查看资料' : '需要资料读取权限才能查看资料'
-                  "
                   @click="openSources(item, $event)"
-                  native-type="button"
                 >
-                  查看资料
-                </ElButton>
-                <ElButton
-                  link
-                  :disabled="editorOpen || !!sourceKnowledge"
-                  @click="open(item.id, $event)"
-                  native-type="button"
-                >
-                  {{ manages(item) ? '编辑知识库' : '查看知识库' }}
-                </ElButton>
-                <ElButton
-                  link
-                  type="danger"
-                  :disabled="
-                    editorOpen || !!sourceKnowledge || !manages(item) || !managesSources(item)
-                  "
-                  :title="
-                    manages(item) && managesSources(item)
-                      ? '删除知识库'
-                      : '需要知识库和资料管理权限才能删除'
-                  "
-                  @click="openDelete(item, $event)"
-                  native-type="button"
-                >
-                  删除知识库
-                </ElButton>
-              </div>
-            </template></UiTableColumn0
-          ></ResourceTable
-        >
-        <div v-if="!items.length" class="design-empty" role="status">{{ emptyText }}</div>
+                  {{ item.name }}
+                </button>
+              </TableCell>
+              <TableCell class="text-muted-foreground">
+                {{ item.description || '暂无说明' }}
+              </TableCell>
+              <TableCell class="whitespace-nowrap">
+                <span class="font-medium">{{ item.documentCount }} 份</span>
+                <small class="block text-xs text-muted-foreground">
+                  {{
+                    item.enabledDocumentCount === null || item.enabledDocumentCount === undefined
+                      ? '启用数量待统计'
+                      : `已启用 ${item.enabledDocumentCount} 份`
+                  }}
+                </small>
+              </TableCell>
+              <TableCell class="whitespace-nowrap">
+                <Badge :tone="item.visibility === 'private' ? 'neutral' : 'brand'">
+                  {{ item.visibility === 'private' ? '个人' : '团队共享' }}
+                </Badge>
+              </TableCell>
+              <TableCell class="whitespace-nowrap">
+                <div class="flex flex-wrap items-center gap-1.5">
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    :disabled="editorOpen || !!sourceKnowledge || !actions.includes('source.read')"
+                    :title="
+                      actions.includes('source.read') ? '查看资料' : '需要资料读取权限才能查看资料'
+                    "
+                    @click="openSources(item, $event)"
+                  >
+                    查看资料
+                  </Button>
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    :disabled="editorOpen || !!sourceKnowledge"
+                    @click="open(item.id, $event)"
+                  >
+                    {{ manages(item) ? '编辑知识库' : '查看知识库' }}
+                  </Button>
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    class="text-destructive hover:bg-destructive/10 hover:text-destructive"
+                    :disabled="
+                      editorOpen || !!sourceKnowledge || !manages(item) || !managesSources(item)
+                    "
+                    :title="
+                      manages(item) && managesSources(item)
+                        ? '删除知识库'
+                        : '需要知识库和资料管理权限才能删除'
+                    "
+                    @click="openDelete(item, $event)"
+                  >
+                    删除知识库
+                  </Button>
+                </div>
+              </TableCell>
+            </TableRow>
+          </TableBody>
+        </Table>
+        <EmptyState v-if="!items.length" :title="emptyText" role="status" />
       </div>
       <CursorPager
         id="knowledge-page-size"
@@ -230,22 +274,25 @@
         @size="resetPage"
       />
     </div>
-    <section
+    <Alert
       v-if="
         pendingDeletions.length &&
         actions.includes('knowledge.manage') &&
         actions.includes('source.manage')
       "
-      class="design-notice"
+      tone="warning"
+      class="mt-5 space-y-2"
       aria-label="待核对知识库删除请求"
     >
-      <h2>待核对知识库删除请求</h2>
-      <p>下列记录来自当前账号保存的原请求，仍需服务器核对。</p>
-      <p v-for="item in pendingDeletions" :key="item.id">
-        {{ item.name }}
-        <ElButton @click="openDelete(item, $event)" native-type="button">核对原知识库删除</ElButton>
-      </p>
-    </section>
+      <h2 class="text-sm font-semibold">待核对知识库删除请求</h2>
+      <p class="text-xs">下列记录来自当前账号保存的原请求，仍需服务器核对。</p>
+      <div v-for="item in pendingDeletions" :key="item.id" class="flex items-center gap-3">
+        <span>{{ item.name }}</span>
+        <Button variant="outline" size="sm" @click="openDelete(item, $event)">
+          核对原知识库删除
+        </Button>
+      </div>
+    </Alert>
     <KnowledgeDeleteDialog
       v-if="deleting"
       :knowledge="deleting"
@@ -254,7 +301,7 @@
       @close="closeDelete"
       @changed="deletionChanged"
     />
-    <div v-if="sourceKnowledge" class="knowledge-workspace">
+    <div v-if="sourceKnowledge" class="min-w-0">
       <SourceDocuments
         :key="sourceKnowledge.id"
         standalone
@@ -265,15 +312,16 @@
         @changed="refreshWorkspace"
         @locked="sourceLocked = $event"
       >
-        <template #settings
-          ><ElButton
+        <template #settings>
+          <Button
+            variant="outline"
+            size="sm"
             :disabled="sourceLocked || editorOpen"
             @click="open(sourceKnowledge.id, $event)"
-            native-type="button"
           >
             {{ manages(sourceKnowledge) ? '知识库设置' : '查看知识库设置' }}
-          </ElButton></template
-        >
+          </Button>
+        </template>
       </SourceDocuments>
     </div>
     <KnowledgeEditor
@@ -287,17 +335,34 @@
   </section>
 </template>
 <script setup lang="ts">
-import AppIcon from '../ui/AppIcon.vue'
+import { BookOpen } from '@lucide/vue'
+import Alert from '@/components/ui/Alert.vue'
+import Badge from '@/components/ui/Badge.vue'
+import Button from '@/components/ui/Button.vue'
+import Card from '@/components/ui/Card.vue'
+import EmptyState from '@/components/ui/EmptyState.vue'
+import Input from '@/components/ui/Input.vue'
+import Select from '@/components/ui/Select.vue'
+import Table from '@/components/ui/Table.vue'
+import TableBody from '@/components/ui/TableBody.vue'
+import TableCell from '@/components/ui/TableCell.vue'
+import TableHead from '@/components/ui/TableHead.vue'
+import TableHeader from '@/components/ui/TableHeader.vue'
+import TableRow from '@/components/ui/TableRow.vue'
+import ToggleGroup from '@/components/ui/ToggleGroup.vue'
 import PageHeader from '../ui/PageHeader.vue'
-import SurfaceCard from '../ui/SurfaceCard.vue'
 import LoadMoreButton from '../ui/LoadMoreButton.vue'
-import CollectionViewToggle from '../ui/CollectionViewToggle.vue'
-import ResourceCard from '../ui/ResourceCard.vue'
-import ResourceGrid from '../ui/ResourceGrid.vue'
-import ResourceTable from '../ui/ResourceTable.vue'
-import { ElTableColumn, ElButton } from 'element-plus'
 
-import { computed, nextTick, onActivated, onBeforeUnmount, onDeactivated, ref, watch } from 'vue'
+import {
+  computed,
+  nextTick,
+  onActivated,
+  onBeforeUnmount,
+  onDeactivated,
+  ref,
+  useId,
+  watch,
+} from 'vue'
 import type { KnowledgeBase, KnowledgeList, Workspace } from '@aippt/protocol/types'
 import { api, isAccessDenied } from '../shared/api'
 import { managesResource } from '../shared/team-admin'
@@ -309,8 +374,18 @@ import SourceDocuments from './SourceDocuments.vue'
 import KnowledgeDeleteDialog from './KnowledgeDeleteDialog.vue'
 import { pendingKnowledgeDeletions } from './knowledge-command-recovery'
 const session = useSession()
+const scopeId = useId(),
+  searchId = useId()
+const scopeOptions = computed(() => [
+  { label: '我的知识库', value: 'personal' },
+  ...session.workspaces.map((team) => ({ label: team.name, value: team.id })),
+])
 const sourceLocked = ref(false)
 const layout = ref<'cards' | 'list'>('list')
+const layoutOptions = [
+  { value: 'cards', label: '卡片' },
+  { value: 'list', label: '列表' },
+]
 const scope = ref('personal'),
   teamActions = ref<string[]>([]),
   checkingAuthorization = ref(false),
@@ -612,102 +687,4 @@ onBeforeUnmount(() => {
   requestEpoch++
   scopeEpoch++
 })
-type UiTableRow0 = (typeof items.value)[number]
-// 列组件独立于表格推导类型，显式绑定协议行类型才能保留单元格的严格检查。
-const UiTableColumn0 = ElTableColumn<UiTableRow0>
 </script>
-<style scoped>
-.catalog-scope-bar {
-  display: flex;
-  align-items: center;
-  gap: 16px;
-  margin-bottom: 24px;
-}
-.catalog-scope-bar label {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  white-space: nowrap;
-}
-.catalog-scope-bar select {
-  width: 220px;
-}
-.catalog-scope-bar > span {
-  color: var(--ui-muted);
-  font-size: 13px;
-}
-.knowledge-toolbar {
-  margin-bottom: 20px;
-}
-.knowledge-workspace {
-  min-width: 0;
-}
-.knowledge-results-heading {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 20px;
-  margin: 0 0 16px;
-}
-.knowledge-results-heading p {
-  margin: 0;
-}
-.knowledge-table {
-  border: 1px solid var(--ui-border);
-  border-radius: 8px;
-  background: #fff;
-  overflow: hidden;
-}
-.knowledge-id {
-  font-size: 13px;
-  overflow-wrap: anywhere;
-}
-.knowledge-table :deep(.cell > .el-button) {
-  padding: 6px 0;
-  white-space: normal;
-  text-align: left;
-}
-.knowledge-row-actions {
-  gap: 12px;
-}
-.knowledge-row-actions .el-button--danger {
-  color: var(--el-color-danger);
-}
-.knowledge-card-heading {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  margin-bottom: 18px;
-}
-.knowledge-card-heading .knowledge-card-icon {
-  width: 27px;
-  height: 27px;
-  color: var(--ui-brand);
-}
-.knowledge-name {
-  font-size: 18px;
-  text-align: left;
-  white-space: normal;
-}
-.knowledge-card-description {
-  color: var(--ui-muted);
-  font-size: 15px;
-  white-space: pre-wrap;
-}
-.knowledge-card-counts {
-  margin-top: auto;
-  padding-top: 18px;
-  color: var(--ui-muted);
-  font-size: 13px;
-}
-.knowledge-card-actions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-  padding-top: 16px;
-  border-top: 1px solid var(--ui-border);
-}
-.knowledge-card-actions .el-button {
-  padding: 8px 10px;
-}
-</style>

@@ -1,46 +1,94 @@
 <template>
-  <section class="identity-settings design-page" aria-labelledby="identity-title">
+  <section class="identity-settings space-y-5" aria-labelledby="identity-title">
     <PageHeader
       id="identity-title"
+      tag="h2"
       :title="headings[section].title"
       :description="headings[section].description"
     >
       <template #actions>
-        <ElButton :disabled="page.busy || page.checking" @click="page.refresh(true)">
-          <AppIcon name="refresh" />{{ page.failed ? '重新核对权限' : '刷新' }}
-        </ElButton>
+        <div
+          class="inline-flex items-center gap-1 rounded-xl border border-border bg-secondary/60 p-1"
+          role="tablist"
+          aria-label="组织管理分区"
+        >
+          <Button
+            size="sm"
+            :variant="section === 'teams' ? 'default' : 'ghost'"
+            role="tab"
+            :aria-selected="section === 'teams'"
+            @click="emit('navigate', 'teams')"
+          >
+            团队成员
+          </Button>
+          <Button
+            v-if="users.canRead"
+            size="sm"
+            :variant="section === 'users' ? 'default' : 'ghost'"
+            role="tab"
+            :aria-selected="section === 'users'"
+            @click="emit('navigate', 'users')"
+          >
+            系统账号
+          </Button>
+          <Button
+            v-if="directory.canManage"
+            size="sm"
+            :variant="section === 'roles' ? 'default' : 'ghost'"
+            role="tab"
+            :aria-selected="section === 'roles'"
+            @click="emit('navigate', 'roles')"
+          >
+            角色与权限
+          </Button>
+        </div>
+        <Button
+          variant="outline"
+          size="sm"
+          :disabled="page.busy || page.checking"
+          @click="page.refresh(true)"
+        >
+          <RefreshCw class="size-3.5" aria-hidden="true" />
+          {{ page.failed ? '重新核对权限' : '刷新' }}
+        </Button>
       </template>
     </PageHeader>
-    <p v-if="page.error" class="error" role="alert">{{ page.error }}</p>
-    <p v-if="session.error" class="error" role="alert">{{ session.error }}</p>
-    <p v-if="redirected" class="design-notice" role="status">{{ redirected }}</p>
-    <div v-if="page.pendingCreate" v-show="!page.blocked" class="error" role="alert">
-      <p>创建结果尚未确认，已保留原请求。重试使用相同内容和幂等键。</p>
-      <ElButton
-        :disabled="!!page.retryReason"
-        :title="page.retryReason || undefined"
-        native-type="button"
-        @click="page.retryCreate"
-      >
-        重试原创建请求
-      </ElButton>
-    </div>
-    <div v-if="page.uncertain" v-show="!page.blocked" class="error" role="alert">
-      <p>尚未确认{{ page.uncertain.label }}结果，请读取当前状态后再操作。</p>
-      <ElButton
-        :disabled="!!page.verifyReason"
-        :title="page.verifyReason || undefined"
-        native-type="button"
-        @click="page.verifyChange"
-      >
-        核对当前状态
-      </ElButton>
-    </div>
-    <p class="status" role="status">{{ statusText }}</p>
+    <Alert v-if="page.error" tone="error">{{ page.error }}</Alert>
+    <Alert v-if="session.error" tone="error">{{ session.error }}</Alert>
+    <Alert v-if="redirected" tone="info" role="status">{{ redirected }}</Alert>
+    <Alert v-if="page.pendingCreate" v-show="!page.blocked" tone="error">
+      <div class="flex flex-wrap items-center justify-between gap-2">
+        <span>创建结果尚未确认，已保留原请求。重试使用相同内容和幂等键。</span>
+        <Button
+          variant="outline"
+          size="sm"
+          :disabled="!!page.retryReason"
+          :title="page.retryReason || undefined"
+          @click="page.retryCreate"
+        >
+          重试原创建请求
+        </Button>
+      </div>
+    </Alert>
+    <Alert v-if="page.uncertain" v-show="!page.blocked" tone="error">
+      <div class="flex flex-wrap items-center justify-between gap-2">
+        <span>尚未确认{{ page.uncertain.label }}结果，请读取当前状态后再操作。</span>
+        <Button
+          variant="outline"
+          size="sm"
+          :disabled="!!page.verifyReason"
+          :title="page.verifyReason || undefined"
+          @click="page.verifyChange"
+        >
+          核对当前状态
+        </Button>
+      </div>
+    </Alert>
+    <p v-if="statusText" class="text-sm text-muted-foreground" role="status">{{ statusText }}</p>
     <!-- 核对期间只隐藏并冻结内容，不卸载：核对成功后草稿和待核对的请求还在原处。 -->
     <div
       v-show="!page.blocked"
-      class="settings-layout"
+      class="settings-layout min-w-0 space-y-6"
       :inert="page.blocked"
       @click="redirected = ''"
     >
@@ -63,8 +111,9 @@
 </template>
 <script setup lang="ts">
 import { computed, onDeactivated, ref, watch } from 'vue'
-import { ElButton } from 'element-plus'
-import AppIcon from '../ui/AppIcon.vue'
+import { RefreshCw } from '@lucide/vue'
+import Alert from '@/components/ui/Alert.vue'
+import Button from '@/components/ui/Button.vue'
 import PageHeader from '../ui/PageHeader.vue'
 import RolesSection from './RolesSection.vue'
 import { useSession } from './session'
@@ -74,7 +123,6 @@ import { usePlatformUsers } from './use-platform-users'
 import { useRoleDirectory } from './use-role-directory'
 import { useTeamMembers } from './use-team-members'
 import UsersSection from './UsersSection.vue'
-import './identity-management.css'
 
 /**
  * 成员与权限页：团队成员、系统账号、角色与权限三个分区共用一次授权核对和一把操作锁。

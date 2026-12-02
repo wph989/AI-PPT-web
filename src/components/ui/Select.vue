@@ -1,0 +1,127 @@
+<template>
+  <SelectRoot :model-value="internalValue" :disabled="disabled" @update:model-value="handleChange">
+    <SelectTrigger
+      :id="id"
+      ref="triggerRef"
+      :title="title"
+      :aria-label="ariaLabel"
+      :class="
+        cn(
+          'inline-flex items-center justify-between gap-2 rounded-lg border border-input bg-card px-3 text-sm text-foreground shadow-2xs transition-[border-color,box-shadow] hover:border-stone-300 focus:outline-none focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/20 disabled:cursor-not-allowed disabled:bg-muted/60 disabled:opacity-65 cursor-pointer data-[placeholder]:text-muted-foreground',
+          size === 'sm' ? 'min-h-8 text-xs px-2.5' : 'min-h-9',
+          props.class
+        )
+      "
+    >
+      <SelectValue :placeholder="placeholder" class="truncate text-left" />
+      <ChevronDown class="size-3.5 shrink-0 text-muted-foreground" aria-hidden="true" />
+    </SelectTrigger>
+
+    <SelectPortal>
+      <SelectContent
+        position="popper"
+        :side-offset="6"
+        class="z-[60] min-w-[var(--reka-select-trigger-width)] max-h-72 overflow-hidden rounded-xl border border-border bg-popover p-1 text-popover-foreground shadow-lg data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0 data-[state=closed]:zoom-out-95 data-[state=open]:zoom-in-95"
+      >
+        <SelectViewport class="p-0.5">
+          <SelectItem
+            v-for="item in normalizedOptions"
+            :key="item.internalValue"
+            :value="item.internalValue"
+            :disabled="item.disabled"
+            class="relative flex w-full cursor-pointer select-none items-center justify-between gap-2 rounded-lg py-1.5 pl-2.5 pr-8 text-sm outline-none data-[highlighted]:bg-accent data-[highlighted]:text-accent-foreground data-[state=checked]:font-medium data-[disabled]:pointer-events-none data-[disabled]:opacity-45"
+          >
+            <SelectItemText>{{ item.label }}</SelectItemText>
+            <SelectItemIndicator class="absolute right-2 flex items-center text-primary">
+              <Check class="size-3.5" aria-hidden="true" />
+            </SelectItemIndicator>
+          </SelectItem>
+        </SelectViewport>
+      </SelectContent>
+    </SelectPortal>
+  </SelectRoot>
+</template>
+<script lang="ts">
+export interface SelectOption<V extends string | number = string | number> {
+  label: string
+  value: V
+  disabled?: boolean
+}
+</script>
+<script setup lang="ts" generic="T extends string | number = string | number">
+import { computed, ref, type ComponentPublicInstance, type HTMLAttributes } from 'vue'
+import {
+  SelectContent,
+  SelectItem,
+  SelectItemIndicator,
+  SelectItemText,
+  SelectPortal,
+  SelectRoot,
+  SelectTrigger,
+  SelectValue,
+  SelectViewport,
+  type AcceptableValue,
+} from 'reka-ui'
+import { Check, ChevronDown } from '@lucide/vue'
+import { cn } from '@/lib/utils'
+
+const EMPTY_SENTINEL = '__aippt_select_empty__'
+
+const props = withDefaults(
+  defineProps<{
+    id?: string
+    modelValue?: T | null
+    options: SelectOption<T>[]
+    placeholder?: string
+    disabled?: boolean
+    size?: 'sm' | 'default'
+    ariaLabel?: string
+    title?: string
+    class?: HTMLAttributes['class']
+  }>(),
+  {
+    modelValue: undefined,
+    placeholder: '请选择',
+    disabled: false,
+    size: 'default',
+    class: '',
+  }
+)
+
+const emit = defineEmits<{
+  'update:modelValue': [value: T]
+  change: [value: T]
+}>()
+
+const triggerRef = ref<ComponentPublicInstance | null>(null)
+
+const normalizedOptions = computed(() =>
+  props.options.map((opt) => ({
+    ...opt,
+    raw: String(opt.value),
+    internalValue: String(opt.value) === '' ? EMPTY_SENTINEL : String(opt.value),
+  }))
+)
+
+const internalValue = computed(() => {
+  if (props.modelValue === undefined || props.modelValue === null) return undefined
+  const raw = String(props.modelValue)
+  return raw === '' ? EMPTY_SENTINEL : raw
+})
+
+function handleChange(next: AcceptableValue) {
+  const str = String(next ?? '')
+  const raw = str === EMPTY_SENTINEL ? '' : str
+  const matched = normalizedOptions.value.find((opt) => opt.raw === raw)
+  const resolved = (matched ? matched.value : raw) as T
+  emit('update:modelValue', resolved)
+  emit('change', resolved)
+}
+
+defineExpose({
+  focus: () => {
+    const el = triggerRef.value?.$el
+    if (el instanceof HTMLElement) el.focus()
+  },
+})
+</script>

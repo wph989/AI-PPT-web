@@ -1,5 +1,10 @@
 <template>
-  <div ref="host" class="deck-cover-preview" :aria-busy="loading" :aria-label="`${title}的封面`">
+  <div
+    ref="host"
+    class="deck-cover-preview relative w-full h-full grid place-items-center overflow-hidden bg-secondary/70 text-muted-foreground text-xs"
+    :aria-busy="loading"
+    :aria-label="`${title}的封面`"
+  >
     <ProposalPreviewSlide
       v-if="view"
       :slide="view.slides[0]"
@@ -8,24 +13,42 @@
       :fit-height="true"
       @failed="failed"
     />
-    <div v-else class="cover-state">
+    <div
+      v-else
+      class="cover-state grid justify-items-center gap-2 p-3 text-center max-w-full break-words"
+    >
       <span role="status">{{
         error || (loading ? '读取封面…' : empty ? '空白文稿' : '等待预览')
       }}</span>
-      <button v-if="error && canRead" type="button" @click.stop="load">重试封面</button>
     </div>
-    <span v-if="pageCount !== null" class="cover-page-count">{{ pageCount }} 页</span>
+    <Button
+      v-if="!view && error && canRead"
+      variant="outline"
+      size="sm"
+      class="absolute left-2.5 bottom-2 z-10 bg-card/90 backdrop-blur-xs"
+      @click.stop="load"
+    >
+      重试封面
+    </Button>
+    <span
+      v-if="pageCount !== null"
+      class="cover-page-count pointer-events-none absolute right-2.5 bottom-2 rounded-md bg-stone-900/75 px-2 py-0.5 text-[11px] font-medium text-white backdrop-blur-xs tabular-nums"
+    >
+      {{ pageCount }} 页
+    </span>
   </div>
 </template>
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref, shallowRef, watch } from 'vue'
 import type { DocumentModel } from '@aippt/protocol/types'
+import Button from '@/components/ui/Button.vue'
 import { api } from '../shared/api'
 import { useSession } from '../identity/session'
 import { toPptistDocument, type PptistDocument } from '../editor/pptist-adapter'
 import { loadDocumentResources, type DocumentResources } from '../editor/document-resources'
 import ProposalPreviewSlide from '../authoring/ProposalPreviewSlide.vue'
 import { acquireCoverSlot } from '../shared/cover-queue'
+
 const props = defineProps<{ deckId: string; title: string; updatedAt: string }>()
 const session = useSession(),
   ownerId = session.me?.user.id
@@ -34,7 +57,6 @@ const host = ref<HTMLElement>(),
 const loading = ref(false),
   error = ref(''),
   empty = ref(false),
-  // 页数角标由封面自己呈现：交给列表的话，每读完一张封面整张列表都要重渲染一次。
   pageCount = ref<number | null>(null)
 const canRead = computed(
   () => ownerId === session.me?.user.id && !!session.me?.personalActions.includes('deck.read')
@@ -43,8 +65,8 @@ let observer: IntersectionObserver | undefined,
   active = true,
   visible = false,
   generation = 0
-/** 眼前这张封面用到的字体和图片。 */
 let resources: DocumentResources | undefined
+
 function clear() {
   generation++
   view.value = null
@@ -71,7 +93,6 @@ async function load() {
     !!session.me?.personalActions.includes('deck.read')
   const release = await acquireCoverSlot()
   try {
-    // 排队期间卡片可能已经离开列表或换了文稿。
     if (!valid()) return
     const { data: model } = await api.request<DocumentModel>(`/decks/${props.deckId}/cover`, {
       schema: 'DocumentModel',
@@ -86,7 +107,6 @@ async function load() {
     }
     const cover = { ...model, pages: [first], slideOrder: [first.slideId] }
     const loaded = await loadDocumentResources(cover, valid)
-    // 读取期间卡片已经离开列表或换了文稿：这批资源没人用了。
     if (!valid()) {
       loaded.release()
       return
@@ -100,8 +120,8 @@ async function load() {
     if (current === generation) loading.value = false
   }
 }
+
 onMounted(() => {
-  // 只读取进入或临近视口的卡片，不在列表加载时同时拉取全部文稿和私有素材。
   observer = new IntersectionObserver(
     ([entry]) => {
       if (entry.isIntersecting) {
@@ -114,6 +134,7 @@ onMounted(() => {
   )
   observer.observe(host.value!)
 })
+
 watch(
   () => [props.deckId, props.updatedAt],
   () => {
@@ -122,52 +143,16 @@ watch(
     if (visible) void load()
   }
 )
-// 逐项比较：会话被重新读取但账号和读取权限没变时，已生成的封面不必重新请求。
+
 watch([() => session.me?.user.id, () => session.me?.personalActions.includes('deck.read')], () => {
   if (ownerId !== session.me?.user.id || !session.me?.personalActions.includes('deck.read'))
     failed('无权读取封面')
   else if (visible) void load()
 })
+
 onBeforeUnmount(() => {
   active = false
   observer?.disconnect()
   clear()
 })
 </script>
-<style scoped>
-.deck-cover-preview {
-  width: 100%;
-  min-height: 43px;
-  display: grid;
-  place-items: center;
-  color: #52647d;
-  background: #eef2f8;
-  font-size: 13px;
-  overflow: hidden;
-}
-.cover-state {
-  display: grid;
-  gap: 8px;
-  justify-items: center;
-  max-width: 100%;
-  padding: 12px;
-  overflow-wrap: anywhere;
-  text-align: center;
-}
-.cover-state button {
-  min-height: 32px;
-  padding: 4px 10px;
-  font-size: 13px;
-}
-/* 相对于外层封面区域定位，落在右下角。 */
-.cover-page-count {
-  position: absolute;
-  right: 10px;
-  bottom: 9px;
-  padding: 2px 6px;
-  border-radius: 4px;
-  color: #fff;
-  background: #263547d9;
-  font-size: 12px;
-}
-</style>

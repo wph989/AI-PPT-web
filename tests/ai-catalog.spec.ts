@@ -1,7 +1,7 @@
 import { protocolResponse } from './protocol-fixture'
 import { expect, test, type Page } from '@playwright/test'
 import type { AiImportInput, AiModel, AiProvider } from '@aippt/protocol/types'
-import { navigate } from './navigation'
+import { chooseSelectOption, navigate } from './navigation'
 const now = '2026-10-10T00:00:00Z',
   owner = '00000000-0000-4000-8000-000000000001',
   providerId = '00000000-0000-4000-8000-000000000004'
@@ -95,8 +95,8 @@ async function configure(page: Page, key: string) {
   const draft = page
     .locator('.catalog-config')
     .filter({ has: page.getByText(key, { exact: true }) })
-  await draft.getByLabel('模型种类').selectOption('language')
-  await draft.getByLabel('API 模式').selectOption('chat_completions')
+  await chooseSelectOption(page, draft, '模型种类', '语言模型')
+  await chooseSelectOption(page, draft, 'API 模式', 'chat_completions')
   await draft.getByRole('checkbox', { name: '文本输入', exact: true }).check()
   await draft.getByRole('checkbox', { name: '文本输出', exact: true }).check()
   return draft
@@ -172,13 +172,15 @@ for (const responseStatus of [0, 408, 429])
     await editor.getByRole('checkbox', { name: '第二页候选 __proto__' }).check()
     const choice = editor.locator('.catalog-candidates .catalog-choice').first()
     const checkboxBox = (await choice.getByRole('checkbox').boundingBox())!
-    const nameBox = (await choice.locator('span').boundingBox())!
+    const nameBox = (await choice.locator('.choice-title').boundingBox())!
     expect(checkboxBox.x + checkboxBox.width).toBeLessThanOrEqual(nameBox.x)
     expect(Math.abs(checkboxBox.y - nameBox.y)).toBeLessThan(8)
     const first = await configure(page, 'actual-model-id')
-    await expect(
-      first.getByLabel('模型种类').locator('option[value="image_generation"]')
-    ).toHaveCount(0)
+    const firstKind = first.getByLabel('模型种类', { exact: true })
+    await firstKind.focus()
+    await firstKind.press('ArrowDown')
+    await expect(page.getByRole('option', { name: '生图模型' })).toHaveCount(0)
+    await page.keyboard.press('Escape')
     await configure(page, '__proto__')
     await editor.getByRole('checkbox', { name: '已核对所选模型的种类、API 模式和允许能力' }).check()
     for (const width of [1440, 1920, 2560]) {

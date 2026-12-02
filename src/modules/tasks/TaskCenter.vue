@@ -1,32 +1,37 @@
 <template>
-  <section class="task-center" aria-label="任务中心">
-    <p v-if="error" class="error" role="alert">{{ error }}</p>
+  <section class="min-w-0 space-y-4" aria-label="任务中心">
+    <h2 class="sr-only">任务中心</h2>
+    <Alert v-if="error" tone="error">{{ error }}</Alert>
     <!-- 打开详情时列表区只是隐藏：筛选输入、所在页和触发按钮都留着，返回时原样回到这里。 -->
-    <div v-show="!opened">
-      <div v-if="records.error" class="error" role="alert">
-        <p>{{ records.error }}</p>
-        <ElButton native-type="button" @click="records.sync">重新读取控制记录</ElButton>
-      </div>
-      <p v-if="canRead && !canControl" class="design-notice" role="status">
+    <div v-show="!opened" class="space-y-4">
+      <Alert v-if="records.error" tone="error">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <span>{{ records.error }}</span>
+          <Button variant="outline" size="sm" @click="records.sync">重新读取控制记录</Button>
+        </div>
+      </Alert>
+      <Alert v-if="canRead && !canControl" tone="info" role="status">
         当前账号可查看任务，暂停、恢复、重试或取消需要任务控制权限。
-      </p>
-      <section
+      </Alert>
+      <Alert
         v-if="records.items.length"
-        class="design-notice pending-controls"
+        tone="warning"
+        class="space-y-2.5"
         aria-label="待核对任务控制"
       >
         <p>上次控制结果尚未确认，请按原任务身份核对。</p>
-        <div class="row-actions">
-          <ElButton
+        <div class="flex flex-wrap items-center gap-2">
+          <Button
             v-for="command in records.items"
             :key="command.taskId"
-            native-type="button"
+            variant="outline"
+            size="sm"
             @click="open(command.taskId, $event.currentTarget)"
           >
             核对任务 {{ command.taskId }}
-          </ElButton>
+          </Button>
         </div>
-      </section>
+      </Alert>
       <TaskListPanel
         :list="list"
         :can-read="canRead"
@@ -52,8 +57,9 @@
 </template>
 <script setup lang="ts">
 import { nextTick, ref, shallowRef, watch } from 'vue'
-import { ElButton } from 'element-plus'
 import type { Task, TaskAction } from '@aippt/protocol/types'
+import Alert from '@/components/ui/Alert.vue'
+import Button from '@/components/ui/Button.vue'
 import { useTaskAccess } from './task-access'
 import TaskDetailPanel from './TaskDetailPanel.vue'
 import TaskListPanel from './TaskListPanel.vue'
@@ -130,8 +136,3 @@ watch(
   }
 )
 </script>
-<style scoped>
-.task-center {
-  min-width: 0;
-}
-</style>

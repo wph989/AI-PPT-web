@@ -1,29 +1,36 @@
 <template>
-  <section class="design-page" aria-label="模板库">
+  <section
+    class="mx-auto w-full max-w-[1680px] px-[var(--workspace-gutter)] py-7 pb-12"
+    aria-label="模板库"
+  >
     <PageHeader
       v-show="browsing"
       id="template-title"
+      tag="h1"
       title="模板与布局"
       description="选择模板作为创作起点，管理个人与团队的品牌版式。"
     >
       <template #actions>
-        <ElButton
-          type="primary"
-          native-type="button"
+        <Button
           aria-label="＋ 导入模板"
           :disabled="!catalog.canCreate || catalog.busy"
           :title="importTitle"
           @click="openImport"
         >
-          <AppIcon name="upload" />导入模板
-        </ElButton>
+          <Upload class="size-4" aria-hidden="true" />
+          导入模板
+        </Button>
       </template>
     </PageHeader>
-    <p v-if="catalog.checking" role="status">正在核对当前团队权限…</p>
-    <div v-if="catalog.authorizationError" role="alert">
-      <p>{{ catalog.authorizationError }}</p>
-      <ElButton native-type="button" @click="catalog.recheck">重新核对权限</ElButton>
-    </div>
+    <Alert v-if="catalog.checking" tone="info" class="mb-4" role="status">
+      正在核对当前团队权限…
+    </Alert>
+    <Alert v-if="catalog.authorizationError" tone="error" class="mb-4">
+      <div class="flex flex-wrap items-center justify-between gap-3">
+        <span>{{ catalog.authorizationError }}</span>
+        <Button variant="outline" size="sm" @click="catalog.recheck">重新核对权限</Button>
+      </div>
+    </Alert>
     <!-- 版本区的实例一直保留：重新核对期间只隐藏旧内容，恢复后草稿和待核对的操作还在。 -->
     <div
       v-show="!authorizationBlocked"
@@ -82,10 +89,11 @@
 </template>
 <script setup lang="ts">
 import { computed, nextTick, ref, watch } from 'vue'
-import { ElButton } from 'element-plus'
+import { Upload } from '@lucide/vue'
 import type { Accepted, Template } from '@aippt/protocol/types'
+import Alert from '@/components/ui/Alert.vue'
+import Button from '@/components/ui/Button.vue'
 import { useSession } from '../identity/session'
-import AppIcon from '../ui/AppIcon.vue'
 import { asyncView } from '../ui/async-view'
 import PageHeader from '../ui/PageHeader.vue'
 import { removeTemplateEdit } from './template-edit-save'

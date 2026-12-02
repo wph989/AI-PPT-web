@@ -3,7 +3,7 @@ import type { Finding, WorkspaceSnapshot } from '@aippt/protocol/types'
 import { waitUntil } from '../shared/wait-until'
 import { findingLocation, firstFindingTarget } from './finding-location'
 
-export const sideTabs = ['AI助手', '对象', '资料'] as const
+export const sideTabs = ['AI助手', '资料', '对象'] as const
 export type SideTab = (typeof sideTabs)[number]
 
 /** 编辑器对外提供的操作；异步模块加载完成前取不到。 */

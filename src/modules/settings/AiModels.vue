@@ -14,119 +14,190 @@
     :can-manage="canManage"
   >
     <template #filters>
-      <div class="resource-toolbar" role="group" aria-label="模型筛选">
-        <label
-          >模型种类<select v-model="filters.kind" :disabled="catalog.busy" @change="changeKind">
-            <option value="">全部类型</option>
-            <option v-for="(label, key) in kindLabels" :key="key" :value="key">{{ label }}</option>
-          </select></label
-        >
-        <label v-if="filters.kind === 'embedding'"
-          >Embedding 输入类型<select
-            v-model="filters.embeddingInputType"
-            :disabled="catalog.busy"
-            @change="catalog.resetPage()"
+      <div
+        class="space-y-3 rounded-xl border border-border bg-surface-subtle/60 p-3.5"
+        role="group"
+        aria-label="模型筛选"
+      >
+        <div class="flex flex-wrap items-end gap-3">
+          <div class="grid min-w-[170px] flex-1 gap-1.5">
+            <label :for="kindId" class="text-xs font-medium text-muted-foreground">模型种类</label>
+            <Select
+              :id="kindId"
+              v-model="filters.kind"
+              size="sm"
+              class="w-full"
+              :options="kindFilterOptions"
+              placeholder="全部类型"
+              :disabled="catalog.busy"
+              @change="changeKind"
+            />
+          </div>
+          <div v-if="filters.kind === 'embedding'" class="grid min-w-[170px] flex-1 gap-1.5">
+            <label :for="embeddingId" class="text-xs font-medium text-muted-foreground">
+              Embedding 输入类型
+            </label>
+            <Select
+              :id="embeddingId"
+              v-model="filters.embeddingInputType"
+              size="sm"
+              class="w-full"
+              :options="embeddingOptions"
+              placeholder="全部输入类型"
+              :disabled="catalog.busy"
+              @change="catalog.resetPage()"
+            />
+          </div>
+          <div class="grid min-w-[170px] flex-1 gap-1.5">
+            <label :for="enabledId" class="text-xs font-medium text-muted-foreground"
+              >启用状态</label
+            >
+            <Select
+              :id="enabledId"
+              v-model="filters.enabled"
+              size="sm"
+              class="w-full"
+              :options="enabledOptions"
+              placeholder="全部启用状态"
+              :disabled="catalog.busy"
+              @change="catalog.resetPage()"
+            />
+          </div>
+          <div class="grid min-w-[170px] flex-1 gap-1.5">
+            <label :for="availabilityId" class="text-xs font-medium text-muted-foreground"
+              >可用状态</label
+            >
+            <Select
+              :id="availabilityId"
+              v-model="filters.availability"
+              size="sm"
+              class="w-full"
+              :options="availabilityOptions"
+              placeholder="全部可用状态"
+              :disabled="catalog.busy"
+              @change="catalog.resetPage()"
+            />
+          </div>
+          <Button
+            variant="outline"
+            size="sm"
+            type="button"
+            :aria-expanded="moreFilters"
+            @click="moreFilters = !moreFilters"
           >
-            <option value="">全部输入类型</option>
-            <option value="text">纯文本</option>
-            <option value="multimodal">文本与图片</option>
-          </select></label
+            更多筛选{{ filters.access ? ' · 已应用' : '' }}
+          </Button>
+        </div>
+        <div
+          v-show="moreFilters"
+          class="flex flex-wrap items-end gap-3 border-t border-border pt-3"
         >
-        <label
-          >启用状态<select
-            v-model="filters.enabled"
-            :disabled="catalog.busy"
-            @change="catalog.resetPage()"
-          >
-            <option value="">全部启用状态</option>
-            <option value="true">已启用</option>
-            <option value="false">已停用</option>
-          </select></label
-        >
-        <label
-          >可用状态<select
-            v-model="filters.availability"
-            :disabled="catalog.busy"
-            @change="catalog.resetPage()"
-          >
-            <option value="">全部可用状态</option>
-            <option v-for="(label, key) in availabilityLabels" :key="key" :value="key">
-              {{ label }}
-            </option>
-          </select></label
-        >
-        <label
-          >创建者关系<select
-            v-model="filters.access"
-            :disabled="catalog.busy"
-            @change="catalog.resetPage()"
-          >
-            <option value="">全部创建者</option>
-            <option value="owned">本人创建</option>
-            <option value="shared">他人共享</option>
-          </select></label
-        >
+          <div class="grid min-w-[180px] max-w-[260px] flex-1 gap-1.5">
+            <label :for="accessId" class="text-xs font-medium text-muted-foreground"
+              >创建者关系</label
+            >
+            <Select
+              :id="accessId"
+              v-model="filters.access"
+              size="sm"
+              class="w-full"
+              :options="accessOptions"
+              placeholder="全部创建者"
+              :disabled="catalog.busy"
+              @change="catalog.resetPage()"
+            />
+          </div>
+        </div>
       </div>
     </template>
-    <ModelColumn label="模型 / 来源" min-width="200">
-      <template #default="{ row: model }">
-        <strong>{{ model.displayName }}</strong><small class="model-key">{{
-          model.modelKey
-        }}</small>
-        <small
-          >{{ model.providerName }} · {{ model.scope === 'personal' ? '个人' : '团队共享' }}</small
-        >
-      </template>
-    </ModelColumn>
-    <ModelColumn label="种类与允许能力" min-width="160">
-      <template #default="{ row: model }">
-        {{ kindLabels[model.kind] }}
-        <div class="model-capability-tags">
-          <span v-for="capability in model.capabilities" :key="capability">{{
-            capabilityLabels[capability]
-          }}</span>
-        </div>
-        <small v-if="model.kind === 'embedding'">{{
-          model.embeddingInputType === 'multimodal' ? '文本与图片' : '纯文本'
-        }}</small>
-      </template>
-    </ModelColumn>
-    <ModelColumn label="状态与请求策略" min-width="160">
-      <template #default="{ row: model }">
-        <span class="design-pill" :class="{ failed: model.availability !== 'available' }">{{
-          availabilityLabels[model.availability]
-        }}</span><small
-          >额外重试 {{ model.extraRetries }} 次 · 超时 {{ model.timeoutSeconds }} 秒</small
-        ><small>{{ model.apiMode }}</small>
-      </template>
-    </ModelColumn>
-    <ModelColumn label="最近能力测试" min-width="160">
-      <template #default="{ row: model }">
-        {{ lastTestText(model.lastTest, '不支持所选测试')
-        }}<small v-if="model.lastTest">{{ formatDateTime(model.lastTest.startedAt) }}</small>
-      </template>
-    </ModelColumn>
-    <ModelColumn label="操作" min-width="240">
-      <template #default="{ row: model }">
-        <div class="row-actions provider-row-actions">
-          <ElButton
-            v-for="action in rowActions(model)"
-            :key="action.mode"
-            class="text-button"
-            :aria-label="action.label"
-            :title="action.title"
-            :disabled="action.disabled"
-            native-type="button"
-            link
-            @click="catalog.open(model.id, $event, action.mode)"
+
+    <TableHeader>
+      <TableRow>
+        <TableHead class="w-[26%]">模型 / 来源</TableHead>
+        <TableHead class="w-[26%]">种类与允许能力</TableHead>
+        <TableHead class="w-[18%]">状态与请求策略</TableHead>
+        <TableHead class="w-[13%]">最近能力测试</TableHead>
+        <TableHead class="w-[190px]">操作</TableHead>
+      </TableRow>
+    </TableHeader>
+    <TableBody>
+      <TableRow
+        v-for="model in catalog.items"
+        :key="model.id"
+        :data-selected="(catalog.editorOpen && catalog.editingId === model.id) || undefined"
+      >
+        <TableCell class="space-y-1 min-w-0">
+          <strong class="block font-semibold text-foreground [overflow-wrap:anywhere] break-all">
+            {{ model.displayName }}
+          </strong>
+          <span
+            class="model-key block font-mono text-xs text-muted-foreground [overflow-wrap:anywhere] break-all"
           >
-            {{ action.text }}
-          </ElButton>
-        </div>
-      </template>
-    </ModelColumn>
+            {{ model.modelKey }}
+          </span>
+          <span class="block text-xs text-muted-foreground [overflow-wrap:anywhere]">
+            {{ model.providerName }} · {{ model.scope === 'personal' ? '个人' : '团队共享' }}
+          </span>
+        </TableCell>
+        <TableCell class="space-y-1.5">
+          <span class="block text-sm text-foreground">{{ kindLabels[model.kind] }}</span>
+          <div class="flex flex-wrap gap-1">
+            <Badge v-for="capability in model.capabilities" :key="capability" tone="neutral">
+              {{ capabilityLabels[capability] }}
+            </Badge>
+          </div>
+          <span v-if="model.kind === 'embedding'" class="block text-xs text-muted-foreground">
+            {{ model.embeddingInputType === 'multimodal' ? '文本与图片' : '纯文本' }}
+          </span>
+        </TableCell>
+        <TableCell class="space-y-1">
+          <div>
+            <Badge :tone="availabilityTones[model.availability]">
+              {{ availabilityLabels[model.availability] }}
+            </Badge>
+          </div>
+          <span class="block text-xs text-muted-foreground">
+            额外重试 {{ model.extraRetries }} 次 · 超时 {{ model.timeoutSeconds }} 秒
+          </span>
+          <span class="block font-mono text-xs text-muted-foreground">{{ model.apiMode }}</span>
+        </TableCell>
+        <TableCell class="space-y-1">
+          <span class="block text-sm text-foreground">
+            {{ lastTestText(model.lastTest, '不支持所选测试') }}
+          </span>
+          <span v-if="model.lastTest" class="block text-xs text-muted-foreground whitespace-nowrap">
+            {{ formatDateTime(model.lastTest.startedAt) }}
+          </span>
+        </TableCell>
+        <TableCell class="whitespace-nowrap">
+          <div class="provider-row-actions flex flex-wrap items-center gap-1.5">
+            <Button
+              v-for="action in rowActions(model)"
+              :key="action.mode"
+              :variant="action.mode === 'delete' ? 'ghost' : 'outline'"
+              size="sm"
+              :class="
+                action.mode === 'delete'
+                  ? 'text-[var(--status-danger-fg)] hover:bg-[var(--status-danger-bg)]'
+                  : ''
+              "
+              :aria-label="action.label"
+              :title="action.title"
+              :disabled="action.disabled"
+              type="button"
+              @click="catalog.open(model.id, $event, action.mode)"
+            >
+              {{ action.text }}
+            </Button>
+          </div>
+        </TableCell>
+      </TableRow>
+    </TableBody>
+
     <template #footer>
-      <p class="design-notice">
+      <p
+        class="rounded-xl border border-border bg-surface-subtle/60 px-4 py-2.5 text-xs leading-relaxed text-muted-foreground"
+      >
         保存配置不会发起收费请求。能力声明与测试结论分别记录；目录导入的模型默认停用，测试不会自动启用或调整顺序。
       </p>
       <AiModelEditor
@@ -143,12 +214,25 @@
   </AiResourceCatalog>
 </template>
 <script setup lang="ts">
-import { reactive } from 'vue'
-import { ElButton, ElTableColumn } from 'element-plus'
+import { reactive, ref, useId } from 'vue'
 import type { AiModel } from '@aippt/protocol/types'
+import Badge from '@/components/ui/Badge.vue'
+import Button from '@/components/ui/Button.vue'
+import Select from '@/components/ui/Select.vue'
+import TableBody from '@/components/ui/TableBody.vue'
+import TableCell from '@/components/ui/TableCell.vue'
+import TableHead from '@/components/ui/TableHead.vue'
+import TableHeader from '@/components/ui/TableHeader.vue'
+import TableRow from '@/components/ui/TableRow.vue'
 import { formatDateTime } from '../shared/format'
 import { useAiAccess } from './ai-access'
-import { availabilityLabels, capabilityLabels, kindLabels, lastTestText } from './ai-labels'
+import {
+  availabilityLabels,
+  availabilityTones,
+  capabilityLabels,
+  kindLabels,
+  lastTestText,
+} from './ai-labels'
 import AiModelEditor from './AiModelEditor.vue'
 import AiResourceCatalog from './AiResourceCatalog.vue'
 import { useResourceCatalog } from './resource-catalog'
@@ -165,6 +249,35 @@ const filters = reactive({
   availability: '',
   access: '',
 })
+const moreFilters = ref(false),
+  kindId = useId(),
+  embeddingId = useId(),
+  enabledId = useId(),
+  availabilityId = useId(),
+  accessId = useId()
+const kindFilterOptions = [
+  { label: '全部类型', value: '' },
+  ...Object.entries(kindLabels).map(([value, label]) => ({ label, value })),
+]
+const embeddingOptions = [
+  { label: '全部输入类型', value: '' },
+  { label: '纯文本', value: 'text' },
+  { label: '文本与图片', value: 'multimodal' },
+]
+const enabledOptions = [
+  { label: '全部启用状态', value: '' },
+  { label: '已启用', value: 'true' },
+  { label: '已停用', value: 'false' },
+]
+const availabilityOptions = [
+  { label: '全部可用状态', value: '' },
+  ...Object.entries(availabilityLabels).map(([value, label]) => ({ label, value })),
+]
+const accessOptions = [
+  { label: '全部创建者', value: '' },
+  { label: '本人创建', value: 'owned' },
+  { label: '他人共享', value: 'shared' },
+]
 const catalog = useResourceCatalog<AiModel, Mode>({
   path: '/ai/models',
   schema: 'AiModelList',
@@ -223,21 +336,4 @@ function rowActions(model: AiModel): RowAction[] {
     },
   ]
 }
-// 列组件独立于表格推导类型，显式绑定行类型才能保留单元格的严格检查。
-const ModelColumn = ElTableColumn<AiModel>
 </script>
-<style scoped>
-.model-capability-tags {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 5px;
-  margin: 6px 0;
-}
-.model-capability-tags > span {
-  padding: 2px 7px;
-  border-radius: 4px;
-  background: #eef1f6;
-  color: #52647d;
-  font-size: 13px;
-}
-</style>

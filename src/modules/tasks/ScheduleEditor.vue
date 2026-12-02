@@ -1,278 +1,470 @@
 <template>
-  <EditorDrawer
-    class="schedule-editor"
+  <Sheet
+    class="max-w-[min(900px,calc(100vw-80px))]"
     labelledby="schedule-editor-title"
-    size="min(900px, calc(100vw - 80px))"
     :collapsed="collapsed"
     :aria-busy="editor.busy"
     @dismiss="close"
     @closed="emit('settled')"
   >
-    <header>
-      <div class="schedule-editor-title">
-        <h2 id="schedule-editor-title" tabindex="-1">{{ title }}</h2>
-        <!-- 状态放在固定的标题栏里：表单滚到哪里都看得到，出现和消失也不会把正在填写的表单顶来顶去。 -->
-        <span v-if="editor.unknown" class="design-pill failed" role="status">保存结果待确认</span>
-        <span v-else-if="editor.dirty && canManage" class="design-pill" role="status"
-          >有未保存的修改</span
-        >
-      </div>
-      <div class="row-actions">
-        <ElButton
-          :disabled="refreshing || editor.busy"
-          title="重新核对权限，并刷新定时任务列表和可选文稿"
-          native-type="button"
-          @click="emit('refresh')"
-        >
-          刷新
-        </ElButton>
-        <ElButton
-          :disabled="!!closeReason"
-          :title="closeReason || undefined"
-          native-type="button"
-          @click="close"
-        >
-          关闭
-        </ElButton>
-      </div>
-    </header>
-    <template v-if="!editor.ready">
-      <p v-if="editor.error" class="error" role="alert">{{ editor.error }}</p>
-      <p v-if="editor.busy" class="muted">正在读取定时规则…</p>
-      <ElButton v-else native-type="button" @click="run(editor.open)">重新读取定时规则</ElButton>
-    </template>
-    <template v-else>
-      <p v-if="!canManage" class="design-notice" role="status">
-        当前账号可查看定时任务，修改需要定时任务管理权限。
-      </p>
-      <form @submit.prevent="run(editor.save)">
-        <fieldset class="schedule-fields" :disabled="editor.frozen">
-          <legend class="sr-only">定时规则</legend>
-          <label>任务名称<input v-model="editor.draft.name" maxlength="120" required /></label>
-          <div class="deck-field">
-            <label
-              >目标文稿<select v-model="editor.draft.deckId" required>
-                <option value="" disabled>选择我的文稿</option>
-                <option v-if="editor.deckUnlisted" :value="editor.draft.deckId">
-                  {{ decks.busy ? '正在读取文稿…' : '当前目标文稿（名称未读到）' }}
-                </option>
-                <option v-for="deck in decks.options" :key="deck.id" :value="deck.id">
-                  {{ deck.title }}
-                </option>
-              </select></label
-            >
-            <LoadMoreButton v-if="decks.nextCursor" :disabled="decks.busy" @click="decks.more">
-              加载更多文稿
-            </LoadMoreButton>
-            <p v-if="!canReadDecks" class="muted">没有读取文稿的权限，无法选择目标文稿。</p>
-            <div v-else-if="decks.error" class="error" role="alert">
-              <p>{{ decks.error }}</p>
-              <ElButton :disabled="decks.busy" native-type="button" @click="decks.reload">
-                重新读取文稿
-              </ElButton>
-            </div>
-          </div>
-          <label
-            >任务功能<select v-model="editor.draft.capability">
-              <option
-                v-for="capability in scheduleCapabilities"
-                :key="capability"
-                :value="capability"
-              >
-                {{ taskCapabilityLabel(capability) }}
-              </option>
-            </select></label
+    <div class="space-y-5">
+      <header class="flex flex-wrap items-start justify-between gap-4 border-b border-border pb-4">
+        <div class="flex flex-wrap items-center gap-2.5 min-w-0">
+          <h2
+            id="schedule-editor-title"
+            tabindex="-1"
+            class="text-lg font-semibold text-foreground focus:outline-none"
           >
-          <label
-            >执行类型<select v-model="editor.draft.kind">
-              <option value="cron">周期执行</option>
-              <option value="once">执行一次</option>
-            </select></label
-          >
-          <template v-if="editor.draft.kind === 'cron'">
-            <label
-              >重复规则<select v-model="editor.repeat">
-                <option v-for="(name, preset) in repeatLabels" :key="preset" :value="preset">
-                  {{ name }}
-                </option>
-                <option value="custom">高级 Cron 规则</option>
-              </select></label
-            >
-            <label v-if="editor.repeat !== 'custom'"
-              >执行时刻<input v-model="editor.repeatTime" type="time" required
-            /></label>
-            <label v-else
-              >Cron 规则<input
-                v-model="editor.draft.cron"
-                placeholder="0 9 * * 1-5"
-                required
-              /><small>依次为分钟、小时、日、月、星期；示例为工作日 09:00。</small></label
-            >
-          </template>
-          <label v-else
-            >执行时间（本机时区）<input
-              v-model="editor.localRunAt"
-              type="datetime-local"
-              step="1"
-              required
-            /><small>{{ browserTimezone }}；保存时转换为带时区的时间。</small></label
-          >
-          <label
-            >周期规则时区<input
-              v-model="editor.draft.timezone"
-              list="schedule-timezones"
-              placeholder="Asia/Shanghai"
-              required
-            /><small>周期规则按此时区计算；夏令时重复时刻执行一次，缺失时刻记录跳过。</small></label
-          >
-          <datalist id="schedule-timezones">
-            <option value="Asia/Shanghai">中国标准时间</option>
-            <option value="Asia/Singapore">新加坡时间</option>
-            <option value="Asia/Tokyo">日本时间</option>
-            <option value="Europe/London">伦敦时间</option>
-            <option value="America/New_York">纽约时间</option>
-            <option value="UTC">协调世界时</option>
-          </datalist>
-          <details class="wide" :open="editor.advancedOpen">
-            <summary>高级规则：生效边界与冲突处理</summary>
-            <div class="schedule-fields">
-              <label
-                >开始边界（可选）<input
-                  v-model="editor.localStartsAt"
-                  type="datetime-local"
-                  step="1"
-              /></label>
-              <label
-                >结束边界（可选）<input v-model="editor.localEndsAt" type="datetime-local" step="1"
-              /></label>
-              <label
-                >漏跑处理<select v-model="editor.draft.misfirePolicy">
-                  <option value="skip">跳过已错过的触发</option>
-                  <option value="run_once">恢复时补最近一次</option>
-                </select></label
-              >
-              <label
-                >前次未结束时<select v-model="editor.draft.overlapPolicy">
-                  <option value="skip">跳过本次</option>
-                  <option value="queue_one">保留一个待执行任务</option>
-                </select></label
-              >
-            </div>
-            <p class="muted">
-              边界按本机时区（{{
-                browserTimezone
-              }}）填写。已经设置的边界只能改成新的时间，不能清空。
-            </p>
-          </details>
-          <label
-            >作用范围<select v-model="editor.draft.scope">
-              <option value="deck">整份文稿</option>
-              <option value="page">指定页面</option>
-              <option value="object">指定对象</option>
-            </select></label
-          >
-          <template v-if="editor.draft.scope !== 'deck'">
-            <label v-if="editor.target"
-              >选择页面<select v-model="editor.pageSelection" multiple>
-                <option v-for="page in editor.target.pages" :key="page.id" :value="page.id">
-                  {{ page.label }}
-                </option></select
-              ><small>按住 Ctrl 点选可以选多页。</small></label
-            >
-            <label v-if="editor.target && editor.draft.scope === 'object'" class="wide"
-              >选择对象<select v-model="editor.objectSelection" multiple>
-                <option v-for="item in editor.targetObjects" :key="item.id" :value="item.id">
-                  {{ item.label }}
-                </option></select
-              ><small v-if="!editor.targetObjects.length"
-                >先选择页面，这里会列出所选页面里的对象。</small
-              ></label
-            >
-            <p v-if="editor.targetBusy" class="muted wide">正在读取页面列表…</p>
-            <div v-if="editor.targetError" class="target-error wide" role="status">
-              <p class="muted">{{ editor.targetError }}</p>
-              <ElButton native-type="button" @click="editor.readTarget">重新读取页面</ElButton>
-            </div>
-            <details class="wide">
-              <summary>高级目标身份</summary>
-              <label>页面 ID（用逗号分隔）<input v-model="editor.draft.pageIds" /></label>
-              <label v-if="editor.draft.scope === 'object'"
-                >对象 ID（用逗号分隔）<input v-model="editor.draft.objectIds"
-              /></label>
-            </details>
-          </template>
-          <label class="wide"
-            >任务指令<textarea
-              v-model="editor.draft.prompt"
-              rows="3"
-              placeholder="例如：核对数据单位与图表说明"
-            ></textarea>
-          </label>
-          <label class="checkbox wide"
-            ><input v-model="editor.draft.enabled" type="checkbox" />启用未来触发</label
-          >
-          <p class="muted wide">
-            停用不取消已经受理的任务。每次触发读取当前资料范围并重新检查权限。
-          </p>
-        </fieldset>
-        <!-- 操作的结果紧挨着操作按钮：点完保存，原因和下一步就在眼前，不必滚回抽屉顶部找。 -->
-        <p v-if="editor.error" class="error" role="alert">{{ editor.error }}</p>
-        <p v-if="editor.notice" class="design-notice" role="status">{{ editor.notice }}</p>
-        <p v-if="editor.unknown" class="error">
-          保存结果尚未确认。请{{ editor.scheduleId ? '核对当前规则' : '重试原创建请求' }}后继续。
-        </p>
-        <div class="editor-actions">
-          <ElButton
-            v-if="canManage"
-            :disabled="!!editor.saveReason"
-            :title="editor.saveReason || undefined"
-            native-type="submit"
-            type="primary"
-          >
-            {{ editor.scheduleId ? '保存定时规则' : '创建定时任务' }}
-          </ElButton>
-          <ElButton
-            v-if="editor.unknown && !editor.scheduleId"
-            :disabled="editor.busy"
-            native-type="button"
-            @click="run(editor.retryCreate)"
-          >
-            重试原创建请求
-          </ElButton>
-          <ElButton
-            v-if="editor.scheduleId"
-            :disabled="editor.busy"
-            native-type="button"
-            @click="run(editor.readCurrent)"
-          >
-            {{ editor.unknown ? '核对当前规则' : '读取当前规则并保留草稿' }}
-          </ElButton>
+            {{ title }}
+          </h2>
+          <!-- 状态放在固定的标题栏里：表单滚到哪里都看得到，出现和消失也不会把正在填写的表单顶来顶去。 -->
+          <Badge v-if="editor.unknown" tone="danger" role="status">保存结果待确认</Badge>
+          <Badge v-else-if="editor.dirty && canManage" tone="brand" role="status">
+            有未保存的修改
+          </Badge>
         </div>
-      </form>
-      <div v-if="editor.current" class="schedule-current">
-        <p>
-          当前规则：{{ editor.current.name }} · {{ editor.current.enabled ? '已启用' : '已停用' }} ·
-          {{ describeRule(editor.current) }}
-        </p>
-        <p>
-          下次本地时间：{{
-            editor.current.calculation.nextLocalTime?.replace('T', ' ') ?? '无未来触发'
-          }}（{{ editor.current.timezone }}）
-        </p>
-      </div>
-      <ScheduleHistory
-        v-if="editor.scheduleId"
-        :schedule-id="editor.scheduleId"
-        :can-read-tasks="canReadTasks"
-      />
-    </template>
-  </EditorDrawer>
+        <div class="flex shrink-0 items-center gap-2">
+          <Button
+            variant="outline"
+            size="sm"
+            :disabled="refreshing || editor.busy"
+            title="重新核对权限，并刷新定时任务列表和可选文稿"
+            @click="emit('refresh')"
+          >
+            刷新
+          </Button>
+          <Button
+            variant="outline"
+            size="sm"
+            :disabled="!!closeReason"
+            :title="closeReason || undefined"
+            @click="close"
+          >
+            关闭
+          </Button>
+        </div>
+      </header>
+      <template v-if="!editor.ready">
+        <Alert v-if="editor.error" tone="error">{{ editor.error }}</Alert>
+        <p v-if="editor.busy" class="text-sm text-muted-foreground">正在读取定时规则…</p>
+        <Button v-else variant="outline" size="sm" @click="run(editor.open)">
+          重新读取定时规则
+        </Button>
+      </template>
+      <template v-else>
+        <Alert v-if="!canManage" tone="info" role="status">
+          当前账号可查看定时任务，修改需要定时任务管理权限。
+        </Alert>
+        <form class="space-y-4" @submit.prevent="submitSchedule">
+          <fieldset class="grid grid-cols-1 gap-4 sm:grid-cols-2" :disabled="editor.frozen">
+            <legend class="sr-only">定时规则</legend>
+            <div class="min-w-0 space-y-1.5">
+              <label :for="ids.name" class="block text-xs font-medium text-muted-foreground">
+                任务名称
+              </label>
+              <Input
+                :id="ids.name"
+                v-model="editor.draft.name"
+                :disabled="editor.frozen"
+                maxlength="120"
+                required
+              />
+            </div>
+            <div class="min-w-0 space-y-2">
+              <div class="space-y-1.5">
+                <label :for="ids.deck" class="block text-xs font-medium text-muted-foreground">
+                  目标文稿
+                </label>
+                <Select
+                  :id="ids.deck"
+                  v-model="editor.draft.deckId"
+                  :disabled="editor.frozen"
+                  :options="deckOptions"
+                  placeholder="选择我的文稿"
+                  class="w-full"
+                />
+              </div>
+              <LoadMoreButton v-if="decks.nextCursor" :disabled="decks.busy" @click="decks.more">
+                加载更多文稿
+              </LoadMoreButton>
+              <p v-if="!canReadDecks" class="text-xs text-muted-foreground">
+                没有读取文稿的权限，无法选择目标文稿。
+              </p>
+              <Alert v-else-if="decks.error" tone="error">
+                <div class="flex flex-wrap items-center justify-between gap-2">
+                  <span>{{ decks.error }}</span>
+                  <Button variant="outline" size="sm" :disabled="decks.busy" @click="decks.reload">
+                    重新读取文稿
+                  </Button>
+                </div>
+              </Alert>
+            </div>
+            <div class="min-w-0 space-y-1.5">
+              <label :for="ids.capability" class="block text-xs font-medium text-muted-foreground">
+                任务功能
+              </label>
+              <Select
+                :id="ids.capability"
+                v-model="editor.draft.capability"
+                :disabled="editor.frozen"
+                :options="capabilityOptions"
+                class="w-full"
+              />
+            </div>
+            <div class="min-w-0 space-y-1.5">
+              <label :for="ids.kind" class="block text-xs font-medium text-muted-foreground">
+                执行类型
+              </label>
+              <Select
+                :id="ids.kind"
+                v-model="editor.draft.kind"
+                :disabled="editor.frozen"
+                :options="kindOptions"
+                class="w-full"
+              />
+            </div>
+            <template v-if="editor.draft.kind === 'cron'">
+              <div class="min-w-0 space-y-1.5">
+                <label :for="ids.repeat" class="block text-xs font-medium text-muted-foreground">
+                  重复规则
+                </label>
+                <Select
+                  :id="ids.repeat"
+                  v-model="editor.repeat"
+                  :disabled="editor.frozen"
+                  :options="repeatOptions"
+                  class="w-full"
+                />
+              </div>
+              <div v-if="editor.repeat !== 'custom'" class="min-w-0 space-y-1.5">
+                <label
+                  :for="ids.repeatTime"
+                  class="block text-xs font-medium text-muted-foreground"
+                >
+                  执行时刻
+                </label>
+                <Input
+                  :id="ids.repeatTime"
+                  v-model="editor.repeatTime"
+                  :disabled="editor.frozen"
+                  type="time"
+                  required
+                />
+              </div>
+              <div v-else class="min-w-0 space-y-1.5">
+                <label :for="ids.cron" class="block text-xs font-medium text-muted-foreground">
+                  Cron 规则
+                </label>
+                <Input
+                  :id="ids.cron"
+                  v-model="editor.draft.cron"
+                  :disabled="editor.frozen"
+                  placeholder="0 9 * * 1-5"
+                  required
+                />
+                <small class="block text-xs leading-relaxed text-muted-foreground">
+                  依次为分钟、小时、日、月、星期；示例为工作日 09:00。
+                </small>
+              </div>
+            </template>
+            <div v-else class="min-w-0 space-y-1.5">
+              <label :for="ids.runAt" class="block text-xs font-medium text-muted-foreground">
+                执行时间（本机时区）
+              </label>
+              <Input
+                :id="ids.runAt"
+                v-model="editor.localRunAt"
+                :disabled="editor.frozen"
+                type="datetime-local"
+                step="1"
+                required
+              />
+              <small class="block text-xs leading-relaxed text-muted-foreground">
+                {{ browserTimezone }}；保存时转换为带时区的时间。
+              </small>
+            </div>
+            <div class="min-w-0 space-y-1.5">
+              <label :for="ids.timezone" class="block text-xs font-medium text-muted-foreground">
+                周期规则时区
+              </label>
+              <Input
+                :id="ids.timezone"
+                v-model="editor.draft.timezone"
+                :disabled="editor.frozen"
+                list="schedule-timezones"
+                placeholder="Asia/Shanghai"
+                required
+              />
+              <small class="block text-xs leading-relaxed text-muted-foreground">
+                周期规则按此时区计算；夏令时重复时刻执行一次，缺失时刻记录跳过。
+              </small>
+            </div>
+            <datalist id="schedule-timezones">
+              <option value="Asia/Shanghai">中国标准时间</option>
+              <option value="Asia/Singapore">新加坡时间</option>
+              <option value="Asia/Tokyo">日本时间</option>
+              <option value="Europe/London">伦敦时间</option>
+              <option value="America/New_York">纽约时间</option>
+              <option value="UTC">协调世界时</option>
+            </datalist>
+            <Accordion v-model="advancedRuleOpen" class="sm:col-span-2">
+              <AccordionItem value="advanced" title="高级规则：生效边界与冲突处理">
+                <div class="space-y-3">
+                  <div class="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                    <div class="min-w-0 space-y-1.5">
+                      <label
+                        :for="ids.startsAt"
+                        class="block text-xs font-medium text-muted-foreground"
+                      >
+                        开始边界（可选）
+                      </label>
+                      <Input
+                        :id="ids.startsAt"
+                        v-model="editor.localStartsAt"
+                        :disabled="editor.frozen"
+                        type="datetime-local"
+                        step="1"
+                      />
+                    </div>
+                    <div class="min-w-0 space-y-1.5">
+                      <label
+                        :for="ids.endsAt"
+                        class="block text-xs font-medium text-muted-foreground"
+                      >
+                        结束边界（可选）
+                      </label>
+                      <Input
+                        :id="ids.endsAt"
+                        v-model="editor.localEndsAt"
+                        :disabled="editor.frozen"
+                        type="datetime-local"
+                        step="1"
+                      />
+                    </div>
+                    <div class="min-w-0 space-y-1.5">
+                      <label
+                        :for="ids.misfire"
+                        class="block text-xs font-medium text-muted-foreground"
+                      >
+                        漏跑处理
+                      </label>
+                      <Select
+                        :id="ids.misfire"
+                        v-model="editor.draft.misfirePolicy"
+                        :disabled="editor.frozen"
+                        :options="misfireOptions"
+                        class="w-full"
+                      />
+                    </div>
+                    <div class="min-w-0 space-y-1.5">
+                      <label
+                        :for="ids.overlap"
+                        class="block text-xs font-medium text-muted-foreground"
+                      >
+                        前次未结束时
+                      </label>
+                      <Select
+                        :id="ids.overlap"
+                        v-model="editor.draft.overlapPolicy"
+                        :disabled="editor.frozen"
+                        :options="overlapOptions"
+                        class="w-full"
+                      />
+                    </div>
+                  </div>
+                  <p class="text-xs text-muted-foreground">
+                    边界按本机时区（{{
+                      browserTimezone
+                    }}）填写。已经设置的边界只能改成新的时间，不能清空。
+                  </p>
+                </div>
+              </AccordionItem>
+            </Accordion>
+            <div class="min-w-0 space-y-1.5">
+              <label :for="ids.scope" class="block text-xs font-medium text-muted-foreground">
+                作用范围
+              </label>
+              <Select
+                :id="ids.scope"
+                v-model="editor.draft.scope"
+                :disabled="editor.frozen"
+                :options="scopeOptions"
+                class="w-full"
+              />
+            </div>
+            <template v-if="editor.draft.scope !== 'deck'">
+              <div v-if="editor.target" class="min-w-0 space-y-1.5">
+                <label :for="ids.pages" class="block text-xs font-medium text-muted-foreground">
+                  选择页面
+                </label>
+                <MultiSelect
+                  :id="ids.pages"
+                  v-model="editor.pageSelection"
+                  :disabled="editor.frozen"
+                  :options="pageOptions"
+                  placeholder="选择页面"
+                />
+                <small class="block text-xs text-muted-foreground">可从下拉列表多选页面。</small>
+              </div>
+              <div
+                v-if="editor.target && editor.draft.scope === 'object'"
+                class="sm:col-span-2 min-w-0 space-y-1.5"
+              >
+                <label :for="ids.objects" class="block text-xs font-medium text-muted-foreground">
+                  选择对象
+                </label>
+                <MultiSelect
+                  :id="ids.objects"
+                  v-model="editor.objectSelection"
+                  :disabled="editor.frozen"
+                  :options="objectOptions"
+                  placeholder="选择对象"
+                />
+                <small
+                  v-if="!editor.targetObjects.length"
+                  class="block text-xs text-muted-foreground"
+                >
+                  先选择页面，这里会列出所选页面里的对象。
+                </small>
+              </div>
+              <p v-if="editor.targetBusy" class="sm:col-span-2 text-xs text-muted-foreground">
+                正在读取页面列表…
+              </p>
+              <div
+                v-if="editor.targetError"
+                class="sm:col-span-2 flex flex-wrap items-center gap-3"
+                role="status"
+              >
+                <p class="text-xs text-muted-foreground">{{ editor.targetError }}</p>
+                <Button variant="outline" size="sm" @click="editor.readTarget">
+                  重新读取页面
+                </Button>
+              </div>
+              <Accordion v-model="advancedTargetOpen" class="sm:col-span-2">
+                <AccordionItem value="target" title="高级目标身份">
+                  <div class="space-y-3">
+                    <div class="min-w-0 space-y-1.5">
+                      <label
+                        :for="ids.pageIds"
+                        class="block text-xs font-medium text-muted-foreground"
+                      >
+                        页面 ID（用逗号分隔）
+                      </label>
+                      <Input
+                        :id="ids.pageIds"
+                        v-model="editor.draft.pageIds"
+                        :disabled="editor.frozen"
+                      />
+                    </div>
+                    <div v-if="editor.draft.scope === 'object'" class="min-w-0 space-y-1.5">
+                      <label
+                        :for="ids.objectIds"
+                        class="block text-xs font-medium text-muted-foreground"
+                      >
+                        对象 ID（用逗号分隔）
+                      </label>
+                      <Input
+                        :id="ids.objectIds"
+                        v-model="editor.draft.objectIds"
+                        :disabled="editor.frozen"
+                      />
+                    </div>
+                  </div>
+                </AccordionItem>
+              </Accordion>
+            </template>
+            <div class="sm:col-span-2 min-w-0 space-y-1.5">
+              <label :for="ids.prompt" class="block text-xs font-medium text-muted-foreground">
+                任务指令
+              </label>
+              <Textarea
+                :id="ids.prompt"
+                v-model="editor.draft.prompt"
+                :disabled="editor.frozen"
+                :rows="3"
+                placeholder="例如：核对数据单位与图表说明"
+              />
+            </div>
+            <div class="sm:col-span-2">
+              <Checkbox v-model="editor.draft.enabled" :disabled="editor.frozen">
+                启用未来触发
+              </Checkbox>
+            </div>
+            <p class="sm:col-span-2 text-xs text-muted-foreground">
+              停用不取消已经受理的任务。每次触发读取当前资料范围并重新检查权限。
+            </p>
+          </fieldset>
+          <!-- 操作的结果紧挨着操作按钮：点完保存，原因和下一步就在眼前，不必滚回抽屉顶部找。 -->
+          <Alert v-if="editor.error" tone="error">{{ editor.error }}</Alert>
+          <Alert v-if="editor.notice" tone="info" role="status">{{ editor.notice }}</Alert>
+          <Alert v-if="editor.unknown" tone="error">
+            保存结果尚未确认。请{{ editor.scheduleId ? '核对当前规则' : '重试原创建请求' }}后继续。
+          </Alert>
+          <div class="flex flex-wrap items-center gap-2.5">
+            <Button
+              v-if="canManage"
+              :disabled="!!editor.saveReason"
+              :title="editor.saveReason || undefined"
+              type="submit"
+            >
+              {{ editor.scheduleId ? '保存定时规则' : '创建定时任务' }}
+            </Button>
+            <Button
+              v-if="editor.unknown && !editor.scheduleId"
+              variant="secondary"
+              :disabled="editor.busy"
+              @click="run(editor.retryCreate)"
+            >
+              重试原创建请求
+            </Button>
+            <Button
+              v-if="editor.scheduleId"
+              variant="outline"
+              :disabled="editor.busy"
+              @click="run(editor.readCurrent)"
+            >
+              {{ editor.unknown ? '核对当前规则' : '读取当前规则并保留草稿' }}
+            </Button>
+          </div>
+        </form>
+        <div
+          v-if="editor.current"
+          class="space-y-1 rounded-xl border border-primary/20 bg-primary/5 p-4 text-sm leading-relaxed text-foreground"
+        >
+          <p>
+            当前规则：{{ editor.current.name }} ·
+            {{ editor.current.enabled ? '已启用' : '已停用' }} ·
+            {{ describeRule(editor.current) }}
+          </p>
+          <p>
+            下次本地时间：{{
+              editor.current.calculation.nextLocalTime?.replace('T', ' ') ?? '无未来触发'
+            }}（{{ editor.current.timezone }}）
+          </p>
+        </div>
+        <ScheduleHistory
+          v-if="editor.scheduleId"
+          :schedule-id="editor.scheduleId"
+          :can-read-tasks="canReadTasks"
+        />
+      </template>
+    </div>
+  </Sheet>
 </template>
 <script setup lang="ts">
-import { computed, watch } from 'vue'
-import { ElButton } from 'element-plus'
+import { computed, ref, useId, watch } from 'vue'
+import Accordion from '@/components/ui/Accordion.vue'
+import AccordionItem from '@/components/ui/AccordionItem.vue'
+import Alert from '@/components/ui/Alert.vue'
+import Badge from '@/components/ui/Badge.vue'
+import Button from '@/components/ui/Button.vue'
+import Checkbox from '@/components/ui/Checkbox.vue'
+import Input from '@/components/ui/Input.vue'
+import MultiSelect from '@/components/ui/MultiSelect.vue'
+import Select from '@/components/ui/Select.vue'
+import Sheet from '@/components/ui/Sheet.vue'
+import Textarea from '@/components/ui/Textarea.vue'
 import { holdFocus } from '../shared/focus'
-import EditorDrawer from '../ui/EditorDrawer.vue'
 import LoadMoreButton from '../ui/LoadMoreButton.vue'
 import type { ScheduleCreation } from './schedule-create-recovery'
 import { browserTimezone, describeRule, repeatLabels, scheduleCapabilities } from './schedule-rule'
@@ -324,6 +516,82 @@ const editor = useScheduleEditor({
   onUnavailable: (message) => emit('unavailable', message),
 })
 
+const ids = {
+  name: useId(),
+  deck: useId(),
+  capability: useId(),
+  kind: useId(),
+  repeat: useId(),
+  repeatTime: useId(),
+  cron: useId(),
+  runAt: useId(),
+  timezone: useId(),
+  startsAt: useId(),
+  endsAt: useId(),
+  misfire: useId(),
+  overlap: useId(),
+  scope: useId(),
+  pages: useId(),
+  objects: useId(),
+  pageIds: useId(),
+  objectIds: useId(),
+  prompt: useId(),
+}
+const deckOptions = computed(() => {
+  const items = props.decks.options.map((deck) => ({ label: deck.title, value: deck.id }))
+  if (editor.deckUnlisted && editor.draft.deckId) {
+    items.unshift({
+      label: props.decks.busy ? '正在读取文稿…' : '当前目标文稿（名称未读到）',
+      value: editor.draft.deckId,
+    })
+  }
+  return items
+})
+const capabilityOptions = scheduleCapabilities.map((capability) => ({
+  label: taskCapabilityLabel(capability),
+  value: capability,
+}))
+const pageOptions = computed(() =>
+  (editor.target?.pages ?? []).map((page) => ({ label: page.label, value: page.id }))
+)
+const objectOptions = computed(() =>
+  editor.targetObjects.map((item) => ({ label: item.label, value: item.id }))
+)
+const kindOptions = [
+  { label: '周期执行', value: 'cron' as const },
+  { label: '执行一次', value: 'once' as const },
+]
+const repeatOptions = [
+  ...Object.entries(repeatLabels).map(([value, label]) => ({
+    label,
+    value: value as keyof typeof repeatLabels,
+  })),
+  { label: '高级 Cron 规则', value: 'custom' as const },
+]
+const misfireOptions = [
+  { label: '跳过已错过的触发', value: 'skip' as const },
+  { label: '恢复时补最近一次', value: 'run_once' as const },
+]
+const overlapOptions = [
+  { label: '跳过本次', value: 'skip' as const },
+  { label: '保留一个待执行任务', value: 'queue_one' as const },
+]
+const scopeOptions = [
+  { label: '整份文稿', value: 'deck' as const },
+  { label: '指定页面', value: 'page' as const },
+  { label: '指定对象', value: 'object' as const },
+]
+const advancedRuleOpen = ref<string[]>(editor.advancedOpen ? ['advanced'] : [])
+const advancedTargetOpen = ref<string[]>([])
+watch(
+  () => editor.advancedOpen,
+  (opened) => {
+    if (opened && !advancedRuleOpen.value.includes('advanced')) {
+      advancedRuleOpen.value = ['advanced']
+    }
+  }
+)
+
 const title = computed(() => {
   if (!editor.scheduleId) return '新建定时任务'
   return canManage.value ? '编辑定时任务' : '定时任务详情'
@@ -339,6 +607,12 @@ async function run(action: () => Promise<unknown>) {
   await action()
   void releaseFocus()
 }
+async function submitSchedule() {
+  await run(editor.save)
+  if (!editor.draft.deckId) {
+    document.getElementById(ids.deck)?.focus()
+  }
+}
 
 watch(
   (): ScheduleEditorStatus => ({
@@ -352,68 +626,3 @@ watch(
 )
 void editor.open()
 </script>
-<style scoped>
-.schedule-editor-title {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 8px 12px;
-  min-width: 0;
-}
-.schedule-fields {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 16px;
-}
-.schedule-fields > .wide {
-  grid-column: 1 / -1;
-}
-.schedule-fields small {
-  color: var(--ui-muted);
-  font-size: 14px;
-  line-height: 1.6;
-}
-.schedule-fields select[multiple] {
-  min-height: 132px;
-}
-.schedule-fields summary {
-  padding: 10px 0;
-  color: var(--ui-muted);
-  cursor: pointer;
-}
-.schedule-fields details > :is(label, .schedule-fields) {
-  margin-top: 12px;
-}
-.schedule-fields details > p {
-  margin: 12px 0 0;
-}
-.deck-field {
-  display: grid;
-  gap: 8px;
-  align-content: start;
-  min-width: 0;
-}
-.deck-field > p {
-  margin: 0;
-}
-.target-error {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 8px 12px;
-}
-.target-error p {
-  margin: 0;
-}
-.schedule-current {
-  padding: 12px 16px;
-  margin: 24px 0 0;
-  border-radius: 6px;
-  background: #edf3fc;
-  font-size: 15px;
-  line-height: 1.7;
-}
-.schedule-current p {
-  margin: 0;
-}
-</style>

@@ -6,52 +6,58 @@
     :trigger="trigger"
     @close="emit('close')"
   >
-    <p class="muted">
+    <p class="text-sm text-muted-foreground leading-relaxed">
       {{
         selectedTemplate
-          ? '按此版本创建个人文稿，保留模板环境，正文从空白开始。'
-          : '创建个人空白文稿，随后可在文稿会话中继续创作。'
+          ? '已关联所选版式模板，正文将从空白画布开始编辑。'
+          : '创建一份空白演示文稿，随后可在工作室与 AI 对话或直接排版。'
       }}
+      <span
+        v-if="templateVersionId"
+        class="mt-1 block font-mono text-xs text-muted-foreground break-all"
+      >
+        模板版本：{{ templateVersionId }}
+      </span>
     </p>
-    <p v-if="selectedTemplate" class="muted">模板版本：{{ selectedTemplate }}</p>
-    <form @submit.prevent="create">
-      <label
-        >文稿名称<input
+    <form class="space-y-4" @submit.prevent="create">
+      <div class="grid gap-1.5">
+        <label for="deck-create-name" class="text-sm font-medium text-foreground">文稿名称</label>
+        <Input
+          id="deck-create-name"
           v-model="title"
-          required
-          maxlength="160"
+          :maxlength="160"
           autofocus
           :disabled="busy || !!pending"
-      /></label>
-      <p v-if="error" class="error" role="alert">{{ error }}</p>
-      <p v-if="pending" class="design-notice" role="status">
+          placeholder="输入演示文稿标题"
+        />
+      </div>
+
+      <Alert v-if="error" tone="error">{{ error }}</Alert>
+      <Alert v-if="pending" tone="info" live-role="status">
         上次创建结果尚未确认。核对时复用原请求，不会再创建一份文稿。
-      </p>
-      <footer>
-        <ElButton
+      </Alert>
+
+      <footer class="flex items-center justify-end gap-2.5 pt-2">
+        <Button
           v-if="pending"
-          native-type="button"
-          type="primary"
+          :loading="busy"
           :disabled="busy || !canCreate || unreadable"
           @click="reconcile"
         >
           {{ busy ? '正在核对…' : '核对上次创建' }}
-        </ElButton>
-        <ElButton
-          v-else
-          native-type="submit"
-          type="primary"
-          :disabled="busy || !canCreate || unreadable"
-        >
-          {{ busy ? '正在创建…' : selectedTemplate ? '从模板创建文稿' : '创建空白文稿' }}
-        </ElButton>
+        </Button>
+        <Button v-else type="submit" :loading="busy" :disabled="busy || !canCreate || unreadable">
+          {{ busy ? '正在创建…' : selectedTemplate ? '基于模板新建' : '创建并打开' }}
+        </Button>
       </footer>
     </form>
   </DeckDialog>
 </template>
 <script setup lang="ts">
-import { ElButton } from 'element-plus'
 import type { Deck } from '@aippt/protocol/types'
+import Alert from '@/components/ui/Alert.vue'
+import Button from '@/components/ui/Button.vue'
+import Input from '@/components/ui/Input.vue'
 import DeckDialog from './DeckDialog.vue'
 import { useDeckCreate } from './use-deck-create'
 
@@ -60,7 +66,9 @@ const props = defineProps<{
   templateVersionId?: string
   templateWorkspaceId?: string
 }>()
+
 const emit = defineEmits<{ close: []; created: [deck: Deck] }>()
+
 const { canCreate, title, busy, error, pending, unreadable, selectedTemplate, create, reconcile } =
   useDeckCreate(props, (deck) => {
     emit('created', deck)

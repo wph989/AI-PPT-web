@@ -1,38 +1,45 @@
 <!DOCTYPE html>
 <html lang="zh-CN">
   <head>
-    <meta charset="UTF-8">
-    <link rel="icon" href="/favicon.ico">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <meta name="description" content="整理资料、与 AI 协作，在同一空间完成演示文稿。" />
-    <title>页序 - 演示文稿创作工作台</title>
+    <meta charset="UTF-8" />
+    <link rel="icon" href="/favicon.ico" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="description" content="整理资料、与 AI 协作，在清爽画布工作台完成演示文稿。" />
+    <title>页序 - 演示文稿创作工作室</title>
 
     <style>
+      html,
+      body {
+        margin: 0;
+        background-color: #fbfbfa;
+        color: #1a1917;
+      }
       .first-screen-loading {
-        width: 200px;
+        width: 220px;
         height: 200px;
         position: fixed;
         top: 50%;
         left: 50%;
         margin-top: -100px;
-        margin-left: -100px;
+        margin-left: -110px;
         display: flex;
         flex-direction: column;
         justify-content: center;
         align-items: center;
       }
       .first-screen-loading-spinner {
-        width: 36px;
-        height: 36px;
-        border: 3px solid #2563c6;
+        width: 32px;
+        height: 32px;
+        border: 2.5px solid #4f46e5;
         border-top-color: transparent;
         border-radius: 50%;
         box-sizing: border-box;
-        animation: spinner .8s linear infinite;
+        animation: spinner 0.8s linear infinite;
       }
       .first-screen-loading-text {
-        margin-top: 20px;
-        color: #5f6c7b;
+        margin-top: 16px;
+        color: #57534e;
+        font-size: 14px;
       }
       @keyframes spinner {
         to {
@@ -40,7 +47,6 @@
         }
       }
       @media (prefers-reduced-motion: reduce) {
-        /* 放慢而不是停止，仍能看出页面正在加载。 */
         .first-screen-loading-spinner {
           animation-duration: 6s;
         }
@@ -51,7 +57,7 @@
     <div id="app">
       <div class="first-screen-loading" role="status">
         <div class="first-screen-loading-spinner"></div>
-        <div class="first-screen-loading-text">正在加载…</div>
+        <div class="first-screen-loading-text">正在打开创作空间…</div>
       </div>
     </div>
     <script type="module" src="/src/main.ts"></script>

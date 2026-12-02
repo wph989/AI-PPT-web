@@ -1,6 +1,6 @@
 import { fixtureRecoveryKey, protocolResponse } from './protocol-fixture'
 import { expect, test } from '@playwright/test'
-import { navigate, openConversation } from './navigation'
+import { chooseSelectOption, navigate, openConversation } from './navigation'
 import { publicValidator } from '@aippt/protocol/validate'
 import { draftFixture, draftIds } from './page-draft-fixture'
 const id = '00000000-0000-4000-8000-000000000001',
@@ -341,10 +341,10 @@ for (const workspaceId of [undefined, '00000000-0000-4000-8000-000000000099'])
     await expect(page.getByText('面向管理层，解释经营数据', { exact: true })).toBeVisible()
     await expect(page.getByLabel('本次创作方式')).toHaveCount(0)
     await expect(page.getByRole('button', { name: '选择或上传附件', exact: true })).toBeHidden()
-    await page.locator('.message-options summary').focus()
+    await page.locator('.message-options button[aria-expanded]').first().focus()
     await page.keyboard.press('Enter')
     await page.getByRole('button', { name: '选择或上传附件', exact: true }).click()
-    await page.getByLabel('知识库', { exact: true }).selectOption(pageId)
+    await chooseSelectOption(page, page, '知识库', '经营资料库')
     await page.getByRole('button', { name: '选择原件版本', exact: true }).click()
     await page.getByRole('button', { name: '附加此版本', exact: true }).click()
     await expect(page.getByText(/经营旧版.pdf · 版本 1/)).toBeVisible()
@@ -366,7 +366,7 @@ for (const workspaceId of [undefined, '00000000-0000-4000-8000-000000000099'])
     })
     model.contentRevision = 9
     model.pages[0].elements[0].elementRevision = 3
-    await page.getByRole('button', { name: '返回文稿列表', exact: true }).click()
+    await page.getByRole('button', { name: '返回工作台', exact: true }).click()
     await openConversation(page)
     await expect(page.getByLabel('消息', { exact: true })).toHaveValue('解释第一页面向管理层的内容')
     await page.reload()

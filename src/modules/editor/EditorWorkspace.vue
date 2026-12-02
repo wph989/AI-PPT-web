@@ -1,21 +1,23 @@
 <template>
   <section class="editor-workspace" aria-labelledby="editor-title">
-    <EditorHeader
-      ref="header"
-      :model="heading"
-      :panel-open="panelOpen"
-      :active-panel="activePanel"
-      @back="close"
-      @save="saving.save"
-      @play="enterScreening"
-      @panel="emit('panel', $event)"
-      @export="emit('export', $event)"
-      @quality-check="emit('qualityCheck', $event)"
-    />
-    <EditorRibbon
-      :disabled="canvasLocked || !doc.view || !doc.editable || !doc.canEdit"
-      @panel="emit('panel', $event)"
-    />
+    <Teleport to="#editor-top-host" defer>
+      <EditorHeader
+        ref="header"
+        :model="heading"
+        :panel-open="panelOpen"
+        :active-panel="activePanel"
+        @back="close"
+        @save="saving.save"
+        @play="enterScreening"
+        @panel="emit('panel', $event)"
+        @export="emit('export', $event)"
+        @quality-check="emit('qualityCheck', $event)"
+      />
+      <EditorRibbon
+        :disabled="canvasLocked || !doc.view || !doc.editable || !doc.canEdit"
+        @panel="emit('panel', $event)"
+      />
+    </Teleport>
     <div class="editor-feedback">
       <p v-if="doc.error" class="editor-message error" role="alert">{{ doc.error }}</p>
       <p v-if="doc.notice" class="editor-message" role="status">{{ doc.notice }}</p>
@@ -49,9 +51,9 @@
       :view="doc.view"
     />
     <div v-else-if="doc.loadError" class="editor-empty">
-      <div>
-        <p role="alert">文稿没有读取成功：{{ doc.loadError }}</p>
-        <ElButton native-type="button" @click="reload">重新读取</ElButton>
+      <div class="space-y-3">
+        <p role="alert" class="text-sm text-destructive">文稿没有读取成功：{{ doc.loadError }}</p>
+        <Button variant="outline" size="sm" @click="reload">重新读取</Button>
       </div>
     </div>
     <div v-else-if="!doc.loading" class="editor-empty">
@@ -67,11 +69,11 @@
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, onMounted, provide, reactive, ref, watch } from 'vue'
 import { storeToRefs } from 'pinia'
-import { ElButton } from 'element-plus'
 import type { WorkspaceSnapshot } from '@aippt/protocol/types'
 import { indexElements } from '@aippt/protocol/model'
 import { useSlidesStore } from '@/store'
 import useScreening from '@/hooks/useScreening'
+import Button from '@/components/ui/Button.vue'
 import PptistWorkbench from '../../PptistWorkbench.vue'
 import { clientRuntime } from '../shared/runtime-protocol'
 import { useUnloadGuard } from '../shared/unload-guard'
@@ -152,7 +154,7 @@ const status = computed(() => {
   if (saving.saveFailed) return '保存失败 · 本地草稿已保留'
   if (doc.unsavedView || doc.pending)
     return `尚有未保存编辑${doc.pending ? ` · ${doc.pending} 笔待确认` : ''}`
-  return `已保存 · 正文修订 ${doc.revision ?? '待确认'}`
+  return '已保存'
 })
 const saveReason = computed(() => {
   if (unavailable.value) return unavailable.value
@@ -288,27 +290,40 @@ defineExpose({ requestClose: doc.prepareClose, locate, focusSaveVersion })
 </script>
 <style scoped>
 .editor-workspace {
-  /* 与会话共享四行网格，使标题和功能区横跨画布及唯一右侧面板。 */
-  display: contents;
-  color: #172949;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: auto auto minmax(0, 1fr) 28px;
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+  height: 100%;
+  color: var(--foreground);
+  background: var(--secondary);
 }
 .editor-feedback {
-  position: absolute;
-  z-index: 3;
-  top: 202px;
-  left: 190px;
-  max-width: calc(100% - 550px);
-  background: #fff;
-  box-shadow: 0 3px 12px #17294918;
+  grid-row: 1;
+  background: var(--card);
+  border-bottom: 1px solid var(--border);
 }
 .editor-feedback:empty {
   display: none;
 }
 .editor-feedback .editor-message {
-  margin: 8px 18px;
+  margin: 6px 16px;
   font-size: 13px;
 }
-.editor-workspace :deep(.cloud-pptist) {
+.editor-feedback .editor-message.error {
+  padding: 8px 12px;
+  border: 1px solid var(--status-danger-border);
+  border-radius: 8px;
+  background: var(--status-danger-bg);
+  color: var(--status-danger-fg);
+}
+.editor-workspace :deep(.editor-conflict) {
+  grid-row: 2;
+}
+.editor-workspace :deep(.cloud-pptist),
+.editor-workspace :deep(.readonly-document) {
   grid-column: 1;
   grid-row: 3;
   min-width: 0;
@@ -317,14 +332,13 @@ defineExpose({ requestClose: doc.prepareClose, locate, focusSaveVersion })
 }
 .editor-loading,
 .editor-empty {
-  /* 读取中、读取失败与无权限共用画布位置和版式，只有文案与可用动作不同。 */
   grid-column: 1;
   grid-row: 3;
   display: grid;
   place-items: center;
   padding: 32px;
-  background: #edf0f6;
-  color: #52647d;
+  background: var(--secondary);
+  color: var(--muted-foreground);
   text-align: center;
 }
 .editor-empty p {
@@ -334,19 +348,22 @@ defineExpose({ requestClose: doc.prepareClose, locate, focusSaveVersion })
   margin-bottom: 0;
 }
 .editor-statusbar {
-  grid-column: 1 / -1;
+  grid-column: 1;
   grid-row: 4;
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: 0 18px;
-  background: #fff;
-  border-top: 1px solid #dbe3f1;
-  font-size: 13px;
+  padding: 0 16px;
+  background: var(--card);
+  border-top: 1px solid var(--border);
+  color: var(--muted-foreground);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
 }
 .editor-statusbar div {
   display: flex;
   align-items: center;
-  gap: 12px;
+  gap: 8px;
+  color: var(--foreground);
 }
 </style>

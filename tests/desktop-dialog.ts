@@ -8,8 +8,8 @@ export async function checkDesktopDialog(
   name: string
 ) {
   await expect(dialog).toBeVisible()
-  const drawer = await dialog.evaluate((node) => node.classList.contains('el-drawer'))
-  if (!drawer) expect(await dialog.evaluate((node) => node.matches(':modal'))).toBe(true)
+  const drawer = await dialog.evaluate((node) => node.dataset.slot === 'sheet')
+  if (!drawer) expect(await dialog.getAttribute('role')).toMatch(/^(dialog|alertdialog)$/)
   for (const width of [1440, 1920, 2560]) {
     await page.setViewportSize({ width, height: 1000 })
     // 抽屉有滑入动画；等位置稳定后再核对，避免读到动画中途的坐标。

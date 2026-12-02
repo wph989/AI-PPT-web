@@ -1,110 +1,122 @@
 <template>
-  <SurfaceCard
-    as="section"
-    class="task-detail"
+  <component
+    :is="embedded ? 'section' : Card"
+    :class="
+      embedded ? 'task-detail min-w-0 space-y-4' : 'task-detail min-w-0 scroll-mt-6 space-y-4 p-6'
+    "
     aria-labelledby="detail-heading"
     :aria-busy="detail.loading"
   >
-    <header>
-      <div>
-        <h2 id="detail-heading" ref="heading" tabindex="-1">
+    <header class="flex flex-wrap items-start justify-between gap-4">
+      <div class="min-w-0 flex-1 space-y-2">
+        <h2
+          id="detail-heading"
+          ref="heading"
+          tabindex="-1"
+          class="text-lg font-semibold tracking-tight text-foreground focus:outline-none"
+        >
           {{ task ? taskCapabilityLabel(task.capability) : '任务详情' }}
         </h2>
-        <details class="task-detail-id">
-          <summary>任务身份</summary>
-          {{ taskId }}
-        </details>
+        <Accordion v-model="idExpanded">
+          <AccordionItem value="id" title="任务身份">
+            <span class="break-all font-mono text-xs text-muted-foreground">{{ taskId }}</span>
+          </AccordionItem>
+        </Accordion>
       </div>
-      <div class="row-actions">
-        <ElButton
+      <div class="flex flex-wrap items-center gap-2">
+        <Button
+          variant="outline"
+          size="sm"
           :disabled="detail.loading || controls.sending"
-          native-type="button"
           @click="refresh"
         >
           刷新任务详情
-        </ElButton>
-        <ElButton
+        </Button>
+        <Button
           v-if="closable"
+          variant="outline"
+          size="sm"
           :disabled="!!closeReason"
           :title="closeReason || undefined"
-          native-type="button"
           @click="emit('close')"
         >
           返回任务列表
-        </ElButton>
-        <span v-if="task" class="design-pill" :class="{ failed: task.state === 'failed' }">{{
-          taskStateLabels[task.state]
-        }}</span>
+        </Button>
+        <Badge v-if="task" :tone="taskStateTones[task.state]">
+          {{ taskStateLabels[task.state] }}
+        </Badge>
       </div>
     </header>
     <p class="sr-only" role="status">{{ detail.loading ? '正在核对任务详情…' : '' }}</p>
-    <p v-if="!canRead" class="design-notice" role="status">当前没有读取任务的权限。</p>
-    <p v-else-if="!canControl" class="design-notice" role="status">
+    <Alert v-if="!canRead" tone="warning" role="status">当前没有读取任务的权限。</Alert>
+    <Alert v-else-if="!canControl" tone="info" role="status">
       当前账号可查看任务，暂停、恢复、重试或取消需要任务控制权限。
-    </p>
-    <div v-if="records.error" class="error" role="alert">
-      <p>{{ records.error }}</p>
-      <ElButton native-type="button" @click="records.sync">重新读取控制记录</ElButton>
-    </div>
-    <p v-if="controls.error" class="error" role="alert">{{ controls.error }}</p>
-    <p v-if="controls.notice" class="design-notice" role="status">{{ controls.notice }}</p>
-    <p v-if="detail.error" class="error" role="alert">{{ detail.error }}</p>
-    <p v-if="!task && detail.loading">正在读取任务…</p>
+    </Alert>
+    <Alert v-if="records.error" tone="error">
+      <div class="flex flex-wrap items-center justify-between gap-2">
+        <span>{{ records.error }}</span>
+        <Button variant="outline" size="sm" @click="records.sync">重新读取控制记录</Button>
+      </div>
+    </Alert>
+    <Alert v-if="controls.error" tone="error">{{ controls.error }}</Alert>
+    <Alert v-if="controls.notice" tone="info" role="status">{{ controls.notice }}</Alert>
+    <Alert v-if="detail.error" tone="error">{{ detail.error }}</Alert>
+    <p v-if="!task && detail.loading" class="text-sm text-muted-foreground">正在读取任务…</p>
     <template v-if="task">
-      <p class="task-meta">{{ formatDateTime(task.createdAt) }} 创建</p>
-      <details class="task-diagnostics">
-        <summary>执行诊断与检查点</summary>
-        <!-- 检查点有效不代表已结束的任务可以恢复；能做什么始终以服务端给出的可用操作为准。 -->
-        <dl class="checkpoint-grid">
-          <div>
-            <dt>检查点</dt>
-            <dd>
-              {{ checkpointText
-              }}<small v-if="task.checkpoint"
-                >保存于 {{ formatDateTime(task.checkpoint.createdAt) }}</small
-              >
-            </dd>
+      <p class="text-sm text-muted-foreground">{{ formatDateTime(task.createdAt) }} 创建</p>
+      <Accordion v-model="diagExpanded">
+        <AccordionItem value="diagnostics" title="执行诊断与检查点">
+          <!-- 检查点有效不代表已结束的任务可以恢复；能做什么始终以服务端给出的可用操作为准。 -->
+          <div class="space-y-3">
+            <dl class="grid grid-cols-[repeat(auto-fit,minmax(170px,1fr))] gap-4 text-sm">
+              <div>
+                <dt class="text-xs text-muted-foreground">检查点</dt>
+                <dd class="mt-1 break-words text-foreground">
+                  {{ checkpointText }}
+                  <small v-if="task.checkpoint" class="block text-xs text-muted-foreground">
+                    保存于 {{ formatDateTime(task.checkpoint.createdAt) }}
+                  </small>
+                </dd>
+              </div>
+              <div>
+                <dt class="text-xs text-muted-foreground">输入快照版本</dt>
+                <dd class="mt-1 text-foreground">{{ task.planVersion }}</dd>
+              </div>
+              <div>
+                <dt class="text-xs text-muted-foreground">当前任务尝试</dt>
+                <dd class="mt-1 text-foreground">{{ task.attemptNumber }}</dd>
+              </div>
+              <div>
+                <dt class="text-xs text-muted-foreground">处理器</dt>
+                <dd class="mt-1 break-words text-foreground">{{ task.handlerVersion }}</dd>
+              </div>
+            </dl>
+            <p class="text-xs text-muted-foreground">
+              任务身份在重连后保持，状态始终向服务端重新读取。控制请求已受理不代表暂停或取消已经完成。
+            </p>
           </div>
-          <div>
-            <dt>输入快照版本</dt>
-            <dd>{{ task.planVersion }}</dd>
-          </div>
-          <div>
-            <dt>当前任务尝试</dt>
-            <dd>{{ task.attemptNumber }}</dd>
-          </div>
-          <div>
-            <dt>处理器</dt>
-            <dd>{{ task.handlerVersion }}</dd>
-          </div>
-        </dl>
-        <p class="muted">
-          任务身份在重连后保持，状态始终向服务端重新读取。控制请求已受理不代表暂停或取消已经完成。
-        </p>
-      </details>
-      <progress
-        :value="task.progress.completedUnits"
-        :max="task.progress.totalUnits || 1"
+        </AccordionItem>
+      </Accordion>
+      <Progress
+        :percentage="progressPercentage"
+        :status="task.state === 'failed' ? 'exception' : undefined"
         aria-label="已完成执行记录"
-      ></progress>
-      <p role="status">
+      />
+      <p class="text-sm text-foreground" role="status">
         已完成 {{ task.progress.completedUnits }} / {{ task.progress.totalUnits ?? '待确定' }}
         个执行记录
       </p>
-      <p v-if="task.progress.message" class="muted">{{ task.progress.message }}</p>
-      <p v-if="detail.connectionLost" class="design-notice" role="status">
-        实时通知已断开，仍定期按原任务身份核对；可刷新任务详情。
+      <p v-if="task.progress.message" class="text-sm text-muted-foreground">
+        {{ task.progress.message }}
       </p>
-      <p v-if="task.waitReason" class="design-notice">{{ taskWaitMessage(task, canOpenDeck) }}</p>
-      <ElButton
-        v-if="task.deckId && canOpenDeck"
-        native-type="button"
-        type="primary"
-        @click="emit('openDeck', task.deckId)"
-      >
-        打开关联文稿
-      </ElButton>
-      <div v-if="task.waitEpisode" class="design-notice" role="status">
+      <Alert v-if="detail.connectionLost" tone="warning" role="status">
+        实时通知已断开，仍定期按原任务身份核对；可刷新任务详情。
+      </Alert>
+      <Alert v-if="task.waitReason" tone="info">{{ taskWaitMessage(task, canOpenDeck) }}</Alert>
+      <div v-if="task.deckId && canOpenDeck">
+        <Button size="sm" @click="emit('openDeck', task.deckId)">打开关联文稿</Button>
+      </div>
+      <Alert v-if="task.waitEpisode" tone="info" role="status">
         <p v-if="task.waitEpisode.clockState === 'suspended'">
           等待计时已暂停，恢复后继续使用剩余时间。
         </p>
@@ -113,116 +125,156 @@
           等待截止：{{ formatDateTime(task.waitEpisode.expiryDueAt) }}
         </p>
         <p v-if="task.waitEpisode.warningAt">等待已达到告警时间，请处理所需条件。</p>
-      </div>
-      <p v-if="task.error" class="error">{{ task.error.message }}</p>
-      <div v-if="controls.unsettled" class="design-notice">
-        <p>上次控制结果待确认。先核对回执，再继续操作。</p>
-        <ElButton
-          :disabled="!!controls.blocked"
-          :title="controls.blocked || undefined"
-          native-type="button"
-          @click="controls.retry"
-        >
-          核对并重试
-        </ElButton>
-      </div>
-      <div v-else-if="task.allowedActions.length" ref="actionRow" class="task-actions">
-        <ElButton
+      </Alert>
+      <Alert v-if="task.error" tone="error">{{ task.error.message }}</Alert>
+      <Alert v-if="controls.unsettled" tone="warning">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <span>上次控制结果待确认。先核对回执，再继续操作。</span>
+          <Button
+            variant="secondary"
+            size="sm"
+            :disabled="!!controls.blocked"
+            :title="controls.blocked || undefined"
+            @click="controls.retry"
+          >
+            核对并重试
+          </Button>
+        </div>
+      </Alert>
+      <div v-else-if="task.allowedActions.length" ref="actionRow" class="flex flex-wrap gap-2">
+        <Button
           v-for="action in task.allowedActions"
           :key="action"
+          variant="outline"
+          size="sm"
           :data-task-action="action"
           :disabled="!!controls.blocked"
           :title="controls.blocked || undefined"
-          native-type="button"
           @click="controls.request(action)"
         >
           {{ taskActionLabels[action] }}任务
-        </ElButton>
+        </Button>
       </div>
-      <ModalDialog
+      <Dialog
         v-if="controls.confirming"
         role="alertdialog"
-        class="cancel-confirm resource-dialog"
+        class="w-[min(520px,calc(100vw-48px))]"
         labelledby="cancel-heading"
         :trigger="cancelButton()"
         @dismiss="controls.dismissCancel"
       >
-        <h2 id="cancel-heading" tabindex="-1">取消这个任务？</h2>
-        <p>已保存的内容会保留，尚未完成的执行将停止。</p>
-        <div class="page-actions">
-          <ElButton native-type="button" @click="controls.confirmCancel">确认取消</ElButton>
-          <ElButton autofocus native-type="button" @click="controls.dismissCancel">返回</ElButton>
+        <div class="space-y-4">
+          <h2
+            id="cancel-heading"
+            tabindex="-1"
+            class="text-lg font-semibold text-foreground focus:outline-none"
+          >
+            取消这个任务？
+          </h2>
+          <p class="text-sm text-muted-foreground">已保存的内容会保留，尚未完成的执行将停止。</p>
+          <div class="flex flex-wrap items-center justify-end gap-2 pt-2">
+            <Button variant="destructive" @click="controls.confirmCancel">确认取消</Button>
+            <Button variant="outline" autofocus @click="controls.dismissCancel">返回</Button>
+          </div>
         </div>
-      </ModalDialog>
-      <h3 class="execution-heading">执行记录</h3>
-      <p v-if="detail.stepsBusy" role="status">正在读取执行记录…</p>
-      <div v-if="detail.stepsError" class="error" role="alert">
-        <p>{{ detail.stepsError }}</p>
-        <ElButton
-          :disabled="detail.stepsBusy || detail.loading"
-          native-type="button"
-          @click="refresh"
-        >
-          重新读取执行记录
-        </ElButton>
-      </div>
-      <p
-        v-if="!detail.steps.length && !detail.stepsError && !detail.stepsBusy && !detail.loading"
-        class="muted"
-      >
-        当前尚无执行记录。
-      </p>
-      <ol v-if="detail.steps.length" class="step-list">
-        <li v-for="(step, index) in detail.steps" :key="step.id">
-          <span>执行记录 {{ index + 1 }}</span
-          ><span>{{
-            step.state === 'invalidated' ? '执行资格已失效' : taskStateLabels[step.state]
-          }}</span
-          ><small v-if="step.error">{{ step.error.message }}</small>
-        </li>
-      </ol>
-      <LoadMoreButton
-        v-if="detail.stepsCursor"
-        :disabled="detail.stepsBusy || detail.loading"
-        @click="detail.moreSteps"
-      >
-        加载更多执行记录
-      </LoadMoreButton>
-      <h3 class="execution-heading">控制记录</h3>
-      <p v-if="!task.controlReceipts.length" class="muted">暂无控制记录。</p>
-      <template v-else>
-        <!-- 回执记的是受理那一刻的状态：重放同一条命令得到的仍是原回执，不能当成任务现在的状态。 -->
-        <p class="muted">控制回执保留请求受理时的状态；当前执行状态以任务详情为准。</p>
-        <ul class="receipt-list">
-          <li v-for="receipt in task.controlReceipts" :key="receipt.id">
-            <strong>{{ taskActionLabels[receipt.action] }}</strong> · 受理时：{{
-              taskReceiptLabels[receipt.status]
-            }}<small
-              >{{ receipt.id }} · {{ taskStateLabels[receipt.taskState] }} · 修订
-              {{ receipt.taskRevision }}</small
+      </Dialog>
+      <div class="space-y-2 pt-3">
+        <h3 class="text-sm font-semibold text-foreground">执行记录</h3>
+        <p v-if="detail.stepsBusy" class="text-sm text-muted-foreground" role="status">
+          正在读取执行记录…
+        </p>
+        <Alert v-if="detail.stepsError" tone="error">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <span>{{ detail.stepsError }}</span>
+            <Button
+              variant="outline"
+              size="sm"
+              :disabled="detail.stepsBusy || detail.loading"
+              @click="refresh"
             >
-            <p v-if="receipt.reason">{{ receipt.reason }}</p>
+              重新读取执行记录
+            </Button>
+          </div>
+        </Alert>
+        <p
+          v-if="!detail.steps.length && !detail.stepsError && !detail.stepsBusy && !detail.loading"
+          class="text-sm text-muted-foreground"
+        >
+          当前尚无执行记录。
+        </p>
+        <ol v-if="detail.steps.length" class="divide-y divide-border/80">
+          <li
+            v-for="(step, index) in detail.steps"
+            :key="step.id"
+            class="flex flex-wrap items-center justify-between gap-4 py-2.5 text-sm"
+          >
+            <span class="font-medium text-foreground">执行记录 {{ index + 1 }}</span>
+            <span class="text-muted-foreground">
+              {{ step.state === 'invalidated' ? '执行资格已失效' : taskStateLabels[step.state] }}
+            </span>
+            <small v-if="step.error" class="basis-full text-xs text-destructive">
+              {{ step.error.message }}
+            </small>
           </li>
-        </ul>
-      </template>
+        </ol>
+        <LoadMoreButton
+          v-if="detail.stepsCursor"
+          :disabled="detail.stepsBusy || detail.loading"
+          @click="detail.moreSteps"
+        >
+          加载更多执行记录
+        </LoadMoreButton>
+      </div>
+      <div class="space-y-2 pt-3">
+        <h3 class="text-sm font-semibold text-foreground">控制记录</h3>
+        <p v-if="!task.controlReceipts.length" class="text-sm text-muted-foreground">
+          暂无控制记录。
+        </p>
+        <template v-else>
+          <!-- 回执记的是受理那一刻的状态：重放同一条命令得到的仍是原回执，不能当成任务现在的状态。 -->
+          <p class="text-xs text-muted-foreground">
+            控制回执保留请求受理时的状态；当前执行状态以任务详情为准。
+          </p>
+          <ul class="space-y-2 pl-5 text-sm break-words list-disc">
+            <li v-for="receipt in task.controlReceipts" :key="receipt.id">
+              <strong>{{ taskActionLabels[receipt.action] }}</strong> · 受理时：{{
+                taskReceiptLabels[receipt.status]
+              }}
+              <small class="block text-xs text-muted-foreground">
+                {{ receipt.id }} · {{ taskStateLabels[receipt.taskState] }} · 修订
+                {{ receipt.taskRevision }}
+              </small>
+              <p v-if="receipt.reason" class="mt-0.5 text-xs text-muted-foreground">
+                {{ receipt.reason }}
+              </p>
+            </li>
+          </ul>
+        </template>
+      </div>
     </template>
-  </SurfaceCard>
+  </component>
 </template>
 <script setup lang="ts">
 import { computed, onMounted, ref } from 'vue'
-import { ElButton } from 'element-plus'
 import type { Task, TaskAction } from '@aippt/protocol/types'
+import Accordion from '@/components/ui/Accordion.vue'
+import AccordionItem from '@/components/ui/AccordionItem.vue'
+import Alert from '@/components/ui/Alert.vue'
+import Badge from '@/components/ui/Badge.vue'
+import Button from '@/components/ui/Button.vue'
+import Card from '@/components/ui/Card.vue'
+import Dialog from '@/components/ui/Dialog.vue'
+import Progress from '@/components/ui/Progress.vue'
 import { holdFocus } from '../shared/focus'
 import { formatDateTime } from '../shared/format'
 import LoadMoreButton from '../ui/LoadMoreButton.vue'
-import ModalDialog from '../ui/ModalDialog.vue'
-import SurfaceCard from '../ui/SurfaceCard.vue'
 import { useTaskAccess } from './task-access'
 import {
   taskActionLabels,
   taskCapabilityLabel,
   taskReceiptLabels,
   taskStateLabels,
+  taskStateTones,
   taskWaitMessage,
 } from './task-labels'
 import {
@@ -248,6 +300,8 @@ const props = defineProps<{
   records?: TaskControlRecords
   /** 可以返回任务列表。 */
   closable?: boolean
+  /** 是否嵌在外部弹窗内（去掉外层卡片边框）。 */
+  embedded?: boolean
 }>()
 const emit = defineEmits<{
   close: []
@@ -284,6 +338,15 @@ const controls = useTaskControls({
 })
 const task = computed(() => detail.task)
 
+const idExpanded = ref<string[]>([])
+const diagExpanded = ref<string[]>([])
+const progressPercentage = computed(() => {
+  const current = task.value?.progress.completedUnits ?? 0
+  const total = task.value?.progress.totalUnits ?? 1
+  if (!total || total <= 0) return 0
+  return Math.max(0, Math.min(100, Math.round((current / total) * 100)))
+})
+
 const checkpointText = computed(() => {
   const checkpoint = task.value?.checkpoint
   if (!checkpoint) return '尚无检查点'
@@ -308,97 +371,3 @@ onMounted(async () => {
   if ((await detail.open()) && props.intent) controls.request(props.intent)
 })
 </script>
-<style scoped>
-.task-detail {
-  min-width: 0;
-  scroll-margin-top: 24px;
-}
-.task-detail > header {
-  display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: 16px;
-}
-.task-detail-id {
-  color: #52647d;
-  font-size: 13px;
-  overflow-wrap: anywhere;
-}
-.task-meta {
-  color: #52647d;
-  font-size: 15px;
-}
-.task-diagnostics summary {
-  padding: 10px 0;
-  color: var(--ui-muted);
-  cursor: pointer;
-}
-.checkpoint-grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
-  gap: 14px 24px;
-  margin: 4px 0 12px;
-  font-size: 15px;
-}
-.checkpoint-grid dt {
-  color: var(--ui-muted);
-  font-size: 13px;
-}
-.checkpoint-grid dd {
-  margin: 4px 0 0;
-  overflow-wrap: anywhere;
-}
-.checkpoint-grid small {
-  display: block;
-  color: var(--ui-muted);
-  font-size: 13px;
-}
-.task-detail progress {
-  width: 100%;
-  height: 8px;
-  margin: 12px 0;
-  accent-color: #3157d5;
-}
-.task-actions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 10px;
-  margin: 18px 0;
-}
-.cancel-confirm {
-  width: min(560px, calc(100vw - 96px));
-  padding: 24px 28px 28px;
-}
-.cancel-confirm h2 {
-  margin: 0 0 12px;
-  font-size: 21px;
-}
-.cancel-confirm .page-actions {
-  margin-top: 20px;
-}
-.execution-heading {
-  margin-top: 24px;
-}
-.step-list {
-  padding: 0;
-  margin: 20px 0 0;
-  list-style: none;
-}
-.step-list li {
-  display: flex;
-  justify-content: space-between;
-  gap: 16px;
-  padding: 12px 0;
-  border-top: 1px solid #e5e9f1;
-  font-size: 15px;
-}
-.receipt-list {
-  padding-left: 20px;
-  overflow-wrap: anywhere;
-}
-.receipt-list small {
-  display: block;
-  color: #52647d;
-  font-size: 13px;
-}
-</style>

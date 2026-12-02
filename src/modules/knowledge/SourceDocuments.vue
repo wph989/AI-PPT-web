@@ -1,96 +1,114 @@
 <template>
-  <section class="source-panel" aria-labelledby="sources-title" @keydown.esc.stop="close">
-    <div class="source-workspace-heading">
-      <header class="source-heading">
-        <div>
-          <component :is="standalone ? 'h1' : 'h2'" id="sources-title" ref="heading" tabindex="-1">
+  <section class="min-w-0 space-y-5" aria-labelledby="sources-title" @keydown.esc.stop="close">
+    <div class="space-y-4">
+      <header class="source-workspace-heading flex flex-wrap items-start justify-between gap-4">
+        <div class="min-w-0 flex-1 break-words">
+          <component
+            :is="standalone ? 'h1' : 'h2'"
+            id="sources-title"
+            ref="heading"
+            tabindex="-1"
+            class="text-xl font-semibold tracking-tight text-foreground focus:outline-none"
+          >
             {{ knowledge.name }} · 资料
           </component>
-          <p class="muted">
+          <p class="mt-1 text-sm text-muted-foreground">
             {{ knowledge.description || '原件与解析版本独立保留，新版失败继续使用旧有效版。' }}
           </p>
         </div>
-        <div class="source-actions">
-          <slot name="settings" /><ElButton
+        <div class="flex shrink-0 flex-wrap items-center gap-2">
+          <slot name="settings" />
+          <Button
+            variant="outline"
+            size="sm"
             :disabled="!!lockCause"
             :title="lockCause ? `暂时不能返回知识库：${lockCause.text}。` : undefined"
             @click="close"
-            native-type="button"
-            >返回知识库</ElButton
           >
+            返回知识库
+          </Button>
         </div>
       </header>
-      <nav class="knowledge-tabs" aria-label="知识库工作区">
-        <ElTabs v-model="activeTab"
-          ><ElTabPane
-            v-for="tab in workspaceTabs"
-            :key="tab.key"
-            :label="tab.label"
-            :name="tab.key"
-        /></ElTabs>
+      <nav aria-label="知识库工作区">
+        <Tabs v-model="activeTab" :items="workspaceTabItems" aria-label="知识库工作区" />
       </nav>
     </div>
-    <SurfaceCard as="div" class="source-workspace-content">
-      <p v-if="lockCause?.tab && lockCause.tab !== activeTab" class="design-notice" role="status">
-        {{ lockCause.text }}，处理之前不能返回知识库，也不能操作文档列表。
-        <ElButton native-type="button" @click="activeTab = lockCause?.tab || activeTab">
-          前往“{{ lockCause.label }}”页签处理
-        </ElButton>
-      </p>
-      <p v-if="error" class="error" role="alert">{{ error }}</p>
-      <section
-        v-if="activeTab === 'overview'"
-        class="knowledge-summary"
-        aria-label="当前知识库总览"
-      >
-        <h2>库总览</h2>
-        <p>{{ knowledge.description || '暂无知识库说明。' }}</p>
-        <dl>
-          <div>
-            <dt>文档</dt>
-            <dd>{{ knowledge.documentCount }} 份</dd>
+    <Card class="source-workspace-content min-w-0 space-y-5 p-6">
+      <Alert v-if="lockCause?.tab && lockCause.tab !== activeTab" tone="warning" role="status">
+        <div class="flex flex-wrap items-center justify-between gap-3">
+          <span>{{ lockCause.text }}，处理之前不能返回知识库，也不能操作文档列表。</span>
+          <Button variant="outline" size="sm" @click="activeTab = lockCause?.tab || activeTab">
+            前往“{{ lockCause.label }}”页签处理
+          </Button>
+        </div>
+      </Alert>
+      <Alert v-if="error" tone="error">{{ error }}</Alert>
+      <section v-if="activeTab === 'overview'" class="space-y-4" aria-label="当前知识库总览">
+        <h2 class="text-base font-semibold text-foreground">库总览</h2>
+        <p class="text-sm text-foreground">{{ knowledge.description || '暂无知识库说明。' }}</p>
+        <dl class="grid grid-cols-1 gap-4 sm:grid-cols-3">
+          <div class="rounded-xl border border-border bg-secondary/45 p-4">
+            <dt class="text-xs text-muted-foreground">文档</dt>
+            <dd class="mt-2 text-xl font-semibold text-foreground">
+              {{ knowledge.documentCount }} 份
+            </dd>
           </div>
-          <div>
-            <dt>已启用文档</dt>
-            <dd>{{ knowledge.enabledDocumentCount ?? '待统计' }}</dd>
+          <div class="rounded-xl border border-border bg-secondary/45 p-4">
+            <dt class="text-xs text-muted-foreground">已启用文档</dt>
+            <dd class="mt-2 text-xl font-semibold text-foreground">
+              {{ knowledge.enabledDocumentCount ?? '待统计' }}
+            </dd>
           </div>
-          <div>
-            <dt>共享范围</dt>
-            <dd>{{ knowledge.visibility === 'private' ? '个人' : '团队共享' }}</dd>
+          <div class="rounded-xl border border-border bg-secondary/45 p-4">
+            <dt class="text-xs text-muted-foreground">共享范围</dt>
+            <dd class="mt-2 text-xl font-semibold text-foreground">
+              {{ knowledge.visibility === 'private' ? '个人' : '团队共享' }}
+            </dd>
           </div>
         </dl>
-        <p class="muted">原件与解析版本独立保留，新版处理失败时继续使用旧有效版本。</p>
+        <p class="text-xs text-muted-foreground">
+          原件与解析版本独立保留，新版处理失败时继续使用旧有效版本。
+        </p>
       </section>
-      <div v-show="activeTab === 'documents'">
-        <header class="source-heading document-heading">
+      <div v-show="activeTab === 'documents'" class="space-y-3">
+        <header class="flex flex-wrap items-start justify-between gap-4">
           <div>
-            <h2>文档</h2>
-            <p class="muted">管理文档，查看处理状态与引用版本。</p>
+            <h2 class="text-base font-semibold text-foreground">文档</h2>
+            <p class="mt-1 text-sm text-muted-foreground">管理文档，查看处理状态与引用版本。</p>
           </div>
-          <ElButton
+          <Button
             aria-haspopup="dialog"
+            size="sm"
             :disabled="!!addBlock"
             :title="addBlock || undefined"
             @click="openUpload($event)"
-            native-type="button"
           >
             ＋ 添加文档
-          </ElButton>
+          </Button>
         </header>
-        <p v-if="canRead && uploadRestriction" class="design-notice" role="status">
+        <Alert v-if="canRead && uploadRestriction" tone="info" role="status">
           {{ uploadRestriction }}
-        </p>
-        <p v-if="upload.recoveryError" class="design-notice" role="alert">
-          {{ upload.recoveryError }}
-          <ElButton :disabled="upload.recovering" @click="upload.recover()" native-type="button">
-            重新读取上传记录
-          </ElButton>
-        </p>
+        </Alert>
+        <Alert v-if="upload.recoveryError" tone="warning" role="alert">
+          <div class="flex flex-wrap items-center justify-between gap-3">
+            <span>{{ upload.recoveryError }}</span>
+            <Button
+              variant="outline"
+              size="sm"
+              :disabled="upload.recovering"
+              @click="upload.recover()"
+            >
+              重新读取上传记录
+            </Button>
+          </div>
+        </Alert>
       </div>
       <!-- 上传窗口关着时，它的结果和待核对的请求留在页面上，任何页签都能看到并处理。 -->
       <template v-if="!upload.open">
-        <p v-if="upload.error" class="error" role="alert">{{ upload.error }}</p>
-        <p v-if="upload.notice" role="status">{{ upload.notice }}</p>
+        <Alert v-if="upload.error" tone="error">{{ upload.error }}</Alert>
+        <p v-if="upload.notice" class="text-sm text-muted-foreground" role="status">
+          {{ upload.notice }}
+        </p>
         <SourceUploadUnknown
           v-if="upload.unknown"
           :upload="upload"
@@ -127,10 +145,14 @@
         @close="closeVersions"
         @failed="versionsFailed"
       />
-      <p v-else-if="activeTab === 'details'" class="design-empty">
-        请从文档列表选择“查看版本”，查看原件、处理结果及解析片段。
-        <ElButton native-type="button" @click="activeTab = 'documents'">选择文档</ElButton>
-      </p>
+      <EmptyState
+        v-else-if="activeTab === 'details'"
+        title="请从文档列表选择“查看版本”，查看原件、处理结果及解析片段。"
+      >
+        <template #actions>
+          <Button variant="outline" @click="activeTab = 'documents'">选择文档</Button>
+        </template>
+      </EmptyState>
       <div v-show="activeTab === 'search'">
         <KnowledgeSearchTrial
           v-if="!readDenied"
@@ -149,24 +171,26 @@
           @locked="indexLocked = $event"
         />
       </div>
-      <section v-if="activeTab === 'policy'" aria-label="权限与数据策略">
-        <h3>权限与数据策略</h3>
-        <p>
+      <section v-if="activeTab === 'policy'" class="space-y-3" aria-label="权限与数据策略">
+        <h3 class="text-base font-semibold text-foreground">权限与数据策略</h3>
+        <p class="text-sm text-foreground">
           {{
             knowledge.visibility === 'private'
               ? '个人知识库，仅当前账号可访问。'
               : '团队共享知识库，按当前团队授权访问。'
           }}
         </p>
-        <p>
+        <p class="text-sm text-foreground">
           资料管理：{{ canBatchManage ? '可管理' : '只读或未授权' }}；原件下载：{{
             canDownload ? '已授权' : '未授权'
           }}。
         </p>
-        <p class="muted">
+        <p class="text-xs text-muted-foreground">
           资料停用后不参与新检索；历史文稿保留固定引用版本。删除先确认引用影响，原件在后台清理。
         </p>
-        <slot name="settings" />
+        <div>
+          <slot name="settings" />
+        </div>
       </section>
       <SourceUploadDialog
         v-if="upload.open"
@@ -175,17 +199,20 @@
         :restriction="uploadRestriction"
         :can-read-task="actions.includes('task.read')"
       />
-    </SurfaceCard>
+    </Card>
   </section>
 </template>
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, shallowRef, watch } from 'vue'
-import { ElButton, ElTabPane, ElTabs } from 'element-plus'
 import type { KnowledgeBase, SourceDocument } from '@aippt/protocol/types'
+import Alert from '@/components/ui/Alert.vue'
+import Button from '@/components/ui/Button.vue'
+import Card from '@/components/ui/Card.vue'
+import EmptyState from '@/components/ui/EmptyState.vue'
+import Tabs from '@/components/ui/Tabs.vue'
 import { isAccessDenied } from '../shared/api'
 import { managesResource } from '../shared/team-admin'
 import { useSession } from '../identity/session'
-import SurfaceCard from '../ui/SurfaceCard.vue'
 import KnowledgeIndexes from './KnowledgeIndexes.vue'
 import KnowledgeSearchTrial from './KnowledgeSearchTrial.vue'
 import SourceDocumentList from './SourceDocumentList.vue'
@@ -193,7 +220,6 @@ import SourceUploadDialog from './SourceUploadDialog.vue'
 import SourceUploadUnknown from './SourceUploadUnknown.vue'
 import SourceVersions from './SourceVersions.vue'
 import { useSourceUpload } from './use-source-upload'
-import './source-workspace.css'
 
 // 一个知识库的资料工作区：决定权限、当前页签和整体占用状态，各页签的内容交给子组件。
 // 同一工作区既用于独立目录，也嵌入会话附件，标题按所在层级呈现。
@@ -212,6 +238,7 @@ const workspaceTabs = [
   { key: 'search', label: '检索测试' },
   { key: 'policy', label: '权限与数据策略' },
 ]
+const workspaceTabItems = workspaceTabs.map((tab) => ({ value: tab.key, label: tab.label }))
 const session = useSession()
 const ownerId = session.me?.user.id ?? ''
 const activeTab = ref('documents'),
@@ -374,60 +401,3 @@ onMounted(() => {
 })
 onBeforeUnmount(() => emit('locked', false))
 </script>
-<style scoped>
-.source-panel {
-  margin-top: 0;
-  min-width: 0;
-}
-.source-workspace-heading,
-.source-workspace-content,
-.source-workspace-content > div {
-  min-width: 0;
-}
-.source-workspace-heading {
-  margin-bottom: 16px;
-  padding: 0;
-}
-.source-workspace-content {
-  /* 工作区已经在页面容器内，底部留白由页面负责，面板外观由共享组件负责。 */
-  margin-bottom: 0;
-}
-.knowledge-summary dl {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 16px;
-  margin: 24px 0;
-}
-.knowledge-summary dl > div {
-  padding: 16px;
-  border: 1px solid var(--ui-border);
-  border-radius: 8px;
-  background: var(--ui-surface);
-}
-.knowledge-summary dt {
-  font-size: 13px;
-  color: var(--ui-muted);
-}
-.knowledge-summary dd {
-  margin: 8px 0 0;
-  font-size: 21px;
-}
-.knowledge-tabs {
-  margin-top: 20px;
-}
-.knowledge-tabs :deep(.el-tabs__content) {
-  display: none;
-}
-.knowledge-tabs :deep(.el-tabs__header) {
-  margin-bottom: 0;
-}
-.document-heading {
-  margin-bottom: 24px;
-}
-.document-heading h2 {
-  margin: 0 0 10px;
-}
-.document-heading p {
-  margin: 0;
-}
-</style>

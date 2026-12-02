@@ -1,27 +1,51 @@
 <template>
-  <section class="attachment-picker" :aria-label="selectedLibraries ? '创作资料' : '本次消息附件'">
-    <div v-show="!managingSources">
-      <h3>{{ selectedLibraries ? '创作资料' : '本次消息附件' }}</h3>
-      <p class="muted">
-        {{
-          selectedLibraries
-            ? '整库使用当前有效资料，单独选择版本可固定原件。'
-            : '选择确切的原件版本。'
-        }}上传资料复用知识库的解析流程，解析完成后再附加。
-      </p>
-      <ul v-if="canRead && modelValue.length">
-        <li v-for="item in modelValue" :key="item.assetId">
-          {{ item.title }} · {{ item.filename }} · 版本 {{ item.version }}
-          <ElButton native-type="button" :disabled="disabled" @click="remove(item.assetId)"
-            >移除附件</ElButton
+  <section
+    class="attachment-picker space-y-3"
+    :aria-label="selectedLibraries ? '创作资料' : '本次消息附件'"
+  >
+    <div v-show="!managingSources" class="space-y-3">
+      <div class="space-y-1">
+        <h3 class="text-sm font-semibold text-foreground">
+          {{ selectedLibraries ? '创作资料' : '本次消息附件' }}
+        </h3>
+        <p class="text-xs text-muted-foreground leading-relaxed">
+          {{
+            selectedLibraries
+              ? '整库使用当前有效资料，单独选择版本可固定原件。'
+              : '选择确切的原件版本。'
+          }}上传资料复用知识库的解析流程，解析完成后再附加。
+        </p>
+      </div>
+
+      <ul v-if="canRead && modelValue.length" class="space-y-1.5 text-xs">
+        <li
+          v-for="item in modelValue"
+          :key="item.assetId"
+          class="flex items-center justify-between gap-2 rounded-lg border border-border bg-secondary/40 px-2.5 py-1.5"
+        >
+          <span class="truncate"
+            >{{ item.title }} · {{ item.filename }} · 版本 {{ item.version }}</span
+          >
+          <Button variant="ghost" size="sm" :disabled="disabled" @click="remove(item.assetId)"
+            >移除附件</Button
           >
         </li>
       </ul>
-      <ul v-if="canRead && selectedLibraries?.length" aria-label="已选整库范围">
-        <li v-for="item in selectedLibraries" :key="item.id">
-          {{ item.name }} · 整个知识库
-          <ElButton
-            native-type="button"
+
+      <ul
+        v-if="canRead && selectedLibraries?.length"
+        aria-label="已选整库范围"
+        class="space-y-1.5 text-xs"
+      >
+        <li
+          v-for="item in selectedLibraries"
+          :key="item.id"
+          class="flex items-center justify-between gap-2 rounded-lg border border-indigo-200 bg-indigo-50/50 px-2.5 py-1.5"
+        >
+          <span class="truncate">{{ item.name }} · 整个知识库</span>
+          <Button
+            variant="ghost"
+            size="sm"
             :disabled="disabled"
             @click="
               emit(
@@ -31,84 +55,108 @@
             "
           >
             移除知识库
-          </ElButton>
+          </Button>
         </li>
       </ul>
-      <ElButton
+
+      <Button
         v-if="!initiallyOpen"
-        native-type="button"
+        variant="outline"
+        size="sm"
         :disabled="disabled || !canRead || uploadLocked"
         @click="toggle"
       >
         {{ opened ? '收起附件选择' : '选择或上传附件' }}
-      </ElButton>
-      <div v-if="opened">
-        <ElButton
-          native-type="button"
-          :disabled="busy || disabled || !canRead || uploadLocked"
-          @click="loadLibraries(false)"
-        >
-          刷新知识库
-        </ElButton>
-        <ElButton
-          v-if="selectedLibraries && actions.includes('knowledge.create')"
-          native-type="button"
-          :disabled="disabled || busy || uploadLocked"
-          @click="openKnowledge"
-        >
-          新建个人知识库
-        </ElButton>
-        <p v-if="!busy && !error && !libraries.length" class="muted">
+      </Button>
+
+      <div v-if="opened" class="space-y-3 pt-1">
+        <div class="flex flex-wrap items-center gap-2">
+          <Button
+            variant="outline"
+            size="sm"
+            :disabled="busy || disabled || !canRead || uploadLocked"
+            @click="loadLibraries(false)"
+          >
+            刷新知识库
+          </Button>
+          <Button
+            v-if="selectedLibraries && actions.includes('knowledge.create')"
+            variant="outline"
+            size="sm"
+            :disabled="disabled || busy || uploadLocked"
+            @click="openKnowledge"
+          >
+            新建个人知识库
+          </Button>
+        </div>
+
+        <p v-if="!busy && !error && !libraries.length" class="text-xs text-muted-foreground">
           还没有可选择的个人知识库，可新建后上传资料。
         </p>
-        <label :for="librarySelectId">知识库</label>
-        <select
-          :id="librarySelectId"
-          v-model="libraryId"
-          :disabled="busy || disabled || uploadLocked"
-          @change="changeLibrary"
-        >
-          <option value="">请选择知识库</option>
-          <option v-for="item in libraries" :key="item.id" :value="item.id">{{ item.name }}</option>
-        </select>
+
+        <div class="grid gap-1.5">
+          <label :for="librarySelectId" class="text-xs font-medium text-foreground">知识库</label>
+          <Select
+            :id="librarySelectId"
+            :model-value="libraryId || undefined"
+            :options="libraryOptions"
+            placeholder="请选择知识库"
+            size="sm"
+            class="w-full"
+            :disabled="busy || disabled || uploadLocked"
+            @update:model-value="updateLibrary"
+          />
+        </div>
+
         <LoadMoreButton
           v-if="libraryCursor"
-          native-type="button"
           :disabled="busy || disabled || uploadLocked"
           @click="loadLibraries(true)"
         >
           加载更多知识库
         </LoadMoreButton>
+
         <template v-if="library">
-          <label v-if="selectedLibraries" class="library-scope">
-            <input
-              type="checkbox"
-              :checked="selectedLibraries.some((item) => item.id === library!.id)"
-              :disabled="
-                disabled ||
-                busy ||
-                (selectedLibraries.length >= 100 &&
-                  !selectedLibraries.some((item) => item.id === library!.id))
-              "
-              @change="selectLibrary"
-            />使用整个知识库：{{ library.name }}
-          </label>
-          <ElButton native-type="button" :disabled="disabled || busy" @click="loadSources(false)">
-            刷新解析状态
-          </ElButton>
-          <ElButton
-            v-if="canManage"
-            native-type="button"
-            :disabled="disabled || uploadLocked"
-            @click="openUpload"
+          <Checkbox
+            v-if="selectedLibraries"
+            class="library-scope"
+            :model-value="librarySelected"
+            :disabled="libraryScopeDisabled"
+            @update:model-value="toggleLibrary"
           >
-            上传与管理资料
-          </ElButton>
-          <ul>
-            <li v-for="item in sources" :key="item.id">
-              {{ item.title }} · {{ sourceNames[item.status] }}
-              <ElButton
-                native-type="button"
+            使用整个知识库：{{ library.name }}
+          </Checkbox>
+
+          <div class="flex flex-wrap items-center gap-2">
+            <Button
+              variant="outline"
+              size="sm"
+              :disabled="disabled || busy"
+              @click="loadSources(false)"
+            >
+              刷新解析状态
+            </Button>
+            <Button
+              v-if="canManage"
+              variant="outline"
+              size="sm"
+              :disabled="disabled || uploadLocked"
+              @click="openUpload"
+            >
+              上传与管理资料
+            </Button>
+          </div>
+
+          <ul class="space-y-1.5 text-xs">
+            <li
+              v-for="item in sources"
+              :key="item.id"
+              class="flex items-center justify-between gap-2 rounded-lg border border-border px-2.5 py-2"
+            >
+              <span class="truncate">{{ item.title }} · {{ sourceNames[item.status] }}</span>
+              <Button
+                variant="outline"
+                size="sm"
                 :disabled="
                   disabled || busy || item.status !== 'available' || item.enabled === false
                 "
@@ -120,46 +168,60 @@
                 @click="loadVersions(item)"
               >
                 选择原件版本
-              </ElButton>
+              </Button>
             </li>
           </ul>
           <LoadMoreButton
             v-if="sourceCursor"
-            native-type="button"
             :disabled="disabled || busy"
             @click="loadSources(true)"
           >
             加载更多资料
           </LoadMoreButton>
-          <p v-if="!sources.length && !busy" class="muted">暂无资料，可先上传并完成解析。</p>
+          <p v-if="!sources.length && !busy" class="text-xs text-muted-foreground">
+            暂无资料，可先上传并完成解析。
+          </p>
         </template>
-        <div v-if="versionSource">
-          <h4>{{ versionSource.title }} · 原件版本</h4>
-          <ul>
-            <li v-for="item in versions" :key="item.id">
-              版本 {{ item.version }} · {{ item.assetName }} ·
-              {{ item.state === 'ready' ? '解析完成' : '尚不可附加' }}
-              <ElButton
-                native-type="button"
+
+        <div
+          v-if="versionSource"
+          class="rounded-xl border border-border bg-secondary/35 p-3 space-y-2"
+        >
+          <h4 class="text-xs font-semibold text-foreground">
+            {{ versionSource.title }} · 原件版本
+          </h4>
+          <ul class="space-y-1.5 text-xs">
+            <li
+              v-for="item in versions"
+              :key="item.id"
+              class="flex items-center justify-between gap-2"
+            >
+              <span class="truncate">
+                版本 {{ item.version }} · {{ item.assetName }} ·
+                {{ item.state === 'ready' ? '解析完成' : '尚不可附加' }}
+              </span>
+              <Button
+                variant="outline"
+                size="sm"
                 :disabled="disabled || busy || !!attachReason(item)"
                 :title="attachReason(item) || undefined"
                 @click="select(item)"
               >
                 附加此版本
-              </ElButton>
+              </Button>
             </li>
           </ul>
           <LoadMoreButton
             v-if="versionCursor"
-            native-type="button"
             :disabled="disabled || busy"
             @click="loadVersions(versionSource, true)"
           >
             加载更多版本
           </LoadMoreButton>
         </div>
-        <p v-if="error" class="error" role="alert">{{ error }}</p>
-        <p v-if="busy" role="status">正在读取附件…</p>
+
+        <p v-if="error" class="text-xs text-destructive" role="alert">{{ error }}</p>
+        <p v-if="busy" role="status" class="text-xs text-muted-foreground">正在读取附件…</p>
       </div>
     </div>
     <SourceDocuments
@@ -183,8 +245,10 @@
   </section>
 </template>
 <script setup lang="ts">
+import Button from '@/components/ui/Button.vue'
+import Checkbox from '@/components/ui/Checkbox.vue'
+import Select from '@/components/ui/Select.vue'
 import LoadMoreButton from '../ui/LoadMoreButton.vue'
-import { ElButton } from 'element-plus'
 
 import {
   computed,
@@ -276,6 +340,18 @@ async function closeKnowledge() {
 }
 const libraryId = ref('')
 const library = computed(() => libraries.value.find((item) => item.id === libraryId.value))
+const libraryOptions = computed(() =>
+  libraries.value.map((item) => ({ label: item.name, value: item.id }))
+)
+const librarySelected = computed(
+  () => !!library.value && !!props.selectedLibraries?.some((item) => item.id === library.value!.id)
+)
+const libraryScopeDisabled = computed(
+  () =>
+    props.disabled ||
+    busy.value ||
+    ((props.selectedLibraries?.length ?? 0) >= 100 && !librarySelected.value)
+)
 const sourceNames: Record<SourceDocument['status'], string> = {
   processing: '解析中',
   available: '可用',
@@ -386,6 +462,10 @@ function closeVersions() {
   versionSource.value = null
   clearVersions()
 }
+function updateLibrary(value: string | number) {
+  libraryId.value = String(value ?? '')
+  changeLibrary()
+}
 function changeLibrary() {
   if (uploadLocked.value) return
   closeVersions()
@@ -447,10 +527,10 @@ function remove(assetId: string) {
       props.modelValue.filter((item) => item.assetId !== assetId)
     )
 }
-function selectLibrary(event: Event) {
+function toggleLibrary(checked: unknown) {
   if (props.disabled || !canRead.value || !library.value || !props.selectedLibraries) return
   const selected = props.selectedLibraries.filter((item) => item.id !== library.value!.id)
-  if ((event.target as HTMLInputElement).checked && selected.length < 100)
+  if (checked === true && selected.length < 100)
     selected.push({ id: library.value.id, name: library.value.name })
   emit('update:selectedLibraries', selected)
 }
@@ -483,8 +563,8 @@ watch(canRead, (allowed) => {
 .attachment-picker {
   margin-block: 16px;
   padding: 16px;
-  border: 1px solid #dce4ef;
-  border-radius: 8px;
+  border: 1px solid var(--ui-border);
+  border-radius: var(--ui-radius);
 }
 .attachment-picker h3 {
   margin-top: 0;
@@ -493,11 +573,8 @@ watch(canRead, (allowed) => {
   margin-block: 10px;
   overflow-wrap: anywhere;
 }
-.attachment-picker button {
+.attachment-picker :deep(.el-button) {
   margin: 4px;
-}
-.attachment-picker select {
-  width: 100%;
 }
 .attachment-picker label[for] {
   display: block;
@@ -506,10 +583,6 @@ watch(canRead, (allowed) => {
 .library-scope {
   display: flex;
   align-items: center;
-  gap: 8px;
   margin: 16px 0;
-}
-.library-scope input {
-  width: auto;
 }
 </style>

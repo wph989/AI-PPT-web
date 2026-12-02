@@ -1,70 +1,79 @@
 <template>
-  <section aria-label="模板生命周期管理" class="lifecycle-panel">
-    <h3>模板管理</h3>
-    <p>停用会阻止新选择，已有文稿继续引用固定版本。本页不提供重新启用的入口，请确认后再停用。</p>
-    <p v-if="!canManage" class="muted">
+  <section aria-label="模板生命周期管理" class="space-y-3 border-b border-border py-4">
+    <h3 class="text-sm font-semibold text-foreground">模板管理</h3>
+    <p class="text-sm text-muted-foreground">
+      停用会阻止新选择，已有文稿继续引用固定版本。本页不提供重新启用的入口，请确认后再停用。
+    </p>
+    <p v-if="!canManage" class="text-sm text-muted-foreground">
       当前仅可查看模板，需要模板管理权限才能调整共享、停用或建立草稿。
     </p>
-    <label
-      >共享范围<select
-        v-model="sharing"
-        aria-label="共享范围"
-        :disabled="!!lockReason || !isOwner"
-        :title="lockReason || (isOwner ? undefined : ownerOnly)"
-      >
-        <option value="personal">个人</option>
-        <option v-for="team in session.workspaces" :key="team.id" :value="team.id">
-          {{ team.name }}
-        </option>
-      </select></label
-    >
-    <ElButton
-      native-type="button"
-      :disabled="!!shareReason"
-      :title="shareReason || undefined"
-      @click="start('share')"
-    >
-      保存共享范围
-    </ElButton>
-    <LoadMoreButton
-      v-if="session.workspaceCursor"
-      :disabled="session.busy || busy || !!pending"
-      @click="session.moreWorkspaces"
-    >
-      加载更多共享团队
-    </LoadMoreButton>
-    <ElButton
-      native-type="button"
-      :disabled="!!deactivateReason"
-      :title="deactivateReason || undefined"
-      @click="start('deactivate')"
-    >
-      停用模板
-    </ElButton>
-    <ElButton
-      native-type="button"
-      :disabled="!!draftReason"
-      :title="draftReason || undefined"
-      @click="start('draft')"
-    >
-      从发布版建立新草稿
-    </ElButton>
-    <ElButton v-if="pending" native-type="button" :disabled="busy" @click="reconcile"
-      >核对原模板操作</ElButton
-    >
-    <p v-if="error" class="error" role="alert">{{ error }}</p>
-    <p v-if="notice" role="status">{{ notice }}</p>
+    <div class="flex flex-wrap items-center gap-3 pt-1">
+      <div class="inline-flex items-center gap-2.5 whitespace-nowrap">
+        <label :for="sharingId" class="text-sm font-medium text-foreground">共享范围</label>
+        <Select
+          :id="sharingId"
+          v-model="sharing"
+          :options="sharingOptions"
+          :disabled="!!lockReason || !isOwner"
+          :title="lockReason || (isOwner ? undefined : ownerOnly)"
+          class="min-w-[160px]"
+        />
+      </div>
+      <div class="flex flex-wrap items-center gap-2">
+        <Button
+          variant="outline"
+          size="sm"
+          :disabled="!!shareReason"
+          :title="shareReason || undefined"
+          @click="start('share')"
+        >
+          保存共享范围
+        </Button>
+        <LoadMoreButton
+          v-if="session.workspaceCursor"
+          :disabled="session.busy || busy || !!pending"
+          @click="session.moreWorkspaces"
+        >
+          加载更多共享团队
+        </LoadMoreButton>
+        <Button
+          variant="outline"
+          size="sm"
+          :disabled="!!deactivateReason"
+          :title="deactivateReason || undefined"
+          @click="start('deactivate')"
+        >
+          停用模板
+        </Button>
+        <Button
+          variant="outline"
+          size="sm"
+          :disabled="!!draftReason"
+          :title="draftReason || undefined"
+          @click="start('draft')"
+        >
+          从发布版建立新草稿
+        </Button>
+        <Button v-if="pending" variant="secondary" size="sm" :disabled="busy" @click="reconcile">
+          核对原模板操作
+        </Button>
+      </div>
+    </div>
+    <Alert v-if="error" tone="error">{{ error }}</Alert>
+    <p v-if="notice" class="text-sm text-muted-foreground" role="status">{{ notice }}</p>
   </section>
 </template>
 <script setup lang="ts">
-import { computed, onBeforeUnmount, ref, watch } from 'vue'
-import { ElButton } from 'element-plus'
+import { computed, onBeforeUnmount, ref, useId, watch } from 'vue'
 import type {
   Accepted,
   NewTemplateVersion,
   Template,
   TemplateSharingInput,
 } from '@aippt/protocol/types'
+import Alert from '@/components/ui/Alert.vue'
+import Button from '@/components/ui/Button.vue'
+import Select from '@/components/ui/Select.vue'
 import { useSession } from '../identity/session'
 import { api, isAccessDenied, isForbidden, isOutcomeUnknown } from '../shared/api'
 import LoadMoreButton from '../ui/LoadMoreButton.vue'
@@ -88,11 +97,16 @@ const emit = defineEmits<{
   denied: []
 }>()
 const session = useSession(),
-  ownerId = session.me?.user.id
+  ownerId = session.me?.user.id,
+  sharingId = useId()
 const sharing = ref(props.template.workspaceId ?? 'personal'),
   busy = ref(false),
   error = ref(''),
   notice = ref('')
+const sharingOptions = computed(() => [
+  { label: '个人', value: 'personal' },
+  ...session.workspaces.map((team) => ({ label: team.name, value: team.id })),
+])
 type Command = {
   kind: 'deactivate' | 'share' | 'draft'
   etag: string
@@ -259,24 +273,3 @@ onBeforeUnmount(() => {
   emit('pending', false)
 })
 </script>
-<style scoped>
-.lifecycle-panel {
-  padding: 16px 0;
-  border-bottom: 1px solid #dbe3f1;
-}
-label {
-  display: inline-flex;
-  align-items: center;
-  gap: 12px;
-  margin-right: 12px;
-  /* 全局表单下拉默认铺满容器，这里按内容展示，避免共享范围标签被挤成两行。 */
-  white-space: nowrap;
-}
-label select {
-  width: auto;
-  min-width: 140px;
-}
-button {
-  margin: 8px 8px 8px 0;
-}
-</style>

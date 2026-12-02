@@ -1,71 +1,85 @@
 <template>
-  <ModalDialog
-    class="pptx-import-workspace"
+  <Dialog
+    open
+    class="pptx-import-workspace w-[min(1280px,calc(100vw-32px))] max-w-none max-h-[92vh]"
     labelledby="pptx-import-title"
     :trigger="trigger"
     @keydown.esc="onEscape"
     @dismiss="close"
   >
-    <header>
-      <div>
-        <h2 id="pptx-import-title" ref="heading" tabindex="-1">{{ file.name }}</h2>
-        <p role="status">{{ status }}</p>
+    <header class="flex items-start justify-between gap-4 pb-3 border-b border-border shrink-0">
+      <div class="min-w-0">
+        <h2
+          id="pptx-import-title"
+          ref="heading"
+          tabindex="-1"
+          class="text-base font-semibold text-foreground truncate focus:outline-none"
+        >
+          {{ file.name }}
+        </h2>
+        <p role="status" class="mt-0.5 text-xs text-muted-foreground">{{ status }}</p>
       </div>
-      <div class="row-actions">
-        <ElButton
+      <div class="flex shrink-0 items-center gap-2">
+        <Button
+          size="sm"
           :disabled="!!exportReason"
           :title="exportReason || undefined"
-          native-type="button"
-          type="primary"
           @click="exportPptx"
         >
           导出 PPTX
-        </ElButton>
-        <ElButton
+        </Button>
+        <Button
+          variant="outline"
+          size="sm"
           :disabled="!!closeReason"
           :title="closeReason || undefined"
-          native-type="button"
           @click="close"
         >
           关闭本地文稿
-        </ElButton>
+        </Button>
       </div>
     </header>
-    <p class="import-note">
-      外部文件默认在浏览器中独立打开，不覆盖原稿。编辑及本地导出由 PPTist
-      完成；如需创建云端独立文稿，请在下方显式提交。
-    </p>
-    <div v-if="error" class="read-failure">
-      <p class="error" role="alert">{{ error }}</p>
-      <ElButton native-type="button" @click="reload">重新读取文件</ElButton>
+
+    <div class="flex-1 min-h-0 overflow-y-auto py-3 space-y-3">
+      <p class="text-xs text-muted-foreground">
+        外部文件默认在浏览器中独立打开，不覆盖原稿。编辑及本地导出由 PPTist
+        完成；如需创建云端独立文稿，请在下方显式提交。
+      </p>
+      <div v-if="error" class="space-y-2">
+        <Alert tone="error">{{ error }}</Alert>
+        <Button variant="outline" size="sm" @click="reload">重新读取文件</Button>
+      </div>
+      <Alert v-if="exportError" tone="error">{{ exportError }}</Alert>
+      <div class="h-[520px] min-h-[420px] rounded-xl border border-border overflow-hidden">
+        <PptistWorkbench
+          ref="workbench"
+          :document="initial"
+          :disabled="busy || !!error || exporting || cloudLocked"
+          local
+          @ready="load"
+          @save="exportPptx"
+        />
+      </div>
+      <CloudDeckImportPanel
+        :file="file"
+        :model-ready="!busy && !error && !!slides.slides.length"
+        :capture-normalized-model="captureNormalizedModel"
+        @locked="cloudLocked = $event"
+        @imported="emit('imported', $event)"
+      />
     </div>
-    <p v-if="exportError" class="error" role="alert">{{ exportError }}</p>
-    <PptistWorkbench
-      ref="workbench"
-      :document="initial"
-      :disabled="busy || !!error || exporting || cloudLocked"
-      local
-      @ready="load"
-      @save="exportPptx"
-    />
-    <CloudDeckImportPanel
-      :file="file"
-      :model-ready="!busy && !error && !!slides.slides.length"
-      :capture-normalized-model="captureNormalizedModel"
-      @locked="cloudLocked = $event"
-      @imported="emit('imported', $event)"
-    />
-  </ModalDialog>
+  </Dialog>
 </template>
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, ref, shallowRef } from 'vue'
-import { ElButton } from 'element-plus'
 import type { DocumentModel } from '@aippt/protocol/types'
+import Alert from '@/components/ui/Alert.vue'
+import Button from '@/components/ui/Button.vue'
+import Dialog from '@/components/ui/Dialog.vue'
 import { useSlidesStore } from '@/store'
 import PptistWorkbench from '../../PptistWorkbench.vue'
 import { documentFromPptistImport, type PptistDocument } from '../editor/pptist-adapter'
 import { useUnloadGuard } from '../shared/unload-guard'
-import ModalDialog from '../ui/ModalDialog.vue'
 import CloudDeckImportPanel from './CloudDeckImportPanel.vue'
 
 /**
@@ -191,12 +205,13 @@ onBeforeUnmount(() => {
   padding: 0;
   overflow-y: auto;
   scroll-padding-block: 16px;
-  border: 1px solid #cbd6e8;
-  border-radius: 12px;
-  color: #172949;
+  border: 1px solid var(--ui-border);
+  border-radius: var(--ui-radius-dialog);
+  color: var(--ui-text);
+  background: var(--ui-white);
 }
 .pptx-import-workspace::backdrop {
-  background: #17294966;
+  background: var(--ui-backdrop);
 }
 header {
   display: flex;
@@ -207,13 +222,13 @@ header {
 }
 h2 {
   margin: 0;
-  font-size: 21px;
+  font-size: var(--ui-text-title);
   overflow-wrap: anywhere;
 }
 header p,
 .import-note {
-  color: #52647d;
-  font-size: 15px;
+  color: var(--ui-muted);
+  font-size: var(--ui-text-control);
 }
 header p {
   margin: 6px 0 0;

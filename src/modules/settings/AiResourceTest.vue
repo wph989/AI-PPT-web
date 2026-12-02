@@ -1,57 +1,85 @@
 <template>
-  <section class="ai-test-section" aria-label="连接与能力测试" :aria-busy="busy">
-    <h3>{{ model ? '能力测试' : '连接测试' }}</h3>
-    <p class="muted">测试当前已保存配置，使用固定样本，只发起一次请求。测试可能产生费用。</p>
-    <p v-if="resource.lastTest" class="muted">
-      最近测试：{{ statusLabels[resource.lastTest.status] }} · {{ resource.lastTest.capability }} ·
-      {{ validityLabels[resource.lastTest.validity.state] }}
-      <span v-if="resource.lastTest.validity.expiresAt">
-        · 有效至 {{ formatDateTime(resource.lastTest.validity.expiresAt) }}</span
-      >
-    </p>
-    <label v-if="model"
-      >测试能力<select v-model="capability" :disabled="busy || unknown || !!taskId">
-        <option v-if="model.kind === 'language'" value="text">文本输出</option>
-        <option
-          v-if="model.kind === 'language' && model.capabilities.includes('image_input')"
-          value="vision"
-        >
-          图片输入
-        </option>
-        <option v-if="model.kind === 'embedding'" value="embedding">文本向量</option>
-        <option v-if="model.kind === 'rerank'" value="rerank">资料重排</option>
-      </select></label
-    >
-    <p v-if="unavailable" class="muted">{{ unavailable }}</p>
-    <p v-if="error" class="error" role="alert">{{ error }}</p>
-    <p v-if="notice" class="design-notice" role="status">{{ notice }}</p>
-    <div class="editor-actions">
-      <ElButton
+  <section
+    class="mt-7 space-y-3 border-t border-border pt-5"
+    aria-label="连接与能力测试"
+    :aria-busy="busy"
+  >
+    <div class="space-y-1">
+      <h3 class="text-sm font-semibold text-foreground">{{ model ? '能力测试' : '连接测试' }}</h3>
+      <p class="text-[13px] text-muted-foreground">
+        测试当前已保存配置，使用固定样本，只发起一次请求。测试可能产生费用。
+      </p>
+      <p v-if="resource.lastTest" class="text-xs text-muted-foreground">
+        最近测试：{{ statusLabels[resource.lastTest.status] }} ·
+        {{ resource.lastTest.capability }} ·
+        {{ validityLabels[resource.lastTest.validity.state] }}
+        <span v-if="resource.lastTest.validity.expiresAt">
+          · 有效至 {{ formatDateTime(resource.lastTest.validity.expiresAt) }}
+        </span>
+      </p>
+    </div>
+
+    <div v-if="model" class="grid max-w-[280px] gap-1.5">
+      <label :for="capabilityId" class="text-xs font-medium text-muted-foreground">测试能力</label>
+      <Select
+        :id="capabilityId"
+        v-model="capability"
+        size="sm"
+        class="w-full"
+        :options="capabilityOptions"
+        :disabled="busy || unknown || !!taskId"
+      />
+    </div>
+
+    <p v-if="unavailable" class="text-[13px] text-muted-foreground">{{ unavailable }}</p>
+    <Alert v-if="error" tone="error" class="my-0">{{ error }}</Alert>
+    <Alert v-if="notice" tone="info" live-role="status" class="my-0">{{ notice }}</Alert>
+
+    <div class="flex flex-wrap items-center gap-2">
+      <Button
         v-if="canTest && !unsupported"
+        variant="outline"
+        size="sm"
         :disabled="busy || unknown || blocked || !!taskId || !resource.enabled"
         :title="blocked ? '当前配置正在保存或等待核对，完成后才能测试' : undefined"
-        native-type="button"
+        type="button"
         @click="start"
       >
         {{ model ? '测试已保存模型' : '开始测试' }}
-      </ElButton>
-      <!-- 原生按钮：原测试按钮禁用后要把焦点交到这里。 -->
-      <button v-if="unknown" ref="retryButton" type="button" :disabled="busy" @click="retry">
+      </Button>
+      <Button
+        v-if="unknown"
+        ref="retryButton"
+        size="sm"
+        type="button"
+        :disabled="busy"
+        @click="retry"
+      >
         核对测试受理结果
-      </button>
-      <ElButton v-if="taskId" :disabled="refreshing" native-type="button" @click="readTask()">
-        刷新测试状态
-      </ElButton>
-      <ElButton
-        v-if="taskId && terminal"
+      </Button>
+      <Button
+        v-if="taskId"
+        variant="outline"
+        size="sm"
         :disabled="refreshing"
-        native-type="button"
+        type="button"
+        @click="readTask()"
+      >
+        刷新测试状态
+      </Button>
+      <Button
+        v-if="taskId && terminal"
+        variant="ghost"
+        size="sm"
+        :disabled="refreshing"
+        type="button"
         @click="taskId = null"
       >
         返回测试
-      </ElButton>
+      </Button>
     </div>
-    <p v-if="taskId" class="muted">
+
+    <p v-if="taskId" class="text-xs text-muted-foreground">
       任务 {{ taskId }}。{{
         terminal
           ? '测试记录保留在任务中心。'
@@ -61,8 +89,7 @@
   </section>
 </template>
 <script setup lang="ts">
-import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue'
-import { ElButton } from 'element-plus'
+import { computed, nextTick, onBeforeUnmount, ref, useId, watch } from 'vue'
 import type {
   Accepted,
   AiModel,
@@ -71,6 +98,9 @@ import type {
   AiTestInput,
   Task,
 } from '@aippt/protocol/types'
+import Alert from '@/components/ui/Alert.vue'
+import Button from '@/components/ui/Button.vue'
+import Select from '@/components/ui/Select.vue'
 import { api, isAccessDenied } from '../shared/api'
 import { useBackgroundPolling } from '../shared/background-polling'
 import { formatDateTime } from '../shared/format'
@@ -120,13 +150,30 @@ const writes = useGuardedWrite<TestCommand>({
   denied: '测试是否受理尚未确认，请核对原请求。',
 })
 const { unknown, error } = writes
-const retryButton = ref<HTMLButtonElement>()
+const retryButton = ref<InstanceType<typeof Button>>(),
+  capabilityId = useId()
 const preparing = ref(false),
   refreshing = ref(false),
   notice = ref(''),
   taskId = ref<string | null>(null),
   terminal = ref(false)
 const capability = ref<AiTestInput['capability']>(testCapabilityOf(props.model?.kind))
+const capabilityOptions = computed<Array<{ label: string; value: AiTestInput['capability'] }>>(
+  () => {
+    if (!props.model) return []
+    if (props.model.kind === 'language') {
+      return [
+        { label: '文本输出', value: 'text' },
+        ...(props.model.capabilities.includes('image_input')
+          ? [{ label: '图片输入', value: 'vision' as const }]
+          : []),
+      ]
+    }
+    if (props.model.kind === 'embedding') return [{ label: '文本向量', value: 'embedding' }]
+    if (props.model.kind === 'rerank') return [{ label: '资料重排', value: 'rerank' }]
+    return []
+  }
+)
 const busy = computed(() => preparing.value || writes.saving.value)
 const unsupported = computed(() => props.model?.kind === 'image_generation')
 /** 不能测试的原因；能测试时为空。 */
@@ -200,8 +247,9 @@ async function send(command: TestCommand) {
   }
   await nextTick()
   // 原测试按钮禁用后焦点会落回 body：只在这时交给核对入口，不抢走用户已经移开的焦点。
-  if (!disposed && unknown.value && document.activeElement === document.body)
-    retryButton.value?.focus()
+  if (!disposed && unknown.value && document.activeElement === document.body) {
+    retryButton.value?.el?.focus()
+  }
   if (outcome.state === 'done') await readTask(true)
 }
 function retry() {
@@ -257,10 +305,3 @@ onBeforeUnmount(() => {
   disposed = true
 })
 </script>
-<style scoped>
-.ai-test-section {
-  margin-top: 28px;
-  padding-top: 20px;
-  border-top: 1px solid var(--ui-border);
-}
-</style>

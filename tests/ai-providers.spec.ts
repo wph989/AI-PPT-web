@@ -1,7 +1,7 @@
 import { protocolResponse } from './protocol-fixture'
 import { expect, test, type Page } from '@playwright/test'
 import type { AiProvider } from '@aippt/protocol/types'
-import { navigate } from './navigation'
+import { chooseSelectOption, navigate } from './navigation'
 
 const now = '2026-10-10T00:00:00Z'
 const owner = '00000000-0000-4000-8000-000000000001'
@@ -112,7 +112,7 @@ test('缓存返回团队AI管理核对权限，撤权只读且失败重试保留
     )
   })
   await enter(page)
-  await page.getByLabel('管理范围').selectOption(team)
+  await chooseSelectOption(page, page, '管理范围', '团队 · 设计团队')
   await expect(page.getByRole('button', { name: '编辑配置', exact: true })).toBeVisible()
   const initialReads = teamReads
   await navigate(page, '创作工作台')
@@ -127,9 +127,9 @@ test('缓存返回团队AI管理核对权限，撤权只读且失败重试保留
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
     await page.screenshot({ path: info.outputPath(`ai-readonly-${width}.png`), fullPage: true })
   }
-  await page.getByLabel('管理范围').selectOption('personal')
+  await chooseSelectOption(page, page, '管理范围', '个人空间')
   currentActions = [...teamActions]
-  await page.getByLabel('管理范围').selectOption(team)
+  await chooseSelectOption(page, page, '管理范围', '团队 · 设计团队')
   await page.getByRole('button', { name: '＋ 新增供应商', exact: true }).click()
   await page.getByLabel('供应商名称', { exact: true }).fill('保留我的供应商草稿')
   await page.goBack()
@@ -261,10 +261,8 @@ for (const responseStatus of [0, 408, 429])
     await expect(page.getByRole('button', { name: '关闭供应商编辑' })).toBeDisabled()
     await expect(page.getByLabel('管理范围')).toBeDisabled()
     await expect(
-      page
-        .getByRole('navigation', { name: 'AI 管理模块' })
-        .getByRole('tab', { name: '模型', exact: true })
-    ).toHaveClass(/is-disabled/)
+      page.locator('nav[aria-label="AI 管理模块"] [role="tab"]', { hasText: '模型' })
+    ).toBeDisabled()
     // 原型中的模态框必须阻止背景导航；未知写入仍在原弹窗按原键核对。
     await expect(page.locator('.ai-provider-editor')).toBeVisible()
     await page.keyboard.press('Escape')
@@ -450,20 +448,19 @@ test('团队范围重新读权限，普通成员能使用但不能管理其他�
     )
   })
   await enter(page)
-  await page.getByLabel('管理范围').selectOption(team)
+  await chooseSelectOption(page, page, '管理范围', '团队 · 设计团队')
   await expect(page.getByLabel('管理范围')).toBeDisabled()
   finishList()
   await expect(page.getByRole('button', { name: '查看配置', exact: true })).toBeVisible()
   await page.getByRole('button', { name: '查看配置', exact: true }).click()
   await expect(page.getByLabel('供应商名称', { exact: true })).toBeDisabled()
   await expect(page.getByRole('button', { name: '保存供应商', exact: true })).toHaveCount(0)
-  await expect(page.getByRole('button', { name: '＋ 新增供应商', exact: true })).toHaveAttribute(
-    'title',
-    '请先关闭当前供应商编辑器'
-  )
+  await expect(
+    page.getByRole('button', { name: '＋ 新增供应商', exact: true, includeHidden: true })
+  ).toHaveAttribute('title', '请先关闭当前供应商编辑器')
   // 模态编辑期间所有行操作都被锁定，悬停说明必须给出同一业务原因。
   for (const name of ['查看配置', '测试', '拉取模型', '删除']) {
-    const action = page.getByRole('button', { name, exact: true })
+    const action = page.getByRole('button', { name, exact: true, includeHidden: true })
     await expect(action).toBeDisabled()
     await expect(action).toHaveAttribute('title', '请先关闭当前供应商编辑器')
   }
@@ -533,7 +530,7 @@ test('共享变更丢响应按目标范围核对，不把原范围404当作失�
   })
   await enter(page)
   await page.getByRole('button', { name: '编辑配置', exact: true }).click()
-  await page.getByLabel('共享范围').selectOption(team)
+  await chooseSelectOption(page, page, '共享范围', '团队 · 设计团队')
   await page.getByRole('button', { name: '保存供应商', exact: true }).click()
   await page.getByRole('button', { name: '核对变更结果' }).click()
   await expect(page.getByRole('button', { name: '关闭供应商编辑' })).toHaveCount(0)

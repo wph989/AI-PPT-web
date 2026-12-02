@@ -1,5 +1,5 @@
 import { protocolResponse } from './protocol-fixture'
-import { navigate } from './navigation'
+import { chooseSelectOption, navigate } from './navigation'
 import { expect, test } from '@playwright/test'
 
 const id = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`
@@ -91,24 +91,26 @@ test('权限设置按允许动作展示，桌面团队成员表与分区', async
   await navigate(page, '管理设置')
   await expect(page.getByRole('heading', { name: '团队成员', exact: true })).toBeVisible()
   await page
-    .getByRole('navigation', { name: '工作台导航' })
-    .getByRole('menuitem', { name: '系统账号', exact: true })
+    .getByRole('tablist', { name: '组织管理分区' })
+    .getByRole('tab', { name: '系统账号', exact: true })
     .click()
-  await expect(page.getByRole('heading', { name: '系统账号', level: 1 })).toBeVisible()
+  await expect(page.getByRole('heading', { name: '系统账号', level: 2 })).toBeVisible()
   await page.getByLabel('筛选已加载账号').fill('不存在的账号')
   await expect(page.getByText('暂无符合条件的已加载账号。')).toBeVisible()
   await page.getByLabel('筛选已加载账号').fill('测试管理员')
-  await expect(page.getByRole('cell', { name: '测试管理员', exact: true })).toBeVisible()
+  await expect(
+    page.getByRole('region', { name: '账号列表' }).getByText('测试管理员', { exact: true })
+  ).toBeVisible()
   await expect(page.getByRole('button', { name: '分配角色', exact: true })).toHaveCount(0)
   await page.screenshot({ path: testInfo.outputPath('identity-users.png'), fullPage: true })
   await page
-    .getByRole('navigation', { name: '工作台导航' })
-    .getByRole('menuitem', { name: '角色与权限', exact: true })
+    .getByRole('tablist', { name: '组织管理分区' })
+    .getByRole('tab', { name: '角色与权限', exact: true })
     .click()
-  await expect(page.getByRole('heading', { name: '角色与权限', level: 1 })).toBeVisible()
+  await expect(page.getByRole('heading', { name: '角色与权限', level: 2 })).toBeVisible()
   await page
-    .getByRole('navigation', { name: '工作台导航' })
-    .getByRole('menuitem', { name: '团队成员', exact: true })
+    .getByRole('tablist', { name: '组织管理分区' })
+    .getByRole('tab', { name: '团队成员', exact: true })
     .click()
   await page.getByRole('button', { name: '产品团队 查看成员 →' }).click()
   await expect(page.getByRole('heading', { name: '产品团队 · 成员' })).toBeVisible()
@@ -119,24 +121,27 @@ test('权限设置按允许动作展示，桌面团队成员表与分区', async
   await page.getByText('账号身份', { exact: true }).click()
   const memberIdentity = page
     .getByRole('region', { name: '团队成员，可横向滚动查看' })
-    .locator('details')
-  await expect(memberIdentity).toHaveAttribute('open', '')
+    .locator('[data-orientation="vertical"].group')
+  await expect(memberIdentity.locator('button[aria-expanded]')).toHaveAttribute(
+    'aria-expanded',
+    'true'
+  )
   await expect(memberIdentity).toContainText(id(1))
   await page.screenshot({ path: testInfo.outputPath('identity-teams.png'), fullPage: true })
   const memberTable = page.getByRole('region', { name: '团队成员，可横向滚动查看' })
   await memberTable.focus()
   await expect(memberTable).toBeFocused()
   await page
-    .getByRole('navigation', { name: '工作台导航' })
-    .getByRole('menuitem', { name: '角色与权限', exact: true })
+    .getByRole('tablist', { name: '组织管理分区' })
+    .getByRole('tab', { name: '角色与权限', exact: true })
     .click()
-  await page.getByLabel('角色范围').selectOption('platform')
+  await chooseSelectOption(page, page, '角色范围', '平台')
   await expect(page.getByText('暂无符合条件的已加载角色。')).toBeVisible()
-  await page.getByLabel('角色范围').selectOption('business')
+  await chooseSelectOption(page, page, '角色范围', '业务')
   await page.getByLabel('筛选已加载角色').fill('team-reader')
   await expect(page.getByRole('row').filter({ hasText: '团队阅读者' })).toBeVisible()
-  await page.getByRole('heading', { name: '角色与权限', level: 1 }).scrollIntoViewIfNeeded()
-  await expect(page.getByRole('heading', { name: '角色与权限', level: 1 })).toBeInViewport()
+  await page.getByRole('heading', { name: '角色与权限', level: 2 }).scrollIntoViewIfNeeded()
+  await expect(page.getByRole('heading', { name: '角色与权限', level: 2 })).toBeInViewport()
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(
     true
   )
@@ -145,7 +150,7 @@ test('权限设置按允许动作展示，桌面团队成员表与分区', async
     await page.setViewportSize({ width, height: 1000 })
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
     // 跨模块核对共享卡片的实际样式，避免通过类型检查却被全局重置覆盖。
-    const surface = page.locator('.identity-settings .surface-card--panel:visible').first()
+    const surface = page.getByRole('region', { name: '角色列表', exact: true })
     const metrics = await surface.evaluate((element) => {
       const style = getComputedStyle(element)
       return {
@@ -154,7 +159,7 @@ test('权限设置按允许动作展示，桌面团队成员表与分区', async
         border: style.borderLeftWidth,
       }
     })
-    expect(metrics).toEqual({ padding: '24px', radius: '8px', border: '1px' })
+    expect(metrics).toEqual({ padding: '24px', radius: '16px', border: '1px' })
     await page.screenshot({
       path: testInfo.outputPath(`foundations-identity-${width}.png`),
       fullPage: true,
@@ -264,7 +269,7 @@ test('团队乱序响应不能串组，加载期间不可添加或移除成员',
     // 通过正式候选查询选择账号，继续验证切换团队时清空旧选择和角色。
     await page.getByLabel('查找账号').fill('候选')
     await page.getByRole('button', { name: '查找', exact: true }).click()
-    await page.getByLabel('选择已有账号').selectOption(id(18))
+    await chooseSelectOption(page, page, '选择已有账号', /^候选成员 ·/)
     delayA = true
     await page.getByRole('button', { name: '团队A 查看成员 →' }).click()
     await requestedA
@@ -298,8 +303,11 @@ test('团队乱序响应不能串组，加载期间不可添加或移除成员',
     await page.getByText('账号身份', { exact: true }).click()
     const memberIdentity = page
       .getByRole('region', { name: '团队成员，可横向滚动查看' })
-      .locator('details')
-    await expect(memberIdentity).toHaveAttribute('open', '')
+      .locator('[data-orientation="vertical"].group')
+    await expect(memberIdentity.locator('button[aria-expanded]')).toHaveAttribute(
+      'aria-expanded',
+      'true'
+    )
     await expect(memberIdentity).toContainText(memberB.userId)
     await expect(page.getByRole('checkbox', { name: 'B阅读者' })).not.toBeChecked()
     const oldResponse = page.waitForResponse((response) =>
@@ -318,7 +326,7 @@ test('团队乱序响应不能串组，加载期间不可添加或移除成员',
     await expect(memberIdentity).not.toContainText(memberA.userId)
     await expect(memberIdentity).toContainText(memberB.userId)
     await expect(page.getByRole('checkbox', { name: 'A阅读者' })).toHaveCount(0)
-    await expect(page.getByLabel('选择已有账号')).toHaveValue('')
+    await expect(page.getByRole('combobox', { name: '选择已有账号' })).toHaveText('请选择账号')
     await expect(page.getByRole('button', { name: '添加成员', exact: true })).toBeEnabled()
     expect(writes).toBe(0)
     await page.evaluate(() => window.scrollTo(0, 0))
@@ -377,12 +385,12 @@ test('刷新会话撤销当前分区权限后回到团队分区', async ({ page 
   await page.goto('/')
   await navigate(page, '管理设置')
   await page
-    .getByRole('navigation', { name: '工作台导航' })
-    .getByRole('menuitem', { name: '角色与权限', exact: true })
+    .getByRole('tablist', { name: '组织管理分区' })
+    .getByRole('tab', { name: '角色与权限', exact: true })
     .click()
-  await expect(page.getByRole('heading', { name: '角色与权限', level: 1 })).toBeVisible()
+  await expect(page.getByRole('heading', { name: '角色与权限', level: 2 })).toBeVisible()
   fullAccess = false
   await page.getByRole('button', { name: '刷新', exact: true }).click()
   await expect(page.getByRole('heading', { name: '我的团队' })).toBeVisible()
-  await expect(page.getByRole('heading', { name: '角色与权限', level: 1 })).toBeHidden()
+  await expect(page.getByRole('heading', { name: '角色与权限', level: 2 })).toBeHidden()
 })

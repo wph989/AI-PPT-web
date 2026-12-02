@@ -391,7 +391,8 @@ provide(injectKeySlideScale, canvasScale)
 }
 .viewport-wrapper {
   position: absolute;
-  box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.01), 0 0 12px 0 rgba(0, 0, 0, 0.1);
+  border-radius: 4px;
+  box-shadow: 0 12px 32px -8px rgba(26, 25, 23, 0.14), 0 0 0 1px rgba(26, 25, 23, 0.06);
 }
 .viewport {
   position: absolute;

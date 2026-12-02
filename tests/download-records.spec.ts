@@ -102,7 +102,9 @@ async function fixture(page: Page, denied = false) {
     )
   })
   await page.goto('/#/library')
-  await expect(page.getByRole('heading', { name: '我的演示文稿', exact: true })).toBeVisible()
+  await expect(
+    page.getByRole('heading', { name: '开始创建新的演示文稿', exact: true })
+  ).toBeVisible()
   return {
     requests,
     downloads,
@@ -114,7 +116,7 @@ async function fixture(page: Page, denied = false) {
 test('P10下载记录在空文稿页可用，搜索与游标分页独立，三档桌面列表可读', async ({ page }, info) => {
   const f = await fixture(page)
   await page.getByRole('button', { name: '下载记录', exact: true }).click()
-  await expect(page.getByRole('heading', { name: '下载记录', exact: true })).toBeFocused()
+  await expect(page.getByRole('heading', { name: '设置与后台', exact: true })).toBeVisible()
   await expect(page.locator('.download-filename')).toHaveText(records[0].filename)
   await expect(page.locator('.download-records')).toContainText('共 3 份文件')
   await expect(page.getByRole('button', { name: '上一页', exact: true })).toBeDisabled()
@@ -127,7 +129,11 @@ test('P10下载记录在空文稿页可用，搜索与游标分页独立，三�
   for (const width of [1440, 1920, 2560]) {
     await page.setViewportSize({ width, height: 1000 })
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
-    await expect(page.getByRole('button', { name: '返回文稿列表', exact: true })).toBeInViewport()
+    await expect(
+      page
+        .getByRole('navigation', { name: '主工作区' })
+        .getByRole('button', { name: '工作台', exact: true })
+    ).toBeInViewport()
     const longTitle = page.locator('.download-deck-title').last()
     await expect(longTitle).toHaveAttribute('title', records[2].deckTitle)
     expect(

@@ -1,34 +1,53 @@
 <template>
-  <div class="delete-section">
-    <h3>删除{{ noun }}</h3>
-    <p class="muted"><slot /></p>
-    <p v-if="impact" class="muted">
+  <div class="mt-5 border-t border-border pt-5 space-y-2.5">
+    <h3 class="text-sm font-semibold text-foreground">删除{{ noun }}</h3>
+    <p class="text-[13px] text-muted-foreground"><slot /></p>
+    <p v-if="impact" class="text-[13px] text-muted-foreground">
       可见引用：{{ impact.bindingCount }} 个功能绑定、{{ impact.indexCount }} 个索引。
     </p>
-    <ul v-if="impact?.references.length">
+    <ul
+      v-if="impact?.references.length"
+      class="list-disc pl-5 text-[13px] text-muted-foreground space-y-1"
+    >
       <li v-for="(reference, index) in impact.references" :key="index">
         {{ reference.kind === 'index' ? '索引' : '功能绑定' }} · {{ reference.label }}
       </li>
     </ul>
     <!-- 行内“删除”已经表明意图，这里给出影响并只确认一次。 -->
-    <div class="delete-confirm" role="group" :aria-labelledby="titleId">
-      <h3 :id="titleId">确认删除 {{ name }}？</h3>
-      <p>未展示的其他授权范围引用也可能阻止删除。</p>
-      <ElButton
-        :disabled="disabled || !ready"
-        :title="ready ? undefined : `请先读取当前${noun}，再确认删除`"
-        native-type="button"
-        @click="emit('confirm')"
-      >
-        确认删除{{ noun }}
-      </ElButton>
-      <ElButton :disabled="disabled" native-type="button" @click="emit('cancel')">取消</ElButton>
+    <div
+      class="my-4 rounded-xl border border-danger-border bg-danger-surface p-4.5 space-y-2.5"
+      role="group"
+      :aria-labelledby="titleId"
+    >
+      <h3 :id="titleId" class="text-sm font-semibold text-danger-text">确认删除 {{ name }}？</h3>
+      <p class="text-[13px] text-danger-text/90">未展示的其他授权范围引用也可能阻止删除。</p>
+      <div class="flex flex-wrap items-center gap-2 pt-1">
+        <Button
+          variant="destructive"
+          size="sm"
+          :disabled="disabled || !ready"
+          :title="ready ? undefined : `请先读取当前${noun}，再确认删除`"
+          type="button"
+          @click="emit('confirm')"
+        >
+          确认删除{{ noun }}
+        </Button>
+        <Button
+          variant="outline"
+          size="sm"
+          :disabled="disabled"
+          type="button"
+          @click="emit('cancel')"
+        >
+          取消
+        </Button>
+      </div>
     </div>
   </div>
 </template>
 <script setup lang="ts">
-import { ElButton } from 'element-plus'
 import type { AiResourceImpact } from '@aippt/protocol/types'
+import Button from '@/components/ui/Button.vue'
 
 /** 供应商与模型共用的删除确认区。默认插槽写这类资源删除后的后果。 */
 defineProps<{
@@ -42,20 +61,3 @@ defineProps<{
 }>()
 const emit = defineEmits<{ confirm: []; cancel: [] }>()
 </script>
-<style scoped>
-.delete-section {
-  border-top: 1px solid #e5eaf1;
-  padding-top: 20px;
-  margin-top: 20px;
-}
-.delete-confirm {
-  margin: 16px 0;
-  padding: 18px;
-  border: 1px solid #f2d5d0;
-  border-radius: 8px;
-  background: #fff8f6;
-}
-.delete-confirm button {
-  margin-right: 8px;
-}
-</style>

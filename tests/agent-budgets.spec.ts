@@ -91,7 +91,7 @@ test('Agent预算未知保存核对、CAS冲突保留草稿及桌面布局', asy
     await expect(panel.getByLabel(label)).toHaveCount(0)
   await limit.focus()
   await expect(limit).toBeFocused()
-  await page.getByRole('heading', { name: '模型与连接' }).click()
+  await page.getByRole('heading', { name: 'AI 引擎配置' }).click()
   await page.evaluate(() => window.scrollTo(0, 0))
   for (const viewport of [
     { width: 1440, height: 1000 },

@@ -1,36 +1,52 @@
 <template>
-  <SurfaceCard as="article" aria-labelledby="basic-status-heading">
+  <Card as="article" class="space-y-4 p-6" aria-labelledby="basic-status-heading">
     <PanelHeading
       id="basic-status-heading"
       title="基本运行状态"
       description="查看当前服务可用性，不包含私有文稿或模型内容。"
     >
-      <ElButton :disabled="busy" @click="load">刷新运行状态</ElButton>
+      <Button variant="outline" size="sm" :disabled="busy" @click="load">刷新运行状态</Button>
     </PanelHeading>
-    <p v-if="busy" role="status">正在核对各项服务…</p>
-    <p v-if="error" class="error" role="alert">{{ error }}</p>
+    <p v-if="busy" class="text-sm text-muted-foreground" role="status">正在核对各项服务…</p>
+    <Alert v-if="error" tone="error">{{ error }}</Alert>
     <template v-if="status">
-      <p class="muted" role="status">
+      <p class="text-xs text-muted-foreground" role="status">
         {{ error ? '以下为上次结果，当前状态尚未确认。' : '已核对服务状态。' }} 读取时间：{{
           observedAt
         }}
       </p>
-      <ResourceTable :data="tableRows">
-        <StatusColumn prop="label" label="服务" />
-        <StatusColumn prop="state" label="状态" />
-      </ResourceTable>
+      <Table>
+        <TableHeader>
+          <TableRow>
+            <TableHead>服务</TableHead>
+            <TableHead>状态</TableHead>
+          </TableRow>
+        </TableHeader>
+        <TableBody>
+          <TableRow v-for="row in tableRows" :key="row.label">
+            <TableCell class="font-medium text-foreground">{{ row.label }}</TableCell>
+            <TableCell class="whitespace-nowrap text-muted-foreground">{{ row.state }}</TableCell>
+          </TableRow>
+        </TableBody>
+      </Table>
     </template>
-  </SurfaceCard>
+  </Card>
 </template>
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
-import { ElButton, ElTableColumn } from 'element-plus'
 import type { BasicStatus } from '@aippt/protocol/types'
+import Alert from '@/components/ui/Alert.vue'
+import Button from '@/components/ui/Button.vue'
+import Card from '@/components/ui/Card.vue'
+import Table from '@/components/ui/Table.vue'
+import TableBody from '@/components/ui/TableBody.vue'
+import TableCell from '@/components/ui/TableCell.vue'
+import TableHead from '@/components/ui/TableHead.vue'
+import TableHeader from '@/components/ui/TableHeader.vue'
+import TableRow from '@/components/ui/TableRow.vue'
 import { useSession } from '../identity/session'
 import { api, ApiError } from '../shared/api'
 import { formatDateTime } from '../shared/format'
-import ResourceTable from '../ui/ResourceTable.vue'
-import SurfaceCard from '../ui/SurfaceCard.vue'
 import { usePlatformAccess } from './access'
 import PanelHeading from './PanelHeading.vue'
 
@@ -55,7 +71,6 @@ const tableRows = computed(() =>
     state: status.value ? states[status.value[key as keyof typeof labels]] : '',
   }))
 )
-const StatusColumn = ElTableColumn<{ label: string; state: string }>
 let active = true
 const allowed = () => active && session.me?.user.id === owner && access.statusRead.value
 // 换了账号或被收回权限后，不能继续展示先前读到的平台状态。

@@ -1,40 +1,58 @@
 <template>
-  <SurfaceCard as="form" variant="inline" class="form-surface member-add" @submit.prevent="submit">
-    <h3>添加已有账号</h3>
-    <p class="muted">按姓名查找已有账号，再选择该团队允许分配的角色。</p>
-    <label for="member-query">查找账号</label>
-    <div class="form-row">
-      <input
-        id="member-query"
-        v-model="query"
-        placeholder="至少输入 2 个字符"
-        maxlength="120"
-        :disabled="frozen"
-        @keydown.enter.prevent="!$event.isComposing && search()"
-      /><ElButton
-        native-type="button"
-        :disabled="!!searchReason"
-        :title="searchReason || undefined"
-        @click="search"
-      >
-        查找
-      </ElButton>
+  <form class="space-y-4 rounded-xl bg-secondary/45 p-5" @submit.prevent="submit">
+    <div>
+      <h3 class="text-sm font-semibold text-foreground">添加已有账号</h3>
+      <p class="mt-0.5 text-xs text-muted-foreground">
+        按姓名查找已有账号，再选择该团队允许分配的角色。
+      </p>
     </div>
-    <p v-if="candidates.error" class="error" role="alert">{{ candidates.error }}</p>
-    <p v-if="searched && !candidates.items.length && !candidates.busy" role="status">
+    <div class="space-y-1.5">
+      <label for="member-query" class="block text-xs font-medium text-muted-foreground"
+        >查找账号</label
+      >
+      <div class="flex flex-wrap items-center gap-2.5">
+        <div class="min-w-[200px] max-w-xs flex-1">
+          <Input
+            id="member-query"
+            v-model="query"
+            placeholder="至少输入 2 个字符"
+            maxlength="120"
+            :disabled="frozen"
+            @keydown.enter.prevent="searchOnEnter"
+          />
+        </div>
+        <Button
+          variant="outline"
+          size="sm"
+          :disabled="!!searchReason"
+          :title="searchReason || undefined"
+          @click="search"
+        >
+          查找
+        </Button>
+      </div>
+    </div>
+    <Alert v-if="candidates.error" tone="error">{{ candidates.error }}</Alert>
+    <p
+      v-if="searched && !candidates.items.length && !candidates.busy"
+      class="text-xs text-muted-foreground"
+      role="status"
+    >
       没有符合条件的可添加账号。
     </p>
-    <label for="member-id">选择已有账号</label>
-    <select id="member-id" v-model="selected" required :disabled="frozen">
-      <option value="" disabled>请选择账号</option>
-      <option
-        v-for="candidate in candidates.items"
-        :key="candidate.userId"
-        :value="candidate.userId"
+    <div class="max-w-sm space-y-1.5">
+      <label for="member-id" class="block text-xs font-medium text-muted-foreground"
+        >选择已有账号</label
       >
-        {{ candidate.displayName }} · {{ candidate.userId }}
-      </option>
-    </select>
+      <Select
+        id="member-id"
+        v-model="selected"
+        :options="candidateOptions"
+        placeholder="请选择账号"
+        :disabled="frozen"
+        class="w-full"
+      />
+    </div>
     <LoadMoreButton
       v-if="candidates.nextCursor"
       :disabled="candidates.busy"
@@ -42,30 +60,31 @@
     >
       加载更多候选
     </LoadMoreButton>
-    <fieldset>
-      <legend>允许分配的角色</legend>
-      <label v-for="role in team.assignableRoles" :key="role.id" class="checkbox"
-        ><input v-model="roleIds" type="checkbox" :value="role.id" />{{ role.name }}</label
-      >
+    <fieldset class="space-y-2.5 rounded-xl border border-border bg-card p-4">
+      <legend class="px-1 text-xs font-semibold text-foreground">允许分配的角色</legend>
+      <CheckboxGroup
+        v-model="roleIds"
+        :options="assignableRoleOptions"
+        :disabled="frozen"
+        class="flex-row flex-wrap gap-x-5 gap-y-2"
+      />
     </fieldset>
-    <ElButton
-      :disabled="!!submitReason"
-      :title="submitReason || undefined"
-      native-type="submit"
-      type="primary"
-    >
+    <Button size="sm" :disabled="!!submitReason" :title="submitReason || undefined" type="submit">
       添加成员
-    </ElButton>
-  </SurfaceCard>
+    </Button>
+  </form>
 </template>
 <script setup lang="ts">
 import { computed, reactive, ref, watch } from 'vue'
-import { ElButton } from 'element-plus'
 import type { MemberCandidate, MemberCandidateList } from '@aippt/protocol/types'
+import Alert from '@/components/ui/Alert.vue'
+import Button from '@/components/ui/Button.vue'
+import CheckboxGroup from '@/components/ui/CheckboxGroup.vue'
+import Input from '@/components/ui/Input.vue'
+import Select from '@/components/ui/Select.vue'
 import { api, isAccessDenied } from '../shared/api'
 import { useAppendList } from '../shared/cursor-list'
 import LoadMoreButton from '../ui/LoadMoreButton.vue'
-import SurfaceCard from '../ui/SurfaceCard.vue'
 import type { IdentityPage } from './use-identity-page'
 import type { TeamMembers } from './use-team-members'
 
@@ -74,6 +93,9 @@ import type { TeamMembers } from './use-team-members'
  * 候选只在当前团队、当前管理权限下有效；权限变化即清空。
  */
 const props = defineProps<{ page: IdentityPage; team: TeamMembers; teamId: string }>()
+const assignableRoleOptions = computed(() =>
+  props.team.assignableRoles.map((role) => ({ label: role.name, value: role.id }))
+)
 const query = ref(''),
   selected = ref(''),
   roleIds = ref<string[]>([]),
@@ -103,6 +125,15 @@ const candidates = reactive(
 )
 /** 有创建结果待确认时冻结表单：重试用的是原请求，这里再改不会生效。 */
 const frozen = computed(() => !!props.page.pendingCreate)
+const candidateOptions = computed(() =>
+  candidates.items.map((candidate) => ({
+    label: `${candidate.displayName} · ${candidate.userId}`,
+    value: candidate.userId,
+  }))
+)
+function searchOnEnter(event: KeyboardEvent | Event) {
+  if (!('isComposing' in event) || !event.isComposing) void search()
+}
 const pendingReason = computed(() =>
   props.page.pendingCreate ? '有一次创建的结果待确认，请先重试原创建请求' : ''
 )

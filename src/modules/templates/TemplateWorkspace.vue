@@ -1,86 +1,110 @@
 <template>
   <section
-    class="template-workspace"
+    class="flex h-[calc(100dvh-128px)] min-h-[560px] w-full flex-col overflow-hidden rounded-2xl border border-border bg-card text-foreground shadow-sm"
     aria-labelledby="template-workspace-title"
     @keydown.esc="closeFromHeading"
   >
-    <header class="workspace-heading">
-      <div class="workspace-title">
-        <h1 id="template-workspace-title" ref="heading" tabindex="-1">{{ template.name }}</h1>
-        <p role="status">{{ editing ? '编辑模板' : '模板预览' }} · {{ status }}</p>
+    <header class="flex items-center justify-between gap-6 border-b border-border px-7 py-5">
+      <div class="min-w-0">
+        <h1
+          id="template-workspace-title"
+          ref="heading"
+          tabindex="-1"
+          class="break-words text-lg font-semibold tracking-tight text-foreground focus:outline-none"
+        >
+          {{ template.name }}
+        </h1>
+        <p class="mt-1 text-sm text-muted-foreground" role="status">
+          {{ editing ? '编辑模板' : '模板预览' }} · {{ status }}
+        </p>
       </div>
-      <div class="row-actions">
-        <ElButton
+      <div class="flex shrink-0 flex-wrap items-center gap-2">
+        <Button
           v-if="!editing && !state"
-          native-type="button"
-          type="primary"
           :disabled="loading || !view || !canSave"
           :title="editReason"
           @click="edit"
         >
           编辑模板
-        </ElButton>
-        <ElButton
+        </Button>
+        <Button
           v-if="!canReset && (editing || (state && !state.accepted))"
-          native-type="button"
-          type="primary"
           :disabled="!!saveReason"
           :title="saveReason || undefined"
           @click="save"
         >
           {{ state ? '核对保存进度' : '保存为新版本' }}
-        </ElButton>
-        <ElButton
-          native-type="button"
+        </Button>
+        <Button
+          variant="outline"
           :disabled="!!leaveReason"
           :title="leaveReason || undefined"
           @click="openVersions"
         >
           查看版本与发布
-        </ElButton>
-        <ElButton
-          native-type="button"
+        </Button>
+        <Button
+          variant="outline"
           :disabled="busy"
           :title="busy ? '正在处理，完成后才能返回' : undefined"
           @click="close"
         >
           返回模板列表
-        </ElButton>
+        </Button>
       </div>
     </header>
-    <div v-if="error || notice || confirmClose || state" class="workspace-feedback">
-      <p v-if="error" class="error" role="alert">{{ error }}</p>
-      <p v-if="notice" role="status">{{ notice }}</p>
-      <p v-if="canReset && !error" role="status">
+    <div
+      v-if="error || notice || confirmClose || state"
+      class="shrink-0 space-y-2 border-b border-border px-7 py-3 text-sm"
+    >
+      <Alert v-if="error" tone="error">{{ error }}</Alert>
+      <p v-if="notice" class="text-foreground" role="status">{{ notice }}</p>
+      <p v-if="canReset && !error" class="text-muted-foreground" role="status">
         保存未完成，已保留本次调整，可继续编辑后重新保存。
       </p>
-      <p v-if="state && !state.accepted && !canReset" class="muted">
+      <p v-if="state && !state.accepted && !canReset" class="text-muted-foreground">
         本次文件已保留，重新打开后可以继续核对保存进度。
       </p>
-      <div v-if="state?.accepted" class="row-actions">
-        <p role="status">新版本已保存，正在解析。完成布局确认与验证后即可发布使用。</p>
-        <ElButton native-type="button" @click="openVersions">查看新版本</ElButton>
+      <div v-if="state?.accepted" class="flex flex-wrap items-center gap-3">
+        <p class="text-emerald-700 font-medium" role="status">
+          新版本已保存，正在解析。完成布局确认与验证后即可发布使用。
+        </p>
+        <Button variant="outline" size="sm" @click="openVersions">查看新版本</Button>
       </div>
-      <ElButton
+      <Button
         v-if="canReset"
-        native-type="button"
+        variant="outline"
+        size="sm"
         :disabled="busy || !view || !canSave"
         @click="continueEditing"
       >
         结束本次保存并继续调整
-      </ElButton>
-      <div v-if="confirmClose" class="row-actions" role="alert">
-        <p>模板有未保存的调整，是否放弃并关闭？</p>
-        <ElButton native-type="button" type="primary" @click="confirmClose = false">
-          继续编辑
-        </ElButton>
-        <ElButton native-type="button" @click="emit('close')">放弃调整并关闭</ElButton>
-      </div>
+      </Button>
+      <Alert
+        v-if="confirmClose"
+        tone="warning"
+        class="flex flex-wrap items-center justify-between gap-3"
+      >
+        <span>模板有未保存的调整，是否放弃并关闭？</span>
+        <div class="flex items-center gap-2">
+          <Button size="sm" @click="confirmClose = false">继续编辑</Button>
+          <Button variant="outline" size="sm" @click="emit('close')">放弃调整并关闭</Button>
+        </div>
+      </Alert>
     </div>
-    <div v-if="loading" class="workspace-empty" role="status">正在读取模板原件…</div>
-    <div v-else-if="!view" class="workspace-empty">
-      <p>模板预览暂不可用。</p>
-      <ElButton native-type="button" :disabled="busy" @click="load">重新读取</ElButton>
+    <div
+      v-if="loading"
+      class="grid flex-1 place-content-center gap-4 text-center text-sm text-muted-foreground"
+      role="status"
+    >
+      正在读取模板原件…
+    </div>
+    <div
+      v-else-if="!view"
+      class="grid flex-1 place-content-center justify-items-center gap-4 text-center"
+    >
+      <p class="text-sm text-muted-foreground">模板预览暂不可用。</p>
+      <Button variant="outline" :disabled="busy" @click="load">重新读取</Button>
     </div>
     <PptistWorkbench
       v-else-if="editing"
@@ -92,8 +116,10 @@
       @save="save"
     />
     <TemplateStage v-else :view="view" />
-    <footer class="workspace-footer">
-      <span>{{
+    <footer
+      class="flex items-center justify-between gap-6 border-t border-border px-7 py-3 text-xs text-muted-foreground"
+    >
+      <span class="tabular-nums">{{
         view
           ? `${view.slides.length} 页 · ${Math.round(view.width)} × ${Math.round(view.height)}`
           : '等待模板内容'
@@ -110,8 +136,9 @@
 </template>
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
-import { ElButton } from 'element-plus'
 import type { Accepted, Template } from '@aippt/protocol/types'
+import Alert from '@/components/ui/Alert.vue'
+import Button from '@/components/ui/Button.vue'
 import PptistWorkbench from '../../PptistWorkbench.vue'
 import TemplateStage from './TemplateStage.vue'
 import { useTemplateWorkspace } from './use-template-workspace'
@@ -211,74 +238,9 @@ onBeforeUnmount(() => emit('pending', false))
 defineExpose({ requestClose: close })
 </script>
 <style scoped>
-/* 模板详情沿用目录主区，不另开模态，预览与版本之间不用来回切换上下文。 */
-.template-workspace {
-  display: flex;
-  flex-direction: column;
-  width: 100%;
-  height: calc(100dvh - 128px);
-  min-height: 560px;
-  overflow: hidden;
-  border: 1px solid var(--ui-border);
-  border-radius: 8px;
-  color: var(--ui-text);
-  background: #fff;
-}
-.workspace-heading {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 24px;
-  padding: 20px 28px;
-  border-bottom: 1px solid #dbe3f1;
-}
-.workspace-title {
-  min-width: 0;
-}
-h1 {
-  margin: 0;
-  font-size: 21px;
-  overflow-wrap: anywhere;
-}
-.workspace-heading p {
-  margin: 6px 0 0;
-  color: #52647d;
-  font-size: 15px;
-}
-.workspace-heading .row-actions {
-  flex-shrink: 0;
-}
-.workspace-feedback {
-  flex-shrink: 0;
-  padding: 12px 28px;
-  border-bottom: 1px solid #dbe3f1;
-}
-.workspace-feedback p {
-  margin: 4px 0;
-}
-.workspace-empty {
-  display: grid;
-  flex: 1;
-  place-content: center;
-  gap: 16px;
-  text-align: center;
-}
-.workspace-footer {
-  display: flex;
-  justify-content: space-between;
-  gap: 24px;
-  padding: 12px 28px;
-  border-top: 1px solid #dbe3f1;
-  color: #52647d;
-  font-size: 13px;
-}
-.template-workspace :deep(.cloud-pptist) {
+:deep(.cloud-pptist) {
   flex: 1;
   min-height: 0;
   overflow: hidden;
-}
-button:focus-visible {
-  outline: 2px solid #3157d5;
-  outline-offset: 3px;
 }
 </style>

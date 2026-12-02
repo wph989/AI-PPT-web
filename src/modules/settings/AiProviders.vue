@@ -12,70 +12,111 @@
     :can-read="canRead"
     :can-manage="canManage"
   >
-    <ProviderColumn label="供应商" min-width="200">
-      <template #default="{ row: provider }">
-        <strong>{{ provider.name }}</strong><span
-          class="provider-status"
-          :class="{ enabled: provider.enabled }"
-          >{{ provider.enabled ? '已启用' : '已停用' }}</span
-        >
-        <small
-          >配置 v{{ provider.revision }} ·
-          {{ provider.scope === 'personal' ? '个人' : '团队共享' }}</small
-        >
-      </template>
-    </ProviderColumn>
-    <ProviderColumn label="协议 / API 根地址" min-width="160">
-      <template #default="{ row: provider }">
-        {{ protocols[provider.protocol]
-        }}<small class="provider-endpoint">{{ provider.baseUrl }}</small>
-      </template>
-    </ProviderColumn>
-    <ProviderColumn label="凭证状态" min-width="160">
-      <template #default="{ row: provider }">
-        <span :class="{ 'provider-credential-error': provider.credentialState === 'unreadable' }">{{
-          credentialLabels[provider.credentialState]
-        }}</span><small v-if="provider.apiKeyHint">{{ provider.apiKeyHint }}</small>
-        <small>{{
-          provider.apiKeyUpdatedAt
-            ? '更新于 ' + formatDateTime(provider.apiKeyUpdatedAt)
-            : '尚无密钥更新时间'
-        }}</small>
-      </template>
-    </ProviderColumn>
-    <ProviderColumn label="最近测试" min-width="160">
-      <template #default="{ row: provider }">
-        {{ lastTestText(provider.lastTest, '不支持连接测试')
-        }}<small v-if="provider.lastTest">{{ formatDateTime(provider.lastTest.startedAt) }}</small>
-      </template>
-    </ProviderColumn>
-    <ProviderColumn label="操作" min-width="240">
-      <template #default="{ row: provider }">
-        <div class="row-actions provider-row-actions">
-          <ElButton
-            v-for="action in rowActions(provider)"
-            :key="action.mode"
-            class="text-button"
-            :aria-label="action.label"
-            :title="action.title"
-            :disabled="action.disabled"
-            native-type="button"
-            link
-            @click="catalog.open(provider.id, $event, action.mode)"
+    <TableHeader>
+      <TableRow>
+        <TableHead class="w-[24%]">供应商</TableHead>
+        <TableHead class="w-[26%]">协议 / API 根地址</TableHead>
+        <TableHead class="w-[18%]">凭证状态</TableHead>
+        <TableHead class="w-[14%]">最近测试</TableHead>
+        <TableHead class="w-[240px]">操作</TableHead>
+      </TableRow>
+    </TableHeader>
+    <TableBody>
+      <TableRow
+        v-for="provider in catalog.items"
+        :key="provider.id"
+        :data-selected="(catalog.editorOpen && catalog.editingId === provider.id) || undefined"
+      >
+        <TableCell class="space-y-1 min-w-0">
+          <strong class="block font-semibold text-foreground [overflow-wrap:anywhere] break-all">
+            {{ provider.name }}
+          </strong>
+          <div>
+            <Badge :tone="provider.enabled ? 'success' : 'neutral'">
+              {{ provider.enabled ? '已启用' : '已停用' }}
+            </Badge>
+          </div>
+          <p class="text-xs text-muted-foreground">
+            配置 v{{ provider.revision }} ·
+            {{ provider.scope === 'personal' ? '个人' : '团队共享' }}
+          </p>
+        </TableCell>
+        <TableCell class="space-y-1 min-w-0">
+          <span class="block text-sm text-foreground">{{ protocols[provider.protocol] }}</span>
+          <span
+            class="provider-endpoint block text-xs text-muted-foreground [overflow-wrap:anywhere] break-all"
           >
-            {{ action.text }}
-          </ElButton>
-        </div>
-      </template>
-    </ProviderColumn>
+            {{ provider.baseUrl }}
+          </span>
+        </TableCell>
+        <TableCell class="space-y-1">
+          <span
+            :class="[
+              'block text-sm font-medium',
+              provider.credentialState === 'unreadable'
+                ? 'text-[var(--status-danger-fg)]'
+                : 'text-foreground',
+            ]"
+          >
+            {{ credentialLabels[provider.credentialState] }}
+          </span>
+          <span v-if="provider.apiKeyHint" class="block font-mono text-xs text-muted-foreground">
+            {{ provider.apiKeyHint }}
+          </span>
+          <span class="block text-xs text-muted-foreground">
+            {{
+              provider.apiKeyUpdatedAt
+                ? '更新于 ' + formatDateTime(provider.apiKeyUpdatedAt)
+                : '尚无密钥更新时间'
+            }}
+          </span>
+        </TableCell>
+        <TableCell class="space-y-1">
+          <span class="block text-sm text-foreground">
+            {{ lastTestText(provider.lastTest, '不支持连接测试') }}
+          </span>
+          <span
+            v-if="provider.lastTest"
+            class="block text-xs text-muted-foreground whitespace-nowrap"
+          >
+            {{ formatDateTime(provider.lastTest.startedAt) }}
+          </span>
+        </TableCell>
+        <TableCell class="whitespace-nowrap">
+          <div class="provider-row-actions flex flex-wrap items-center gap-1.5">
+            <Button
+              v-for="action in rowActions(provider)"
+              :key="action.mode"
+              :variant="action.mode === 'delete' ? 'ghost' : 'outline'"
+              size="sm"
+              :class="
+                action.mode === 'delete'
+                  ? 'text-[var(--status-danger-fg)] hover:bg-[var(--status-danger-bg)]'
+                  : ''
+              "
+              :aria-label="action.label"
+              :title="action.title"
+              :disabled="action.disabled"
+              type="button"
+              @click="catalog.open(provider.id, $event, action.mode)"
+            >
+              {{ action.text }}
+            </Button>
+          </div>
+        </TableCell>
+      </TableRow>
+    </TableBody>
     <template #footer>
-      <details>
-        <summary>连接、密钥与测试说明</summary>
-        <p class="muted">密钥只写不回显。连接测试与模型能力测试分别记录。</p>
-        <p class="muted">
-          保存连接不会发起收费请求。可在供应商面板测试连接、拉取模型并导入所选模型；能力测试在模型面板单独发起。
-        </p>
-      </details>
+      <Accordion type="multiple" class="mt-2">
+        <AccordionItem value="help" title="连接、密钥与测试说明">
+          <div class="space-y-1.5 text-[13px] text-muted-foreground">
+            <p>密钥只写不回显。连接测试与模型能力测试分别记录。</p>
+            <p>
+              保存连接不会发起收费请求。可在供应商面板测试连接、拉取模型并导入所选模型；能力测试在模型面板单独发起。
+            </p>
+          </div>
+        </AccordionItem>
+      </Accordion>
       <AiProviderEditor
         v-if="catalog.editorOpen"
         :key="catalog.editingId ?? 'new'"
@@ -90,8 +131,16 @@
   </AiResourceCatalog>
 </template>
 <script setup lang="ts">
-import { ElButton, ElTableColumn } from 'element-plus'
 import type { AiProvider } from '@aippt/protocol/types'
+import Accordion from '@/components/ui/Accordion.vue'
+import AccordionItem from '@/components/ui/AccordionItem.vue'
+import Badge from '@/components/ui/Badge.vue'
+import Button from '@/components/ui/Button.vue'
+import TableBody from '@/components/ui/TableBody.vue'
+import TableCell from '@/components/ui/TableCell.vue'
+import TableHead from '@/components/ui/TableHead.vue'
+import TableHeader from '@/components/ui/TableHeader.vue'
+import TableRow from '@/components/ui/TableRow.vue'
 import { formatDateTime } from '../shared/format'
 import { useAiAccess } from './ai-access'
 import { credentialLabels, lastTestText, protocols } from './ai-labels'
@@ -160,24 +209,4 @@ function rowActions(provider: AiProvider): RowAction[] {
     },
   ]
 }
-// 列组件独立于表格推导类型，显式绑定行类型才能保留单元格的严格检查。
-const ProviderColumn = ElTableColumn<AiProvider>
 </script>
-<style scoped>
-.provider-status {
-  display: inline-block;
-  margin: 5px 0;
-  padding: 2px 7px;
-  border-radius: 4px;
-  color: #52647d;
-  background: #eef1f6;
-  font-size: 13px;
-}
-.provider-status.enabled {
-  color: #23776c;
-  background: #e8f5ee;
-}
-.provider-credential-error {
-  color: #9b2c26;
-}
-</style>

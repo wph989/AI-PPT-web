@@ -1,7 +1,7 @@
 import { protocolResponse } from './protocol-fixture'
 import { expect, test, type Page } from '@playwright/test'
 import type { AiCallLog, AiInvocation } from '@aippt/protocol/types'
-import { navigate } from './navigation'
+import { chooseSelectOption, navigate } from './navigation'
 const now = '2026-10-10T00:00:00Z',
   owner = '00000000-0000-4000-8000-000000000001',
   team = '00000000-0000-4000-8000-000000000002',
@@ -161,7 +161,7 @@ test('调用记录分页筛选、未知调用链只读刷新、焦点与桌面�
   await expect(region.getByText('第 2 页', { exact: false })).toBeVisible()
   await expect(region.getByText('本地容量租约', { exact: false })).toHaveCount(0)
   await region.getByRole('button', { name: '上一页' }).click()
-  await region.getByRole('combobox', { name: '请求状态', exact: true }).selectOption('unknown')
+  await chooseSelectOption(page, region, '请求状态', '结果未知')
   await region.getByRole('button', { name: '查询', exact: true }).click()
   expect(queries.at(-1)).toContain('status=unknown')
   for (const width of [1440, 1920, 2560]) {
@@ -261,7 +261,7 @@ test('调用列表失败/日期拒绝、详情撤权清理、团队范围与无�
   await expect(detail.getByRole('alert')).toContainText('调用权限已撤销')
   await expect(detail.getByText('中文目录服务', { exact: false })).toHaveCount(0)
   await detail.getByRole('button', { name: '关闭调用详情' }).click()
-  await page.getByLabel('管理范围').selectOption(team)
+  await chooseSelectOption(page, page, '管理范围', '团队 · 调用团队')
   await expect(
     page.getByText('当前范围暂无调用记录。拉取模型后可在这里查看实际请求。')
   ).toBeVisible()

@@ -10,7 +10,7 @@ import type {
 import { applyDocumentChanges } from '@aippt/protocol/operations'
 import { createHash } from 'node:crypto'
 import { draftFixture, draftIds, draftNow, hash } from './page-draft-fixture'
-import { navigate, openConversation } from './navigation'
+import { chooseSelectOption, navigate, openConversation } from './navigation'
 async function fixture(
   page: Page,
   options: {
@@ -520,7 +520,7 @@ test('未知搜索与选图刷新复用原身份，许可风险确认、下载�
   const download = page.waitForEvent('download')
   await page.getByRole('button', { name: '下载图片', exact: true }).click()
   expect((await download).suggestedFilename()).toBe('forest.png')
-  await page.getByLabel('插入页面', { exact: true }).selectOption(draftIds.slide)
+  await chooseSelectOption(page, page, '插入页面', '第 1 页')
   await page.getByLabel('图片替代文本').fill('中文森林配图')
   await page.getByLabel('图片替代文本').blur()
   for (const width of [1440, 1920, 2560]) {
@@ -549,14 +549,14 @@ test('未知搜索与选图刷新复用原身份，许可风险确认、下载�
     await page.setViewportSize({ width, height: 1000 })
     await page.screenshot({ path: `test-results/image-insert-editor-${width}.png` })
   }
-  await page.getByRole('button', { name: '展开对话', exact: true }).click()
+  await page.getByRole('button', { name: '全屏展开对话', exact: true }).click()
 })
 test('插入受理未知跨刷新只重放原正文，核对前不发第二次写入', async ({ page }) => {
   const f = await fixture(page, { unacceptedApply: true })
   await search(page)
   await page.getByLabel('我已核对用途与许可').check()
   await page.getByRole('button', { name: '选择并准备此图片' }).click()
-  await page.getByLabel('插入页面', { exact: true }).selectOption(draftIds.slide)
+  await chooseSelectOption(page, page, '插入页面', '第 1 页')
   await page.getByLabel('图片替代文本').fill('固定原请求文本')
   await page.getByRole('button', { name: '插入所选页面', exact: true }).click()
   await expect(page.getByText('原插入受理未知', { exact: true })).toBeVisible()
@@ -579,7 +579,7 @@ test('插图前撤权清理私密选择及本地原请求，不回退成新写�
   await search(page)
   await page.getByLabel('我已核对用途与许可').check()
   await page.getByRole('button', { name: '选择并准备此图片' }).click()
-  await page.getByLabel('插入页面', { exact: true }).selectOption(draftIds.slide)
+  await chooseSelectOption(page, page, '插入页面', '第 1 页')
   f.denyInsertion()
   await page.getByRole('button', { name: '插入所选页面', exact: true }).click()
   await expect(page.getByText('当前账号没有图片检索权限。', { exact: true })).toBeVisible()
@@ -610,13 +610,13 @@ test('替换图片固定用途、目标与基准，未知结果刷新只核对�
     f.model().pages[0]!.elements.find((e) => e.elementId === f.originalId)!
   )
   await search(page)
-  await page.getByLabel('图片用途', { exact: true }).selectOption('replace')
+  await chooseSelectOption(page, page, '图片用途', '替换现有图片')
   await page.getByLabel('我已核对用途与许可').check()
   await page.getByRole('button', { name: '选择并准备此图片' }).click()
   await expect(page.getByLabel('图片用途', { exact: true })).toBeDisabled()
   await expect(page.getByRole('button', { name: '替换所选图片', exact: true })).toBeDisabled()
-  await page.getByLabel('替换页面', { exact: true }).selectOption(draftIds.slide)
-  await page.getByLabel('替换图片', { exact: true }).selectOption(f.originalId)
+  await chooseSelectOption(page, page, '替换页面', '第 1 页')
+  await chooseSelectOption(page, page, '替换图片', '原封面配图')
   await page.getByLabel('图片替代文本').fill('替换后的森林配图')
   await page.getByLabel('图片替代文本').blur()
   for (const width of [1440, 1920, 2560]) {
@@ -658,16 +658,16 @@ test('替换图片固定用途、目标与基准，未知结果刷新只核对�
   await expect(
     editor.locator('.center-body .editable-element-image img[alt="替换后的森林配图"]')
   ).toBeVisible()
-  await page.getByRole('button', { name: '展开对话', exact: true }).click()
+  await page.getByRole('button', { name: '全屏展开对话', exact: true }).click()
 })
 
 test('替换页面没有图片时明确空状态，不能提交替换', async ({ page }) => {
   const f = await fixture(page)
   await search(page)
-  await page.getByLabel('图片用途', { exact: true }).selectOption('replace')
+  await chooseSelectOption(page, page, '图片用途', '替换现有图片')
   await page.getByLabel('我已核对用途与许可').check()
   await page.getByRole('button', { name: '选择并准备此图片' }).click()
-  await page.getByLabel('替换页面', { exact: true }).selectOption(draftIds.slide)
+  await chooseSelectOption(page, page, '替换页面', '第 1 页')
   await expect(page.getByText('此页没有可替换的图片。', { exact: true })).toBeVisible()
   await expect(page.getByRole('button', { name: '替换所选图片', exact: true })).toBeDisabled()
   expect(f.calls.filter((c) => c.path.endsWith('/application'))).toHaveLength(0)

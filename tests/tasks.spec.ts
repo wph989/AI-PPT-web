@@ -225,7 +225,7 @@ test('任务通知读取快照，控制响应丢失后查回执且不重复写�
   for (const element of [
     filters.locator('label').first(),
     search,
-    page.getByRole('navigation', { name: '工作台导航' }).getByRole('menuitem').first(),
+    page.getByRole('navigation', { name: '主工作区' }).getByRole('menuitem').first(),
   ]) {
     expect(
       await element.evaluate((node) => Number.parseFloat(getComputedStyle(node).fontSize))

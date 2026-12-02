@@ -1,101 +1,116 @@
 <template>
-  <EditorDrawer
-    class="role-editor management-editor"
-    labelledby="role-editor-title"
-    :aria-busy="busy"
-    @dismiss="dismiss"
-  >
-    <header class="editor-topline">
-      <h3 id="role-editor-title" tabindex="-1">编辑角色 · {{ role?.name ?? roleId }}</h3>
-      <ElButton
-        aria-label="关闭角色编辑"
-        :disabled="!!closeReason"
-        :title="closeReason || undefined"
-        native-type="button"
-        @click="emit('close')"
-      >
-        <AppIcon name="close" />
-      </ElButton>
-    </header>
-    <p v-if="error" class="error" role="alert">{{ error }}</p>
-    <p v-if="notice" class="design-notice" role="status">{{ notice }}</p>
-    <template v-if="role">
-      <form @submit.prevent="save('name')">
-        <label
-          >角色名称<input v-model="name" required maxlength="120" :disabled="busy || unknown"
-        /></label>
-        <div class="editor-actions">
-          <ElButton
-            :disabled="!!nameReason"
-            :title="nameReason || undefined"
-            native-type="submit"
-            type="primary"
-          >
+  <Sheet labelledby="role-editor-title" :aria-busy="busy" @dismiss="dismiss">
+    <div class="space-y-5">
+      <header class="flex items-center justify-between gap-4 border-b border-border pb-4">
+        <h3
+          id="role-editor-title"
+          tabindex="-1"
+          class="text-lg font-semibold text-foreground focus:outline-none"
+        >
+          编辑角色 · {{ role?.name ?? roleId }}
+        </h3>
+        <Button
+          variant="ghost"
+          size="icon-sm"
+          aria-label="关闭角色编辑"
+          :disabled="!!closeReason"
+          :title="closeReason || undefined"
+          @click="emit('close')"
+        >
+          <X class="size-4" aria-hidden="true" />
+        </Button>
+      </header>
+      <Alert v-if="error" tone="error">{{ error }}</Alert>
+      <Alert v-if="notice" tone="info" role="status">{{ notice }}</Alert>
+      <template v-if="role">
+        <form class="space-y-3" @submit.prevent="save('name')">
+          <div class="space-y-1.5">
+            <label :for="nameId" class="block text-sm font-medium text-foreground">角色名称</label>
+            <Input
+              :id="nameId"
+              v-model="name"
+              required
+              maxlength="120"
+              :disabled="busy || unknown"
+            />
+          </div>
+          <Button :disabled="!!nameReason" :title="nameReason || undefined" type="submit" size="sm">
             保存名称
-          </ElButton>
-        </div>
-      </form>
-      <form @submit.prevent="save('permissions')">
-        <PermissionPicker
-          id="role-permission-search"
-          v-model="permissionIds"
-          :permissions="scopedPermissions"
-          :disabled="busy || unknown"
-        />
-        <div class="editor-actions">
-          <ElButton
+          </Button>
+        </form>
+        <form class="space-y-3 border-t border-border pt-4" @submit.prevent="save('permissions')">
+          <PermissionPicker
+            id="role-permission-search"
+            v-model="permissionIds"
+            :permissions="scopedPermissions"
+            :disabled="busy || unknown"
+          />
+          <Button
             :disabled="!!permissionsReason"
             :title="permissionsReason || undefined"
-            native-type="submit"
-            type="primary"
+            type="submit"
+            size="sm"
           >
             保存权限
-          </ElButton>
-        </div>
-      </form>
-      <p v-if="role.system" class="muted">系统角色不可删除，内置管理员的最小权限由服务器保护。</p>
-      <template v-else>
-        <ElButton
-          :disabled="!!writeReason"
-          :title="writeReason || undefined"
-          native-type="button"
-          @click="confirmDelete = true"
-        >
-          删除角色
-        </ElButton>
-        <div v-if="confirmDelete" role="alertdialog" aria-labelledby="delete-role-title">
-          <h4 id="delete-role-title">删除 {{ role.name }}？</h4>
-          <p>已有绑定的角色须先重新分配，服务器会拒绝删除。</p>
-          <div class="row-actions">
-            <ElButton
-              :disabled="!!writeReason"
-              :title="writeReason || undefined"
-              native-type="button"
-              @click="remove"
-            >
-              确认删除
-            </ElButton>
-            <ElButton :disabled="busy" native-type="button" @click="confirmDelete = false">
-              返回
-            </ElButton>
-          </div>
+          </Button>
+        </form>
+        <p v-if="role.system" class="text-xs text-muted-foreground">
+          系统角色不可删除，内置管理员的最小权限由服务器保护。
+        </p>
+        <div v-else class="space-y-3 border-t border-border pt-4">
+          <Button
+            variant="ghost"
+            size="sm"
+            class="text-destructive hover:bg-destructive/10 hover:text-destructive"
+            :disabled="!!writeReason"
+            :title="writeReason || undefined"
+            @click="confirmDelete = true"
+          >
+            删除角色
+          </Button>
+          <Alert
+            v-if="confirmDelete"
+            tone="error"
+            role="alertdialog"
+            aria-labelledby="delete-role-title"
+            class="space-y-2.5"
+          >
+            <h4 id="delete-role-title" class="text-sm font-semibold">删除 {{ role.name }}？</h4>
+            <p class="text-xs">已有绑定的角色须先重新分配，服务器会拒绝删除。</p>
+            <div class="flex flex-wrap items-center gap-2">
+              <Button
+                variant="destructive"
+                size="sm"
+                :disabled="!!writeReason"
+                :title="writeReason || undefined"
+                @click="remove"
+              >
+                确认删除
+              </Button>
+              <Button variant="outline" size="sm" :disabled="busy" @click="confirmDelete = false">
+                返回
+              </Button>
+            </div>
+          </Alert>
         </div>
       </template>
-    </template>
-    <div class="editor-actions">
-      <ElButton :disabled="busy" native-type="button" @click="draft.load()">
-        {{ unknown ? '核对变更结果' : role ? '读取当前角色并保留草稿' : '重新读取角色' }}
-      </ElButton>
+      <div class="border-t border-border pt-4">
+        <Button variant="outline" size="sm" :disabled="busy" @click="draft.load()">
+          {{ unknown ? '核对变更结果' : role ? '读取当前角色并保留草稿' : '重新读取角色' }}
+        </Button>
+      </div>
     </div>
-  </EditorDrawer>
+  </Sheet>
 </template>
 <script setup lang="ts">
-import { computed, onMounted, ref } from 'vue'
-import { ElButton } from 'element-plus'
+import { computed, onMounted, ref, useId } from 'vue'
 import type { Permission, Role } from '@aippt/protocol/types'
+import { X } from '@lucide/vue'
+import Alert from '@/components/ui/Alert.vue'
+import Button from '@/components/ui/Button.vue'
+import Input from '@/components/ui/Input.vue'
+import Sheet from '@/components/ui/Sheet.vue'
 import { api, ApiError } from '../shared/api'
-import AppIcon from '../ui/AppIcon.vue'
-import EditorDrawer from '../ui/EditorDrawer.vue'
 import PermissionPicker from '../ui/PermissionPicker.vue'
 import { sameIds, useVersionedDraft } from '../shared/versioned-draft'
 
@@ -116,7 +131,8 @@ type Sent =
   | { kind: 'name'; name: string }
   | { kind: 'permissions'; permissionIds: string[] }
   | { kind: 'delete' }
-const name = ref(''),
+const nameId = useId(),
+  name = ref(''),
   permissionIds = ref<string[]>([]),
   confirmDelete = ref(false)
 const permissionName = (id: string) =>

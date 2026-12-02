@@ -1,35 +1,57 @@
-<template><component :is="icons[name]" aria-hidden="true" class="app-icon" /></template>
+<template>
+  <component :is="icons[name]" class="size-4 shrink-0" :stroke-width="1.75" aria-hidden="true" />
+</template>
 <script setup lang="ts">
-import Home from '~icons/icon-park-outline/home'
-import Folder from '~icons/icon-park-outline/folder-open'
-import Book from '~icons/icon-park-outline/book-open'
-import Layout from '~icons/icon-park-outline/layout-two'
-import Tasks from '~icons/icon-park-outline/checklist'
-import Settings from '~icons/icon-park-outline/setting-two'
-import Plus from '~icons/icon-park-outline/plus'
-import ArrowLeft from '~icons/icon-park-outline/arrow-left'
-import ArrowRight from '~icons/icon-park-outline/arrow-right'
-import Menu from '~icons/icon-park-outline/hamburger-button'
-import Search from '~icons/icon-park-outline/search'
-import Upload from '~icons/icon-park-outline/upload'
-import Magic from '~icons/icon-park-outline/magic'
-import File from '~icons/icon-park-outline/file-ppt'
-import More from '~icons/icon-park-outline/more'
-import User from '~icons/icon-park-outline/user'
-import Shield from '~icons/icon-park-outline/shield'
-import Cpu from '~icons/icon-park-outline/cpu'
-import Logout from '~icons/icon-park-outline/logout'
-import Down from '~icons/icon-park-outline/down'
-import Close from '~icons/icon-park-outline/close'
-import Refresh from '~icons/icon-park-outline/refresh'
-import ArrowDown from '~icons/icon-park-outline/arrow-down'
-import FullScreen from '~icons/icon-park-outline/full-screen-one'
+import {
+  AppWindow,
+  ArrowDown,
+  ArrowLeft,
+  ArrowRight,
+  BookOpen,
+  Calendar,
+  Check,
+  CheckCircle2,
+  ChevronDown,
+  ChevronUp,
+  Clock,
+  Copy,
+  Cpu,
+  Download,
+  Eye,
+  FileText,
+  Filter,
+  FolderOpen,
+  Grid2x2,
+  History,
+  Home,
+  Info,
+  LayoutGrid,
+  List,
+  ListChecks,
+  LogOut,
+  Maximize2,
+  Menu,
+  MoreHorizontal,
+  Pencil,
+  Plus,
+  RefreshCw,
+  Search,
+  Settings,
+  Shield,
+  Sparkles,
+  Trash2,
+  Upload,
+  User,
+  AlertTriangle,
+  X,
+} from '@lucide/vue'
+
 const icons = {
   home: Home,
-  folder: Folder,
-  book: Book,
-  layout: Layout,
-  tasks: Tasks,
+  folder: FolderOpen,
+  book: BookOpen,
+  layout: LayoutGrid,
+  tasks: ListChecks,
   settings: Settings,
   plus: Plus,
   back: ArrowLeft,
@@ -37,19 +59,37 @@ const icons = {
   menu: Menu,
   search: Search,
   upload: Upload,
-  magic: Magic,
-  file: File,
-  more: More,
+  magic: Sparkles,
+  file: FileText,
+  more: MoreHorizontal,
   user: User,
   shield: Shield,
   cpu: Cpu,
-  logout: Logout,
-  down: Down,
-  close: Close,
-  refresh: Refresh,
+  logout: LogOut,
+  down: ChevronDown,
+  up: ChevronUp,
+  close: X,
+  refresh: RefreshCw,
   arrowDown: ArrowDown,
-  fullScreen: FullScreen,
+  fullScreen: Maximize2,
+  copy: Copy,
+  check: Check,
+  checkOne: CheckCircle2,
+  filter: Filter,
+  info: Info,
+  warning: AlertTriangle,
+  edit: Pencil,
+  delete: Trash2,
+  download: Download,
+  history: History,
+  time: Clock,
+  calendar: Calendar,
+  list: List,
+  grid: Grid2x2,
+  preview: Eye,
+  application: AppWindow,
 }
+
 export type AppIconName = keyof typeof icons
 defineProps<{ name: AppIconName }>()
 </script>

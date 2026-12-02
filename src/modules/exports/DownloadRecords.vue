@@ -1,96 +1,158 @@
 <template>
-  <section class="design-page download-records" aria-labelledby="download-records-title">
+  <section class="download-records space-y-5" aria-labelledby="download-records-title">
     <PageHeader
+      v-if="!embedded"
       id="download-records-title"
-      title="下载记录"
-      description="查找已发布的 PPTX 文件。新建导出和继续上传请进入对应文稿的导出历史。"
+      title="导出与下载记录"
+      description="查找已发布的 PPTX 文件。新建导出请进入对应文稿的工作室。"
     >
       <template #actions>
-        <ElButton @click="emit('back')"><AppIcon name="back" />返回文稿列表</ElButton>
+        <Button variant="outline" size="sm" @click="emit('back')">
+          <AppIcon name="back" />
+          返回工作台
+        </Button>
       </template>
     </PageHeader>
-    <form class="download-toolbar" aria-label="搜索下载记录" @submit.prevent="search">
+    <h2 v-else id="download-records-title" class="sr-only">导出与下载记录</h2>
+
+    <form
+      class="download-toolbar flex flex-wrap items-center gap-2.5"
+      aria-label="搜索下载记录"
+      @submit.prevent="search"
+    >
       <label class="sr-only" for="download-search">搜索文件或文稿</label>
-      <ElInput
+      <Input
         id="download-search"
         v-model="draft"
+        size="sm"
+        class="w-72 sm:w-80"
         :disabled="locked"
-        maxlength="200"
+        :maxlength="200"
         placeholder="搜索文件或文稿名称"
-      />
-      <ElButton native-type="submit" :disabled="locked"><AppIcon name="search" />搜索</ElButton>
-      <ElButton :disabled="locked" @click="refresh">刷新记录</ElButton>
-      <ElButton v-if="draft || query" :disabled="locked" @click="clear">清除搜索</ElButton>
+      >
+        <template #prefix><AppIcon name="search" /></template>
+      </Input>
+      <Button type="submit" variant="outline" size="sm" :disabled="locked">
+        <AppIcon name="search" />
+        搜索
+      </Button>
+      <Button variant="outline" size="sm" :disabled="locked" @click="refresh">刷新记录</Button>
+      <Button v-if="draft || query" variant="ghost" size="sm" :disabled="locked" @click="clear">
+        清除搜索
+      </Button>
     </form>
-    <p v-if="!canRead" class="design-notice" role="status">当前账号没有文稿和导出历史读取权限。</p>
-    <div v-else-if="list.busy" class="download-loading">
-      <ElSkeleton :rows="4" animated />
-      <p role="status">正在读取下载记录…</p>
+
+    <Alert v-if="!canRead" tone="info" live-role="status">
+      当前账号没有文稿和导出历史读取权限。
+    </Alert>
+
+    <div v-else-if="list.busy" class="space-y-3 py-4">
+      <Skeleton class="h-10 w-full" />
+      <Skeleton class="h-14 w-full" />
+      <Skeleton class="h-14 w-full" />
+      <p role="status" class="text-sm text-muted-foreground">正在读取下载记录…</p>
     </div>
-    <div v-else-if="list.error" class="load-error" role="alert">
-      <p>{{ list.error }}</p>
-      <ElButton @click="expired ? refresh() : list.load()">
-        {{ expired ? '从第一页重新读取' : '重新读取记录' }}
-      </ElButton>
-    </div>
+
+    <Alert v-else-if="list.error" tone="error" live-role="alert">
+      <span>{{ list.error }}</span>
+      <template #actions>
+        <Button variant="outline" size="sm" @click="expired ? refresh() : list.load()">
+          {{ expired ? '从第一页重新读取' : '重新读取记录' }}
+        </Button>
+      </template>
+    </Alert>
+
     <template v-else>
-      <p v-if="downloadError" class="error" role="alert">{{ downloadError }}</p>
-      <p v-if="notice" role="status">{{ notice }}</p>
-      <p class="download-summary muted">
+      <Alert v-if="downloadError" tone="error">{{ downloadError }}</Alert>
+      <Alert v-if="notice" tone="success" live-role="status">{{ notice }}</Alert>
+
+      <p class="text-xs text-muted-foreground tabular-nums">
         {{
           list.total === null ? `本页 ${list.items.length} 份文件` : `共 ${list.total} 份文件`
         }}，按发布时间从新到旧排列。
       </p>
-      <ResourceTable v-if="list.items.length" :data="list.items" row-key="id">
-        <DownloadColumn label="文件与文稿" min-width="290">
-          <template #default="{ row }">
-            <strong class="download-filename" :title="row.filename">{{ row.filename }}</strong>
-            <small class="download-deck-title" :title="row.deckTitle">{{ row.deckTitle }}</small>
-          </template>
-        </DownloadColumn>
-        <DownloadColumn label="导出内容" min-width="135">
-          <template #default="{ row }">
-            {{ row.pageCount }} 页<small>内容修订 {{ row.contentRevision }}</small>
-          </template>
-        </DownloadColumn>
-        <DownloadColumn label="保存版本" min-width="135">
-          <template #default="{ row }">
-            <span>{{ row.isHistorical ? '历史版本' : '当前版本' }}</span>
-          </template>
-        </DownloadColumn>
-        <DownloadColumn label="发布时间" min-width="180">
-          <template #default="{ row }">{{ formatDateTime(row.publishedAt) }}</template>
-        </DownloadColumn>
-        <DownloadColumn label="大小" width="110">
-          <template #default="{ row }">{{ formatSize(row.sizeBytes) }}</template>
-        </DownloadColumn>
-        <DownloadColumn label="操作" width="160">
-          <template #default="{ row }">
-            <ElButton
-              :disabled="!row.downloadEligible || !!downloading"
-              :title="!row.downloadEligible ? '需要文件所在范围的下载权限' : undefined"
-              :aria-label="`下载 PPTX：${row.filename}`"
-              :data-export-id="row.id"
-              @click="download(row)"
-            >
-              {{ downloading === row.id ? '获取链接…' : '下载 PPTX' }}
-            </ElButton>
-            <small v-if="!row.downloadEligible">需要下载权限</small>
-          </template>
-        </DownloadColumn>
-      </ResourceTable>
-      <div v-else class="design-empty" role="status">
-        <h2>{{ query ? '没有匹配的文件' : '还没有已发布的文件' }}</h2>
-        <p>
-          {{
-            query
-              ? '调整文件或文稿名称后重新搜索。'
-              : '在文稿的导出历史中生成并发布 PPTX，完成后即可在这里下载。'
-          }}
-        </p>
-        <ElButton v-if="query" @click="clear">清除搜索</ElButton>
-        <ElButton v-else @click="emit('back')">查看我的文稿</ElButton>
-      </div>
+
+      <Table v-if="list.items.length" class="download-table">
+        <TableHeader>
+          <TableRow>
+            <TableHead class="min-w-[280px]">文件与文稿</TableHead>
+            <TableHead class="w-24">导出内容</TableHead>
+            <TableHead class="w-28">保存版本</TableHead>
+            <TableHead class="w-44">发布时间</TableHead>
+            <TableHead class="w-24">大小</TableHead>
+            <TableHead class="w-36 text-right">操作</TableHead>
+          </TableRow>
+        </TableHeader>
+        <TableBody>
+          <TableRow v-for="row in list.items" :key="row.id">
+            <TableCell class="max-w-[440px]">
+              <strong
+                class="download-filename block truncate text-sm font-medium text-foreground"
+                :title="row.filename"
+              >
+                {{ row.filename }}
+              </strong>
+              <small
+                class="download-deck-title mt-0.5 block line-clamp-2 text-xs text-muted-foreground leading-snug"
+                :title="row.deckTitle"
+              >
+                {{ row.deckTitle }}
+              </small>
+            </TableCell>
+            <TableCell class="whitespace-nowrap tabular-nums text-muted-foreground">
+              共 {{ row.pageCount }} 页
+            </TableCell>
+            <TableCell class="whitespace-nowrap">
+              <Badge :tone="row.isHistorical ? 'warning' : 'success'" effect="soft">
+                {{ row.isHistorical ? '历史版本' : '当前版本' }}
+              </Badge>
+            </TableCell>
+            <TableCell class="whitespace-nowrap tabular-nums text-muted-foreground">
+              {{ formatDateTime(row.publishedAt) }}
+            </TableCell>
+            <TableCell class="whitespace-nowrap tabular-nums text-muted-foreground">
+              {{ formatSize(row.sizeBytes) }}
+            </TableCell>
+            <TableCell class="whitespace-nowrap text-right">
+              <Button
+                variant="outline"
+                size="sm"
+                :disabled="!row.downloadEligible || !!downloading"
+                :title="!row.downloadEligible ? '需要文件所在范围的下载权限' : undefined"
+                :aria-label="`下载 PPTX：${row.filename}`"
+                :data-export-id="row.id"
+                @click="download(row)"
+              >
+                <AppIcon name="download" />
+                {{ downloading === row.id ? '获取链接…' : '下载 PPTX' }}
+              </Button>
+              <small
+                v-if="!row.downloadEligible"
+                class="mt-1 block text-[11px] text-muted-foreground"
+              >
+                需要下载权限
+              </small>
+            </TableCell>
+          </TableRow>
+        </TableBody>
+      </Table>
+
+      <EmptyState
+        v-else
+        title-tag="h2"
+        :title="query ? '没有匹配的文件' : '还没有已发布的文件'"
+        :description="
+          query
+            ? '调整文件或文稿名称后重新搜索。'
+            : '在文稿的导出历史中生成并发布 PPTX，完成后即可在这里下载。'
+        "
+      >
+        <template #actions>
+          <Button v-if="query" variant="outline" @click="clear">清除搜索</Button>
+          <Button v-else variant="outline" @click="emit('back')">查看我的文稿</Button>
+        </template>
+      </EmptyState>
+
       <CursorPager
         id="download-page-size"
         v-model:size="list.limit"
@@ -108,8 +170,19 @@
 </template>
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
-import { ElButton, ElInput, ElSkeleton, ElTableColumn } from 'element-plus'
 import type { ExportDownloadItem, ExportDownloadList } from '@aippt/protocol/types'
+import Alert from '@/components/ui/Alert.vue'
+import Badge from '@/components/ui/Badge.vue'
+import Button from '@/components/ui/Button.vue'
+import EmptyState from '@/components/ui/EmptyState.vue'
+import Input from '@/components/ui/Input.vue'
+import Skeleton from '@/components/ui/Skeleton.vue'
+import Table from '@/components/ui/Table.vue'
+import TableBody from '@/components/ui/TableBody.vue'
+import TableCell from '@/components/ui/TableCell.vue'
+import TableHead from '@/components/ui/TableHead.vue'
+import TableHeader from '@/components/ui/TableHeader.vue'
+import TableRow from '@/components/ui/TableRow.vue'
 import { useSession } from '../identity/session'
 import { api, ApiError } from '../shared/api'
 import { useCursorList } from '../shared/cursor-list'
@@ -117,12 +190,10 @@ import { formatDateTime, formatSize } from '../shared/format'
 import AppIcon from '../ui/AppIcon.vue'
 import CursorPager from '../ui/CursorPager.vue'
 import PageHeader from '../ui/PageHeader.vue'
-import ResourceTable from '../ui/ResourceTable.vue'
 import { downloadExport } from './export-download'
 
-const DownloadColumn = ElTableColumn<ExportDownloadItem>
-
 /** 下载记录：跨文稿查找已发布的 PPTX 并下载。搜索词和每页条数记在地址里，刷新页面后还在。 */
+defineProps<{ embedded?: boolean }>()
 const emit = defineEmits<{ back: [] }>()
 const session = useSession()
 const owner = session.me?.user.id

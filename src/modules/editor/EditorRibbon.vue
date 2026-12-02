@@ -1,156 +1,245 @@
 <template>
-  <section class="editor-ribbon" aria-label="编辑功能区">
-    <div class="office-tabs">
-      <div role="tablist" aria-label="编辑工具">
-        <button
-          v-for="tab in tabs"
-          :key="tab"
-          role="tab"
-          :id="`ribbon-tab-${tab}`"
-          aria-controls="ribbon-panel"
-          :tabindex="active === tab ? 0 : -1"
-          :aria-selected="active === tab"
-          @keydown="tabKeydown($event, (index) => (active = tabs[index]))"
-          @click="active = tab"
-        >
-          {{ tab }}
-        </button>
-      </div>
-      <span>{{ selection }}</span>
-    </div>
-    <div
-      id="ribbon-panel"
-      class="office-ribbon"
-      role="tabpanel"
-      :aria-labelledby="`ribbon-tab-${active}`"
-      :inert="disabled || undefined"
-    >
-      <div v-show="active === '开始'" class="ribbon-group history-group">
-        <div class="ribbon-controls">
-          <button aria-label="撤销" title="撤销（Ctrl + Z）" :disabled="!canUndo" @click="undo">
-            <i-icon-park-outline:back />
-          </button>
-          <button aria-label="重做" title="重做（Ctrl + Y）" :disabled="!canRedo" @click="redo">
-            <i-icon-park-outline:next />
-          </button>
-        </div>
-      </div>
-      <div v-show="active === '开始' && textSelected" class="ribbon-group text-group">
-        <RichTextBase />
-      </div>
-      <div
-        v-show="active === '开始' || active === '插入'"
-        :class="['ribbon-group', 'insert-group', { expanded: active === '插入' }]"
+  <section
+    class="editor-ribbon flex h-[42px] min-w-0 items-center gap-1.5 overflow-x-auto border-b border-border bg-background/95 px-3.5 text-xs"
+    role="toolbar"
+    aria-label="画布快捷工具栏"
+    :inert="disabled || undefined"
+  >
+    <div class="flex shrink-0 items-center gap-0.5" role="group" aria-label="撤销与重做">
+      <button
+        type="button"
+        class="ribbon-btn inline-flex size-7 items-center justify-center rounded-md text-muted-foreground hover:bg-secondary hover:text-foreground disabled:opacity-40 disabled:pointer-events-none cursor-pointer"
+        aria-label="撤销"
+        title="撤销（Ctrl + Z）"
+        :disabled="!canUndo"
+        @click="undo"
       >
-        <div id="editor-ribbon-tools" class="ribbon-native"></div>
-      </div>
-      <div v-show="active === '排列'" class="ribbon-group">
-        <div class="ribbon-controls" role="group" aria-label="组合操作">
-          <button :disabled="!canCombine" title="组合（Ctrl + G）" @click="combine">
-            <i-icon-park-outline:group />组合
+        <Undo2 class="size-3.5" aria-hidden="true" />
+      </button>
+      <button
+        type="button"
+        class="ribbon-btn inline-flex size-7 items-center justify-center rounded-md text-muted-foreground hover:bg-secondary hover:text-foreground disabled:opacity-40 disabled:pointer-events-none cursor-pointer"
+        aria-label="重做"
+        title="重做（Ctrl + Y）"
+        :disabled="!canRedo"
+        @click="redo"
+      >
+        <Redo2 class="size-3.5" aria-hidden="true" />
+      </button>
+    </div>
+
+    <Separator orientation="vertical" class="h-4 mx-1" />
+
+    <div class="flex shrink-0 items-center gap-1" role="group" aria-label="插入元素">
+      <div id="editor-ribbon-tools" class="ribbon-native" />
+    </div>
+
+    <Separator orientation="vertical" class="h-4 mx-1" />
+
+    <div class="flex shrink-0 items-center gap-1" role="group" aria-label="样式与排列">
+      <Popover v-model:open="textMenuOpen" class="w-[540px] max-w-[90vw] p-3">
+        <template #trigger>
+          <button
+            type="button"
+            :disabled="!textSelected"
+            :class="
+              cn(
+                'inline-flex h-7 items-center gap-1 rounded-md px-2 text-xs font-medium whitespace-nowrap transition-colors cursor-pointer disabled:opacity-40 disabled:pointer-events-none',
+                textSelected && textMenuOpen
+                  ? 'bg-indigo-50 text-indigo-700 ring-1 ring-indigo-200'
+                  : 'text-foreground/85 hover:bg-secondary'
+              )
+            "
+            :title="
+              textSelected ? '调整选中文字的字体、字号、加粗与颜色' : '选中文本后可调整文字样式'
+            "
+          >
+            <Type class="size-3.5" aria-hidden="true" />
+            <span>文字样式</span>
+            <ChevronDown class="size-3 text-muted-foreground" aria-hidden="true" />
           </button>
-          <button :disabled="!canUncombine" title="取消组合（Ctrl + Shift + G）" @click="uncombine">
-            <i-icon-park-outline:ungroup />取消组合
-          </button>
+        </template>
+        <div class="text-style-popover">
+          <RichTextBase />
         </div>
-      </div>
-      <div v-show="active === '排列'" class="ribbon-group">
-        <div class="ribbon-controls" role="group" aria-label="对象层级">
-          <button :disabled="!canRaise" title="上移一层" @click="arrange(ElementOrderCommands.UP)">
-            <i-icon-park-outline:bring-to-front />上移一层
-          </button>
+      </Popover>
+
+      <Popover v-model:open="arrangeOpen" class="w-64 p-3">
+        <template #trigger>
           <button
-            :disabled="!canLower"
-            title="下移一层"
-            @click="arrange(ElementOrderCommands.DOWN)"
+            type="button"
+            title="组合、层级排序与锁定"
+            aria-label="排列"
+            :class="
+              cn(
+                'inline-flex h-7 items-center gap-1 rounded-md px-2 text-xs font-medium whitespace-nowrap transition-colors cursor-pointer',
+                arrangeOpen
+                  ? 'bg-indigo-50 text-indigo-700 ring-1 ring-indigo-200'
+                  : 'text-foreground/85 hover:bg-secondary'
+              )
+            "
           >
-            <i-icon-park-outline:sent-to-back />下移一层
+            <Layers class="size-3.5" aria-hidden="true" />
+            <span>排列</span>
+            <ChevronDown class="size-3 text-muted-foreground" aria-hidden="true" />
           </button>
-          <button
-            :disabled="!canRaise"
-            title="置于顶层（Alt + F）"
-            @click="arrange(ElementOrderCommands.TOP)"
-          >
-            <i-icon-park-outline:bring-to-front-one />置于顶层
-          </button>
-          <button
-            :disabled="!canLower"
-            title="置于底层（Alt + B）"
-            @click="arrange(ElementOrderCommands.BOTTOM)"
-          >
-            <i-icon-park-outline:send-to-back />置于底层
-          </button>
-        </div>
-      </div>
-      <div v-show="active === '排列'" class="ribbon-group">
-        <div class="ribbon-controls" role="group" aria-label="对象锁定">
-          <button
+        </template>
+        <div class="space-y-2.5" role="group" aria-label="对象排列操作">
+          <p class="text-xs text-muted-foreground">
+            {{
+              activeElementList.length > 1
+                ? `已选中 ${activeElementList.length} 个对象`
+                : handleElement
+                  ? '调整层级或锁定当前对象'
+                  : '请先在画布选中一个对象'
+            }}
+          </p>
+          <div class="grid grid-cols-2 gap-1.5">
+            <Button
+              variant="outline"
+              size="sm"
+              class="justify-start"
+              :disabled="!canCombine"
+              @click="combine"
+            >
+              组合
+            </Button>
+            <Button
+              variant="outline"
+              size="sm"
+              class="justify-start"
+              :disabled="!canUncombine"
+              @click="uncombine"
+            >
+              取消组合
+            </Button>
+            <Button
+              variant="outline"
+              size="sm"
+              class="justify-start"
+              :disabled="!canRaise"
+              @click="arrange(ElementOrderCommands.UP)"
+            >
+              上移一层
+            </Button>
+            <Button
+              variant="outline"
+              size="sm"
+              class="justify-start"
+              :disabled="!canLower"
+              @click="arrange(ElementOrderCommands.DOWN)"
+            >
+              下移一层
+            </Button>
+            <Button
+              variant="outline"
+              size="sm"
+              class="justify-start"
+              :disabled="!canRaise"
+              @click="arrange(ElementOrderCommands.TOP)"
+            >
+              置于顶层
+            </Button>
+            <Button
+              variant="outline"
+              size="sm"
+              class="justify-start"
+              :disabled="!canLower"
+              @click="arrange(ElementOrderCommands.BOTTOM)"
+            >
+              置于底层
+            </Button>
+          </div>
+          <Button
+            variant="outline"
+            size="sm"
+            class="w-full justify-start"
             :disabled="!activeElementList.length"
             title="锁定选中对象（Ctrl + L）"
-            @click="lockElement()"
+            @click="lockSelected"
           >
-            <i-icon-park-outline:lock />锁定对象
-          </button>
-          <ElDropdown
-            ref="unlockMenu"
-            trigger="click"
+            <Lock class="size-3.5" aria-hidden="true" />
+            锁定选中对象
+          </Button>
+        </div>
+      </Popover>
+
+      <DropdownMenuRoot :modal="false">
+        <DropdownMenuTrigger as-child>
+          <button
+            type="button"
+            class="ribbon-unlock-trigger inline-flex h-7 items-center gap-1 rounded-md px-2 text-xs font-medium whitespace-nowrap text-foreground/85 hover:bg-secondary disabled:opacity-40 disabled:pointer-events-none cursor-pointer"
             :disabled="!lockedElements.length"
-            :persistent="false"
-            @command="unlock"
-            @keydown.esc.stop.prevent="closeUnlockMenu"
+            title="选择本页已锁定的对象以解锁"
           >
-            <ElButton
-              ref="unlockTrigger"
-              class="ribbon-unlock-trigger"
-              :disabled="!lockedElements.length"
-              title="选择本页已锁定的对象以解锁"
-            >
-              <i-icon-park-outline:unlock />解锁对象<i-icon-park-outline:down />
-            </ElButton>
-            <template #dropdown>
-              <ElDropdownMenu
-                class="unlock-object-menu"
-                @keydown.esc.stop.prevent="closeUnlockMenu"
-              >
-                <ElDropdownItem
-                  v-for="element in lockedElements"
-                  :key="element.id"
-                  :command="element.id"
-                  :disabled="brandProtection?.has(element.id)"
-                  :title="objectLabel(element)"
-                >
-                  <span class="unlock-object-label">{{ objectLabel(element) }}</span>
-                  <span v-if="brandProtection?.has(element.id)">品牌保护</span>
-                </ElDropdownItem>
-              </ElDropdownMenu>
-            </template>
-          </ElDropdown>
-        </div>
-      </div>
-      <div v-show="active === '排列'" class="ribbon-group">
-        <div class="ribbon-controls">
-          <button title="在右侧面板查看并修改选中对象的属性" @click="$emit('panel', '对象')">
-            对象属性
+            <Unlock class="size-3.5" aria-hidden="true" />
+            <span>解锁对象</span>
+            <ChevronDown class="size-3 text-muted-foreground" aria-hidden="true" />
           </button>
-        </div>
-      </div>
-      <p v-show="active === '排列'" class="arrange-selection" role="status">
-        {{
-          activeElementList.length > 1
-            ? `已选中 ${activeElementList.length} 个对象`
-            : handleElement
-              ? '调整选中对象的层级，或锁定以防误改'
-              : '选择一个对象以调整层级'
-        }}
-      </p>
+        </DropdownMenuTrigger>
+        <DropdownMenuPortal>
+          <DropdownMenuContent
+            align="start"
+            :side-offset="6"
+            class="unlock-object-menu z-[65] max-h-72 min-w-56 overflow-y-auto rounded-xl border border-border bg-popover p-1 text-popover-foreground shadow-lg"
+          >
+            <DropdownMenuItem
+              v-for="element in lockedElements"
+              :key="element.id"
+              :disabled="brandProtection?.has(element.id)"
+              :title="objectLabel(element)"
+              class="flex cursor-pointer items-center justify-between gap-3 rounded-lg px-2.5 py-1.5 text-sm outline-none data-[highlighted]:bg-accent data-[disabled]:opacity-45"
+              @select="unlock(element.id)"
+            >
+              <span class="truncate">{{ objectLabel(element) }}</span>
+              <Badge v-if="brandProtection?.has(element.id)" tone="brand" effect="soft">
+                品牌保护
+              </Badge>
+            </DropdownMenuItem>
+          </DropdownMenuContent>
+        </DropdownMenuPortal>
+      </DropdownMenuRoot>
+    </div>
+
+    <div class="ml-auto flex shrink-0 items-center gap-2.5">
+      <span
+        class="hidden lg:inline-block rounded-md bg-secondary/80 px-2 py-0.5 text-[11px] text-muted-foreground"
+      >
+        {{ selection }}
+      </span>
+      <button
+        type="button"
+        class="inline-flex h-7 items-center gap-1 rounded-md px-2 text-xs font-medium whitespace-nowrap text-foreground/85 hover:bg-secondary cursor-pointer"
+        title="在右侧打开对象属性详情"
+        @click="$emit('panel', '对象')"
+      >
+        <SlidersHorizontal class="size-3.5" aria-hidden="true" />
+        <span>对象属性</span>
+      </button>
     </div>
   </section>
 </template>
 <script setup lang="ts">
 import { computed, inject, nextTick, provide, ref } from 'vue'
 import { storeToRefs } from 'pinia'
+import {
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuPortal,
+  DropdownMenuRoot,
+  DropdownMenuTrigger,
+} from 'reka-ui'
+import {
+  ChevronDown,
+  Layers,
+  Lock,
+  Redo2,
+  SlidersHorizontal,
+  Type,
+  Undo2,
+  Unlock,
+} from '@lucide/vue'
 import { useMainStore, useSlidesStore } from '@/store'
-import { ElButton, ElDropdown, ElDropdownItem, ElDropdownMenu } from 'element-plus'
 import type { PPTElement } from '@/types/slides'
 import { ElementOrderCommands } from '@/types/edit'
 import { ELEMENT_TYPE_ZH } from '@/configs/element'
@@ -160,24 +249,29 @@ import useCombineElement from '@/hooks/useCombineElement'
 import useOrderElement from '@/hooks/useOrderElement'
 import RichTextBase from '@/views/Editor/Toolbar/common/RichTextBase.vue'
 import { usePptistDirectives } from '@/directive'
+import Badge from '@/components/ui/Badge.vue'
+import Button from '@/components/ui/Button.vue'
+import Popover from '@/components/ui/Popover.vue'
+import Separator from '@/components/ui/Separator.vue'
+import { cn } from '@/lib/utils'
 import { cloudEditorKey, cloudHistoryKey, cloudBrandProtectionKey } from './pptist-context'
-import { tabKeydown } from '../shared/tab-keyboard'
 
 defineProps<{ disabled: boolean }>()
 defineEmits<{ panel: [name: '对象'] }>()
-// 功能区先于工作台渲染，原生文字工具的提示指令须在这里就绪。
+
 usePptistDirectives()
-// 原生文字命令与统一历史出口保持同一编辑状态，云端动作不能回放旧整稿快照。
 provide(cloudEditorKey, true)
-// 播放、画布缩放与侧面板开关在页头和页脚各有常驻入口，功能区只放编辑动作。
-const tabs = ['开始', '插入', '排列']
-const active = ref('开始')
+
+const textMenuOpen = ref(false)
+const arrangeOpen = ref(false)
+
 const { handleElement, activeElementList, activeGroupElementId } = storeToRefs(useMainStore())
 const { currentSlide } = storeToRefs(useSlidesStore())
 const brandProtection = inject(cloudBrandProtectionKey, null)
 const { lockElement, unlockElement } = useLockElement()
 const { canCombine, canUncombine, combineElements, uncombineElements } = useCombineElement()
 const { orderElement } = useOrderElement()
+
 const lockedElements = computed(() =>
   [...(currentSlide.value?.elements ?? [])].reverse().filter((element) => element.lock)
 )
@@ -193,8 +287,7 @@ const canRaise = computed(
     selectedIndex.value < currentSlide.value.elements.length - 1
 )
 const canLower = computed(() => selectedIndex.value > 0 && !handleElement.value?.lock)
-const unlockMenu = ref<InstanceType<typeof ElDropdown>>()
-const unlockTrigger = ref<InstanceType<typeof ElButton>>()
+
 function objectLabel(element: PPTElement) {
   const text =
     element.type === 'text'
@@ -208,20 +301,25 @@ function objectLabel(element: PPTElement) {
   )
 }
 function focusCanvas() {
-  // 功能区操作后回到画布，后续方向键和原生快捷键继续作用于同一选区。
   void nextTick(() => document.querySelector<HTMLElement>('.cloud-pptist .canvas')?.focus())
 }
 function arrange(command: ElementOrderCommands) {
   if (!handleElement.value || handleElement.value.lock) return
   orderElement(handleElement.value, command)
-  focusCanvas()
 }
 function combine() {
   combineElements()
+  arrangeOpen.value = false
   focusCanvas()
 }
 function uncombine() {
   uncombineElements()
+  arrangeOpen.value = false
+  focusCanvas()
+}
+function lockSelected() {
+  lockElement()
+  arrangeOpen.value = false
   focusCanvas()
 }
 function unlock(id: string) {
@@ -230,11 +328,7 @@ function unlock(id: string) {
   unlockElement(element)
   focusCanvas()
 }
-function closeUnlockMenu() {
-  unlockMenu.value?.handleClose()
-  unlockTrigger.value?.$el.focus()
-}
-// 功能区只在在线编辑器里使用：撤销重做的出口由编辑器的保存流程提供，与画布快捷键是同一个。
+
 const { canUndo, canRedo, undo, redo } = inject(cloudHistoryKey)!
 const textSelected = computed(
   () =>
@@ -243,180 +337,50 @@ const textSelected = computed(
     !handleElement.value.lock
 )
 const selection = computed(() => {
-  if (!activeElementList.value.length) return '选择画布对象以编辑'
+  if (!activeElementList.value.length) return '未选中对象'
   if (activeElementList.value.length > 1 && !activeGroupElementId.value)
-    return `已选中：${activeElementList.value.length} 个对象`
+    return `已选中 ${activeElementList.value.length} 项`
   return `已选中：${ELEMENT_TYPE_ZH[handleElement.value?.type ?? ''] ?? '对象'}`
 })
 </script>
 <style scoped>
-.editor-ribbon {
-  grid-column: 1 / -1;
-  grid-row: 2;
-  min-width: 0;
-  background: #fff;
-  border-bottom: 1px solid #dbe3f1;
-}
-.office-tabs {
-  height: 36px;
-  display: flex;
-  align-items: stretch;
-  padding: 0 20px;
-  border-bottom: 1px solid #e7ecf3;
-}
-.office-tabs [role='tablist'] {
-  display: flex;
-  align-items: stretch;
-  gap: 6px;
-}
-.office-tabs button {
-  border: 0;
-  border-radius: 0;
-  padding: 0 20px;
-  background: transparent;
-}
-.office-tabs button[aria-selected='true'] {
-  color: #3157d5;
-  box-shadow: inset 0 -2px #3157d5;
-  font-weight: 600;
-}
-.office-tabs span {
-  margin-left: auto;
-  align-self: center;
-  color: #64748b;
-  font-size: 13px;
-}
-.office-ribbon {
-  /* 选择文字时只切换工具可见性；固定高度避免画布在双击之间移动而丢失编辑焦点。 */
-  height: 80px;
-  box-sizing: border-box;
-  display: flex;
-  align-items: stretch;
-  padding: 8px 18px;
-  gap: 16px;
-  overflow-x: auto;
-}
-.ribbon-group {
-  display: flex;
-  flex-direction: column;
-  justify-content: space-between;
-  flex-shrink: 0;
-  padding-right: 16px;
-  border-right: 1px solid #e1e7ef;
-}
-.ribbon-group:last-child {
-  border: 0;
-}
-.ribbon-controls {
-  display: flex;
-  gap: 6px;
-  align-items: center;
-  flex: 1;
-}
-.ribbon-controls button {
-  padding: 6px 10px;
-  min-height: 32px;
-}
-.ribbon-controls button svg {
-  flex-shrink: 0;
-}
-.arrange-selection {
-  align-self: center;
-  margin: 0;
-  color: #64748b;
-  font-size: 13px;
-}
-.unlock-object-menu {
-  max-width: 320px;
-  max-height: 300px;
-  overflow-y: auto;
-}
-.unlock-object-menu :deep(.el-dropdown-menu__item) {
-  gap: 8px;
-}
-.ribbon-unlock-trigger :deep(span) {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-}
-.unlock-object-label {
-  display: block;
-  max-width: 230px;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.text-group {
-  width: 560px;
-}
-.text-group :deep(.rich-text-base) {
-  display: grid;
-  grid-template-columns: 220px 145px 145px;
-  grid-template-rows: 28px 28px;
-  gap: 4px 8px;
-}
-.text-group :deep(.rich-text-base > .row) {
-  margin: 0;
-  min-width: 0;
-}
-.text-group :deep(.rich-text-base > .row:nth-child(2)) {
-  grid-column: 1;
-  grid-row: 2;
-}
-.text-group :deep(.rich-text-base > .row:nth-child(4)) {
-  grid-column: 2;
-  grid-row: 2;
-}
-.text-group :deep(.rich-text-base > .row:nth-child(5)) {
-  grid-column: 3;
-  grid-row: 1;
-}
-.text-group :deep([aria-disabled='true']) {
-  opacity: 0.5;
-}
-.insert-group {
-  min-width: 390px;
-  flex: 0 0 auto;
-}
 .ribbon-native {
-  flex: 1;
   display: flex;
   align-items: center;
 }
 .ribbon-native :deep(.canvas-tool) {
-  width: 100%;
-  height: 40px;
-  border: 0;
+  position: static;
+  display: flex;
+  align-items: center;
+  height: auto;
   padding: 0;
+  background: transparent;
+  border: 0;
 }
-.ribbon-native :deep(.left-handler) {
+.ribbon-native :deep(.left-handler),
+.ribbon-native :deep(.right-handler) {
   display: none;
 }
 .ribbon-native :deep(.add-element-handler) {
   position: static;
+  top: auto;
+  left: auto;
   transform: none;
+  display: flex;
   align-items: center;
-  flex-wrap: wrap;
 }
-.ribbon-native :deep(.insert-handler-item) {
-  height: 36px;
-  padding: 0 8px;
+.ribbon-native :deep(.handler-item) {
+  height: 28px;
+  min-width: 28px;
+  padding: 0 7px;
+  border-radius: 6px;
+  font-size: 12px;
+  color: var(--foreground);
 }
-.ribbon-native :deep(.insert-handler-item .text) {
-  display: inline;
+.ribbon-native :deep(.handler-item:hover) {
+  background: var(--secondary);
 }
-.ribbon-native :deep(.insert-handler-item .icon) {
-  margin-right: 5px;
-}
-.ribbon-native :deep([aria-disabled='true']) {
-  opacity: 0.4;
-  cursor: not-allowed;
-}
-.insert-group:not(.expanded) :deep(.add-element-handler > :nth-child(4)),
-.insert-group:not(.expanded) :deep(.add-element-handler > :nth-child(n + 7)) {
-  display: none;
-}
-.expanded {
-  max-width: 1000px;
+.text-style-popover :deep(.rich-text-base) {
+  padding: 2px;
 }
 </style>

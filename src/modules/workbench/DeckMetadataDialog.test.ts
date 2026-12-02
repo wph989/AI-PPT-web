@@ -2,29 +2,10 @@
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import { flushPromises, mount, type VueWrapper } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
-import type { Slots } from 'vue'
 import type { Deck, Me } from '@aippt/protocol/types'
 import { api, ApiError } from '../shared/api'
 import { useSession } from '../identity/session'
 import DeckMetadataDialog from './DeckMetadataDialog.vue'
-
-// 只验证本组件的请求和关闭生命周期，按钮渲染不依赖组件库内部实现。
-vi.mock('element-plus', async () => {
-  const { h } = await import('vue')
-  return {
-    ElButton: {
-      props: ['disabled', 'nativeType'],
-      setup(props: { disabled: boolean; nativeType?: string }, { slots }: { slots: Slots }) {
-        return () =>
-          h(
-            'button',
-            { disabled: props.disabled, type: props.nativeType ?? 'button' },
-            slots.default?.()
-          )
-      },
-    },
-  }
-})
 
 const deck = {
   id: 'deck-a',
@@ -35,10 +16,6 @@ const deck = {
   status: 'ready',
 } as Deck
 const wrappers: VueWrapper[] = []
-const dialogMethods = {
-  showModal: Object.getOwnPropertyDescriptor(HTMLDialogElement.prototype, 'showModal'),
-  close: Object.getOwnPropertyDescriptor(HTMLDialogElement.prototype, 'close'),
-}
 let trigger: HTMLButtonElement
 beforeEach(() => {
   setActivePinia(createPinia())
@@ -46,21 +23,6 @@ beforeEach(() => {
     user: { id: deck.ownerId },
     personalActions: ['deck.manage', 'deck.read'],
   } as Me
-  // jsdom尚未实现对话框方法，只模拟打开状态；测试结束还原原型，避免影响其他组件。
-  Object.defineProperties(HTMLDialogElement.prototype, {
-    showModal: {
-      configurable: true,
-      value(this: HTMLDialogElement) {
-        this.setAttribute('open', '')
-      },
-    },
-    close: {
-      configurable: true,
-      value(this: HTMLDialogElement) {
-        this.removeAttribute('open')
-      },
-    },
-  })
   trigger = document.createElement('button')
   document.body.appendChild(trigger)
 })
@@ -68,11 +30,6 @@ afterEach(() => {
   wrappers.splice(0).forEach((wrapper) => wrapper.unmount())
   trigger.remove()
   vi.restoreAllMocks()
-  for (const name of ['showModal', 'close'] as const) {
-    const original = dialogMethods[name]
-    if (original) Object.defineProperty(HTMLDialogElement.prototype, name, original)
-    else Reflect.deleteProperty(HTMLDialogElement.prototype, name)
-  }
 })
 function render(action: 'favorite' | 'archive' = 'favorite') {
   const wrapper = mount(DeckMetadataDialog, {
@@ -150,10 +107,10 @@ test('读取失败的可见窗口在撤权后关闭并恢复入口焦点', async
   vi.spyOn(api, 'request').mockRejectedValue(new Error('读取失败'))
   const wrapper = render()
   await flushPromises()
-  expect(wrapper.find('dialog').attributes('open')).toBeDefined()
+  expect(document.body.querySelector('[role="dialog"]')).not.toBeNull()
   revokeManagement()
   await flushPromises()
-  expect(wrapper.find('dialog').exists()).toBe(false)
+  expect(document.body.querySelector('[role="dialog"]')).toBeNull()
   expect(wrapper.emitted('close')).toHaveLength(1)
   expect(document.activeElement).toBe(trigger)
 })
@@ -199,12 +156,14 @@ test('权限保持且写入结果未知时保留核对窗口，只读回执不�
     .mockResolvedValueOnce({ data: result, etag: '"2"' })
   const wrapper = render()
   await flushPromises()
-  expect(wrapper.find('dialog').attributes('open')).toBeDefined()
+  const dialog = document.body.querySelector('[role="dialog"]')
+  expect(dialog).not.toBeNull()
   expect(wrapper.emitted('close')).toBeUndefined()
-  await wrapper
-    .findAll('button')
-    .find((button) => button.text() === '核对当前状态')!
-    .trigger('click')
+  const reconcileButton = Array.from(dialog!.querySelectorAll('button')).find(
+    (button) => button.textContent?.trim() === '核对当前状态'
+  )
+  expect(reconcileButton).toBeDefined()
+  reconcileButton!.click()
   await flushPromises()
   expect(request.mock.calls.filter(([, options]) => options?.method === 'PATCH')).toHaveLength(1)
   expect(wrapper.emitted('changed')?.[0]?.[0]).toEqual(result)

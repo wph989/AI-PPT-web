@@ -10,7 +10,7 @@ import type {
 } from '@aippt/protocol/types'
 import { publicValidator } from '@aippt/protocol/validate'
 import { draftFixture, draftIds, draftNow, hash } from './page-draft-fixture'
-import { navigate } from './navigation'
+import { chooseSelectOption, navigate } from './navigation'
 
 for (const scenario of [
   'personal',
@@ -378,10 +378,7 @@ for (const scenario of [
     async function open() {
       await page.goto('/')
       await navigate(page, '模板与布局')
-      if (team)
-        await page
-          .getByRole('combobox', { name: '模板范围', exact: true })
-          .selectOption(workspaceId)
+      if (team) await chooseSelectOption(page, page, '模板范围', '经营分析团队')
       await page.getByRole('button', { name: '查看版本', exact: true }).click()
       await page.getByRole('button', { name: '查看报告与布局', exact: true }).click()
       await page.getByRole('button', { name: '实际预览与容量核验', exact: true }).click()

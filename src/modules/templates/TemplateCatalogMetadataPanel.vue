@@ -1,58 +1,72 @@
 <template>
-  <form class="template-metadata-form" aria-label="模板目录信息" @submit.prevent="save">
-    <h3>目录信息</h3>
-    <p class="muted">填写用途与风格，便于在模板库中筛选。</p>
-    <div class="template-metadata-fields">
-      <label
-        >用途<input
+  <form class="mt-5 max-w-2xl space-y-4" aria-label="模板目录信息" @submit.prevent="save">
+    <div>
+      <h3 class="text-sm font-semibold text-foreground">目录信息</h3>
+      <p class="mt-0.5 text-sm text-muted-foreground">填写用途与风格，便于在模板库中筛选。</p>
+    </div>
+    <div class="grid grid-cols-1 gap-4 sm:grid-cols-2">
+      <div class="space-y-1.5">
+        <label :for="purposeId" class="block text-sm font-medium text-foreground">用途</label>
+        <Input
+          :id="purposeId"
           v-model="draft.purpose"
           maxlength="120"
           placeholder="例如：季度汇报"
           :disabled="disabled"
-      /></label>
-      <label
-        >风格<input
+        />
+      </div>
+      <div class="space-y-1.5">
+        <label :for="styleId" class="block text-sm font-medium text-foreground">风格</label>
+        <Input
+          :id="styleId"
           v-model="draft.style"
           maxlength="120"
           placeholder="例如：简洁商务"
           :disabled="disabled"
-      /></label>
+        />
+      </div>
     </div>
-    <div class="row-actions">
-      <ElButton native-type="submit" type="primary" :disabled="disabled || !dirty"
-        >保存目录信息</ElButton
-      >
-      <ElButton
+    <div class="flex flex-wrap items-center gap-2">
+      <Button type="submit" size="sm" :disabled="disabled || !dirty">保存目录信息</Button>
+      <Button
         v-if="dirty && !pending && !conflict"
-        native-type="button"
+        variant="outline"
+        size="sm"
         :disabled="busy"
         @click="restore"
-        >撤销填写</ElButton
       >
-      <ElButton
+        撤销填写
+      </Button>
+      <Button
         v-if="pending"
-        native-type="button"
+        variant="secondary"
+        size="sm"
         :disabled="busy || blocked || !canManage"
         @click="reconcile"
-        >核对目录保存结果</ElButton
       >
-      <ElButton v-if="conflict" native-type="button" :disabled="busy" @click="restore"
-        >使用最新目录信息</ElButton
-      >
+        核对目录保存结果
+      </Button>
+      <Button v-if="conflict" variant="outline" size="sm" :disabled="busy" @click="restore">
+        使用最新目录信息
+      </Button>
     </div>
-    <p v-if="!canManage" class="muted">需要模板管理权限以及创建者或团队管理员资格。</p>
-    <p v-if="dirty && !pending && !conflict" class="muted">
+    <p v-if="!canManage" class="text-xs text-muted-foreground">
+      需要模板管理权限以及创建者或团队管理员资格。
+    </p>
+    <p v-if="dirty && !pending && !conflict" class="text-xs text-amber-700">
       填写尚未保存。保存或撤销后，才能返回列表、打开预览或进行其他模板操作。
     </p>
-    <p v-if="error" role="alert" class="error">{{ error }}</p>
-    <p v-if="notice" role="status">{{ notice }}</p>
+    <Alert v-if="error" tone="error">{{ error }}</Alert>
+    <p v-if="notice" class="text-sm text-muted-foreground" role="status">{{ notice }}</p>
   </form>
 </template>
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
-import { ElButton } from 'element-plus'
+import { computed, onBeforeUnmount, onMounted, ref, useId, watch } from 'vue'
 import type { Template, TemplateCatalogMetadata } from '@aippt/protocol/types'
 import { publicValidator } from '@aippt/protocol/validate'
+import Alert from '@/components/ui/Alert.vue'
+import Button from '@/components/ui/Button.vue'
+import Input from '@/components/ui/Input.vue'
 import { useSession } from '../identity/session'
 import { api, isAccessDenied } from '../shared/api'
 import { recoverySession } from '../shared/recovery-storage'
@@ -69,7 +83,9 @@ const props = defineProps<{
   blocked: boolean
 }>()
 const emit = defineEmits<{ updated: [Template]; pending: [boolean]; denied: [] }>()
-const owner = useSession().me?.user.id
+const owner = useSession().me?.user.id,
+  purposeId = useId(),
+  styleId = useId()
 const storageKey = templateCatalogRecoveryKey(owner, props.workspaceId, props.template.id)
 const metadata = (item: Template): TemplateCatalogMetadata =>
   item.catalogMetadata ?? { purpose: '', style: '' }
@@ -229,22 +245,3 @@ onBeforeUnmount(() => {
   emit('pending', false)
 })
 </script>
-<style scoped>
-.template-metadata-form {
-  margin-top: 24px;
-}
-.template-metadata-fields {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 16px;
-  margin: 16px 0;
-}
-.template-metadata-fields label {
-  display: grid;
-  gap: 6px;
-  min-width: 0;
-}
-.template-metadata-fields input {
-  width: 100%;
-}
-</style>

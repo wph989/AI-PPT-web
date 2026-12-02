@@ -7,43 +7,54 @@
     legend="Brave 搜索配置"
   >
     <template #intro="{ data }">
-      <p v-if="data" class="muted">
+      <p v-if="data" class="text-sm text-muted-foreground">
         当前服务：{{ data.enabled ? '已启用' : '已停用' }} · 凭证：{{
           data.configured ? `已配置${data.hint ? `（${data.hint}）` : ''}` : '未配置'
         }}
       </p>
     </template>
-    <template #default="{ draft, data }">
-      <label class="check-row"
-        ><input v-model="draft.enabled" type="checkbox" />启用 Brave 搜索</label
-      >
-      <label class="credential-field">
-        <span>替换 API 密钥</span>
-        <input
+    <template #default="{ draft, data, disabled }">
+      <Checkbox v-model="draft.enabled" :disabled="disabled">启用 Brave 搜索</Checkbox>
+      <div class="mt-4 max-w-lg space-y-1.5">
+        <label :for="keyInputId" class="block text-sm font-medium text-foreground">
+          替换 API 密钥
+        </label>
+        <Input
+          :id="keyInputId"
           v-model="draft.apiKey"
           type="password"
+          show-password
           autocomplete="new-password"
           maxlength="1000"
-          :disabled="draft.clearKey"
+          :disabled="disabled || draft.clearKey"
           aria-describedby="search-key-help"
         />
-      </label>
-      <p id="search-key-help" class="muted">
+      </div>
+      <p id="search-key-help" class="text-xs text-muted-foreground">
         留空保留现有凭证。密钥保存后不回显，也不保存在浏览器中。
       </p>
-      <label v-if="data.configured" class="check-row">
-        <input v-model="draft.clearKey" type="checkbox" @change="draft.apiKey = ''" />清除现有凭证
-      </label>
+      <Checkbox
+        v-if="data.configured"
+        v-model="draft.clearKey"
+        :disabled="disabled"
+        @update:model-value="draft.apiKey = ''"
+      >
+        清除现有凭证
+      </Checkbox>
     </template>
   </SettingPanel>
 </template>
 <script setup lang="ts">
+import { useId } from 'vue'
 import type { SearchCredential, SearchCredentialPatch } from '@aippt/protocol/types'
+import Checkbox from '@/components/ui/Checkbox.vue'
+import Input from '@/components/ui/Input.vue'
 import { usePlatformAccess } from './access'
 import SettingPanel from './SettingPanel.vue'
 import { useVersionedSetting } from './versioned-setting'
 
 type Draft = { enabled: boolean; apiKey: string; clearKey: boolean }
+const keyInputId = useId()
 const access = usePlatformAccess()
 const setting = useVersionedSetting<SearchCredential, Draft>({
   path: '/search/providers/brave',
@@ -75,16 +86,3 @@ const setting = useVersionedSetting<SearchCredential, Draft>({
   },
 })
 </script>
-<style scoped>
-.check-row {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-}
-.credential-field {
-  display: grid;
-  gap: 8px;
-  max-width: 520px;
-  margin-top: 16px;
-}
-</style>

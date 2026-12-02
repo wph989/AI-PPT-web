@@ -223,6 +223,7 @@ export function useScheduleEditor(options: ScheduleEditorOptions) {
   }
   /** 浏览器的表单校验之外还须满足的条件；不满足时返回要显示的说明。 */
   function invalidReason() {
+    if (!draft.deckId.trim()) return '请选择目标文稿。'
     if (draft.scope !== 'deck' && !splitIds(draft.pageIds).length)
       return '请选择页面，或展开“高级目标身份”填写页面 ID。'
     if (draft.scope === 'object' && !splitIds(draft.objectIds).length)

@@ -10,219 +10,357 @@
     :notice="notice"
     @close="close"
   >
-    <p v-if="current" class="muted">
-      修订 {{ current.revision }} · {{ availabilityLabels[current.availability] }} ·
-      {{ current.workspaceId ? '团队共享' : '个人空间' }}
-    </p>
-    <details v-if="current && notice">
-      <summary>比较当前保存配置</summary>
-      <dl class="ai-readonly-grid">
-        <div>
-          <dt>展示名称</dt>
-          <dd>{{ current.displayName }}</dd>
-        </div>
-        <div>
-          <dt>种类 / 模式</dt>
-          <dd>{{ kindLabels[current.kind] }} · {{ current.apiMode }}</dd>
-        </div>
-        <div>
-          <dt>超时 / 额外重试</dt>
-          <dd>{{ current.timeoutSeconds }} 秒 / {{ current.extraRetries }} 次</dd>
-        </div>
-        <div>
-          <dt>可用状态</dt>
-          <dd>{{ availabilityLabels[current.availability] }}</dd>
-        </div>
-        <div class="editor-wide">
-          <dt>允许能力</dt>
-          <dd>{{ current.capabilities.map((key) => capabilityLabels[key]).join('、') }}</dd>
-        </div>
-        <div class="editor-wide">
-          <dt>扩展参数</dt>
-          <dd class="model-snapshot">{{ JSON.stringify(current.parameters) }}</dd>
-        </div>
-      </dl>
-    </details>
-    <template v-if="!modelId || current">
-      <form v-if="mode === 'config'" @submit.prevent="save">
-        <fieldset class="editor-grid" :disabled="locked || !!current?.deletedAt || !canManage">
-          <label
-            >供应商<select v-model="draft.providerId" required :disabled="!!current">
-              <option value="" disabled>选择当前范围可管理的供应商</option>
-              <option v-if="current" :value="current.providerId">
-                {{ current.providerName }} · {{ current.protocol }}
-              </option>
-              <option v-for="provider in providers" :key="provider.id" :value="provider.id">
-                {{ provider.name }} · {{ provider.protocol
-                }}{{ provider.enabled ? '' : '（已停用）' }}
-              </option>
-            </select></label
-          >
-          <template v-if="!current">
-            <LoadMoreButton
-              v-if="providerCursor || providerError"
-              :disabled="providerBusy"
-              @click="providerCursor ? moreProviders() : reloadProviders()"
-            >
-              {{ providerCursor ? '读取更多供应商' : '重试读取供应商' }}
-            </LoadMoreButton>
-            <p v-if="providerError" class="error editor-wide" role="alert">
-              {{ providerError }}
-            </p>
-            <p v-else-if="!providers.length" class="muted editor-wide">
-              {{ providerBusy ? '正在读取供应商…' : '暂无可管理供应商，请先在供应商页配置连接。' }}
-            </p>
-          </template>
-          <label
-            >模型标识<input
-              v-model="draft.modelKey"
-              required
-              maxlength="200"
-              :disabled="!!current"
-              placeholder="供应商实际模型 ID"
-          /></label>
-          <label>展示名称<input v-model="draft.displayName" required maxlength="100" /></label>
-          <label
-            >模型种类<select v-model="draft.kind" @change="changeKind">
-              <option v-for="(label, key) in selectableKinds" :key="key" :value="key">
-                {{ label }}
-              </option>
-            </select></label
-          >
-          <label
-            >API 模式<select v-model="draft.apiMode">
-              <option v-for="item in modes" :key="item" :value="item">{{ item }}</option>
-            </select></label
-          >
-          <p class="muted editor-wide">
-            模式和参数须符合供应商协议。保存只登记配置，不代表远端已经通过能力测试。
-          </p>
-          <fieldset class="model-capabilities editor-wide">
-            <legend>管理员确认的允许能力</legend>
-            <div role="group" aria-label="允许能力">
-              <label v-for="(label, key) in capabilityLabels" :key="key"
-                ><input v-model="draft.capabilities" type="checkbox" :value="key" />{{
-                  label
-                }}</label
-              >
+    <div class="space-y-5">
+      <p v-if="current" class="text-[13px] text-muted-foreground">
+        修订 {{ current.revision }} · {{ availabilityLabels[current.availability] }} ·
+        {{ current.workspaceId ? '团队共享' : '个人空间' }}
+      </p>
+
+      <Accordion v-if="current && notice" type="multiple">
+        <AccordionItem value="compare" title="比较当前保存配置">
+          <dl class="grid gap-3 text-xs sm:grid-cols-2">
+            <div class="space-y-0.5">
+              <dt class="text-muted-foreground">展示名称</dt>
+              <dd class="text-foreground m-0">{{ current.displayName }}</dd>
             </div>
-            <small>声明能力与测试结果分别记录。保存配置不会发起能力测试。</small>
+            <div class="space-y-0.5">
+              <dt class="text-muted-foreground">种类 / 模式</dt>
+              <dd class="text-foreground m-0">
+                {{ kindLabels[current.kind] }} · {{ current.apiMode }}
+              </dd>
+            </div>
+            <div class="space-y-0.5">
+              <dt class="text-muted-foreground">超时 / 额外重试</dt>
+              <dd class="text-foreground m-0 tabular-nums">
+                {{ current.timeoutSeconds }} 秒 / {{ current.extraRetries }} 次
+              </dd>
+            </div>
+            <div class="space-y-0.5">
+              <dt class="text-muted-foreground">可用状态</dt>
+              <dd class="text-foreground m-0">{{ availabilityLabels[current.availability] }}</dd>
+            </div>
+            <div class="space-y-0.5 sm:col-span-2">
+              <dt class="text-muted-foreground">允许能力</dt>
+              <dd class="text-foreground m-0">
+                {{ current.capabilities.map((key) => capabilityLabels[key]).join('、') }}
+              </dd>
+            </div>
+            <div class="space-y-0.5 sm:col-span-2">
+              <dt class="text-muted-foreground">扩展参数</dt>
+              <dd class="font-mono text-xs break-all whitespace-pre-wrap text-foreground m-0">
+                {{ JSON.stringify(current.parameters) }}
+              </dd>
+            </div>
+          </dl>
+        </AccordionItem>
+      </Accordion>
+
+      <template v-if="!modelId || current">
+        <form v-if="mode === 'config'" class="space-y-5" @submit.prevent="save">
+          <fieldset class="grid gap-4 border-0 p-0 m-0 sm:grid-cols-2" :disabled="formDisabled">
+            <div class="grid gap-1.5 sm:col-span-2">
+              <label :for="providerFieldId" class="text-xs font-medium text-muted-foreground">
+                供应商
+              </label>
+              <Select
+                :id="providerFieldId"
+                v-model="draft.providerId"
+                size="sm"
+                class="w-full"
+                :options="providerOptions"
+                placeholder="选择当前范围可管理的供应商"
+                :disabled="formDisabled || !!current"
+              />
+            </div>
+
+            <template v-if="!current">
+              <div
+                v-if="providerCursor || providerError || !providers.length"
+                class="sm:col-span-2 space-y-2"
+              >
+                <LoadMoreButton
+                  v-if="providerCursor || providerError"
+                  :disabled="providerBusy"
+                  @click="providerCursor ? moreProviders() : reloadProviders()"
+                >
+                  {{ providerCursor ? '读取更多供应商' : '重试读取供应商' }}
+                </LoadMoreButton>
+                <Alert v-if="providerError" tone="error" class="my-0">
+                  {{ providerError }}
+                </Alert>
+                <p v-else-if="!providers.length" class="text-xs text-muted-foreground">
+                  {{
+                    providerBusy ? '正在读取供应商…' : '暂无可管理供应商，请先在供应商页配置连接。'
+                  }}
+                </p>
+              </div>
+            </template>
+
+            <div class="grid gap-1.5">
+              <label :for="modelKeyId" class="text-xs font-medium text-muted-foreground">
+                模型标识
+              </label>
+              <Input
+                :id="modelKeyId"
+                v-model="draft.modelKey"
+                size="sm"
+                required
+                maxlength="200"
+                :disabled="formDisabled || !!current"
+                placeholder="供应商实际模型 ID"
+              />
+            </div>
+
+            <div class="grid gap-1.5">
+              <label :for="displayNameId" class="text-xs font-medium text-muted-foreground">
+                展示名称
+              </label>
+              <Input
+                :id="displayNameId"
+                v-model="draft.displayName"
+                size="sm"
+                required
+                maxlength="100"
+                :disabled="formDisabled"
+              />
+            </div>
+
+            <div class="grid gap-1.5">
+              <label :for="kindId" class="text-xs font-medium text-muted-foreground">
+                模型种类
+              </label>
+              <Select
+                :id="kindId"
+                v-model="draft.kind"
+                size="sm"
+                class="w-full"
+                :options="kindOptions"
+                :disabled="formDisabled"
+                @change="changeKind"
+              />
+            </div>
+
+            <div class="grid gap-1.5">
+              <label :for="apiModeId" class="text-xs font-medium text-muted-foreground">
+                API 模式
+              </label>
+              <Select
+                :id="apiModeId"
+                v-model="draft.apiMode"
+                size="sm"
+                class="w-full"
+                :options="modeOptions"
+                :disabled="formDisabled"
+              />
+            </div>
+
+            <p class="text-xs text-muted-foreground sm:col-span-2">
+              模式和参数须符合供应商协议。保存只登记配置，不代表远端已经通过能力测试。
+            </p>
+
+            <fieldset
+              class="space-y-2.5 rounded-xl border border-border bg-surface-subtle/50 p-3.5 sm:col-span-2 m-0"
+            >
+              <legend class="px-1 text-xs font-medium text-foreground">管理员确认的允许能力</legend>
+              <CheckboxGroup
+                :model-value="draft.capabilities"
+                :options="capabilityOptions"
+                aria-label="允许能力"
+                :disabled="formDisabled"
+                class="flex-row flex-wrap gap-x-4 gap-y-2"
+                @update:model-value="draft.capabilities = $event as AiModel['capabilities']"
+              />
+              <small class="block text-xs text-muted-foreground">
+                声明能力与测试结果分别记录。保存配置不会发起能力测试。
+              </small>
+            </fieldset>
+
+            <div class="grid gap-1.5">
+              <label :for="timeoutId" class="text-xs font-medium text-muted-foreground">
+                单次超时（秒）
+              </label>
+              <Input
+                :id="timeoutId"
+                :model-value="draft.timeoutSeconds ?? ''"
+                size="sm"
+                type="number"
+                min="1"
+                max="600"
+                required
+                :disabled="formDisabled"
+                @update:model-value="updateRequiredNumber('timeoutSeconds', $event)"
+              />
+            </div>
+
+            <div class="grid gap-1.5">
+              <label :for="retriesId" class="text-xs font-medium text-muted-foreground">
+                额外重试次数
+              </label>
+              <Input
+                :id="retriesId"
+                :model-value="draft.extraRetries ?? ''"
+                size="sm"
+                type="number"
+                min="0"
+                max="10"
+                required
+                :disabled="formDisabled"
+                @update:model-value="updateRequiredNumber('extraRetries', $event)"
+              />
+            </div>
+
+            <div class="grid gap-1.5">
+              <label :for="temperatureId" class="text-xs font-medium text-muted-foreground">
+                温度（留空使用供应商默认）
+              </label>
+              <Input
+                :id="temperatureId"
+                :model-value="draft.temperature ?? ''"
+                size="sm"
+                type="number"
+                step="0.1"
+                min="0"
+                max="2"
+                :disabled="formDisabled"
+                @update:model-value="updateOptionalNumber('temperature', $event)"
+              />
+            </div>
+
+            <div class="grid gap-1.5">
+              <label :for="maxTokensId" class="text-xs font-medium text-muted-foreground">
+                输出 Token 上限（留空不指定）
+              </label>
+              <Input
+                :id="maxTokensId"
+                :model-value="draft.maxTokens ?? ''"
+                size="sm"
+                type="number"
+                min="1"
+                max="1048576"
+                :disabled="formDisabled"
+                @update:model-value="updateOptionalNumber('maxTokens', $event)"
+              />
+            </div>
+
+            <div class="grid gap-1.5 sm:col-span-2">
+              <label :for="contextWindowId" class="text-xs font-medium text-muted-foreground">
+                上下文容量（未知请留空）
+              </label>
+              <Input
+                :id="contextWindowId"
+                :model-value="draft.contextWindowTokens ?? ''"
+                size="sm"
+                type="number"
+                min="1"
+                max="9007199254740991"
+                :disabled="formDisabled"
+                @update:model-value="updateOptionalNumber('contextWindowTokens', $event)"
+              />
+            </div>
+
+            <p class="text-xs text-muted-foreground sm:col-span-2">
+              当前使用有安全余量的保守 Token 估计，未登记精确计数器。
+            </p>
+
+            <div class="grid gap-1.5 sm:col-span-2">
+              <label :for="parametersId" class="text-xs font-medium text-muted-foreground">
+                扩展参数（JSON）
+              </label>
+              <Textarea
+                :id="parametersId"
+                v-model="draft.parameters"
+                :rows="4"
+                class="font-mono text-xs"
+                spellcheck="false"
+                aria-describedby="model-parameter-help"
+                :disabled="formDisabled"
+              />
+            </div>
+
+            <p id="model-parameter-help" class="text-xs text-muted-foreground sm:col-span-2">
+              语言模型可设置 topP；文本向量可设置 dimensions；生图可设置
+              imageSize、quality、outputFormat。不适用的参数请删除，服务器会拒绝不支持的组合。
+            </p>
+
+            <p v-if="current?.embeddingSpaceId" class="text-xs text-muted-foreground sm:col-span-2">
+              向量空间：{{
+                current.embeddingSpaceId
+              }}。未验证兼容时保持独立空间，修改维度会创建新空间；有索引引用时须先解除。
+            </p>
+
+            <div class="sm:col-span-2">
+              <Checkbox v-model="draft.enabled" :disabled="formDisabled">启用模型</Checkbox>
+            </div>
           </fieldset>
-          <label
-            >单次超时（秒）<input
-              v-model.number="draft.timeoutSeconds"
-              type="number"
-              min="1"
-              max="600"
-              required
-          /></label>
-          <label
-            >额外重试次数<input
-              v-model.number="draft.extraRetries"
-              type="number"
-              min="0"
-              max="10"
-              required
-          /></label>
-          <label
-            >温度（留空使用供应商默认）<input
-              v-model="draft.temperature"
-              type="number"
-              step="0.1"
-              min="0"
-              max="2"
-          /></label>
-          <label
-            >输出 Token 上限（留空不指定）<input
-              v-model="draft.maxTokens"
-              type="number"
-              min="1"
-              max="1048576"
-          /></label>
-          <label
-            >上下文容量（未知请留空）<input
-              v-model="draft.contextWindowTokens"
-              type="number"
-              min="1"
-              max="9007199254740991"
-          /></label>
-          <p class="muted editor-wide">当前使用有安全余量的保守 Token 估计，未登记精确计数器。</p>
-          <label class="editor-wide"
-            >扩展参数（JSON）<textarea
-              v-model="draft.parameters"
-              rows="4"
-              spellcheck="false"
-              aria-describedby="model-parameter-help"
-            />
-          </label>
-          <p id="model-parameter-help" class="muted editor-wide">
-            语言模型可设置 topP；文本向量可设置 dimensions；生图可设置
-            imageSize、quality、outputFormat。不适用的参数请删除，服务器会拒绝不支持的组合。
-          </p>
-          <p v-if="current?.embeddingSpaceId" class="muted editor-wide">
-            向量空间：{{
-              current.embeddingSpaceId
-            }}。未验证兼容时保持独立空间，修改维度会创建新空间；有索引引用时须先解除。
-          </p>
-          <label class="checkbox editor-wide"
-            ><input v-model="draft.enabled" type="checkbox" />启用模型</label
+
+          <div class="flex flex-wrap items-center gap-2 border-t border-border pt-4">
+            <Button variant="outline" size="sm" type="button" :disabled="guarded" @click="close">
+              取消
+            </Button>
+            <Button
+              v-if="canManage"
+              size="sm"
+              :disabled="
+                locked ||
+                !!current?.deletedAt ||
+                (!!modelId && !etag) ||
+                (!modelId && (!draft.providerId || providerBusy))
+              "
+              :title="modelId && !etag && !locked ? '请先读取当前模型，再保存' : undefined"
+              type="submit"
+            >
+              {{ current ? '保存模型' : '创建模型' }}
+            </Button>
+            <span v-else class="text-xs text-muted-foreground">当前仅可查看配置。</span>
+          </div>
+        </form>
+
+        <template v-if="current && !current.deletedAt">
+          <AiResourceTest
+            v-if="mode === 'test' || mode === 'config'"
+            :resource="current"
+            :model="current"
+            :workspace-id="workspaceId"
+            :actions="actions"
+            :blocked="busy || unknown"
+            @pending="testPending = $event"
+            @finished="emit('changed')"
+          />
+          <AiDeleteConfirm
+            v-if="mode === 'delete' && canManage"
+            noun="模型"
+            :name="current.displayName"
+            title-id="model-delete-title"
+            :impact="current.deletionImpact"
+            :ready="!!etag"
+            :disabled="locked"
+            @confirm="remove"
+            @cancel="close"
           >
-        </fieldset>
-        <div class="editor-actions">
-          <ElButton native-type="button" :disabled="guarded" @click="close">取消</ElButton>
-          <ElButton
-            v-if="canManage"
-            :disabled="
-              locked ||
-              !!current?.deletedAt ||
-              (!!modelId && !etag) ||
-              (!modelId && (!draft.providerId || providerBusy))
-            "
-            :title="modelId && !etag && !locked ? '请先读取当前模型，再保存' : undefined"
-            native-type="submit"
-            type="primary"
-          >
-            {{ current ? '保存模型' : '创建模型' }}
-          </ElButton>
-          <span v-else class="muted">当前仅可查看配置。</span>
-        </div>
-      </form>
-      <template v-if="current && !current.deletedAt">
-        <AiResourceTest
-          v-if="mode === 'test' || mode === 'config'"
-          :resource="current"
-          :model="current"
-          :workspace-id="workspaceId"
-          :actions="actions"
-          :blocked="busy || unknown"
-          @pending="testPending = $event"
-          @finished="emit('changed')"
-        />
-        <AiDeleteConfirm
-          v-if="mode === 'delete' && canManage"
-          noun="模型"
-          :name="current.displayName"
-          title-id="model-delete-title"
-          :impact="current.deletionImpact"
-          :ready="!!etag"
-          :disabled="locked"
-          @confirm="remove"
-          @cancel="close"
-        >
-          保留历史调用；功能绑定及索引引用会阻止删除。
-        </AiDeleteConfirm>
+            保留历史调用；功能绑定及索引引用会阻止删除。
+          </AiDeleteConfirm>
+        </template>
       </template>
-    </template>
-    <div v-if="modelId || unknown" class="editor-actions">
-      <ElButton :disabled="busy || testPending" native-type="button" @click="editor.recover">
-        {{ recoverLabel }}
-      </ElButton>
+
+      <div
+        v-if="modelId || unknown"
+        class="flex flex-wrap items-center gap-2 border-t border-border pt-4"
+      >
+        <Button
+          variant="outline"
+          size="sm"
+          :disabled="busy || testPending"
+          type="button"
+          @click="editor.recover"
+        >
+          {{ recoverLabel }}
+        </Button>
+      </div>
     </div>
   </AiResourceDrawer>
 </template>
 <script setup lang="ts">
-import { computed, onMounted, reactive, ref } from 'vue'
-import { ElButton } from 'element-plus'
+import { computed, onMounted, reactive, ref, useId } from 'vue'
 import type {
   AiModel,
   AiModelInput,
@@ -232,6 +370,15 @@ import type {
   AiProviderList,
   AiResourceDeleted,
 } from '@aippt/protocol/types'
+import Accordion from '@/components/ui/Accordion.vue'
+import AccordionItem from '@/components/ui/AccordionItem.vue'
+import Alert from '@/components/ui/Alert.vue'
+import Button from '@/components/ui/Button.vue'
+import Checkbox from '@/components/ui/Checkbox.vue'
+import CheckboxGroup from '@/components/ui/CheckboxGroup.vue'
+import Input from '@/components/ui/Input.vue'
+import Select from '@/components/ui/Select.vue'
+import Textarea from '@/components/ui/Textarea.vue'
 import { api } from '../shared/api'
 import { useAppendList } from '../shared/cursor-list'
 import LoadMoreButton from '../ui/LoadMoreButton.vue'
@@ -318,13 +465,63 @@ const editor = useResourceEditor<AiModel, Command>({
   },
   close: () => emit('close'),
 })
+const providerFieldId = useId(),
+  modelKeyId = useId(),
+  displayNameId = useId(),
+  kindId = useId(),
+  apiModeId = useId(),
+  timeoutId = useId(),
+  retriesId = useId(),
+  temperatureId = useId(),
+  maxTokensId = useId(),
+  contextWindowId = useId(),
+  parametersId = useId()
 const { current, etag, busy, unknown, error, notice, locked, guarded, recoverLabel, close } = editor
 const canManage = computed(() =>
   current.value ? access.manages(current.value) : access.canManage.value
 )
+const formDisabled = computed(() => locked.value || !!current.value?.deletedAt || !canManage.value)
 const legacyImage = computed(() => current.value?.kind === 'image_generation')
 const selectableKinds = computed(() => (legacyImage.value ? kindLabels : activeKindLabels))
 const modes = computed(() => manualModes(legacyImage.value))
+const kindOptions = computed(() =>
+  Object.entries(selectableKinds.value).map(([value, label]) => ({
+    label,
+    value: value as AiModelInput['kind'],
+  }))
+)
+const modeOptions = computed(() =>
+  modes.value.map((item) => ({ label: item, value: item as AiModelInput['apiMode'] }))
+)
+const capabilityOptions = Object.entries(capabilityLabels).map(([value, label]) => ({
+  label,
+  value,
+}))
+const providerOptions = computed(() => [
+  ...(current.value
+    ? [
+        {
+          label: `${current.value.providerName} · ${current.value.protocol}`,
+          value: current.value.providerId,
+        },
+      ]
+    : []),
+  ...providers.value.map((provider) => ({
+    label: `${provider.name} · ${provider.protocol}${provider.enabled ? '' : '（已停用）'}`,
+    value: provider.id,
+  })),
+])
+function updateRequiredNumber(field: 'timeoutSeconds' | 'extraRetries', raw: string) {
+  const parsed = Number(raw)
+  draft[field] = (raw === '' || Number.isNaN(parsed) ? '' : parsed) as unknown as number
+}
+function updateOptionalNumber(
+  field: 'temperature' | 'maxTokens' | 'contextWindowTokens',
+  raw: string
+) {
+  const parsed = Number(raw)
+  draft[field] = raw === '' || Number.isNaN(parsed) ? '' : parsed
+}
 
 // 新建时可选的供应商：只列当前范围里自己能管理的。读取是只读请求，不拦着关闭。
 const {
@@ -442,21 +639,3 @@ async function remove() {
 }
 onMounted(() => void (props.modelId ? editor.load(true) : reloadProviders()))
 </script>
-<style scoped>
-.model-capabilities > div {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 12px;
-  margin: 10px 0;
-}
-.model-capabilities label {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-}
-.model-snapshot {
-  white-space: pre-wrap;
-  overflow-wrap: anywhere;
-  font-size: 13px;
-}
-</style>

@@ -1,6 +1,6 @@
 import { fixtureRecoveryKey, protocolResponse } from './protocol-fixture'
 import { expect, test, type Page } from '@playwright/test'
-import { navigate } from './navigation'
+import { chooseSelectOption, navigate } from './navigation'
 
 const id = (n: number) => `40000000-0000-4000-8000-${String(n).padStart(12, '0')}`
 const now = '2026-11-07T00:00:00Z'
@@ -127,7 +127,7 @@ async function fixture(page: Page, owned = false) {
   })
   await page.goto('/')
   await navigate(page, '我的知识库')
-  await page.getByRole('combobox', { name: /知识库范围/ }).selectOption(id(3))
+  await chooseSelectOption(page, page, '知识库范围', '角色边界团队')
   await page.getByRole('button', { name: '查看资料', exact: true }).click()
   await expect(page.getByRole('button', { name: '重命名', exact: true })).toBeEnabled()
   return {
@@ -226,13 +226,13 @@ test('离开页面后旧授权迟到不覆盖新一轮权限，核对期间禁�
   await navigate(page, '我的知识库')
   try {
     // 资料模式由唯一资料标题命名，授权核对仍须隔离整个外层页面。
-    await expect(page.locator('.design-page[aria-labelledby="sources-title"]')).toHaveAttribute(
+    await expect(page.locator('section[aria-labelledby="sources-title"]').first()).toHaveAttribute(
       'inert',
       ''
     )
     await page
-      .getByRole('navigation', { name: '工作台导航' })
-      .getByRole('menuitem', { name: '创作工作台', exact: true })
+      .getByRole('navigation', { name: '主工作区' })
+      .getByRole('button', { name: '工作台', exact: true })
       .click()
     f.setRole(reader)
     await navigate(page, '我的知识库')

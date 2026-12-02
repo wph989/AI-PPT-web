@@ -1,19 +1,30 @@
 <template>
-  <div v-if="task || awaiting" class="conversation-progress" role="status" aria-live="polite">
-    <strong>{{ activity }}</strong>
-    <p v-if="interrupted && task && !terminal" class="muted">正在重新连接，已收到的回复会保留。</p>
-    <p v-if="task?.error" class="error">{{ task.error.message }}</p>
-    <p v-if="task?.waitReason === 'external_reconciliation'">
+  <div
+    v-if="task || awaiting"
+    class="conversation-progress rounded-xl border border-indigo-200/70 bg-indigo-50/50 p-3.5 text-sm space-y-1.5"
+    role="status"
+    aria-live="polite"
+  >
+    <strong class="block font-medium text-indigo-950">{{ activity }}</strong>
+    <p v-if="interrupted && task && !terminal" class="text-xs text-muted-foreground">
+      正在重新连接，已收到的回复会保留。
+    </p>
+    <p v-if="task?.error" class="text-xs text-destructive font-medium">{{ task.error.message }}</p>
+    <p v-if="task?.waitReason === 'external_reconciliation'" class="text-xs text-amber-700">
       模型请求结果待核对，系统不会重复发送该请求。
     </p>
-    <p v-if="task?.progress.pageProgress">
+    <p v-if="task?.progress.pageProgress" class="text-xs text-muted-foreground tabular-nums">
       已保存 {{ task.progress.pageProgress.adoptedPages }} /
       {{ task.progress.pageProgress.plannedPages }} 页 · 待转换
       {{ task.progress.pageProgress.awaitingConversionPages }} 页 · 失败
       {{ task.progress.pageProgress.failedPages }} 页
     </p>
-    <p v-if="task?.waitReason === 'frontend_conversion'">已生成页面草稿，正在转换为可编辑页面。</p>
-    <p v-else-if="task?.waitReason === 'user_decision'">请回答下方问题，助手将继续创作。</p>
+    <p v-if="task?.waitReason === 'frontend_conversion'" class="text-xs text-indigo-700">
+      已生成页面草稿，正在转换为可编辑页面。
+    </p>
+    <p v-else-if="task?.waitReason === 'user_decision'" class="text-xs text-indigo-700">
+      请回答下方问题，助手将继续创作。
+    </p>
   </div>
 </template>
 <script setup lang="ts">
@@ -53,13 +64,3 @@ const activity = computed(() => {
   return names[props.task.state]
 })
 </script>
-<style scoped>
-.conversation-progress {
-  padding: 12px 0;
-  border-top: 1px solid var(--ui-border);
-  overflow-wrap: anywhere;
-}
-p {
-  margin: 8px 0 0;
-}
-</style>

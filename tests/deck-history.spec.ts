@@ -2,7 +2,7 @@ import { protocolResponse } from './protocol-fixture'
 import { expect, test, type Page } from '@playwright/test'
 import { publicValidator } from '@aippt/protocol/validate'
 import { draftFixture, draftIds, draftNow, hash } from './page-draft-fixture'
-import { navigate } from './navigation'
+import { chooseSelectOption, navigate } from './navigation'
 
 async function fixture(
   page: Page,
@@ -168,7 +168,7 @@ test('未知恢复刷新复用原身份，等待与成功分别展示，用户�
   const f = await fixture(page, { unknown: true, waiting: true })
   let dialog = page.getByRole('dialog')
   await expect(dialog.getByRole('button', { name: '确认恢复所选版本' })).toBeDisabled()
-  await dialog.getByLabel('选择保存版本').selectOption(f.version.id)
+  await chooseSelectOption(page, dialog, '选择保存版本', /修订/)
   await dialog.getByLabel('已确认编辑已保存').check()
   await dialog.getByRole('button', { name: '确认恢复所选版本' }).click()
   await expect(dialog.getByRole('button', { name: '核对原请求' })).toBeVisible()
@@ -191,12 +191,12 @@ test('未知恢复刷新复用原身份，等待与成功分别展示，用户�
 test('历史恢复ETag冲突保留所选版本，重新确认后才能再次发包', async ({ page }) => {
   const f = await fixture(page, { conflict: true }),
     dialog = page.getByRole('dialog')
-  await dialog.getByLabel('选择保存版本').selectOption(f.version.id)
+  await chooseSelectOption(page, dialog, '选择保存版本', /修订/)
   await dialog.getByLabel('已确认编辑已保存').check()
   await dialog.getByRole('button', { name: '确认恢复所选版本' }).click()
   await expect(dialog.getByRole('alert')).toContainText('另一窗口已更新')
   expect(f.calls).toHaveLength(1)
-  await expect(dialog.getByLabel('选择保存版本')).toHaveValue(f.version.id)
+  await expect(dialog.getByRole('combobox', { name: '选择保存版本' })).toContainText('修订')
 })
 test('历史版本1440/1920/2560布局无横向溢出', async ({ page }) => {
   await fixture(page)

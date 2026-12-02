@@ -1,7 +1,7 @@
 import { protocolResponse } from './protocol-fixture'
 import { expect, test } from '@playwright/test'
 import type { AiModel, AiProvider, Task, AiTest } from '@aippt/protocol/types'
-import { navigate } from './navigation'
+import { chooseSelectOption, navigate } from './navigation'
 
 const now = '2026-10-10T00:00:00Z'
 const owner = '00000000-0000-4000-8000-000000000001'
@@ -138,26 +138,25 @@ test('模型筛选按种类显示，更多条件可键盘展开且切换种类�
   await enter(page)
   const filters = page.getByRole('group', { name: '模型筛选', exact: true })
   await expect(filters).toBeVisible()
-  const kind = filters.getByRole('combobox', { name: '模型种类', exact: true })
   const embedding = filters.getByRole('combobox', { name: 'Embedding 输入类型', exact: true })
   await expect(embedding).toHaveCount(0)
-  await kind.selectOption('embedding')
+  await chooseSelectOption(page, filters, '模型种类', '向量模型')
   await expect(embedding).toBeEnabled()
-  await embedding.selectOption('multimodal')
+  await chooseSelectOption(page, filters, 'Embedding 输入类型', '文本与图片')
   await expect.poll(() => requests.at(-1)).toContain('embeddingInputType=multimodal')
-  await kind.selectOption('language')
+  await chooseSelectOption(page, filters, '模型种类', '语言模型')
   await expect.poll(() => requests.at(-1)).toContain('kind=language')
   expect(requests.at(-1)).not.toContain('embeddingInputType')
   await expect(embedding).toHaveCount(0)
-  await kind.selectOption('embedding')
-  await embedding.selectOption('multimodal')
+  await chooseSelectOption(page, filters, '模型种类', '向量模型')
+  await chooseSelectOption(page, filters, 'Embedding 输入类型', '文本与图片')
   await expect.poll(() => requests.at(-1)).toContain('embeddingInputType=multimodal')
-  await kind.selectOption('')
+  await chooseSelectOption(page, filters, '模型种类', '全部类型')
   await expect.poll(() => requests.at(-1)).not.toContain('embeddingInputType')
   expect(requests.at(-1)).not.toContain('kind=')
   await expect(embedding).toHaveCount(0)
-  const creator = filters.getByRole('combobox', { name: '创建者关系', exact: true })
-  await creator.selectOption('owned')
+  await filters.getByRole('button', { name: /更多筛选/ }).click()
+  await chooseSelectOption(page, filters, '创建者关系', '本人创建')
   await expect.poll(() => requests.at(-1)).toContain('access=owned')
   for (const [width, height] of [
     [1440, 1000],
@@ -502,25 +501,22 @@ for (const responseStatus of [0, 408, 429])
     await enter(page)
     await page.getByRole('button', { name: '＋ 新增模型' }).click()
     await expect(page.getByRole('heading', { name: '新增模型', exact: true })).toBeFocused()
-    await expect(
-      page
-        .locator('.ai-model-editor')
-        .getByLabel('模型种类')
-        .locator('option[value="image_generation"]')
-    ).toHaveCount(0)
-    await expect(
-      page
-        .locator('.ai-model-editor')
-        .getByLabel('API 模式')
-        .locator('option[value="image_generation"]')
-    ).toHaveCount(0)
+    const kindSelect = page.locator('.ai-model-editor').getByLabel('模型种类', { exact: true })
+    await kindSelect.focus()
+    await kindSelect.press('ArrowDown')
+    await expect(page.getByRole('option', { name: '生图模型' })).toHaveCount(0)
+    await page.keyboard.press('Escape')
+    const modeSelect = page.locator('.ai-model-editor').getByLabel('API 模式', { exact: true })
+    await modeSelect.focus()
+    await modeSelect.press('ArrowDown')
+    await expect(page.getByRole('option', { name: 'image_generation' })).toHaveCount(0)
+    await page.keyboard.press('Escape')
     await page.getByRole('button', { name: '读取更多供应商' }).click()
-    await expect(
-      page
-        .getByRole('combobox', { name: '供应商', exact: true })
-        .getByRole('option', { name: /第二页供应商/, includeHidden: true })
-    ).toHaveCount(1)
-    await page.getByRole('combobox', { name: '供应商', exact: true }).selectOption(providerId)
+    const providerSelect = page.getByRole('combobox', { name: '供应商', exact: true })
+    await providerSelect.focus()
+    await providerSelect.press('ArrowDown')
+    await expect(page.getByRole('option', { name: /第二页供应商/ })).toHaveCount(1)
+    await page.getByRole('option', { name: '中文模型服务 · openai_compatible' }).click()
     await page.getByLabel('模型标识', { exact: true }).fill('actual-model-id')
     await page.getByLabel('展示名称', { exact: true }).fill('中文业务语言模型')
     await page.getByRole('button', { name: '创建模型', exact: true }).click()
@@ -694,7 +690,7 @@ test('共享模型管理员可编辑，普通成员只读，无权限不发起�
     )
   })
   await enter(page)
-  await page.getByLabel('管理范围').selectOption(team)
+  await chooseSelectOption(page, page, '管理范围', '团队 · 共享团队')
   await page.getByRole('button', { name: '编辑配置', exact: true }).click()
   await expect(page.getByRole('button', { name: '保存模型', exact: true })).toBeEnabled()
   await page.getByRole('button', { name: '关闭模型编辑' }).click()
@@ -705,14 +701,13 @@ test('共享模型管理员可编辑，普通成员只读，无权限不发起�
     .getByRole('navigation', { name: 'AI 管理模块' })
     .getByRole('tab', { name: '模型', exact: true })
     .click()
-  await page.getByLabel('管理范围').selectOption(team)
+  await chooseSelectOption(page, page, '管理范围', '团队 · 共享团队')
   await page.getByRole('button', { name: '查看配置', exact: true }).click()
   await expect(page.getByLabel('展示名称', { exact: true })).toBeDisabled()
   await expect(page.getByRole('button', { name: '保存模型', exact: true })).toHaveCount(0)
-  await expect(page.getByRole('button', { name: '＋ 新增模型', exact: true })).toHaveAttribute(
-    'title',
-    '需要模型管理权限才能新增模型'
-  )
+  await expect(
+    page.getByRole('button', { name: '＋ 新增模型', exact: true, includeHidden: true })
+  ).toHaveAttribute('title', '需要模型管理权限才能新增模型')
   actions = []
   const before = reads
   await page.reload()

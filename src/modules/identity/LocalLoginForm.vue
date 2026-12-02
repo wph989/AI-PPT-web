@@ -1,65 +1,54 @@
 <template>
-  <form class="local-login-form" @submit.prevent="submit">
-    <label for="local-login-name">登录账号</label>
-    <ElInput
-      id="local-login-name"
-      v-model="loginName"
-      autocomplete="username"
-      maxlength="80"
-      :disabled="session.busy"
-    />
-    <label for="local-login-password">密码</label>
-    <ElInput
-      id="local-login-password"
-      v-model="password"
-      type="password"
-      autocomplete="current-password"
-      maxlength="128"
-      show-password
-      :disabled="session.busy"
-    />
-    <ElButton
-      native-type="submit"
-      type="primary"
-      size="large"
+  <form class="grid gap-4 w-full" @submit.prevent="submit">
+    <div class="grid gap-1.5">
+      <label for="local-login-name" class="text-sm font-medium text-foreground">登录账号</label>
+      <Input
+        id="local-login-name"
+        v-model="loginName"
+        autocomplete="username"
+        :maxlength="80"
+        :disabled="session.busy"
+        placeholder="输入账号名称"
+      />
+    </div>
+    <div class="grid gap-1.5">
+      <label for="local-login-password" class="text-sm font-medium text-foreground">密码</label>
+      <Input
+        id="local-login-password"
+        v-model="password"
+        type="password"
+        autocomplete="current-password"
+        :maxlength="128"
+        show-password
+        :disabled="session.busy"
+        placeholder="输入独立密码"
+      />
+    </div>
+    <Button
+      type="submit"
+      size="lg"
+      class="w-full mt-1"
       :loading="session.busy"
       :disabled="!loginName.trim() || !password"
-      >登录</ElButton
     >
-    <p class="login-account-note">使用管理员设置的账号和独立本地密码。</p>
+      登录
+    </Button>
+    <p class="text-xs text-muted-foreground">使用管理员设置的账号和独立本地密码。</p>
   </form>
 </template>
 <script setup lang="ts">
 import { ref } from 'vue'
-import { ElButton, ElInput } from 'element-plus'
+import Button from '@/components/ui/Button.vue'
+import Input from '@/components/ui/Input.vue'
 import { useSession } from './session'
-const session = useSession(),
-  loginName = ref(''),
-  password = ref('')
+
+const session = useSession()
+const loginName = ref('')
+const password = ref('')
+
 async function submit() {
   await session.loginLocal(loginName.value.trim(), password.value)
   // 密码只留在当前表单，提交后清除；不写入浏览器草稿或原请求恢复记录。
   password.value = ''
 }
 </script>
-<style scoped>
-.local-login-form {
-  display: grid;
-  gap: 12px;
-  margin: 28px 0 18px;
-}
-.local-login-form label {
-  font-size: 15px;
-  font-weight: 600;
-}
-.local-login-form :deep(.el-input__wrapper) {
-  min-height: 40px;
-}
-.local-login-form :deep(.el-input__inner) {
-  font-size: 16px;
-}
-.local-login-form .el-button {
-  width: 100%;
-  margin-top: 8px;
-}
-</style>

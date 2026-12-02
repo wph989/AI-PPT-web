@@ -1,89 +1,100 @@
 <template>
-  <EditorDrawer
-    class="knowledge-editor"
-    labelledby="knowledge-editor-title"
-    :aria-busy="busy"
-    @dismiss="close"
-  >
-    <header>
-      <div>
-        <h2 id="knowledge-editor-title" tabindex="-1">
-          {{ knowledgeId ? '知识库详情' : '新建知识库' }}
-        </h2>
-        <p class="muted">{{ workspaceId ? '团队共享资源' : '个人资源' }}</p>
-      </div>
-      <ElButton
-        :disabled="busy || unknown"
-        :title="unknown ? '请先核对知识库保存结果，再关闭' : undefined"
-        @click="close"
-        native-type="button"
-      >
-        关闭
-      </ElButton>
-    </header>
-    <p v-if="error" class="error" role="alert">{{ error }}</p>
-    <p v-if="notice" role="status">{{ notice }}</p>
-    <p v-if="readonlyNote" class="design-notice">{{ readonlyNote }}</p>
-    <div v-if="discarding" class="design-notice" role="alert">
-      <p>有未保存的修改，关闭将放弃这些草稿。</p>
-      <ElButton @click="discarding = false" native-type="button">继续编辑</ElButton>
-      <ElButton :disabled="busy || unknown" @click="discardAndClose" native-type="button"
-        >放弃草稿并关闭</ElButton
-      >
+  <Sheet labelledby="knowledge-editor-title" :aria-busy="busy" @dismiss="close">
+    <div class="space-y-5">
+      <header class="flex items-start justify-between gap-4 border-b border-border pb-4">
+        <div>
+          <h2
+            id="knowledge-editor-title"
+            tabindex="-1"
+            class="text-lg font-semibold text-foreground focus:outline-none"
+          >
+            {{ knowledgeId ? '知识库详情' : '新建知识库' }}
+          </h2>
+          <p class="mt-0.5 text-xs text-muted-foreground">
+            {{ workspaceId ? '团队共享资源' : '个人资源' }}
+          </p>
+        </div>
+        <Button
+          variant="outline"
+          size="sm"
+          :disabled="busy || unknown"
+          :title="unknown ? '请先核对知识库保存结果，再关闭' : undefined"
+          @click="close"
+        >
+          关闭
+        </Button>
+      </header>
+      <Alert v-if="error" tone="error">{{ error }}</Alert>
+      <p v-if="notice" class="text-sm text-muted-foreground" role="status">{{ notice }}</p>
+      <Alert v-if="readonlyNote" tone="info">{{ readonlyNote }}</Alert>
+      <Alert v-if="discarding" tone="warning" class="space-y-2.5">
+        <p>有未保存的修改，关闭将放弃这些草稿。</p>
+        <div class="flex flex-wrap items-center gap-2">
+          <Button size="sm" @click="discarding = false">继续编辑</Button>
+          <Button variant="outline" size="sm" :disabled="busy || unknown" @click="discardAndClose">
+            放弃草稿并关闭
+          </Button>
+        </div>
+      </Alert>
+      <form class="space-y-4" @submit.prevent="save">
+        <div class="space-y-1.5">
+          <label :for="nameId" class="block text-sm font-medium text-foreground">知识库名称</label>
+          <Input
+            :id="nameId"
+            v-model="draft.name"
+            maxlength="120"
+            required
+            :disabled="busy || unknown || !canManage"
+          />
+        </div>
+        <div class="space-y-1.5">
+          <label :for="descId" class="block text-sm font-medium text-foreground">知识库说明</label>
+          <Textarea
+            :id="descId"
+            v-model="draft.description"
+            :rows="5"
+            maxlength="2000"
+            :disabled="busy || unknown || !canManage"
+          />
+        </div>
+        <p v-if="current" class="break-words text-xs text-muted-foreground">
+          资源身份 <span class="font-mono">{{ current.id }}</span> · 修订 {{ current.revision }} ·
+          {{ current.documentCount }} 份资料
+        </p>
+        <Alert v-if="conflict" tone="warning">
+          {{
+            needsRefresh
+              ? '知识库已被其他人更新，当前版本还没有读到。请点“读取当前知识库并保留草稿”，草稿不会丢。'
+              : `服务器名称：${current?.name ?? ''}。草稿已保留，请比较后再保存。`
+          }}
+        </Alert>
+        <div class="flex flex-wrap items-center gap-2.5 pt-2">
+          <Button
+            v-if="canManage"
+            :disabled="busy || !!saveBlock"
+            :title="saveBlock || undefined"
+            type="submit"
+          >
+            {{ knowledgeId ? '保存知识库' : '创建知识库' }}
+          </Button>
+          <Button v-if="knowledgeId || unknown" variant="outline" :disabled="busy" @click="recover">
+            {{ unknown ? '核对知识库保存结果' : '读取当前知识库并保留草稿' }}
+          </Button>
+        </div>
+      </form>
     </div>
-    <form @submit.prevent="save">
-      <label
-        >知识库名称<input
-          v-model="draft.name"
-          maxlength="120"
-          required
-          :disabled="busy || unknown || !canManage"
-      /></label>
-      <label
-        >知识库说明<textarea
-          v-model="draft.description"
-          rows="5"
-          maxlength="2000"
-          :disabled="busy || unknown || !canManage"
-        ></textarea>
-      </label>
-      <p v-if="current" class="muted">
-        资源身份 {{ current.id }} · 修订 {{ current.revision }} · {{ current.documentCount }} 份资料
-      </p>
-      <p v-if="conflict" class="design-notice">
-        {{
-          needsRefresh
-            ? '知识库已被其他人更新，当前版本还没有读到。请点“读取当前知识库并保留草稿”，草稿不会丢。'
-            : `服务器名称：${current?.name ?? ''}。草稿已保留，请比较后再保存。`
-        }}
-      </p>
-      <div class="page-actions">
-        <ElButton
-          v-if="canManage"
-          :disabled="busy || !!saveBlock"
-          :title="saveBlock || undefined"
-          native-type="submit"
-          type="primary"
-        >
-          {{ knowledgeId ? '保存知识库' : '创建知识库' }}</ElButton><ElButton
-          v-if="knowledgeId || unknown"
-          native-type="button"
-          :disabled="busy"
-          @click="recover"
-        >
-          {{ unknown ? '核对知识库保存结果' : '读取当前知识库并保留草稿' }}
-        </ElButton>
-      </div>
-    </form>
-  </EditorDrawer>
+  </Sheet>
 </template>
 <script setup lang="ts">
-import { computed, onMounted, onBeforeUnmount, reactive, ref, watch } from 'vue'
-import { ElButton } from 'element-plus'
+import { computed, onMounted, onBeforeUnmount, reactive, ref, useId, watch } from 'vue'
 import type { KnowledgeBase, KnowledgeInput, KnowledgePatch } from '@aippt/protocol/types'
+import Alert from '@/components/ui/Alert.vue'
+import Button from '@/components/ui/Button.vue'
+import Input from '@/components/ui/Input.vue'
+import Sheet from '@/components/ui/Sheet.vue'
+import Textarea from '@/components/ui/Textarea.vue'
 import { api, ApiError, isOutcomeUnknown, isAccessDenied } from '../shared/api'
 import { managesResource } from '../shared/team-admin'
-import EditorDrawer from '../ui/EditorDrawer.vue'
 import { useSession } from '../identity/session'
 import {
   readKnowledgeCreation,
@@ -98,6 +109,8 @@ const props = defineProps<{
 }>()
 const emit = defineEmits<{ close: []; changed: [] }>()
 const session = useSession(),
+  nameId = useId(),
+  descId = useId(),
   current = ref<KnowledgeBase | null>(null),
   etag = ref<string | null>(null),
   busy = ref(false),
@@ -382,31 +395,3 @@ onBeforeUnmount(() => {
   active = false
 })
 </script>
-<style scoped>
-.knowledge-editor header {
-  display: flex;
-  justify-content: space-between;
-  align-items: start;
-  gap: 16px;
-}
-.knowledge-editor label {
-  display: grid;
-  gap: 8px;
-  margin: 24px 0;
-}
-.knowledge-editor textarea {
-  width: 100%;
-  padding: 12px;
-  border: 1px solid var(--ui-border);
-  border-radius: 6px;
-  font: inherit;
-  resize: vertical;
-}
-.knowledge-editor .page-actions {
-  flex-wrap: wrap;
-  margin-top: 24px;
-}
-.knowledge-editor .muted {
-  overflow-wrap: anywhere;
-}
-</style>

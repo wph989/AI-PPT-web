@@ -1,4 +1,5 @@
 import type { AiCallLog, AiInvocation } from '@aippt/protocol/types'
+import type { BadgeTone } from '@/components/ui/Badge.vue'
 import { formatDateTime } from '../shared/format'
 
 export const featureNames: Record<NonNullable<AiCallLog['featureKey']>, string> = {
@@ -19,6 +20,14 @@ export const statusNames: Record<AiCallLog['status'], string> = {
   failed: '失败',
   unknown: '结果未知',
   canceled: '已取消',
+}
+export const callStatusTones: Record<AiCallLog['status'], BadgeTone> = {
+  prepared: 'neutral',
+  in_flight: 'brand',
+  succeeded: 'success',
+  failed: 'danger',
+  unknown: 'warning',
+  canceled: 'neutral',
 }
 export const physicalNames: Record<AiCallLog['physicalState'], string> = {
   not_started: '尚未开始',

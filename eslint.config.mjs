@@ -48,35 +48,6 @@ export default defineConfigWithVueTs(
       'vue/no-reserved-component-names': 'off',
     },
   },
-  {
-    files: ['src/modules/**/*.vue'],
-    ignores: ['src/modules/ui/**'],
-    // 业务页仍通过共享组件维护卡片、表格和分页的语义及交互。
-    rules: {
-      'no-restricted-imports': [
-        'error',
-        {
-          paths: [
-            {
-              name: 'element-plus',
-              importNames: ['ElTable', 'ElPagination', 'ElCard'],
-              message: '请使用 ui 目录的共享列表、卡片与游标分页组件。',
-            },
-          ],
-        },
-      ],
-      'vue/no-restricted-html-elements': [
-        'error',
-        'table',
-        'ElTable',
-        'el-table',
-        'ElCard',
-        'el-card',
-        'ElPagination',
-        'el-pagination',
-      ],
-    },
-  },
   // 格式由Prettier统一验证，避免规则升级后与格式工具互相改写。
   prettier
 )

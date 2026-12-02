@@ -1,7 +1,7 @@
 import { protocolResponse } from './protocol-fixture'
 import { expect, test } from '@playwright/test'
 import { draftFixture, draftIds, draftNow } from './page-draft-fixture'
-import { navigate, openConversation } from './navigation'
+import { chooseSelectOption, navigate, openConversation } from './navigation'
 
 test('等待浏览器转换的任务可直接打开关联文稿', async ({ page }, info) => {
   const { task, workspace } = draftFixture()
@@ -150,8 +150,8 @@ test('位置在刷新及前后退后恢复，并按新会话重新读取授权�
     await route.fulfill(protocolResponse({ json: data }))
   })
   await page.goto('/')
-  await navigate(page, '我的演示文稿')
-  await expect(page).toHaveURL(/#\/library/)
+  await navigate(page, '创作台')
+  await expect(page).toHaveURL(/#\/home/)
   await openConversation(page)
   await expect(page).toHaveURL(new RegExp(`#/authoring\\?deck=${draftIds.deck}`))
   await expect(page.getByRole('heading', { name: workspace.deck.title, exact: true })).toBeVisible()
@@ -161,7 +161,7 @@ test('位置在刷新及前后退后恢复，并按新会话重新读取授权�
   await expect(page.getByRole('heading', { name: workspace.deck.title, exact: true })).toBeVisible()
   expect(reads.length).toBeGreaterThan(before)
   await page.goBack()
-  await expect(page.getByRole('heading', { name: '我的演示文稿' })).toBeVisible()
+  await expect(page.getByRole('heading', { name: '开始创建新的演示文稿' })).toBeVisible()
   await page.goForward()
   await expect(page.getByRole('heading', { name: workspace.deck.title, exact: true })).toBeVisible()
 })
@@ -227,7 +227,7 @@ test('团队管理员按名称检索候选，跨团队迟到响应不能回填',
   await page.getByRole('button', { name: '＋ 添加团队成员', exact: true }).click()
   await page.getByLabel('查找账号').fill('候选')
   await page.getByRole('button', { name: '查找', exact: true }).click()
-  await page.getByLabel('选择已有账号').selectOption(candidate.userId)
+  await chooseSelectOption(page, page, '选择已有账号', /候选成员甲/)
   await expect(page.getByRole('alert')).toHaveCount(0)
   for (const width of [1440, 1920]) {
     await page.setViewportSize({ width, height: 1000 })

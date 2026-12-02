@@ -1,172 +1,255 @@
 <template>
-  <section class="image-search-panel" aria-labelledby="image-search-heading">
-    <h3 id="image-search-heading">查找配图</h3>
-    <p class="muted">在当前选择的来源中检索，确认许可后下载、插入或替换页面图片。</p>
-    <p v-if="!allowed" role="status">当前账号没有图片检索权限。</p>
+  <section
+    class="image-search-panel mt-5 space-y-4 border-t border-border pt-5"
+    aria-labelledby="image-search-heading"
+  >
+    <div>
+      <h3 id="image-search-heading" class="text-sm font-semibold text-foreground">查找配图</h3>
+      <p class="mt-1 text-xs text-muted-foreground">
+        在当前选择的来源中检索，确认许可后下载、插入或替换页面图片。
+      </p>
+    </div>
+    <p v-if="!allowed" class="text-sm text-muted-foreground" role="status">
+      当前账号没有图片检索权限。
+    </p>
     <template v-else>
-      <p
+      <Alert
         v-if="!policy.policy.imageSearch && !policy.policy.knowledgeBaseImages"
+        tone="warning"
         role="status"
-        class="design-notice"
       >
         图片来源均未开启，请先在资料与配图设置中选择来源。
-      </p>
-      <form @submit.prevent="search">
-        <label
-          >配图关键词<input
+      </Alert>
+      <form class="flex flex-col gap-3" @submit.prevent="search">
+        <div class="space-y-1.5">
+          <label :for="queryInputId" class="block text-xs font-medium text-muted-foreground">
+            配图关键词
+          </label>
+          <Input
+            :id="queryInputId"
             v-model="query"
             maxlength="2000"
             :disabled="busy || !!command"
             placeholder="描述需要的图片内容"
-        /></label>
-        <ElButton
-          type="primary"
-          native-type="submit"
-          :disabled="!!searchReason"
-          :title="searchReason || undefined"
-        >
-          搜索配图
-        </ElButton>
+          />
+        </div>
+        <div>
+          <Button
+            size="sm"
+            type="submit"
+            :disabled="!!searchReason"
+            :title="searchReason || undefined"
+          >
+            搜索配图
+          </Button>
+        </div>
       </form>
-      <p v-if="busy" role="status">正在处理配图请求…</p>
-      <p v-if="error" class="error" role="alert">{{ error }}</p>
-      <p v-if="notice" role="status">{{ notice }}</p>
-      <div v-if="command" class="row-actions">
-        <ElButton native-type="button" :disabled="busy" @click="reconcile">
+      <p v-if="busy" class="text-sm text-muted-foreground" role="status">正在处理配图请求…</p>
+      <Alert v-if="error" tone="error">{{ error }}</Alert>
+      <p v-if="notice" class="text-sm text-muted-foreground" role="status">{{ notice }}</p>
+      <div v-if="command" class="flex flex-wrap items-center gap-2">
+        <Button variant="secondary" size="sm" :disabled="busy" @click="reconcile">
           {{ command.accepted ? '刷新配图状态' : '核对原配图请求' }}
-        </ElButton>
-        <ElButton
-          native-type="button"
+        </Button>
+        <Button
           v-if="
             command.kind === 'search' && result && !['queued', 'running'].includes(result.status)
           "
+          variant="outline"
+          size="sm"
           :disabled="busy"
           @click="resetSearch"
         >
           重新搜索
-        </ElButton>
-        <ElButton
-          native-type="button"
+        </Button>
+        <Button
           v-if="selection && ['preparing', 'ready'].includes(selection.state)"
+          variant="outline"
+          size="sm"
           :disabled="busy || !canEdit"
           @click="cancelSelection"
         >
           取消选择
-        </ElButton>
+        </Button>
       </div>
       <template v-if="result">
-        <label for="image-purpose">图片用途</label>
-        <select
-          id="image-purpose"
-          v-model="purpose"
-          :disabled="busy || command?.kind === 'selection' || !canEdit"
+        <div class="space-y-1.5">
+          <label for="image-purpose" class="block text-xs font-medium text-muted-foreground">
+            图片用途
+          </label>
+          <Select
+            id="image-purpose"
+            v-model="purpose"
+            :options="purposeOptions"
+            :disabled="busy || command?.kind === 'selection' || !canEdit"
+            class="w-full"
+          />
+        </div>
+        <Alert v-for="warning in result.warnings" :key="warning" tone="warning">
+          {{ warning }}
+        </Alert>
+        <Alert v-if="result.failure" tone="error">{{ result.failure.message }}</Alert>
+        <p v-if="result.outcome === 'empty'" class="text-sm text-muted-foreground" role="status">
+          当前来源没有匹配图片。
+        </p>
+        <p
+          v-if="['queued', 'running'].includes(result.status)"
+          class="text-sm text-muted-foreground"
+          role="status"
         >
-          <option value="insert">插入新图片</option>
-          <option value="replace">替换现有图片</option>
-        </select>
-        <p v-for="warning in result.warnings" :key="warning" class="design-notice">{{ warning }}</p>
-        <p v-if="result.failure" class="error" role="alert">{{ result.failure.message }}</p>
-        <p v-if="result.outcome === 'empty'" role="status">当前来源没有匹配图片。</p>
-        <p v-if="['queued', 'running'].includes(result.status)" role="status">
           图片检索尚未完成，请刷新状态。
         </p>
-        <ol class="image-hits">
-          <li v-for="hit in result.hits.filter((item) => item.kind === 'image')" :key="hit.id">
-            <strong>{{ hit.title }}</strong>
-            <p>{{ hit.excerpt }}</p>
-            <p>
+        <ol class="space-y-3">
+          <li
+            v-for="hit in result.hits.filter((item) => item.kind === 'image')"
+            :key="hit.id"
+            class="space-y-2 rounded-xl border border-border bg-secondary/35 p-4 break-words text-sm"
+          >
+            <strong class="block font-semibold text-foreground">{{ hit.title }}</strong>
+            <p class="text-foreground">{{ hit.excerpt }}</p>
+            <p class="text-xs text-muted-foreground">
               许可：{{ licenseNames[hit.licenseStatus] }} ·
               {{ hit.licenseSnapshot?.licenseId || '未声明许可类型' }}
             </p>
-            <p v-if="hit.licenseSnapshot" class="muted">
+            <p v-if="hit.licenseSnapshot" class="text-xs text-muted-foreground">
               {{ hit.licenseSnapshot.text }}<br />署名：{{
                 hit.licenseSnapshot.credit || '来源未提供'
               }}
             </p>
-            <a
-              v-if="externalLink(hit.licenseSnapshot?.sourcePageUrl)"
-              :href="externalLink(hit.licenseSnapshot?.sourcePageUrl)"
-              target="_blank"
-              rel="noopener noreferrer"
-              >查看来源与许可</a
+            <div>
+              <a
+                v-if="externalLink(hit.licenseSnapshot?.sourcePageUrl)"
+                :href="externalLink(hit.licenseSnapshot?.sourcePageUrl)"
+                target="_blank"
+                rel="noopener noreferrer"
+                class="text-xs font-medium text-primary hover:underline"
+              >
+                查看来源与许可
+              </a>
+            </div>
+            <Checkbox
+              v-if="!hit.autoUseEligible"
+              v-model="risks[hit.id]"
+              :disabled="busy || command?.kind === 'selection'"
+              class="items-start"
             >
-            <label v-if="!hit.autoUseEligible" class="risk-confirm"
-              ><input
-                v-model="risks[hit.id]"
-                type="checkbox"
-                :disabled="busy || command?.kind === 'selection'"
-              />我已核对用途与许可，确认自行承担使用风险</label
-            >
-            <ElButton
-              native-type="button"
-              :disabled="!!selectReason(hit)"
-              :title="selectReason(hit) || undefined"
-              @click="select(hit)"
-            >
-              选择并准备此图片
-            </ElButton>
+              我已核对用途与许可，确认自行承担使用风险
+            </Checkbox>
+            <div>
+              <Button
+                variant="outline"
+                size="sm"
+                :disabled="!!selectReason(hit)"
+                :title="selectReason(hit) || undefined"
+                @click="select(hit)"
+              >
+                选择并准备此图片
+              </Button>
+            </div>
           </li>
         </ol>
       </template>
-      <article v-if="selection" class="selection-result">
-        <strong>{{ selectionNames[selection.state] }}</strong>
-        <p v-if="selection.failure" class="error" role="alert">{{ selection.failure.message }}</p>
-        <p class="muted">
+      <article
+        v-if="selection"
+        class="space-y-3 rounded-xl border border-border bg-secondary/35 p-4 break-words text-sm"
+      >
+        <strong class="block font-semibold text-foreground">{{
+          selectionNames[selection.state]
+        }}</strong>
+        <Alert v-if="selection.failure" tone="error">{{ selection.failure.message }}</Alert>
+        <p class="text-xs text-muted-foreground">
           许可：{{ licenseNames[selection.licenseSnapshot.status] }}；确认不会把未知许可改成已授权。
         </p>
-        <p v-if="selection.state === 'ready'">
+        <p v-if="selection.state === 'ready'" class="text-xs text-foreground">
           准备有效期至 {{ formatDateTime(selection.expiresAt) }}
         </p>
         <template v-if="selection.state === 'ready' && !command?.application">
-          <label for="image-target-page">{{ replacing ? '替换页面' : '插入页面' }}</label>
-          <select id="image-target-page" v-model="targetPage" :disabled="busy || !canEdit">
-            <option value="" disabled>请选择页面</option>
-            <option v-for="(id, index) in targetModel?.slideOrder ?? []" :key="id" :value="id">
-              第 {{ index + 1 }} 页
-            </option>
-          </select>
+          <div class="space-y-1.5">
+            <label for="image-target-page" class="block text-xs font-medium text-muted-foreground">
+              {{ replacing ? '替换页面' : '插入页面' }}
+            </label>
+            <Select
+              id="image-target-page"
+              :model-value="targetPage || undefined"
+              :options="targetPageOptions"
+              placeholder="请选择页面"
+              :disabled="busy || !canEdit"
+              class="w-full"
+              @update:model-value="targetPage = String($event ?? '')"
+            />
+          </div>
           <template v-if="replacing">
-            <label for="image-target-element">替换图片</label>
-            <select id="image-target-element" v-model="targetElement" :disabled="busy || !canEdit">
-              <option value="" disabled>请选择现有图片</option>
-              <option
-                v-for="(image, index) in targetImages"
-                :key="image.elementId"
-                :value="image.elementId"
+            <div class="space-y-1.5">
+              <label
+                for="image-target-element"
+                class="block text-xs font-medium text-muted-foreground"
               >
-                {{ image.content.altText || `图片 ${index + 1}` }}
-              </option>
-            </select>
-            <p class="muted">保留原图片的位置、尺寸和旋转，新图按原边框填充并重置裁剪。</p>
-            <p v-if="targetPage && !targetImages.length" role="status">此页没有可替换的图片。</p>
+                替换图片
+              </label>
+              <Select
+                id="image-target-element"
+                :model-value="targetElement || undefined"
+                :options="targetElementOptions"
+                placeholder="请选择现有图片"
+                :disabled="busy || !canEdit"
+                class="w-full"
+                @update:model-value="targetElement = String($event ?? '')"
+              />
+            </div>
+            <p class="text-xs text-muted-foreground">
+              保留原图片的位置、尺寸和旋转，新图按原边框填充并重置裁剪。
+            </p>
+            <p
+              v-if="targetPage && !targetImages.length"
+              class="text-xs text-muted-foreground"
+              role="status"
+            >
+              此页没有可替换的图片。
+            </p>
           </template>
-          <label
-            >图片替代文本<input v-model="altText" maxlength="2000" :disabled="busy || !canEdit"
-          /></label>
-          <p v-if="targetModel && !targetModel.slideOrder.length" class="muted">
+          <div class="space-y-1.5">
+            <label :for="altTextId" class="block text-xs font-medium text-muted-foreground">
+              图片替代文本
+            </label>
+            <Input
+              :id="altTextId"
+              v-model="altText"
+              maxlength="2000"
+              :disabled="busy || !canEdit"
+            />
+          </div>
+          <p
+            v-if="targetModel && !targetModel.slideOrder.length"
+            class="text-xs text-muted-foreground"
+          >
             文稿尚无页面，请先创建页面。
           </p>
-          <ElButton native-type="button" :disabled="busy || !canEdit" @click="run(loadTargets)">
+          <Button
+            variant="outline"
+            size="sm"
+            :disabled="busy || !canEdit"
+            @click="run(loadTargets)"
+          >
             刷新{{ replacing ? '替换' : '插入' }}页面
-          </ElButton>
+          </Button>
         </template>
-        <p v-if="command?.application" class="muted">
+        <p v-if="command?.application" class="text-xs text-muted-foreground">
           {{ replacing ? '替换' : '插入' }}目标和正文基准已固定，核对时不会换页或更换对象。
         </p>
-        <div class="row-actions">
-          <ElButton
-            native-type="button"
+        <div class="flex flex-wrap items-center gap-2 pt-1">
+          <Button
             v-if="selection.assetId && ['ready', 'applied'].includes(selection.state)"
+            variant="outline"
+            size="sm"
             :disabled="busy || !canDownload"
             :title="canDownload ? undefined : '需要资产下载权限'"
             @click="download"
           >
             下载图片
-          </ElButton>
-          <ElButton
-            type="primary"
-            native-type="button"
+          </Button>
+          <Button
             v-if="selection.state === 'ready' || applying"
+            size="sm"
             :disabled="!!applyReason"
             :title="applyReason || undefined"
             @click="apply"
@@ -180,20 +263,22 @@
                   ? '替换所选图片'
                   : '插入所选页面'
             }}
-          </ElButton>
-          <ElButton
-            native-type="button"
+          </Button>
+          <Button
             v-if="['applied', 'cancelled', 'failed', 'stale'].includes(selection.state)"
+            variant="outline"
+            size="sm"
             :disabled="busy"
             @click="resetSearch"
           >
             继续搜索配图
-          </ElButton>
+          </Button>
         </div>
         <p
           v-if="
             selection.state === 'applied' && command?.applicationReceipt?.status === 'committed'
           "
+          class="text-xs text-emerald-700 font-medium"
           role="status"
         >
           {{
@@ -202,7 +287,11 @@
               : '已插入页面并登记正式资产引用，可在在线编辑中调整图片。'
           }}
         </p>
-        <p v-else-if="selection.state === 'applied'" role="status">
+        <p
+          v-else-if="selection.state === 'applied'"
+          class="text-xs text-muted-foreground"
+          role="status"
+        >
           {{
             command?.application
               ? replacing
@@ -211,22 +300,24 @@
               : '此素材已登记，尚无页面插入回执；请重新选择图片后插入。'
           }}
         </p>
-        <p v-if="command?.applicationReceipt?.status === 'rejected'" class="error" role="alert">
+        <Alert v-if="command?.applicationReceipt?.status === 'rejected'" tone="error">
           {{ command.applicationReceipt.error.message }}；原操作已被拒绝，请取消选择后重新准备。
-        </p>
+        </Alert>
       </article>
-      <p v-if="stale" class="design-notice" role="status">
+      <Alert v-if="stale" tone="warning" role="status">
         来源范围已变化，请核对原请求后重新搜索，旧结果不能继续采用。
-      </p>
+      </Alert>
     </template>
   </section>
 </template>
 <script setup lang="ts">
+import { computed, onBeforeUnmount, onMounted, ref, useId, watch } from 'vue'
+import Alert from '@/components/ui/Alert.vue'
+import Button from '@/components/ui/Button.vue'
+import Checkbox from '@/components/ui/Checkbox.vue'
+import Input from '@/components/ui/Input.vue'
+import Select from '@/components/ui/Select.vue'
 import { recoverySession } from '../shared/recovery-storage'
-
-import { ElButton } from 'element-plus'
-
-import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import type {
   Accepted,
   DownloadTicket,
@@ -338,6 +429,24 @@ const targetImages = computed(() =>
         .map((entry) => entry.element)
         .filter((element): element is DocWriteImageElement => element.kind === 'image')
     : []
+)
+const queryInputId = useId(),
+  altTextId = useId()
+const purposeOptions = [
+  { label: '插入新图片', value: 'insert' as const },
+  { label: '替换现有图片', value: 'replace' as const },
+]
+const targetPageOptions = computed(() =>
+  (targetModel.value?.slideOrder ?? []).map((id, index) => ({
+    label: `第 ${index + 1} 页`,
+    value: id,
+  }))
+)
+const targetElementOptions = computed(() =>
+  targetImages.value.map((image, index) => ({
+    label: image.content.altText || `图片 ${index + 1}`,
+    value: image.elementId,
+  }))
 )
 const stale = computed(
   () => !!command.value && command.value.body.sourcePolicyVersion !== props.policy.version
@@ -681,68 +790,3 @@ onBeforeUnmount(() => {
   active = false
 })
 </script>
-<style scoped>
-.image-search-panel {
-  border-top: 1px solid var(--ui-border);
-  margin-top: 24px;
-  padding-top: 8px;
-}
-form,
-form label {
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-}
-form {
-  margin: 16px 0;
-}
-form button {
-  align-self: flex-start;
-}
-.image-hits {
-  list-style: none;
-  margin: 20px 0;
-  padding: 0;
-  display: grid;
-  gap: 16px;
-}
-.image-hits li,
-.selection-result {
-  border: 1px solid var(--ui-border);
-  border-radius: 10px;
-  padding: 16px;
-  overflow-wrap: anywhere;
-}
-.risk-confirm {
-  display: flex;
-  gap: 8px;
-  align-items: flex-start;
-  margin: 12px 0;
-}
-.selection-result label {
-  display: block;
-  margin-top: 12px;
-}
-.selection-result select,
-.selection-result input {
-  display: block;
-  width: 100%;
-  margin: 8px 0 12px;
-}
-.selection-result > .row-actions {
-  margin-top: 12px;
-}
-.image-search-panel > .row-actions {
-  margin-bottom: 12px;
-}
-.risk-confirm input {
-  width: auto;
-  margin-top: 5px;
-}
-.image-hits button {
-  margin-top: 12px;
-}
-a {
-  color: var(--ui-brand);
-}
-</style>

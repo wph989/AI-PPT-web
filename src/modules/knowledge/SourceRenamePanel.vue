@@ -1,38 +1,52 @@
 <template>
-  <section class="rename-panel" aria-labelledby="source-rename-title">
-    <h3 id="source-rename-title">重命名资料</h3>
-    <p>只修改显示名称，原件、版本和引用保持不变。</p>
-    <form @submit.prevent="save">
-      <label
-        >新的资料名称<input
+  <section
+    class="my-4 space-y-3 rounded-xl border border-border bg-secondary/45 p-5"
+    aria-labelledby="source-rename-title"
+  >
+    <div>
+      <h3 id="source-rename-title" class="text-sm font-semibold text-foreground">重命名资料</h3>
+      <p class="mt-0.5 text-xs text-muted-foreground">只修改显示名称，原件、版本和引用保持不变。</p>
+    </div>
+    <form class="flex flex-wrap items-end gap-3" @submit.prevent="save">
+      <div class="min-w-[260px] flex-1 space-y-1.5">
+        <label :for="inputId" class="block text-sm font-medium text-foreground">新的资料名称</label>
+        <Input
+          :id="inputId"
           ref="input"
           v-model="title"
           maxlength="200"
           required
           :disabled="busy || unknown"
-      /></label>
-      <ElButton
+        />
+      </div>
+      <Button
         :disabled="busy || !!saveBlock"
         :title="saveBlock || undefined"
-        native-type="submit"
-        type="primary"
+        type="submit"
+        size="sm"
       >
         保存资料名称
-      </ElButton>
-      <ElButton native-type="button" :disabled="busy" @click="emit('close')">取消重命名</ElButton>
+      </Button>
+      <Button variant="outline" size="sm" :disabled="busy" @click="emit('close')"
+        >取消重命名</Button
+      >
     </form>
-    <p v-if="error" class="error" role="alert">{{ error }}</p>
-    <p v-if="!loaded" role="status">正在读取资料当前名称…</p>
-    <p v-else-if="unknown || !etag" class="design-notice">
-      请先核对服务器保存的名称，再决定是否继续修改。
-      <ElButton :disabled="busy" @click="load" native-type="button">核对资料名称</ElButton>
-    </p>
+    <Alert v-if="error" tone="error">{{ error }}</Alert>
+    <p v-if="!loaded" class="text-xs text-muted-foreground" role="status">正在读取资料当前名称…</p>
+    <Alert v-else-if="unknown || !etag" tone="warning" live-role="status">
+      <div class="flex flex-wrap items-center justify-between gap-2">
+        <span>请先核对服务器保存的名称，再决定是否继续修改。</span>
+        <Button variant="outline" size="sm" :disabled="busy" @click="load">核对资料名称</Button>
+      </div>
+    </Alert>
   </section>
 </template>
 <script setup lang="ts">
-import { computed, nextTick, onBeforeUnmount, onMounted, ref } from 'vue'
-import { ElButton } from 'element-plus'
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, useId } from 'vue'
 import type { SourceDocument } from '@aippt/protocol/types'
+import Alert from '@/components/ui/Alert.vue'
+import Button from '@/components/ui/Button.vue'
+import Input from '@/components/ui/Input.vue'
 import { isAccessDenied } from '../shared/api'
 import { useSession } from '../identity/session'
 import { patchSource, readSource } from './source-requests'
@@ -41,6 +55,7 @@ const props = defineProps<{ source: SourceDocument; workspaceId: string | null }
 const emit = defineEmits<{ close: []; changed: [source: SourceDocument]; denied: [] }>()
 const session = useSession(),
   owner = session.me?.user.id
+const inputId = useId()
 const title = ref(props.source.title),
   etag = ref<string | null>(null),
   busy = ref(false),
@@ -48,7 +63,7 @@ const title = ref(props.source.title),
   // 第一次读取结束之前还谈不上“需要核对”，只说明正在读取。
   loaded = ref(false),
   error = ref(''),
-  input = ref<HTMLInputElement>()
+  input = ref<{ focus: () => void }>()
 // 保存按钮置灰时的原因。
 const saveBlock = computed(() => {
   if (!loaded.value) return '正在读取资料当前名称'
@@ -116,23 +131,3 @@ onBeforeUnmount(() => {
   active = false
 })
 </script>
-<style scoped>
-.rename-panel {
-  margin: 20px 0;
-  padding: 20px;
-  border: 1px solid var(--ui-border);
-  border-radius: 8px;
-  background: var(--ui-surface);
-}
-.rename-panel form {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: end;
-  gap: 12px;
-}
-.rename-panel label {
-  display: grid;
-  gap: 8px;
-  min-width: 280px;
-}
-</style>

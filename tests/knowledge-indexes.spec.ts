@@ -98,7 +98,7 @@ test('索引读取失败不冒充空结果，撤权后清空旧代次与分页',
   await expect(panel.getByRole('cell', { name: '1（当前有效）' })).toBeVisible()
   status = 503
   await panel.getByRole('button', { name: '刷新索引' }).click()
-  await expect(panel.locator('.el-table')).toBeVisible()
+  await expect(panel.getByRole('table')).toBeVisible()
   status = 403
   await panel.getByRole('button', { name: '刷新索引' }).click()
   await expect(panel.getByRole('alert')).toHaveText('索引权限已撤销')

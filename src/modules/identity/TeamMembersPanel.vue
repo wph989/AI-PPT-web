@@ -1,53 +1,77 @@
 <template>
-  <SurfaceCard as="section" variant="panel" class="panel" aria-labelledby="members-title">
-    <div class="panel-heading">
+  <Card as="section" class="space-y-5 p-6" aria-labelledby="members-title">
+    <div class="flex flex-wrap items-start justify-between gap-4">
       <div>
-        <h2 id="members-title" ref="heading" tabindex="-1">{{ workspace.name }} · 成员</h2>
-        <p class="muted">团队授权仅在该团队内生效。</p>
+        <h2
+          id="members-title"
+          ref="heading"
+          tabindex="-1"
+          class="text-base font-semibold text-foreground focus:outline-none"
+        >
+          {{ workspace.name }} · 成员
+        </h2>
+        <p class="mt-1 text-sm text-muted-foreground">团队授权仅在该团队内生效。</p>
       </div>
-      <div class="heading-actions">
-        <ElButton
+      <div class="flex flex-wrap items-center gap-2">
+        <Button
           v-if="team.canManageTeam"
+          variant="outline"
+          size="sm"
           :aria-expanded="renaming"
-          native-type="button"
           @click="renaming = !renaming"
         >
           团队信息
-        </ElButton>
-        <ElButton
+        </Button>
+        <Button
           v-if="team.canManageMembers"
+          size="sm"
           aria-label="＋ 添加团队成员"
           :aria-expanded="adding"
           :disabled="!!addReason"
           :title="addReason || undefined"
-          native-type="button"
-          type="primary"
           @click="adding = !adding"
         >
-          <AppIcon name="plus" />添加团队成员
-        </ElButton>
+          <Plus class="size-3.5" aria-hidden="true" />
+          添加团队成员
+        </Button>
       </div>
     </div>
-    <SurfaceCard
+    <form
       v-if="team.canManageTeam"
       v-show="renaming"
-      as="form"
-      variant="inline"
-      class="form-surface team-settings"
+      class="space-y-3 rounded-xl bg-secondary/45 p-4"
       @submit.prevent="rename"
     >
-      <label>团队名称修改<input v-model="nameDraft" maxlength="120" required /></label>
-      <ElButton :disabled="!!renameReason" :title="renameReason || undefined" native-type="submit">
+      <div class="max-w-md space-y-1.5">
+        <label :for="renameId" class="block text-xs font-medium text-muted-foreground">
+          团队名称修改
+        </label>
+        <Input :id="renameId" v-model="nameDraft" maxlength="120" required />
+      </div>
+      <Button
+        variant="outline"
+        size="sm"
+        :disabled="!!renameReason"
+        :title="renameReason || undefined"
+        type="submit"
+      >
         保存团队名称
-      </ElButton>
-    </SurfaceCard>
-    <p v-if="team.loading" role="status">正在读取团队成员…</p>
-    <div v-if="team.loadError" class="error" role="alert">
-      <p>{{ team.loadError }}</p>
-      <ElButton :disabled="page.busy || team.loading" native-type="button" @click="team.reload">
-        重新读取成员
-      </ElButton>
-    </div>
+      </Button>
+    </form>
+    <p v-if="team.loading" class="text-sm text-muted-foreground" role="status">正在读取团队成员…</p>
+    <Alert v-if="team.loadError" tone="error">
+      <div class="flex flex-wrap items-center justify-between gap-2">
+        <span>{{ team.loadError }}</span>
+        <Button
+          variant="outline"
+          size="sm"
+          :disabled="page.busy || team.loading"
+          @click="team.reload"
+        >
+          重新读取成员
+        </Button>
+      </div>
+    </Alert>
     <MemberAddForm
       v-if="team.canManageMembers"
       v-show="adding || team.addPending"
@@ -55,69 +79,89 @@
       :team="team"
       :team-id="workspace.id"
     />
-    <div class="list-toolbar">
-      <label
-        >筛选已加载成员<input
+    <div class="flex flex-wrap items-end justify-between gap-4">
+      <div class="min-w-[240px] max-w-sm flex-1 space-y-1.5">
+        <label :for="filterId" class="block text-xs font-medium text-muted-foreground">
+          筛选已加载成员
+        </label>
+        <Input
+          :id="filterId"
           v-model="filter"
-          placeholder="按姓名、用户 ID 或角色名称筛选" /></label
-      ><span class="count-label">已加载 {{ team.members.length }} 位成员</span>
+          clearable
+          placeholder="按姓名、用户 ID 或角色名称筛选"
+        />
+      </div>
+      <span class="whitespace-nowrap text-xs text-muted-foreground">
+        已加载 {{ team.members.length }} 位成员
+      </span>
     </div>
-    <div class="table-scroll" tabindex="0" role="region" aria-label="团队成员，可横向滚动查看">
-      <ResourceTable
-        :data="visibleMembers"
-        :selected="(member) => member.userId === editing?.userId"
-        hide-empty
-      >
-        <MemberColumn min-width="200">
-          <template #header>成员</template>
-          <template #default="{ row: member }">
-            <strong>{{ member.displayName || '未命名成员' }}</strong>
-            <details>
-              <summary>账号身份</summary>
-              {{ member.userId }}
-            </details>
-          </template>
-        </MemberColumn>
-        <MemberColumn min-width="160">
-          <template #header>状态</template>
-          <template #default="{ row: member }">
-            <span class="state-badge" :class="{ disabled: member.status !== 'active' }">{{
-              member.status === 'active' ? '已启用' : '已停用'
-            }}</span>
-          </template>
-        </MemberColumn>
-        <MemberColumn min-width="160">
-          <template #header>角色</template>
-          <template #default="{ row: member }">{{
-            member.roleIds.map(team.roleName).join('、') || '无角色'
-          }}</template>
-        </MemberColumn>
-        <MemberColumn v-if="team.canManageMembers" min-width="240">
-          <template #header>操作</template>
-          <template #default="{ row: member }">
-            <ElButton
-              :data-editor-trigger="'member:' + member.userId"
-              :disabled="!!editReason"
-              :title="editReason || undefined"
-              native-type="button"
-              @click="edit(member, $event)"
-            >
-              编辑成员
-            </ElButton>
-            <ElButton
-              :disabled="!!rowReason"
-              :title="rowReason || undefined"
-              native-type="button"
-              @click="remove(member)"
-            >
-              移除
-            </ElButton>
-          </template>
-        </MemberColumn>
-      </ResourceTable>
-      <p v-if="!visibleMembers.length && !team.loading && !team.loadError" class="empty">
-        暂无符合条件的已加载成员。
-      </p>
+    <div class="overflow-x-auto" tabindex="0" role="region" aria-label="团队成员，可横向滚动查看">
+      <Table v-if="visibleMembers.length">
+        <TableHeader>
+          <TableRow>
+            <TableHead class="min-w-[200px]">成员</TableHead>
+            <TableHead class="min-w-[120px]">状态</TableHead>
+            <TableHead class="min-w-[180px]">角色</TableHead>
+            <TableHead v-if="team.canManageMembers" class="min-w-[180px]">操作</TableHead>
+          </TableRow>
+        </TableHeader>
+        <TableBody>
+          <TableRow
+            v-for="member in visibleMembers"
+            :key="member.userId"
+            :data-selected="member.userId === editing?.userId || undefined"
+          >
+            <TableCell>
+              <strong class="block font-semibold text-foreground">
+                {{ member.displayName || '未命名成员' }}
+              </strong>
+              <Accordion class="mt-1.5 border-0 bg-transparent">
+                <AccordionItem value="id" title="账号身份" class="border-0">
+                  <span class="break-all font-mono text-xs text-muted-foreground">
+                    {{ member.userId }}
+                  </span>
+                </AccordionItem>
+              </Accordion>
+            </TableCell>
+            <TableCell class="whitespace-nowrap">
+              <Badge :tone="member.status === 'active' ? 'success' : 'neutral'">
+                {{ member.status === 'active' ? '已启用' : '已停用' }}
+              </Badge>
+            </TableCell>
+            <TableCell class="text-muted-foreground">
+              {{ member.roleIds.map(team.roleName).join('、') || '无角色' }}
+            </TableCell>
+            <TableCell v-if="team.canManageMembers" class="whitespace-nowrap">
+              <div class="flex flex-wrap items-center gap-1.5">
+                <Button
+                  variant="outline"
+                  size="sm"
+                  :data-editor-trigger="'member:' + member.userId"
+                  :disabled="!!editReason"
+                  :title="editReason || undefined"
+                  @click="edit(member, $event)"
+                >
+                  编辑成员
+                </Button>
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  class="text-destructive hover:bg-destructive/10 hover:text-destructive"
+                  :disabled="!!rowReason"
+                  :title="rowReason || undefined"
+                  @click="remove(member)"
+                >
+                  移除
+                </Button>
+              </div>
+            </TableCell>
+          </TableRow>
+        </TableBody>
+      </Table>
+      <EmptyState
+        v-if="!visibleMembers.length && !team.loading && !team.loadError"
+        title="暂无符合条件的已加载成员。"
+      />
     </div>
     <LoadMoreButton
       v-if="team.memberCursor"
@@ -135,16 +179,27 @@
       @close="closeEditor"
       @locked="memberLocked"
     />
-  </SurfaceCard>
+  </Card>
 </template>
 <script setup lang="ts">
-import { computed, nextTick, ref, shallowRef, watch } from 'vue'
-import { ElButton, ElTableColumn } from 'element-plus'
+import { computed, nextTick, ref, shallowRef, useId, watch } from 'vue'
 import type { Membership, Workspace } from '@aippt/protocol/types'
-import AppIcon from '../ui/AppIcon.vue'
+import { Plus } from '@lucide/vue'
+import Accordion from '@/components/ui/Accordion.vue'
+import AccordionItem from '@/components/ui/AccordionItem.vue'
+import Alert from '@/components/ui/Alert.vue'
+import Badge from '@/components/ui/Badge.vue'
+import Button from '@/components/ui/Button.vue'
+import Card from '@/components/ui/Card.vue'
+import EmptyState from '@/components/ui/EmptyState.vue'
+import Input from '@/components/ui/Input.vue'
+import Table from '@/components/ui/Table.vue'
+import TableBody from '@/components/ui/TableBody.vue'
+import TableCell from '@/components/ui/TableCell.vue'
+import TableHead from '@/components/ui/TableHead.vue'
+import TableHeader from '@/components/ui/TableHeader.vue'
+import TableRow from '@/components/ui/TableRow.vue'
 import LoadMoreButton from '../ui/LoadMoreButton.vue'
-import ResourceTable from '../ui/ResourceTable.vue'
-import SurfaceCard from '../ui/SurfaceCard.vue'
 import { useEditorReturn } from './editor-return'
 import MemberAddForm from './MemberAddForm.vue'
 import MemberEditor from './MemberEditor.vue'
@@ -156,10 +211,10 @@ import type { TeamMembers } from './use-team-members'
  * 每次选中团队都是新的实例：表单填写、候选和编辑中的成员随之丢弃；授权核对只换成员快照，面板留在原处。
  */
 const props = defineProps<{ page: IdentityPage; team: TeamMembers; workspace: Workspace }>()
-// 列组件不随表格推导行类型，显式绑定协议类型才能保留单元格的严格检查。
-const MemberColumn = ElTableColumn<Membership>
 
-const heading = ref<HTMLElement>()
+const heading = ref<HTMLElement>(),
+  renameId = useId(),
+  filterId = useId()
 const renaming = ref(false),
   adding = ref(false),
   nameDraft = ref(props.workspace.name),

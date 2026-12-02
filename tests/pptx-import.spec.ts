@@ -365,17 +365,18 @@ test('只读账号从文稿列表共用入口本地打开PPTX，关闭后返回�
   await dialog.getByRole('button', { name: '关闭本地文稿' }).click()
   await expect(dialog).not.toBeVisible()
   await expect(trigger).toBeFocused()
-  await expect(page.getByRole('heading', { name: '我的演示文稿', exact: true })).toBeVisible()
+  await expect(
+    page.getByRole('heading', { name: '开始创建新的演示文稿', exact: true })
+  ).toBeVisible()
   expect(writes).toEqual([])
   expect(errors).toEqual([])
 })
 
-test('全局菜单直接导入，解析失败允许键盘返回创建入口', async ({ page }) => {
+test('工作台直接导入，解析失败允许键盘返回创建入口', async ({ page }) => {
   await setup(page, false, ['deck.read', 'deck.create'])
-  const trigger = page.getByRole('button', { name: '＋ 新建演示文稿', exact: true })
-  await trigger.click()
+  const trigger = page.getByRole('button', { name: '导入 PPTX', exact: true })
   const chooser = page.waitForEvent('filechooser')
-  await page.getByRole('menuitem', { name: '导入 PPTX', exact: true }).click()
+  await trigger.click()
   await (
     await chooser
   ).setFiles({
@@ -389,14 +390,10 @@ test('全局菜单直接导入，解析失败允许键盘返回创建入口', as
   await page.keyboard.press('Escape')
   await expect(dialog).not.toBeVisible()
   await expect(trigger).toBeFocused()
-  await trigger.click()
-  await page.getByRole('menuitem', { name: '使用模板', exact: true }).click()
+  await page.getByRole('button', { name: /浏览模板/ }).click()
   await expect(page.getByRole('heading', { name: '模板与布局', exact: true })).toBeVisible()
-  await expect(page.getByRole('menu')).toHaveCount(0)
-  // 再从首页导入时应回到首页按钮，不能沿用此前侧栏创建入口。
-  await navigate(page, '创作工作台')
-  await page.getByRole('tab', { name: '导入 PPTX', exact: true }).click()
-  const homeTrigger = page.getByRole('button', { name: '选择 PPTX 文件', exact: true })
+  await navigate(page, '工作台')
+  const homeTrigger = page.getByRole('button', { name: '导入 PPTX', exact: true })
   const homeChooser = page.waitForEvent('filechooser')
   await homeTrigger.click()
   await (

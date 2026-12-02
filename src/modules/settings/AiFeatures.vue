@@ -1,11 +1,17 @@
 <template>
-  <section class="ai-features" aria-labelledby="features-title" :aria-busy="busy">
+  <section class="space-y-4" aria-labelledby="features-title" :aria-busy="busy">
     <h2 id="features-title" class="sr-only">功能绑定</h2>
-    <p v-if="error" class="error" role="alert">{{ error }}</p>
-    <div class="feature-workspace">
-      <nav ref="navigation" class="feature-navigation" aria-label="选择AI功能">
-        <div class="feature-navigation-tools">
-          <ElButton
+    <Alert v-if="error" tone="error" class="my-0">{{ error }}</Alert>
+    <div class="grid items-start gap-6 md:grid-cols-[224px_minmax(0,1fr)]">
+      <nav
+        ref="navigation"
+        class="flex flex-col gap-1.5 rounded-2xl border border-border bg-surface-subtle p-3"
+        aria-label="选择AI功能"
+      >
+        <div class="mb-1.5 flex items-center gap-2">
+          <Button
+            variant="outline"
+            size="sm"
             :disabled="busy || !canRead"
             :title="
               !canRead
@@ -15,11 +21,11 @@
                   : '刷新功能绑定'
             "
             aria-label="刷新功能"
-            native-type="button"
+            type="button"
             @click="load"
           >
             刷新
-          </ElButton>
+          </Button>
         </div>
         <div
           v-for="feature in items"
@@ -27,7 +33,8 @@
           :data-feature-key="feature.key"
           :data-selected="editingKey === feature.key"
         >
-          <ElButton
+          <Button
+            variant="ghost"
             :aria-label="`${owns(feature.ownerId, !!workspaceId) ? '编辑' : '查看'}功能绑定：${feature.name}`"
             :disabled="editorLocked && editingKey !== feature.key"
             :title="
@@ -36,13 +43,22 @@
                 : undefined
             "
             :aria-current="editingKey === feature.key ? 'page' : undefined"
-            native-type="button"
+            type="button"
+            :class="[
+              'min-h-12 w-full justify-between gap-2 px-3 py-2 text-left font-normal border',
+              editingKey === feature.key
+                ? 'border-[var(--status-brand-border)] bg-[var(--status-brand-bg)] text-[var(--status-brand-fg)] hover:bg-[var(--status-brand-bg)]'
+                : 'border-transparent hover:bg-card/80',
+            ]"
             @click="open(feature.key)"
           >
-            <strong>{{ feature.name }}</strong><small>{{ feature.bindings.length }} 个已绑定</small>
-          </ElButton>
+            <strong class="truncate text-[13px] font-medium">{{ feature.name }}</strong>
+            <small class="shrink-0 whitespace-nowrap text-xs text-muted-foreground">
+              {{ feature.bindings.length }} 个已绑定
+            </small>
+          </Button>
         </div>
-        <p v-if="!items.length" role="status">
+        <p v-if="!items.length" class="px-2 py-3 text-xs text-muted-foreground" role="status">
           {{
             !canRead
               ? '当前范围没有读取功能绑定的权限。'
@@ -54,7 +70,7 @@
           }}
         </p>
       </nav>
-      <SurfaceCard v-if="editingKey" as="div">
+      <Card v-if="editingKey" as="div" class="p-6">
         <AiFeatureEditor
           :key="`${workspaceId ?? 'personal'}:${editingKey}`"
           :feature-key="editingKey"
@@ -64,25 +80,30 @@
           @changed="load"
           @locked="setLocked"
         />
-      </SurfaceCard>
-      <SurfaceCard v-else as="section" class="feature-overview">
-        <h3>配置创作 Agent 与资料服务</h3>
-        <p>创作 Agent 共用一套模型与预算；资料服务按需要配置。</p>
-        <p class="muted">保存绑定不会发起模型请求。</p>
-      </SurfaceCard>
+      </Card>
+      <Card v-else as="section" class="min-h-[260px] space-y-2 p-7">
+        <h3 class="text-base font-semibold text-foreground">配置创作 Agent 与资料服务</h3>
+        <p class="text-sm text-foreground/90">
+          创作 Agent 共用一套模型与预算；资料服务按需要配置。
+        </p>
+        <p class="text-[13px] text-muted-foreground">保存绑定不会发起模型请求。</p>
+      </Card>
     </div>
-    <p class="design-notice">
+    <p
+      class="rounded-xl border border-border bg-surface-subtle/60 px-4 py-2.5 text-xs leading-relaxed text-muted-foreground"
+    >
       模型停用或撤权会保留原绑定位置。调用按候选顺序、输入能力和预算选择模型。
     </p>
   </section>
 </template>
 <script setup lang="ts">
 import { nextTick, onMounted, ref, watch } from 'vue'
-import { ElButton } from 'element-plus'
 import type { AiFeature, AiFeatureList } from '@aippt/protocol/types'
+import Alert from '@/components/ui/Alert.vue'
+import Button from '@/components/ui/Button.vue'
+import Card from '@/components/ui/Card.vue'
 import { api } from '../shared/api'
 import { useCursorList } from '../shared/cursor-list'
-import SurfaceCard from '../ui/SurfaceCard.vue'
 import { useAiAccess } from './ai-access'
 import AiFeatureEditor from './AiFeatureEditor.vue'
 
@@ -162,70 +183,3 @@ watch([() => props.workspaceId, canRead], ([workspaceId], [before]) => {
 })
 onMounted(load)
 </script>
-<style scoped>
-.feature-workspace {
-  display: grid;
-  grid-template-columns: 210px minmax(0, 1fr);
-  gap: 24px;
-  align-items: start;
-  margin-bottom: 24px;
-}
-.feature-navigation {
-  display: flex;
-  flex-direction: column;
-  gap: 5px;
-  padding: 12px;
-  border: 1px solid #dbe3f1;
-  border-radius: 10px;
-  background: #f8faff;
-}
-.feature-navigation > div {
-  border-radius: 6px;
-}
-.feature-navigation > div[data-selected='true'] {
-  background: #eef2ff;
-}
-.feature-navigation button {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-  width: 100%;
-  min-height: 48px;
-  padding: 10px 12px;
-  background: transparent;
-  border: 1px solid transparent;
-  text-align: left;
-}
-.feature-navigation button[aria-current='page'] {
-  border-color: #dbe3ff;
-  color: #3157d5;
-}
-.feature-navigation strong {
-  font-weight: 500;
-  font-size: 15px;
-}
-.feature-navigation small {
-  margin: 0;
-  color: #52647d;
-  font-size: 13px;
-  white-space: nowrap;
-}
-.feature-navigation-tools {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  margin-bottom: 10px;
-}
-.feature-navigation-tools button {
-  width: auto;
-  padding: 8px;
-  flex-shrink: 0;
-  border-color: #dbe3f1;
-  background: #fff;
-}
-.feature-overview {
-  min-height: 260px;
-  padding: 28px;
-}
-</style>

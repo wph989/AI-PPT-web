@@ -2,62 +2,70 @@
   <section
     ref="panel"
     tabindex="-1"
-    class="batch-panel"
+    class="my-5 space-y-3 rounded-xl border border-border bg-secondary/45 p-5 focus:outline-none"
     aria-label="批量资料操作"
     :aria-busy="busy"
   >
-    <p>
+    <p class="text-sm text-foreground">
       已选择 {{ selected.length }} 份资料。逐项核对当前版本，成功项保留，失败项可重新选择后重试。
     </p>
-    <div class="resource-toolbar">
-      <label
-        >批量操作<select v-model="action" :disabled="busy || !!pending || !canManage">
-          <option value="enable">启用</option>
-          <option value="disable">停用</option>
-          <option value="retry_failed" :disabled="!canRetry">
-            重试失败解析{{ canRetry ? '' : '（需要任务控制权限）' }}
-          </option>
-          <option value="delete">删除资料</option>
-        </select></label
-      >
-      <ElButton
-        type="primary"
-        native-type="button"
-        :disabled="!!blockReason"
-        :title="blockReason || undefined"
-        @click="submit"
-      >
+    <div class="flex flex-wrap items-end gap-3">
+      <div class="w-60 space-y-1.5">
+        <label :for="actionId" class="block text-xs font-medium text-muted-foreground"
+          >批量操作</label
+        >
+        <Select
+          :id="actionId"
+          v-model="action"
+          :options="actionOptions"
+          :disabled="busy || !!pending || !canManage"
+          class="w-full"
+        />
+      </div>
+      <Button size="sm" :disabled="!!blockReason" :title="blockReason || undefined" @click="submit">
         执行批量操作
-      </ElButton>
+      </Button>
     </div>
-    <label v-if="action === 'delete' && !pending" class="batch-confirm"
-      ><input
-        v-model="confirmed"
-        type="checkbox"
-        :disabled="busy"
-      />确认删除所选资料并移除摘录；原件将异步清理，引用保留失效标识。</label
+    <Checkbox
+      v-if="action === 'delete' && !pending"
+      v-model="confirmed"
+      :disabled="busy"
+      class="items-start pt-1"
     >
-    <p v-if="busy && !pending" role="status">正在核对所选资料的当前版本…</p>
-    <p v-if="pending" class="design-notice" role="status">
-      上次批量请求共
-      {{ pending.body.items.length }} 项，结果待核对；原请求和各项版本已保留。<ElButton
-        native-type="button"
-        :disabled="busy || disabled || !canManage"
-        :title="
-          !canManage
-            ? '需要资料管理权限才能核对'
-            : disabled
-              ? '资料列表还有读取、上传或重命名没有结束，结束后才能核对'
-              : '按原请求再提交一次，核对上次的结果'
-        "
-        @click="perform"
-      >
-        核对批量原请求
-      </ElButton>
+      确认删除所选资料并移除摘录；原件将异步清理，引用保留失效标识。
+    </Checkbox>
+    <p v-if="busy && !pending" class="text-sm text-muted-foreground" role="status">
+      正在核对所选资料的当前版本…
     </p>
-    <p v-if="error" class="error" role="alert">{{ error }}</p>
-    <p v-if="notice" role="status">{{ notice }}</p>
-    <ul v-if="result" aria-label="批量逐项结果">
+    <Alert v-if="pending" tone="warning" role="status">
+      <div class="flex flex-wrap items-center justify-between gap-2">
+        <span>
+          上次批量请求共 {{ pending.body.items.length }} 项，结果待核对；原请求和各项版本已保留。
+        </span>
+        <Button
+          variant="outline"
+          size="sm"
+          :disabled="busy || disabled || !canManage"
+          :title="
+            !canManage
+              ? '需要资料管理权限才能核对'
+              : disabled
+                ? '资料列表还有读取、上传或重命名没有结束，结束后才能核对'
+                : '按原请求再提交一次，核对上次的结果'
+          "
+          @click="perform"
+        >
+          核对批量原请求
+        </Button>
+      </div>
+    </Alert>
+    <Alert v-if="error" tone="error">{{ error }}</Alert>
+    <p v-if="notice" class="text-sm text-muted-foreground" role="status">{{ notice }}</p>
+    <ul
+      v-if="result"
+      class="space-y-1.5 pl-5 text-sm break-words list-disc"
+      aria-label="批量逐项结果"
+    >
       <li v-for="item in result.items" :key="item.sourceId">
         {{ titles.get(item.sourceId) ?? item.sourceId }} · {{ statuses[item.status]
         }}<span v-if="item.code"> · {{ item.code }}</span>
@@ -67,15 +75,17 @@
   </section>
 </template>
 <script setup lang="ts">
-import { ElButton } from 'element-plus'
-
-import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, useId, watch } from 'vue'
 import type {
   KnowledgeBase,
   SourceBatchInput,
   SourceBatchResult,
   SourceDocument,
 } from '@aippt/protocol/types'
+import Alert from '@/components/ui/Alert.vue'
+import Button from '@/components/ui/Button.vue'
+import Checkbox from '@/components/ui/Checkbox.vue'
+import Select from '@/components/ui/Select.vue'
 import { useSession } from '../identity/session'
 import { ApiError, api } from '../shared/api'
 import TaskLink from '../tasks/TaskLink.vue'
@@ -93,6 +103,17 @@ const props = defineProps<{
 }>()
 const emit = defineEmits<{ completed: [failedIds: string[]]; locked: [value: boolean] }>()
 const session = useSession()
+const actionId = useId()
+const actionOptions = computed(() => [
+  { label: '启用', value: 'enable' as const },
+  { label: '停用', value: 'disable' as const },
+  {
+    label: `重试失败解析${props.canRetry ? '' : '（需要任务控制权限）'}`,
+    value: 'retry_failed' as const,
+    disabled: !props.canRetry,
+  },
+  { label: '删除资料', value: 'delete' as const },
+])
 const action = ref<SourceBatchInput['action']>('disable'),
   confirmed = ref(false),
   busy = ref(false),
@@ -293,37 +314,3 @@ onBeforeUnmount(() => {
   epoch++
 })
 </script>
-<style scoped>
-.batch-panel {
-  margin: 20px 0;
-  padding: 18px;
-  border: 1px solid var(--ui-border);
-  border-radius: 8px;
-  background: var(--ui-surface);
-}
-.batch-panel .resource-toolbar {
-  justify-content: flex-start;
-  flex-wrap: wrap;
-}
-.batch-panel .resource-toolbar label {
-  display: grid;
-  gap: 8px;
-  flex: none;
-  width: 220px;
-}
-.batch-panel label {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-}
-.batch-panel select {
-  width: 220px;
-}
-.batch-panel ul {
-  padding-left: 20px;
-  overflow-wrap: anywhere;
-}
-.batch-confirm input {
-  width: auto;
-}
-</style>

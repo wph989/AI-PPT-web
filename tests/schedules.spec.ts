@@ -1,5 +1,5 @@
 import { fixtureRecoveryKey, protocolResponse } from './protocol-fixture'
-import { navigate } from './navigation'
+import { chooseSelectOption, navigate } from './navigation'
 import { expect, test, type Page, type Route } from '@playwright/test'
 import { draftFixture } from './page-draft-fixture'
 import { checkDesktopDialog } from './desktop-dialog'
@@ -170,7 +170,7 @@ test('定时创建429和未知重放422保留原请求，浏览器刷新仍能�
   })
   await page.getByRole('button', { name: '新建定时任务', exact: true }).click()
   await page.getByLabel('任务名称', { exact: true }).fill('不能重复安排的检查')
-  await page.getByLabel('目标文稿').selectOption(deck.id)
+  await chooseSelectOption(page, page, '目标文稿', deck.title)
   await page.getByRole('button', { name: '创建定时任务', exact: true }).click()
   await expect(page.getByRole('button', { name: '重试原创建请求' })).toBeVisible()
   await page.getByRole('button', { name: '重试原创建请求' }).click()
@@ -229,7 +229,7 @@ test('定时读取和管理权限恢复后，未知创建仍核对原键及正�
   })
   await page.getByRole('button', { name: '新建定时任务', exact: true }).click()
   await page.getByLabel('任务名称', { exact: true }).fill('权限恢复后核对的定时任务')
-  await page.getByLabel('目标文稿').selectOption(deck.id)
+  await chooseSelectOption(page, page, '目标文稿', deck.title)
   await page.getByRole('button', { name: '创建定时任务', exact: true }).click()
   await expect(page.getByRole('button', { name: '重试原创建请求' })).toBeVisible()
   // 分别恢复读取和管理权限，覆盖只读期间尚未恢复原创建的情况。
@@ -250,7 +250,9 @@ test('定时读取和管理权限恢复后，未知创建仍核对原键及正�
   await expect(page.getByRole('button', { name: '重试原创建请求' })).toBeEnabled()
   await expect(page.getByLabel('任务名称', { exact: true })).toHaveValue('权限恢复后核对的定时任务')
   await expect(page.getByLabel('任务名称', { exact: true })).toBeDisabled()
-  await expect(page.getByRole('button', { name: '新建定时任务', exact: true })).toBeDisabled()
+  await expect(
+    page.getByRole('button', { name: '新建定时任务', exact: true, includeHidden: true })
+  ).toBeDisabled()
   await page.getByRole('button', { name: '刷新', exact: true }).click()
   await expect(page.getByRole('button', { name: '重试原创建请求' })).toBeEnabled()
   expect(requests).toHaveLength(1)
@@ -318,7 +320,8 @@ async function fixture(
   })
   await page.goto('/')
   await navigate(page, '定时任务')
-  await expect(page.getByRole('heading', { name: '定时任务', exact: true })).toBeVisible()
+  await expect(page).toHaveURL(/#\/schedules$/)
+  await expect(page.getByRole('region', { name: '定时定义列表', exact: true })).toBeVisible()
 }
 
 test('定时创建响应丢失重放原命令，桌面历史表格分页与DST诊断', async ({ page }, testInfo) => {
@@ -410,7 +413,7 @@ test('定时创建响应丢失重放原命令，桌面历史表格分页与DST�
   )
   await page.getByRole('button', { name: '新建定时任务', exact: true }).click()
   await page.getByLabel('任务名称', { exact: true }).fill('每日检查')
-  await page.getByLabel('目标文稿').selectOption(deck.id)
+  await chooseSelectOption(page, page, '目标文稿', deck.title)
   await page.getByRole('button', { name: '创建定时任务', exact: true }).click()
   await expect(page.getByRole('button', { name: '重试原创建请求' })).toBeVisible()
   await expect(page.getByRole('button', { name: '创建定时任务', exact: true })).toBeDisabled()
@@ -435,14 +438,17 @@ test('定时创建响应丢失重放原命令，桌面历史表格分页与DST�
   expect(requests).toHaveLength(2)
   expect(requests[1]).toEqual(requests[0])
   expect(requests[0].key).toBeTruthy()
-  const skippedRows = page.locator('.history tbody tr').filter({ hasText: '夏令时缺失时刻' })
+  const skippedRows = page
+    .getByRole('region', { name: '触发记录' })
+    .getByRole('row')
+    .filter({ hasText: '夏令时缺失时刻' })
   await expect(skippedRows).toHaveCount(1)
   await expect(skippedRows.first()).toContainText('已跳过')
   const linkedTask = skippedRows.first().getByRole('button', { name: '查看触发任务' })
   await linkedTask.click()
   const detail = page.getByRole('dialog', { name: '关联任务详情' })
-  await detail.getByText('任务身份', { exact: true }).click()
-  await expect(detail.locator('.task-detail-id')).toContainText(id(10))
+  await detail.getByRole('button', { name: '任务身份', exact: true }).click()
+  await expect(detail.getByRole('region', { name: '任务身份', exact: true })).toContainText(id(10))
   // 关联入口直接显示确切详情，避免整张任务目录挤占模态首屏。
   await expect(detail.getByRole('region', { name: '任务列表' })).toHaveCount(0)
   await checkDesktopDialog(page, detail, testInfo, 'schedule-linked-task')

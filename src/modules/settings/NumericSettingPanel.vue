@@ -11,42 +11,51 @@
       {{ definition.revisionText(data) }}
     </template>
     <template v-if="definition.notes?.length" #intro>
-      <p v-for="note in definition.notes" :key="note" class="muted">{{ note }}</p>
+      <p v-for="note in definition.notes" :key="note" class="text-xs text-muted-foreground">
+        {{ note }}
+      </p>
     </template>
-    <template #default="{ draft, current, comparing }">
-      <component
-        :is="group.advanced ? 'details' : 'section'"
-        v-for="(group, index) in definition.groups"
-        :key="index"
-        class="field-group"
-        :open="group.advanced && comparing ? true : undefined"
-      >
-        <summary v-if="group.advanced">{{ group.advanced }}</summary>
-        <h3 v-else-if="group.title">{{ group.title }}</h3>
-        <p v-if="group.description" class="muted">{{ group.description }}</p>
-        <div class="fields">
-          <label v-for="field in group.fields" :key="field.key">
-            <span
-              >{{ field.label }} <small>{{ unit(field) }}</small></span
-            >
-            <input
-              v-model.number="draft[field.key]"
-              type="number"
-              required
-              :min="shown(field.min, field)"
-              :max="shown(field.max, field)"
-              :step="field.shown ? 'any' : 1"
+    <template #default="{ draft, current, comparing, disabled }">
+      <div class="divide-y divide-border/80 space-y-5">
+        <template v-for="(group, index) in definition.groups" :key="index">
+          <Accordion
+            v-if="group.advanced"
+            :model-value="openAdvanced(index, comparing)"
+            class="pt-4 first:pt-0"
+            @update:model-value="setAdvanced(index, $event)"
+          >
+            <AccordionItem value="advanced" :title="group.advanced">
+              <NumericSettingFields
+                :group="group"
+                :draft="draft"
+                :current="current"
+                :disabled="disabled"
+                @update-field="(key, value) => (draft[key] = value)"
+              />
+            </AccordionItem>
+          </Accordion>
+          <section v-else class="space-y-3 pt-4 first:pt-0">
+            <h3 v-if="group.title" class="text-sm font-semibold text-foreground">
+              {{ group.title }}
+            </h3>
+            <NumericSettingFields
+              :group="group"
+              :draft="draft"
+              :current="current"
+              :disabled="disabled"
+              @update-field="(key, value) => (draft[key] = value)"
             />
-            <small v-if="current[field.key] !== draft[field.key]">
-              当前保存值：{{ current[field.key] }} {{ unit(field) }}
-            </small>
-          </label>
-        </div>
-      </component>
+          </section>
+        </template>
+      </div>
     </template>
   </SettingPanel>
 </template>
 <script setup lang="ts" generic="Data extends { revision: number }">
+import { reactive } from 'vue'
+import Accordion from '@/components/ui/Accordion.vue'
+import AccordionItem from '@/components/ui/AccordionItem.vue'
+import NumericSettingFields from './NumericSettingFields.vue'
 import SettingPanel from './SettingPanel.vue'
 import type { NumericField, NumericSettingDefinition } from './numeric-settings'
 import { useVersionedSetting } from './versioned-setting'
@@ -56,7 +65,13 @@ const props = defineProps<{ definition: NumericSettingDefinition<Data> }>()
 const { definition } = props
 const fields = definition.groups.flatMap((group) => group.fields)
 const scale = (field: NumericField) => field.shown?.scale ?? 1
-const unit = (field: NumericField) => field.shown?.unit ?? field.unit
+const expandedGroups = reactive<Record<number, string[]>>({})
+const openAdvanced = (index: number, comparing: boolean) =>
+  comparing ? ['advanced'] : (expandedGroups[index] ?? [])
+function setAdvanced(index: number, value: string | string[] | undefined) {
+  if (!value) expandedGroups[index] = []
+  else expandedGroups[index] = Array.isArray(value) ? value : [value]
+}
 // 草稿按界面单位保存，输入框可以直接双向绑定；换算回协议单位只在检查和提交时做。
 const shown = (stored: number, field: NumericField) => Number((stored / scale(field)).toFixed(8))
 const stored = (draft: Record<string, number>) =>
@@ -94,30 +109,3 @@ const setting = useVersionedSetting<Data, Record<string, number>>({
   savedText: definition.savedText,
 })
 </script>
-<style scoped>
-.field-group + .field-group {
-  margin-top: 24px;
-  padding-top: 20px;
-  border-top: 1px solid var(--ui-border);
-}
-.field-group summary {
-  padding-block: 4px;
-  font-size: 15px;
-  cursor: pointer;
-}
-.fields {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 14px 24px;
-  margin-top: 12px;
-}
-.fields label {
-  display: grid;
-  gap: 7px;
-  align-content: start;
-}
-.fields small {
-  color: var(--ui-muted);
-  font-size: 15px;
-}
-</style>
