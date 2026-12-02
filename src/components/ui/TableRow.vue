@@ -1,7 +1,10 @@
 <template>
   <tr
     :class="
-      cn('transition-colors hover:bg-secondary/40 data-[selected=true]:bg-primary/5', props.class)
+      cn(
+        'transition-colors hover:bg-[#F9F9FB] data-[selected=true]:bg-[var(--status-brand-bg)]',
+        props.class
+      )
     "
   >
     <slot />

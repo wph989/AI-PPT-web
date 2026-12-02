@@ -80,6 +80,12 @@ export function useTemplateVersions(
     }
   }
 
+  function removeVersion(versionId: string) {
+    if (detail.value?.id === versionId) detail.value = null
+    list.items.value = list.items.value.filter((version) => version.id !== versionId)
+    void list.reload()
+  }
+
   function canStart(version: TemplateVersion) {
     return (
       !!session.me?.personalActions.includes(
@@ -127,6 +133,7 @@ export function useTemplateVersions(
     metadataPending,
     lock,
     updateVersion,
+    removeVersion,
     canStart,
     startTitle,
   }

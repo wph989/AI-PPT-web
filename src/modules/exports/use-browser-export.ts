@@ -8,9 +8,9 @@ import {
   triggerRef,
   watch,
 } from 'vue'
-import type { Deck, DeckVersion, ExportRun } from '@aippt/protocol/types'
+import type { Deck, DeckVersion, ExportRun, Task } from '@aippt/protocol/types'
 import { useSession } from '../identity/session'
-import { isAccessDenied } from '../shared/api'
+import { api, isAccessDenied } from '../shared/api'
 import { fileSha256 } from '../shared/asset-upload'
 import { useAppendList } from '../shared/cursor-list'
 import { readDeckVersions } from '../shared/deck-versions'
@@ -272,6 +272,39 @@ export function useBrowserExport(options: BrowserExportOptions) {
       options.onChanged()
       if (current.state === 'completed') await end(published)
     })
+  const canControlTask = computed(
+    () =>
+      !!session.me?.personalActions.includes('task.read') &&
+      !!session.me?.personalActions.includes('task.control')
+  )
+  const canCancel = computed(
+    () =>
+      canControlTask.value &&
+      !!run.value?.taskId &&
+      ['waiting_browser', 'verifying'].includes(run.value.state)
+  )
+  /** 取消进行中的导出任务并刷新导出状态。 */
+  const cancel = () =>
+    act(async () => {
+      if (!canCancel.value || !run.value?.taskId) return
+      const currentTask = await api.request<Task>(`/tasks/${run.value.taskId}`, {
+        schema: 'Task',
+      })
+      if (!valid()) return
+      if (!currentTask.etag) throw new Error('任务版本回执缺失，请刷新后重试。')
+      await api.request(`/tasks/${run.value.taskId}/controls`, {
+        method: 'POST',
+        etag: currentTask.etag,
+        body: { action: 'cancel', commandId: crypto.randomUUID() },
+        schema: 'TaskCommand',
+      })
+      if (!valid()) return
+      const snapshot = await runner(state.value!).snapshot()
+      if (!valid()) return
+      run.value = snapshot
+      options.onChanged()
+      notice.value = '已取消导出任务，可结束本次导出后重新选择版本。'
+    })
   /** 结束一次已经无法继续的导出：清除本地记录，回到选择版本。 */
   const reset = () =>
     act(async () => {
@@ -337,9 +370,11 @@ export function useBrowserExport(options: BrowserExportOptions) {
     notice,
     reloadVersions,
     moreVersions,
+    canCancel,
     start,
     resume,
     refresh,
+    cancel,
     reset,
   })
 }

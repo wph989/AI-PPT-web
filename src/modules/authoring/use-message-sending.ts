@@ -130,8 +130,35 @@ export function useMessageSending(options: MessageSendingOptions) {
       error.value = '所选模板与当前任务的资源范围不同，请先结束当前任务。'
       return
     }
+    // 任务以一个资源范围读取所有附件，个人范围也参与一致性判断。
+    const attachmentScopes = answer
+      ? []
+      : [...new Set(attachments.value.map((item) => item.workspaceId ?? null))]
+    if (attachmentScopes.length > 1) {
+      error.value = '单条消息的附件须来自同一个范围，请移除其他范围的附件。'
+      return
+    }
+    const attachmentWorkspaceId = attachmentScopes[0]
+    if (
+      taskRunning() &&
+      attachmentWorkspaceId !== undefined &&
+      attachmentWorkspaceId !== taskWorkspaceId.value
+    ) {
+      error.value = '所选附件与当前运行任务的资源范围不一致，请先结束当前任务。'
+      return
+    }
+    if (
+      templateSelection.value &&
+      attachmentWorkspaceId !== undefined &&
+      (templateSelection.value.workspaceId ?? null) !== attachmentWorkspaceId
+    ) {
+      error.value = '所选附件与待应用模板的资源范围不一致，请先调整其中一项。'
+      return
+    }
     const model = snapshot.value.documentModel
-    const workspaceId = taskRunning() ? taskWorkspaceId.value : templateSelection.value?.workspaceId
+    const workspaceId = taskRunning()
+      ? taskWorkspaceId.value
+      : (templateSelection.value?.workspaceId ?? attachmentWorkspaceId)
     pending.value = {
       key: crypto.randomUUID(),
       ...(workspaceId ? { workspaceId } : {}),

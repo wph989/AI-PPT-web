@@ -17,28 +17,30 @@ import { Loader2 } from '@lucide/vue'
 import { cn } from '@/lib/utils'
 
 const buttonVariants = cva(
-  'inline-flex items-center justify-center gap-1.5 font-medium whitespace-nowrap transition-[color,background-color,border-color,box-shadow,transform] select-none cursor-pointer disabled:pointer-events-none disabled:opacity-50 [&_svg]:pointer-events-none [&_svg]:shrink-0 active:scale-[0.99]',
+  'inline-flex items-center justify-center gap-1.5 font-medium whitespace-nowrap transition-[color,background-color,border-color,box-shadow,transform] duration-[180ms] ease-[var(--ease-apple)] select-none cursor-pointer disabled:pointer-events-none [&_svg]:pointer-events-none [&_svg]:shrink-0 active:not(:disabled):scale-[0.99]',
   {
     variants: {
       variant: {
         default:
-          'bg-primary text-primary-foreground shadow-xs hover:bg-primary-hover focus-visible:ring-2 focus-visible:ring-ring/30',
-        secondary: 'bg-secondary text-secondary-foreground hover:bg-[#e8e4dc]',
+          'bg-primary text-primary-foreground hover:not(:disabled):bg-primary-hover active:not(:disabled):bg-[var(--primary-active)] disabled:bg-[var(--disabled-bg)] disabled:text-[var(--disabled-text)]',
+        secondary:
+          'bg-secondary text-foreground hover:not(:disabled):bg-accent disabled:bg-[var(--disabled-bg)] disabled:text-[var(--disabled-text)]',
         outline:
-          'border border-input bg-card text-foreground shadow-2xs hover:bg-accent/80 hover:border-stone-300',
-        ghost: 'text-foreground/80 hover:bg-accent hover:text-foreground',
+          'border border-input bg-card text-foreground hover:not(:disabled):bg-accent hover:not(:disabled):border-[#C6C6CC] disabled:border-border disabled:bg-secondary/75 disabled:text-[var(--disabled-text)]',
+        ghost:
+          'text-[var(--text-secondary)] hover:not(:disabled):bg-accent hover:not(:disabled):text-foreground disabled:text-[var(--disabled-text)] disabled:opacity-65',
         destructive:
-          'bg-destructive text-destructive-foreground shadow-xs hover:bg-red-700 focus-visible:ring-2 focus-visible:ring-red-500/30',
+          'bg-destructive text-destructive-foreground hover:not(:disabled):bg-[var(--destructive-hover)] disabled:bg-[var(--disabled-bg)] disabled:text-[var(--disabled-text)]',
         'destructive-outline':
-          'border border-red-200 bg-red-50/70 text-red-700 hover:bg-red-100/80 hover:border-red-300',
-        link: 'text-primary underline-offset-4 hover:underline !px-1',
+          'border border-[var(--status-danger-border)] bg-[var(--status-danger-bg)] text-[var(--status-danger-fg)] hover:not(:disabled):bg-[#FDE2E2] hover:not(:disabled):border-[#F2AAAA] disabled:border-border disabled:bg-[var(--disabled-bg)] disabled:text-[var(--disabled-text)]',
+        link: 'text-primary underline-offset-4 hover:not(:disabled):underline disabled:text-[var(--disabled-text)] !px-1',
       },
       size: {
-        sm: 'min-h-8 px-3 py-1 text-xs rounded-lg',
-        default: 'min-h-9 px-3.5 py-1.5 text-sm rounded-lg',
-        lg: 'min-h-10 px-5 py-2 text-sm rounded-xl font-semibold',
-        icon: 'size-8 p-0 rounded-lg',
-        'icon-sm': 'size-7 p-0 rounded-md',
+        sm: 'min-h-8 px-3 py-1 text-xs rounded-md',
+        default: 'min-h-9 px-3.5 py-1.5 text-sm rounded-md',
+        lg: 'min-h-10 px-5 py-2 text-sm rounded-md font-semibold',
+        icon: 'size-8 p-0 rounded-md',
+        'icon-sm': 'size-7 p-0 rounded-sm',
       },
     },
     defaultVariants: {

@@ -21,26 +21,38 @@
       <!-- 切换后台分区时保留内部缓存，收起的定时草稿仍可继续编辑。 -->
       <div v-show="activeTab === 'tasks'" class="console-tasks-hub space-y-5">
         <div
-          class="inline-flex items-center gap-1 rounded-xl bg-secondary/75 p-1"
+          class="inline-flex items-center gap-0.5 rounded-[10px] bg-black/[0.05] p-[3px]"
           role="group"
           aria-label="任务视图"
         >
-          <Button
+          <button
             v-if="canTaskRead"
-            size="sm"
-            :variant="section === 'schedules' ? 'ghost' : 'default'"
+            type="button"
+            :aria-pressed="section !== 'schedules'"
+            :class="[
+              'inline-flex h-[28px] items-center justify-center rounded-[8px] px-3 text-[13px] font-medium transition-all duration-[180ms] ease-[var(--ease-apple)] cursor-pointer',
+              section !== 'schedules'
+                ? 'bg-card text-foreground shadow-[0_1px_3px_rgba(0,0,0,0.08)]'
+                : 'text-muted-foreground hover:text-foreground',
+            ]"
             @click="emit('navigate', 'tasks')"
           >
             任务队列
-          </Button>
-          <Button
+          </button>
+          <button
             v-if="canScheduleRead"
-            size="sm"
-            :variant="section === 'schedules' ? 'default' : 'ghost'"
+            type="button"
+            :aria-pressed="section === 'schedules'"
+            :class="[
+              'inline-flex h-[28px] items-center justify-center rounded-[8px] px-3 text-[13px] font-medium transition-all duration-[180ms] ease-[var(--ease-apple)] cursor-pointer',
+              section === 'schedules'
+                ? 'bg-card text-foreground shadow-[0_1px_3px_rgba(0,0,0,0.08)]'
+                : 'text-muted-foreground hover:text-foreground',
+            ]"
             @click="emit('navigate', 'schedules')"
           >
             定时规则
-          </Button>
+          </button>
         </div>
         <TaskCenter v-if="section === 'tasks'" @open-deck="emit('openDeck', $event)" />
         <KeepAlive>
@@ -79,7 +91,6 @@
 </template>
 <script setup lang="ts">
 import { computed } from 'vue'
-import Button from '@/components/ui/Button.vue'
 import Tabs, { type TabItem } from '@/components/ui/Tabs.vue'
 import { useSession } from '../identity/session'
 import type { View } from '../shared/page-location'
@@ -88,7 +99,7 @@ import { asyncView } from '../ui/async-view'
 import PageHeader from '../ui/PageHeader.vue'
 
 type AiTab = 'providers' | 'models' | 'features' | 'logs' | 'policies' | 'budgets'
-type IdentityTab = 'teams' | 'users' | 'roles'
+type IdentityTab = 'teams' | 'users' | 'roles' | 'security'
 
 const props = defineProps<{
   section: ConsoleSection

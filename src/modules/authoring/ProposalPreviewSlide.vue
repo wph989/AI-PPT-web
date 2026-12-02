@@ -85,8 +85,8 @@ defineExpose({ canvas })
   position: relative;
   width: 100%;
   overflow: hidden;
-  background: var(--ui-white);
-  border: 1px solid var(--ui-border);
+  background: var(--card);
+  border: 1px solid var(--border);
 }
 .proposal-canvas {
   position: absolute;

@@ -1,6 +1,6 @@
 <template>
   <section
-    class="template-preview mt-6 space-y-4 rounded-2xl border border-border bg-secondary/45 p-6"
+    class="template-preview mt-6 space-y-4 rounded-xl border border-border bg-secondary p-6"
     aria-labelledby="template-preview-title"
   >
     <header class="flex items-center justify-between gap-4">
@@ -42,7 +42,9 @@
           下一个
         </Button>
       </nav>
-      <div class="overflow-hidden rounded-xl border border-border bg-card shadow-sm">
+      <div
+        class="overflow-hidden rounded-xl ring-1 ring-border bg-card shadow-[0_8px_24px_rgba(0,0,0,0.06)]"
+      >
         <ProposalPreviewSlide
           :key="sample.sampleId"
           ref="preview"

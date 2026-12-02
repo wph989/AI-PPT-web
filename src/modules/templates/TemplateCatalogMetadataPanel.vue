@@ -53,7 +53,7 @@
     <p v-if="!canManage" class="text-xs text-muted-foreground">
       需要模板管理权限以及创建者或团队管理员资格。
     </p>
-    <p v-if="dirty && !pending && !conflict" class="text-xs text-amber-700">
+    <p v-if="dirty && !pending && !conflict" class="text-xs text-[var(--status-warning-fg)]">
       填写尚未保存。保存或撤销后，才能返回列表、打开预览或进行其他模板操作。
     </p>
     <Alert v-if="error" tone="error">{{ error }}</Alert>

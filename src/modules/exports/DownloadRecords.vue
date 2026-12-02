@@ -16,7 +16,7 @@
     <h2 v-else id="download-records-title" class="sr-only">导出与下载记录</h2>
 
     <form
-      class="download-toolbar flex flex-wrap items-center gap-2.5"
+      class="download-toolbar flex flex-wrap items-center gap-2.5 rounded-xl border border-border bg-secondary p-3.5"
       aria-label="搜索下载记录"
       @submit.prevent="search"
     >

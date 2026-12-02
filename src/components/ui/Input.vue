@@ -2,8 +2,9 @@
   <div
     :class="
       cn(
-        'relative flex items-center w-full rounded-lg border border-input bg-card text-sm text-foreground shadow-2xs transition-[border-color,box-shadow] focus-within:border-ring focus-within:ring-2 focus-within:ring-ring/20',
-        disabled && 'bg-muted/60 opacity-65 cursor-not-allowed',
+        'relative flex items-center w-full rounded-md border border-input bg-card text-sm text-foreground transition-[border-color,box-shadow] duration-[140ms] ease-[var(--ease-apple)] hover:border-[#B8B8C0] focus-within:border-ring focus-within:ring-[3px] focus-within:ring-ring/15',
+        disabled &&
+          'bg-[var(--disabled-bg)] text-[var(--disabled-text)] hover:border-input cursor-not-allowed',
         size === 'sm' ? 'min-h-8' : 'min-h-9',
         props.class
       )

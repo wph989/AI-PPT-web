@@ -44,7 +44,7 @@
       </Accordion>
       <ul
         v-if="current.generationReadiness.issues.length"
-        class="space-y-1.5 rounded-xl border border-amber-300/70 bg-amber-50/70 p-4 pl-8 text-sm text-amber-900 list-disc"
+        class="space-y-1.5 rounded-xl border border-[var(--status-warning-border)] bg-[var(--status-warning-bg)] p-4 pl-8 text-sm text-[var(--status-warning-fg)] list-disc"
       >
         <li
           v-for="(issue, index) in current.generationReadiness.issues"
@@ -143,6 +143,30 @@
       >
         发布版本
       </Button>
+      <template v-if="canDeleteVersion">
+        <template v-if="confirmingDelete">
+          <Button variant="destructive" size="sm" :disabled="!!actionLock" @click="confirmRemove">
+            确认删除此版本
+          </Button>
+          <Button variant="outline" size="sm" :disabled="busy" @click="confirmingDelete = false">
+            取消
+          </Button>
+        </template>
+        <Button
+          v-else
+          variant="ghost"
+          size="sm"
+          class="text-destructive hover:bg-destructive/10 hover:text-destructive"
+          :disabled="!!actionLock"
+          :title="actionLock || '删除此非当前草稿或失败版本'"
+          @click="confirmingDelete = true"
+        >
+          删除此版本
+        </Button>
+      </template>
+      <span v-else-if="deleteVersionBlock" class="text-xs text-muted-foreground">{{
+        deleteVersionBlock
+      }}</span>
     </div>
     <p v-if="blocked" class="text-xs text-muted-foreground">
       共享、停用或目录信息里还有未完成的操作，处理完后才能操作此版本。
@@ -179,6 +203,8 @@ import { useTemplateVersion } from './use-template-version'
 const props = defineProps<{
   version: TemplateVersion
   canManage: boolean
+  canDeleteVersion?: boolean
+  deleteVersionBlock?: string
   workspaceId?: string
   actions: string[]
   /** 模板上的其他操作（共享、停用、目录信息）还没有结束。 */
@@ -186,14 +212,21 @@ const props = defineProps<{
 }>()
 const emit = defineEmits<{
   updated: [TemplateVersion]
+  deleted: [string]
   pending: [boolean]
   dirty: [boolean]
   denied: []
 }>()
+const confirmingDelete = ref(false)
 const version = useTemplateVersion(props, {
   updated: (value) => emit('updated', value),
+  deleted: (versionId) => emit('deleted', versionId),
   denied: () => emit('denied'),
 })
+async function confirmRemove() {
+  await version.remove()
+  confirmingDelete.value = false
+}
 const {
   current,
   mapping,

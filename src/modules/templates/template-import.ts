@@ -84,8 +84,8 @@ export async function resumeTemplateImport(
     name: state.name,
     assetId,
     aspectRatio: state.aspectRatio,
-    visibility: 'private',
-    workspaceId: null,
+    visibility: state.input.workspaceId ? 'workspace' : 'private',
+    workspaceId: state.input.workspaceId ?? null,
   }
   const previouslyAttempted = state.templateAttempted === true
   state.templateAttempted = true
@@ -97,6 +97,7 @@ export async function resumeTemplateImport(
       body: state.template,
       idempotencyKey: state.templateKey,
       schema: 'Accepted',
+      ...(state.input.workspaceId ? { workspaceId: state.input.workspaceId } : {}),
     })
     check()
     state.accepted = data

@@ -110,7 +110,7 @@
         <article
           v-for="hit in result.hits"
           :key="hit.id"
-          class="space-y-2 rounded-xl border border-border bg-secondary/35 p-4 break-words"
+          class="space-y-2 rounded-xl border border-border bg-secondary p-4 break-words"
         >
           <strong class="block text-sm font-semibold text-foreground">{{ hit.title }}</strong>
           <p class="text-sm leading-relaxed text-foreground">{{ hit.excerpt }}</p>

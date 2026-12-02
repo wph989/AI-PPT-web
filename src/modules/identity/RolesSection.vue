@@ -106,7 +106,7 @@
     />
     <Accordion>
       <AccordionItem value="create" title="创建自定义角色">
-        <form class="space-y-4 rounded-xl bg-secondary/45 p-4" @submit.prevent="create">
+        <form class="space-y-4 rounded-xl bg-secondary p-4" @submit.prevent="create">
           <div class="grid grid-cols-1 gap-4 sm:grid-cols-3">
             <div class="space-y-1.5">
               <label :for="codeId" class="block text-xs font-medium text-muted-foreground">

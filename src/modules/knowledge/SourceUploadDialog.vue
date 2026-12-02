@@ -51,7 +51,7 @@
             <input
               :id="fileInputId"
               ref="fileInput"
-              class="block w-full rounded-lg border border-input bg-secondary/45 px-3 py-1.5 text-sm text-foreground file:mr-3 file:rounded-md file:border-0 file:bg-card file:px-2.5 file:py-1 file:text-xs file:font-medium"
+              class="block w-full rounded-lg border border-input bg-secondary px-3 py-1.5 text-sm text-foreground file:mr-3 file:rounded-md file:border file:border-border file:bg-card file:px-2.5 file:py-1 file:text-xs file:font-medium hover:file:bg-accent"
               type="file"
               accept=".txt,.md,.markdown,.docx,.pptx,.pdf"
               :multiple="!upload.replacing"

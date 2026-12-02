@@ -1,13 +1,13 @@
 <template>
   <ol class="message-list outgoing-message list-none p-0 m-0">
-    <li
-      class="user rounded-2xl bg-secondary/90 px-4 py-3 text-sm leading-relaxed text-foreground ml-4"
-    >
-      <header class="mb-1.5 flex flex-wrap items-center justify-between gap-2 text-xs">
-        <strong class="font-semibold text-foreground">你</strong>
-        <span class="text-muted-foreground">{{ status }}</span>
-      </header>
-      <p class="m-0 whitespace-pre-wrap break-words">{{ text }}</p>
+    <li class="flex flex-col items-end">
+      <div
+        class="user max-w-[82%] rounded-2xl bg-secondary px-4 py-2.5 text-[15px] leading-[1.6] text-foreground"
+      >
+        <span class="sr-only">你</span>
+        <p class="m-0 whitespace-pre-wrap break-words">{{ text }}</p>
+      </div>
+      <span class="mt-1 px-1 text-[11px] text-muted-foreground">{{ status }}</span>
     </li>
   </ol>
 </template>

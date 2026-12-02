@@ -6,7 +6,7 @@
       <Button
         variant="ghost"
         size="sm"
-        class="shrink-0 text-muted-foreground hover:text-foreground"
+        class="shrink-0 text-[var(--text-secondary)] hover:text-foreground"
         :disabled="!!model.backReason"
         :title="model.backReason || '返回工作台'"
         aria-label="返回工作台"
@@ -32,7 +32,7 @@
       <Badge
         tone="neutral"
         effect="soft"
-        class="editor-status-pill shrink-0 text-[11px]"
+        class="editor-status-pill shrink-0 px-2 py-0.5 text-[11px] tabular-nums"
         role="status"
       >
         {{ model.status }}
@@ -61,7 +61,7 @@
         </Button>
       </div>
 
-      <Separator orientation="vertical" class="h-5 mx-1" />
+      <Separator orientation="vertical" class="h-4 mx-1" />
 
       <div class="flex items-center gap-1.5" role="group" aria-label="演示与工具">
         <Button
@@ -75,9 +75,7 @@
           播放
         </Button>
 
-        <div
-          class="inline-flex items-center rounded-lg border border-border bg-secondary/60 p-0.5 gap-0.5"
-        >
+        <div class="inline-flex items-center gap-0.5 rounded-[10px] bg-black/[0.05] p-[3px]">
           <button
             id="editor-assistant-trigger"
             type="button"
@@ -85,9 +83,9 @@
             :aria-pressed="panelOpen && activePanel === 'AI助手'"
             :class="
               cn(
-                'inline-flex items-center gap-1.5 rounded-md px-2.5 py-1 text-xs font-medium transition-all cursor-pointer whitespace-nowrap',
+                'inline-flex h-[26px] items-center gap-1.5 rounded-[8px] px-2.5 text-xs font-medium transition-all duration-[180ms] ease-[var(--ease-apple)] cursor-pointer whitespace-nowrap',
                 panelOpen && activePanel === 'AI助手'
-                  ? 'bg-card text-indigo-700 shadow-2xs ring-1 ring-indigo-200/80'
+                  ? 'bg-card text-foreground shadow-[0_1px_3px_rgba(0,0,0,0.08)]'
                   : 'text-muted-foreground hover:text-foreground'
               )
             "
@@ -101,9 +99,9 @@
             :aria-pressed="panelOpen && activePanel === '资料'"
             :class="
               cn(
-                'inline-flex items-center gap-1.5 rounded-md px-2.5 py-1 text-xs font-medium transition-all cursor-pointer whitespace-nowrap',
+                'inline-flex h-[26px] items-center gap-1.5 rounded-[8px] px-2.5 text-xs font-medium transition-all duration-[180ms] ease-[var(--ease-apple)] cursor-pointer whitespace-nowrap',
                 panelOpen && activePanel === '资料'
-                  ? 'bg-card text-indigo-700 shadow-2xs ring-1 ring-indigo-200/80'
+                  ? 'bg-card text-foreground shadow-[0_1px_3px_rgba(0,0,0,0.08)]'
                   : 'text-muted-foreground hover:text-foreground'
               )
             "

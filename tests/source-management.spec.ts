@@ -53,18 +53,20 @@ test('资料管理无需上传权限，支持行内重命名、启停、删除�
         protocolResponse({ json: source, headers: { etag: `"${source.revision}"` } })
       )
     }
-    if (path.endsWith('/document-actions')) {
-      expect(request.postDataJSON()).toEqual({
-        action: 'delete',
-        items: [{ sourceId: id(3), etag: `"${source.revision}"` }],
-        excerptPolicy: 'remove_excerpts',
-      })
+    if (path === `/source-documents/${id(3)}` && request.method() === 'DELETE') {
+      expect(request.headers()['if-match']).toBe(`"${source.revision}"`)
+      expect(request.postDataJSON()).toEqual({ excerptPolicy: 'remove_excerpts' })
       deleted = true
       return route.fulfill(
         protocolResponse({
+          status: 202,
           json: {
             requestId: id(9),
-            items: [{ sourceId: id(3), status: 'accepted', taskId: id(5), code: null }],
+            resourceId: id(3),
+            taskId: id(5),
+            statusUrl: `/api/v1/tasks/${id(5)}`,
+            resourceUrl: `/api/v1/source-documents/${id(3)}`,
+            affectedCitationCount: 0,
           },
         })
       )
@@ -149,19 +151,24 @@ test('资料管理无需上传权限，支持行内重命名、启停、删除�
   await expect.poll(() => queries.at(-1)?.get('query')).toBe('年度')
   expect(queries.at(-1)?.has('cursor')).toBe(false)
   await panel.getByRole('button', { name: '删除', exact: true }).click()
-  await expect(panel.getByRole('button', { name: '执行批量操作', exact: true })).toBeDisabled()
+  const deleteDialog = page.getByRole('dialog', { name: '删除资料', exact: true })
+  await expect(
+    deleteDialog.getByRole('button', { name: '确认删除资料', exact: true })
+  ).toBeDisabled()
   expect(deleted).toBe(false)
-  await panel.getByLabel('确认删除所选资料并移除摘录；原件将异步清理，引用保留失效标识。').check()
+  await deleteDialog.getByLabel('我确认删除此资料，并在既有引用处移除摘录内容').check()
   for (const width of [1440, 1920, 2560]) {
     await page.setViewportSize({ width, height: 1000 })
-    await expect(panel.getByRole('button', { name: '执行批量操作', exact: true })).toBeEnabled()
+    await expect(
+      deleteDialog.getByRole('button', { name: '确认删除资料', exact: true })
+    ).toBeEnabled()
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
     await page.screenshot({
       path: info.outputPath(`source-management-${width}.png`),
       fullPage: true,
     })
   }
-  await panel.getByRole('button', { name: '执行批量操作', exact: true }).click()
-  await expect(panel.getByText('已核对 1 项，0 项失败。', { exact: false })).toBeVisible()
+  await deleteDialog.getByRole('button', { name: '确认删除资料', exact: true }).click()
+  await expect(deleteDialog.getByText('已受理删除任务（受影响已有引用 0 条）。')).toBeVisible()
   expect(deleted).toBe(true)
 })

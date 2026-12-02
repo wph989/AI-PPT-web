@@ -2,7 +2,7 @@
   <DialogRoot :open="visible" @update:open="handleOpenChange">
     <DialogPortal force-mount>
       <DialogOverlay
-        class="fixed inset-0 z-50 bg-stone-950/30 backdrop-blur-[2px] data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0"
+        class="fixed inset-0 z-50 bg-[#1D1D1F]/24 backdrop-blur-[4px] data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0"
       />
       <DialogContent
         v-bind="id ? { id } : {}"
@@ -13,7 +13,7 @@
         :aria-busy="ariaBusy"
         :class="
           cn(
-            'fixed inset-y-0 right-0 z-50 flex flex-col w-full max-w-[min(740px,calc(100vw-64px))] border-l border-border bg-card text-card-foreground shadow-2xl focus:outline-none data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0',
+            'fixed inset-y-0 right-0 z-50 flex flex-col w-full max-w-[min(740px,calc(100vw-64px))] rounded-none border-l border-border bg-card text-card-foreground shadow-[0_16px_48px_rgba(0,0,0,0.10)] focus:outline-none data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0',
             props.class
           )
         "

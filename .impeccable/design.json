@@ -1,862 +1,579 @@
 {
   "schemaVersion": 2,
-  "generatedAt": "2026-11-10T14:41:31.738Z",
+  "generatedAt": "2026-12-02T13:02:30+08:00",
   "title": "Design System: 页序 PAGECRAFT",
   "extensions": {
     "colorMeta": {
       "primary": {
-        "displayName": "创作钴蓝",
+        "displayName": "Apple 经典蓝",
         "role": "primary",
-        "source": "src/modules/ui/workspace.css",
-        "cssVariables": ["--ui-brand", "--ui-focus", "--el-color-primary"],
+        "wcagAAOnWhite": "5.57:1",
         "tonalRamp": [
-          "#1d4fa0",
-          "#2563c6",
-          "#668fd7",
-          "#9bb5e5",
-          "#c4d5ef",
-          "#dce6f6",
-          "#edf3fc",
-          "#fff"
-        ],
-        "tonalRampSource": "observed-primary-scale-plus-white"
+          "oklch(15% 0.0815 255.83)",
+          "oklch(27% 0.1328 255.83)",
+          "oklch(39% 0.1665 255.83)",
+          "oklch(51% 0.1771 255.83)",
+          "oklch(63% 0.1629 255.83)",
+          "oklch(75% 0.1257 255.83)",
+          "oklch(87% 0.0708 255.83)",
+          "oklch(95% 0.0283 255.83)"
+        ]
       },
-      "primary-dark": {
-        "displayName": "操作深蓝",
+      "primary-hover": {
+        "displayName": "按压悬停蓝",
         "role": "primary",
-        "source": "src/modules/ui/workspace.css",
-        "cssVariables": ["--el-color-primary-dark-2"],
+        "wcagAAOnWhite": "6.46:1",
         "tonalRamp": [
-          "#1d4fa0",
-          "#2563c6",
-          "#668fd7",
-          "#9bb5e5",
-          "#c4d5ef",
-          "#dce6f6",
-          "#edf3fc",
-          "#fff"
-        ],
-        "tonalRampSource": "observed-primary-scale-plus-white"
+          "oklch(15% 0.0798 257.05)",
+          "oklch(27% 0.1301 257.05)",
+          "oklch(39% 0.1631 257.05)",
+          "oklch(51% 0.1735 257.05)",
+          "oklch(63% 0.1596 257.05)",
+          "oklch(75% 0.1232 257.05)",
+          "oklch(87% 0.0694 257.05)",
+          "oklch(95% 0.0278 257.05)"
+        ]
       },
-      "primary-light-3": {
-        "displayName": "浅蓝三阶",
+      "primary-active": {
+        "displayName": "深按压蓝",
         "role": "primary",
-        "source": "src/modules/ui/workspace.css",
-        "cssVariables": ["--el-color-primary-light-3"],
+        "wcagAAOnWhite": "8.31:1",
         "tonalRamp": [
-          "#1d4fa0",
-          "#2563c6",
-          "#668fd7",
-          "#9bb5e5",
-          "#c4d5ef",
-          "#dce6f6",
-          "#edf3fc",
-          "#fff"
-        ],
-        "tonalRampSource": "observed-primary-scale-plus-white"
+          "oklch(15% 0.0683 256.38)",
+          "oklch(27% 0.1113 256.38)",
+          "oklch(39% 0.1395 256.38)",
+          "oklch(51% 0.1484 256.38)",
+          "oklch(63% 0.1365 256.38)",
+          "oklch(75% 0.1054 256.38)",
+          "oklch(87% 0.0594 256.38)",
+          "oklch(95% 0.0237 256.38)"
+        ]
       },
-      "primary-light-5": {
-        "displayName": "浅蓝五阶",
+      "primary-tint": {
+        "displayName": "浅蓝选中衬底",
         "role": "primary",
-        "source": "src/modules/ui/workspace.css",
-        "cssVariables": ["--el-color-primary-light-5"],
         "tonalRamp": [
-          "#1d4fa0",
-          "#2563c6",
-          "#668fd7",
-          "#9bb5e5",
-          "#c4d5ef",
-          "#dce6f6",
-          "#edf3fc",
-          "#fff"
-        ],
-        "tonalRampSource": "observed-primary-scale-plus-white"
+          "oklch(15% 0.0079 256.28)",
+          "oklch(27% 0.0128 256.28)",
+          "oklch(39% 0.0161 256.28)",
+          "oklch(51% 0.0171 256.28)",
+          "oklch(63% 0.0157 256.28)",
+          "oklch(75% 0.0121 256.28)",
+          "oklch(87% 0.0068 256.28)",
+          "oklch(95% 0.0027 256.28)"
+        ]
       },
-      "primary-light-7": {
-        "displayName": "浅蓝七阶",
+      "primary-tint-border": {
+        "displayName": "浅蓝边线",
         "role": "primary",
-        "source": "src/modules/ui/workspace.css",
-        "cssVariables": ["--el-color-primary-light-7"],
         "tonalRamp": [
-          "#1d4fa0",
-          "#2563c6",
-          "#668fd7",
-          "#9bb5e5",
-          "#c4d5ef",
-          "#dce6f6",
-          "#edf3fc",
-          "#fff"
-        ],
-        "tonalRampSource": "observed-primary-scale-plus-white"
+          "oklch(15% 0.0255 254.30)",
+          "oklch(27% 0.0416 254.30)",
+          "oklch(39% 0.0521 254.30)",
+          "oklch(51% 0.0555 254.30)",
+          "oklch(63% 0.0510 254.30)",
+          "oklch(75% 0.0394 254.30)",
+          "oklch(87% 0.0222 254.30)",
+          "oklch(95% 0.0089 254.30)"
+        ]
       },
-      "primary-light-8": {
-        "displayName": "浅蓝八阶",
-        "role": "primary",
-        "source": "src/modules/ui/workspace.css",
-        "cssVariables": ["--el-color-primary-light-8"],
-        "tonalRamp": [
-          "#1d4fa0",
-          "#2563c6",
-          "#668fd7",
-          "#9bb5e5",
-          "#c4d5ef",
-          "#dce6f6",
-          "#edf3fc",
-          "#fff"
-        ],
-        "tonalRampSource": "observed-primary-scale-plus-white"
-      },
-      "primary-light-9": {
-        "displayName": "浅蓝九阶",
-        "role": "primary",
-        "source": "src/modules/ui/workspace.css",
-        "cssVariables": ["--el-color-primary-light-9"],
-        "tonalRamp": [
-          "#1d4fa0",
-          "#2563c6",
-          "#668fd7",
-          "#9bb5e5",
-          "#c4d5ef",
-          "#dce6f6",
-          "#edf3fc",
-          "#fff"
-        ],
-        "tonalRampSource": "observed-primary-scale-plus-white"
-      },
-      "text": {
-        "displayName": "石墨正文",
+      "surface-primary": {
+        "displayName": "纯瓷白主面",
         "role": "neutral",
-        "source": "src/modules/ui/workspace.css",
-        "cssVariables": ["--ui-text", "--el-text-color-primary"],
         "tonalRamp": [
-          "oklch(15% 0.0119 253.28)",
-          "oklch(27% 0.0197 253.28)",
-          "oklch(39% 0.0247 253.28)",
-          "oklch(51% 0.0263 253.28)",
-          "oklch(63% 0.0241 253.28)",
-          "oklch(75% 0.0186 253.28)",
-          "oklch(87% 0.0104 253.28)",
-          "oklch(95% 0.0041 253.28)"
-        ],
-        "tonalRampSource": "synthesized-preview-only"
+          "oklch(15% 0.0000 0.00)",
+          "oklch(27% 0.0000 0.00)",
+          "oklch(39% 0.0000 0.00)",
+          "oklch(51% 0.0000 0.00)",
+          "oklch(63% 0.0000 0.00)",
+          "oklch(75% 0.0000 0.00)",
+          "oklch(87% 0.0000 0.00)",
+          "oklch(95% 0.0000 0.00)"
+        ]
       },
-      "text-regular": {
-        "displayName": "常规正文",
+      "surface-secondary": {
+        "displayName": "Studio 浅冷灰",
         "role": "neutral",
-        "source": "src/modules/ui/workspace.css",
-        "cssVariables": ["--el-text-color-regular"],
         "tonalRamp": [
-          "oklch(15% 0.0130 252.49)",
-          "oklch(27% 0.0215 252.49)",
-          "oklch(39% 0.0269 252.49)",
-          "oklch(51% 0.0286 252.49)",
-          "oklch(63% 0.0262 252.49)",
-          "oklch(75% 0.0202 252.49)",
-          "oklch(87% 0.0114 252.49)",
-          "oklch(95% 0.0045 252.49)"
-        ],
-        "tonalRampSource": "synthesized-preview-only"
+          "oklch(15% 0.0012 286.35)",
+          "oklch(27% 0.0020 286.35)",
+          "oklch(39% 0.0025 286.35)",
+          "oklch(51% 0.0027 286.35)",
+          "oklch(63% 0.0024 286.35)",
+          "oklch(75% 0.0019 286.35)",
+          "oklch(87% 0.0011 286.35)",
+          "oklch(95% 0.0004 286.35)"
+        ]
       },
-      "muted": {
-        "displayName": "蓝灰说明",
+      "surface-tertiary": {
+        "displayName": "悬停轻灰",
         "role": "neutral",
-        "source": "src/modules/ui/workspace.css",
-        "cssVariables": ["--ui-muted", "--el-text-color-secondary"],
         "tonalRamp": [
-          "oklch(15% 0.0129 252.09)",
-          "oklch(27% 0.0214 252.09)",
-          "oklch(39% 0.0268 252.09)",
-          "oklch(51% 0.0285 252.09)",
-          "oklch(63% 0.0261 252.09)",
-          "oklch(75% 0.0201 252.09)",
-          "oklch(87% 0.0113 252.09)",
-          "oklch(95% 0.0045 252.09)"
-        ],
-        "tonalRampSource": "synthesized-preview-only"
+          "oklch(15% 0.0012 286.35)",
+          "oklch(27% 0.0020 286.35)",
+          "oklch(39% 0.0025 286.35)",
+          "oklch(51% 0.0027 286.35)",
+          "oklch(63% 0.0025 286.35)",
+          "oklch(75% 0.0019 286.35)",
+          "oklch(87% 0.0011 286.35)",
+          "oklch(95% 0.0004 286.35)"
+        ]
       },
-      "placeholder": {
-        "displayName": "占位文字",
+      "editor-stage": {
+        "displayName": "画布舞台衬底",
         "role": "neutral",
-        "source": "src/modules/ui/workspace.css",
-        "cssVariables": ["--el-text-color-placeholder"],
         "tonalRamp": [
-          "oklch(15% 0.0133 253.70)",
-          "oklch(27% 0.0220 253.70)",
-          "oklch(39% 0.0276 253.70)",
-          "oklch(51% 0.0294 253.70)",
-          "oklch(63% 0.0270 253.70)",
-          "oklch(75% 0.0208 253.70)",
-          "oklch(87% 0.0117 253.70)",
-          "oklch(95% 0.0046 253.70)"
-        ],
-        "tonalRampSource": "synthesized-preview-only"
+          "oklch(15% 0.0018 286.32)",
+          "oklch(27% 0.0030 286.32)",
+          "oklch(39% 0.0038 286.32)",
+          "oklch(51% 0.0040 286.32)",
+          "oklch(63% 0.0037 286.32)",
+          "oklch(75% 0.0028 286.32)",
+          "oklch(87% 0.0016 286.32)",
+          "oklch(95% 0.0006 286.32)"
+        ]
       },
-      "surface": {
-        "displayName": "工作区浅灰",
+      "text-primary": {
+        "displayName": "主文字墨黑",
         "role": "neutral",
-        "source": "src/modules/ui/workspace.css",
-        "cssVariables": ["--ui-surface"],
         "tonalRamp": [
-          "oklch(15% 0.0013 264.54)",
-          "oklch(27% 0.0022 264.54)",
-          "oklch(39% 0.0027 264.54)",
-          "oklch(51% 0.0029 264.54)",
-          "oklch(63% 0.0026 264.54)",
-          "oklch(75% 0.0020 264.54)",
-          "oklch(87% 0.0011 264.54)",
-          "oklch(95% 0.0004 264.54)"
-        ],
-        "tonalRampSource": "synthesized-preview-only"
+          "oklch(15% 0.0018 286.10)",
+          "oklch(27% 0.0029 286.10)",
+          "oklch(39% 0.0036 286.10)",
+          "oklch(51% 0.0038 286.10)",
+          "oklch(63% 0.0035 286.10)",
+          "oklch(75% 0.0027 286.10)",
+          "oklch(87% 0.0015 286.10)",
+          "oklch(95% 0.0006 286.10)"
+        ]
       },
-      "white": {
-        "displayName": "内容白",
+      "text-secondary": {
+        "displayName": "次级石墨文字",
         "role": "neutral",
-        "source": "src/modules/ui/workspace.css",
         "tonalRamp": [
-          "oklch(15% 0.0000 89.88)",
-          "oklch(27% 0.0000 89.88)",
-          "oklch(39% 0.0000 89.88)",
-          "oklch(51% 0.0000 89.88)",
-          "oklch(63% 0.0000 89.88)",
-          "oklch(75% 0.0000 89.88)",
-          "oklch(87% 0.0000 89.88)",
-          "oklch(95% 0.0000 89.88)"
-        ],
-        "tonalRampSource": "synthesized-preview-only"
+          "oklch(15% 0.0023 286.16)",
+          "oklch(27% 0.0038 286.16)",
+          "oklch(39% 0.0047 286.16)",
+          "oklch(51% 0.0050 286.16)",
+          "oklch(63% 0.0046 286.16)",
+          "oklch(75% 0.0036 286.16)",
+          "oklch(87% 0.0020 286.16)",
+          "oklch(95% 0.0008 286.16)"
+        ]
       },
-      "border": {
-        "displayName": "区域细边",
+      "text-muted": {
+        "displayName": "辅助说明灰",
         "role": "neutral",
-        "source": "src/modules/ui/workspace.css",
-        "cssVariables": ["--ui-border", "--el-border-color-light"],
         "tonalRamp": [
-          "oklch(15% 0.0042 258.34)",
-          "oklch(27% 0.0069 258.34)",
-          "oklch(39% 0.0087 258.34)",
-          "oklch(51% 0.0092 258.34)",
-          "oklch(63% 0.0084 258.34)",
-          "oklch(75% 0.0065 258.34)",
-          "oklch(87% 0.0037 258.34)",
-          "oklch(95% 0.0014 258.34)"
-        ],
-        "tonalRampSource": "synthesized-preview-only"
+          "oklch(15% 0.0022 286.23)",
+          "oklch(27% 0.0035 286.23)",
+          "oklch(39% 0.0044 286.23)",
+          "oklch(51% 0.0047 286.23)",
+          "oklch(63% 0.0043 286.23)",
+          "oklch(75% 0.0033 286.23)",
+          "oklch(87% 0.0019 286.23)",
+          "oklch(95% 0.0008 286.23)"
+        ]
+      },
+      "disabled-bg": {
+        "displayName": "禁用浅灰底",
+        "role": "neutral",
+        "tonalRamp": [
+          "oklch(15% 0.0025 286.30)",
+          "oklch(27% 0.0040 286.30)",
+          "oklch(39% 0.0050 286.30)",
+          "oklch(51% 0.0054 286.30)",
+          "oklch(63% 0.0049 286.30)",
+          "oklch(75% 0.0038 286.30)",
+          "oklch(87% 0.0021 286.30)",
+          "oklch(95% 0.0009 286.30)"
+        ]
+      },
+      "disabled-text": {
+        "displayName": "禁用深灰字",
+        "role": "neutral",
+        "tonalRamp": [
+          "oklch(15% 0.0015 286.25)",
+          "oklch(27% 0.0025 286.25)",
+          "oklch(39% 0.0031 286.25)",
+          "oklch(51% 0.0033 286.25)",
+          "oklch(63% 0.0030 286.25)",
+          "oklch(75% 0.0023 286.25)",
+          "oklch(87% 0.0013 286.25)",
+          "oklch(95% 0.0005 286.25)"
+        ]
+      },
+      "hairline": {
+        "displayName": "发丝分割线",
+        "role": "neutral",
+        "tonalRamp": [
+          "oklch(15% 0.0031 286.27)",
+          "oklch(27% 0.0050 286.27)",
+          "oklch(39% 0.0063 286.27)",
+          "oklch(51% 0.0067 286.27)",
+          "oklch(63% 0.0062 286.27)",
+          "oklch(75% 0.0048 286.27)",
+          "oklch(87% 0.0027 286.27)",
+          "oklch(95% 0.0011 286.27)"
+        ]
       },
       "field-border": {
-        "displayName": "表单描边",
+        "displayName": "控件描边",
         "role": "neutral",
-        "source": "src/modules/ui/workspace.css",
-        "cssVariables": ["--el-border-color"],
         "tonalRamp": [
-          "oklch(15% 0.0058 255.51)",
-          "oklch(27% 0.0096 255.51)",
-          "oklch(39% 0.0120 255.51)",
-          "oklch(51% 0.0128 255.51)",
-          "oklch(63% 0.0117 255.51)",
-          "oklch(75% 0.0090 255.51)",
-          "oklch(87% 0.0051 255.51)",
-          "oklch(95% 0.0020 255.51)"
-        ],
-        "tonalRampSource": "synthesized-preview-only"
-      },
-      "border-lighter": {
-        "displayName": "浅分隔线",
-        "role": "neutral",
-        "source": "src/modules/ui/workspace.css",
-        "cssVariables": ["--el-border-color-lighter"],
-        "tonalRamp": [
-          "oklch(15% 0.0028 255.48)",
-          "oklch(27% 0.0047 255.48)",
-          "oklch(39% 0.0059 255.48)",
-          "oklch(51% 0.0063 255.48)",
-          "oklch(63% 0.0057 255.48)",
-          "oklch(75% 0.0044 255.48)",
-          "oklch(87% 0.0025 255.48)",
-          "oklch(95% 0.0010 255.48)"
-        ],
-        "tonalRampSource": "synthesized-preview-only"
-      },
-      "native-hover": {
-        "displayName": "原生悬停底",
-        "role": "neutral",
-        "source": "src/modules/ui/workspace.css",
-        "tonalRamp": [
-          "oklch(15% 0.0028 255.47)",
-          "oklch(27% 0.0047 255.47)",
-          "oklch(39% 0.0059 255.47)",
-          "oklch(51% 0.0062 255.47)",
-          "oklch(63% 0.0057 255.47)",
-          "oklch(75% 0.0044 255.47)",
-          "oklch(87% 0.0025 255.47)",
-          "oklch(95% 0.0010 255.47)"
-        ],
-        "tonalRampSource": "synthesized-preview-only"
-      },
-      "native-hover-border": {
-        "displayName": "原生悬停边",
-        "role": "neutral",
-        "source": "src/modules/ui/workspace.css",
-        "tonalRamp": [
-          "oklch(15% 0.0120 250.01)",
-          "oklch(27% 0.0198 250.01)",
-          "oklch(39% 0.0248 250.01)",
-          "oklch(51% 0.0264 250.01)",
-          "oklch(63% 0.0242 250.01)",
-          "oklch(75% 0.0186 250.01)",
-          "oklch(87% 0.0105 250.01)",
-          "oklch(95% 0.0041 250.01)"
-        ],
-        "tonalRampSource": "synthesized-preview-only"
-      },
-      "table-header": {
-        "displayName": "表格表头底",
-        "role": "neutral",
-        "source": "src/modules/ui/workspace.css",
-        "tonalRamp": [
-          "oklch(15% 0.0013 264.54)",
-          "oklch(27% 0.0021 264.54)",
-          "oklch(39% 0.0027 264.54)",
-          "oklch(51% 0.0029 264.54)",
-          "oklch(63% 0.0026 264.54)",
-          "oklch(75% 0.0020 264.54)",
-          "oklch(87% 0.0011 264.54)",
-          "oklch(95% 0.0004 264.54)"
-        ],
-        "tonalRampSource": "synthesized-preview-only"
-      },
-      "table-header-text": {
-        "displayName": "表头文字",
-        "role": "neutral",
-        "source": "src/modules/ui/workspace.css",
-        "tonalRamp": [
-          "oklch(15% 0.0153 254.82)",
-          "oklch(27% 0.0253 254.82)",
-          "oklch(39% 0.0318 254.82)",
-          "oklch(51% 0.0338 254.82)",
-          "oklch(63% 0.0310 254.82)",
-          "oklch(75% 0.0239 254.82)",
-          "oklch(87% 0.0134 254.82)",
-          "oklch(95% 0.0053 254.82)"
-        ],
-        "tonalRampSource": "synthesized-preview-only"
-      },
-      "table-hover": {
-        "displayName": "表格行悬停",
-        "role": "neutral",
-        "source": "src/modules/ui/workspace.css",
-        "tonalRamp": [
-          "oklch(15% 0.0028 255.47)",
-          "oklch(27% 0.0047 255.47)",
-          "oklch(39% 0.0059 255.47)",
-          "oklch(51% 0.0062 255.47)",
-          "oklch(63% 0.0057 255.47)",
-          "oklch(75% 0.0044 255.47)",
-          "oklch(87% 0.0025 255.47)",
-          "oklch(95% 0.0010 255.47)"
-        ],
-        "tonalRampSource": "synthesized-preview-only"
-      },
-      "table-border": {
-        "displayName": "表格分隔线",
-        "role": "neutral",
-        "source": "src/modules/ui/workspace.css",
-        "tonalRamp": [
-          "oklch(15% 0.0036 253.85)",
-          "oklch(27% 0.0060 253.85)",
-          "oklch(39% 0.0075 253.85)",
-          "oklch(51% 0.0080 253.85)",
-          "oklch(63% 0.0073 253.85)",
-          "oklch(75% 0.0057 253.85)",
-          "oklch(87% 0.0032 253.85)",
-          "oklch(95% 0.0013 253.85)"
-        ],
-        "tonalRampSource": "synthesized-preview-only"
-      },
-      "sidebar": {
-        "displayName": "导航石墨",
-        "role": "neutral",
-        "source": "src/modules/ui/workspace.css",
-        "tonalRamp": [
-          "oklch(15% 0.0120 253.29)",
-          "oklch(27% 0.0198 253.29)",
-          "oklch(39% 0.0248 253.29)",
-          "oklch(51% 0.0264 253.29)",
-          "oklch(63% 0.0242 253.29)",
-          "oklch(75% 0.0186 253.29)",
-          "oklch(87% 0.0105 253.29)",
-          "oklch(95% 0.0041 253.29)"
-        ],
-        "tonalRampSource": "synthesized-preview-only"
-      },
-      "sidebar-text": {
-        "displayName": "导航文字",
-        "role": "neutral",
-        "source": "src/modules/ui/workspace.css",
-        "tonalRamp": [
-          "oklch(15% 0.0090 252.89)",
-          "oklch(27% 0.0149 252.89)",
-          "oklch(39% 0.0187 252.89)",
-          "oklch(51% 0.0198 252.89)",
-          "oklch(63% 0.0182 252.89)",
-          "oklch(75% 0.0140 252.89)",
-          "oklch(87% 0.0079 252.89)",
-          "oklch(95% 0.0031 252.89)"
-        ],
-        "tonalRampSource": "synthesized-preview-only"
-      },
-      "sidebar-group": {
-        "displayName": "导航分组",
-        "role": "neutral",
-        "source": "src/modules/ui/workspace.css",
-        "tonalRamp": [
-          "oklch(15% 0.0137 254.71)",
-          "oklch(27% 0.0226 254.71)",
-          "oklch(39% 0.0284 254.71)",
-          "oklch(51% 0.0301 254.71)",
-          "oklch(63% 0.0277 254.71)",
-          "oklch(75% 0.0213 254.71)",
-          "oklch(87% 0.0120 254.71)",
-          "oklch(95% 0.0047 254.71)"
-        ],
-        "tonalRampSource": "synthesized-preview-only"
-      },
-      "sidebar-hover": {
-        "displayName": "导航悬停层",
-        "role": "neutral",
-        "source": "src/modules/ui/workspace.css",
-        "tonalRamp": [
-          "oklch(15% 0.0167 254.95)",
-          "oklch(27% 0.0277 254.95)",
-          "oklch(39% 0.0347 254.95)",
-          "oklch(51% 0.0369 254.95)",
-          "oklch(63% 0.0338 254.95)",
-          "oklch(75% 0.0261 254.95)",
-          "oklch(87% 0.0146 254.95)",
-          "oklch(95% 0.0058 254.95)"
-        ],
-        "tonalRampSource": "synthesized-preview-only"
-      },
-      "sidebar-current": {
-        "displayName": "导航当前层",
-        "role": "neutral",
-        "source": "src/modules/ui/workspace.css",
-        "tonalRamp": [
-          "oklch(15% 0.0229 256.38)",
-          "oklch(27% 0.0379 256.38)",
-          "oklch(39% 0.0476 256.38)",
-          "oklch(51% 0.0505 256.38)",
-          "oklch(63% 0.0464 256.38)",
-          "oklch(75% 0.0357 256.38)",
-          "oklch(87% 0.0201 256.38)",
-          "oklch(95% 0.0079 256.38)"
-        ],
-        "tonalRampSource": "synthesized-preview-only"
+          "oklch(15% 0.0031 286.26)",
+          "oklch(27% 0.0051 286.26)",
+          "oklch(39% 0.0064 286.26)",
+          "oklch(51% 0.0068 286.26)",
+          "oklch(63% 0.0063 286.26)",
+          "oklch(75% 0.0048 286.26)",
+          "oklch(87% 0.0027 286.26)",
+          "oklch(95% 0.0011 286.26)"
+        ]
       },
       "success": {
         "displayName": "成功绿",
         "role": "semantic",
-        "source": "src/modules/ui/workspace.css",
-        "cssVariables": ["--el-color-success"],
         "tonalRamp": [
-          "oklch(15% 0.0420 164.88)",
-          "oklch(27% 0.0695 164.88)",
-          "oklch(39% 0.0871 164.88)",
-          "oklch(51% 0.0926 164.88)",
-          "oklch(63% 0.0850 164.88)",
-          "oklch(75% 0.0655 164.88)",
-          "oklch(87% 0.0368 164.88)",
-          "oklch(95% 0.0145 164.88)"
-        ],
-        "tonalRampSource": "synthesized-preview-only"
+          "oklch(15% 0.0625 147.64)",
+          "oklch(27% 0.1019 147.64)",
+          "oklch(39% 0.1277 147.64)",
+          "oklch(51% 0.1359 147.64)",
+          "oklch(63% 0.1250 147.64)",
+          "oklch(75% 0.0965 147.64)",
+          "oklch(87% 0.0544 147.64)",
+          "oklch(95% 0.0217 147.64)"
+        ]
+      },
+      "success-bg": {
+        "displayName": "成功浅底",
+        "role": "semantic",
+        "tonalRamp": [
+          "oklch(15% 0.0083 155.82)",
+          "oklch(27% 0.0136 155.82)",
+          "oklch(39% 0.0171 155.82)",
+          "oklch(51% 0.0181 155.82)",
+          "oklch(63% 0.0167 155.82)",
+          "oklch(75% 0.0129 155.82)",
+          "oklch(87% 0.0073 155.82)",
+          "oklch(95% 0.0029 155.82)"
+        ]
+      },
+      "success-border": {
+        "displayName": "成功边线",
+        "role": "semantic",
+        "tonalRamp": [
+          "oklch(15% 0.0261 152.96)",
+          "oklch(27% 0.0426 152.96)",
+          "oklch(39% 0.0534 152.96)",
+          "oklch(51% 0.0568 152.96)",
+          "oklch(63% 0.0523 152.96)",
+          "oklch(75% 0.0403 152.96)",
+          "oklch(87% 0.0227 152.96)",
+          "oklch(95% 0.0091 152.96)"
+        ]
       },
       "warning": {
-        "displayName": "警示褐",
+        "displayName": "警示琥珀",
         "role": "semantic",
-        "source": "src/modules/ui/workspace.css",
-        "cssVariables": ["--el-color-warning"],
         "tonalRamp": [
-          "oklch(15% 0.0478 73.63)",
-          "oklch(27% 0.0789 73.63)",
-          "oklch(39% 0.0990 73.63)",
-          "oklch(51% 0.1051 73.63)",
-          "oklch(63% 0.0965 73.63)",
-          "oklch(75% 0.0744 73.63)",
-          "oklch(87% 0.0418 73.63)",
-          "oklch(95% 0.0165 73.63)"
-        ],
-        "tonalRampSource": "synthesized-preview-only"
+          "oklch(15% 0.0548 65.12)",
+          "oklch(27% 0.0893 65.12)",
+          "oklch(39% 0.1119 65.12)",
+          "oklch(51% 0.1190 65.12)",
+          "oklch(63% 0.1095 65.12)",
+          "oklch(75% 0.0845 65.12)",
+          "oklch(87% 0.0476 65.12)",
+          "oklch(95% 0.0190 65.12)"
+        ]
+      },
+      "warning-bg": {
+        "displayName": "警示浅底",
+        "role": "semantic",
+        "tonalRamp": [
+          "oklch(15% 0.0120 82.39)",
+          "oklch(27% 0.0195 82.39)",
+          "oklch(39% 0.0245 82.39)",
+          "oklch(51% 0.0260 82.39)",
+          "oklch(63% 0.0239 82.39)",
+          "oklch(75% 0.0185 82.39)",
+          "oklch(87% 0.0104 82.39)",
+          "oklch(95% 0.0042 82.39)"
+        ]
+      },
+      "warning-border": {
+        "displayName": "警示边线",
+        "role": "semantic",
+        "tonalRamp": [
+          "oklch(15% 0.0323 80.13)",
+          "oklch(27% 0.0526 80.13)",
+          "oklch(39% 0.0659 80.13)",
+          "oklch(51% 0.0701 80.13)",
+          "oklch(63% 0.0645 80.13)",
+          "oklch(75% 0.0498 80.13)",
+          "oklch(87% 0.0280 80.13)",
+          "oklch(95% 0.0112 80.13)"
+        ]
       },
       "danger": {
         "displayName": "危险红",
         "role": "semantic",
-        "source": "src/modules/ui/workspace.css",
-        "cssVariables": ["--el-color-danger"],
         "tonalRamp": [
-          "oklch(15% 0.0742 24.43)",
-          "oklch(27% 0.1226 24.43)",
-          "oklch(39% 0.1537 24.43)",
-          "oklch(51% 0.1633 24.43)",
-          "oklch(63% 0.1500 24.43)",
-          "oklch(75% 0.1155 24.43)",
-          "oklch(87% 0.0649 24.43)",
-          "oklch(95% 0.0256 24.43)"
-        ],
-        "tonalRampSource": "synthesized-preview-only"
+          "oklch(15% 0.0891 26.72)",
+          "oklch(27% 0.1453 26.72)",
+          "oklch(39% 0.1821 26.72)",
+          "oklch(51% 0.1937 26.72)",
+          "oklch(63% 0.1782 26.72)",
+          "oklch(75% 0.1375 26.72)",
+          "oklch(87% 0.0775 26.72)",
+          "oklch(95% 0.0310 26.72)"
+        ]
       },
-      "chip-text": {
-        "displayName": "标记蓝",
-        "role": "primary",
-        "source": "src/modules/ui/workspace.css",
-        "tonalRamp": [
-          "oklch(15% 0.0673 258.74)",
-          "oklch(27% 0.1112 258.74)",
-          "oklch(39% 0.1395 258.74)",
-          "oklch(51% 0.1482 258.74)",
-          "oklch(63% 0.1361 258.74)",
-          "oklch(75% 0.1049 258.74)",
-          "oklch(87% 0.0589 258.74)",
-          "oklch(95% 0.0232 258.74)"
-        ],
-        "tonalRampSource": "synthesized-preview-only"
-      },
-      "failed-text": {
-        "displayName": "失败文字",
+      "danger-hover": {
+        "displayName": "危险悬停红",
         "role": "semantic",
-        "source": "src/modules/ui/workspace.css",
         "tonalRamp": [
-          "oklch(15% 0.0695 24.58)",
-          "oklch(27% 0.1149 24.58)",
-          "oklch(39% 0.1441 24.58)",
-          "oklch(51% 0.1531 24.58)",
-          "oklch(63% 0.1405 24.58)",
-          "oklch(75% 0.1083 24.58)",
-          "oklch(87% 0.0608 24.58)",
-          "oklch(95% 0.0240 24.58)"
-        ],
-        "tonalRampSource": "synthesized-preview-only"
+          "oklch(15% 0.0797 26.97)",
+          "oklch(27% 0.1300 26.97)",
+          "oklch(39% 0.1629 26.97)",
+          "oklch(51% 0.1733 26.97)",
+          "oklch(63% 0.1595 26.97)",
+          "oklch(75% 0.1231 26.97)",
+          "oklch(87% 0.0693 26.97)",
+          "oklch(95% 0.0277 26.97)"
+        ]
       },
-      "failed-bg": {
-        "displayName": "失败浅底",
+      "danger-bg": {
+        "displayName": "危险浅底",
         "role": "semantic",
-        "source": "src/modules/ui/workspace.css",
         "tonalRamp": [
-          "oklch(15% 0.0075 26.65)",
-          "oklch(27% 0.0124 26.65)",
-          "oklch(39% 0.0155 26.65)",
-          "oklch(51% 0.0165 26.65)",
-          "oklch(63% 0.0151 26.65)",
-          "oklch(75% 0.0117 26.65)",
-          "oklch(87% 0.0066 26.65)",
-          "oklch(95% 0.0026 26.65)"
-        ],
-        "tonalRampSource": "synthesized-preview-only"
+          "oklch(15% 0.0090 17.50)",
+          "oklch(27% 0.0147 17.50)",
+          "oklch(39% 0.0184 17.50)",
+          "oklch(51% 0.0196 17.50)",
+          "oklch(63% 0.0180 17.50)",
+          "oklch(75% 0.0139 17.50)",
+          "oklch(87% 0.0078 17.50)",
+          "oklch(95% 0.0031 17.50)"
+        ]
+      },
+      "danger-border": {
+        "displayName": "危险边线",
+        "role": "semantic",
+        "tonalRamp": [
+          "oklch(15% 0.0269 18.34)",
+          "oklch(27% 0.0438 18.34)",
+          "oklch(39% 0.0549 18.34)",
+          "oklch(51% 0.0585 18.34)",
+          "oklch(63% 0.0538 18.34)",
+          "oklch(75% 0.0415 18.34)",
+          "oklch(87% 0.0234 18.34)",
+          "oklch(95% 0.0094 18.34)"
+        ]
       }
     },
     "typographyMeta": {
       "headline": {
-        "displayName": "页面标题",
-        "source": "src/modules/ui/workspace.css"
+        "displayName": "一级页面大标题",
+        "purpose": "首页起稿聚焦标题与主页面 H1，保持紧凑负字距"
       },
       "title": {
-        "displayName": "区块标题",
-        "source": "src/modules/ui/workspace.css"
+        "displayName": "区块与工作区标题",
+        "purpose": "对话工作室 H1、文稿分区标题与弹窗粘性标题"
       },
       "subtitle": {
-        "displayName": "三级标题",
-        "source": "src/modules/ui/workspace.css"
+        "displayName": "三级分组标题",
+        "purpose": "Inspector 侧栏小节标题与属性面板子标题"
       },
       "body": {
-        "displayName": "正文",
-        "source": "src/modules/ui/workspace.css"
+        "displayName": "阅读正文",
+        "purpose": "桌面正文与 AI 回复流，长文本维持 64–72ch 行宽"
       },
-      "label": {
-        "displayName": "操作与字段",
-        "source": "src/modules/ui/workspace.css"
+      "control": {
+        "displayName": "控件与导航文字",
+        "purpose": "按钮、顶栏导航、表单标签及下拉选择器"
       },
-      "button-library": {
-        "displayName": "组件库按钮",
-        "source": "src/modules/ui/workspace.css"
-      },
-      "button-native": {
-        "displayName": "原生按钮",
-        "source": "src/modules/ui/workspace.css"
-      },
-      "muted": {
-        "displayName": "说明",
-        "source": "src/modules/ui/workspace.css"
+      "table-cell": {
+        "displayName": "表格单元格正文",
+        "purpose": "高可读行数据列，保留 1.6 行高"
       },
       "supporting": {
         "displayName": "辅助信息与状态",
-        "source": "src/modules/ui/workspace.css"
+        "purpose": "分页计数、时间戳、提示备注与静态状态芯片"
       }
     },
     "shadows": [
       {
-        "name": "resource-dialog",
-        "value": "0 18px 64px #15223430",
-        "purpose": "原生资源模态",
-        "source": "src/modules/ui/workspace.css"
+        "name": "segmented-thumb",
+        "value": "0 1px 3px rgba(0, 0, 0, 0.08)",
+        "purpose": "Segmented Control 激活滑块极轻微实体垫起"
       },
       {
-        "name": "element-dialog",
-        "value": "0px 12px 32px 4px #0000000a, 0px 8px 20px #00000014",
-        "purpose": "组件库对话框，--el-box-shadow",
-        "source": "element-plus/theme-chalk/base.css"
+        "name": "floating-surface",
+        "value": "0 4px 20px rgba(0, 0, 0, 0.06), 0 1px 3px rgba(0, 0, 0, 0.04)",
+        "purpose": "Popover、Dropdown、悬浮 Prompt 输入胶囊专属投影"
       },
       {
-        "name": "element-drawer",
-        "value": "0px 16px 48px 16px #00000014, 0px 12px 32px #0000001f, 0px 8px 16px -8px #00000029",
-        "purpose": "组件库抽屉，--el-box-shadow-dark",
-        "source": "element-plus/theme-chalk/base.css"
+        "name": "slide-canvas-paper",
+        "value": "0 1px 3px rgba(0, 0, 0, 0.06), 0 12px 32px -8px rgba(0, 0, 0, 0.10)",
+        "purpose": "全屏编辑器 16:9 幻灯片画布与作品缩略图悬停实体纸面投影"
+      },
+      {
+        "name": "modal-dialog",
+        "value": "0 16px 48px rgba(0, 0, 0, 0.10), 0 2px 10px rgba(0, 0, 0, 0.05)",
+        "purpose": "Dialog 模态对话框与大型覆盖层"
       }
     ],
     "motion": [
       {
-        "name": "library-button",
-        "value": "all .1s",
-        "purpose": "组件库按钮状态过渡",
-        "source": "element-plus/theme-chalk/el-button.css"
+        "name": "apple-spring-ease",
+        "value": "180ms cubic-bezier(0.32, 0.72, 0, 1)",
+        "purpose": "按钮悬停、菜单高亮、分段滑块及弹窗入出场的克制物理阻尼"
       },
       {
-        "name": "library-input-border",
-        "value": "box-shadow .2s cubic-bezier(.645, .045, .355, 1)",
-        "purpose": "组件库输入边界过渡",
-        "source": "element-plus/theme-chalk/base.css"
-      },
-      {
-        "name": "library-navigation",
-        "value": "border-color .3s, background-color .3s, color .3s",
-        "purpose": "组件库导航菜单过渡",
-        "source": "element-plus/theme-chalk/el-menu.css"
+        "name": "focus-ring-transition",
+        "value": "140ms cubic-bezier(0.32, 0.72, 0, 1)",
+        "purpose": "输入框焦点环与键盘 Focus 轮廓切换"
       },
       {
         "name": "reduced-motion",
-        "value": "@media (prefers-reduced-motion: reduce) { transition-duration: 0.01ms !important; animation-duration: 0.01ms !important; }",
-        "purpose": "业务界面减少动态效果偏好",
-        "source": "src/modules/ui/workspace.css"
+        "value": "@media (prefers-reduced-motion: reduce) { *, *::before, *::after { transition-duration: 0.01ms !important; animation-duration: 0.01ms !important; } }",
+        "purpose": "系统减弱动态效果无障碍兼容"
       }
     ],
+    "breakpoints": [
+      { "name": "desktop-compact-height", "value": "1440px × 800px" },
+      { "name": "desktop-standard", "value": "1440px × 1000px" },
+      { "name": "desktop-wide", "value": "1920px × 1000px" },
+      { "name": "desktop-ultrawide", "value": "2560px × 1000px" }
+    ],
     "layout": {
-      "platform": "desktop-web",
-      "minimumWidth": "1100px",
-      "sidebarWidth": "232px",
-      "collapsedSidebarWidth": "76px",
-      "topbarHeight": "56px",
-      "workspaceGutter": "max(32px, 3.6%)",
-      "pagePadding": "30px var(--workspace-gutter) 40px",
-      "verificationViewports": [
-        {
-          "width": 1440,
-          "height": 1000
-        },
-        {
-          "width": 1920,
-          "height": 1000
-        },
-        {
-          "width": 2560,
-          "height": 1000
-        },
-        {
-          "width": 1440,
-          "height": 800
-        }
-      ],
-      "nativeButtonMinimumHeight": "38px",
-      "nativeInputMinimumHeight": "40px",
-      "libraryInputHeight": "40px",
-      "librarySelectDefaultMinimumHeight": "32px",
-      "librarySelectLargeMinimumHeight": "40px",
-      "sourceSelectionColumnWidth": "52px",
-      "resourceFilterBasis": "220px",
-      "searchFieldBasis": "360px",
-      "modelFilterBasis": "200px",
-      "embeddingFilterBasis": "220px",
-      "modelFilterMinimumWidth": "180px",
-      "conversationColumns": "minmax(0, 1.3fr) minmax(360px, 1fr)",
-      "editorAssistantWidth": "clamp(360px, 24vw, 400px)",
-      "editorRows": "64px 130px minmax(0, 1fr) 28px",
-      "mobileImplementation": false
-    },
-    "metadata": {
-      "extractionMode": "scan",
-      "existingFileChoice": "overwrite",
-      "authority": "PRODUCT.md、AGENTS.md、.impeccable/surfaces/src-app-vue.md 与最终实现；用户已授权完整重构并确认成熟办公产品方向。",
-      "primarySources": [
-        "src/modules/ui/workspace.css",
-        "src/modules/ui/ApplicationShell.vue",
-        "src/modules/ui/PageHeader.vue",
-        "src/modules/ui/AppIcon.vue",
-        "src/App.vue",
-        "package.json"
-      ],
-      "sampledSources": [
-        "src/modules/workbench/WorkbenchHome.vue",
-        "src/modules/workbench/DeckOverview.vue",
-        "src/modules/settings/AiModels.vue",
-        "src/modules/settings/AiManagement.vue",
-        "src/modules/settings/ai-providers.css",
-        "src/modules/knowledge/KnowledgeCatalog.vue",
-        "src/modules/knowledge/SourceDocuments.vue",
-        "src/modules/knowledge/source-documents.css",
-        "src/modules/templates/TemplateCatalog.vue",
-        "src/modules/authoring/conversation-workspace.css",
-        "src/modules/editor/EditorWorkspace.vue"
-      ],
-      "dependencySources": [
-        "element-plus@2.14.8/theme-chalk/base.css",
-        "element-plus@2.14.8/theme-chalk/el-button.css",
-        "element-plus@2.14.8/theme-chalk/el-input.css",
-        "element-plus@2.14.8/theme-chalk/el-select.css",
-        "element-plus@2.14.8/theme-chalk/el-menu.css",
-        "element-plus@2.14.8/theme-chalk/el-dialog.css",
-        "element-plus@2.14.8/theme-chalk/el-drawer.css",
-        "@iconify-json/icon-park-outline@1.2.4/icons.json"
-      ],
-      "evidenceManifest": ".impeccable/review/final-20261110/manifest.json",
-      "visualReview": ".impeccable/review/refactor-finish-review.md",
-      "repairVerdict": ".impeccable/review/refactor-finish-verdict.md",
-      "inspectedRasters": [
-        ".impeccable/review/final-20261110/home-1440.png",
-        ".impeccable/review/final-20261110/models-2560.png",
-        ".impeccable/review/final-20261110/knowledge-documents-1440.png"
-      ],
-      "tonalRampPolicy": "已有蓝阶与内容白组成8步观察色阶；其他OKLCH色带只供面板预览，由实际色值推导，不是应用新增token。",
-      "snippetPolicy": "10个例子为当前组件的独立HTML/CSS翻译，所有类以ds-开头，图标内联SVG；CSS变量包含字面量fallback，无Vue、Element Plus或图标运行时依赖。",
-      "evidenceScope": "32张最终截图及独立四项修复评分来自公开API契约夹具；本次抽样打开3张，不把夹具当作真实业务集成验收。",
-      "preservedBoundary": "固定PPTist内部样式、字号与主题独立继承，不合并为应用壳token。",
-      "notCanonized": [
-        "编辑器外层、资源类型标记等局部仍有旧色值；它们未升级为新系统token，文档任务不修产品源码。"
-      ],
-      "validationReport": ".impeccable/review/refactor-documentation.md",
-      "primaryStateSource": "workspace.css 仅为排除 is-plain、is-text、is-link、is-dashed 的实心主按钮局部覆盖 hover 背景和边框，键盘 focus-visible 使用同一深蓝；保留全局 light-3 与原有可见焦点轮廓。 最终应用的原有共享焦点轮廓为2px --ui-focus与3px偏移，例子以最终计算样式为准。"
+      "platform": "desktop-chrome",
+      "topbarHeight": "50px",
+      "workspaceGutter": "clamp(24px, 3vw, 48px)",
+      "standardContainerMaxWidth": "1680px",
+      "authoringReadingMaxWidth": "760px",
+      "editorAssistantWidth": "clamp(360px, 24vw, 400px)"
     }
   },
   "components": [
     {
-      "name": "组件库主按钮",
+      "name": "Apple 主按钮",
       "kind": "button",
       "refersTo": "button-primary",
-      "description": "实际默认32px实心主按钮；悬停与键盘焦点使用白字深蓝并保留可见焦点轮廓。",
-      "html": "<button class=\"ds-library-primary\" type=\"button\">新建演示文稿</button>",
-      "css": ".ds-library-primary{box-sizing:border-box;display:inline-flex;align-items:center;justify-content:center;gap:8px;height:32px;padding:8px 15px;border:1px solid var(--el-color-primary,#2563c6);border-radius:var(--el-border-radius-base,6px);background:var(--el-color-primary,#2563c6);color:#fff;font:500 15px/1 var(--el-font-family, -apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', sans-serif);white-space:nowrap;cursor:pointer;transition:all .1s}.ds-library-primary:hover:not(:disabled){background:var(--el-color-primary-dark-2,#1d4fa0);border-color:var(--el-color-primary-dark-2,#1d4fa0);color:#fff}.ds-library-primary:active:not(:disabled){background:var(--el-color-primary-dark-2,#1d4fa0);border-color:var(--el-color-primary-dark-2,#1d4fa0)}.ds-library-primary:focus-visible{background:var(--el-color-primary-dark-2,#1d4fa0);border-color:var(--el-color-primary-dark-2,#1d4fa0);outline:2px solid var(--ui-focus,#2563c6);outline-offset:3px;transition:outline-offset,outline}.ds-library-primary:disabled{color:#fff;background:var(--el-color-primary-light-5,#9bb5e5);border-color:var(--el-color-primary-light-5,#9bb5e5);cursor:not-allowed}@media(prefers-reduced-motion:reduce){.ds-library-primary{transition-duration:0.01ms!important;animation-duration:0.01ms!important}}"
+      "description": "36px 高 Apple 经典蓝实心主动作按钮；禁用切换为实体浅灰底加清晰深灰字，不再半透明发灰。",
+      "html": "<div style=\"display:flex;gap:10px;align-items:center;\"><button class=\"ds-btn-primary\" type=\"button\">开始创作</button><button class=\"ds-btn-primary\" type=\"button\" disabled>发送消息</button></div>",
+      "css": ".ds-btn-primary{display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:36px;padding:0 14px;border:0;border-radius:var(--radius-control,8px);background:var(--primary,#0066CC);color:#FFFFFF;font:500 15px/1.4 -apple-system,BlinkMacSystemFont,'SF Pro Text','PingFang SC','Segoe UI','Microsoft YaHei',sans-serif;white-space:nowrap;cursor:pointer;transition:background-color 180ms cubic-bezier(.32,.72,0,1),transform 140ms cubic-bezier(.32,.72,0,1)}.ds-btn-primary:hover:not(:disabled){background:var(--primary-hover,#005BBF)}.ds-btn-primary:active:not(:disabled){background:var(--primary-active,#004C9E);transform:scale(.99)}.ds-btn-primary:focus-visible{outline:2px solid var(--primary,#0066CC);outline-offset:2px}.ds-btn-primary:disabled{background:var(--disabled-bg,#EAEAEE);color:var(--disabled-text,#48484A);cursor:not-allowed}"
     },
     {
-      "name": "组件库大号主按钮",
-      "kind": "button",
-      "refersTo": "button-primary-large",
-      "description": "登录与首页开始创作使用的large尺寸，高40px；悬停与键盘焦点使用白字深蓝。",
-      "html": "<button class=\"ds-library-large\" type=\"button\">开始创作</button>",
-      "css": ".ds-library-large{box-sizing:border-box;display:inline-flex;align-items:center;justify-content:center;gap:8px;height:40px;padding:12px 19px;border:1px solid var(--el-color-primary,#2563c6);border-radius:var(--el-border-radius-base,6px);background:var(--el-color-primary,#2563c6);color:#fff;font:500 15px/1 var(--el-font-family, -apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', sans-serif);white-space:nowrap;cursor:pointer;transition:all .1s}.ds-library-large:hover:not(:disabled){background:var(--el-color-primary-dark-2,#1d4fa0);border-color:var(--el-color-primary-dark-2,#1d4fa0);color:#fff}.ds-library-large:active:not(:disabled){background:var(--el-color-primary-dark-2,#1d4fa0);border-color:var(--el-color-primary-dark-2,#1d4fa0)}.ds-library-large:focus-visible{background:var(--el-color-primary-dark-2,#1d4fa0);border-color:var(--el-color-primary-dark-2,#1d4fa0);outline:2px solid var(--ui-focus,#2563c6);outline-offset:3px;transition:outline-offset,outline}.ds-library-large:disabled{color:#fff;background:var(--el-color-primary-light-5,#9bb5e5);border-color:var(--el-color-primary-light-5,#9bb5e5);cursor:not-allowed}@media(prefers-reduced-motion:reduce){.ds-library-large{transition-duration:0.01ms!important;animation-duration:0.01ms!important}}"
-    },
-    {
-      "name": "组件库次按钮",
+      "name": "纯白描边次按钮",
       "kind": "button",
       "refersTo": "button-secondary",
-      "description": "默认32px白底按钮，悬停采用浅蓝底与钴蓝文字。",
-      "html": "<button class=\"ds-library-secondary\" type=\"button\">刷新列表</button>",
-      "css": ".ds-library-secondary{box-sizing:border-box;display:inline-flex;align-items:center;justify-content:center;gap:8px;height:32px;padding:8px 15px;border:1px solid var(--el-border-color,#d4dae2);border-radius:var(--el-border-radius-base,6px);background:#fff;color:var(--el-text-color-regular,#394553);font:500 15px/1 var(--el-font-family, -apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', sans-serif);white-space:nowrap;cursor:pointer;transition:all .1s}.ds-library-secondary:hover:not(:disabled){background:var(--el-color-primary-light-9,#edf3fc);border-color:var(--el-color-primary-light-7,#c4d5ef);color:var(--el-color-primary,#2563c6)}.ds-library-secondary:active:not(:disabled){background:var(--el-color-primary-light-9,#edf3fc);border-color:var(--el-color-primary,#2563c6)}.ds-library-secondary:focus-visible{outline:2px solid var(--ui-focus,#2563c6);outline-offset:3px;transition:outline-offset,outline}.ds-library-secondary:disabled{color:var(--el-disabled-text-color,#687585);background:#fff;border-color:var(--el-border-color-light,#e3e7ed);cursor:not-allowed}@media(prefers-reduced-motion:reduce){.ds-library-secondary{transition-duration:0.01ms!important;animation-duration:0.01ms!important}}"
+      "description": "白底细框次要按钮；悬停转柔和 Studio 灰墨迹，保持中性平静。",
+      "html": "<button class=\"ds-btn-secondary\" type=\"button\">导出 PPTX</button>",
+      "css": ".ds-btn-secondary{display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:36px;padding:0 14px;border:1px solid var(--field-border,#D2D2D7);border-radius:var(--radius-control,8px);background:var(--surface-primary,#FFFFFF);color:var(--text-primary,#1D1D1F);font:500 15px/1.4 -apple-system,BlinkMacSystemFont,'SF Pro Text','PingFang SC','Segoe UI','Microsoft YaHei',sans-serif;white-space:nowrap;cursor:pointer;transition:background-color 180ms cubic-bezier(.32,.72,0,1),border-color 180ms cubic-bezier(.32,.72,0,1)}.ds-btn-secondary:hover:not(:disabled){background:var(--surface-tertiary,#EEEEF0);border-color:#C6C6CC}.ds-btn-secondary:focus-visible{outline:2px solid var(--primary,#0066CC);outline-offset:2px}"
     },
     {
-      "name": "原生主按钮",
-      "kind": "button",
-      "refersTo": "button-native-primary",
-      "description": "保留浏览器原生业务字段的配套操作；最小高度38px，白字钴蓝、悬停深蓝。",
-      "html": "<button class=\"ds-native-primary\" type=\"button\">保存正文</button>",
-      "css": ".ds-native-primary{box-sizing:border-box;display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:38px;padding:8px 14px;border:1px solid var(--ui-brand,#2563c6);border-radius:6px;background:var(--ui-brand,#2563c6);color:#fff;font:400 15px/1.4 var(--el-font-family, -apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', sans-serif);cursor:pointer}.ds-native-primary:hover:not(:disabled){background:var(--el-color-primary-dark-2,#1d4fa0);border-color:var(--el-color-primary-dark-2,#1d4fa0)}.ds-native-primary:disabled{opacity:.5;cursor:not-allowed}.ds-native-primary:focus-visible{outline:2px solid var(--ui-focus,#2563c6);outline-offset:3px}"
+      "name": "磨砂统一顶栏",
+      "kind": "nav",
+      "refersTo": "topbar-nav-current",
+      "description": "50px 高饱和毛玻璃顶栏，去线框化导航与统一右侧设置入口，1px 发丝底边分隔。",
+      "html": "<header class=\"ds-topbar\"><div class=\"ds-topbar-left\"><span class=\"ds-brand\"><span class=\"ds-brand-mark\" aria-hidden=\"true\"><svg width=\"14\" height=\"14\" viewBox=\"0 0 20 20\" fill=\"none\"><rect x=\"2.5\" y=\"3.5\" width=\"15\" height=\"10.5\" rx=\"2.2\" stroke=\"currentColor\" stroke-width=\"1.7\"/><path d=\"M6.5 16.5h7\" stroke=\"currentColor\" stroke-width=\"1.7\" stroke-linecap=\"round\"/></svg></span>页序</span><nav class=\"ds-nav\" aria-label=\"主工作区\"><button class=\"ds-nav-link\" type=\"button\" aria-current=\"page\">工作台</button><button class=\"ds-nav-link\" type=\"button\">模板库</button><button class=\"ds-nav-link\" type=\"button\">知识库</button></nav></div><button class=\"ds-nav-link\" type=\"button\">设置</button></header>",
+      "css": ".ds-topbar{display:flex;align-items:center;justify-content:space-between;height:50px;padding:0 24px;border-bottom:1px solid var(--hairline,#E5E5EA);background:rgba(255,255,255,.78);backdrop-filter:saturate(180%) blur(20px);font-family:-apple-system,BlinkMacSystemFont,'SF Pro Text','PingFang SC','Segoe UI','Microsoft YaHei',sans-serif}.ds-topbar-left{display:flex;align-items:center;gap:20px}.ds-brand{display:inline-flex;align-items:center;gap:8px;font-size:15px;font-weight:600;letter-spacing:-.01em;color:var(--text-primary,#1D1D1F)}.ds-brand-mark{display:inline-flex;align-items:center;justify-content:center;width:24px;height:24px;border-radius:6px;background:var(--text-primary,#1D1D1F);color:#FFFFFF}.ds-nav{display:flex;align-items:center;gap:4px}.ds-nav-link{display:inline-flex;align-items:center;height:34px;padding:0 12px;border:0;border-radius:8px;background:transparent;color:var(--text-secondary,#424245);font:500 15px/1 inherit;cursor:pointer;transition:background-color 160ms cubic-bezier(.32,.72,0,1),color 160ms cubic-bezier(.32,.72,0,1)}.ds-nav-link:hover{background:var(--surface-tertiary,#EEEEF0);color:var(--text-primary,#1D1D1F)}.ds-nav-link[aria-current=page]{background:var(--surface-tertiary,#EEEEF0);color:var(--text-primary,#1D1D1F);font-weight:600}.ds-nav-link:focus-visible{outline:2px solid var(--primary,#0066CC);outline-offset:2px}"
     },
     {
-      "name": "原生次按钮",
-      "kind": "button",
-      "refersTo": "button-native-secondary",
-      "description": "与原生主按钮同组的白底操作，最小高度38px。",
-      "html": "<button class=\"ds-native-secondary\" type=\"button\">取消</button>",
-      "css": ".ds-native-secondary{box-sizing:border-box;display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:38px;padding:8px 14px;border:1px solid var(--el-border-color,#d4dae2);border-radius:6px;background:#fff;color:var(--ui-text,#202a36);font:400 15px/1.4 var(--el-font-family, -apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', sans-serif);cursor:pointer}.ds-native-secondary:hover{background:#f3f6fa;border-color:#aebccb}.ds-native-secondary:disabled{opacity:.5;cursor:not-allowed}.ds-native-secondary:focus-visible{outline:2px solid var(--ui-focus,#2563c6);outline-offset:3px}"
+      "name": "macOS 分段控制器",
+      "kind": "nav",
+      "refersTo": "segmented-control",
+      "description": "共轴圆角（10px 外槽 + 6px 白色激活滑块），用于创作页 Inspector 与视图切换。",
+      "html": "<div class=\"ds-seg\" role=\"tablist\" aria-label=\"文稿资料定位\"><button class=\"ds-seg-item\" role=\"tab\" aria-selected=\"true\" type=\"button\">简报与大纲</button><button class=\"ds-seg-item\" role=\"tab\" aria-selected=\"false\" type=\"button\">资料来源</button><button class=\"ds-seg-item\" role=\"tab\" aria-selected=\"false\" type=\"button\">页面概览</button></div>",
+      "css": ".ds-seg{display:inline-flex;align-items:center;gap:2px;height:34px;padding:3px;border-radius:10px;background:var(--surface-secondary,#F5F5F7);border:1px solid rgba(0,0,0,.04)}.ds-seg-item{display:inline-flex;align-items:center;justify-content:center;height:28px;padding:0 12px;border:0;border-radius:6px;background:transparent;color:var(--text-secondary,#424245);font:500 13px/1 -apple-system,BlinkMacSystemFont,'SF Pro Text','PingFang SC','Segoe UI','Microsoft YaHei',sans-serif;cursor:pointer;transition:all 180ms cubic-bezier(.32,.72,0,1)}.ds-seg-item:hover{color:var(--text-primary,#1D1D1F)}.ds-seg-item[aria-selected=true]{background:var(--surface-primary,#FFFFFF);color:var(--text-primary,#1D1D1F);box-shadow:0 1px 3px rgba(0,0,0,.08)}.ds-seg-item:focus-visible{outline:2px solid var(--primary,#0066CC);outline-offset:1px}"
     },
     {
-      "name": "原生搜索字段",
+      "name": "标准表单输入域",
       "kind": "input",
-      "refersTo": "input-native",
-      "description": "带可见标签的40px最小高度字段；原生选择器和文本域复用同一边界语言。",
-      "html": "<label class=\"ds-field\" for=\"ds-search-model\">搜索模型名称或标识<input class=\"ds-field-input\" id=\"ds-search-model\" placeholder=\"输入名称或模型标识\" /></label>",
-      "css": ".ds-field{display:grid;gap:7px;max-width:360px;color:var(--el-text-color-regular,#394553);font:15px/1.6 var(--el-font-family, -apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', sans-serif)}.ds-field-input{box-sizing:border-box;width:100%;min-width:0;min-height:40px;padding:8px 11px;border:1px solid var(--el-border-color,#d4dae2);border-radius:6px;background:#fff;color:var(--ui-text,#202a36);caret-color:var(--ui-brand,#2563c6);font:15px/1.6 var(--el-font-family, -apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', sans-serif)}.ds-field-input::placeholder{color:#687585;opacity:1}.ds-field-input:focus-visible{outline:2px solid var(--ui-focus,#2563c6);outline-offset:3px}"
+      "refersTo": "input",
+      "description": "40px 高度纯白输入控件，静止细描边，聚焦展示 Apple 蓝高亮边缘与柔和内泛光。",
+      "html": "<label class=\"ds-input-wrap\"><span>文稿名称</span><input class=\"ds-input\" type=\"text\" value=\"2026 年度经营汇报\" placeholder=\"输入标题\" /></label>",
+      "css": ".ds-input-wrap{display:flex;flex-direction:column;gap:6px;max-width:340px;color:var(--text-primary,#1D1D1F);font:500 15px/1.4 -apple-system,BlinkMacSystemFont,'SF Pro Text','PingFang SC','Segoe UI','Microsoft YaHei',sans-serif}.ds-input{box-sizing:border-box;width:100%;height:40px;padding:8px 12px;border:1px solid var(--field-border,#D2D2D7);border-radius:8px;background:var(--surface-primary,#FFFFFF);color:var(--text-primary,#1D1D1F);caret-color:var(--primary,#0066CC);font:400 15px/1.4 inherit;transition:border-color 160ms ease,box-shadow 160ms ease}.ds-input:focus-visible{outline:none;border-color:var(--primary,#0066CC);box-shadow:0 0 0 3px rgba(0,102,204,.16)}"
     },
     {
-      "name": "石墨侧栏导航",
-      "kind": "nav",
-      "refersTo": "navigation-current",
-      "description": "44px菜单项；悬停、当前项、图标与当前页语义共同提供方向。",
-      "html": "<nav class=\"ds-sidebar\" aria-label=\"创作导航\"><button class=\"ds-nav-item\" type=\"button\" aria-current=\"page\"><svg class=\"ds-nav-icon\" xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 48 48\" aria-hidden=\"true\"><g fill=\"none\" stroke=\"currentColor\" stroke-width=\"4\"><path stroke-linecap=\"round\" stroke-linejoin=\"round\" d=\"M9 18v24h30V18L24 6z\"/><path stroke-linejoin=\"round\" d=\"M19 29v13h10V29z\"/><path stroke-linecap=\"round\" d=\"M9 42h30\"/></g></svg>创作工作台</button><button class=\"ds-nav-item\" type=\"button\"><svg class=\"ds-nav-icon\" xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 48 48\" aria-hidden=\"true\"><g fill=\"none\" stroke=\"currentColor\" stroke-linecap=\"round\" stroke-linejoin=\"round\" stroke-width=\"4\"><path d=\"M4 9v32l5-20h30.5v-6a2 2 0 0 0-2-2H24l-5-6H6a2 2 0 0 0-2 2\"/><path d=\"m40 41l4-20H8.813L4 41z\"/></g></svg>我的演示文稿</button></nav>",
-      "css": ".ds-sidebar{box-sizing:border-box;width:232px;padding:12px;background:#1f2935}.ds-nav-item{box-sizing:border-box;display:flex;align-items:center;gap:12px;width:100%;height:44px;margin:3px 0;padding:0 14px;border:0;border-radius:6px;background:transparent;color:#cbd5e1;text-align:left;font:400 15px/44px var(--el-font-family, -apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', sans-serif);cursor:pointer;transition:border-color var(--el-transition-duration,.3s),background-color var(--el-transition-duration,.3s),color var(--el-transition-duration,.3s)}.ds-nav-item:hover{background:#2b394b}.ds-nav-item[aria-current=page]{color:#fff;background:#344761;font-weight:500}.ds-nav-icon{width:19px;height:19px;flex:none}.ds-nav-item:focus-visible{outline:2px solid var(--ui-focus,#2563c6);outline-offset:3px}@media(prefers-reduced-motion:reduce){.ds-nav-item{transition-duration:0.01ms!important;animation-duration:0.01ms!important}}"
-    },
-    {
-      "name": "共享状态标签",
+      "name": "语义状态芯片",
       "kind": "chip",
-      "refersTo": "chip",
-      "description": "静态状态文字，使用浅蓝或失败语义；不伪造点击行为。",
-      "html": "<div class=\"ds-statuses\"><span class=\"ds-status\">处理中</span><span class=\"ds-status ds-status-failed\">处理失败</span></div>",
-      "css": ".ds-statuses{display:flex;align-items:center;gap:8px}.ds-status{display:inline-flex;padding:2px 8px;border-radius:4px;background:#edf3fc;color:#2059ae;font:400 13px/1.6 var(--el-font-family, -apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', sans-serif);white-space:nowrap}.ds-status-failed{background:#fff0ee;color:#a93434}"
+      "refersTo": "chip-brand",
+      "description": "静态文字语义徽标，全部确保 4.9:1 以上 AA 对比度。",
+      "html": "<div style=\"display:flex;gap:8px;flex-wrap:wrap;\"><span class=\"ds-chip ds-chip-brand\">3 个知识库</span><span class=\"ds-chip ds-chip-success\">已保存</span><span class=\"ds-chip ds-chip-danger\">同步冲突</span></div>",
+      "css": ".ds-chip{display:inline-flex;align-items:center;padding:2px 8px;border-radius:6px;font:500 13px/1.5 -apple-system,BlinkMacSystemFont,'SF Pro Text','PingFang SC','Segoe UI','Microsoft YaHei',sans-serif;white-space:nowrap}.ds-chip-brand{background:#EAF2FD;color:#005BBF;border:1px solid #BDD8FA}.ds-chip-success{background:#EAF7EE;color:#1B7A34;border:1px solid #BEE5C8}.ds-chip-danger{background:#FEECEC;color:#C62828;border:1px solid #F7C4C4}"
     },
     {
-      "name": "共享内容卡片",
+      "name": "Keynote 无框作品卡片",
       "kind": "card",
-      "refersTo": "card",
-      "description": "白底、8px圆角、24px内距与细边框；静止时没有投影。",
-      "html": "<section class=\"ds-card\"><h2 class=\"ds-card-title\">文稿资料</h2><p class=\"ds-card-copy\">整理当前文稿使用的参考资料。</p></section>",
-      "css": ".ds-card{min-width:0;padding:24px;margin-bottom:20px;border:1px solid var(--ui-border,#e3e7ed);border-radius:8px;background:#fff;color:var(--ui-text,#202a36);font:400 16px/1.6 var(--el-font-family, -apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', sans-serif)}.ds-card-title{margin:0 0 12px;font:600 21px/1.5 var(--el-font-family, -apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', sans-serif);overflow-wrap:anywhere}.ds-card-copy{margin:0 0 12px;color:var(--ui-muted,#5f6c7b);font:400 15px/1.7 var(--el-font-family, -apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', sans-serif)}"
-    },
-    {
-      "name": "组件库分区页签",
-      "kind": "nav",
-      "refersTo": "tab-current",
-      "description": "实际48px业务页签，当前分区使用钴蓝文字与2px下划线。",
-      "html": "<nav class=\"ds-tabs\" aria-label=\"AI管理分区\"><button class=\"ds-tab\" type=\"button\" aria-current=\"page\">供应商</button><button class=\"ds-tab\" type=\"button\">模型</button><button class=\"ds-tab\" type=\"button\">功能绑定</button></nav>",
-      "css": ".ds-tabs{display:flex;border-bottom:1px solid var(--el-border-color-light,#e3e7ed)}.ds-tab{position:relative;box-sizing:border-box;display:inline-flex;align-items:center;justify-content:center;height:48px;padding:0 20px;border:0;background:transparent;color:var(--el-text-color-primary,#202a36);font:500 15px/1.6 var(--el-font-family, -apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', sans-serif);white-space:nowrap;cursor:pointer}.ds-tab:first-child{padding-left:0}.ds-tab:hover,.ds-tab[aria-current=page]{color:var(--el-color-primary,#2563c6)}.ds-tab[aria-current=page]::after{position:absolute;right:20px;bottom:-1px;left:0;height:2px;background:var(--el-color-primary,#2563c6);content:''}.ds-tab:focus-visible{outline:2px solid var(--ui-focus,#2563c6);outline-offset:3px}"
+      "refersTo": "deck-card",
+      "description": "去除外层硬边白盒，仅 16:9 幻灯片缩略图承担圆角与内描边，下方紧跟极简标题与时间。",
+      "html": "<article class=\"ds-deck-card\"><div class=\"ds-deck-thumb\"><div class=\"ds-deck-slide-mock\">Q4 业务战略与产品演进</div><button class=\"ds-deck-more\" type=\"button\" aria-label=\"操作菜单\">⋯</button></div><h3 class=\"ds-deck-title\">Q4 业务战略与产品演进</h3><p class=\"ds-deck-meta\">今天 11:20 · 14 页</p></article>",
+      "css": ".ds-deck-card{width:280px;font-family:-apple-system,BlinkMacSystemFont,'SF Pro Text','PingFang SC','Segoe UI','Microsoft YaHei',sans-serif;cursor:pointer}.ds-deck-thumb{position:relative;aspect-ratio:16/9;border-radius:12px;background:#F5F5F7;box-shadow:inset 0 0 0 1px rgba(0,0,0,.06);overflow:hidden;transition:transform 200ms cubic-bezier(.32,.72,0,1),box-shadow 200ms cubic-bezier(.32,.72,0,1)}.ds-deck-card:hover .ds-deck-thumb{transform:translateY(-2px);box-shadow:inset 0 0 0 1px rgba(0,0,0,.06),0 10px 26px -8px rgba(0,0,0,.12)}.ds-deck-slide-mock{display:flex;align-items:center;justify-content:center;width:100%;height:100%;padding:16px;box-sizing:border-box;background:linear-gradient(180deg,#FFFFFF 0%,#F7F7FA 100%);color:#1D1D1F;font:600 15px/1.3 inherit;text-align:center}.ds-deck-more{position:absolute;top:8px;right:8px;width:28px;height:28px;border:1px solid rgba(0,0,0,.08);border-radius:8px;background:rgba(255,255,255,.88);backdrop-filter:blur(8px);color:#1D1D1F;opacity:0;cursor:pointer;transition:opacity 160ms ease}.ds-deck-card:hover .ds-deck-more,.ds-deck-card:focus-within .ds-deck-more{opacity:1}.ds-deck-title{margin:10px 2px 2px;font:600 15px/1.4 inherit;color:#1D1D1F;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.ds-deck-meta{margin:0 2px;font:400 13px/1.4 inherit;color:#636366;font-variant-numeric:tabular-nums}"
     }
   ],
   "narrative": {
-    "northStar": "专注创作台",
-    "overview": "页序采用成熟办公产品的工作方式：石墨侧栏提供稳定方向，浅灰工作区容纳白色内容面，钴蓝指向操作与选择。创作空间和管理中心共用应用框架、页头与控件，页面通过清楚的标题、工具栏和内容区帮助用户完成任务。\n\n界面使用中文系统无衬线字体、中等密度与流动留白，适合长时间整理资料和制作演示。业务控件优先复用固定版本 Element Plus（2.14.8），图标使用既有 IconPark；在线编辑延续固定 PPTist 的原生画布、工具和主题，应用壳规则作用于外围业务界面。",
+    "northStar": "Apple Studio 冷静工作室",
+    "overview": "页序围绕演示文稿创作的真实重心展开：一切产品界面材质退后一步，把视觉焦点完全交还给幻灯片画面与 AI 创作对话流。系统摒弃高饱和紫蓝渐变、营销徽章与层层叠套的圆角白盒，转而使用纯正冷瓷白与 Studio 浅冷灰的表面明度差、极细发丝线以及精准的几何比例构建类似 macOS / Keynote 的高阶桌面生产力体验。\n\n业务控件统一构建于固定版本的 Reka UI 与 Tailwind CSS v4 之上，业务功能图标使用 Lucide；全屏演示编辑器继续沿用固定 PPTist 画布内核、原生样式面板及 IconPark 图标。所有业务、权限、未知写入核对、草稿恢复与安全约束保持原有严谨契约。",
     "keyCharacteristics": [
-      "石墨导航、浅灰工作区与白色内容面建立稳定的办公层次。",
-      "钴蓝定位主要操作与当前选择，状态以文字和语义色共同表达。",
-      "统一应用壳、页头和控件，内容随桌面工作区连续增长。",
-      "阅读层级清晰，常驻面板以细边框分区，临时浮层承担阴影。",
-      "创作与管理分区明确，编辑时使用专用全屏工作布局。"
+      "去框化表面分层：主内容面使用纯白（surface-primary），辅助侧栏与 Inspector 面板使用 Studio 浅冷灰（surface-secondary），以块面色差与 1px 发丝线替代边框盒子套边框盒子。",
+      "克制且唯一高可信强调色：仅用 Apple 经典蓝（primary）承载核心提交、选中标记与焦点轮廓，禁用渐变紫蓝、发光阴影与装饰性营销徽标。",
+      "实体可读的禁用与状态语义：禁用按钮使用实体浅灰底与明确灰字，彻底消除高饱和主色半透明退色带来的廉价感；状态始终以文字加语义色共同表达。",
+      "作品即舞台，对话即排版：工作台卡片聚焦 16:9 幻灯片缩略图本身，对话流去卡片框化并以阅读行宽排布，临时浮层与悬浮输入岛独占投影海拔。",
+      "全幅桌面协同与统一应用壳：共享高饱和磨砂顶栏统领创作、模板与知识库，创作会话采用 Full-Bleed Split View，全屏编辑以中性舞台色托出幻灯片实体纸张感。"
     ],
     "rules": [
       {
-        "name": "The 操作定位 Rule",
-        "body": "钴蓝用于主要动作和当前选择；侧栏当前项以石墨浅层、白字和当前页语义共同定位。",
+        "name": "The 单点高亮 Rule",
+        "body": "Apple 经典蓝在单个视窗中的使用面积严格收敛，只标注“当前可点击的核心决策”或“当前激活项”；卡片装饰、插画背景与营销标签不得使用渐变或彩色投影。",
         "section": "colors"
       },
       {
-        "name": "The 可读层级 Rule",
-        "body": "正文使用（16px），主要操作、导航、表单和表格使用（15px）；常规辅助信息使用（13—15px）。",
+        "name": "The 实体对比 Rule",
+        "body": "禁用状态和浅灰说明不得依赖半透明褪色或低对比微弱灰字；所有文字级次要信息在任何常驻灰底上均须保证 ≥ 4.5:1。",
+        "section": "colors"
+      },
+      {
+        "name": "The 桌面可读标尺 Rule",
+        "body": "严格遵守正文（16px）、主要控件/导航/表单/表格（15px）、辅助文字（13–15px）的桌面可读下限；禁止通过缩小到 11px 以下浅色细字换取“看起来精致”。",
         "section": "typography"
       },
       {
-        "name": "The 共同留白 Rule",
-        "body": "页眉与主内容共享同一个工作区留白；筛选按内容确定宽度，把宽屏空间留给结果。",
+        "name": "The 排版降噪 Rule",
+        "body": "对话流中移除重复的用户/AI 角色头牌卡片边框，隐藏冗余到秒的高亮时间戳边框头，改为低干扰轻量时间行或分段呈现。",
+        "section": "typography"
+      },
+      {
+        "name": "The 画布让位 Rule",
+        "body": "宽屏多出来的像素用于展现更多幻灯片作品列数、更从容的画布四周空气感与固定限宽阅读流，绝不拉宽对话框气泡或表单字段去填满 2560px。",
         "section": "layout"
       },
       {
-        "name": "The 浮层深度 Rule",
-        "body": "常驻内容使用底色与边界建立层次，临时工作界面使用对应的遮罩和浮层阴影。",
+        "name": "The 无影底面 Rule",
+        "body": "常驻分栏、对话流容器、表格外壳与普通表单分组在静止态必须保持零投影；阴影是属于弹窗、菜单、悬浮输入岛与幻灯片画布本身的物理特权。",
         "section": "elevation"
+      },
+      {
+        "name": "The 共轴几何 Rule",
+        "body": "凡存在容器嵌套，外层圆角必须约等于内层圆角加内边距；严禁 16px 大圆角框内紧贴再套一层 12px 边框盒。",
+        "section": "shapes"
       }
     ],
     "dos": [
-      "**Do** 复用统一应用壳、共享页头、固定版本 Element Plus 与 IconPark。",
-      "**Do** 让页眉与主内容共享 max(32px, 3.6%) 留白，并在1440、1920、2560px桌面宽度核对布局。",
-      "**Do** 按真实控件类型使用32 / 40px组件库尺寸与原生38px最小按钮高度，保留可见焦点和明确状态文字。",
-      "**Do** 让宽屏内容连续增长，按内容约束筛选宽度，保证行操作间距和主要文字可读。",
-      "**Do** 延续固定 PPTist 的原生编辑体验，让应用规则约束外围业务接入。"
+      "**Do** 用纯白（#FFFFFF）与 Studio 浅冷灰（#F5F5F7）的块面色差配合 `1px` 发丝线区分页面层次，保持常驻容器零投影。",
+      "**Do** 让 16:9 幻灯片缩略图、编辑画布与清晰的 AI 对话排版成为唯一视觉主角。",
+      "**Do** 严格遵守桌面 Chrome 三档宽度（1440 / 1920 / 2560）与 1440×800 短窗验证，在 2560 宽屏用阅读限宽列与网格列数优雅吸收空间，而不是让表单和气泡横向拉裂。",
+      "**Do** 在按钮禁用、输入受阻、权限缺失与未知请求待核对态使用清晰可达的实色灰阶与明确语义文字。",
+      "**Do** 完整保留固定 PPTist 画布内部编辑体验、IconPark 画布图标与业务宿主交互契约。"
     ],
     "donts": [
-      "**Don't** 把旧应用品牌色、局部旧字面量或 PPTist 内部主题直接并入新的共享 token。",
-      "**Don't** 用无限拉长的筛选控件、重复页头或过宽选择列挤压结果内容。",
-      "**Don't** 用颜色独自表达选中、权限、失败或处理状态。",
-      "**Don't** 把当前桌面侧栏收起行为写成已实现的移动适配。"
+      "**Don't** 使用 Indigo-Violet 紫蓝渐变、紫色系弥散阴影、AI 星星（Sparkles）宣传胶囊徽章或装饰性发光效果。",
+      "**Don't** 用 `rounded-2xl` 边框白盒层层嵌套分区、对话卡片或表单条目。",
+      "**Don't** 给彩色主按钮设置整体 `opacity-50` 作为禁用样式。",
+      "**Don't** 把静态状态芯片做成可点击筛选外观，也不要仅凭颜色表达权限、异常或选中态。",
+      "**Don't** 缩减正文字号到 14px 以下或使用极浅低对比文字制造虚假精致感。"
     ]
   }
 }

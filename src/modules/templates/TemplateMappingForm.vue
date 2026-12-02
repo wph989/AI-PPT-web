@@ -48,14 +48,16 @@
         <div
           v-for="(slot, slotIndex) in layout.slots"
           :key="slot.objectId"
-          class="grid grid-cols-1 gap-4 rounded-xl border border-border/80 bg-secondary/35 p-4 sm:grid-cols-2"
+          class="grid grid-cols-1 gap-4 rounded-xl border border-border bg-secondary p-4 sm:grid-cols-2"
         >
           <div class="sm:col-span-2 flex items-center justify-between gap-2">
             <Button
               variant="outline"
               size="sm"
               :class="
-                selectedSlot === slot.objectId ? 'border-primary text-primary bg-primary/5' : ''
+                selectedSlot === slot.objectId
+                  ? 'border-[var(--status-brand-border)] text-[var(--status-brand-fg)] bg-[var(--status-brand-bg)]'
+                  : ''
               "
               :aria-pressed="selectedSlot === slot.objectId"
               @click="selectedSlot = slot.objectId"

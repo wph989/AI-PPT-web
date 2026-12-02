@@ -434,8 +434,8 @@ test('未保存调整关闭前提示，撤权后清空编辑工作区', async ({
   await dialog.getByRole('button', { name: '返回模板列表', exact: true }).click()
   await expect(dialog.getByText('模板有未保存的调整，是否放弃并关闭？')).toBeVisible()
   await dialog.getByRole('button', { name: '继续编辑', exact: true }).click()
-  // 主区预览取消了模态背景隔离，侧栏离开也必须经过相同的草稿保护。
-  await page.getByRole('menuitem', { name: '创作工作台', exact: true }).click()
+  // 主区预览取消了模态背景隔离，顶栏离开也必须经过相同的草稿保护。
+  await navigate(page, '工作台')
   await expect(dialog.getByText('模板有未保存的调整，是否放弃并关闭？')).toBeVisible()
   await expect(page).toHaveURL(/#\/templates/)
   await dialog.getByRole('button', { name: '继续编辑', exact: true }).click()

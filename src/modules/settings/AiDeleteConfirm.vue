@@ -15,12 +15,12 @@
     </ul>
     <!-- 行内“删除”已经表明意图，这里给出影响并只确认一次。 -->
     <div
-      class="my-4 rounded-xl border border-danger-border bg-danger-surface p-4.5 space-y-2.5"
+      class="my-4 rounded-xl border border-[var(--status-danger-border)] bg-[var(--status-danger-bg)] p-4 space-y-2.5 text-[var(--status-danger-fg)]"
       role="group"
       :aria-labelledby="titleId"
     >
-      <h3 :id="titleId" class="text-sm font-semibold text-danger-text">确认删除 {{ name }}？</h3>
-      <p class="text-[13px] text-danger-text/90">未展示的其他授权范围引用也可能阻止删除。</p>
+      <h3 :id="titleId" class="text-sm font-semibold">确认删除 {{ name }}？</h3>
+      <p class="text-[13px] opacity-90">未展示的其他授权范围引用也可能阻止删除。</p>
       <div class="flex flex-wrap items-center gap-2 pt-1">
         <Button
           variant="destructive"

@@ -18,6 +18,7 @@ const identityTabs = {
   settings: 'teams',
   'settings-users': 'users',
   'settings-roles': 'roles',
+  'settings-security': 'security',
 } as const satisfies Partial<Record<View, string>>
 
 type AiView = keyof typeof aiTabs
@@ -56,6 +57,7 @@ const titles: Record<View, string> = {
   settings: '团队与账号',
   'settings-users': '平台账号',
   'settings-roles': '角色权限',
+  'settings-security': '安全策略',
   runtime: '运行状态',
 }
 

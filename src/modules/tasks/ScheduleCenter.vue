@@ -33,7 +33,10 @@
     </Alert>
     <Alert v-if="error" tone="error">{{ error }}</Alert>
     <section class="min-w-0 space-y-4" aria-label="定时定义列表" :aria-busy="list.busy">
-      <form class="flex flex-wrap items-end gap-3" @submit.prevent="list.search(searchDraft)">
+      <form
+        class="flex flex-wrap items-end gap-3 rounded-xl border border-border bg-secondary p-4"
+        @submit.prevent="list.search(searchDraft)"
+      >
         <!-- 读取途中不置灰：回车搜索后焦点留在输入框里。 -->
         <div class="min-w-[240px] max-w-sm flex-1 space-y-1.5">
           <label :for="searchId" class="block text-xs font-medium text-muted-foreground">
@@ -88,13 +91,15 @@
               >
                 {{ item.name }}
               </strong>
-              <small class="block text-xs text-muted-foreground">修订 {{ item.revision }}</small>
+              <small class="block text-xs text-muted-foreground tabular-nums"
+                >修订 {{ item.revision }}</small
+              >
             </TableCell>
             <TableCell>
               <span class="block text-sm text-foreground">{{ describeRule(item) }}</span>
               <small class="block text-xs text-muted-foreground">{{ item.timezone }}</small>
             </TableCell>
-            <TableCell class="whitespace-nowrap text-muted-foreground">
+            <TableCell class="whitespace-nowrap text-muted-foreground tabular-nums">
               {{ formatDateTime(item.nextPlannedAt, '无未来触发') }}
             </TableCell>
             <TableCell class="whitespace-nowrap">
@@ -142,6 +147,7 @@
       @close="closeEditor"
       @refresh="refresh"
       @saved="list.refresh"
+      @deleted="deleted"
       @status="status = $event"
       @unavailable="unavailable"
       @settled="settleFocus"
@@ -342,6 +348,12 @@ async function refresh() {
     refreshing.value = false
     void releaseFocus()
   }
+}
+async function deleted() {
+  discard()
+  await refresh()
+  await nextTick()
+  settleFocus()
 }
 /** 正在编辑的规则已不可读（权限被收回，或规则已不存在）：结束编辑，重新核对权限和列表。 */
 async function unavailable(message: string) {

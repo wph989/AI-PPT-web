@@ -7,7 +7,7 @@
         </p>
       </AccordionItem>
     </Accordion>
-    <div class="flex flex-wrap items-end justify-between gap-4">
+    <div class="template-browse-heading flex flex-wrap items-end justify-between gap-4">
       <div class="w-56 space-y-1.5">
         <label :for="scopeId" class="block text-sm font-medium text-foreground">模板范围</label>
         <Select
@@ -58,7 +58,7 @@
     <form
       v-show="filtersExpanded"
       id="template-catalog-filters"
-      class="space-y-4 rounded-2xl border border-border bg-secondary/45 p-5"
+      class="space-y-4 rounded-xl border border-border bg-secondary p-4"
       @submit.prevent="search"
     >
       <div class="grid grid-cols-1 gap-4 sm:grid-cols-3 2xl:grid-cols-6">
@@ -184,7 +184,7 @@
           <TableHead class="min-w-[120px]">状态</TableHead>
           <TableHead class="min-w-[120px]">范围</TableHead>
           <TableHead class="min-w-[180px]">用途与风格</TableHead>
-          <TableHead class="min-w-[220px]">操作</TableHead>
+          <TableHead class="min-w-[260px]">操作</TableHead>
         </TableRow>
       </TableHeader>
       <TableBody>
@@ -192,7 +192,7 @@
           <TableCell>
             <button
               type="button"
-              class="text-left font-medium text-foreground hover:text-primary disabled:opacity-50 cursor-pointer"
+              class="text-left font-medium text-foreground hover:text-primary disabled:text-muted-foreground disabled:cursor-not-allowed cursor-pointer transition-colors"
               :title="item.name"
               :disabled="!!lock"
               @click="emit('preview', item, $event.currentTarget as HTMLElement)"
@@ -231,6 +231,16 @@
               >
                 查看版本
               </Button>
+              <Button
+                variant="ghost"
+                size="sm"
+                class="text-[var(--status-danger-fg)] hover:bg-[var(--status-danger-bg)] hover:text-[var(--status-danger-fg)]"
+                :disabled="!!lock || !catalog.canManageTemplate(item)"
+                :title="deleteTitle(item)"
+                @click="emit('delete', item, $event.currentTarget as HTMLElement)"
+              >
+                删除
+              </Button>
             </div>
           </TableCell>
         </TableRow>
@@ -238,16 +248,16 @@
     </Table>
     <div
       v-else-if="layout === 'cards' && catalog.items.length"
-      class="catalog-cards grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-3"
+      class="catalog-cards grid grid-cols-1 gap-5 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 2xl:grid-cols-6"
     >
       <Card
         v-for="item in catalog.items"
         :key="item.id"
-        class="flex flex-col overflow-hidden transition-shadow hover:shadow-md"
+        class="resource-card group flex flex-col overflow-hidden rounded-xl border border-border bg-card transition-colors duration-[180ms] ease-[var(--ease-apple)] hover:border-[#C6C6CC]"
       >
         <button
           type="button"
-          class="block w-full text-left focus-visible:outline-2 focus-visible:outline-ring disabled:opacity-55 cursor-pointer"
+          class="block w-full text-left focus-visible:outline-2 focus-visible:outline-inset focus-visible:outline-ring disabled:cursor-not-allowed cursor-pointer"
           :disabled="!!lock"
           :aria-label="`预览${item.name}`"
           @click="emit('preview', item, $event.currentTarget as HTMLElement)"
@@ -258,11 +268,11 @@
             :can-read="catalog.canRead"
           />
         </button>
-        <div class="flex flex-1 flex-col p-4">
-          <h3>
+        <div class="resource-card-body flex flex-1 flex-col p-4">
+          <h3 class="min-w-0 m-0">
             <button
               type="button"
-              class="line-clamp-2 text-left text-[15px] font-semibold leading-snug text-foreground hover:text-primary disabled:opacity-55 cursor-pointer"
+              class="block w-full truncate text-left text-[15px] font-semibold tracking-[-0.01em] leading-snug text-foreground hover:text-primary disabled:text-muted-foreground disabled:cursor-not-allowed cursor-pointer transition-colors"
               :title="item.name"
               :disabled="!!lock"
               @click="emit('preview', item, $event.currentTarget as HTMLElement)"
@@ -270,7 +280,7 @@
               {{ item.name }}
             </button>
           </h3>
-          <div class="mt-2.5 flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
+          <div class="mt-1.5 flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
             <Badge :tone="templateStatusTones[item.status]">
               {{ templateStatusLabels[item.status] }}
             </Badge>
@@ -278,12 +288,12 @@
           </div>
           <p
             v-if="catalogLabels(item)"
-            class="mt-2.5 line-clamp-2 break-words text-xs text-muted-foreground"
+            class="mt-1.5 truncate text-xs text-muted-foreground"
             :title="catalogLabels(item)"
           >
             {{ catalogLabels(item) }}
           </p>
-          <div class="mt-auto flex items-center gap-2 pt-4">
+          <div class="mt-auto flex flex-wrap items-center gap-1.5 pt-3">
             <Button
               variant="secondary"
               size="sm"
@@ -299,6 +309,16 @@
               @click="emit('versions', item, $event.currentTarget as HTMLElement)"
             >
               查看版本
+            </Button>
+            <Button
+              variant="ghost"
+              size="sm"
+              class="ml-auto text-[var(--status-danger-fg)] hover:bg-[var(--status-danger-bg)] hover:text-[var(--status-danger-fg)]"
+              :disabled="!!lock || !catalog.canManageTemplate(item)"
+              :title="deleteTitle(item)"
+              @click="emit('delete', item, $event.currentTarget as HTMLElement)"
+            >
+              删除
             </Button>
           </div>
         </div>
@@ -359,6 +379,7 @@ const props = defineProps<{
 const emit = defineEmits<{
   preview: [template: Template, trigger: HTMLElement]
   versions: [template: Template, trigger: HTMLElement]
+  delete: [template: Template, trigger: HTMLElement]
 }>()
 const session = useSession()
 
@@ -421,6 +442,11 @@ const emptyText = computed(() => {
 const visibilityLabel = (item: Template) => (item.visibility === 'private' ? '个人' : '团队共享')
 const catalogLabels = (item: Template) =>
   [item.catalogMetadata?.purpose, item.catalogMetadata?.style].filter(Boolean).join(' · ')
+const deleteTitle = (item: Template) => {
+  if (props.lock) return props.lock
+  if (props.catalog.canManageTemplate(item)) return '删除模板'
+  return '只有模板创建者或团队管理员且具备模板管理权限才可删除'
+}
 
 defineExpose({
   /** 模板离开当前范围后，把焦点交还范围选择。 */

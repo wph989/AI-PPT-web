@@ -2,11 +2,28 @@
   <section aria-label="模板生命周期管理" class="space-y-3 border-b border-border py-4">
     <h3 class="text-sm font-semibold text-foreground">模板管理</h3>
     <p class="text-sm text-muted-foreground">
-      停用会阻止新选择，已有文稿继续引用固定版本。本页不提供重新启用的入口，请确认后再停用。
+      停用会阻止新选择，已有文稿继续引用固定版本；可随时重新启用，或确认不再使用后删除模板。
     </p>
     <p v-if="!canManage" class="text-sm text-muted-foreground">
-      当前仅可查看模板，需要模板管理权限才能调整共享、停用或建立草稿。
+      当前仅可查看模板，需要模板管理权限才能调整共享、改名、停用、启用、删除或建立草稿。
     </p>
+    <div v-if="canManage" class="flex flex-wrap items-end gap-2.5 pt-1">
+      <div class="min-w-[200px] max-w-xs flex-1 space-y-1">
+        <label :for="renameId" class="block text-xs font-medium text-muted-foreground">
+          模板名称
+        </label>
+        <Input :id="renameId" v-model="renameDraft" maxlength="120" :disabled="!!lockReason" />
+      </div>
+      <Button
+        variant="outline"
+        size="sm"
+        :disabled="!!renameReason"
+        :title="renameReason || undefined"
+        @click="start('rename')"
+      >
+        修改模板名称
+      </Button>
+    </div>
     <div class="flex flex-wrap items-center gap-3 pt-1">
       <div class="inline-flex items-center gap-2.5 whitespace-nowrap">
         <label :for="sharingId" class="text-sm font-medium text-foreground">共享范围</label>
@@ -46,6 +63,16 @@
           停用模板
         </Button>
         <Button
+          v-if="template.status === 'inactive'"
+          variant="outline"
+          size="sm"
+          :disabled="!!activateReason"
+          :title="activateReason || undefined"
+          @click="start('activate')"
+        >
+          重新启用模板
+        </Button>
+        <Button
           variant="outline"
           size="sm"
           :disabled="!!draftReason"
@@ -54,6 +81,32 @@
         >
           从发布版建立新草稿
         </Button>
+        <template v-if="canManage">
+          <template v-if="confirmingDelete">
+            <Button
+              variant="destructive"
+              size="sm"
+              :disabled="!!lockReason"
+              @click="removeTemplate"
+            >
+              确认删除模板
+            </Button>
+            <Button variant="outline" size="sm" :disabled="busy" @click="confirmingDelete = false">
+              取消删除
+            </Button>
+          </template>
+          <Button
+            v-else
+            variant="ghost"
+            size="sm"
+            class="text-destructive hover:bg-destructive/10 hover:text-destructive"
+            :disabled="!!lockReason"
+            :title="lockReason || '逻辑删除此模板，目录不再列出；已有文稿固定版本不受影响'"
+            @click="confirmingDelete = true"
+          >
+            删除模板
+          </Button>
+        </template>
         <Button v-if="pending" variant="secondary" size="sm" :disabled="busy" @click="reconcile">
           核对原模板操作
         </Button>
@@ -69,17 +122,19 @@ import type {
   Accepted,
   NewTemplateVersion,
   Template,
+  TemplatePatch,
   TemplateSharingInput,
 } from '@aippt/protocol/types'
 import Alert from '@/components/ui/Alert.vue'
 import Button from '@/components/ui/Button.vue'
+import Input from '@/components/ui/Input.vue'
 import Select from '@/components/ui/Select.vue'
 import { useSession } from '../identity/session'
 import { api, isAccessDenied, isForbidden, isOutcomeUnknown } from '../shared/api'
 import LoadMoreButton from '../ui/LoadMoreButton.vue'
 
 /**
- * 模板本身的管理操作：调整共享范围、停用、从发布版建立新草稿。
+ * 模板本身的管理操作：改名、调整共享范围、停用、重新启用、删除、从发布版建立新草稿。
  * 写入带修订号和幂等键；结果不明时保留原请求，先读当前状态核对，不重复改共享或停用。
  */
 const props = defineProps<{
@@ -93,25 +148,35 @@ const emit = defineEmits<{
   updated: [value: Template]
   /** 模板的版本有变化（新草稿已受理），版本列表需要重读。 */
   changed: []
+  deleted: [id: string]
   pending: [value: boolean]
   denied: []
 }>()
 const session = useSession(),
   ownerId = session.me?.user.id,
-  sharingId = useId()
+  sharingId = useId(),
+  renameId = useId()
 const sharing = ref(props.template.workspaceId ?? 'personal'),
+  renameDraft = ref(props.template.name),
+  confirmingDelete = ref(false),
   busy = ref(false),
   error = ref(''),
   notice = ref('')
+watch(
+  () => props.template.name,
+  (value) => {
+    renameDraft.value = value
+  }
+)
 const sharingOptions = computed(() => [
   { label: '个人', value: 'personal' },
   ...session.workspaces.map((team) => ({ label: team.name, value: team.id })),
 ])
 type Command = {
-  kind: 'deactivate' | 'share' | 'draft'
+  kind: 'deactivate' | 'activate' | 'rename' | 'share' | 'draft'
   etag: string
   key: string
-  body?: TemplateSharingInput | NewTemplateVersion
+  body?: TemplateSharingInput | TemplatePatch | NewTemplateVersion
   /** 发出后结果不明：此后的拒绝不能证明原写入没有生效，保留原键继续核对。 */
   uncertain?: boolean
 }
@@ -124,12 +189,18 @@ watch(
 
 const ownerOnly = '只有模板创建者可以调整共享范围'
 const isOwner = computed(() => props.template.ownerId === ownerId)
-/** 三项操作共同的置灰原因；空串表示可以操作。 */
+/** 操作共同的置灰原因；空串表示可以操作。 */
 const lockReason = computed(() => {
   if (!props.canManage) return '需要模板管理权限'
   if (pending.value) return '上次模板操作的结果待核对，请先核对'
   if (props.blocked) return '版本或目录信息里还有未完成的操作，处理完后才能调整'
   return busy.value ? '正在处理，请稍候' : ''
+})
+const renameReason = computed(() => {
+  if (lockReason.value) return lockReason.value
+  const trimmed = renameDraft.value.trim()
+  if (!trimmed) return '模板名称不能为空'
+  return trimmed === props.template.name ? '模板名称没有变化' : ''
 })
 const shareReason = computed(() => {
   if (lockReason.value) return lockReason.value
@@ -138,6 +209,9 @@ const shareReason = computed(() => {
 })
 const deactivateReason = computed(
   () => lockReason.value || (props.template.status === 'inactive' ? '模板已停用' : '')
+)
+const activateReason = computed(
+  () => lockReason.value || (props.template.status !== 'inactive' ? '模板当前已启用' : '')
 )
 const draftReason = computed(
   () => lockReason.value || (props.template.publishedVersionId ? '' : '模板还没有发布版')
@@ -160,12 +234,20 @@ async function read(workspaceId: string | null | undefined = props.workspaceId) 
 async function perform() {
   const sent = pending.value
   if (!sent || !eligible()) return
-  const path =
-    sent.kind === 'draft' ? 'versions' : sent.kind === 'share' ? 'sharing' : 'deactivation'
+  const suffix =
+    sent.kind === 'draft'
+      ? '/versions'
+      : sent.kind === 'share'
+        ? '/sharing'
+        : sent.kind === 'deactivate'
+          ? '/deactivation'
+          : sent.kind === 'activate'
+            ? '/activation'
+            : ''
   const response = await api.request<Template | Accepted>(
-    `/templates/${props.template.id}/${path}`,
+    `/templates/${props.template.id}${suffix}`,
     {
-      method: sent.kind === 'share' ? 'PATCH' : 'POST',
+      method: sent.kind === 'share' || sent.kind === 'rename' ? 'PATCH' : 'POST',
       etag: sent.etag,
       idempotencyKey: sent.key,
       ...(sent.body ? { body: sent.body } : {}),
@@ -208,6 +290,7 @@ async function run(action: () => Promise<void>) {
 async function start(kind: Command['kind']) {
   if (!eligible() || pending.value) return
   if (kind === 'share' && shareReason.value) return
+  if (kind === 'rename' && renameReason.value) return
   await run(async () => {
     const current = await read()
     if (!eligible()) return
@@ -224,38 +307,61 @@ async function start(kind: Command['kind']) {
               workspaceId: sharing.value === 'personal' ? null : sharing.value,
             } as TemplateSharingInput,
           }
-        : kind === 'draft'
-          ? { body: { sourceVersionId: current.data.publishedVersionId! } }
-          : {}),
+        : kind === 'rename'
+          ? { body: { name: renameDraft.value.trim() } as TemplatePatch }
+          : kind === 'draft'
+            ? { body: { sourceVersionId: current.data.publishedVersionId! } }
+            : {}),
     }
     await perform()
+  })
+}
+async function removeTemplate() {
+  if (!eligible() || pending.value) return
+  await run(async () => {
+    const current = await read()
+    if (!eligible()) return
+    await api.request(`/templates/${props.template.id}`, {
+      method: 'DELETE',
+      etag: current.etag!,
+      ...scope(),
+    })
+    if (!active) return
+    confirmingDelete.value = false
+    emit('deleted', props.template.id)
   })
 }
 async function reconcile() {
   await run(async () => {
     const sent = pending.value
     if (!sent) return
-    // 建草稿重放原键；改共享和停用先读当前状态，避免结果未知时重复执行。
+    // 建草稿重放原键；改名、改共享、停用和启用先读当前状态，避免结果未知时重复执行。
     if (sent.kind === 'draft') {
       await perform()
       return
     }
-    const target = sent.body as TemplateSharingInput | undefined
     let current
     try {
       current = await read()
     } catch (failure) {
       // 共享成功后原范围会拒绝读取；核对目标范围仍由服务器授权，不能把旧范围的拒绝误判为操作失败。
       if (sent.kind !== 'share' || !isForbidden(failure)) throw failure
+      const target = sent.body as TemplateSharingInput | undefined
       current = await read(target?.workspaceId ?? null)
     }
     if (!eligible()) return
-    if (
+    const applied =
       sent.kind === 'deactivate'
         ? current.data.status === 'inactive'
-        : current.data.visibility === target?.visibility &&
-          current.data.workspaceId === target?.workspaceId
-    ) {
+        : sent.kind === 'activate'
+          ? current.data.status !== 'inactive'
+          : sent.kind === 'rename'
+            ? current.data.name === (sent.body as TemplatePatch | undefined)?.name
+            : current.data.visibility ===
+                (sent.body as TemplateSharingInput | undefined)?.visibility &&
+              current.data.workspaceId ===
+                (sent.body as TemplateSharingInput | undefined)?.workspaceId
+    if (applied) {
       pending.value = null
       emit('updated', current.data)
       notice.value = '已核对模板操作结果。'

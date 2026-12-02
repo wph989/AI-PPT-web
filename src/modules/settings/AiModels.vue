@@ -15,7 +15,7 @@
   >
     <template #filters>
       <div
-        class="space-y-3 rounded-xl border border-border bg-surface-subtle/60 p-3.5"
+        class="space-y-3 rounded-xl border border-border bg-secondary p-3.5"
         role="group"
         aria-label="模型筛选"
       >
@@ -196,7 +196,7 @@
 
     <template #footer>
       <p
-        class="rounded-xl border border-border bg-surface-subtle/60 px-4 py-2.5 text-xs leading-relaxed text-muted-foreground"
+        class="rounded-xl border border-border bg-secondary px-4 py-2.5 text-xs leading-relaxed text-muted-foreground"
       >
         保存配置不会发起收费请求。能力声明与测试结论分别记录；目录导入的模型默认停用，测试不会自动启用或调整顺序。
       </p>

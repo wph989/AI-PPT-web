@@ -1,9 +1,12 @@
 <template>
   <section
-    class="readonly-document grid h-full min-h-0 min-w-0 grid-cols-[176px_minmax(0,1fr)] overflow-y-auto bg-secondary/70"
+    class="readonly-document grid h-full min-h-0 min-w-0 grid-cols-[176px_minmax(0,1fr)] overflow-y-auto bg-[var(--editor-stage)]"
     aria-label="只读文稿预览"
   >
-    <nav class="flex flex-col gap-2 border-r border-border bg-card p-3" aria-label="只读页面导航">
+    <nav
+      class="flex flex-col gap-1.5 border-r border-border bg-secondary p-3"
+      aria-label="只读页面导航"
+    >
       <button
         v-for="(slide, position) in view.slides"
         :key="slide.id"
@@ -11,9 +14,9 @@
         :aria-pressed="index === position"
         :class="
           cn(
-            'rounded-lg px-3 py-2 text-left text-xs font-medium transition-colors cursor-pointer',
+            'rounded-md px-3 py-2 text-left text-xs font-medium transition-colors cursor-pointer',
             index === position
-              ? 'bg-indigo-50 text-indigo-700 ring-1 ring-indigo-200'
+              ? 'bg-[var(--status-brand-bg)] text-[var(--status-brand-fg)] ring-1 ring-[var(--status-brand-border)]'
               : 'text-muted-foreground hover:bg-accent hover:text-foreground'
           )
         "

@@ -1,6 +1,6 @@
 <template>
   <aside
-    class="mapping-preview sticky top-6 min-w-0 space-y-3 border-l border-border py-2 pl-6"
+    class="mapping-preview sticky top-6 min-w-0 space-y-3 border-l border-border py-2 pl-6 pr-px"
     aria-label="当前布局实际预览"
   >
     <div>
@@ -14,7 +14,7 @@
     </div>
     <div
       v-if="view && sample"
-      class="preview-stage relative overflow-hidden rounded-xl border border-border bg-card shadow-xs"
+      class="preview-stage relative overflow-hidden rounded-xl ring-1 ring-border bg-card"
     >
       <ProposalPreviewSlide
         :key="sample.sampleId"

@@ -9,11 +9,11 @@
   </Alert>
   <dialog
     ref="dialog"
-    class="protocol-notice m-auto w-[min(540px,calc(100vw-48px))] rounded-2xl border border-border bg-card p-8 text-foreground shadow-2xl backdrop:bg-stone-950/35 backdrop:backdrop-blur-[2px]"
+    class="protocol-notice m-auto w-[min(540px,calc(100vw-48px))] rounded-2xl border border-border bg-card p-8 text-foreground shadow-[0_16px_48px_rgba(0,0,0,0.10),0_2px_10px_rgba(0,0,0,0.05)] backdrop:bg-[#1D1D1F]/24 backdrop:backdrop-blur-[4px]"
     aria-labelledby="protocol-title"
     @cancel.prevent
   >
-    <h2 id="protocol-title" class="text-xl font-semibold text-foreground">
+    <h2 id="protocol-title" class="text-[21px] font-semibold tracking-[-0.015em] text-foreground">
       页面版本或数据环境已变化
     </h2>
     <p role="status" class="my-5 text-sm leading-relaxed text-muted-foreground">

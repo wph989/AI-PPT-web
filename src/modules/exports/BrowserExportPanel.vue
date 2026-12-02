@@ -22,10 +22,10 @@
           cn(
             'rounded-full border px-3 py-1 font-medium transition-colors',
             index === model.stage
-              ? 'border-indigo-200 bg-indigo-50 text-indigo-700'
+              ? 'border-[var(--status-brand-border)] bg-[var(--status-brand-bg)] text-[var(--status-brand-fg)]'
               : index < model.stage
-                ? 'border-emerald-200 bg-emerald-50 text-emerald-700'
-                : 'border-border bg-secondary/50 text-muted-foreground'
+                ? 'border-[var(--status-success-border)] bg-[var(--status-success-bg)] text-[var(--status-success-fg)]'
+                : 'border-border bg-secondary text-muted-foreground'
           )
         "
       >
@@ -34,7 +34,9 @@
     </ol>
 
     <Alert v-if="model.error" tone="error">{{ model.error }}</Alert>
-    <p v-if="model.notice" role="status" class="text-xs text-emerald-700">{{ model.notice }}</p>
+    <p v-if="model.notice" role="status" class="text-xs text-[var(--status-success-fg)]">
+      {{ model.notice }}
+    </p>
     <p v-if="!model.allowed" role="status" class="text-xs text-muted-foreground">
       当前导出资格已变化，请关闭面板后重新核对。
     </p>
@@ -128,6 +130,16 @@
           核对发布状态
         </Button>
         <Button
+          v-if="model.canCancel"
+          variant="outline"
+          size="sm"
+          class="text-destructive hover:bg-destructive/10 hover:text-destructive"
+          :disabled="model.busy"
+          @click="model.cancel"
+        >
+          取消导出
+        </Button>
+        <Button
           v-if="model.finished"
           variant="outline"
           size="sm"
@@ -172,60 +184,3 @@ const versionOptions = computed(() =>
   }))
 )
 </script>
-<style scoped>
-.browser-export {
-  margin: 20px 0;
-  padding: 20px;
-}
-.browser-export h3 {
-  margin-top: 0;
-  font-size: var(--ui-text-title);
-}
-.export-version-field {
-  display: grid;
-  gap: 6px;
-  margin: 8px 0 16px;
-}
-.browser-export p {
-  overflow-wrap: anywhere;
-}
-/* 固定版本、浏览器文件与后台发布是三个实际步骤，不能把本地下载误写成历史已发布。 */
-.export-stages {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-  margin: 20px 0;
-  padding: 0;
-  list-style: none;
-  counter-reset: export-stage;
-}
-.export-stages li {
-  padding: 8px 12px;
-  border: 1px solid var(--ui-border);
-  border-radius: var(--ui-radius-control);
-  background: var(--ui-surface-subtle);
-  color: var(--ui-muted);
-  font-size: var(--ui-text-sm);
-  counter-increment: export-stage;
-}
-.export-stages li::before {
-  content: counter(export-stage) '. ';
-}
-/* 当前步骤除了换色还加粗：颜色不是唯一的区分。 */
-.export-stages li[aria-current='step'] {
-  border-color: var(--ui-brand);
-  background: var(--ui-brand-tint);
-  color: var(--ui-brand-text);
-  font-weight: 600;
-}
-.export-empty {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 8px 12px;
-  margin-top: 16px;
-}
-.export-empty p {
-  margin: 0;
-}
-</style>

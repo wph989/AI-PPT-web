@@ -8,39 +8,69 @@
     >
       <template #actions>
         <div
-          class="inline-flex items-center gap-1 rounded-xl border border-border bg-secondary/60 p-1"
+          class="inline-flex items-center gap-0.5 rounded-[10px] bg-black/[0.05] p-[3px]"
           role="tablist"
           aria-label="组织管理分区"
         >
-          <Button
-            size="sm"
-            :variant="section === 'teams' ? 'default' : 'ghost'"
+          <button
+            type="button"
             role="tab"
             :aria-selected="section === 'teams'"
+            :class="[
+              'inline-flex h-[28px] items-center justify-center rounded-[8px] px-3 text-[13px] font-medium transition-all duration-[180ms] ease-[var(--ease-apple)] cursor-pointer',
+              section === 'teams'
+                ? 'bg-card text-foreground shadow-[0_1px_3px_rgba(0,0,0,0.08)]'
+                : 'text-muted-foreground hover:text-foreground',
+            ]"
             @click="emit('navigate', 'teams')"
           >
             团队成员
-          </Button>
-          <Button
+          </button>
+          <button
             v-if="users.canRead"
-            size="sm"
-            :variant="section === 'users' ? 'default' : 'ghost'"
+            type="button"
             role="tab"
             :aria-selected="section === 'users'"
+            :class="[
+              'inline-flex h-[28px] items-center justify-center rounded-[8px] px-3 text-[13px] font-medium transition-all duration-[180ms] ease-[var(--ease-apple)] cursor-pointer',
+              section === 'users'
+                ? 'bg-card text-foreground shadow-[0_1px_3px_rgba(0,0,0,0.08)]'
+                : 'text-muted-foreground hover:text-foreground',
+            ]"
             @click="emit('navigate', 'users')"
           >
             系统账号
-          </Button>
-          <Button
+          </button>
+          <button
             v-if="directory.canManage"
-            size="sm"
-            :variant="section === 'roles' ? 'default' : 'ghost'"
+            type="button"
             role="tab"
             :aria-selected="section === 'roles'"
+            :class="[
+              'inline-flex h-[28px] items-center justify-center rounded-[8px] px-3 text-[13px] font-medium transition-all duration-[180ms] ease-[var(--ease-apple)] cursor-pointer',
+              section === 'roles'
+                ? 'bg-card text-foreground shadow-[0_1px_3px_rgba(0,0,0,0.08)]'
+                : 'text-muted-foreground hover:text-foreground',
+            ]"
             @click="emit('navigate', 'roles')"
           >
             角色与权限
-          </Button>
+          </button>
+          <button
+            v-if="canSecurityRead"
+            type="button"
+            role="tab"
+            :aria-selected="section === 'security'"
+            :class="[
+              'inline-flex h-[28px] items-center justify-center rounded-[8px] px-3 text-[13px] font-medium transition-all duration-[180ms] ease-[var(--ease-apple)] cursor-pointer',
+              section === 'security'
+                ? 'bg-card text-foreground shadow-[0_1px_3px_rgba(0,0,0,0.08)]'
+                : 'text-muted-foreground hover:text-foreground',
+            ]"
+            @click="emit('navigate', 'security')"
+          >
+            安全策略
+          </button>
         </div>
         <Button
           variant="outline"
@@ -106,6 +136,7 @@
         :page="page"
         :directory="directory"
       />
+      <SecurityPolicyPanel v-if="canSecurityRead" v-show="section === 'security'" />
     </div>
   </section>
 </template>
@@ -116,6 +147,7 @@ import Alert from '@/components/ui/Alert.vue'
 import Button from '@/components/ui/Button.vue'
 import PageHeader from '../ui/PageHeader.vue'
 import RolesSection from './RolesSection.vue'
+import SecurityPolicyPanel from './SecurityPolicyPanel.vue'
 import { useSession } from './session'
 import TeamsSection from './TeamsSection.vue'
 import { useIdentityPage } from './use-identity-page'
@@ -125,10 +157,10 @@ import { useTeamMembers } from './use-team-members'
 import UsersSection from './UsersSection.vue'
 
 /**
- * 成员与权限页：团队成员、系统账号、角色与权限三个分区共用一次授权核对和一把操作锁。
+ * 成员与权限页：团队成员、系统账号、角色与权限、平台安全策略共用一次授权核对和一把操作锁。
  * 分区之间切换只隐藏不卸载，各自的草稿和待核对的请求都留在原处。
  */
-type Section = 'teams' | 'users' | 'roles'
+type Section = 'teams' | 'users' | 'roles' | 'security'
 const props = withDefaults(defineProps<{ view?: Section }>(), { view: 'teams' })
 const emit = defineEmits<{ navigate: [view: Section] }>()
 
@@ -137,14 +169,23 @@ const page = useIdentityPage()
 const directory = useRoleDirectory(page)
 const users = usePlatformUsers(page)
 const teams = useTeamMembers(page, directory)
+const canSecurityRead = computed(
+  () => !!session.me?.platformActions.includes('platform.security.read')
+)
 
 const headings: Record<Section, { title: string; description: string }> = {
   teams: { title: '团队成员', description: '管理团队信息、成员与访问权限。' },
   users: { title: '系统账号', description: '管理本地和组织账号、登录设置与角色分配。' },
   roles: { title: '角色与权限', description: '将权限组织成角色，按业务与平台范围分配。' },
+  security: { title: '安全策略', description: '管理会话期限、令牌校验容差与签名有效期。' },
 }
 const permitted = (view: Section) =>
-  view === 'teams' || (view === 'users' ? users.canRead : directory.canManage)
+  view === 'teams' ||
+  (view === 'users'
+    ? users.canRead
+    : view === 'roles'
+      ? directory.canManage
+      : canSecurityRead.value)
 /** 实际显示的分区：没有权限的分区不留白，改为显示始终可用的团队成员。 */
 const section = computed<Section>(() => (permitted(props.view) ? props.view : 'teams'))
 /** 因权限不足被带回团队成员时的说明；用户在页面里继续操作或换到别的分区后收起。 */

@@ -13,33 +13,33 @@
 
     <main
       v-else-if="!session.me"
-      class="min-h-dvh grid grid-cols-1 lg:grid-cols-[minmax(420px,520px)_1fr] bg-background"
+      class="min-h-dvh grid grid-cols-1 lg:grid-cols-[minmax(420px,500px)_1fr] bg-background"
     >
       <section
         class="flex flex-col justify-center px-10 py-14 lg:px-16 bg-card border-r border-border"
         aria-label="页序登录"
       >
-        <div class="mx-auto w-full max-w-[360px]">
-          <div class="mb-8 inline-flex items-center gap-2.5">
+        <div class="mx-auto w-full max-w-[356px]">
+          <div class="mb-9 inline-flex items-center gap-2.5">
             <span
-              class="inline-flex size-8 items-center justify-center rounded-xl bg-gradient-to-br from-indigo-600 to-violet-600 text-white shadow-sm"
+              class="inline-flex size-7 items-center justify-center rounded-sm bg-foreground text-background"
               aria-hidden="true"
             >
               <AppIcon name="file" />
             </span>
-            <span class="text-base font-semibold tracking-tight text-foreground">页序</span>
+            <span class="text-[15px] font-semibold tracking-[-0.015em] text-foreground">页序</span>
           </div>
 
-          <h1 class="text-2xl font-semibold tracking-tight text-foreground">
+          <h1 class="text-[28px] font-semibold tracking-[-0.025em] leading-[1.28] text-foreground">
             让好想法，清晰呈现。
           </h1>
-          <p class="mt-2 mb-7 text-sm leading-relaxed text-muted-foreground">
-            整理资料、与 AI 协作，在温暖专一的画布工作室完成演示文稿。
+          <p class="mt-2.5 mb-8 text-[15px] leading-relaxed text-muted-foreground">
+            整理资料、与 AI 协作，在冷静专一的画布工作室完成演示文稿。
           </p>
 
           <LocalLoginForm />
 
-          <div class="relative my-5 flex items-center">
+          <div class="relative my-6 flex items-center">
             <span class="h-px flex-1 bg-border" />
             <span class="px-3 text-xs text-muted-foreground">或</span>
             <span class="h-px flex-1 bg-border" />
@@ -55,7 +55,7 @@
             {{ session.busy ? '正在连接身份服务…' : '使用组织账号登录' }}
             <AppIcon name="arrow" />
           </Button>
-          <p class="mt-2.5 text-xs text-muted-foreground">
+          <p class="mt-2.5 text-[13px] text-muted-foreground">
             已开通组织账号时，也可使用组织身份服务登录。
           </p>
 
@@ -66,58 +66,53 @@
       </section>
 
       <aside
-        class="login-visual hidden lg:flex flex-col justify-between p-16 bg-gradient-to-br from-[#FBF9F5] via-[#F5F3EC] to-[#EEF0F8] text-foreground"
+        class="login-visual hidden lg:flex flex-col justify-between p-16 bg-secondary text-foreground"
         aria-label="创作流程"
       >
-        <div class="max-w-xl space-y-8 my-auto">
-          <div class="space-y-3">
-            <Badge tone="brand">Pagecraft Studio</Badge>
-            <h2 class="text-3xl font-semibold tracking-tight leading-snug text-foreground">
-              从资料到演示，<br />在一块画布从容完成。
-            </h2>
-          </div>
+        <div class="max-w-lg space-y-10 my-auto">
+          <h2 class="text-[32px] font-semibold tracking-[-0.025em] leading-[1.24] text-foreground">
+            从资料到演示，<br />在一块画布从容完成。
+          </h2>
 
-          <ol class="space-y-4">
-            <li
-              class="flex items-start gap-4 rounded-2xl border border-border/80 bg-card/85 p-5 shadow-2xs"
-            >
+          <ol class="login-workflow divide-y divide-border border-y border-border">
+            <li class="flex items-start gap-4 py-5">
               <div
-                class="mt-0.5 flex size-9 shrink-0 items-center justify-center rounded-xl bg-indigo-50 text-indigo-600"
+                class="mt-0.5 flex size-8 shrink-0 items-center justify-center rounded-md bg-card text-foreground ring-1 ring-black/[0.06]"
               >
                 <AppIcon name="book" />
               </div>
               <div class="space-y-1">
-                <strong class="block text-sm font-semibold text-foreground">挂接事实依据</strong>
+                <strong class="block text-[15px] font-semibold text-foreground"
+                  >挂接事实依据</strong
+                >
                 <p class="text-sm text-muted-foreground leading-relaxed">
                   企业资料直连大纲，引用来源清晰可溯，避免空泛编造。
                 </p>
               </div>
             </li>
-            <li
-              class="flex items-start gap-4 rounded-2xl border border-border/80 bg-card/85 p-5 shadow-2xs"
-            >
+            <li class="flex items-start gap-4 py-5">
               <div
-                class="mt-0.5 flex size-9 shrink-0 items-center justify-center rounded-xl bg-indigo-50 text-indigo-600"
+                class="mt-0.5 flex size-8 shrink-0 items-center justify-center rounded-md bg-card text-foreground ring-1 ring-black/[0.06]"
               >
                 <AppIcon name="magic" />
               </div>
               <div class="space-y-1">
-                <strong class="block text-sm font-semibold text-foreground">AI 对话同屏精修</strong>
+                <strong class="block text-[15px] font-semibold text-foreground"
+                  >AI 对话同屏精修</strong
+                >
                 <p class="text-sm text-muted-foreground leading-relaxed">
                   页面提案即时对照预览与采用，直接在画布里打磨细节。
                 </p>
               </div>
             </li>
-            <li
-              class="flex items-start gap-4 rounded-2xl border border-border/80 bg-card/85 p-5 shadow-2xs"
-            >
+            <li class="flex items-start gap-4 py-5">
               <div
-                class="mt-0.5 flex size-9 shrink-0 items-center justify-center rounded-xl bg-indigo-50 text-indigo-600"
+                class="mt-0.5 flex size-8 shrink-0 items-center justify-center rounded-md bg-card text-foreground ring-1 ring-black/[0.06]"
               >
                 <AppIcon name="layout" />
               </div>
               <div class="space-y-1">
-                <strong class="block text-sm font-semibold text-foreground"
+                <strong class="block text-[15px] font-semibold text-foreground"
                   >原生 PPTX 流畅交付</strong
                 >
                 <p class="text-sm text-muted-foreground leading-relaxed">
@@ -128,7 +123,9 @@
           </ol>
         </div>
 
-        <span class="text-xs font-medium tracking-widest uppercase text-muted-foreground">
+        <span
+          class="login-wordmark text-xs font-medium tracking-[0.14em] uppercase text-muted-foreground"
+        >
           PAGECRAFT · 页序创作工作室
         </span>
       </aside>
@@ -146,6 +143,7 @@
       :editing="authoringEditing"
       @navigate="navigate"
       @intent="prefetchView"
+      @account-security="accountSecurityOpen = true"
       @logout="session.logout"
     >
       <WorkbenchHome
@@ -226,6 +224,7 @@
         @close="pendingImportFile = null"
         @imported="cloudImportCompleted"
       />
+      <AccountSecurityDialog v-if="accountSecurityOpen" @close="accountSecurityOpen = false" />
     </ApplicationShell>
   </div>
 </template>
@@ -248,7 +247,6 @@ import type { Deck } from '@aippt/protocol/types'
 import { loadEditorWorkspace } from './modules/editor/load-editor-workspace'
 import { asyncView } from './modules/ui/async-view'
 import Alert from '@/components/ui/Alert.vue'
-import Badge from '@/components/ui/Badge.vue'
 import Button from '@/components/ui/Button.vue'
 import Skeleton from '@/components/ui/Skeleton.vue'
 import ApplicationShell from './modules/ui/ApplicationShell.vue'
@@ -258,6 +256,11 @@ import { aiViewOf, identityViewOf, isAiView, useAppNavigation } from './modules/
 const loadTemplateCatalog = () => import('./modules/templates/TemplateCatalog.vue')
 const loadKnowledgeCatalog = () => import('./modules/knowledge/KnowledgeCatalog.vue')
 const loadSystemConsole = () => import('./modules/console/SystemConsole.vue')
+const AccountSecurityDialog = asyncView(
+  () => import('./modules/identity/AccountSecurityDialog.vue'),
+  { label: '个人设置与安全' }
+)
+const accountSecurityOpen = ref(false)
 const TemplateCatalog = asyncView(loadTemplateCatalog, { label: '模板库' })
 const KnowledgeCatalog = asyncView(loadKnowledgeCatalog, { label: '知识库' })
 const SystemConsole = asyncView(loadSystemConsole, { label: '设置与后台' })

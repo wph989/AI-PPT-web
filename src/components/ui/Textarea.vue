@@ -15,7 +15,7 @@
     :autofocus="autofocus"
     :class="
       cn(
-        'flex w-full rounded-xl border border-input bg-card px-3.5 py-2.5 text-sm leading-relaxed text-foreground shadow-2xs transition-[border-color,box-shadow] placeholder:text-muted-foreground/75 focus:outline-none focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/20 disabled:cursor-not-allowed disabled:bg-muted/60 disabled:opacity-65 resize-y',
+        'flex w-full rounded-md border border-input bg-card px-3.5 py-2.5 text-sm leading-relaxed text-foreground transition-[border-color,box-shadow] duration-[140ms] ease-[var(--ease-apple)] placeholder:text-muted-foreground/85 hover:border-[#B8B8C0] focus:outline-none focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/15 disabled:cursor-not-allowed disabled:border-border disabled:bg-[var(--disabled-bg)] disabled:text-[var(--disabled-text)] resize-y',
         autosize && 'resize-none overflow-hidden',
         props.class
       )

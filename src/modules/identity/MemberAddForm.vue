@@ -1,5 +1,5 @@
 <template>
-  <form class="space-y-4 rounded-xl bg-secondary/45 p-5" @submit.prevent="submit">
+  <form class="space-y-4 rounded-xl bg-secondary p-5" @submit.prevent="submit">
     <div>
       <h3 class="text-sm font-semibold text-foreground">添加已有账号</h3>
       <p class="mt-0.5 text-xs text-muted-foreground">

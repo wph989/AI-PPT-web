@@ -36,18 +36,18 @@
             </div>
           </TableCell>
           <TableCell>
-            <span class="block whitespace-nowrap text-sm text-foreground">
+            <span class="block whitespace-nowrap text-sm text-foreground tabular-nums">
               {{ item.localPlannedAt.replace('T', ' ') }}
             </span>
             <small class="block text-xs text-muted-foreground">{{ item.timezone }}</small>
-            <small v-if="item.coveredFrom" class="block text-xs text-muted-foreground">
+            <small v-if="item.coveredFrom" class="block text-xs text-muted-foreground tabular-nums">
               覆盖：{{ formatDateTime(item.coveredFrom) }} — {{ formatDateTime(item.coveredTo) }}
             </small>
           </TableCell>
-          <TableCell class="whitespace-nowrap text-muted-foreground">
+          <TableCell class="whitespace-nowrap text-muted-foreground tabular-nums">
             {{ formatDateTime(item.dispatchedAt, '尚未投递') }}
           </TableCell>
-          <TableCell class="whitespace-nowrap text-muted-foreground">
+          <TableCell class="whitespace-nowrap text-muted-foreground tabular-nums">
             {{ formatDateTime(item.startedAt, '尚未执行') }}
           </TableCell>
           <TableCell>

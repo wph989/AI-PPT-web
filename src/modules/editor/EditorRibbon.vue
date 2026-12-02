@@ -1,6 +1,6 @@
 <template>
   <section
-    class="editor-ribbon flex h-[42px] min-w-0 items-center gap-1.5 overflow-x-auto border-b border-border bg-background/95 px-3.5 text-xs"
+    class="editor-ribbon flex h-[42px] min-w-0 items-center gap-1.5 overflow-x-auto border-b border-border bg-card px-3.5 text-xs"
     role="toolbar"
     aria-label="画布快捷工具栏"
     :inert="disabled || undefined"
@@ -8,7 +8,7 @@
     <div class="flex shrink-0 items-center gap-0.5" role="group" aria-label="撤销与重做">
       <button
         type="button"
-        class="ribbon-btn inline-flex size-7 items-center justify-center rounded-md text-muted-foreground hover:bg-secondary hover:text-foreground disabled:opacity-40 disabled:pointer-events-none cursor-pointer"
+        class="ribbon-btn inline-flex size-7 items-center justify-center rounded-md text-[var(--text-secondary)] hover:bg-secondary hover:text-foreground transition-colors duration-[160ms] ease-[var(--ease-apple)] disabled:text-[#AEAEB2] disabled:pointer-events-none cursor-pointer"
         aria-label="撤销"
         title="撤销（Ctrl + Z）"
         :disabled="!canUndo"
@@ -18,7 +18,7 @@
       </button>
       <button
         type="button"
-        class="ribbon-btn inline-flex size-7 items-center justify-center rounded-md text-muted-foreground hover:bg-secondary hover:text-foreground disabled:opacity-40 disabled:pointer-events-none cursor-pointer"
+        class="ribbon-btn inline-flex size-7 items-center justify-center rounded-md text-[var(--text-secondary)] hover:bg-secondary hover:text-foreground transition-colors duration-[160ms] ease-[var(--ease-apple)] disabled:text-[#AEAEB2] disabled:pointer-events-none cursor-pointer"
         aria-label="重做"
         title="重做（Ctrl + Y）"
         :disabled="!canRedo"
@@ -44,10 +44,10 @@
             :disabled="!textSelected"
             :class="
               cn(
-                'inline-flex h-7 items-center gap-1 rounded-md px-2 text-xs font-medium whitespace-nowrap transition-colors cursor-pointer disabled:opacity-40 disabled:pointer-events-none',
+                'inline-flex h-7 items-center gap-1 rounded-md px-2 text-xs font-medium whitespace-nowrap transition-colors duration-[160ms] ease-[var(--ease-apple)] cursor-pointer disabled:text-[#AEAEB2] disabled:pointer-events-none',
                 textSelected && textMenuOpen
-                  ? 'bg-indigo-50 text-indigo-700 ring-1 ring-indigo-200'
-                  : 'text-foreground/85 hover:bg-secondary'
+                  ? 'bg-[var(--status-brand-bg)] text-[var(--status-brand-fg)] ring-1 ring-[var(--status-brand-border)]'
+                  : 'text-[var(--text-secondary)] hover:bg-secondary hover:text-foreground'
               )
             "
             :title="
@@ -72,10 +72,10 @@
             aria-label="排列"
             :class="
               cn(
-                'inline-flex h-7 items-center gap-1 rounded-md px-2 text-xs font-medium whitespace-nowrap transition-colors cursor-pointer',
+                'inline-flex h-7 items-center gap-1 rounded-md px-2 text-xs font-medium whitespace-nowrap transition-colors duration-[160ms] ease-[var(--ease-apple)] cursor-pointer',
                 arrangeOpen
-                  ? 'bg-indigo-50 text-indigo-700 ring-1 ring-indigo-200'
-                  : 'text-foreground/85 hover:bg-secondary'
+                  ? 'bg-[var(--status-brand-bg)] text-[var(--status-brand-fg)] ring-1 ring-[var(--status-brand-border)]'
+                  : 'text-[var(--text-secondary)] hover:bg-secondary hover:text-foreground'
               )
             "
           >
@@ -168,7 +168,7 @@
         <DropdownMenuTrigger as-child>
           <button
             type="button"
-            class="ribbon-unlock-trigger inline-flex h-7 items-center gap-1 rounded-md px-2 text-xs font-medium whitespace-nowrap text-foreground/85 hover:bg-secondary disabled:opacity-40 disabled:pointer-events-none cursor-pointer"
+            class="ribbon-unlock-trigger inline-flex h-7 items-center gap-1 rounded-md px-2 text-xs font-medium whitespace-nowrap text-[var(--text-secondary)] hover:bg-secondary hover:text-foreground transition-colors duration-[160ms] ease-[var(--ease-apple)] disabled:text-[#AEAEB2] disabled:pointer-events-none cursor-pointer"
             :disabled="!lockedElements.length"
             title="选择本页已锁定的对象以解锁"
           >
@@ -181,14 +181,14 @@
           <DropdownMenuContent
             align="start"
             :side-offset="6"
-            class="unlock-object-menu z-[65] max-h-72 min-w-56 overflow-y-auto rounded-xl border border-border bg-popover p-1 text-popover-foreground shadow-lg"
+            class="unlock-object-menu z-[65] max-h-72 min-w-56 overflow-y-auto rounded-xl border border-border bg-popover p-1 text-popover-foreground shadow-[0_4px_20px_rgba(0,0,0,0.08),0_1px_3px_rgba(0,0,0,0.04)]"
           >
             <DropdownMenuItem
               v-for="element in lockedElements"
               :key="element.id"
               :disabled="brandProtection?.has(element.id)"
               :title="objectLabel(element)"
-              class="flex cursor-pointer items-center justify-between gap-3 rounded-lg px-2.5 py-1.5 text-sm outline-none data-[highlighted]:bg-accent data-[disabled]:opacity-45"
+              class="flex cursor-pointer items-center justify-between gap-3 rounded-lg px-2.5 py-1.5 text-sm outline-none data-[highlighted]:bg-accent data-[disabled]:text-muted-foreground"
               @select="unlock(element.id)"
             >
               <span class="truncate">{{ objectLabel(element) }}</span>
@@ -203,13 +203,13 @@
 
     <div class="ml-auto flex shrink-0 items-center gap-2.5">
       <span
-        class="hidden lg:inline-block rounded-md bg-secondary/80 px-2 py-0.5 text-[11px] text-muted-foreground"
+        class="hidden lg:inline-block rounded-md bg-secondary px-2 py-0.5 text-[11px] font-medium text-muted-foreground tabular-nums"
       >
         {{ selection }}
       </span>
       <button
         type="button"
-        class="inline-flex h-7 items-center gap-1 rounded-md px-2 text-xs font-medium whitespace-nowrap text-foreground/85 hover:bg-secondary cursor-pointer"
+        class="inline-flex h-7 items-center gap-1 rounded-md px-2 text-xs font-medium whitespace-nowrap text-[var(--text-secondary)] hover:bg-secondary hover:text-foreground transition-colors duration-[160ms] ease-[var(--ease-apple)] cursor-pointer"
         title="在右侧打开对象属性详情"
         @click="$emit('panel', '对象')"
       >
@@ -375,10 +375,14 @@ const selection = computed(() => {
   padding: 0 7px;
   border-radius: 6px;
   font-size: 12px;
-  color: var(--foreground);
+  color: var(--text-secondary);
+  transition:
+    background-color 160ms var(--ease-apple),
+    color 160ms var(--ease-apple);
 }
 .ribbon-native :deep(.handler-item:hover) {
   background: var(--secondary);
+  color: var(--foreground);
 }
 .text-style-popover :deep(.rich-text-base) {
   padding: 2px;

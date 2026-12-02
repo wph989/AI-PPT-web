@@ -17,7 +17,7 @@
     "test:e2e": "playwright test"
   },
   "dependencies": {
-    "@aippt/protocol": "file:vendor/aippt-protocol-0.5.2.tgz",
+    "@aippt/protocol": "file:vendor/aippt-protocol-0.5.3.tgz",
     "@lucide/vue": "1.84.0",
     "animate.css": "4.1.1",
     "class-variance-authority": "0.7.1",

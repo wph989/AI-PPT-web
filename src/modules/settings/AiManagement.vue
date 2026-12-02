@@ -37,7 +37,7 @@
     </PageHeader>
 
     <nav
-      class="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-border bg-card p-3 shadow-2xs"
+      class="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-border bg-card p-3"
       aria-label="AI 管理模块"
       :aria-disabled="navigationLocked"
     >
@@ -54,10 +54,10 @@
           :aria-selected="tab === step.key"
           :title="step.hint"
           :class="[
-            'flex items-center gap-3 rounded-xl border px-3.5 py-2.5 text-left transition-colors cursor-pointer disabled:cursor-not-allowed disabled:opacity-55',
+            'flex items-center gap-3 rounded-xl border px-3.5 py-2.5 text-left transition-colors duration-[180ms] ease-[var(--ease-apple)] cursor-pointer disabled:cursor-not-allowed',
             tab === step.key
-              ? 'border-[var(--status-brand-border)] bg-[var(--status-brand-bg)]/80 text-[var(--status-brand-fg)] shadow-2xs'
-              : 'border-transparent bg-surface-subtle/60 text-foreground hover:bg-accent/70',
+              ? 'border-[var(--status-brand-border)] bg-[var(--status-brand-bg)] text-[var(--status-brand-fg)] disabled:text-muted-foreground'
+              : 'border-transparent bg-secondary text-foreground hover:bg-accent disabled:text-muted-foreground',
           ]"
           :disabled="navigationLocked"
           @click="changeTab(step.key)"
@@ -67,7 +67,7 @@
               'flex size-6 shrink-0 items-center justify-center rounded-full text-xs font-semibold tabular-nums',
               tab === step.key
                 ? 'bg-primary text-primary-foreground'
-                : 'bg-muted text-muted-foreground',
+                : 'bg-card border border-border text-muted-foreground',
             ]"
             aria-hidden="true"
           >
@@ -83,25 +83,30 @@
       </div>
 
       <div
-        class="flex flex-wrap items-center gap-1.5 rounded-xl bg-surface-subtle p-1.5"
+        class="flex flex-wrap items-center gap-0.5 rounded-[10px] bg-black/[0.05] p-[3px]"
         role="tablist"
         aria-label="高阶调控与审计"
       >
         <span class="px-2 text-[11px] font-medium text-muted-foreground" aria-hidden="true">
           高阶区
         </span>
-        <Button
+        <button
           v-for="item in advancedTabs"
           :key="item.key"
-          size="sm"
+          type="button"
           role="tab"
           :aria-selected="tab === item.key"
-          :variant="tab === item.key ? 'default' : 'ghost'"
           :disabled="navigationLocked"
+          :class="[
+            'inline-flex h-[28px] items-center justify-center rounded-[8px] px-2.5 text-xs font-medium whitespace-nowrap transition-all duration-[180ms] ease-[var(--ease-apple)] cursor-pointer disabled:cursor-not-allowed disabled:text-muted-foreground',
+            tab === item.key
+              ? 'bg-card text-foreground shadow-[0_1px_3px_rgba(0,0,0,0.08)]'
+              : 'text-muted-foreground hover:text-foreground',
+          ]"
           @click="changeTab(item.key)"
         >
           {{ item.label }}
-        </Button>
+        </button>
       </div>
     </nav>
 
@@ -147,7 +152,7 @@
 
       <div
         v-if="nextWizardStep && !authorizationBlocked"
-        class="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-border bg-surface-subtle/80 px-4 py-3"
+        class="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-border bg-secondary px-4 py-3"
       >
         <span class="text-[13px] text-muted-foreground">{{ nextWizardStep.prompt }}</span>
         <Button size="sm" :disabled="navigationLocked" @click="changeTab(nextWizardStep.key)">

@@ -21,8 +21,9 @@ function validate(state: TemplateImport, ownerId: string) {
     publicValidator.check('UploadInput', state.input).length ||
     state.input.purpose !== 'template' ||
     state.input.mimeType !== templateMime ||
-    state.input.visibility !== 'private' ||
-    (state.input.workspaceId !== null && state.input.workspaceId !== undefined) ||
+    (state.input.workspaceId
+      ? state.input.visibility !== 'workspace'
+      : state.input.visibility !== 'private') ||
     !/\.pptx$/i.test(state.input.filename) ||
     !state.name.trim() ||
     state.name.length > 120 ||
@@ -43,8 +44,8 @@ function validate(state: TemplateImport, ownerId: string) {
       publicValidator.check('TemplateInput', state.template).length ||
       state.template.name !== state.name ||
       state.template.aspectRatio !== state.aspectRatio ||
-      state.template.visibility !== 'private' ||
-      (state.template.workspaceId !== null && state.template.workspaceId !== undefined))
+      state.template.visibility !== state.input.visibility ||
+      (state.template.workspaceId ?? null) !== (state.input.workspaceId ?? null))
   )
     throw new Error('本地模板请求与原件绑定不一致。')
   if (

@@ -2,12 +2,17 @@
   <div
     :class="
       cn(
-        'conversation-composer flex flex-[0_1_auto] min-h-0 max-h-[68%] flex-col border-t border-border bg-card',
-        compact ? 'compact px-3.5 py-3' : 'px-6 py-4'
+        'conversation-composer flex flex-[0_1_auto] min-h-0 max-h-full flex-col',
+        compact
+          ? 'compact border-t border-border bg-secondary px-3.5 py-3'
+          : 'bg-background px-[var(--workspace-gutter)] pb-5 pt-2'
       )
     "
   >
-    <form class="flex flex-col min-h-0 w-full gap-2.5" @submit.prevent.self="emit('send')">
+    <form
+      :class="cn('flex flex-col min-h-0 w-full gap-2.5', !compact && 'mx-auto max-w-[740px]')"
+      @submit.prevent.self="emit('send')"
+    >
       <div class="composer-options min-h-0 overflow-y-auto overscroll-contain space-y-2">
         <div class="flex flex-wrap items-center gap-2">
           <Button
@@ -38,10 +43,10 @@
           </span>
         </div>
 
-        <Accordion v-model="optionsOpen" class="message-options border-border/80 bg-background/60">
+        <Accordion v-model="optionsOpen" class="message-options border-border bg-secondary/55">
           <AccordionItem value="attachments">
             <template #title>
-              <span class="text-xs font-medium text-indigo-700">
+              <span class="text-xs font-medium text-foreground">
                 消息附件<span v-if="attachments.length"> · 已选 {{ attachments.length }} 个</span>
               </span>
             </template>
@@ -55,23 +60,28 @@
       </div>
 
       <div
-        class="rounded-xl border border-input bg-card p-2 shadow-2xs focus-within:border-ring focus-within:ring-2 focus-within:ring-ring/20 transition-all space-y-2"
+        :class="
+          cn(
+            'rounded-2xl border border-input bg-card p-2.5 focus-within:border-primary/70 focus-within:ring-[3px] focus-within:ring-primary/12 transition-[border-color,box-shadow] duration-[160ms] ease-[var(--ease-apple)] space-y-2',
+            !compact && 'shadow-[0_4px_20px_rgba(0,0,0,0.06),0_1px_3px_rgba(0,0,0,0.04)]'
+          )
+        "
       >
         <label for="conversation-input" class="sr-only">消息</label>
         <Textarea
           id="conversation-input"
           v-model="draftText"
-          class="composer-input border-0 bg-transparent p-1.5 shadow-none focus-visible:ring-0 focus-visible:border-0"
-          :rows="compact ? 3 : 4"
+          class="composer-input border-0 bg-transparent p-1.5 shadow-none hover:border-0 focus-visible:ring-0 focus-visible:border-0 disabled:bg-transparent"
+          :rows="compact ? 3 : 3"
           :maxlength="20000"
           :disabled="locked"
           placeholder="告诉我你想做什么，例如：用所选知识库生成一份产品介绍PPT"
           @keydown="keydown"
         />
         <div
-          class="flex flex-wrap items-center justify-between gap-2 px-1 pt-1 border-t border-border/60"
+          class="flex flex-wrap items-center justify-between gap-2 px-1 pt-1.5 border-t border-border/75"
         >
-          <span class="text-[11px] text-muted-foreground">Enter 发送 · Shift+Enter 换行</span>
+          <span class="text-[12px] text-muted-foreground">Enter 发送 · Shift+Enter 换行</span>
           <div class="flex items-center gap-2">
             <span v-if="!canWrite" class="text-xs text-muted-foreground">
               当前账号没有创作或模型使用权限。

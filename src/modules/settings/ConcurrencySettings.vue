@@ -43,7 +43,7 @@
             row.config.value.maxConcurrency
           }}</TableCell>
           <TableCell class="whitespace-nowrap tabular-nums">{{ row.config.occupancy }}</TableCell>
-          <TableCell class="whitespace-nowrap text-muted-foreground"
+          <TableCell class="whitespace-nowrap text-muted-foreground tabular-nums"
             >v{{ row.config.revision }}</TableCell
           >
           <TableCell class="whitespace-nowrap">

@@ -100,7 +100,7 @@
             </div>
 
             <div
-              class="rounded-xl border border-border bg-surface-subtle/60 p-3.5 text-[13px] sm:col-span-2 space-y-1"
+              class="rounded-xl border border-border bg-secondary p-3.5 text-[13px] sm:col-span-2 space-y-1"
             >
               <p class="font-medium text-foreground">
                 当前凭证：{{ current ? credentialLabels[current.credentialState] : '未配置密钥' }}

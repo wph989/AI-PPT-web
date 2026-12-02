@@ -1,10 +1,12 @@
 <template>
   <section
-    class="flex h-[calc(100dvh-128px)] min-h-[560px] w-full flex-col overflow-hidden rounded-2xl border border-border bg-card text-foreground shadow-sm"
+    class="flex h-[calc(100dvh-128px)] min-h-[560px] w-full flex-col overflow-hidden rounded-xl border border-border bg-card text-foreground"
     aria-labelledby="template-workspace-title"
     @keydown.esc="closeFromHeading"
   >
-    <header class="flex items-center justify-between gap-6 border-b border-border px-7 py-5">
+    <header
+      class="workspace-heading flex items-center justify-between gap-6 border-b border-border px-7 py-5"
+    >
       <div class="min-w-0">
         <h1
           id="template-workspace-title"
@@ -66,7 +68,7 @@
         本次文件已保留，重新打开后可以继续核对保存进度。
       </p>
       <div v-if="state?.accepted" class="flex flex-wrap items-center gap-3">
-        <p class="text-emerald-700 font-medium" role="status">
+        <p class="text-[var(--status-success-fg)] font-medium" role="status">
           新版本已保存，正在解析。完成布局确认与验证后即可发布使用。
         </p>
         <Button variant="outline" size="sm" @click="openVersions">查看新版本</Button>

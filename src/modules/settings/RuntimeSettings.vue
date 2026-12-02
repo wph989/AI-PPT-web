@@ -31,6 +31,10 @@
       v-show="activeSection === 'retention'"
       :definition="retention"
     />
+    <ResourceProcessingPanel
+      v-if="access.platformManage.value && visited.has('resources')"
+      v-show="activeSection === 'resources'"
+    />
   </section>
 </template>
 <script setup lang="ts">
@@ -42,6 +46,7 @@ import ConcurrencySettings from './ConcurrencySettings.vue'
 import NumericSettingPanel from './NumericSettingPanel.vue'
 import { retentionSetting, runtimeSetting, waitingSetting } from './numeric-settings'
 import QueueOverview from './QueueOverview.vue'
+import ResourceProcessingPanel from './ResourceProcessingPanel.vue'
 import SearchCredentials from './SearchCredentials.vue'
 
 const access = usePlatformAccess()
@@ -60,7 +65,12 @@ const tabs = computed(() => [
         { name: 'runtime', label: '执行与扫描' },
       ]
     : []),
-  ...(access.platformManage.value ? [{ name: 'retention', label: '数据保留期限' }] : []),
+  ...(access.platformManage.value
+    ? [
+        { name: 'retention', label: '数据保留期限' },
+        { name: 'resources', label: '资源与检索策略' },
+      ]
+    : []),
 ])
 const tabItems = computed(() => tabs.value.map((tab) => ({ value: tab.name, label: tab.label })))
 const activeSection = ref('status')

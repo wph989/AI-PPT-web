@@ -25,10 +25,9 @@ export interface LibraryReturn {
 
 /**
  * 文稿库列表：读取、筛选和游标翻页。
- * 当前页的游标和来路写进地址与浏览记录，浏览器前进后退、从编辑器或下载记录返回时回到原来那一页；
- * 首页的“最近文稿”（recent）只读前三份，不写地址。
+ * 当前页的游标和来路写进地址与浏览记录，浏览器前进后退、从编辑器或下载记录返回时回到原来那一页。
  */
-export function useDeckList(recent: boolean) {
+export function useDeckList() {
   const session = useSession(),
     // 挂载时的账号。中途换了账号，已有列表和迟到的响应都不再属于当前用户。
     ownerId = session.me?.user.id
@@ -52,7 +51,6 @@ export function useDeckList(recent: boolean) {
     loadEpoch = 0
 
   function saveLocation(replace = false) {
-    if (recent) return
     const params = new URLSearchParams()
     if (query.value) params.set('q', query.value)
     if (status.value) params.set('status', status.value)
@@ -67,7 +65,7 @@ export function useDeckList(recent: boolean) {
       )
   }
   function readLocation() {
-    if (recent || !window.location.hash.startsWith('#/library')) return
+    if (!window.location.hash.startsWith('#/library')) return
     const params = new URLSearchParams(window.location.hash.split('?')[1])
     query.value = (params.get('q') ?? '').slice(0, 200)
     draft.value = query.value
@@ -92,7 +90,7 @@ export function useDeckList(recent: boolean) {
     let emptied = false
     try {
       // 服务端决定授权和总数；封面独立惰性读取当前权威正文。
-      const params = new URLSearchParams({ limit: String(recent ? 3 : limit.value) })
+      const params = new URLSearchParams({ limit: String(limit.value) })
       if (cursor.value) params.set('cursor', cursor.value)
       if (query.value) params.set('q', query.value)
       if (status.value) params.set('status', status.value)
@@ -174,7 +172,7 @@ export function useDeckList(recent: boolean) {
 
   // 浏览器前进后退：按地址里的条件和游标重读。
   function popstate() {
-    if (recent || !window.location.hash.startsWith('#/library')) return
+    if (!window.location.hash.startsWith('#/library')) return
     readLocation()
     void load()
   }
@@ -182,7 +180,7 @@ export function useDeckList(recent: boolean) {
   async function start(): Promise<LibraryReturn | undefined> {
     readLocation()
     window.addEventListener('popstate', popstate)
-    const returning: LibraryReturn | undefined = recent ? undefined : window.history.state?.library
+    const returning: LibraryReturn | undefined = window.history.state?.library
     await load()
     return active && canRead.value ? returning : undefined
   }

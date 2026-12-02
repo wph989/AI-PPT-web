@@ -30,7 +30,7 @@
         已加载 {{ users.items.length }} 个账号
       </span>
     </div>
-    <div v-if="users.canManage" class="space-y-1.5 rounded-xl bg-secondary/45 p-4">
+    <div v-if="users.canManage" class="space-y-1.5 rounded-xl bg-secondary p-4">
       <label :for="reasonId" class="block text-xs font-medium text-muted-foreground">
         账号状态变更原因
       </label>
@@ -108,6 +108,15 @@
                   v-if="users.canManage"
                   variant="ghost"
                   size="sm"
+                  :disabled="page.busy || !!page.uncertain"
+                  @click="openRename(user, $event)"
+                >
+                  编辑姓名
+                </Button>
+                <Button
+                  v-if="users.canManage"
+                  variant="ghost"
+                  size="sm"
                   :data-editor-trigger="'credential:' + user.id"
                   :disabled="page.busy"
                   :title="page.busy ? busyReason : undefined"
@@ -140,16 +149,58 @@
       @close="closeCredential"
       @changed="page.refresh(false)"
     />
+    <Dialog
+      v-if="renamingUser && users.canManage"
+      open
+      class="w-[min(460px,calc(100vw-48px))]"
+      labelledby="user-rename-title"
+      @dismiss="closeRename"
+    >
+      <header class="flex items-start justify-between gap-4 border-b border-border pb-3">
+        <h3 id="user-rename-title" class="text-base font-semibold text-foreground">编辑账号姓名</h3>
+        <Button variant="outline" size="sm" :disabled="page.busy" @click="closeRename">关闭</Button>
+      </header>
+      <form class="space-y-4 pt-4" @submit.prevent="submitRename">
+        <div class="space-y-1.5">
+          <label for="user-rename-input" class="block text-xs font-medium text-muted-foreground">
+            显示姓名
+          </label>
+          <Input
+            id="user-rename-input"
+            v-model="renameDraft"
+            maxlength="120"
+            required
+            :disabled="page.busy"
+          />
+        </div>
+        <div class="flex items-center justify-end gap-2">
+          <Button variant="outline" size="sm" :disabled="page.busy" @click="closeRename">
+            取消
+          </Button>
+          <Button
+            type="submit"
+            size="sm"
+            :disabled="
+              page.busy || !renameDraft.trim() || renameDraft.trim() === renamingUser.displayName
+            "
+          >
+            保存姓名
+          </Button>
+        </div>
+      </form>
+    </Dialog>
   </Card>
 </template>
 <script setup lang="ts">
 import { computed, ref, useId } from 'vue'
+import type { PlatformUserStatus } from '@aippt/protocol/types'
 import Accordion from '@/components/ui/Accordion.vue'
 import AccordionItem from '@/components/ui/AccordionItem.vue'
 import Avatar from '@/components/ui/Avatar.vue'
 import Badge from '@/components/ui/Badge.vue'
 import Button from '@/components/ui/Button.vue'
 import Card from '@/components/ui/Card.vue'
+import Dialog from '@/components/ui/Dialog.vue'
 import EmptyState from '@/components/ui/EmptyState.vue'
 import Input from '@/components/ui/Input.vue'
 import Table from '@/components/ui/Table.vue'
@@ -176,9 +227,12 @@ const filter = ref(''),
   /** 本次启用或停用的原因；变更确认生效后清空，不带到下一次操作。 */
   reason = ref('')
 const assigning = ref<string | null>(null),
-  credential = ref<{ userId?: string } | null>(null)
+  credential = ref<{ userId?: string } | null>(null),
+  renamingUser = ref<PlatformUserStatus | null>(null),
+  renameDraft = ref('')
 const rolesReturn = useEditorReturn(() => props.page.busy),
-  credentialReturn = useEditorReturn(() => props.page.busy)
+  credentialReturn = useEditorReturn(() => props.page.busy),
+  renameReturn = useEditorReturn(() => props.page.busy)
 
 // 只筛选已经加载的账号：游标的第一页不能冒充全量搜索。
 const visibleUsers = computed(() => {
@@ -210,5 +264,20 @@ function openCredential(userId: string | undefined, event: Event) {
 function closeCredential() {
   credential.value = null
   void credentialReturn.closed()
+}
+function openRename(user: PlatformUserStatus, event: Event) {
+  renameReturn.remember(event)
+  renamingUser.value = user
+  renameDraft.value = user.displayName
+}
+function closeRename() {
+  renamingUser.value = null
+  void renameReturn.closed()
+}
+async function submitRename() {
+  const user = renamingUser.value
+  if (!user || !renameDraft.value.trim()) return
+  await props.users.rename(user, renameDraft.value.trim())
+  closeRename()
 }
 </script>

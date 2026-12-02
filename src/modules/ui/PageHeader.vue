@@ -5,11 +5,15 @@
         :is="tag"
         :id="id"
         tabindex="-1"
-        class="text-2xl font-semibold tracking-tight text-foreground focus:outline-none"
+        :class="
+          tag === 'h1'
+            ? 'text-[28px] sm:text-[30px] font-semibold tracking-[-0.025em] leading-[1.3] text-foreground focus:outline-none'
+            : 'text-[21px] font-semibold tracking-[-0.015em] leading-[1.38] text-foreground focus:outline-none'
+        "
       >
         <slot>{{ title }}</slot>
       </component>
-      <p v-if="description" class="text-sm text-muted-foreground max-w-2xl leading-relaxed">
+      <p v-if="description" class="text-[15px] text-muted-foreground max-w-2xl leading-relaxed">
         {{ description }}
       </p>
       <div

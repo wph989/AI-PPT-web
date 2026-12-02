@@ -1,11 +1,11 @@
 <template>
   <section
-    class="editor-conflict rounded-xl border border-amber-200 bg-amber-50/70 m-3 p-4 space-y-4"
+    class="editor-conflict rounded-xl border border-[var(--status-warning-border)] bg-[var(--status-warning-bg)] m-3 p-4 space-y-4"
     aria-label="保存冲突内容比较"
   >
     <div class="space-y-1">
-      <h3 class="text-base font-semibold text-amber-900">保存冲突，草稿已保留</h3>
-      <p class="text-sm text-amber-800">
+      <h3 class="text-base font-semibold text-[var(--status-warning-fg)]">保存冲突，草稿已保留</h3>
+      <p class="text-sm text-foreground/85">
         请比较当前服务器内容与本地草稿。采用服务器版本会放弃本地未保存修改。
       </p>
     </div>

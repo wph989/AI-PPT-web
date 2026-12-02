@@ -66,20 +66,34 @@ async function fixture(page: Page) {
     snapshotAt: draftNow,
   })
   let status = 200,
+    createStatus = 202,
     creates = 0,
-    reads = 0
+    reads = 0,
+    historyReads = 0
   let gate = Promise.resolve(),
     release = () => {}
+  let historyGate = Promise.resolve(),
+    releaseHistory = () => {}
   let createGate = Promise.resolve(),
     releaseCreate = () => {}
   const keys: string[] = []
   await page.route('**/api/v1/**', async (route) => {
     const path = new URL(route.request().url()).pathname.replace('/api/v1', '')
-    if (path === `/decks/${draftIds.deck}/quality-checks`) {
+    if (path === `/decks/${draftIds.deck}/quality-checks` && route.request().method() === 'POST') {
       creates++
       keys.push(route.request().headers()['idempotency-key'])
       await createGate
-      return route.fulfill(protocolResponse({ status: 202, json: accepted }))
+      return route.fulfill(
+        protocolResponse({
+          status: createStatus,
+          json: createStatus === 202 ? accepted : { message: '检查受理待核对' },
+        })
+      )
+    }
+    if (path === `/decks/${draftIds.deck}/quality-checks`) {
+      historyReads++
+      await historyGate
+      return route.fulfill(protocolResponse({ json: list([result]) }))
     }
     if (path === `/quality-checks/${draftIds.task}`) {
       reads++
@@ -134,12 +148,18 @@ async function fixture(page: Page) {
   ).toBeVisible()
   return {
     setStatus: (value: number) => (status = value),
+    setCreateStatus: (value: number) => (createStatus = value),
     creates: () => creates,
     reads: () => reads,
     hold: () => {
       gate = new Promise<void>((resolve) => (release = resolve))
     },
     release: () => release(),
+    historyReads: () => historyReads,
+    holdHistory: () => {
+      historyGate = new Promise<void>((resolve) => (releaseHistory = resolve))
+    },
+    releaseHistory: () => releaseHistory(),
     holdCreate: () => {
       createGate = new Promise<void>((resolve) => (releaseCreate = resolve))
     },
@@ -244,4 +264,47 @@ test('受理响应迟到期间撤权，恢复后仍用原键核对未知请求',
   } finally {
     f.releaseCreate()
   }
+})
+
+test('撤销读取权限会清除质检历史，并丢弃撤权前发出的历史响应', async ({ page }) => {
+  const f = await fixture(page)
+  const dialog = dialogFor(page)
+  await dialog.getByRole('button', { name: '发起新的检查', exact: true }).click()
+  await expect(dialog.getByText('检查完成 · 1 项问题')).toBeVisible()
+  f.holdHistory()
+  await dialog.getByRole('button', { name: '刷新历史', exact: true }).click()
+  await expect.poll(f.historyReads).toBe(3)
+  try {
+    await setActions(
+      page,
+      actions.filter((action) => action !== 'quality.read')
+    )
+    await expect(dialog.getByRole('region', { name: '过往内容检查记录' })).toHaveCount(0)
+    await setActions(page, actions)
+    const late = page.waitForResponse((response) =>
+      new URL(response.url()).pathname.endsWith('/quality-checks')
+    )
+    f.releaseHistory()
+    await late
+    await expect(dialog.getByText('检查完成 · 1 项问题')).toHaveCount(0)
+  } finally {
+    f.releaseHistory()
+  }
+})
+
+test('检查受理待核对时无法进入历史，继续核对沿用原键', async ({ page }) => {
+  const f = await fixture(page)
+  const dialog = dialogFor(page)
+  await dialog.getByRole('button', { name: '发起新的检查', exact: true }).click()
+  const history = dialog.getByRole('button', { name: '查看结果', exact: true })
+  await expect(history).toBeEnabled()
+  f.setCreateStatus(503)
+  await dialog.getByRole('button', { name: '开始检查', exact: true }).click()
+  const retry = dialog.getByRole('button', { name: '核对原检查请求', exact: true })
+  await expect(retry).toBeEnabled()
+  await expect(history).toBeDisabled()
+  f.setCreateStatus(202)
+  await retry.click()
+  await expect(dialog.locator('.finding-list li')).toHaveCount(1)
+  expect(f.keys[2]).toBe(f.keys[1])
 })

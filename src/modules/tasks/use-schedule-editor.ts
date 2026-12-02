@@ -1,5 +1,5 @@
 import { computed, onScopeDispose, reactive, ref, shallowRef, watch } from 'vue'
-import type { Schedule, ScheduleInput } from '@aippt/protocol/types'
+import type { Schedule, ScheduleInput, SchedulePatch } from '@aippt/protocol/types'
 import { api, isAccessDenied } from '../shared/api'
 import { useVersionedDraft } from '../shared/versioned-draft'
 import {
@@ -34,6 +34,7 @@ interface ScheduleEditorOptions {
   decks: ScheduleDecks
   /** 规则已创建或保存，列表需要跟进。 */
   onSaved(): void
+  onDeleted?(): void
   /** 规则对当前账号已不可读，编辑应当结束。 */
   onUnavailable(message: string): void
 }
@@ -77,7 +78,7 @@ export function useScheduleEditor(options: ScheduleEditorOptions) {
     advancedOpen.value = !!(rule.startsAt || rule.endsAt)
   }
 
-  const versioned = useVersionedDraft<Schedule, ScheduleInput>({
+  const versioned = useVersionedDraft<Schedule, ScheduleInput | SchedulePatch>({
     async read() {
       const id = scheduleId.value
       if (!id) throw new Error('定时任务尚未创建。')
@@ -86,7 +87,7 @@ export function useScheduleEditor(options: ScheduleEditorOptions) {
       return result
     },
     adopt,
-    matches: (sent, current) => ruleFingerprint(sent) === ruleFingerprint(current),
+    matches: (sent, current) => ruleFingerprint(sent as ScheduleInput) === ruleFingerprint(current),
     describe: () => '已读取当前规则。草稿已保留，请与下方当前规则比较后保存。',
     // 重试原创建请求时，再被拒绝也不能证明上一次没有受理：继续按结果未知处理。
     alsoUnknown: () => replaying,
@@ -251,14 +252,11 @@ export function useScheduleEditor(options: ScheduleEditorOptions) {
     const version = etag.value,
       rule = current.value
     if (!version) return
-    if (
-      rule &&
-      ((rule.startsAt && !draft.startsAt.trim()) || (rule.endsAt && !draft.endsAt.trim()))
-    ) {
-      fail('已有时间边界须填写新的时间；当前规则不支持清空边界。')
-      return
+    const body: SchedulePatch = {
+      ...toInput(draft),
+      ...(rule?.startsAt && !draft.startsAt.trim() ? { startsAt: null } : {}),
+      ...(rule?.endsAt && !draft.endsAt.trim() ? { endsAt: null } : {}),
     }
-    const body = toInput(draft)
     const saved = await versioned.submit(body, async () => {
       const result = await api.request<Schedule>(`/schedules/${id}`, {
         method: 'PATCH',
@@ -350,6 +348,28 @@ export function useScheduleEditor(options: ScheduleEditorOptions) {
   async function retryCreate() {
     if (!busy.value && options.canManage()) await create(true)
   }
+  async function remove() {
+    const id = scheduleId.value
+    if (!id || busy.value || unknown.value || !options.canManage()) return
+    const version = etag.value ?? (current.value ? `"${current.value.revision}"` : null)
+    if (!version) return
+    busy.value = true
+    error.value = ''
+    try {
+      await api.request(`/schedules/${id}`, {
+        method: 'DELETE',
+        etag: version,
+      })
+      if (disposed) return
+      options.onDeleted?.()
+    } catch (failure) {
+      if (disposed) return
+      if (isAccessDenied(failure)) options.onUnavailable(failure.message)
+      else fail(failure instanceof Error ? failure.message : '删除定时任务失败')
+    } finally {
+      if (!disposed) busy.value = false
+    }
+  }
 
   return reactive({
     scheduleId,
@@ -384,5 +404,6 @@ export function useScheduleEditor(options: ScheduleEditorOptions) {
     save,
     retryCreate,
     readCurrent,
+    remove,
   })
 }

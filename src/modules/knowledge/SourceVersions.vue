@@ -14,9 +14,10 @@
     <p v-if="versions.busy" class="text-sm text-muted-foreground" role="status">
       正在读取原件版本…
     </p>
-    <Alert v-if="versions.error || downloadError" tone="error">
-      {{ versions.error || downloadError }}
+    <Alert v-if="versions.error || downloadError || actionError" tone="error">
+      {{ versions.error || downloadError || actionError }}
     </Alert>
+    <p v-if="notice" class="text-sm text-muted-foreground" role="status">{{ notice }}</p>
     <EmptyState
       v-if="!versions.busy && !versions.error && !versions.items.length"
       title="此资料暂无原件版本。"
@@ -109,6 +110,59 @@
                 >
                   预览解析片段
                 </Button>
+                <Button
+                  v-if="canManage"
+                  variant="outline"
+                  size="sm"
+                  :disabled="busyAction || version.state !== 'ready' || version.active"
+                  :title="
+                    version.active
+                      ? '当前已为有效版本'
+                      : version.state !== 'ready'
+                        ? '仅已就绪版本可设为当前版本'
+                        : '将此版本切换为当前检索版本'
+                  "
+                  @click="activateVersion(version)"
+                >
+                  设为当前版本
+                </Button>
+                <template v-if="canManage && version.state !== 'deleted'">
+                  <template v-if="confirmDeleteId === version.id">
+                    <Button
+                      variant="destructive"
+                      size="sm"
+                      :disabled="busyAction"
+                      @click="removeVersion(version)"
+                    >
+                      确认删除版本
+                    </Button>
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      :disabled="busyAction"
+                      @click="confirmDeleteId = ''"
+                    >
+                      取消
+                    </Button>
+                  </template>
+                  <Button
+                    v-else
+                    variant="ghost"
+                    size="sm"
+                    class="text-destructive hover:bg-destructive/10 hover:text-destructive"
+                    :disabled="busyAction || version.active || versions.items.length <= 1"
+                    :title="
+                      version.active
+                        ? '当前有效版本不可直接删除，请先切换当前版本或删除整份资料'
+                        : versions.items.length <= 1
+                          ? '仅剩一个版本时不可删除，请删除整份资料'
+                          : '删除此历史或失败版本'
+                    "
+                    @click="confirmDeleteId = version.id"
+                  >
+                    删除版本
+                  </Button>
+                </template>
               </div>
               <small
                 v-if="!version.parseArtifactAssetId"
@@ -156,6 +210,7 @@ import { api } from '../shared/api'
 import { useAppendList } from '../shared/cursor-list'
 import LoadMoreButton from '../ui/LoadMoreButton.vue'
 import { saveTicketFile } from '../shared/ticket-download'
+import { readSource } from './source-requests'
 import SourceChunkPreview from './SourceChunkPreview.vue'
 
 // 一份资料的原件版本：处理结果、原件与解析产物下载、解析片段预览。
@@ -165,9 +220,11 @@ const props = defineProps<{
   workspaceId: string | null
   canRead: boolean
   canDownload: boolean
+  canManage?: boolean
 }>()
 const emit = defineEmits<{
   close: []
+  changed: []
   /** 读取或下载失败；是否属于撤权由工作区判断。 */
   failed: [failure: unknown]
 }>()
@@ -184,7 +241,11 @@ const versionStateNames: Record<SourceVersion['state'], string> = {
 const heading = ref<HTMLElement>(),
   previewVersion = ref<SourceVersion | null>(null),
   downloading = ref(false),
-  downloadError = ref('')
+  downloadError = ref(''),
+  busyAction = ref(false),
+  actionError = ref(''),
+  notice = ref(''),
+  confirmDeleteId = ref('')
 let active = true,
   previewTrigger: HTMLElement | null = null
 const scope = () => (props.workspaceId ? { workspaceId: props.workspaceId } : {})
@@ -226,6 +287,71 @@ async function download(id: string) {
     emit('failed', failure)
   } finally {
     downloading.value = false
+  }
+}
+async function activateVersion(version: SourceVersion) {
+  if (busyAction.value || !props.canManage || version.active || version.state !== 'ready') return
+  busyAction.value = true
+  actionError.value = ''
+  notice.value = ''
+  confirmDeleteId.value = ''
+  try {
+    const current = await readSource(props.source.id, props.workspaceId)
+    if (!active || !props.canManage) return
+    if (!current.etag || current.data.id !== props.source.id)
+      throw new Error('资料修订信息不完整，请重新读取。')
+    await api.request<SourceDocument>(`/source-documents/${props.source.id}/active-version`, {
+      method: 'PUT',
+      etag: current.etag,
+      body: { versionId: version.id },
+      schema: 'SourceDocument',
+      ...scope(),
+    })
+    if (!active) return
+    notice.value = `已将第 ${version.version} 版设为当前有效版本。`
+    await versions.reload()
+    emit('changed')
+  } catch (failure) {
+    if (!active) return
+    actionError.value = failure instanceof Error ? failure.message : '切换有效版本失败'
+    emit('failed', failure)
+  } finally {
+    if (active) busyAction.value = false
+  }
+}
+async function removeVersion(version: SourceVersion) {
+  if (
+    busyAction.value ||
+    !props.canManage ||
+    version.active ||
+    version.state === 'deleted' ||
+    versions.items.length <= 1
+  )
+    return
+  busyAction.value = true
+  actionError.value = ''
+  notice.value = ''
+  try {
+    const current = await readSource(props.source.id, props.workspaceId)
+    if (!active || !props.canManage) return
+    if (!current.etag || current.data.id !== props.source.id)
+      throw new Error('资料修订信息不完整，请重新读取。')
+    await api.request(`/source-documents/${props.source.id}/versions/${version.id}`, {
+      method: 'DELETE',
+      etag: current.etag,
+      ...scope(),
+    })
+    if (!active) return
+    confirmDeleteId.value = ''
+    notice.value = `已删除第 ${version.version} 版。`
+    await versions.reload()
+    emit('changed')
+  } catch (failure) {
+    if (!active) return
+    actionError.value = failure instanceof Error ? failure.message : '删除原件版本失败'
+    emit('failed', failure)
+  } finally {
+    if (active) busyAction.value = false
   }
 }
 function openPreview(version: SourceVersion, event: Event) {

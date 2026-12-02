@@ -2,7 +2,7 @@
   <section
     ref="panel"
     tabindex="-1"
-    class="my-5 space-y-3 rounded-xl border border-border bg-secondary/45 p-5 focus:outline-none"
+    class="my-5 space-y-3 rounded-xl border border-border bg-secondary p-5 focus:outline-none"
     aria-label="批量资料操作"
     :aria-busy="busy"
   >

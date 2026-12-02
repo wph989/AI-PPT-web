@@ -11,6 +11,7 @@ export const views = [
   'settings',
   'settings-users',
   'settings-roles',
+  'settings-security',
   'tasks',
   'runtime',
   'schedules',

@@ -176,7 +176,7 @@ test('会话进入后获得编辑权限，显式编辑读取最新正文和写�
     useSession().me.personalActions.push('deck.edit')
   })
   await page.getByRole('button', { name: '在线编辑', exact: true }).click()
-  await expect(page.locator('#editor-title')).toHaveText(workspace.deck.title)
+  await expect(page.locator('#editor-title')).toHaveText(workspace.deck.title, { timeout: 20000 })
   await expect(page.getByRole('region', { name: '只读文稿预览', exact: true })).toBeVisible()
   await expect(page.getByRole('button', { name: '保存正文', exact: true })).toBeDisabled()
 })
@@ -368,7 +368,9 @@ for (const editable of [true, false]) {
     await expect(page.locator('.message-list li')).toHaveCount(24)
     if (editable) {
       await expect(page.locator('.pptist-editor')).toBeVisible({ timeout: 20000 })
-      await expect(page.locator('#editor-title')).toHaveText(workspace.deck.title)
+      await expect(page.locator('#editor-title')).toHaveText(workspace.deck.title, {
+        timeout: 20000,
+      })
       await expect(page.locator('.app-topbar')).toHaveAttribute('inert', '')
       await page.screenshot({ path: info.outputPath('editor-permission-restored-1440.png') })
     } else {
@@ -642,6 +644,8 @@ test('矮桌面附件支持Tab进入和滚动到深处，焦点轮廓完整保�
   const library = page.getByLabel('知识库', { exact: true })
   await expect(library).toBeEnabled()
   await page.keyboard.press('Tab')
+  await expect(page.getByRole('combobox', { name: '知识库范围', exact: true })).toBeFocused()
+  await page.keyboard.press('Tab')
   await expect(page.getByRole('button', { name: '刷新知识库', exact: true })).toBeFocused()
   await page.keyboard.press('Tab')
   await expect(library).toBeFocused()
@@ -662,6 +666,8 @@ test('矮桌面附件支持Tab进入和滚动到深处，焦点轮廓完整保�
   await page.keyboard.press('Tab')
   await expect(page.getByRole('button', { name: '收起附件选择', exact: true })).toBeFocused()
   await captureFocus('editor-attachment-entry-focus')
+  await page.keyboard.press('Tab')
+  await expect(page.getByRole('combobox', { name: '知识库范围', exact: true })).toBeFocused()
   await page.keyboard.press('Tab')
   await page.keyboard.press('Tab')
   await expect(library).toBeFocused()

@@ -271,7 +271,6 @@ test('资料上传丢响应原键核对、版本与启停、撤权清屏和桌�
   })
   await page.getByLabel('资料标题').fill('经营资料')
   await page.getByRole('button', { name: '上传资料', exact: true }).click()
-  await expect(page.getByRole('button', { name: '返回知识库', exact: true })).toBeDisabled()
   const discard = page.getByRole('button', { name: '结束本次上传', exact: true })
   await expect(discard).toBeEnabled()
   await expect(page.getByText('资料读取失败。', { exact: true })).toHaveCount(0)
@@ -288,6 +287,8 @@ test('资料上传丢响应原键核对、版本与启停、撤权清屏和桌�
     })
   }
   await page.setViewportSize({ width: 1440, height: 1000 })
+  await page.getByRole('button', { name: '关闭上传', exact: true }).click()
+  await expect(page.getByRole('button', { name: '返回知识库', exact: true })).toBeDisabled()
   await page.getByRole('button', { name: '核对上次请求', exact: true }).click()
   await expect.poll(() => sourceCreates).toBe(1)
   await expect(page.getByRole('button', { name: '核对上次请求', exact: true })).toBeEnabled()

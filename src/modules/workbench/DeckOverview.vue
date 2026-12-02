@@ -1,16 +1,6 @@
 <template>
   <div ref="overview" class="deck-overview space-y-5">
-    <div v-if="recent" class="flex items-center justify-between gap-4">
-      <div class="flex items-baseline gap-2.5">
-        <slot name="heading" />
-        <span v-if="!busy && !error && canRead" class="text-xs text-muted-foreground tabular-nums">
-          {{ total === null ? '最近 ' + items.length + ' 份' : '共 ' + total + ' 份' }}
-        </span>
-      </div>
-      <slot name="browse" />
-    </div>
-
-    <div v-else class="flex flex-wrap items-center justify-between gap-4">
+    <div class="flex flex-wrap items-center justify-between gap-4">
       <div class="flex items-baseline gap-2.5 min-w-0">
         <slot name="heading"
           ><h2 id="library-title" class="text-lg font-semibold">全部文稿</h2></slot
@@ -21,7 +11,7 @@
       </div>
 
       <div class="flex flex-wrap items-center gap-2">
-        <form class="flex items-center gap-1.5" @submit.prevent="list.search">
+        <form class="deck-search flex items-center gap-1.5" @submit.prevent="list.search">
           <label class="sr-only" for="deck-search">搜索文稿</label>
           <Input
             id="deck-search"
@@ -71,6 +61,15 @@
             <AppIcon name="refresh" />
           </Button>
           <Button
+            v-if="canEmptyTrash"
+            variant="outline"
+            size="sm"
+            class="text-destructive border-destructive/40 hover:bg-destructive/10 hover:text-destructive"
+            @click="openBatch('purge_all', $event)"
+          >
+            清空回收站
+          </Button>
+          <Button
             variant="outline"
             size="sm"
             :disabled="!canExportRead"
@@ -95,19 +94,21 @@
     <p
       v-if="!canRead"
       role="status"
-      class="rounded-xl border border-border bg-secondary/50 px-4 py-3 text-sm text-muted-foreground"
+      class="rounded-xl border border-border bg-secondary px-4 py-3 text-sm text-muted-foreground"
     >
       当前账号没有个人文稿读取权限。
     </p>
 
     <div v-else-if="busy && !items.length" class="space-y-4">
-      <div class="grid gap-5 grid-cols-1 sm:grid-cols-2 lg:grid-cols-4">
+      <div
+        class="grid gap-5 grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 2xl:grid-cols-6"
+      >
         <div
-          v-for="n in 4"
+          v-for="n in 6"
           :key="n"
-          class="rounded-2xl border border-border bg-card overflow-hidden p-3 space-y-3"
+          class="rounded-xl border border-border bg-card overflow-hidden p-3 space-y-2.5"
         >
-          <Skeleton class="aspect-video w-full rounded-xl" />
+          <Skeleton class="aspect-video w-full rounded-lg" />
           <Skeleton class="h-4 w-3/4" />
           <Skeleton class="h-3 w-1/3" />
         </div>
@@ -124,6 +125,51 @@
 
     <template v-else>
       <p v-if="busy" class="text-xs text-muted-foreground" role="status">正在读取文稿…</p>
+
+      <div
+        v-if="rows.length"
+        class="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-border bg-secondary/70 px-3.5 py-2 text-xs"
+      >
+        <div class="flex flex-wrap items-center gap-3">
+          <Checkbox
+            :model-value="allPageSelected"
+            :indeterminate="selectedIds.length > 0 && !allPageSelected"
+            :disabled="!rows.length || busy"
+            @update:model-value="toggleAllPage"
+          >
+            {{ selectedIds.length ? `已选 ${selectedIds.length} 份文稿` : '全选本页' }}
+          </Checkbox>
+          <Button v-if="selectedIds.length" variant="ghost" size="sm" @click="selectedIds = []">
+            取消选择
+          </Button>
+        </div>
+        <div v-if="selectedIds.length" class="flex flex-wrap items-center gap-2">
+          <Button
+            v-if="selectedTrashEligible"
+            variant="outline"
+            size="sm"
+            @click="openBatch('trash', $event)"
+          >
+            批量移入回收站
+          </Button>
+          <Button
+            v-if="selectedRestoreEligible"
+            variant="outline"
+            size="sm"
+            @click="openBatch('restore', $event)"
+          >
+            批量恢复
+          </Button>
+          <Button
+            v-if="selectedPurgeEligible"
+            variant="destructive"
+            size="sm"
+            @click="openBatch('purge_selected', $event)"
+          >
+            批量永久删除
+          </Button>
+        </div>
+      </div>
 
       <Alert
         v-if="pendingPurges.length"
@@ -150,8 +196,8 @@
       </Alert>
 
       <div
-        v-if="rows.length && (recent || layout === 'cards')"
-        class="deck-grid grid gap-5 grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4"
+        v-if="rows.length && layout === 'cards'"
+        class="deck-grid grid grid-cols-1 gap-5 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 2xl:grid-cols-6"
         :class="{ 'opacity-65 transition-opacity': busy }"
         :aria-busy="busy"
       >
@@ -160,16 +206,27 @@
           :key="row.deck.id"
           :data-deck-id="row.deck.id"
           :data-status="row.deck.status"
-          class="resource-card deck-card group flex flex-col overflow-hidden rounded-2xl border-border/90 bg-card transition-[transform,border-color,box-shadow] duration-200 hover:-translate-y-0.5 hover:border-stone-300 hover:shadow-[0_8px_24px_-6px_rgba(26,25,23,0.08)]"
+          class="resource-card deck-card group flex flex-col overflow-hidden rounded-xl border border-border bg-card transition-colors duration-[180ms] ease-[var(--ease-apple)] hover:border-[#C6C6CC]"
         >
           <div
-            class="recent-cover relative aspect-video w-full overflow-hidden border-b border-border/70 bg-secondary/75"
+            class="recent-cover relative aspect-video w-full overflow-hidden border-b border-border bg-secondary"
           >
             <DeckCover
               :deck-id="row.deck.id"
               :title="row.deck.title"
               :updated-at="row.deck.updatedAt"
             />
+            <div
+              class="absolute top-2 left-2 z-10 rounded-md bg-background/90 px-1.5 py-1 shadow-xs backdrop-blur-sm"
+              @click.stop
+            >
+              <Checkbox
+                :model-value="selectedIds.includes(row.deck.id)"
+                @update:model-value="toggleDeckSelection(row.deck.id, $event)"
+              >
+                <span class="sr-only">选择文稿：{{ row.deck.title }}</span>
+              </Checkbox>
+            </div>
             <button
               v-if="row.deck.status !== 'trashed'"
               type="button"
@@ -181,7 +238,7 @@
             />
           </div>
 
-          <div class="flex flex-1 flex-col p-4">
+          <div class="resource-card-body flex flex-1 flex-col p-4">
             <div class="flex items-center justify-between gap-2">
               <h3 class="min-w-0 flex-1 m-0">
                 <DeckTitle :row="row" @open="emit('open', row.deck.id)" />
@@ -194,7 +251,7 @@
               />
             </div>
 
-            <div class="mt-2 flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
+            <div class="mt-1.5 flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
               <Badge
                 v-if="
                   row.deck.status === 'trashed' ||
@@ -211,10 +268,7 @@
               <Badge v-if="row.deck.favorite" tone="warning" effect="soft">已收藏</Badge>
             </div>
 
-            <div
-              v-if="!recent || row.deck.status === 'trashed'"
-              class="mt-auto pt-3 flex items-center gap-2"
-            >
+            <div class="mt-auto pt-3 flex flex-wrap items-center gap-2">
               <DeckRowActions
                 :row="row"
                 :can-export="canExportRead"
@@ -237,7 +291,7 @@
             </template>
             <p
               v-else-if="row.deck.status === 'needs_attention'"
-              class="mt-2 text-xs text-amber-700"
+              class="mt-2 text-xs text-[var(--status-warning-fg)]"
             >
               存在恢复或冲突待核对，请从文稿操作继续。
             </p>
@@ -247,13 +301,22 @@
 
       <Table
         v-else-if="rows.length"
-        class="deck-table"
+        class="resource-table deck-table"
         :class="{ 'opacity-65 transition-opacity': busy }"
         :aria-busy="busy"
       >
         <TableHeader>
           <TableRow>
-            <TableHead class="min-w-[280px]">演示文稿</TableHead>
+            <TableHead class="w-10">
+              <Checkbox
+                :model-value="allPageSelected"
+                :indeterminate="selectedIds.length > 0 && !allPageSelected"
+                @update:model-value="toggleAllPage"
+              >
+                <span class="sr-only">全选本页文稿</span>
+              </Checkbox>
+            </TableHead>
+            <TableHead class="min-w-[260px]">演示文稿</TableHead>
             <TableHead class="w-28">状态</TableHead>
             <TableHead class="w-44">更新时间</TableHead>
             <TableHead class="w-64 text-right">操作</TableHead>
@@ -266,6 +329,14 @@
             :data-deck-id="row.deck.id"
             class="deck-table-row"
           >
+            <TableCell class="w-10">
+              <Checkbox
+                :model-value="selectedIds.includes(row.deck.id)"
+                @update:model-value="toggleDeckSelection(row.deck.id, $event)"
+              >
+                <span class="sr-only">选择文稿：{{ row.deck.title }}</span>
+              </Checkbox>
+            </TableCell>
             <TableCell>
               <div class="flex items-center gap-2.5 min-w-0">
                 <DeckTitle :row="row" @open="emit('open', row.deck.id)" />
@@ -279,7 +350,7 @@
               </p>
               <p
                 v-else-if="row.deck.status === 'needs_attention'"
-                class="mt-1 text-xs text-amber-700"
+                class="mt-1 text-xs text-[var(--status-warning-fg)]"
               >
                 存在恢复或冲突待核对，请从文稿操作继续。
               </p>
@@ -336,10 +407,22 @@
               ? '切换筛选状态查看其他文稿。'
               : '在上方输入主题，或导入已有 .pptx 文件开始。'
         "
-      />
+      >
+        <template v-if="!query && !status" #actions>
+          <Button
+            class="import-button"
+            variant="outline"
+            size="sm"
+            :disabled="!canRead"
+            :title="canRead ? undefined : '当前账号没有个人文稿读取权限'"
+            @click="emit('chooseImport', $event)"
+          >
+            导入已修改的 PPTX
+          </Button>
+        </template>
+      </EmptyState>
 
       <CursorPager
-        v-if="!recent"
         id="deck-page-size"
         :page="page"
         :count="items.length"
@@ -379,15 +462,25 @@
       @close="actions.closeLifecycle"
       @changed="lifecycleChanged"
     />
+    <DeckBatchConfirmDialog
+      v-if="batchDialog"
+      :key="batchDialog.mode"
+      :mode="batchDialog.mode"
+      :decks="batchDialog.decks"
+      :trigger="batchDialog.trigger"
+      @close="closeBatch"
+      @completed="batchCompleted"
+    />
   </div>
 </template>
 <script setup lang="ts">
-import { computed, defineAsyncComponent, nextTick, onMounted, ref, watch } from 'vue'
+import { computed, defineAsyncComponent, nextTick, onMounted, ref, shallowRef, watch } from 'vue'
 import type { Deck } from '@aippt/protocol/types'
 import Alert from '@/components/ui/Alert.vue'
 import Badge, { type BadgeTone } from '@/components/ui/Badge.vue'
 import Button from '@/components/ui/Button.vue'
 import Card from '@/components/ui/Card.vue'
+import Checkbox from '@/components/ui/Checkbox.vue'
 import DropdownMenu from '@/components/ui/DropdownMenu.vue'
 import EmptyState from '@/components/ui/EmptyState.vue'
 import Input from '@/components/ui/Input.vue'
@@ -401,9 +494,11 @@ import TableHeader from '@/components/ui/TableHeader.vue'
 import TableRow from '@/components/ui/TableRow.vue'
 import ToggleGroup from '@/components/ui/ToggleGroup.vue'
 import ExportHistory from '../exports/ExportHistory.vue'
+import { useSession } from '../identity/session'
 import { formatDate, formatDateTime } from '../shared/format'
 import AppIcon from '../ui/AppIcon.vue'
 import CursorPager from '../ui/CursorPager.vue'
+import DeckBatchConfirmDialog, { type DeckBatchMode } from './DeckBatchConfirmDialog.vue'
 import DeckLifecycleDialog from './DeckLifecycleDialog.vue'
 import DeckMetadataDialog from './DeckMetadataDialog.vue'
 import DeckRowActions from './DeckRowActions.vue'
@@ -411,7 +506,6 @@ import DeckTitle from './DeckTitle.vue'
 import { useDeckActions } from './use-deck-actions'
 import { deckStatusLabels, useDeckList } from './use-deck-list'
 
-const props = defineProps<{ recent?: boolean }>()
 const emit = defineEmits<{
   downloads: []
   open: [deckId: string, saveVersion?: boolean]
@@ -433,7 +527,7 @@ const layoutOptions = [
   { value: 'list', label: '列表', icon: 'list' },
 ]
 
-const list = useDeckList(!!props.recent)
+const list = useDeckList()
 const {
   canRead,
   items,
@@ -449,17 +543,80 @@ const {
   page,
 } = list
 const actions = useDeckActions({
-  recent: !!props.recent,
   ownerId: list.ownerId,
   canRead,
   items,
 })
 const { rows, canExportRead, metadata, lifecycle, exporting } = actions
 
+const session = useSession()
 const overview = ref<HTMLElement>(),
   layout = ref<'cards' | 'list'>('cards'),
-  notice = ref('')
+  notice = ref(''),
+  selectedIds = ref<string[]>([])
+const batchDialog = shallowRef<{
+  mode: DeckBatchMode
+  decks: Deck[]
+  trigger: HTMLElement | null
+} | null>(null)
 const target = (event: Event) => event.currentTarget as HTMLElement
+
+const selectedDecks = computed(() =>
+  items.value.filter((deck) => selectedIds.value.includes(deck.id))
+)
+const allPageSelected = computed(
+  () => !!rows.value.length && rows.value.every((row) => selectedIds.value.includes(row.deck.id))
+)
+const selectedTrashEligible = computed(() =>
+  selectedDecks.value.some(
+    (deck) => deck.status !== 'trashed' && actions.canLifecycle(deck, 'trash')
+  )
+)
+const selectedRestoreEligible = computed(() =>
+  selectedDecks.value.some(
+    (deck) => deck.status === 'trashed' && actions.canLifecycle(deck, 'restore')
+  )
+)
+const selectedPurgeEligible = computed(() =>
+  selectedDecks.value.some(
+    (deck) => deck.status === 'trashed' && actions.canLifecycle(deck, 'purge')
+  )
+)
+const canEmptyTrash = computed(
+  () =>
+    canRead.value &&
+    !!session.me?.personalActions.includes('deck.delete') &&
+    (status.value === 'trashed' || items.value.some((deck) => deck.status === 'trashed'))
+)
+function toggleAllPage(checked: unknown) {
+  selectedIds.value = checked === true ? rows.value.map((row) => row.deck.id) : []
+}
+function toggleDeckSelection(deckId: string, checked: unknown) {
+  const exists = selectedIds.value.includes(deckId)
+  if (checked === true && !exists) selectedIds.value = [...selectedIds.value, deckId]
+  else if (checked !== true && exists)
+    selectedIds.value = selectedIds.value.filter((id) => id !== deckId)
+}
+function openBatch(mode: DeckBatchMode, event: Event) {
+  batchDialog.value = {
+    mode,
+    decks: mode === 'purge_all' ? [] : selectedDecks.value,
+    trigger: event.currentTarget as HTMLElement,
+  }
+}
+function closeBatch() {
+  batchDialog.value = null
+}
+async function batchCompleted(summary: string) {
+  batchDialog.value = null
+  selectedIds.value = []
+  await list.refresh()
+  notice.value = summary
+}
+watch(items, (nextItems) => {
+  const visibleIds = new Set(nextItems.map((item) => item.id))
+  selectedIds.value = selectedIds.value.filter((id) => visibleIds.has(id))
+})
 
 function resize(value: number) {
   limit.value = value
@@ -512,7 +669,9 @@ onMounted(async () => {
     const deckNode = [
       ...(overview.value?.querySelectorAll<HTMLElement>('[data-deck-id]') ?? []),
     ].find((node) => node.dataset.deckId === deckId)
-    deckNode?.querySelector<HTMLElement>('button')?.focus({ preventScroll: true })
+    deckNode
+      ?.querySelector<HTMLElement>('button.cover-open, button:not([role="checkbox"])')
+      ?.focus({ preventScroll: true })
   }
 })
 

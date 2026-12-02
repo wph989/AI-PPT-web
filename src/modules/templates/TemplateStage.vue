@@ -6,7 +6,7 @@
     @keydown.right.prevent="select(index + 1)"
   >
     <nav
-      class="flex flex-col gap-4 overflow-y-auto border-r border-border bg-secondary/45 px-4 py-5"
+      class="template-thumbnails flex flex-col gap-4 overflow-y-auto border-r border-border bg-secondary px-4 py-5"
       aria-label="模板页面"
     >
       <button
@@ -16,7 +16,7 @@
         class="flex w-full shrink-0 flex-col rounded-xl border-2 p-1.5 text-left transition-colors cursor-pointer"
         :class="
           index === pageIndex
-            ? 'border-primary bg-primary/8 text-foreground'
+            ? 'border-primary bg-[var(--status-brand-bg)] text-foreground'
             : 'border-transparent bg-transparent text-muted-foreground hover:bg-card'
         "
         :aria-label="`预览第 ${pageIndex + 1} 页`"
@@ -28,11 +28,11 @@
       </button>
     </nav>
     <div
-      class="@container-[size] flex flex-col items-center justify-center gap-6 overflow-y-auto bg-secondary/35 p-8"
+      class="template-preview-area @container-[size] flex flex-col items-center justify-center gap-6 overflow-y-auto bg-[var(--editor-stage)] p-8"
       style="container-type: size"
     >
       <div
-        class="template-preview-canvas shrink-0 overflow-hidden rounded-xl border border-border bg-card shadow-md"
+        class="template-preview-canvas shrink-0 overflow-hidden rounded-xl ring-1 ring-black/[0.06] bg-card shadow-[0_12px_32px_rgba(0,0,0,0.08),0_2px_8px_rgba(0,0,0,0.04)]"
         :style="{ width: `min(100%, calc((100cqh - 76px) * ${view.width / view.height}))` }"
       >
         <ProposalPreviewSlide
@@ -42,7 +42,7 @@
           :height="view.height"
         />
       </div>
-      <nav class="flex items-center gap-5" aria-label="预览翻页">
+      <nav class="template-page-controls flex items-center gap-5" aria-label="预览翻页">
         <Button variant="outline" size="sm" :disabled="index === 0" @click="select(index - 1)">
           上一页
         </Button>

@@ -5,7 +5,7 @@
     <div class="grid items-start gap-6 md:grid-cols-[224px_minmax(0,1fr)]">
       <nav
         ref="navigation"
-        class="flex flex-col gap-1.5 rounded-2xl border border-border bg-surface-subtle p-3"
+        class="flex flex-col gap-1.5 rounded-xl border border-border bg-secondary p-3"
         aria-label="选择AI功能"
       >
         <div class="mb-1.5 flex items-center gap-2">
@@ -48,7 +48,7 @@
               'min-h-12 w-full justify-between gap-2 px-3 py-2 text-left font-normal border',
               editingKey === feature.key
                 ? 'border-[var(--status-brand-border)] bg-[var(--status-brand-bg)] text-[var(--status-brand-fg)] hover:bg-[var(--status-brand-bg)]'
-                : 'border-transparent hover:bg-card/80',
+                : 'border-transparent hover:bg-card',
             ]"
             @click="open(feature.key)"
           >
@@ -90,7 +90,7 @@
       </Card>
     </div>
     <p
-      class="rounded-xl border border-border bg-surface-subtle/60 px-4 py-2.5 text-xs leading-relaxed text-muted-foreground"
+      class="rounded-xl border border-border bg-secondary px-4 py-2.5 text-xs leading-relaxed text-muted-foreground"
     >
       模型停用或撤权会保留原绑定位置。调用按候选顺序、输入能力和预算选择模型。
     </p>

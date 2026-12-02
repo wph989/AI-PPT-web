@@ -27,7 +27,7 @@
         {{ proposal.impact === 'high' ? '高影响操作，需要确认。' : '低影响操作，仍需确认后写入。' }}
       </p>
 
-      <Accordion class="bg-secondary/35">
+      <Accordion class="bg-secondary">
         <AccordionItem
           value="patches"
           :title="`查看修改范围与内容（${proposal.patches.length} 项）`"

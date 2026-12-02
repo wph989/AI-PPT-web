@@ -9,7 +9,7 @@
   <button
     v-else
     type="button"
-    class="deck-title block max-w-full truncate bg-transparent border-0 p-0 text-left text-[15px] font-medium text-foreground hover:text-primary transition-colors cursor-pointer disabled:cursor-not-allowed disabled:opacity-60"
+    class="deck-title block max-w-full truncate bg-transparent border-0 p-0 text-left text-[15px] font-medium text-foreground hover:text-primary transition-colors cursor-pointer disabled:cursor-not-allowed disabled:text-muted-foreground"
     :title="row.openBlocked ? `${row.deck.title}（${row.openBlocked}）` : row.deck.title"
     :disabled="!!row.openBlocked"
     @click="emit('open')"

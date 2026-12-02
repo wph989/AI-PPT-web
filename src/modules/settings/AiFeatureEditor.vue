@@ -39,7 +39,7 @@
 
       <Card
         as="form"
-        class="feature-budget grid items-end gap-x-4 gap-y-3 bg-surface-subtle/50 p-4 sm:grid-cols-[minmax(0,1fr)_auto]"
+        class="feature-budget grid items-end gap-x-4 gap-y-3 bg-secondary p-4 sm:grid-cols-[minmax(0,1fr)_auto]"
         @submit.prevent="saveBudget"
       >
         <h3 class="sr-only">调用上限</h3>
@@ -170,7 +170,7 @@
       </form>
 
       <p
-        class="rounded-xl border border-border bg-surface-subtle/60 px-4 py-2.5 text-xs leading-relaxed text-muted-foreground"
+        class="rounded-xl border border-border bg-secondary px-4 py-2.5 text-xs leading-relaxed text-muted-foreground"
       >
         保存绑定不会调用模型或自动收费测试。
         <template v-if="featureKey === 'content_review'">实际画面检查还需图片输入能力。</template>

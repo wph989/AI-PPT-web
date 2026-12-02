@@ -13,6 +13,7 @@ import { useUnloadGuard } from '../shared/unload-guard'
 interface VersionEvents {
   /** 读到了这个版本的新状态：交给列表同步。 */
   updated(version: TemplateVersion): void
+  deleted?(versionId: string): void
   /** 当前账号已读不到这个版本。 */
   denied(): void
 }
@@ -285,6 +286,28 @@ export function useTemplateVersion(
     }
   }
 
+  async function remove() {
+    if (engaged.value || props.blocked || !props.canManage || !active) return
+    busy.value = true
+    error.value = ''
+    try {
+      const latest = await readVersion()
+      if (!active || !props.canManage) return
+      verify(latest)
+      await api.request(`/template-versions/${latest.id}`, {
+        method: 'DELETE',
+        etag: `"${latest.revision}"`,
+        workspaceId,
+      })
+      if (!active) return
+      on.deleted?.(latest.id)
+    } catch (failure) {
+      failed(failure, '删除版本失败')
+    } finally {
+      if (active) busy.value = false
+    }
+  }
+
   useUnloadGuard(() => mappingDirty.value || !!pending.value || previewPending.value)
   onBeforeUnmount(() => {
     active = false
@@ -315,5 +338,6 @@ export function useTemplateVersion(
     validate,
     publish,
     reconcile,
+    remove,
   }
 }

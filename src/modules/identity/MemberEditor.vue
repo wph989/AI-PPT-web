@@ -1,6 +1,6 @@
 <template>
   <section
-    class="mt-5 space-y-4 rounded-xl border border-border bg-secondary/35 p-5"
+    class="mt-5 space-y-4 rounded-xl border border-border bg-secondary p-5"
     aria-labelledby="member-edit-title"
     @keydown.esc.stop="close"
   >

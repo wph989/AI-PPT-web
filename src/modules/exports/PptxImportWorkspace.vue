@@ -205,13 +205,13 @@ onBeforeUnmount(() => {
   padding: 0;
   overflow-y: auto;
   scroll-padding-block: 16px;
-  border: 1px solid var(--ui-border);
-  border-radius: var(--ui-radius-dialog);
-  color: var(--ui-text);
-  background: var(--ui-white);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-2xl);
+  color: var(--foreground);
+  background: var(--card);
 }
 .pptx-import-workspace::backdrop {
-  background: var(--ui-backdrop);
+  background: rgba(29, 29, 31, 0.24);
 }
 header {
   display: flex;
@@ -222,13 +222,13 @@ header {
 }
 h2 {
   margin: 0;
-  font-size: var(--ui-text-title);
+  font-size: 21px;
   overflow-wrap: anywhere;
 }
 header p,
 .import-note {
-  color: var(--ui-muted);
-  font-size: var(--ui-text-control);
+  color: var(--muted-foreground);
+  font-size: 14px;
 }
 header p {
   margin: 6px 0 0;

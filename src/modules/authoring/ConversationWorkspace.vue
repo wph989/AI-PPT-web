@@ -4,25 +4,27 @@
       cn(
         'conversation-workspace flex flex-col min-h-0',
         editorOpen
-          ? 'editing fixed inset-0 z-20 bg-secondary'
-          : 'mx-auto w-full max-w-[1680px] px-[var(--workspace-gutter)] py-5 h-[calc(100dvh-54px)] gap-4'
+          ? 'editing fixed inset-0 z-20 bg-[var(--editor-stage)]'
+          : 'w-full h-[calc(100dvh-54px)] bg-background'
       )
     "
     :aria-labelledby="editorOpen ? 'editor-title' : 'conversation-title'"
   >
     <header
       v-show="!editorOpen"
-      class="conversation-heading flex shrink-0 items-center justify-between gap-4"
+      class="conversation-heading flex shrink-0 items-center justify-between gap-4 border-b border-border bg-background px-[var(--workspace-gutter)] py-3"
     >
       <div class="min-w-0 flex-1">
         <h1
           id="conversation-title"
           :title="snapshot?.deck.title"
-          class="text-xl font-semibold tracking-tight text-foreground line-clamp-2"
+          class="text-[20px] font-semibold tracking-[-0.02em] text-foreground line-clamp-2"
         >
           {{ deckTitle }}
         </h1>
-        <p class="mt-0.5 text-xs text-muted-foreground">与 AI 梳理内容，在画布工作室打磨每一页。</p>
+        <p class="mt-0.5 text-[13px] text-muted-foreground">
+          与 AI 梳理内容，在画布工作室打磨每一页。
+        </p>
       </div>
       <div class="flex shrink-0 items-center gap-2">
         <Button
@@ -49,27 +51,31 @@
         >
           导出 PPTX
         </Button>
-        <Button variant="outline" @click="returnToLibrary">返回工作台</Button>
+        <Button variant="ghost" @click="returnToLibrary">返回工作台</Button>
       </div>
     </header>
 
     <Alert
       v-if="error && !(editorOpen && !snapshot)"
       tone="error"
-      :class="editorOpen && 'mx-6 my-2'"
+      :class="editorOpen ? 'mx-6 my-2' : 'mx-[var(--workspace-gutter)] my-2'"
     >
       {{ error }}
     </Alert>
     <p
       v-if="notice"
       role="status"
-      class="text-sm text-emerald-700"
-      :class="editorOpen && 'mx-6 my-1'"
+      class="text-sm text-[var(--status-success-fg)]"
+      :class="editorOpen ? 'mx-6 my-1' : 'mx-[var(--workspace-gutter)] my-1'"
     >
       {{ notice }}
     </p>
 
-    <p v-if="!canRead" role="status" class="text-sm text-muted-foreground">
+    <p
+      v-if="!canRead"
+      role="status"
+      class="px-[var(--workspace-gutter)] py-6 text-sm text-muted-foreground"
+    >
       当前账号没有文稿会话读取权限。
     </p>
 
@@ -87,7 +93,11 @@
       </div>
     </div>
 
-    <p v-else-if="loading && !snapshot" role="status" class="text-sm text-muted-foreground">
+    <p
+      v-else-if="loading && !snapshot"
+      role="status"
+      class="px-[var(--workspace-gutter)] py-6 text-sm text-muted-foreground"
+    >
       正在恢复文稿与会话…
     </p>
 
@@ -98,7 +108,7 @@
           'conversation-columns flex-1 min-h-0',
           editorOpen
             ? 'editor-open flex flex-col'
-            : 'grid grid-cols-1 lg:grid-cols-[minmax(0,1.25fr)_minmax(360px,1fr)] gap-6 items-stretch',
+            : 'grid grid-cols-1 lg:grid-cols-[minmax(0,1fr)_minmax(380px,460px)] xl:grid-cols-[minmax(0,1fr)_minmax(400px,480px)] items-stretch',
           editorOpen && !sidePanelOpen && 'side-panel-collapsed'
         )
       "
@@ -130,7 +140,7 @@
 
         <SplitterResizeHandle
           v-show="sidePanelOpen"
-          class="relative w-px bg-border hover:bg-indigo-400 active:bg-indigo-500 transition-colors cursor-col-resize shrink-0"
+          class="relative w-px bg-border hover:bg-primary/60 active:bg-primary transition-colors cursor-col-resize shrink-0"
           aria-label="调整画布与协作区宽度"
           @dragging="(dragging) => dragging && (sideManuallyResized = true)"
         >
@@ -157,10 +167,10 @@
                 }
               : undefined
           "
-          class="flex flex-col min-h-0 bg-card"
+          class="flex flex-col min-h-0 bg-secondary"
         >
           <section
-            class="conversation-panel flex flex-col flex-1 min-h-0 overflow-hidden bg-card"
+            class="conversation-panel flex flex-col flex-1 min-h-0 overflow-hidden bg-background"
             aria-label="对话记录"
           >
             <ConversationSideTabs
@@ -215,28 +225,14 @@
                 画布尚有未确认编辑，请先保存正文，再确认应用提案。
               </Alert>
             </ConversationStream>
-            <ConversationComposer
+            <div
               v-show="assistantShown"
-              v-model:draft="draft"
-              v-model:attachments="attachments"
-              :compact="true"
-              :pending="!!pending"
-              :sending="sending"
-              :loading="loading"
-              :can-write="canWrite"
-              :can-edit-document="canEditDocument"
-              :task-running="!!task && !isTaskFinished(task)"
-              :awaiting-task="awaitingTask"
-              :knowledge-count="snapshot.sourcePolicy.policy.knowledgeBaseIds.length"
-              :template-selection="templateSelection"
-              @send="send()"
-              @retry="retry"
-              @open-knowledge="knowledgePickerOpen = true"
-              @clear-template="templateSelection = null"
+              id="studio-composer-host"
+              class="flex flex-[0_1_auto] min-h-0 max-h-[68%] flex-col"
             />
             <section
               v-show="sideTab === '对象'"
-              class="editor-side-content flex-1 min-h-0 overflow-y-auto bg-card"
+              class="editor-side-content flex-1 min-h-0 overflow-y-auto bg-secondary"
               id="side-panel-对象"
               role="tabpanel"
               aria-labelledby="side-tab-对象"
@@ -253,7 +249,7 @@
             </section>
             <section
               v-show="sideTab === '资料'"
-              class="editor-side-content flex-1 min-h-0 overflow-y-auto p-4 bg-card"
+              class="editor-side-content flex-1 min-h-0 overflow-y-auto p-4 bg-secondary"
               id="side-panel-资料"
               role="tabpanel"
               aria-labelledby="side-tab-资料"
@@ -266,9 +262,8 @@
       </SplitterGroup>
 
       <template v-else>
-        <Card
-          as="section"
-          class="conversation-panel flex flex-col min-h-0 overflow-hidden"
+        <section
+          class="conversation-panel flex flex-col min-h-0 overflow-hidden bg-background"
           aria-label="对话记录"
         >
           <ConversationStream
@@ -314,26 +309,34 @@
               提案应用结果尚未确认，已保留原操作身份；核对完成后才能应用其他提案。
             </Alert>
           </ConversationStream>
-          <ConversationComposer
-            v-model:draft="draft"
-            v-model:attachments="attachments"
-            :compact="false"
-            :pending="!!pending"
-            :sending="sending"
-            :loading="loading"
-            :can-write="canWrite"
-            :can-edit-document="canEditDocument"
-            :task-running="!!task && !isTaskFinished(task)"
-            :awaiting-task="awaitingTask"
-            :knowledge-count="snapshot.sourcePolicy.policy.knowledgeBaseIds.length"
-            :template-selection="templateSelection"
-            @send="send()"
-            @retry="retry"
-            @open-knowledge="knowledgePickerOpen = true"
-            @clear-template="templateSelection = null"
+          <div
+            id="expanded-composer-host"
+            class="flex flex-[0_1_auto] min-h-0 max-h-[68%] flex-col"
           />
-        </Card>
+        </section>
       </template>
+
+      <!-- 单实例保留输入草稿、附件面板展开态与已选知识库状态，在工作室与展开视图间仅移动节点。 -->
+      <Teleport :to="editorOpen ? '#studio-composer-host' : '#expanded-composer-host'" defer>
+        <ConversationComposer
+          v-model:draft="draft"
+          v-model:attachments="attachments"
+          :compact="editorOpen"
+          :pending="!!pending"
+          :sending="sending"
+          :loading="loading"
+          :can-write="canWrite"
+          :can-edit-document="canEditDocument"
+          :task-running="!!task && !isTaskFinished(task)"
+          :awaiting-task="awaitingTask"
+          :knowledge-count="snapshot.sourcePolicy.policy.knowledgeBaseIds.length"
+          :template-selection="templateSelection"
+          @send="send()"
+          @retry="retry"
+          @open-knowledge="knowledgePickerOpen = true"
+          @clear-template="templateSelection = null"
+        />
+      </Teleport>
 
       <!-- 编辑状态下文稿资料挪进右侧“资料”页签；同一个实例，草稿和读取状态不重置。 -->
       <Teleport to="#editor-document-tools" :disabled="!editorOpen" defer>
@@ -406,7 +409,6 @@ import {
 import { SplitterGroup, SplitterPanel, SplitterResizeHandle } from 'reka-ui'
 import Alert from '@/components/ui/Alert.vue'
 import Button from '@/components/ui/Button.vue'
-import Card from '@/components/ui/Card.vue'
 import { cn } from '@/lib/utils'
 import EditorStartup from '../editor/EditorStartup.vue'
 import { loadEditorWorkspace } from '../editor/load-editor-workspace'

@@ -53,7 +53,7 @@
         <div
           v-for="candidate in filtered"
           :key="candidate.modelKey"
-          class="catalog-choice px-3.5 py-2.5 transition-colors hover:bg-accent/50 focus-within:bg-accent/50"
+          class="catalog-choice px-3.5 py-2.5 transition-colors hover:bg-secondary focus-within:bg-secondary"
         >
           <Checkbox
             class="w-full items-start"

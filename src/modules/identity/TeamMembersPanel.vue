@@ -6,9 +6,10 @@
           id="members-title"
           ref="heading"
           tabindex="-1"
-          class="text-base font-semibold text-foreground focus:outline-none"
+          class="flex flex-wrap items-center gap-2 text-base font-semibold text-foreground focus:outline-none"
         >
-          {{ workspace.name }} · 成员
+          <span>{{ workspace.name }} · 成员</span>
+          <Badge v-if="workspace.status === 'disabled'" tone="warning">已停用</Badge>
         </h2>
         <p class="mt-1 text-sm text-muted-foreground">团队授权仅在该团队内生效。</p>
       </div>
@@ -23,7 +24,7 @@
           团队信息
         </Button>
         <Button
-          v-if="team.canManageMembers"
+          v-if="team.canManageMembers && workspace.status !== 'disabled'"
           size="sm"
           aria-label="＋ 添加团队成员"
           :aria-expanded="adding"
@@ -36,10 +37,13 @@
         </Button>
       </div>
     </div>
+    <Alert v-if="workspace.status === 'disabled'" tone="info" role="status">
+      当前团队已停用，停用期间不开放成员与业务协作；可在“团队信息”中重新启用或删除空团队。
+    </Alert>
     <form
       v-if="team.canManageTeam"
       v-show="renaming"
-      class="space-y-3 rounded-xl bg-secondary/45 p-4"
+      class="space-y-3 rounded-xl bg-secondary p-4"
       @submit.prevent="rename"
     >
       <div class="max-w-md space-y-1.5">
@@ -48,15 +52,64 @@
         </label>
         <Input :id="renameId" v-model="nameDraft" maxlength="120" required />
       </div>
-      <Button
-        variant="outline"
-        size="sm"
-        :disabled="!!renameReason"
-        :title="renameReason || undefined"
-        type="submit"
-      >
-        保存团队名称
-      </Button>
+      <div class="flex flex-wrap items-center gap-2">
+        <Button
+          variant="outline"
+          size="sm"
+          :disabled="!!renameReason"
+          :title="renameReason || undefined"
+          type="submit"
+        >
+          保存团队名称
+        </Button>
+        <Button
+          v-if="workspace.status !== 'disabled'"
+          variant="outline"
+          size="sm"
+          :disabled="page.busy || !!uncertainReason"
+          @click="team.toggleStatus('disabled')"
+        >
+          停用团队
+        </Button>
+        <Button
+          v-else
+          variant="outline"
+          size="sm"
+          :disabled="page.busy || !!uncertainReason"
+          @click="team.toggleStatus('active')"
+        >
+          重新启用团队
+        </Button>
+        <template v-if="confirmDeleteTeam">
+          <Button
+            variant="destructive"
+            size="sm"
+            :disabled="page.busy || !!uncertainReason"
+            @click="confirmDeleteEmptyTeam"
+          >
+            确认删除空团队
+          </Button>
+          <Button
+            variant="ghost"
+            size="sm"
+            :disabled="page.busy"
+            @click="confirmDeleteTeam = false"
+          >
+            取消
+          </Button>
+        </template>
+        <Button
+          v-else
+          variant="ghost"
+          size="sm"
+          class="text-destructive hover:bg-destructive/10 hover:text-destructive"
+          :disabled="page.busy || !!uncertainReason"
+          title="仅当团队名下无文稿、知识库、模板、AI配置、定时任务、资产及活跃任务时可删除"
+          @click="confirmDeleteTeam = true"
+        >
+          删除空团队
+        </Button>
+      </div>
     </form>
     <p v-if="team.loading" class="text-sm text-muted-foreground" role="status">正在读取团队成员…</p>
     <Alert v-if="team.loadError" tone="error">
@@ -217,6 +270,7 @@ const heading = ref<HTMLElement>(),
   filterId = useId()
 const renaming = ref(false),
   adding = ref(false),
+  confirmDeleteTeam = ref(false),
   nameDraft = ref(props.workspace.name),
   filter = ref('')
 const editing = shallowRef<Membership | null>(null),
@@ -259,6 +313,10 @@ const renameReason = computed(() => {
 
 function rename() {
   if (!renameReason.value) void props.team.rename(nameDraft.value.trim())
+}
+async function confirmDeleteEmptyTeam() {
+  confirmDeleteTeam.value = false
+  await props.team.removeTeam()
 }
 function memberLocked(reason: string) {
   editLock.value = reason

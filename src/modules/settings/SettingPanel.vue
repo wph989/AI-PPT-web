@@ -43,7 +43,11 @@
           <span v-if="!setting.manageable" class="text-xs text-muted-foreground">
             当前账号可以查看，修改需要管理权限。
           </span>
-          <span v-else-if="setting.dirty" class="text-xs text-amber-700" role="status">
+          <span
+            v-else-if="setting.dirty"
+            class="text-xs text-[var(--status-warning-fg)]"
+            role="status"
+          >
             有未保存的修改
           </span>
         </div>

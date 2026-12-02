@@ -12,4 +12,4 @@
 
 ## 共享界面模式（`src/modules/ui/`）
 
-- `ApplicationShell.vue`、`PageHeader.vue`、`SectionHeader.vue`、`FilterToolbar.vue`、`KeyValueList.vue`、`CursorPager.vue`、`LoadMoreButton.vue`、`AsyncViewState.vue`、`PermissionPicker.vue`、`AppIcon.vue`：组合 `src/components/ui/` 原语提供一致的页面骨架与通用交互结构。
+- `ApplicationShell.vue`、`PageHeader.vue`、`KeyValueList.vue`、`CursorPager.vue`、`LoadMoreButton.vue`、`AsyncViewState.vue`、`PermissionPicker.vue`、`AppIcon.vue`：组合 `src/components/ui/` 原语提供一致的页面骨架与通用交互结构。

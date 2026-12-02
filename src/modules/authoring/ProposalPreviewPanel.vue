@@ -29,7 +29,7 @@
         <figure
           v-for="(slide, index) in view.slides"
           :key="slide.id"
-          class="space-y-2 rounded-xl border border-border bg-secondary/40 p-2.5"
+          class="space-y-2 rounded-xl border border-border bg-secondary p-2.5"
         >
           <figcaption
             class="text-xs font-medium"
@@ -247,11 +247,11 @@ figure {
 }
 figcaption {
   margin-bottom: 8px;
-  color: var(--ui-text);
+  color: var(--foreground);
   font-weight: 600;
 }
 .deleted-range {
-  color: var(--el-color-danger);
+  color: var(--destructive);
 }
 .structure-summary,
 .order-summary,

@@ -120,13 +120,15 @@ mark.active {
   background-color: #ff9632;
 }
 
-input,
-button,
-select,
-optgroup,
-textarea {
-  color: inherit;
-  font-family: inherit;
+@layer base {
+  input,
+  button,
+  select,
+  optgroup,
+  textarea {
+    color: inherit;
+    font-family: inherit;
+  }
 }
 
 ::-webkit-scrollbar {

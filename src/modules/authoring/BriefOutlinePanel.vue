@@ -20,7 +20,7 @@
     </header>
     <p v-if="busy" role="status" class="text-xs text-muted-foreground">正在核对简报与大纲…</p>
     <Alert v-if="error" tone="error">{{ error }}</Alert>
-    <p v-if="notice" role="status" class="text-xs text-emerald-700">{{ notice }}</p>
+    <p v-if="notice" role="status" class="text-xs text-[var(--status-success-fg)]">{{ notice }}</p>
     <p v-if="readonly" class="text-xs text-muted-foreground">生成期间只读，可在对话中调整要求。</p>
 
     <Alert v-if="editing && !pending && !editEtag" tone="info" live-role="status">
@@ -181,7 +181,7 @@
               <article
                 v-for="(item, index) in outlineDraft.pages"
                 :key="item.clientItemId"
-                class="rounded-xl border border-border bg-secondary/35 p-3 space-y-2.5"
+                class="rounded-xl border border-border bg-secondary p-3 space-y-2.5"
               >
                 <strong class="block text-xs font-semibold text-foreground"
                   >第 {{ index + 1 }} 页</strong
@@ -253,7 +253,7 @@
               <li
                 v-for="item in outline.content.pages"
                 :key="item.clientItemId"
-                class="rounded-lg bg-secondary/45 px-3 py-2 space-y-1"
+                class="rounded-lg bg-secondary px-3 py-2 space-y-1"
               >
                 <strong class="block text-foreground font-medium">{{ item.title }}</strong>
                 <p class="text-muted-foreground">{{ item.purpose }}</p>
@@ -647,7 +647,7 @@ onBeforeUnmount(() => {
 </script>
 <style scoped>
 .brief-outline-panel {
-  border-block: 1px solid var(--ui-border);
+  border-block: 1px solid var(--border);
   padding-block: 16px;
 }
 .panel-heading,
@@ -665,7 +665,7 @@ onBeforeUnmount(() => {
   margin-top: 16px;
 }
 .brief-outline-collapse :deep(.el-collapse-item__header) {
-  font-size: var(--ui-text-subtitle);
+  font-size: 16px;
   font-weight: 600;
 }
 label {
@@ -688,8 +688,8 @@ dl {
   margin-block: 12px;
 }
 dt {
-  color: var(--ui-muted);
-  font-size: var(--ui-text-sm);
+  color: var(--muted-foreground);
+  font-size: 13px;
   margin-top: 8px;
 }
 dd {
@@ -702,9 +702,9 @@ dd {
 .outline-item {
   margin-block: 12px;
   padding: 12px;
-  background: var(--ui-surface);
-  border: 1px solid var(--ui-border);
-  border-radius: var(--ui-radius);
+  background: var(--secondary);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-xl);
 }
 .outline-list {
   padding-left: 24px;

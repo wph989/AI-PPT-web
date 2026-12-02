@@ -348,7 +348,7 @@ for (const team of [false, true]) {
     const dialog = page.getByRole('dialog', { name: '新建演示文稿' })
     await expect(dialog).toContainText(a)
     await page.getByLabel('文稿名称', { exact: true }).fill('固定版本新稿')
-    await page.getByRole('button', { name: '从模板创建文稿', exact: true }).click()
+    await page.getByRole('button', { name: '基于模板新建', exact: true }).click()
     await expect(dialog.getByRole('alert')).toBeVisible()
     await dialog.getByRole('button', { name: '关闭', exact: true }).click()
     await page.reload()

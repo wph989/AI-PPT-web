@@ -3,43 +3,52 @@
 
 @custom-variant dark (&:where(.dark, .dark *));
 
-/* Gamma / Notion AI 温润纸面工作室色彩与语义 Token 体系 */
+/* Apple Studio（Keynote / macOS）冷静工作室设计 Token 体系，对齐 DESIGN.md */
 :root {
-  --background: #fbfbfa;
-  --foreground: #1a1917;
+  --background: #ffffff;
+  --foreground: #1d1d1f;
   --card: #ffffff;
-  --card-foreground: #1a1917;
+  --card-foreground: #1d1d1f;
   --popover: #ffffff;
-  --popover-foreground: #1a1917;
-  --primary: #4f46e5;
-  --primary-hover: #4338ca;
+  --popover-foreground: #1d1d1f;
+  --primary: #0066cc;
+  --primary-hover: #005bbf;
+  --primary-active: #004c9e;
   --primary-foreground: #ffffff;
-  --secondary: #f3f1ec;
-  --secondary-foreground: #292524;
-  --muted: #f3f1ec;
-  --muted-foreground: #666159;
-  --accent: #f3f1ec;
-  --accent-foreground: #1a1917;
-  --destructive: #dc2626;
+  --secondary: #f5f5f7;
+  --secondary-foreground: #1d1d1f;
+  --muted: #f5f5f7;
+  --muted-foreground: #636366;
+  --accent: #eeeef0;
+  --accent-foreground: #1d1d1f;
+  --destructive: #c62828;
+  --destructive-hover: #a81e1e;
   --destructive-foreground: #ffffff;
-  --border: #eae7e1;
-  --input: #e2dfd7;
-  --ring: #4f46e5;
-  --radius: 0.625rem;
+  --border: #e5e5ea;
+  --input: #d2d2d7;
+  --ring: #0066cc;
+  --radius: 0.75rem;
 
-  /* 状态与反馈语义变量 */
-  --status-brand-fg: #4338ca;
-  --status-brand-bg: #eef2ff;
-  --status-brand-border: #c7d2fe;
-  --status-success-fg: #15803d;
-  --status-success-bg: #f0fdf4;
-  --status-success-border: #bbf7d0;
-  --status-warning-fg: #b45309;
-  --status-warning-bg: #fffbeb;
-  --status-warning-border: #fde68a;
-  --status-danger-fg: #b91c1c;
-  --status-danger-bg: #fef2f2;
-  --status-danger-border: #fecaca;
+  /* Apple 语义层级与物理阻尼变量 */
+  --text-secondary: #424245;
+  --disabled-bg: #eaeaee;
+  --disabled-text: #48484a;
+  --editor-stage: #efeff2;
+  --ease-apple: cubic-bezier(0.32, 0.72, 0, 1);
+
+  /* 状态与反馈语义变量（全量校对 WCAG 2.2 AA >= 4.9:1） */
+  --status-brand-fg: #005bbf;
+  --status-brand-bg: #eaf2fd;
+  --status-brand-border: #bdd8fa;
+  --status-success-fg: #1b7a34;
+  --status-success-bg: #eaf7ee;
+  --status-success-border: #bee5c8;
+  --status-warning-fg: #9a5b00;
+  --status-warning-bg: #fef4e2;
+  --status-warning-border: #f5d8a8;
+  --status-danger-fg: #c62828;
+  --status-danger-bg: #feecec;
+  --status-danger-border: #f7c4c4;
 
   /* 工作区留白标尺：适配 1440 / 1920 / 2560 桌面视口 */
   --workspace-gutter: clamp(24px, 3vw, 48px);
@@ -66,18 +75,22 @@
   --color-border: var(--border);
   --color-input: var(--input);
   --color-ring: var(--ring);
-  --radius-sm: calc(var(--radius) - 4px);
-  --radius-md: calc(var(--radius) - 2px);
-  --radius-lg: var(--radius);
-  --radius-xl: calc(var(--radius) + 4px);
+  /* 严格共轴圆角尺：6px / 8px / 10px / 12px / 16px */
+  --radius-sm: 6px;
+  --radius-md: 8px;
+  --radius-lg: 10px;
+  --radius-xl: 12px;
+  --radius-2xl: 16px;
 }
 
 @layer base {
   html {
     font-size: 16px;
+    color-scheme: light;
+    accent-color: var(--primary);
   }
 
-  * {
+  :where(hr, table, th, td, fieldset) {
     border-color: var(--border);
   }
 
@@ -85,16 +98,18 @@
     background-color: var(--background);
     color: var(--foreground);
     font-family:
-      'Inter',
-      'PingFang SC',
-      'Hiragino Sans GB',
-      'Microsoft YaHei',
-      system-ui,
-      -apple-system,
-      sans-serif;
-    line-height: 1.5;
+      -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'PingFang SC', 'Segoe UI',
+      'Microsoft YaHei', sans-serif;
+    line-height: 1.55;
     -webkit-font-smoothing: antialiased;
     overflow-x: clip;
+    scrollbar-color: #c7c7cc transparent;
+    scrollbar-width: auto;
+  }
+
+  ::selection {
+    background-color: rgba(0, 102, 204, 0.16);
+    color: var(--foreground);
   }
 
   h1,
@@ -112,11 +127,6 @@
     outline-offset: 2px;
   }
 
-  .composer-options
-    :where(a, button, input, select, textarea, [tabindex], [role='checkbox']):focus-visible {
-    outline-offset: -3px;
-  }
-
   /* 遵循现代 Web 模态滚动 containment，阻止背景滚动链式传导 */
   dialog:modal {
     overscroll-behavior: contain;
@@ -126,6 +136,22 @@
     overflow: hidden;
     overscroll-behavior: contain;
   }
+}
+
+/* 滚动作图剪裁区内控件统一向内收拢焦点环，避免轮廓被容器边裁掉 */
+.composer-options
+  :where(
+    a,
+    button,
+    input,
+    select,
+    textarea,
+    [tabindex],
+    [role='checkbox'],
+    [role='combobox']
+  ):focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: -3px;
 }
 
 /* 跳转到主要内容的无障碍快捷链接 */
@@ -141,12 +167,24 @@
   font-size: 14px;
   font-weight: 500;
   clip-path: inset(50%);
-  transition: top 0.15s ease;
+  transition: top 160ms var(--ease-apple);
 }
 
+.skip-link:focus,
 .skip-link:focus-visible {
   top: 12px;
   clip-path: none;
+}
+
+/* 高对比度强迫色模式兜底，不依赖阴影与背景透明层 */
+@media (forced-colors: active) {
+  :where(a, button, input, select, textarea, [tabindex]):focus-visible {
+    outline: 2px solid Highlight;
+  }
+
+  .skip-link {
+    border: 1px solid ButtonText;
+  }
 }
 
 /* 尊重系统减弱动效偏好 */

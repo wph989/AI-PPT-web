@@ -1,6 +1,6 @@
 <template>
   <section
-    class="my-4 space-y-3 rounded-xl border border-border bg-secondary/45 p-5"
+    class="my-4 space-y-3 rounded-xl border border-border bg-secondary p-5"
     aria-labelledby="source-rename-title"
   >
     <div>

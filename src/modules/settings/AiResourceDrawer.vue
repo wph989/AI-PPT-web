@@ -9,7 +9,7 @@
     @dismiss="emit('close')"
   >
     <header
-      class="sticky -top-5 z-10 -mx-6 -mt-5 mb-5 flex items-center justify-between gap-4 border-b border-border bg-card/95 px-6 py-4 backdrop-blur-xs"
+      class="sticky -top-5 z-10 -mx-6 -mt-5 mb-5 flex items-center justify-between gap-4 border-b border-border bg-white/88 px-6 py-4 backdrop-blur-xl backdrop-saturate-180"
     >
       <DialogTitle
         :id="titleId"

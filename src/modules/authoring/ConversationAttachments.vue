@@ -21,7 +21,7 @@
         <li
           v-for="item in modelValue"
           :key="item.assetId"
-          class="flex items-center justify-between gap-2 rounded-lg border border-border bg-secondary/40 px-2.5 py-1.5"
+          class="flex items-center justify-between gap-2 rounded-lg border border-border bg-secondary px-2.5 py-1.5"
         >
           <span class="truncate"
             >{{ item.title }} · {{ item.filename }} · 版本 {{ item.version }}</span
@@ -40,7 +40,7 @@
         <li
           v-for="item in selectedLibraries"
           :key="item.id"
-          class="flex items-center justify-between gap-2 rounded-lg border border-indigo-200 bg-indigo-50/50 px-2.5 py-1.5"
+          class="flex items-center justify-between gap-2 rounded-md border border-[var(--status-brand-border)] bg-[var(--status-brand-bg)] px-2.5 py-1.5 text-[var(--status-brand-fg)]"
         >
           <span class="truncate">{{ item.name }} · 整个知识库</span>
           <Button
@@ -70,6 +70,29 @@
       </Button>
 
       <div v-if="opened" class="space-y-3 pt-1">
+        <div class="flex flex-wrap items-end gap-2">
+          <div class="min-w-[160px] flex-1 space-y-1">
+            <label :for="scopeSelectId" class="text-xs font-medium text-foreground">
+              知识库范围
+            </label>
+            <Select
+              :id="scopeSelectId"
+              v-model="scope"
+              :options="scopeOptions"
+              size="sm"
+              class="w-full"
+              :disabled="busy || disabled || uploadLocked"
+              @update:model-value="changeScope"
+            />
+          </div>
+          <LoadMoreButton
+            v-if="session.workspaceCursor"
+            :disabled="session.busy || busy || disabled || uploadLocked"
+            @click="session.moreWorkspaces"
+          >
+            加载更多团队
+          </LoadMoreButton>
+        </div>
         <div class="flex flex-wrap items-center gap-2">
           <Button
             variant="outline"
@@ -86,12 +109,22 @@
             :disabled="disabled || busy || uploadLocked"
             @click="openKnowledge"
           >
-            新建个人知识库
+            {{ workspaceId ? '新建团队知识库' : '新建个人知识库' }}
           </Button>
         </div>
 
-        <p v-if="!busy && !error && !libraries.length" class="text-xs text-muted-foreground">
-          还没有可选择的个人知识库，可新建后上传资料。
+        <p v-if="!scopeChecking && !canRead" class="text-xs text-muted-foreground">
+          当前范围缺少知识库、资料或资产读取权限，可切换其他范围。
+        </p>
+        <p
+          v-else-if="!busy && !scopeChecking && !error && !libraries.length"
+          class="text-xs text-muted-foreground"
+        >
+          {{
+            workspaceId
+              ? '当前团队下还没有可选择的共享知识库。'
+              : '还没有可选择的个人知识库，可新建后上传资料。'
+          }}
         </p>
 
         <div class="grid gap-1.5">
@@ -103,7 +136,7 @@
             placeholder="请选择知识库"
             size="sm"
             class="w-full"
-            :disabled="busy || disabled || uploadLocked"
+            :disabled="busy || scopeChecking || disabled || uploadLocked || !canRead"
             @update:model-value="updateLibrary"
           />
         </div>
@@ -185,7 +218,7 @@
 
         <div
           v-if="versionSource"
-          class="rounded-xl border border-border bg-secondary/35 p-3 space-y-2"
+          class="rounded-xl border border-border bg-secondary p-3 space-y-2"
         >
           <h4 class="text-xs font-semibold text-foreground">
             {{ versionSource.title }} · 原件版本
@@ -237,7 +270,7 @@
     <KnowledgeEditor
       v-if="knowledgeOpen"
       :knowledge-id="null"
-      :workspace-id="null"
+      :workspace-id="workspaceId"
       :actions="actions"
       @close="closeKnowledge"
       @changed="knowledgeChanged = true"
@@ -269,6 +302,7 @@ import type {
   SourceList,
   SourceVersion,
   SourceVersionList,
+  Workspace,
 } from '@aippt/protocol/types'
 import { api } from '../shared/api'
 import { useAppendList } from '../shared/cursor-list'
@@ -291,8 +325,20 @@ const emit = defineEmits<{
 }>()
 const session = useSession(),
   ownerId = session.me?.user.id
-const librarySelectId = useId()
-const actions = computed(() => session.me?.personalActions ?? [])
+const librarySelectId = useId(),
+  scopeSelectId = useId()
+const scope = ref('personal'),
+  teamActions = ref<string[]>([]),
+  scopeError = ref(''),
+  scopeChecking = ref(false)
+const workspaceId = computed(() => (scope.value === 'personal' ? null : scope.value))
+const scopeOptions = computed(() => [
+  { label: '个人资料', value: 'personal' },
+  ...session.workspaces.map((team) => ({ label: `团队：${team.name}`, value: team.id })),
+])
+const actions = computed(() =>
+  workspaceId.value ? teamActions.value : (session.me?.personalActions ?? [])
+)
 const canRead = computed(
   () =>
     session.me?.user.id === ownerId &&
@@ -377,14 +423,17 @@ const {
 } = useAppendList<KnowledgeBase>({
   canRead: readable,
   read: async (cursor) => {
+    const scopeId = workspaceId.value
     const { data } = await api.request<KnowledgeList>(`/knowledge-bases?${page(cursor)}`, {
       schema: 'KnowledgeList',
+      ...(scopeId ? { workspaceId: scopeId } : {}),
     })
-    // 消息没有团队上下文时只附加本人私有资料，避免把其他团队身份带入个人任务。
     return {
       ...data,
-      items: data.items.filter(
-        (item) => item.visibility === 'private' && item.workspaceId === null
+      items: data.items.filter((item) =>
+        scopeId
+          ? item.visibility === 'workspace' && item.workspaceId === scopeId
+          : item.visibility === 'private' && item.workspaceId === null
       ),
     }
   },
@@ -407,6 +456,7 @@ const {
         `/knowledge-bases/${library.value!.id}/documents?${page(cursor)}`,
         {
           schema: 'SourceList',
+          ...(library.value!.workspaceId ? { workspaceId: library.value!.workspaceId } : {}),
         }
       )
     ).data,
@@ -428,7 +478,10 @@ const {
     (
       await api.request<SourceVersionList>(
         `/source-documents/${versionSource.value!.id}/versions?${page(cursor)}`,
-        { schema: 'SourceVersionList' }
+        {
+          schema: 'SourceVersionList',
+          ...(library.value?.workspaceId ? { workspaceId: library.value.workspaceId } : {}),
+        }
       )
     ).data,
   key: (item) => item.id,
@@ -436,7 +489,42 @@ const {
 })
 // 三份列表逐级依附：任何一份在读时整块暂停操作，免得读到一半又切换了上一级。
 const busy = computed(() => librariesBusy.value || sourcesBusy.value || versionsBusy.value)
-const error = computed(() => librariesError.value || sourcesError.value || versionsError.value)
+const error = computed(
+  () => scopeError.value || librariesError.value || sourcesError.value || versionsError.value
+)
+let scopeRequest = 0
+async function changeScope(value: string | number) {
+  const next = String(value || 'personal')
+  const request = ++scopeRequest
+  scope.value = next
+  teamActions.value = []
+  scopeError.value = ''
+  libraryId.value = ''
+  closeVersions()
+  clearSources()
+  clearLibraries()
+  uploadOpen.value = false
+  if (next === 'personal') {
+    scopeChecking.value = false
+    if (opened.value) await loadLibraries(false)
+    return
+  }
+  scopeChecking.value = true
+  try {
+    const { data } = await api.request<Workspace>(`/workspaces/${next}`, {
+      workspaceId: next,
+      schema: 'Workspace',
+    })
+    if (!active || request !== scopeRequest || scope.value !== next) return
+    teamActions.value = data.actions
+    scopeChecking.value = false
+    if (opened.value && canRead.value) await loadLibraries(false)
+  } catch (failure) {
+    if (!active || request !== scopeRequest) return
+    scopeChecking.value = false
+    scopeError.value = failure instanceof Error ? failure.message : '团队权限读取失败。'
+  }
+}
 function openUpload(event: Event) {
   if (props.disabled || uploadLocked.value || !canManage.value) return
   uploadTrigger = event.currentTarget as HTMLElement
@@ -490,6 +578,18 @@ async function loadVersions(source: SourceDocument, append = false) {
 function attachReason(version: SourceVersion) {
   if (props.modelValue.some((entry) => entry.assetId === version.assetId)) return '已附加此版本'
   if (version.state !== 'ready') return '原件尚未解析完成'
+  const currentTeam = library.value?.workspaceId ?? null
+  // 消息任务共享一个附件范围，首页来源策略支持组合个人库和一个团队。
+  if (
+    !props.selectedLibraries &&
+    props.modelValue.some((entry) => (entry.workspaceId ?? null) !== currentTeam)
+  )
+    return '单条消息的附件须来自同一个范围'
+  if (
+    currentTeam &&
+    props.modelValue.some((entry) => entry.workspaceId && entry.workspaceId !== currentTeam)
+  )
+    return '单条消息只能附加个人资料与同一个团队的资料'
   // 整库范围里给已附加的资料换版本不占新名额。
   const replacing =
     !!props.selectedLibraries &&
@@ -517,6 +617,7 @@ function select(version: SourceVersion) {
       title: versionSource.value.title,
       filename: version.assetName,
       version: version.version,
+      workspaceId: library.value?.workspaceId ?? null,
     },
   ])
 }
@@ -552,7 +653,7 @@ onBeforeUnmount(() => {
 })
 watch(canRead, (allowed) => {
   if (allowed) return
-  opened.value = false
+  if (!workspaceId.value || session.me?.user.id !== ownerId) opened.value = false
   uploadOpen.value = false
   closeVersions()
   clearSources()
@@ -560,29 +661,7 @@ watch(canRead, (allowed) => {
 })
 </script>
 <style scoped>
-.attachment-picker {
-  margin-block: 16px;
-  padding: 16px;
-  border: 1px solid var(--ui-border);
-  border-radius: var(--ui-radius);
-}
-.attachment-picker h3 {
-  margin-top: 0;
-}
 .attachment-picker li {
-  margin-block: 10px;
   overflow-wrap: anywhere;
-}
-.attachment-picker :deep(.el-button) {
-  margin: 4px;
-}
-.attachment-picker label[for] {
-  display: block;
-  margin: 16px 0 8px;
-}
-.library-scope {
-  display: flex;
-  align-items: center;
-  margin: 16px 0;
 }
 </style>

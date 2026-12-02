@@ -2,7 +2,7 @@
   <AvatarRoot
     :class="
       cn(
-        'relative inline-flex shrink-0 overflow-hidden rounded-full bg-primary/12 text-primary font-semibold items-center justify-center select-none',
+        'relative inline-flex shrink-0 overflow-hidden rounded-full bg-[var(--status-brand-bg)] text-[var(--status-brand-fg)] font-semibold items-center justify-center select-none',
         sizeClass,
         props.class
       )

@@ -13,7 +13,7 @@
       >
     </header>
     <p v-if="error" class="text-xs text-destructive font-medium" role="alert">{{ error }}</p>
-    <p v-if="notice" role="status" class="text-xs text-emerald-700">{{ notice }}</p>
+    <p v-if="notice" role="status" class="text-xs text-[var(--status-success-fg)]">{{ notice }}</p>
     <p v-if="loading && !envelope" role="status" class="text-xs text-muted-foreground">
       正在读取后台页面草稿…
     </p>
@@ -120,12 +120,16 @@
           >当前账号缺少页面候选上传或编辑权限。</span
         >
       </div>
-      <p v-if="envelope.receipt.state === 'checking'" class="text-xs text-amber-700" role="status">
+      <p
+        v-if="envelope.receipt.state === 'checking'"
+        class="text-xs text-[var(--status-warning-fg)]"
+        role="status"
+      >
         实际画面检查尚未完成，当前候选尚未写入正文。
       </p>
       <p
         v-if="envelope.receipt.state === 'repair_required'"
-        class="text-xs text-amber-700"
+        class="text-xs text-[var(--status-warning-fg)]"
         role="status"
       >
         {{
@@ -162,7 +166,7 @@
       </p>
       <p
         v-if="envelope.receipt.state === 'adopted'"
-        class="text-xs font-medium text-emerald-700"
+        class="text-xs font-medium text-[var(--status-success-fg)]"
         role="status"
       >
         页面候选已采用并保存到当前文稿。
@@ -173,10 +177,10 @@
       >
         任务当前只读，恢复后才能提交新的转换反馈。
       </p>
-      <p v-if="pending" class="text-xs text-amber-700" role="status">
+      <p v-if="pending" class="text-xs text-[var(--status-warning-fg)]" role="status">
         反馈结果待确认，已保留原请求。核对完成前不会提交新反馈。
       </p>
-      <p v-if="pendingCandidate" class="text-xs text-amber-700" role="status">
+      <p v-if="pendingCandidate" class="text-xs text-[var(--status-warning-fg)]" role="status">
         候选提交结果待确认，已保留原请求身份；核对完成前不会重复上传或提交。
       </p>
     </template>
@@ -908,9 +912,9 @@ onBeforeUnmount(stop)
 .page-draft-panel {
   margin: 22px 0;
   padding: 20px;
-  border: 1px solid var(--ui-border);
-  border-radius: var(--ui-radius);
-  background: var(--ui-surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-xl);
+  background: var(--card);
 }
 .draft-heading {
   display: flex;
@@ -920,7 +924,7 @@ onBeforeUnmount(stop)
 }
 .draft-heading h3 {
   margin: 0;
-  font-size: var(--ui-text-title);
+  font-size: 17px;
 }
 .draft-heading p {
   margin: 8px 0 0;
@@ -936,9 +940,9 @@ onBeforeUnmount(stop)
 .conversion-issues li {
   padding: 12px;
   margin-top: 8px;
-  background: var(--ui-warning-bg);
-  border: 1px solid var(--ui-warning-border);
-  border-radius: var(--ui-radius-control);
+  background: var(--status-warning-bg);
+  border: 1px solid var(--status-warning-border);
+  border-radius: var(--radius-md);
   overflow-wrap: anywhere;
 }
 .conversion-issues p {
@@ -952,26 +956,26 @@ onBeforeUnmount(stop)
   width: 100%;
   margin-top: 16px;
   /* 描边不参与图像尺寸，窄资料栏里也保持原始页面比例。 */
-  outline: 1px solid var(--ui-border);
+  outline: 1px solid var(--border);
 }
 .pending-notice {
   padding: 12px;
-  border: 1px solid var(--ui-border);
-  border-radius: var(--ui-radius-control);
-  background: var(--ui-brand-tint);
+  border: 1px solid var(--status-brand-border);
+  border-radius: var(--radius-md);
+  background: var(--status-brand-bg);
 }
 .review-options {
   margin: 16px 0;
   padding: 12px 16px;
-  border: 1px solid var(--ui-border);
-  border-radius: var(--ui-radius);
-  background: var(--ui-white);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-xl);
+  background: var(--card);
 }
 .review-options label {
   display: flex;
   align-items: center;
   gap: 8px;
-  color: var(--ui-text);
+  color: var(--foreground);
 }
 .review-options p {
   margin: 8px 0 0;

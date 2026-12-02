@@ -23,7 +23,7 @@ const attrs = useAttrs()
 const alertVariants = cva('flex items-start gap-3 rounded-xl border px-4 py-3 text-sm my-3', {
   variants: {
     tone: {
-      info: 'border-[var(--status-brand-border)] bg-[var(--status-brand-bg)]/70 text-[var(--status-brand-fg)]',
+      info: 'border-[var(--status-brand-border)] bg-[var(--status-brand-bg)] text-[var(--status-brand-fg)]',
       success:
         'border-[var(--status-success-border)] bg-[var(--status-success-bg)] text-[var(--status-success-fg)]',
       warning:

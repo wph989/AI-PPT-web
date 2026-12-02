@@ -26,26 +26,28 @@
 
   <section
     v-else
-    class="async-view-state mx-auto max-w-2xl px-[var(--workspace-gutter)] py-10 space-y-4 text-sm text-muted-foreground"
+    class="async-view-state mx-auto w-full max-w-[1680px] px-[var(--workspace-gutter)] py-10"
     :aria-busy="!failed"
   >
-    <template v-if="failed">
-      <Alert tone="error" :title="`${label}加载失败`">
-        可能是网络中断，或页面刚发布了新版本。重试仍然失败时，请刷新页面。
-      </Alert>
-      <div class="flex items-center gap-2">
-        <Button @click="emit('retry')">重试</Button>
-      </div>
-    </template>
-    <template v-else>
-      <div class="space-y-3">
-        <Skeleton class="h-5 w-1/3" />
-        <Skeleton class="h-4 w-full" />
-        <Skeleton class="h-4 w-5/6" />
-        <Skeleton class="h-4 w-2/3" />
-      </div>
-      <p role="status">正在加载{{ label }}…</p>
-    </template>
+    <div class="max-w-2xl space-y-4 text-sm text-muted-foreground">
+      <template v-if="failed">
+        <Alert tone="error" :title="`${label}加载失败`">
+          可能是网络中断，或页面刚发布了新版本。重试仍然失败时，请刷新页面。
+        </Alert>
+        <div class="flex items-center gap-2">
+          <Button @click="emit('retry')">重试</Button>
+        </div>
+      </template>
+      <template v-else>
+        <div class="space-y-3">
+          <Skeleton class="h-5 w-1/3" />
+          <Skeleton class="h-4 w-full" />
+          <Skeleton class="h-4 w-5/6" />
+          <Skeleton class="h-4 w-2/3" />
+        </div>
+        <p role="status">正在加载{{ label }}…</p>
+      </template>
+    </div>
   </section>
 </template>
 <script setup lang="ts">

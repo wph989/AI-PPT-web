@@ -20,7 +20,7 @@
 
       <template v-if="call && chain">
         <dl
-          class="grid gap-3 rounded-xl border border-border bg-surface-subtle/60 p-4 sm:grid-cols-2 lg:grid-cols-3 text-sm"
+          class="grid gap-3 rounded-xl border border-border bg-secondary p-4 sm:grid-cols-2 lg:grid-cols-3 text-sm"
         >
           <div class="space-y-0.5 min-w-0">
             <dt class="text-xs text-muted-foreground">调用身份</dt>
@@ -80,7 +80,7 @@
                 :class="[
                   'p-4 space-y-3',
                   request.id === callId
-                    ? 'border-[var(--status-brand-border)] bg-[var(--status-brand-bg)]/35'
+                    ? 'border-[var(--status-brand-border)] bg-[var(--status-brand-bg)]'
                     : '',
                 ]"
               >

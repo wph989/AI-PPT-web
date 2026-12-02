@@ -9,7 +9,7 @@
     </PanelHeading>
     <p
       v-if="!access.aiPolicyRead.value"
-      class="rounded-xl border border-border bg-surface-subtle px-4 py-3 text-[13px] text-muted-foreground"
+      class="rounded-xl border border-border bg-secondary px-4 py-3 text-[13px] text-muted-foreground"
       role="status"
     >
       当前账号没有读取模型策略的权限。

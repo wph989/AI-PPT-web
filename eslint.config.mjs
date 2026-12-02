@@ -1,11 +1,28 @@
+import { resolve } from 'node:path'
 import eslint from '@eslint/js'
 import prettier from 'eslint-config-prettier'
 import vue from 'eslint-plugin-vue'
 import globals from 'globals'
-import { defineConfigWithVueTs, vueTsConfigs } from '@vue/eslint-config-typescript'
+import {
+  configureVueProject,
+  defineConfigWithVueTs,
+  vueTsConfigs,
+} from '@vue/eslint-config-typescript'
+
+// 仅从 src 目录分组检索 .vue 文件，避免根目录存在测试/损坏目录时触发无关目录扫描。
+configureVueProject({ rootDir: resolve(import.meta.dirname, 'src') })
 
 export default defineConfigWithVueTs(
-  { ignores: ['node_modules/**', 'dist/**', 'coverage/**', 'test-results/**'] },
+  {
+    ignores: [
+      '**/node_modules',
+      '**/dist',
+      '**/coverage',
+      '**/test-results',
+      '**/test-results-*',
+      '**/.broken-test-results-tmp',
+    ],
+  },
   eslint.configs.recommended,
   vue.configs['flat/essential'],
   vueTsConfigs.recommended,

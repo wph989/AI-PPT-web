@@ -298,7 +298,7 @@ defineExpose({ requestClose: doc.prepareClose, locate, focusSaveVersion })
   min-height: 0;
   height: 100%;
   color: var(--foreground);
-  background: var(--secondary);
+  background: var(--editor-stage);
 }
 .editor-feedback {
   grid-row: 1;

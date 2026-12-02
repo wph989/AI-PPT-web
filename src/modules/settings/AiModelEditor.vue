@@ -159,7 +159,7 @@
             </p>
 
             <fieldset
-              class="space-y-2.5 rounded-xl border border-border bg-surface-subtle/50 p-3.5 sm:col-span-2 m-0"
+              class="space-y-2.5 rounded-xl border border-border bg-secondary p-3.5 sm:col-span-2 m-0"
             >
               <legend class="px-1 text-xs font-medium text-foreground">管理员确认的允许能力</legend>
               <CheckboxGroup

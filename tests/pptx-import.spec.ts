@@ -307,7 +307,7 @@ test('只读账号从文稿列表共用入口本地打开PPTX，关闭后返回�
   // 用现有PPTist导出器生成真实PPTX容器，再从业务入口导入；不模拟解析器或画布。
   const bytes = await createPptx(page)
   const trigger = page.getByRole('button', { name: '导入已修改的 PPTX', exact: true })
-  await expect(page.getByRole('button', { name: '＋ 新建演示文稿', exact: true })).toBeDisabled()
+  await expect(page.getByRole('button', { name: '空白文稿', exact: true })).toBeDisabled()
   for (const [width, height] of [
     [1440, 1000],
     [1920, 1000],

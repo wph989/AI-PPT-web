@@ -9,7 +9,7 @@
       :autosize="{ minRows: 3, maxRows: 7 }"
       :disabled="topicLocked"
       :maxlength="20000"
-      class="border-0 bg-transparent px-1 py-1 text-[15px] leading-relaxed shadow-none focus-visible:ring-0 focus-visible:border-0"
+      class="border-0 bg-transparent px-1 py-1 text-[16px] leading-relaxed shadow-none hover:border-0 focus-visible:ring-0 focus-visible:border-0 disabled:bg-transparent"
       placeholder="输入演讲主题、目标受众与核心要点，或直接粘贴已有大纲（例如：2026 智能知识引擎商业化落地汇报）…"
     />
 

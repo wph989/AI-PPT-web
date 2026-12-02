@@ -44,6 +44,7 @@
           :blocked="versionPending || detailDirty || metadataPending"
           @pending="lifecyclePending = $event"
           @updated="emit('updated', $event)"
+          @deleted="emit('deleted')"
           @changed="reload"
           @denied="emit('denied')"
         />
@@ -146,10 +147,25 @@
       :key="detail.id"
       :version="detail"
       :can-manage="canManage"
+      :can-delete-version="
+        versions.length > 1 &&
+        detail.id !== template.publishedVersionId &&
+        ['draft', 'failed', 'validated'].includes(detail.status)
+      "
+      :delete-version-block="
+        detail.id === template.publishedVersionId
+          ? '当前已发布版本不可删除'
+          : !['draft', 'failed', 'validated'].includes(detail.status)
+            ? '仅可删除草稿、验证失败或待发布版本'
+            : versions.length <= 1
+              ? '至少保留一个版本；如需移除请删除整个模板'
+              : ''
+      "
       :workspace-id="workspaceId"
       :actions="actions"
       :blocked="lifecyclePending || metadataPending"
       @updated="updateVersion"
+      @deleted="removeVersion"
       @pending="versionPending = $event"
       @dirty="detailDirty = $event"
       @denied="emit('denied')"
@@ -198,6 +214,7 @@ const props = defineProps<{
 const emit = defineEmits<{
   /** 模板本身有变化：共享范围、状态、目录信息，或随版本发布变为可选。 */
   updated: [Template]
+  deleted: []
   /** 版本区被占用的原因；空串表示可以离开。 */
   locked: [string]
   denied: []
@@ -219,6 +236,7 @@ const {
   metadataPending,
   lock,
   updateVersion,
+  removeVersion,
   canStart,
   startTitle,
 } = useTemplateVersions(props, {

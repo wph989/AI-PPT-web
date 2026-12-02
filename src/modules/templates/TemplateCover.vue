@@ -1,7 +1,7 @@
 <template>
   <div
     ref="host"
-    class="w-full aspect-[16/9] overflow-hidden border-b border-border bg-secondary/45"
+    class="w-full aspect-[16/9] overflow-hidden border-b border-border bg-secondary"
     :style="coverStyle"
     :aria-label="`${template.name}的封面`"
     :aria-busy="loading"
@@ -15,9 +15,9 @@
     />
     <div
       v-else
-      class="flex h-full flex-col items-center justify-center gap-2.5 p-5 text-center text-sm text-muted-foreground"
+      class="flex h-full flex-col items-center justify-center gap-2 p-4 text-center text-xs text-muted-foreground"
     >
-      <LayoutTemplate class="size-8 text-primary/70" aria-hidden="true" />
+      <LayoutTemplate class="size-7 text-muted-foreground/75" aria-hidden="true" />
       <span>{{ loading ? '正在读取封面…' : message }}</span>
     </div>
   </div>

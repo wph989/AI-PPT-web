@@ -103,7 +103,7 @@
           <li
             v-for="hit in result.hits.filter((item) => item.kind === 'image')"
             :key="hit.id"
-            class="space-y-2 rounded-xl border border-border bg-secondary/35 p-4 break-words text-sm"
+            class="space-y-2 rounded-xl border border-border bg-secondary p-4 break-words text-sm"
           >
             <strong class="block font-semibold text-foreground">{{ hit.title }}</strong>
             <p class="text-foreground">{{ hit.excerpt }}</p>
@@ -151,7 +151,7 @@
       </template>
       <article
         v-if="selection"
-        class="space-y-3 rounded-xl border border-border bg-secondary/35 p-4 break-words text-sm"
+        class="space-y-3 rounded-xl border border-border bg-secondary p-4 break-words text-sm"
       >
         <strong class="block font-semibold text-foreground">{{
           selectionNames[selection.state]
@@ -278,7 +278,7 @@
           v-if="
             selection.state === 'applied' && command?.applicationReceipt?.status === 'committed'
           "
-          class="text-xs text-emerald-700 font-medium"
+          class="text-xs text-[var(--status-success-fg)] font-medium"
           role="status"
         >
           {{

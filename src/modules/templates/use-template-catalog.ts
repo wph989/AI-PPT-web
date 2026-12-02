@@ -81,13 +81,13 @@ export function useTemplateCatalog(hooks: CatalogHooks) {
       session.me?.user.id === ownerId &&
       actions.value.includes('template.read')
   )
-  /** 导入入口只建立个人模板。 */
+  /** 支持在个人或当前有权限的团队范围导入模板。 */
   const canCreate = computed(
     () =>
-      !workspaceId.value &&
+      !accessLost.value &&
       session.me?.user.id === ownerId &&
       ['template.create', 'asset.create', 'asset.owner'].every((action) =>
-        session.me?.personalActions.includes(action)
+        actions.value.includes(action)
       )
   )
   function canManageTemplate(template: Template) {
@@ -212,6 +212,10 @@ export function useTemplateCatalog(hooks: CatalogHooks) {
   /** 列表里的某个模板有了新状态：原位替换，不重读。 */
   function replace(template: Template) {
     items.value = items.value.map((item) => (item.id === template.id ? template : item))
+  }
+  /** 模板已删除：立刻从当前列表移出。 */
+  function remove(id: string) {
+    items.value = items.value.filter((item) => item.id !== id)
   }
 
   /** 换到另一个范围（或重新核对当前范围）：先读该范围的权限，再读列表。 */
@@ -354,6 +358,7 @@ export function useTemplateCatalog(hooks: CatalogHooks) {
     resize,
     apply,
     replace,
+    remove,
     changeScope,
     refresh,
     recheck,

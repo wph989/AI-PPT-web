@@ -68,7 +68,9 @@
         <AccordionItem value="diagnostics" title="执行诊断与检查点">
           <!-- 检查点有效不代表已结束的任务可以恢复；能做什么始终以服务端给出的可用操作为准。 -->
           <div class="space-y-3">
-            <dl class="grid grid-cols-[repeat(auto-fit,minmax(170px,1fr))] gap-4 text-sm">
+            <dl
+              class="checkpoint-grid grid grid-cols-[repeat(auto-fit,minmax(170px,1fr))] gap-4 text-sm"
+            >
               <div>
                 <dt class="text-xs text-muted-foreground">检查点</dt>
                 <dd class="mt-1 break-words text-foreground">
@@ -235,7 +237,7 @@
           <p class="text-xs text-muted-foreground">
             控制回执保留请求受理时的状态；当前执行状态以任务详情为准。
           </p>
-          <ul class="space-y-2 pl-5 text-sm break-words list-disc">
+          <ul class="receipt-list space-y-2 pl-5 text-sm break-words list-disc">
             <li v-for="receipt in task.controlReceipts" :key="receipt.id">
               <strong>{{ taskActionLabels[receipt.action] }}</strong> · 受理时：{{
                 taskReceiptLabels[receipt.status]

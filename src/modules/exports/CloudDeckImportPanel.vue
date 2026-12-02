@@ -1,6 +1,6 @@
 <template>
   <section
-    class="cloud-import rounded-2xl border border-border bg-card p-5 space-y-4 mt-4"
+    class="cloud-import rounded-xl border border-border bg-card p-5 space-y-4 mt-4"
     aria-labelledby="cloud-import-title"
   >
     <div>
@@ -66,7 +66,9 @@
         </template>
       </Alert>
 
-      <p v-if="model.notice" role="status" class="text-xs text-emerald-700">{{ model.notice }}</p>
+      <p v-if="model.notice" role="status" class="text-xs text-[var(--status-success-fg)]">
+        {{ model.notice }}
+      </p>
       <Alert v-if="model.error" tone="error">{{ model.error }}</Alert>
 
       <template v-if="model.state">
@@ -120,7 +122,7 @@
         <section
           v-if="model.state.run?.state === 'failed' && model.issues.length"
           aria-labelledby="import-problems-title"
-          class="space-y-2 rounded-xl border border-border bg-secondary/40 p-3.5"
+          class="space-y-2 rounded-xl border border-border bg-secondary p-3.5"
         >
           <h4 id="import-problems-title" class="text-xs font-semibold text-foreground">导入问题</h4>
           <ul class="space-y-1 text-xs text-destructive" aria-label="导入能力报告">
@@ -132,7 +134,9 @@
         </section>
 
         <template v-if="model.state.run?.state === 'awaiting_decision'">
-          <div class="space-y-3 rounded-xl border border-amber-200 bg-amber-50/50 p-4">
+          <div
+            class="space-y-3 rounded-xl border border-[var(--status-warning-border)] bg-[var(--status-warning-bg)] p-4"
+          >
             <h4 class="text-sm font-semibold text-foreground">导入处理确认</h4>
             <p class="text-xs text-muted-foreground">
               服务端发现需要明确处理的对象。只对可识别的高级对象提供移除确认；字体替代必须由后续字体目录支持后再处理。
@@ -241,7 +245,7 @@ function toggleRemoveObject(objectId: string, checked: boolean) {
 .cloud-import {
   margin: 16px 24px 0;
   padding: 18px 0 0;
-  border-top: 1px solid var(--ui-border);
+  border-top: 1px solid var(--border);
 }
 .cloud-import h3,
 .cloud-import h4 {

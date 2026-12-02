@@ -7,22 +7,22 @@
           <p class="mt-1 text-sm text-muted-foreground">选择团队，管理信息与成员。</p>
         </div>
         <span class="whitespace-nowrap text-xs text-muted-foreground">
-          已加载 {{ session.workspaces.length }} 个
+          已加载 {{ displayedTeams.length }} 个
         </span>
       </div>
-      <ul v-if="session.workspaces.length" class="flex flex-wrap gap-3">
+      <ul v-if="displayedTeams.length" class="flex flex-wrap gap-3">
         <li
-          v-for="team in session.workspaces"
+          v-for="team in displayedTeams"
           :key="team.id"
           class="min-w-[200px] max-w-[340px] flex-1"
         >
           <button
             type="button"
-            class="flex min-h-[68px] w-full flex-col items-start justify-center gap-1 rounded-xl border px-4 py-3 text-left transition-colors cursor-pointer disabled:cursor-not-allowed disabled:opacity-55"
+            class="flex min-h-[68px] w-full flex-col items-start justify-center gap-1 rounded-xl border px-4 py-3 text-left transition-colors duration-[180ms] ease-[var(--ease-apple)] cursor-pointer disabled:cursor-not-allowed disabled:bg-[var(--disabled-bg)] disabled:text-muted-foreground disabled:border-border"
             :class="
               teams.current?.id === team.id
-                ? 'border-primary bg-primary/8 text-primary'
-                : 'border-border bg-card text-foreground hover:border-stone-300 hover:bg-secondary/45'
+                ? 'border-[var(--status-brand-border)] bg-[var(--status-brand-bg)] text-[var(--status-brand-fg)]'
+                : 'border-border bg-card text-foreground hover:border-[#C6C6CC] hover:bg-secondary'
             "
             :aria-label="`${team.name} 查看成员 →`"
             :aria-pressed="teams.current?.id === team.id"
@@ -30,7 +30,10 @@
             :title="teams.switchReason || undefined"
             @click="teams.select(team)"
           >
-            <span class="font-semibold">{{ team.name }}</span>
+            <span class="flex w-full items-center justify-between gap-2 font-semibold">
+              <span class="truncate">{{ team.name }}</span>
+              <Badge v-if="team.status === 'disabled'" tone="warning">已停用</Badge>
+            </span>
             <span
               class="inline-flex items-center gap-1 text-xs"
               :class="teams.current?.id === team.id ? 'text-primary' : 'text-muted-foreground'"
@@ -41,10 +44,10 @@
           </button>
         </li>
       </ul>
-      <EmptyState v-if="!session.workspaces.length" title="你还没有可访问的团队。" />
+      <EmptyState v-if="!displayedTeams.length" title="你还没有可访问的团队。" />
       <Accordion v-if="teams.canCreate">
         <AccordionItem value="create" title="新建团队">
-          <div class="space-y-3 rounded-xl bg-secondary/45 p-4">
+          <div class="space-y-3 rounded-xl bg-secondary p-4">
             <p class="text-xs text-muted-foreground">创建一个独立的团队空间，随后添加已有账号。</p>
             <form @submit.prevent="create">
               <div class="space-y-1.5">
@@ -70,9 +73,9 @@
         </AccordionItem>
       </Accordion>
       <LoadMoreButton
-        v-if="session.workspaceCursor"
+        v-if="teams.workspaceCursor || session.workspaceCursor"
         :disabled="page.busy || session.busy"
-        @click="session.moreWorkspaces"
+        @click="teams.workspaceCursor ? teams.moreWorkspaces() : session.moreWorkspaces()"
       >
         加载更多团队
       </LoadMoreButton>
@@ -91,6 +94,7 @@ import { computed, ref } from 'vue'
 import { ArrowRight } from '@lucide/vue'
 import Accordion from '@/components/ui/Accordion.vue'
 import AccordionItem from '@/components/ui/AccordionItem.vue'
+import Badge from '@/components/ui/Badge.vue'
 import Button from '@/components/ui/Button.vue'
 import Card from '@/components/ui/Card.vue'
 import EmptyState from '@/components/ui/EmptyState.vue'
@@ -104,6 +108,9 @@ import type { TeamMembers } from './use-team-members'
 /** “团队成员”分区：当前账号可访问的团队、新建团队，以及选中团队的成员面板。 */
 const props = defineProps<{ page: IdentityPage; teams: TeamMembers }>()
 const session = useSession()
+const displayedTeams = computed(() =>
+  props.teams.workspaces.length ? props.teams.workspaces : session.workspaces
+)
 const newName = ref('')
 const createReason = computed(() => {
   if (props.page.busy) return '正在处理，请稍候'

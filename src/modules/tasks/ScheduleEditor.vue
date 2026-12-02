@@ -212,12 +212,23 @@
                 <div class="space-y-3">
                   <div class="grid grid-cols-1 gap-4 sm:grid-cols-2">
                     <div class="min-w-0 space-y-1.5">
-                      <label
-                        :for="ids.startsAt"
-                        class="block text-xs font-medium text-muted-foreground"
-                      >
-                        开始边界（可选）
-                      </label>
+                      <div class="flex items-center justify-between gap-2">
+                        <label
+                          :for="ids.startsAt"
+                          class="block text-xs font-medium text-muted-foreground"
+                        >
+                          开始边界（可选）
+                        </label>
+                        <Button
+                          v-if="editor.localStartsAt && canManage"
+                          variant="ghost"
+                          size="sm"
+                          :disabled="editor.frozen"
+                          @click="editor.localStartsAt = ''"
+                        >
+                          清空开始时间
+                        </Button>
+                      </div>
                       <Input
                         :id="ids.startsAt"
                         v-model="editor.localStartsAt"
@@ -227,12 +238,23 @@
                       />
                     </div>
                     <div class="min-w-0 space-y-1.5">
-                      <label
-                        :for="ids.endsAt"
-                        class="block text-xs font-medium text-muted-foreground"
-                      >
-                        结束边界（可选）
-                      </label>
+                      <div class="flex items-center justify-between gap-2">
+                        <label
+                          :for="ids.endsAt"
+                          class="block text-xs font-medium text-muted-foreground"
+                        >
+                          结束边界（可选）
+                        </label>
+                        <Button
+                          v-if="editor.localEndsAt && canManage"
+                          variant="ghost"
+                          size="sm"
+                          :disabled="editor.frozen"
+                          @click="editor.localEndsAt = ''"
+                        >
+                          清空结束时间
+                        </Button>
+                      </div>
                       <Input
                         :id="ids.endsAt"
                         v-model="editor.localEndsAt"
@@ -275,7 +297,7 @@
                   <p class="text-xs text-muted-foreground">
                     边界按本机时区（{{
                       browserTimezone
-                    }}）填写。已经设置的边界只能改成新的时间，不能清空。
+                    }}）填写；可随时点击清空开始时间或清空结束时间移除限制。
                   </p>
                 </div>
               </AccordionItem>
@@ -425,11 +447,41 @@
             >
               {{ editor.unknown ? '核对当前规则' : '读取当前规则并保留草稿' }}
             </Button>
+            <template v-if="canManage && editor.scheduleId">
+              <template v-if="confirmingDelete">
+                <Button
+                  variant="destructive"
+                  size="sm"
+                  :disabled="editor.busy || editor.unknown"
+                  @click="run(confirmRemove)"
+                >
+                  确认删除此定时任务
+                </Button>
+                <Button
+                  variant="outline"
+                  size="sm"
+                  :disabled="editor.busy"
+                  @click="confirmingDelete = false"
+                >
+                  取消删除
+                </Button>
+              </template>
+              <Button
+                v-else
+                variant="ghost"
+                size="sm"
+                class="text-destructive hover:bg-destructive/10 hover:text-destructive"
+                :disabled="editor.busy || editor.unknown"
+                @click="confirmingDelete = true"
+              >
+                删除定时任务
+              </Button>
+            </template>
           </div>
         </form>
         <div
           v-if="editor.current"
-          class="space-y-1 rounded-xl border border-primary/20 bg-primary/5 p-4 text-sm leading-relaxed text-foreground"
+          class="space-y-1 rounded-xl border border-[var(--status-brand-border)] bg-[var(--status-brand-bg)] p-4 text-sm leading-relaxed text-foreground"
         >
           <p>
             当前规则：{{ editor.current.name }} ·
@@ -497,6 +549,7 @@ const emit = defineEmits<{
   refresh: []
   /** 规则已创建或保存。 */
   saved: []
+  deleted: []
   status: [status: ScheduleEditorStatus]
   /** 规则对当前账号已不可读。 */
   unavailable: [message: string]
@@ -505,6 +558,7 @@ const emit = defineEmits<{
 }>()
 
 const { ownerId, canManage, canReadDecks, canReadTasks } = useScheduleAccess()
+const confirmingDelete = ref(false)
 const editor = useScheduleEditor({
   scheduleId: props.scheduleId,
   recovered: props.recovered,
@@ -513,8 +567,13 @@ const editor = useScheduleEditor({
   canReadDecks: () => canReadDecks.value,
   decks: props.decks,
   onSaved: () => emit('saved'),
+  onDeleted: () => emit('deleted'),
   onUnavailable: (message) => emit('unavailable', message),
 })
+async function confirmRemove() {
+  confirmingDelete.value = false
+  await editor.remove()
+}
 
 const ids = {
   name: useId(),

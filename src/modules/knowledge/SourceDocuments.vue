@@ -47,19 +47,19 @@
         <h2 class="text-base font-semibold text-foreground">库总览</h2>
         <p class="text-sm text-foreground">{{ knowledge.description || '暂无知识库说明。' }}</p>
         <dl class="grid grid-cols-1 gap-4 sm:grid-cols-3">
-          <div class="rounded-xl border border-border bg-secondary/45 p-4">
+          <div class="rounded-xl border border-border bg-secondary p-4">
             <dt class="text-xs text-muted-foreground">文档</dt>
             <dd class="mt-2 text-xl font-semibold text-foreground">
               {{ knowledge.documentCount }} 份
             </dd>
           </div>
-          <div class="rounded-xl border border-border bg-secondary/45 p-4">
+          <div class="rounded-xl border border-border bg-secondary p-4">
             <dt class="text-xs text-muted-foreground">已启用文档</dt>
             <dd class="mt-2 text-xl font-semibold text-foreground">
               {{ knowledge.enabledDocumentCount ?? '待统计' }}
             </dd>
           </div>
-          <div class="rounded-xl border border-border bg-secondary/45 p-4">
+          <div class="rounded-xl border border-border bg-secondary p-4">
             <dt class="text-xs text-muted-foreground">共享范围</dt>
             <dd class="mt-2 text-xl font-semibold text-foreground">
               {{ knowledge.visibility === 'private' ? '个人' : '团队共享' }}
@@ -142,7 +142,14 @@
         :workspace-id="knowledge.workspaceId"
         :can-read="canRead"
         :can-download="canDownload"
+        :can-manage="canBatchManage"
         @close="closeVersions"
+        @changed="
+          () => {
+            void documents?.reload()
+            emit('changed')
+          }
+        "
         @failed="versionsFailed"
       />
       <EmptyState

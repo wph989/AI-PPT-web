@@ -13,7 +13,7 @@
       </div>
     </header>
     <form
-      class="space-y-3 rounded-xl border border-border bg-secondary/35 p-4"
+      class="space-y-3 rounded-xl border border-border bg-secondary p-4"
       @submit.prevent="list.search(draft)"
     >
       <!-- 读取途中不置灰：回车查询后焦点留在输入框里，期间改了条件会在读完后按最新的再读一次。 -->
@@ -147,7 +147,10 @@
         </TableRow>
       </TableBody>
     </Table>
-    <div v-else-if="list.items.length" class="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
+    <div
+      v-else-if="list.items.length"
+      class="task-cards grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3"
+    >
       <Card v-for="task in list.items" :key="task.id" class="flex flex-col gap-3 p-5">
         <header class="flex items-start justify-between gap-3">
           <h3 class="text-base font-semibold text-foreground">

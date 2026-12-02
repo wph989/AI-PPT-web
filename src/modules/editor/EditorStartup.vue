@@ -1,6 +1,6 @@
 <template>
   <section
-    class="editor-startup grid h-full flex-1 grid-cols-1 grid-rows-[48px_42px_minmax(0,1fr)_28px] bg-secondary/60"
+    class="editor-startup grid h-full flex-1 grid-cols-1 grid-rows-[48px_42px_minmax(0,1fr)_28px] bg-[var(--editor-stage)]"
     aria-label="在线编辑器准备状态"
   >
     <header class="flex items-center gap-3 border-b border-border bg-card px-4">
@@ -20,7 +20,7 @@
       <span
         v-for="pill in ['插入元素', '文字样式', '图层排列']"
         :key="pill"
-        class="rounded-md bg-secondary/70 px-2.5 py-1"
+        class="rounded-md bg-secondary px-2.5 py-1"
       >
         {{ pill }}
       </span>
@@ -33,7 +33,7 @@
       <div class="max-w-sm space-y-4">
         <div
           v-if="!failed && !error"
-          class="mx-auto w-10 h-1 rounded-full bg-indigo-500/30 animate-pulse"
+          class="mx-auto w-10 h-1 rounded-full bg-[var(--status-brand-border)] animate-pulse"
         />
         <p :role="failed || error ? 'alert' : 'status'" class="text-sm text-foreground">
           {{ error ? '在线编辑器加载失败，请重新加载。' : message || '正在准备在线编辑器…' }}

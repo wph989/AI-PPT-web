@@ -47,7 +47,12 @@
       <p v-if="records.busy" role="status" class="text-xs text-muted-foreground">
         正在读取导出记录…
       </p>
-      <Alert v-if="records.error" tone="error">{{ records.error }}</Alert>
+      <Alert v-if="records.error || cancelError" tone="error">
+        {{ records.error || cancelError }}
+      </Alert>
+      <p v-if="cancelNotice" role="status" class="text-xs text-[var(--status-success-fg)]">
+        {{ cancelNotice }}
+      </p>
 
       <EmptyState
         v-if="!records.busy && !records.error && !records.items.length"
@@ -85,7 +90,7 @@
             </div>
             <div v-if="item.manifest">
               <dt class="text-muted-foreground">文件校验</dt>
-              <dd class="mt-0.5 text-emerald-700">已完成存储与校验，可直接下载</dd>
+              <dd class="mt-0.5 text-[var(--status-success-fg)]">已完成存储与校验，可直接下载</dd>
             </div>
           </dl>
           <p v-if="item.error" class="text-xs text-destructive">{{ item.error.message }}</p>
@@ -102,10 +107,20 @@
             >
               {{ attemptOf(item)?.state === 'pending' ? '获取下载链接…' : '下载 PPTX' }}
             </Button>
+            <Button
+              v-if="['waiting_browser', 'verifying'].includes(item.state) && canControlTask"
+              variant="outline"
+              size="sm"
+              class="text-destructive hover:bg-destructive/10 hover:text-destructive"
+              :disabled="cancellingId === item.id"
+              @click="cancelExport(item)"
+            >
+              {{ cancellingId === item.id ? '正在取消…' : '取消导出' }}
+            </Button>
             <span
               v-if="attemptOf(item)?.state === 'done'"
               role="status"
-              class="text-xs text-emerald-700"
+              class="text-xs text-[var(--status-success-fg)]"
             >
               已发起文件下载。
             </span>
@@ -133,7 +148,7 @@
 </template>
 <script setup lang="ts">
 import { computed, defineAsyncComponent, onBeforeUnmount, reactive, ref } from 'vue'
-import type { Deck, ExportList, ExportRun } from '@aippt/protocol/types'
+import type { Deck, ExportList, ExportRun, Task } from '@aippt/protocol/types'
 import Alert from '@/components/ui/Alert.vue'
 import Badge from '@/components/ui/Badge.vue'
 import Button from '@/components/ui/Button.vue'
@@ -170,6 +185,14 @@ const session = useSession()
 const canCreate = computed(() =>
   exportCreateActions.every((action) => session.me?.personalActions.includes(action))
 )
+const canControlTask = computed(
+  () =>
+    !!session.me?.personalActions.includes('task.control') &&
+    !!session.me?.personalActions.includes('task.read')
+)
+const cancellingId = ref('')
+const cancelError = ref('')
+const cancelNotice = ref('')
 let active = true
 
 const records = reactive(
@@ -202,6 +225,31 @@ function refresh() {
   // 还在取链接的下载不受影响：重读列表不会让它失去归属。
   if (download.value?.state !== 'pending') download.value = null
   void records.refresh()
+}
+async function cancelExport(item: ExportRun) {
+  if (cancellingId.value || !canControlTask.value || !item.taskId) return
+  cancellingId.value = item.id
+  cancelError.value = ''
+  cancelNotice.value = ''
+  try {
+    const current = await api.request<Task>(`/tasks/${item.taskId}`, { schema: 'Task' })
+    if (!active) return
+    if (!current.etag) throw new Error('任务版本回执缺失，请刷新后重试。')
+    await api.request(`/tasks/${item.taskId}/controls`, {
+      method: 'POST',
+      etag: current.etag,
+      body: { action: 'cancel', commandId: crypto.randomUUID() },
+      schema: 'TaskCommand',
+    })
+    if (!active) return
+    cancelNotice.value = '已提交取消导出请求。'
+    await records.refresh()
+  } catch (failure) {
+    if (active)
+      cancelError.value = failure instanceof Error ? failure.message : '取消导出失败，请重试。'
+  } finally {
+    if (active) cancellingId.value = ''
+  }
 }
 async function save(item: ExportRun) {
   download.value = { id: item.id, state: 'pending', message: '' }
@@ -260,11 +308,11 @@ header > button {
 }
 .export-records li {
   padding: 20px 0;
-  border-top: 1px solid var(--ui-border);
+  border-top: 1px solid var(--border);
 }
 .record-heading span {
-  color: var(--ui-muted);
-  font-size: var(--ui-text-sm);
+  color: var(--muted-foreground);
+  font-size: 13px;
 }
 dl {
   margin: 12px 0;
@@ -275,19 +323,19 @@ dl > div {
   align-items: center;
   gap: 12px;
   margin: 6px 0;
-  font-size: var(--ui-text-sm);
+  font-size: 13px;
 }
 dt {
-  color: var(--ui-muted);
+  color: var(--muted-foreground);
 }
 dd {
   margin: 0;
   overflow-wrap: anywhere;
 }
 footer {
-  border-top: 1px solid var(--ui-border);
+  border-top: 1px solid var(--border);
   padding-top: 16px;
-  font-size: var(--ui-text-sm);
-  color: var(--ui-muted);
+  font-size: 13px;
+  color: var(--muted-foreground);
 }
 </style>

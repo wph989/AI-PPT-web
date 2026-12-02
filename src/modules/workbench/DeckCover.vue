@@ -1,7 +1,7 @@
 <template>
   <div
     ref="host"
-    class="deck-cover-preview relative w-full h-full grid place-items-center overflow-hidden bg-secondary/70 text-muted-foreground text-xs"
+    class="deck-cover-preview relative w-full h-full grid place-items-center overflow-hidden bg-secondary text-muted-foreground text-xs"
     :aria-busy="loading"
     :aria-label="`${title}的封面`"
   >
@@ -25,14 +25,14 @@
       v-if="!view && error && canRead"
       variant="outline"
       size="sm"
-      class="absolute left-2.5 bottom-2 z-10 bg-card/90 backdrop-blur-xs"
+      class="absolute left-2.5 bottom-2 z-10 bg-card/92 backdrop-blur-sm"
       @click.stop="load"
     >
       重试封面
     </Button>
     <span
       v-if="pageCount !== null"
-      class="cover-page-count pointer-events-none absolute right-2.5 bottom-2 rounded-md bg-stone-900/75 px-2 py-0.5 text-[11px] font-medium text-white backdrop-blur-xs tabular-nums"
+      class="cover-page-count pointer-events-none absolute right-2.5 bottom-2 rounded-sm bg-[#1D1D1F]/76 px-2 py-0.5 text-[11px] font-medium text-white backdrop-blur-sm tabular-nums"
     >
       {{ pageCount }} 页
     </span>

@@ -6,6 +6,7 @@ export interface ConversationAttachment {
   title: string
   filename: string
   version: number
+  workspaceId?: string | null
 }
 
 /** 本地标签仅用于恢复选择，访问资格和确切解析版本仍由服务端在发送/读取时核对。 */
@@ -21,7 +22,8 @@ export function restoreAttachments(value: unknown): ConversationAttachment[] {
         typeof item.title !== 'string' ||
         typeof item.filename !== 'string' ||
         !Number.isSafeInteger(item.version) ||
-        item.version < 1
+        item.version < 1 ||
+        (item.workspaceId !== undefined && item.workspaceId !== null && !isUuid(item.workspaceId))
     ) ||
     new Set(value.map((item: ConversationAttachment) => item.assetId)).size !== value.length
   )

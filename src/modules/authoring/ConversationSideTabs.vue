@@ -1,9 +1,9 @@
 <template>
   <div
-    class="editor-side-header flex h-11 shrink-0 items-center justify-between border-b border-border bg-card px-2"
+    class="editor-side-header flex h-11 shrink-0 items-center justify-between border-b border-border bg-secondary px-2"
   >
     <div
-      class="flex flex-1 min-w-0 items-center gap-1 rounded-lg bg-secondary/70 p-0.5"
+      class="flex flex-1 min-w-0 items-center gap-0.5 rounded-lg border border-black/[0.04] bg-black/[0.05] p-[3px]"
       role="tablist"
       aria-label="工作室侧面板"
     >
@@ -18,9 +18,9 @@
         :aria-selected="modelValue === tab"
         :class="
           cn(
-            'flex-1 min-w-0 truncate rounded-md px-2 py-1 text-xs font-medium transition-all cursor-pointer',
+            'flex-1 min-w-0 truncate rounded-sm px-2 py-1 text-xs font-medium transition-all duration-[180ms] ease-[var(--ease-apple)] cursor-pointer',
             modelValue === tab
-              ? 'bg-card text-foreground shadow-2xs'
+              ? 'bg-card text-foreground shadow-[0_1px_3px_rgba(0,0,0,0.08)]'
               : 'text-muted-foreground hover:text-foreground'
           )
         "

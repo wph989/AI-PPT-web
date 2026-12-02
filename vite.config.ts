@@ -74,8 +74,15 @@ export default defineConfig(({ mode }) => {
     ],
     server: {
       host: '127.0.0.1',
-      // 截图与设计核验产物不参与模块更新，Windows 写入期间监听它们会触发 EBUSY。
-      watch: { ignored: ['**/.impeccable/**', '**/test-results/**'] },
+      // 截图、测试产物及损坏目录占位符不参与模块更新，防止 Windows EBUSY / 坏目录 scandir 报错。
+      watch: {
+        ignored: [
+          '**/.impeccable/**',
+          '**/test-results/**',
+          '**/test-results-*/**',
+          '**/.broken-test-results-tmp/**',
+        ],
+      },
       port: Number(appOrigin.port || (appOrigin.protocol === 'https:' ? 443 : 80)),
       // 自动换端口会与已注册的来源和精确登录回调不一致，必须明确配置后再启动。
       strictPort: true,

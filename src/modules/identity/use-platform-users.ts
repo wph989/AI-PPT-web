@@ -105,7 +105,25 @@ export function usePlatformUsers(page: IdentityPage) {
       page.notice = '账号状态已更新'
     })
   }
+  async function rename(user: PlatformUserStatus, displayName: string) {
+    const trimmed = displayName.trim()
+    if (page.uncertain || !trimmed) return
+    await page.run(async () => {
+      const latest = await readUser(user.id)
+      if (!latest.etag) throw new Error('账号缺少修订回执，请刷新后重试。')
+      const updated = (
+        await api.request<PlatformUserStatus>(`/platform/users/${user.id}`, {
+          method: 'PATCH',
+          body: { displayName: trimmed },
+          etag: latest.etag,
+          schema: 'PlatformUserStatus',
+        })
+      ).data
+      replace(updated)
+      page.notice = '账号姓名已更新'
+    })
+  }
 
-  return reactive({ canRead, canManage, canAssignRoles, items, cursor, more, toggle })
+  return reactive({ canRead, canManage, canAssignRoles, items, cursor, more, toggle, rename })
 }
 export type PlatformUsers = ReturnType<typeof usePlatformUsers>

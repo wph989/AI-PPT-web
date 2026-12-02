@@ -63,14 +63,14 @@ defineExpose({ canvas, ready })
   position: relative;
   overflow: hidden;
   width: 100%;
-  border-radius: var(--ui-radius-control);
-  background: var(--ui-white);
+  border-radius: var(--radius-md);
+  background: var(--card);
 }
 .native-canvas {
   position: absolute;
   transform-origin: 0 0;
   overflow: hidden;
-  background: var(--ui-white);
+  background: var(--card);
 }
 .native-background {
   position: absolute;

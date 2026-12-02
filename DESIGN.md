@@ -1,428 +1,436 @@
 ---
 name: 页序 PAGECRAFT
-description: 以创作为中心、共享统一应用框架的桌面演示文稿工作区
+description: 遵循 Apple Studio 材质与克制法则、以幻灯片画布与 AI 协作流为核心的桌面创作工作区
 colors:
-  primary: '#2563c6'
-  primary-dark: '#1d4fa0'
-  primary-light-3: '#668fd7'
-  primary-light-5: '#9bb5e5'
-  primary-light-7: '#c4d5ef'
-  primary-light-8: '#dce6f6'
-  primary-light-9: '#edf3fc'
-  text: '#202a36'
-  text-regular: '#394553'
-  muted: '#5f6c7b'
-  placeholder: '#687585'
-  surface: '#f6f7f9'
-  white: '#fff'
-  border: '#e3e7ed'
-  field-border: '#d4dae2'
-  border-lighter: '#edf0f4'
-  native-hover: '#f3f6fa'
-  native-hover-border: '#aebccb'
-  table-header: '#f8f9fb'
-  table-header-text: '#536173'
-  table-hover: '#f4f7fb'
-  table-border: '#e7ebf0'
-  sidebar: '#1f2935'
-  sidebar-text: '#cbd5e1'
-  sidebar-group: '#a7b5c7'
-  sidebar-hover: '#2b394b'
-  sidebar-current: '#344761'
-  success: '#237658'
-  warning: '#94651a'
-  danger: '#bb3c3c'
-  chip-text: '#2059ae'
-  failed-text: '#a93434'
-  failed-bg: '#fff0ee'
+  primary: '#0066CC'
+  primary-hover: '#005BBF'
+  primary-active: '#004C9E'
+  primary-tint: '#EAF2FD'
+  primary-tint-border: '#BDD8FA'
+  surface-primary: '#FFFFFF'
+  surface-secondary: '#F5F5F7'
+  surface-tertiary: '#EEEEF0'
+  editor-stage: '#EFEFF2'
+  text-primary: '#1D1D1F'
+  text-secondary: '#424245'
+  text-muted: '#636366'
+  disabled-bg: '#EAEAEE'
+  disabled-text: '#48484A'
+  hairline: '#E5E5EA'
+  field-border: '#D2D2D7'
+  success: '#1B7A34'
+  success-bg: '#EAF7EE'
+  success-border: '#BEE5C8'
+  warning: '#9A5B00'
+  warning-bg: '#FEF4E2'
+  warning-border: '#F5D8A8'
+  danger: '#C62828'
+  danger-hover: '#A81E1E'
+  danger-bg: '#FEECEC'
+  danger-border: '#F7C4C4'
 typography:
   headline:
-    fontFamily: "-apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', sans-serif"
+    fontFamily: "-apple-system, BlinkMacSystemFont, 'SF Pro Text', 'PingFang SC', 'Segoe UI', 'Microsoft YaHei', sans-serif"
     fontSize: 30px
-    fontWeight: 650
-    lineHeight: 1.4
-    letterSpacing: '-0.02em'
+    fontWeight: 600
+    lineHeight: 1.3
+    letterSpacing: '-0.025em'
   title:
-    fontFamily: "-apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', sans-serif"
+    fontFamily: "-apple-system, BlinkMacSystemFont, 'SF Pro Text', 'PingFang SC', 'Segoe UI', 'Microsoft YaHei', sans-serif"
     fontSize: 21px
     fontWeight: 600
-    lineHeight: 1.5
+    lineHeight: 1.38
+    letterSpacing: '-0.015em'
   subtitle:
-    fontFamily: "-apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', sans-serif"
+    fontFamily: "-apple-system, BlinkMacSystemFont, 'SF Pro Text', 'PingFang SC', 'Segoe UI', 'Microsoft YaHei', sans-serif"
     fontSize: 17px
     fontWeight: 600
-    lineHeight: 1.6
+    lineHeight: 1.45
+    letterSpacing: '-0.01em'
   body:
-    fontFamily: "-apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', sans-serif"
+    fontFamily: "-apple-system, BlinkMacSystemFont, 'SF Pro Text', 'PingFang SC', 'Segoe UI', 'Microsoft YaHei', sans-serif"
     fontSize: 16px
     fontWeight: 400
     lineHeight: 1.6
-  label:
-    fontFamily: "-apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', sans-serif"
-    fontSize: 15px
-    fontWeight: 400
-    lineHeight: 1.6
-  button-library:
-    fontFamily: "-apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', sans-serif"
+    letterSpacing: '0em'
+  control:
+    fontFamily: "-apple-system, BlinkMacSystemFont, 'SF Pro Text', 'PingFang SC', 'Segoe UI', 'Microsoft YaHei', sans-serif"
     fontSize: 15px
     fontWeight: 500
-    lineHeight: 1
-  button-native:
-    fontFamily: "-apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', sans-serif"
-    fontSize: 15px
-    fontWeight: 400
     lineHeight: 1.4
-  muted:
-    fontFamily: "-apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', sans-serif"
+    letterSpacing: '0em'
+  table-cell:
+    fontFamily: "-apple-system, BlinkMacSystemFont, 'SF Pro Text', 'PingFang SC', 'Segoe UI', 'Microsoft YaHei', sans-serif"
     fontSize: 15px
-    fontWeight: 400
-    lineHeight: 1.7
-  supporting:
-    fontFamily: "-apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', sans-serif"
-    fontSize: 13px
     fontWeight: 400
     lineHeight: 1.6
+    letterSpacing: '0em'
+  supporting:
+    fontFamily: "-apple-system, BlinkMacSystemFont, 'SF Pro Text', 'PingFang SC', 'Segoe UI', 'Microsoft YaHei', sans-serif"
+    fontSize: 13px
+    fontWeight: 400
+    lineHeight: 1.5
+    letterSpacing: '0em'
 rounded:
-  chip: 4px
-  control: 6px
-  card: 8px
-  workspace: 10px
-  dialog: 12px
+  chip: 6px
+  control: 8px
+  segmented-track: 10px
+  card: 12px
+  surface: 16px
+  pill: 9999px
 spacing:
+  tight: 6px
   compact: 8px
   control-gap: 10px
   related: 12px
   base: 16px
   section: 20px
   panel: 24px
-  inset: 28px
-  gutter-min: 32px
-  page-bottom: 40px
+  gutter-min: 24px
+  gutter-max: 48px
+  page-bottom: 48px
 components:
   button-primary:
     backgroundColor: '{colors.primary}'
-    textColor: '{colors.white}'
-    typography: '{typography.button-library}'
+    textColor: '{colors.surface-primary}'
+    typography: '{typography.control}'
     rounded: '{rounded.control}'
-    padding: 8px 15px
-    height: 32px
+    padding: 0 14px
+    height: 36px
+  button-primary-hover:
+    backgroundColor: '{colors.primary-hover}'
+    textColor: '{colors.surface-primary}'
+  button-primary-active:
+    backgroundColor: '{colors.primary-active}'
+    textColor: '{colors.surface-primary}'
   button-primary-large:
     backgroundColor: '{colors.primary}'
-    textColor: '{colors.white}'
-    typography: '{typography.button-library}'
+    textColor: '{colors.surface-primary}'
+    typography: '{typography.control}'
     rounded: '{rounded.control}'
-    padding: 12px 19px
+    padding: 0 20px
     height: 40px
-  button-primary-hover:
-    backgroundColor: '{colors.primary-dark}'
-    textColor: '{colors.white}'
-  button-primary-focus-visible:
-    backgroundColor: '{colors.primary-dark}'
-    textColor: '{colors.white}'
-  button-primary-active:
-    backgroundColor: '{colors.primary-dark}'
-    textColor: '{colors.white}'
   button-secondary:
-    backgroundColor: '{colors.white}'
-    textColor: '{colors.text-regular}'
-    typography: '{typography.button-library}'
+    backgroundColor: '{colors.surface-primary}'
+    textColor: '{colors.text-primary}'
+    typography: '{typography.control}'
     rounded: '{rounded.control}'
-    padding: 8px 15px
-    height: 32px
+    padding: 0 14px
+    height: 36px
   button-secondary-hover:
-    backgroundColor: '{colors.primary-light-9}'
-    textColor: '{colors.primary}'
-  button-native-primary:
-    backgroundColor: '{colors.primary}'
-    textColor: '{colors.white}'
-    typography: '{typography.button-native}'
-    rounded: '{rounded.control}'
-    padding: 8px 14px
-  button-native-primary-hover:
-    backgroundColor: '{colors.primary-dark}'
-    textColor: '{colors.white}'
-  button-native-secondary:
-    backgroundColor: '{colors.white}'
-    textColor: '{colors.text}'
-    typography: '{typography.button-native}'
-    rounded: '{rounded.control}'
-    padding: 8px 14px
-  button-native-secondary-hover:
-    backgroundColor: '{colors.native-hover}'
-  input-native:
-    backgroundColor: '{colors.white}'
-    textColor: '{colors.text}'
-    typography: '{typography.label}'
-    rounded: '{rounded.control}'
-    padding: 8px 11px
-    width: 100%
-  navigation:
+    backgroundColor: '{colors.surface-tertiary}'
+    textColor: '{colors.text-primary}'
+  button-ghost:
     backgroundColor: transparent
-    textColor: '{colors.sidebar-text}'
+    textColor: '{colors.text-secondary}'
+    typography: '{typography.control}'
     rounded: '{rounded.control}'
-    height: 44px
-  navigation-current:
-    backgroundColor: '{colors.sidebar-current}'
-    textColor: '{colors.white}'
+    padding: 0 12px
+    height: 34px
+  input:
+    backgroundColor: '{colors.surface-primary}'
+    textColor: '{colors.text-primary}'
+    typography: '{typography.control}'
     rounded: '{rounded.control}'
-    height: 44px
+    padding: 8px 12px
+    height: 40px
+    width: 100%
+  topbar-nav-item:
+    backgroundColor: transparent
+    textColor: '{colors.text-secondary}'
+    typography: '{typography.control}'
+    rounded: '{rounded.control}'
+    padding: 0 12px
+    height: 34px
+  topbar-nav-current:
+    backgroundColor: '{colors.surface-tertiary}'
+    textColor: '{colors.text-primary}'
+    typography: '{typography.control}'
+    rounded: '{rounded.control}'
+    padding: 0 12px
+    height: 34px
+  segmented-control:
+    backgroundColor: '{colors.surface-secondary}'
+    textColor: '{colors.text-secondary}'
+    typography: '{typography.supporting}'
+    rounded: '{rounded.segmented-track}'
+    padding: 3px
+    height: 34px
+  segmented-item-active:
+    backgroundColor: '{colors.surface-primary}'
+    textColor: '{colors.text-primary}'
+    typography: '{typography.supporting}'
+    rounded: '{rounded.chip}'
+    padding: 4px 12px
+    height: 28px
   chip:
-    backgroundColor: '{colors.primary-light-9}'
-    textColor: '{colors.chip-text}'
+    backgroundColor: '{colors.surface-secondary}'
+    textColor: '{colors.text-secondary}'
     typography: '{typography.supporting}'
     rounded: '{rounded.chip}'
     padding: 2px 8px
-  chip-failed:
-    backgroundColor: '{colors.failed-bg}'
-    textColor: '{colors.failed-text}'
-  card:
-    backgroundColor: '{colors.white}'
-    textColor: '{colors.text}'
+  chip-brand:
+    backgroundColor: '{colors.primary-tint}'
+    textColor: '{colors.primary-hover}'
+    typography: '{typography.supporting}'
+    rounded: '{rounded.chip}'
+    padding: 2px 8px
+  deck-card:
+    backgroundColor: transparent
+    textColor: '{colors.text-primary}'
     typography: '{typography.body}'
     rounded: '{rounded.card}'
+  inspector-panel:
+    backgroundColor: '{colors.surface-secondary}'
+    textColor: '{colors.text-primary}'
+    typography: '{typography.body}'
+    padding: 20px 24px
+  dialog:
+    backgroundColor: '{colors.surface-primary}'
+    textColor: '{colors.text-primary}'
+    typography: '{typography.body}'
+    rounded: '{rounded.surface}'
     padding: 24px
-  tab-current:
-    backgroundColor: transparent
-    textColor: '{colors.primary}'
-    height: 48px
 ---
 
 # Design System: 页序 PAGECRAFT
 
 ## Overview
 
-**Creative North Star: "专注创作台"**
+**Creative North Star: "Apple Studio 冷静工作室"**
 
-页序采用成熟办公产品的工作方式：石墨侧栏提供稳定方向，浅灰工作区容纳白色内容面，钴蓝指向操作与选择。创作空间和管理中心共用应用框架、页头与控件，页面通过清楚的标题、工具栏和内容区帮助用户完成任务。
+页序围绕演示文稿创作的真实重心展开：一切产品界面材质退后一步，把视觉焦点完全交还给幻灯片画面与 AI 创作对话流。系统摒弃高饱和紫蓝渐变、营销徽章与层层叠套的圆角白盒，转而使用纯正冷瓷白与 Studio 浅冷灰的表面明度差、极细发丝线以及精准的几何比例构建类似 macOS / Keynote 的高阶桌面生产力体验。
 
-界面使用中文系统无衬线字体、中等密度与流动留白，适合长时间整理资料和制作演示。业务控件复用 `src/components/ui/` 中基于 Reka UI 和 Tailwind CSS 的共享组件，图标使用 Lucide。在线编辑沿用固定 PPTist 的原生画布、工具、主题及 IconPark 图标。
+业务控件统一构建于固定版本的 Reka UI 与 Tailwind CSS v4 之上，业务功能图标使用 Lucide；全屏演示编辑器继续沿用固定 PPTist 画布内核、原生样式面板及 IconPark 图标。所有业务、权限、未知写入核对、草稿恢复与安全约束保持原有严谨契约。
 
 **Key Characteristics:**
 
-- 石墨导航、浅灰工作区与白色内容面建立稳定的办公层次。
-- 钴蓝定位主要操作与当前选择，状态以文字和语义色共同表达。
-- 统一应用壳、页头和控件，内容随桌面工作区连续增长。
-- 阅读层级清晰，常驻面板以细边框分区，临时浮层承担阴影。
-- 创作与管理分区明确，编辑时使用专用全屏工作布局。
+- **去框化表面分层**：主内容面使用纯白（surface-primary），辅助侧栏与 Inspector 面板使用 Studio 浅冷灰（surface-secondary），以块面色差与 1px 发丝线替代边框盒子套边框盒子。
+- **克制且唯一高可信强调色**：仅用 Apple 经典蓝（primary）承载核心提交、选中标记与焦点轮廓，禁用渐变紫蓝、发光阴影与装饰性营销徽标。
+- **实体可读的禁用与状态语义**：禁用按钮使用实体浅灰底与明确灰字，彻底消除高饱和主色半透明退色带来的廉价感；状态始终以文字加语义色共同表达。
+- **作品即舞台，对话即排版**：工作台卡片聚焦 16:9 幻灯片缩略图本身，对话流去卡片框化并以阅读行宽排布，临时浮层与悬浮输入岛独占投影海拔。
+- **全幅桌面协同与统一应用壳**：共享高饱和磨砂顶栏统领创作、模板与知识库，创作会话采用 Full-Bleed Split View，全屏编辑以中性舞台色托出幻灯片实体纸张感。
 
 ## Colors
 
-配色以钴蓝和冷调中性色为主，数值以 frontmatter 为准。
+全站中性色与品牌色均经过 WCAG 2.2 AA（>= 4.5:1 文本对比度）校对，规范数值以 frontmatter 为准。
 
 ### Primary
 
-- **创作钴蓝**（primary）：主要按钮、文本操作、输入光标与键盘焦点；映射 --ui-brand、--ui-focus 和 --el-color-primary。
-- **操作深蓝**（primary-dark）：原生主按钮的可用悬停态，以及组件库实心主按钮的悬停、键盘焦点和按下态。
-- **浅蓝阶梯**（primary-light-3 至 primary-light-9）：沿用组件库已声明的色阶，为边界、禁用态和浅色提示提供同源颜色；具体控件按其实现消费。
-- **标记蓝**（chip-text）：共享状态标签文字，与最浅蓝阶搭配。
+- **Apple 经典蓝**（primary）：用于核心确认按钮（开始创作、发送、保存正文）、链接文字、输入框光标、选中勾选指示与键盘可见焦点；白字实心对比度为（5.57:1），白底文字对比度同为（5.57:1）。
+- **按压与悬停蓝**（primary-hover / primary-active）：分别提供主按钮悬停（6.46:1）与激活按压态（8.31:1）的确定性反馈，不使用模糊渐变。
+- **浅蓝选中衬底**（primary-tint / primary-tint-border）：用于信息提示横幅、已选资料与知识库胶囊、编辑器活跃属性按钮底色；搭配 primary-hover 文字形成（5.73:1）清晰可读反馈。
 
 ### Neutral
 
-- **石墨正文**（text）：标题、正文和高优先级内容；常规字段与次要文字分别使用 text-regular、muted、placeholder。
-- **工作区浅灰**（surface）与**内容白**（white）：前者形成工作底面，后者承载页眉、表格、输入与面板。
-- **区域细边**（border）、**表单描边**（field-border）、**浅分隔线**（border-lighter）：按容器和控件职责分配。
-- **导航石墨**（sidebar）：侧栏和登录流程面；普通、分组、悬停、当前项分别使用对应的 sidebar-* token。
-- 表格使用独立的表头、行悬停和分隔线色；原生次按钮使用轻灰悬停及较深边线。
+- **纯瓷白主面**（surface-primary）：工作台首页、全部文稿列表背景、AI 对话主阅读流、模态对话框与幻灯片卡片文本承载底面。
+- **Studio 浅冷灰**（surface-secondary）：应用次级侧栏、创作工作室右侧 Inspector 面板、Segmented Control 槽底、静默信息分区底色。
+- **悬停轻灰与画布舞台底**（surface-tertiary / editor-stage）：前者承载按钮与菜单项悬停反馈及表头微区，后者专用于全屏编辑器围绕 16:9 幻灯片的桌面舞台衬底，避免泥浊暗灰吃掉演示页面色彩。
+- **三阶文字墨水**（text-primary / text-secondary / text-muted）：分别承担标题与正文（16.83:1）、次级正文与控件文本（10.01:1）、辅助说明与时间元信息（白底 5.99:1、灰底 5.50:1、悬停浅灰底 5.17:1），全部在所有常规中性表面满足 AA 对比标准。
+- **禁用中性阶梯**（disabled-bg / disabled-text）：不可用主动作与输入控件采用实体浅灰与清楚深灰字（7.61:1），不再对彩色主按钮施加整体 `opacity-50` 半透明。
+- **发丝线与表单边线**（hairline / field-border）：1px 发丝线负责分栏切割与表格细线，表单描边稍深以保证输入框、下拉触发器静止时边界明确。
 
-成功、警示和危险分别使用 success、warning、danger；共享失败提示采用 failed-text 与 failed-bg。这些是语义状态色，不构成第二套品牌色。
+成功（success / success-bg）、警示（warning / warning-bg）与危险（danger / danger-bg）仅作语义反馈使用；禁止在非状态装饰、徽标或背景墙中引入第二套色彩或渐变色。
 
 ### Named Rules
 
-**The 操作定位 Rule.** 钴蓝用于主要动作和当前选择；侧栏当前项以石墨浅层、白字和当前页语义共同定位。
+**The 单点高亮 Rule.** Apple 经典蓝在单个视窗中的使用面积严格收敛，只标注“当前可点击的核心决策”或“当前激活项”；卡片装饰、插画背景与营销标签不得使用渐变或彩色投影。
+
+**The 实体对比 Rule.** 禁用状态和浅灰说明不得依赖半透明褪色或低对比微弱灰字；所有文字级次要信息在任何常驻灰底上均须保证 ≥ 4.5:1。
 
 ## Typography
 
-**Display Font / Body Font:** -apple-system → BlinkMacSystemFont → Segoe UI → PingFang SC → Microsoft YaHei → sans-serif。
+**Display Font / Body Font:** `-apple-system, BlinkMacSystemFont, 'SF Pro Text', 'PingFang SC', 'Segoe UI', 'Microsoft YaHei', sans-serif`。
 
-**Character:** 沿用桌面系统的清晰字形，通过字号、字重和间距区分层级。业务功能图标使用 Lucide，常规尺寸为 16px。品牌图标和幻灯片内容按各自语境排版。
+**Character:** 贴合桌面操作系统原生字形习惯，利用清晰的字号阶梯、克制字重（400 / 500 / 600）与紧致负字距建立理性高级的出版物秩序；数值、时间戳、页码与统计统一开启 `tabular-nums`。
 
 ### Hierarchy
 
-- **Headline**：页面一级标题使用 headline；共享页头输出 h1，长标题允许换行。
-- **Title / Subtitle**：区块使用 title，通用三级标题使用 subtitle；首页创作表单标题为局部（22px），对话历史标题为局部（18px）。
-- **Body**：body 用于正文；表单标签、导航、表格以 label 的字号为基础，表格正文行高为（1.7）。
-- **Buttons**：组件库按钮使用 button-library，原生按钮使用 button-native；二者保留已实现的字重与行高。
-- **Muted / Supporting**：说明使用 muted，状态和元信息使用 supporting，表格辅助文字行高为（1.7）；面包屑、账号及元信息按（13—15px）组织。
-
-登录主标题为（34px），侧栏中文品牌为（23px）。侧栏分组名（12px）、品牌小标（10px）与缩略图页数（12px）属于局部标识，不作为新业务正文的字号依据。
+- **Headline**（600 / 30px / 1.3 / `-0.025em`）：一级页面大标题与首页聚焦起稿标题，共享页头输出 `h1` 并允许长标题自然换行。
+- **Title**（600 / 21px / 1.38 / `-0.015em`）：主区块标题、对话工作区页面标题、模态弹窗标题。
+- **Subtitle**（600 / 17px / 1.45 / `-0.01em`）：三级分组标题、右侧文稿 Inspector 分组标题与对象面板小标题。
+- **Body**（400 / 16px / 1.6 / `0em`）：正文与 AI 回复阅读流；长篇文本与消息正文在宽屏下维持 `64–72ch` 舒适行宽。
+- **Control & Table Cell**（500 / 15px / 1.4；表格行高 1.6）：主要操作按钮、顶栏导航、表单标签、下拉选择器及数据表格单元格正文。
+- **Supporting**（400 / 13px / 1.5 / `0em`）：状态说明、辅助指引、筛选备注、时间微标与分页计数；仅缩略图角标、品牌 micro-tag 可低至 `11px–12px`。
 
 ### Named Rules
 
-**The 可读层级 Rule.** 正文使用（16px），主要操作、导航、表单和表格使用（15px）；常规辅助信息使用（13—15px）。
+**The 桌面可读标尺 Rule.** 严格遵守正文（16px）、主要控件/导航/表单/表格（15px）、辅助文字（13–15px）的桌面可读下限；禁止通过缩小到 11px 以下浅色细字换取“看起来精致”。
+
+**The 排版降噪 Rule.** 对话流中移除重复的用户/AI 角色头牌卡片边框，隐藏冗余到秒的高亮时间戳边框头，改为低干扰轻量时间行或分段呈现。
 
 ## Layout
 
-桌面应用壳由可收起侧栏（232px，收起后76px）与页眉（56px）构成。页眉与主内容共享左右留白 max(32px, 3.6%)，百分比相对侧栏以外的工作区计算。普通页面上方留白（30px）、下方（40px），内容随工作区连续增长，应用最小宽度为（1100px）。
+桌面端仅面向桌面 Google Chrome 设计并验收，在 `1440×1000`、`1920×1000`、`2560×1000` 三档宽度及关键编辑器/抽屉 `1440×800` 短窗口下核对，禁止任何水平溢出（`scrollWidth <= innerWidth`）。
 
-当前实现仅面向桌面 Google Chrome，核对宽度（1440 / 1920 / 2560px），关键编辑与抽屉场景追加（800px）视窗高度；其他浏览器、手机及App展示不做适配或验收。侧栏收起是桌面空间控制。
-
-控件间隔通常为（8—12px），区域间隔为（20—24px），共享面板内距为（24px），创作表单与抽屉横向内距为（28px）。页头左右区域间隔（24px），下方间隔（26px）。资源工具栏可换行，常规筛选占（220px），搜索占（360px）；模型筛选为（200px），Embedding 为（220px），最小（180px），随空间换行。文档列表工具栏字段为（180px）。
-
-资源目录按可用宽度排列共享 Card，表格使用共享 Table。正文列优先承载名称与说明，直接相邻的操作按钮允许换行。游标分页与追加读取分别使用 CursorPager 和 LoadMoreButton。
-
-文稿搜索组使用明确的弹性宽度，宽度足够时输入、搜索、刷新和显示方式保持同一工具栏；空间不足时由外层工具栏换行，保留输入及动作的可用尺寸。
-
-普通会话以 minmax(0, 1.3fr) minmax(360px, 1fr) 双列、（24px）间隔组织，高度为 calc(100dvh - 56px)。历史与上下文独立滚动，输入区域最高占（70%），附件与选项内部滚动。进入编辑后改用独立全屏布局，PPTist 占主体，右侧助手宽度为 clamp(360px, 24vw, 400px)；网格行为从外围接入，不覆盖画布内部字号和主题。
+- **统一磨砂顶栏**：固定高度 `50px`（`48–52px` 区间），半透明磨砂材质（`backdrop-filter: saturate(180%) blur(20px)`）与 `1px` 底发丝线（hairline），左右与主工作区共用 `--workspace-gutter`（`clamp(24px, 3vw, 48px)`）。包含品牌返回首页入口、主工作区三项导航（工作台、模板库、知识库），以及右侧轻量化的设置入口与账号菜单。
+- **普通浏览与后台管理页**：主内容容器居中，最大宽度 `1680px`，顶部留白 `28–36px`、底部 `48px`；筛选栏按内容定宽并支持自然换行，禁止把单输入框拉成整屏长条。
+- **创作会话空间（Full-Bleed Split View）**：进入创作会话后铺满视口剩余高度（`calc(100dvh - 50px)`），不再使用左右两个带圆角边框与投影的孤立白框。左栏为纯净白底对话工作流（`2560px` 超宽屏下由内部消息阅读列与悬浮输入胶囊各自居中限宽在 `max-width: 760px`）；右栏为 `Studio 浅冷灰`（surface-secondary）常驻 Inspector 面板，承载简报大纲、资料来源与页面概览，中间以 `1px` 发丝线隔开。
+- **全屏画布编辑工作室**：使用独立全屏视窗（`fixed inset-0`），隐藏外围应用顶栏。顶部由紧密贴合的编辑器页头与简洁快捷工具条构成；中央画布舞台（editor-stage）渲染带现实双层纸张投影的 16:9 PPTist 幻灯片；右侧协作/对象/资料栏默认宽 `clamp(360px, 24vw, 400px)` 并支持 `Splitter` 拖拽调整（范围 `320px–540px`），保持 `Studio 浅冷灰` 背景区分画布与工具边界。
 
 ### Named Rules
 
-**The 共同留白 Rule.** 页眉与主内容共享同一个工作区留白；筛选按内容确定宽度，把宽屏空间留给结果。
+**The 画布让位 Rule.** 宽屏多出来的像素用于展现更多幻灯片作品列数、更从容的画布四周空气感与固定限宽阅读流，绝不拉宽对话框气泡或表单字段去填满 `2560px`。
 
 ## Elevation & Depth
 
-常驻面板依靠浅灰底面、白色表面和细边框分区。共享卡片静止时没有投影；模态、菜单与抽屉通过遮罩、层级和滚动建立临时工作上下文。
+本体系奉行 **“表面分区在前，物理投影在浮层”** 的静默深度原则：常驻页面靠 `surface-primary` 与 `surface-secondary` 的明度级差加 `1px` 发丝线确立前后关系，禁止为常规布局容器加投影。
 
 ### Shadow Vocabulary
 
-- **原生资源模态**：0 18px 64px #15223430，配合 #15223466 遮罩。
-- **业务对话框与抽屉**：使用共享 Dialog 与 Sheet 的阴影、遮罩和焦点规则。
-- **输入边界**：组件库输入的 0 0 0 1px … inset 是描边，聚焦时变为主色，不作为面板阴影。
+- **模态浮层投影**（Dialog / Sheet / 大型浮窗）：`0 16px 48px rgba(0, 0, 0, 0.10), 0 2px 10px rgba(0, 0, 0, 0.05)`，配合低饱和磨砂遮罩（`rgba(29, 29, 31, 0.24)` + `blur(4px)`）。
+- **悬浮输入岛与气泡菜单投影**（Floating Composer / Popover / Dropdown）：`0 4px 20px rgba(0, 0, 0, 0.06), 0 1px 3px rgba(0, 0, 0, 0.04)`，外围叠 `1px` 极细边框（hairline）。
+- **幻灯片实体纸面投影**（PPTist 中心画布 / 首页卡片 16:9 缩略图悬停态）：静置缩略图使用 `inset 0 0 0 1px rgba(0, 0, 0, 0.06)`；编辑器中心画布与卡片悬停使用 `0 1px 3px rgba(0, 0, 0, 0.06), 0 12px 32px -8px rgba(0, 0, 0, 0.10)`。
 
-按钮状态沿用组件库（0.1s）过渡，输入描边沿用组件库（0.2s）过渡；原生按钮没有新增过渡。减少动态效果偏好会把业务界面过渡与动画时长降为（0.01ms）。
+### Motion Grammar
+
+所有状态过渡统一使用 Apple 物理阻尼曲线 `cubic-bezier(0.32, 0.72, 0, 1)`，常态交互 `160–220ms`，微状态切换 `140ms`。彻底禁用装饰性悬浮弹跳、整页渐显排队和花哨发光动效；严格响应 `@media (prefers-reduced-motion: reduce)` 将过渡与动画降至 `0.01ms`。
 
 ### Named Rules
 
-**The 浮层深度 Rule.** 常驻内容使用底色与边界建立层次，临时工作界面使用对应的遮罩和浮层阴影。
+**The 无影底面 Rule.** 常驻分栏、对话流容器、表格外壳与普通表单分组在静止态必须保持零投影；阴影是属于弹窗、菜单、悬浮输入岛与幻灯片画布本身的物理特权。
 
 ## Shapes
 
-控件与导航采用小圆角（6px），共享卡片（8px），创作工作面与部分资源容器（10px），原生资源模态（12px）。状态标签为紧凑圆角（4px）；抽屉采用直角边界，保持与视窗边缘贴合。边框通常为（1px），当前页签以（2px）下划线定位。
+建立严谨的**共轴几何圆角体系（Concentric Radius）**，终结无序嵌套大圆角导致的玩具气泡感：
+
+- **微标签与分段滑块**（`6px`）：Badge、状态芯片、Segmented Control 内侧激活白色滑块（嵌套在 `10px` 外槽 + `3px` 内边距内）。
+- **日常控件**（`8px`）：所有 Button、Input、Select、Textarea、菜单项及顶栏导航激活块。
+- **分段轨道**（`10px`）：Tabs `pill` 变体轨道及快捷切换组底槽。
+- **作品与工具卡片**（`12px`）：文稿 16:9 缩略图、知识库/模板独立预览面、Popover 浮窗。
+- **浮层容器与创作输入岛**（`16px`）：Dialog 弹窗、首页焦点创作台、P05 悬浮 Prompt 输入岛。
+- **贴边容器与头像**（`0px` / `9999px`）：右侧 Sheet 抽屉与 Split View 贴边面严格贴合视窗直角；仅用户头像使用全圆（`9999px`），禁止按钮与导航胶囊滥用 `rounded-full`。
+
+### Named Rules
+
+**The 共轴几何 Rule.** 凡存在容器嵌套，外层圆角必须约等于内层圆角加内边距；严禁 `16px` 大圆角框内紧贴再套一层 `12px` 边框盒。
 
 ## Components
 
 ### Buttons
 
-业务操作使用共享 Button。默认、紧凑和大号按钮的最小高度分别为 36px、32px 和 40px。
+- **Primary**：`36px`（默认）/ `40px`（大号）/ `32px`（紧凑）高，`8px` 圆角，无边框或极克制同色描边，实心 Apple 经典蓝与纯白字（`15px` `500`）；悬停变深至 `primary-hover`，按下 `primary-active`；不可用态切为实心 `disabled-bg` + `disabled-text`，绝不对主色施加半透明降不透明度。
+- **Secondary / Outline**：纯白底、1px `field-border`、`text-primary` 字色；悬停时背板转为干净浅灰 `surface-tertiary`，不发蓝光。
+- **Ghost**：透明底、`text-secondary`、无边框；悬停显现柔和 `surface-tertiary` 墨迹，广泛用于顶栏动作、工具图标与次要退出。
+- **Keyboard Focus**：统一 `2px` 实线 `primary` 外轮廓 + `2px` 偏移（紧贴滚动裁切区如 Composer 内缩 `-3px`）。
 
-实心主按钮默认白字钴蓝，悬停、键盘 focus-visible 和按下均为白字深蓝；前两种状态的文字对比度为（7.84:1），键盘焦点保留组件库原有的可见轮廓。该局部状态规则应用于实心变体，plain、text、link、dashed 继续采用组件库对应语义。普通按钮默认白底与常规文字，悬停为浅蓝底、钴蓝字及浅蓝边；全局 primary-light-3 色阶保持原值。
+### Navigation & Segmented Controls
 
-原生按钮最小高度（38px），内距（8px 14px），不是固定高度；主按钮使用白字钴蓝，可用悬停变深蓝，次按钮悬停变轻灰。业务禁用态保留原因；原生按钮以（0.5）透明度区分。行操作显式设置（8px）间隔，不依赖组件库相邻按钮外边距。
+- **Top Bar**：固定 `50px` 磨砂顶栏，Logo 采用清晰几何单色/克制金属感标识，主导航项高 `34px`、圆角 `8px`、间距 `4px`；右侧设置与账号入口去线框化，统一极简纯文字与图标按钮。
+- **Segmented Tabs (`pill`)**：`surface-secondary` 轨道底（高 `34px`、`3px` 内距、`10px` 圆角），激活项为纯白实体药丸滑块（`6px` 圆角、极微弱 `0 1px 3px rgba(0,0,0,0.08)` 阴影），带平滑阻尼切换。
+- **Section Underline Tabs (`underline`)**：用于控制台一级分区；保持 `1px` 底发丝线与 `2px` `primary` 激活底标。
 
-业务界面通用焦点为钴蓝（2px）外轮廓、外偏移（3px），实心主按钮的深蓝焦点背景保留这条轮廓；表格、标签与提示不能仅用颜色表达状态。
+### Deck Cards & Gallery Wall
 
-### Inputs / Fields
+- **Deck Card**：彻底移除包住整张卡片的外层白盒、外边框与外阴影。由上下两部分自然落于主面构成：上方为 `16:9` 幻灯片缩略图独立载体（`12px` 圆角、`inset 0 0 0 1px rgba(0,0,0,0.06)`），悬停时轻微提亮或浮出真实环境投影，右上角`⋮`菜单默认静默、仅在 hover / `focus-within` 时浮现磨砂角标；下方紧跟单行标题与浅灰相对时间，平时隐藏多余按钮，仅在卡片表格视图或回收站待恢复状态下保留明确主操作。
 
-原生字段白底、表单描边、小圆角，最小高度（40px），内距（8px 11px），字号（15px），宽度可随父容器收缩。输入光标为钴蓝，占位字使用 placeholder，标签与控件保持清晰关联。
+### Authoring Stream & Floating Composer
 
-组件库 ElInput 消费全局（40px）组件尺寸，以内嵌描边表达默认、悬停和聚焦；ElSelect 默认包装层仍为（32px），large 为（40px）。不要把库控件与原生控件的高度强行概括为一个数值。
+- **Message Stream**：取消每条对话气泡占满行宽的“工单式大边框盒子”。用户消息使用自适应宽度右对齐轻底色胶囊（`surface-secondary` 无边框，`max-width: 75%`）；AI 助手回复直接呈现于纯白版面，无框无阴影，以舒适行宽排版正文与提案；状态进度（如“本轮已完成”）收束为贴附回复末端的 `13px` 内联静默状态行。
+- **Floating Composer**：取消三层嵌套边框与多余手风琴外盒；采用单层圆角 `16px` 悬浮输入胶囊，底部单行收拢知识库选择、消息附件入口、字数提示与发送按钮。
 
-### Navigation
+### Inputs & Dialogs
 
-石墨侧栏中的分组菜单高（44px），行间外距（3px），左内距（14px），图标与文字间隔（12px）。默认蓝灰文字，悬停为较浅石墨，当前项为独立石墨层、白字与（500）字重，并提供 aria-current。收起后侧栏宽度切换，图标保留，页眉按钮提供展开状态。
-
-共享页眉包含导航折叠、面包屑与账号；跳转后焦点进入主内容，键盘用户可以使用“跳到主要内容”。横向业务页签使用文字和下划线，组件库普通页签高（48px），首页创作方式页签为局部（58px）。
-
-### Chips
-
-共享状态标签使用浅蓝底、标记蓝文字，内距（2px 8px）、圆角（4px）、字号（13px）；失败标签切换为失败配色并明确写出状态。组件库 ElTag 按实际 size 和语义类型呈现，不能把静态状态标签改写为可点击筛选器。
-
-### Cards / Containers
-
-共享内容卡片白底、区域细边与（8px）圆角，内距（24px），下方间隔（20px）。文稿卡片以（16:9）缩略图和（16px）资料区组织，封面内容来自原生预览；真实空结果以明确引导和可用动作替代示例资源。
-
-模板库高级筛选按需展开：1440 桌面采用三列两行，1800px 及以上采用六列同行。条件包含用途、比例、风格、所有者、状态与目录版本号；应用后显示明确状态，清除和修改条件回第一页，卡片／列表切换保留条件。用途和风格由用户填写并在资源卡片／表格中显示，目录信息在原版本页管理区域保存；未知结果先核对，冲突保留输入并展示最新信息。
-
-下载记录位于设置与后台，使用共享 Table 与 CursorPager。结果按发布时间降序排列，支持逐行下载。文件名和文稿名最多显示两行，完整内容保留于悬停说明。当前及历史保存版本以清晰文字表达，返回工作台时恢复下载记录入口的键盘焦点。
-
-### Dialogs / Drawers
-
-原生资源模态默认宽（760px），最大宽高保留距视窗（64px）的空间，内距（0 28px 28px），独立纵向滚动。首页资料选择宽为 min(1100px, 100vw - 100px)，展开资料管理后宽为 100vw - 100px；场景尺寸覆盖共享默认，固定标题位于嵌入页签上方。管理抽屉保留列表上下文，正文内距（0 28px 28px），顶部标题与关闭入口保持粘附，表单在内容区滚动。编辑、权限与失败状态沿用业务契约。
+- **Inputs / Selects**：纯白底、`1px` `field-border`、`8px` 圆角、最小高度 `36px`（筛选/紧凑）/ `40px`（标准表单），聚焦时边框过渡为 `primary` 叠加 `3px` 柔和聚焦环（`rgba(0, 102, 204, 0.14)`）。
+- **Dialogs & Sheets**：Dialog 采用 `16px` 圆角与固定粘性标题区（含 `#header-actions` 与 `aria-label="关闭"`），Sheet 从视窗右侧零圆角滑出并维持 `1px` 左发丝线分隔。
 
 ## Do's and Don'ts
 
 ### Do:
 
-- **Do** 复用统一应用壳、共享页头、业务控件与 Lucide 图标。
-- **Do** 让页眉与主内容共享 max(32px, 3.6%) 留白，并在1440、1920、2560px桌面宽度核对布局。
-- **Do** 按真实控件类型使用32 / 40px组件库尺寸与原生38px最小按钮高度，保留可见焦点和明确状态文字。
-- **Do** 让宽屏内容连续增长，按内容约束筛选宽度，保证行操作间距和主要文字可读。
-- **Do** 延续固定 PPTist 的原生编辑体验，让应用规则约束外围业务接入。
-- **Do** 将导出固定版本、上传核验和最终发布呈现为准备状态，并自动读取同一请求；就绪后交接下一阶段，超时保留核对入口，关闭或撤权后停止。
+- **Do** 用纯白（#FFFFFF）与 Studio 浅冷灰（#F5F5F7）的块面色差配合 `1px` 发丝线区分页面层次，保持常驻容器零投影。
+- **Do** 让 16:9 幻灯片缩略图、编辑画布与清晰的 AI 对话排版成为唯一视觉主角。
+- **Do** 严格遵守桌面 Chrome 三档宽度（1440 / 1920 / 2560）与 1440×800 短窗验证，在 2560 宽屏用阅读限宽列与网格列数优雅吸收空间，而不是让表单和气泡横向拉裂。
+- **Do** 在按钮禁用、输入受阻、权限缺失与未知请求待核对态使用清晰可达的实色灰阶与明确语义文字。
+- **Do** 完整保留固定 PPTist 画布内部编辑体验、IconPark 画布图标与业务宿主交互契约。
 
 ### Don't:
 
-- **Don't** 把旧应用品牌色、局部旧字面量或 PPTist 内部主题直接并入新的共享 token。
-- **Don't** 用无限拉长的筛选控件、重复页头或过宽选择列挤压结果内容。
-- **Don't** 用颜色独自表达选中、权限、失败或处理状态。
-- **Don't** 把当前桌面侧栏收起行为写成已实现的移动适配。
+- **Don't** 使用 Indigo-Violet 紫蓝渐变、紫色系弥散阴影、AI 星星（Sparkles）宣传胶囊徽章或装饰性发光效果。
+- **Don't** 用 `rounded-2xl` 边框白盒层层嵌套分区、对话卡片或表单条目。
+- **Don't** 给彩色主按钮设置整体 `opacity-50` 作为禁用样式。
+- **Don't** 把静态状态芯片做成可点击筛选外观，也不要仅凭颜色表达权限、异常或选中态。
+- **Don't** 缩减正文字号到 14px 以下或使用极浅低对比文字制造虚假精致感。
 
-## P05 页面结构提案确认
+---
+
+## 保留的业务与页面交互契约（P01 / P05 / P10 / P35）
+
+> 以下条款保留现有前端需求与端到端核验定义的功能契约、快捷键、焦点恢复、冲突核对与权限保护行为；后续视觉样式重构不得破坏这些业务与无障碍合约。
+
+### P05 页面结构提案确认
 
 AI 删除页先展示原页编号、删除范围、前后页数和保留顺序；全稿重排展示新的顺序及对应原页编号。原生画面采用并列网格，最小列宽 240px、区域最大宽 1080px、间距 20px，避免宽屏中单张预览占满会话高度。删除页用明确文字标记，并提供原备注及来源绑定位置。整组画面完成字体／图片加载后开放一次确认，版本或画面变化要求重读，未知应用继续核对原操作。
 
-## P05 受控撤销与重做
+### P05 受控撤销与重做
 
 沿用开始功能区和PPTist快捷键的唯一历史入口。未确认本地动作使用本次工作台快照，已确认手动／AI动作通过范围逆操作提交。一次AI应用一次撤销，生成页不抢占顺序；目标或依赖变化时显示具体拒绝原因。未知结果保留原请求并暂停画布，保存入口核对原回执，刷新后仍使用原操作身份。后台画面更新保持正在查看的页面，删除当前页时保留邻近位置；三档桌面持续呈现历史按钮、画布和会话输入。
 
-## P05 自动保存反馈
+### P05 自动保存反馈
 
 停止输入3秒或持续输入10秒后自动提交已落盘编辑，保存不抢占文字焦点、关闭对象选区或冻结画布。页头及状态栏呈现“保存中”“已保存”和“保存失败”；失败保留草稿及原请求，从同一保存入口核对后继续。自动确认会清除上一次手动保存提示，避免旧反馈遮挡正在编辑的画布。完整历史按受控节点展示，普通输入不逐键产生版本。
 
-## P05 对象排列与保护
+### P05 对象排列与保护
 
 排列区沿用原生层级、普通锁定及解锁操作，层级按钮根据单对象选区和上下边界禁用。解锁菜单使用 Reka UI Dropdown Menu，列出对象名称与品牌保护文字。Enter 执行后回到画布，Escape 关闭并恢复触发按钮。画布区提供可见焦点，方向键和原生快捷键继续作用于当前选区。
 
 云端撤销／重做的确认与画布刷新属于同一用户操作，最新正文完成字体／图片和视图投影后再允许继续编辑；等待或失败状态沿保存入口显示并核对原回执。刷新时的核对状态与最终“已保存”状态分别检查，保留当前页、备注和会话输入。
 
-2026-11-14本轮UI验收按用户确认使用桌面Chrome，核对1440／1920／2560×1000与编辑器1440×800，不安排客户端App测试。
-
-## P05 原生形状库
+### P05 原生形状库
 
 预设形状入口和150个选择项使用真实按钮，中文名称写入原生数据源。弹层沿用Popover，8列布局、40px选择区、24px图形、13px分类标题，最大高度520px并随窗口约束；分类使用文字层级。Enter／Space打开或选择，方向键及Home／End浏览，Escape关闭回入口，选择后回画布。实际路径和已登记调节值一起保存，刷新后继续使用原生圆角等调节柄。桌面Chrome四档弹层与最终保存状态均已查看。
 
-## P05 普通组合与取消组合
+### P05 普通组合与取消组合
 
 排列页签提供常驻组合／取消组合按钮，沿用原生group／ungroup图标、明确动作文字和Ctrl+G／Ctrl+Shift+G提示。完整选区与锁定状态决定启用，执行后回画布；取消组合展开完整成员，解锁后立即操作或新建后立即组合可在同批保存完成。组与成员保留稳定身份，刷新、整体移动、锁定及云端历史持续衔接。1440／1920／2560×1000及1440×800的工具区无横向溢出。
 
-## P05 路径与自由绘制
+### P05 路径与自由绘制
 
 形状菜单中的路径绘制与自由绘制复用原生PPTist工具。路径弹窗显示标题、取消与插入形状；可用控件循环接收键盘焦点，Esc返回入口，插入后返回画布。正方形绘图区最大500px，短窗口按高度缩小，参数区滚动并保留底部确认入口。路径代码使用原生等宽字体，坐标网格与控制点保持原生蓝色。
 
 自由绘制采用信息说明，空笔迹和重复点保留继续绘制的机会；Enter完成，Esc／右键取消，鼠标释放与卸载清理当前监听。水平／竖直笔迹保持有效几何；工具关闭保留保存和网络错误。桌面Chrome三档宽度及1440×800的真实保存画面已核对。
 
-## P05 原生表格
+### P05 原生表格
 
 功能区表格按钮打开280px宽的10×10网格；单元格约24px、间隔4px、圆角2px，覆盖业务按钮最小高度，避免右侧被裁切。标签15px、说明13px；自定义尺寸按需展开，明确行数/列数和1—20整数范围。方向键浏览、Enter插入、Escape返回入口；选定后回画布。弹层延续PPTist的主题操作色，正文和边框消费应用中性色。
 
 表格内使用原生选择与属性面板；Shift+F10或右键打开单元格菜单，方向键进入子菜单，Enter执行，Escape恢复焦点。表头根据填充选择可读文字颜色；大表格初始装入当前画布。背景条纹落到实际合成色，刷新和叠放保持原样。
 
-### 表格属性
+#### 表格属性
 
 P05的对象属性直接复用原生表格面板，开放字体、字号、文字/填充颜色、强调、对齐、边框及行列操作。面板明确当前选区；未选择单元格时应用到整表。保存回执、撤销和切换表格后重新读取按钮状态。
 
 主题配色使用“应用主题到整表”的显式动作，标题行、汇总行和首尾列作为应用选项；保存实际单元格颜色并选择可读文字色。颜色输入和菜单支持键盘进入、Escape关闭和焦点返回，边框样式沿用具备键盘浏览能力的选择器。四档桌面保持独立属性滚动区，底部应用动作可达。
 
-## P35 供应商操作
+### P35 供应商操作
 
 供应商行操作统一使用“测试”“拉取模型”。拉取入口直接打开供应商面板并读取一次；状态显示正在拉取、已拉取数量或具体失败原因，提供重新拉取与分页加载。模型复选框和名称同行，名称与标识相同不重复展示；列表独立滚动，筛选作用于已拉取模型。选择后的种类、模式及能力沿原有受控导入流程确认，关闭面板恢复触发按钮焦点。正常拉取面板不显示配置草稿恢复操作。
 
-本批表格属性和供应商面板按桌面Chrome四档原图核对，保持既有应用布局、排版和中性色体系。
-
-### 线条属性
+#### 线条属性
 
 对象窗格沿用原生线条样式，类型以具名按钮及按下状态呈现，颜色、宽度、端点与阴影集中编辑。插入和换型保持可见弯折，交换曲线方向保持路径形状；绑定连接线只开放外观。颜色支持键盘输入、Escape关闭并恢复焦点，阴影复选框及数值输入可用键盘精确设置。四档桌面保持独立滚动，刷新后显示简洁数值，保持当前文稿与原对象身份。
 
-### 图片属性
+#### 图片属性
 
 对象面板沿用原生图片预览、翻转、裁剪、外观和底部替换／重置。矩形比例菜单进入真实按钮，自由裁剪先接收焦点，方向键移动、Shift方向键调整大小、Enter确认、Esc取消；辅助说明13px、比例文字15px。零宽描边显示未启用，开启阴影给出可见默认值，单位换算不显示长小数。替换进入同一画布的资料页签并聚焦关键词，重置保留原图与替代文本。桌面Chrome四档原图已逐张核对，短窗口底部动作通过独立滚动到达。
 
-### 图表数据与属性
+#### 图表数据与属性
 
 原生八类图表以具名按钮插入，数据网格支持键盘和粘贴扩展，项目数与数据列数标签保持同行。样式复用原生配色、坐标／文字、网格、堆叠和平滑；颜色Escape关闭后焦点回到入口，已关闭动画不重新开层。四档桌面保持独立属性滚动区和可达确认动作；刷新及撤销重做保留真实保存状态。
 
-### 本地登录与用户管理
+#### 本地登录与用户管理
 
 登录页沿现有左右布局提供账号密码表单及组织登录入口。系统账号表格共用身份、启停和角色，增加创建本地账号与本地登录设置。设置使用620px上限Drawer，字段纵向标签与复选框同行文字分别组织；15px标签、16px输入、14px说明，短窗口动作可滚动到达。
 
 密码提交后清空，不进浏览器草稿。读取失败可重读；凭据冲突先核对；创建结果未知时保留同一内存请求，关闭／Escape不能丢失核对内容。创建后通过原分配角色授予权限，已有账号设置保留其业务身份。四档桌面功能、真实生命周期与视觉分别核对。
 
-## P05 对话创作
+### P05 对话创作
 
 输入区以自然语言要求为主操作，移除目标和创作方式选择器。知识库入口就近显示已选数量，460px抽屉复用来源规则，表单文字15px、输入高度40px；保存和关闭交还原按钮焦点。Enter发送、Shift+Enter换行，输入法确认保持原输入。
 
-消息发送后立即显示本地内容与发送状态，公开回复增量、工具活动和最终结果保留在同一对话。断线保留收到的文字并恢复订阅，结果未知核对原请求；来源保存未知时先核对再发送。布局保持现有侧栏、画布、会话与独立滚动，桌面短窗口能到达输入和抽屉操作。
+消息发送后立即显示本地内容与发送状态，公开回复增量、工具活动和最终结果保留在同一对话。断线保留收到的文字并恢复订阅，结果未知核对原请求；来源保存未知时先核对再发送。对话、画布、简报与大纲保持独立滚动，桌面短窗口能到达输入和抽屉操作。
 
-## P35 创作 Agent 与配置精简
+### P35 创作 Agent 与配置精简
 
 功能绑定沿用左侧导航和右侧编辑工作区，五项配置为创作 Agent、内容检查、资料理解、向量化与重排。五项全部可见，导航只保留刷新和选择。创作 Agent 统一配置模型候选和调用上限；候选的顺序、重试信息与不可用原因直接呈现，删除重复请求预览和重复生效提示。
 
@@ -430,13 +438,13 @@ P05的对象属性直接复用原生表格面板，开放字体、字号、文�
 
 助手仅调用工具时，由独立进度区域反馈，不生成空正文消息框。后续正文到达后沿同一消息身份显示，提案状态保留；历史跟随末尾依据可见消息，避免空工具回合打断阅读。
 
-## P05 对象属性面板
+### P05 对象属性面板
 
 空选区显示选择指引与Shift多选说明，单选标题显示对象类型，多选显示实际数量；标题17px、说明15px、辅助提示13px、工具按钮15px。保持现有浅色面板和细线分区，原画布布局与控件继续复用。
 
-选择变化时进入可用工具页，仍可用的位置页保留用户选择。锁定后退出不可用样式页，标题下说明解锁入口，属性区阻止交互。方向键与Home／End跳过禁用项，焦点轮廓向内收3px；属性按钮获得焦点后仍可用Shift／Ctrl点击画布加选对象。验证对象为本项目实现的UI状态、操作组织及焦点交接。
+选择变化时进入可用工具页，仍可用的位置页保留用户选择。锁定后退出不可用样式页，标题下说明解锁入口，属性区阻止交互。方向键与Home／End跳过禁用项，焦点轮廓向内收3px；属性按钮获得焦点后仍可用Shift／Ctrl点击画布加选对象。
 
-## P05 业务入口
+### P05 业务入口
 
 AI 创作、模板和图片检索共用业务工作区；固定 PPTist 专注桌面编辑与放映。移除上游演示 AI 弹窗、AI 写作、在线图库及缩略图旁的演示模板箭头，保留添加幻灯片、文件上传与原生样式操作。
 
@@ -454,17 +462,17 @@ AI 创作、模板和图片检索共用业务工作区；固定 PPTist 专注桌
 
 收藏／归档处理期间失去管理权限，原请求结束后关闭操作并恢复入口焦点，其他文稿菜单可继续使用。已经显示错误窗口时撤权直接退出；未知结果在权限保持时继续提供核对入口。
 
-## P01／P10 操作精简
+### P01／P10 操作精简
 
-侧栏新建入口展开创建菜单，AI、空白、导入和模板直接进入各自流程；需要名称或固定版本的创建表单继续承载实际输入。菜单支持键盘操作、Escape收起和稳定入口焦点返回，导入完成或关闭回到本次文件选择入口。
+创建菜单将 AI、空白、导入和模板直接路由至各自流程；需要名称或固定版本的创建表单继续承载实际输入。菜单支持键盘操作、Escape收起和稳定入口焦点返回，导入完成或关闭回到本次文件选择入口。
 
-首页、侧栏和文稿列表共用一个文件选择器，列表导入使用可聚焦的按钮；只读账号可本地打开和导出PPTX，云端创建继续按实际权限控制。关闭本地文稿回到本次导入按钮，取消选择清理入口引用。
+列表与工作台共用文件选择器，导入使用可聚焦按钮；只读账号可本地打开和导出PPTX，云端创建继续按实际权限控制。关闭本地文稿回到本次导入按钮，取消选择清理入口引用。
 
 资料勾选即时更新，窗口只保留页头“完成选择”，长内容滚动和短窗口下仍可达；上传或请求待核对期间锁定完成按钮与Escape。文稿收藏、归档及其撤销选择后直接保存，状态请求期间阻止重复操作；读取失败、版本冲突或未知结果时提供核对窗口。
 
-## P01／P05／P35 剩余操作精简
+### P01／P05／P35 剩余操作精简
 
-首页主题入口命名为“进入创作”，创建文稿并交接主题和资料草稿；会话发送提交当前确认的要求。交接数据只保留实际读取的字段。
+首页主题入口直接发起或交接主题与资料草稿；会话发送提交当前确认的要求。交接数据只保留实际读取的字段。
 
 模型目录默认展示种类、启用和可用状态；Embedding输入类型仅选择向量模型后出现，切换其他种类清空该条件。创建者关系收进可键盘展开的“更多筛选”，收起后保留已应用标记；服务端筛选与分页保持同一请求范围。
 

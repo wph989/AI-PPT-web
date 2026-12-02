@@ -33,7 +33,7 @@
     </header>
 
     <form
-      class="grid items-end gap-3 rounded-xl border border-border bg-card p-3.5 shadow-2xs md:grid-cols-3 lg:grid-cols-[repeat(5,minmax(0,1fr))_auto]"
+      class="grid items-end gap-3 rounded-xl border border-border bg-card p-3.5 md:grid-cols-3 lg:grid-cols-[repeat(5,minmax(0,1fr))_auto]"
       @submit.prevent="search"
     >
       <div class="grid min-w-0 gap-1.5">
@@ -92,7 +92,7 @@
     <Alert v-if="filterError || error" tone="error" class="my-0">{{ filterError || error }}</Alert>
 
     <Card class="overflow-hidden">
-      <Table v-if="items.length">
+      <Table v-if="items.length" class="rounded-none border-0">
         <TableHeader>
           <TableRow>
             <TableHead class="min-w-[180px]">时间 / 功能</TableHead>
@@ -195,7 +195,7 @@
     />
 
     <p
-      class="rounded-xl border border-border bg-surface-subtle/60 px-4 py-2.5 text-xs leading-relaxed text-muted-foreground"
+      class="rounded-xl border border-border bg-secondary px-4 py-2.5 text-xs leading-relaxed text-muted-foreground"
     >
       未知或不适用用量不显示为零，估算费用不等于最终账单。请求成功与结果是否被采用分别显示；此处不提供提示词、私有资料或完整响应正文。
     </p>

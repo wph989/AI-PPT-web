@@ -16,7 +16,7 @@
     <!-- 折叠后保留子组件，目录保存核对等流程需要在内容隐藏时恢复状态。 -->
     <AccordionContent
       force-mount
-      class="overflow-hidden px-4 pb-3.5 pt-0.5 text-sm data-[state=closed]:hidden data-[state=open]:animate-accordion-down"
+      class="overflow-hidden px-4 pb-3.5 pt-0.5 text-sm data-[state=closed]:hidden"
     >
       <slot />
     </AccordionContent>

@@ -5,14 +5,14 @@
     :aria-label="!editorOpen ? '当前文稿' : undefined"
     :class="
       !editorOpen
-        ? 'document-summary flex flex-col min-h-0 overflow-y-auto overscroll-contain p-5 space-y-4 rounded-2xl border border-border bg-card text-card-foreground shadow-[0_1px_2px_rgba(26,25,23,0.03),0_4px_12px_-4px_rgba(26,25,23,0.04)]'
+        ? 'document-summary flex flex-col min-h-0 overflow-y-auto overscroll-contain border-t lg:border-t-0 lg:border-l border-border bg-secondary px-6 py-5 space-y-4 text-foreground'
         : undefined
     "
   >
     <div v-if="!editorOpen" class="flex items-center justify-between gap-2">
       <div>
-        <h2 class="text-base font-semibold text-foreground">当前文稿</h2>
-        <p class="mt-0.5 text-xs text-muted-foreground tabular-nums">
+        <h2 class="text-[17px] font-semibold tracking-[-0.01em] text-foreground">当前文稿</h2>
+        <p class="mt-0.5 text-[13px] text-muted-foreground tabular-nums">
           共 {{ model.slideOrder.length }} 页 · {{ editable ? '可编辑' : '生成期间只读' }}
         </p>
       </div>
@@ -52,7 +52,7 @@
     />
 
     <Teleport to="#studio-brief-host" :disabled="!editorOpen" defer>
-      <div :class="editorOpen ? 'shrink-0 border-b border-border bg-secondary/50' : 'space-y-4'">
+      <div :class="editorOpen ? 'shrink-0 border-b border-border bg-secondary' : 'space-y-4'">
         <PageDraftPanel
           v-if="
             task?.capability === 'agent.execute' &&

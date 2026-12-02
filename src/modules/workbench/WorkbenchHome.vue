@@ -1,23 +1,17 @@
 <template>
   <section
-    class="workbench-home mx-auto w-full max-w-[1680px] px-[var(--workspace-gutter)] pt-10 pb-14 space-y-12"
+    class="workbench-home mx-auto w-full max-w-[1680px] px-[var(--workspace-gutter)] pt-12 pb-14 space-y-14"
     aria-labelledby="workbench-title"
   >
     <div class="mx-auto w-full max-w-[820px]">
-      <header class="mb-6 text-center space-y-2.5">
-        <div
-          class="inline-flex items-center gap-1.5 rounded-full border border-indigo-200/80 bg-indigo-50/70 px-3 py-1 text-xs font-medium text-indigo-700"
-        >
-          <Sparkles class="size-3.5" aria-hidden="true" />
-          <span>AI 演示文稿创作工作室</span>
-        </div>
+      <header class="mb-7 text-center space-y-2.5">
         <h1
           id="workbench-title"
-          class="text-[28px] sm:text-[32px] font-semibold tracking-tight text-foreground"
+          class="text-[30px] sm:text-[34px] font-semibold tracking-[-0.025em] leading-[1.24] text-foreground"
         >
           开始创建新的演示文稿
         </h1>
-        <p class="text-sm text-muted-foreground">
+        <p class="text-[15px] text-muted-foreground">
           输入演讲主题或粘贴已有大纲，一键结合知识库资料生成可编辑幻灯片。
         </p>
       </header>
@@ -25,7 +19,7 @@
       <Card
         as="section"
         aria-label="快速发起演示文稿"
-        class="creation-composer-card border-stone-200/90 bg-card shadow-[0_2px_10px_-3px_rgba(26,25,23,0.05),0_14px_34px_-12px_rgba(79,70,229,0.10)] focus-within:border-indigo-400 focus-within:ring-2 focus-within:ring-indigo-500/15 transition-all"
+        class="creation-composer-card rounded-2xl border-input bg-card shadow-[0_4px_20px_rgba(0,0,0,0.05),0_1px_3px_rgba(0,0,0,0.04)] focus-within:border-primary/70 focus-within:ring-[3px] focus-within:ring-primary/12 transition-[border-color,box-shadow] duration-[160ms] ease-[var(--ease-apple)]"
       >
         <TopicCreationForm
           ref="topicForm"
@@ -67,7 +61,10 @@
         @open="(deckId, saveVersion) => emit('open', deckId, saveVersion)"
       >
         <template #heading>
-          <h2 id="library-title" class="text-lg font-semibold tracking-tight text-foreground">
+          <h2
+            id="library-title"
+            class="text-[21px] font-semibold tracking-[-0.015em] text-foreground"
+          >
             最近文稿
           </h2>
         </template>
@@ -77,7 +74,6 @@
 </template>
 <script setup lang="ts">
 import { computed, nextTick, ref } from 'vue'
-import { Sparkles } from '@lucide/vue'
 import Button from '@/components/ui/Button.vue'
 import Card from '@/components/ui/Card.vue'
 import Separator from '@/components/ui/Separator.vue'

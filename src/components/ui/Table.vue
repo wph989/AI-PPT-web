@@ -2,7 +2,7 @@
   <div
     :class="
       cn(
-        'w-full overflow-x-auto rounded-xl border border-border bg-card shadow-[0_1px_2px_rgba(26,25,23,0.03)]',
+        'resource-table w-full overflow-x-auto rounded-xl border border-border bg-card text-sm',
         props.class
       )
     "

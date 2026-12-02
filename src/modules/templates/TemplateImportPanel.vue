@@ -29,7 +29,7 @@
       <Alert v-if="error" tone="error">{{ error }}</Alert>
       <p v-if="notice" class="text-sm text-muted-foreground" role="status">{{ notice }}</p>
       <Alert v-if="!allowed" tone="warning" role="status">
-        导入需要个人模板创建、资产创建和上传管理权限。
+        导入需要当前范围的模板创建、资产创建和上传管理权限。
       </Alert>
       <Alert v-if="recoveryBlocked" tone="warning" role="status">
         本地恢复记录不可读，未发送新请求；请检查浏览器存储后重新打开。
@@ -56,7 +56,7 @@
           />
         </div>
         <label
-          class="sm:col-span-2 grid gap-2 rounded-xl border border-dashed border-border bg-secondary/45 p-5 text-sm font-medium text-foreground cursor-pointer transition-colors hover:border-primary/50"
+          class="sm:col-span-2 grid gap-2 rounded-xl border border-dashed border-border bg-secondary p-5 text-sm font-medium text-foreground cursor-pointer transition-colors hover:border-primary/60"
         >
           模板原件（PPTX）
           <input
@@ -65,7 +65,7 @@
             accept=".pptx"
             :disabled="busy"
             required
-            class="block w-full text-sm text-muted-foreground file:mr-3 file:rounded-lg file:border-0 file:bg-card file:px-3 file:py-1.5 file:text-xs file:font-medium file:text-foreground file:shadow-2xs hover:file:bg-accent"
+            class="block w-full text-sm text-muted-foreground file:mr-3 file:rounded-lg file:border file:border-border file:bg-card file:px-3 file:py-1.5 file:text-xs file:font-medium file:text-foreground hover:file:bg-accent"
             @change="selectFile"
           />
           <span v-else class="break-all text-xs font-normal text-muted-foreground">
@@ -139,12 +139,14 @@ import {
 } from './template-import-recovery'
 
 /**
- * 导入个人模板：选择 PPTX 原件，上传并交后台验证。
+ * 导入模板（个人或当前有权限的团队）：选择 PPTX 原件，上传并交后台验证。
  * 原文件和各步请求身份先落在本机；结果不明或中途关闭后，重新打开可以按原请求继续核对。
  */
-defineProps<{
+const props = defineProps<{
   /** 打开窗口的按钮；关闭后焦点回到这里。 */
   trigger?: HTMLElement | null
+  workspaceId?: string | null
+  actions?: string[]
 }>()
 const emit = defineEmits<{ close: []; accepted: [receipt: Accepted] }>()
 const session = useSession(),
@@ -166,12 +168,13 @@ const busy = ref(true),
   denied = ref(false),
   recoveryBlocked = ref(false)
 let active = true
+const effectiveActions = computed(() => props.actions ?? session.me?.personalActions ?? [])
 const allowed = computed(
   () =>
     !denied.value &&
     session.me?.user.id === ownerId &&
     ['template.create', 'asset.create', 'asset.owner'].every((action) =>
-      session.me!.personalActions.includes(action)
+      effectiveActions.value.includes(action)
     )
 )
 const valid = () => active && allowed.value
@@ -277,8 +280,8 @@ async function start() {
         mimeType: templateMime,
         sizeBytes: original.size,
         sha256,
-        visibility: 'private',
-        workspaceId: null,
+        visibility: props.workspaceId ? 'workspace' : 'private',
+        workspaceId: props.workspaceId ?? null,
       },
       createKey: crypto.randomUUID(),
       completeKey: crypto.randomUUID(),
@@ -318,11 +321,14 @@ onMounted(async () => {
     if (saved) {
       name.value = saved.name
       aspectRatio.value = saved.aspectRatio
+      const scopeMismatch = (saved.input.workspaceId ?? null) !== (props.workspaceId ?? null)
       notice.value = saved.accepted
         ? `模板已受理验证，任务 ${saved.accepted.taskId}`
         : saved.templateRejected
           ? '模板创建已被明确拒绝，可结束本次导入后重新准备。'
-          : '已恢复原文件和请求，请核对上次请求后继续。'
+          : scopeMismatch
+            ? `已恢复之前在“${saved.input.workspaceId ? '团队' : '个人'}”范围保留的原件与请求，请先核对或结束该导入。`
+            : '已恢复原文件和请求，请核对上次请求后继续。'
     }
   } catch (value) {
     recoveryBlocked.value = true

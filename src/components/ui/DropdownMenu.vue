@@ -8,7 +8,7 @@
           :aria-label="label"
           :class="
             cn(
-              'row-menu-trigger inline-flex size-8 items-center justify-center rounded-lg text-muted-foreground hover:bg-accent hover:text-foreground cursor-pointer transition-colors focus-visible:outline-2 focus-visible:outline-ring',
+              'row-menu-trigger inline-flex size-8 items-center justify-center rounded-md text-muted-foreground hover:bg-accent hover:text-foreground cursor-pointer transition-colors duration-[160ms] ease-[var(--ease-apple)] focus-visible:outline-2 focus-visible:outline-ring',
               triggerClass
             )
           "
@@ -22,7 +22,7 @@
       <DropdownMenuContent
         :align="align"
         :side-offset="6"
-        class="z-[65] min-w-40 overflow-hidden rounded-xl border border-border bg-popover p-1 text-popover-foreground shadow-lg data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0 data-[state=closed]:zoom-out-95 data-[state=open]:zoom-in-95"
+        class="z-[65] min-w-40 overflow-hidden rounded-xl border border-border bg-popover p-1 text-popover-foreground shadow-[0_4px_20px_rgba(0,0,0,0.06),0_1px_3px_rgba(0,0,0,0.04)] data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0 data-[state=closed]:zoom-out-95 data-[state=open]:zoom-in-95"
       >
         <slot>
           <DropdownMenuItem
@@ -31,9 +31,9 @@
             :disabled="item.disabled"
             :class="
               cn(
-                'relative flex cursor-pointer select-none items-center gap-2 rounded-lg px-2.5 py-1.5 text-sm outline-none transition-colors data-[highlighted]:bg-accent data-[highlighted]:text-accent-foreground data-[disabled]:pointer-events-none data-[disabled]:opacity-45',
+                'relative flex cursor-pointer select-none items-center gap-2 rounded-md px-2.5 py-1.5 text-sm outline-none transition-colors data-[highlighted]:bg-accent data-[highlighted]:text-foreground data-[disabled]:pointer-events-none data-[disabled]:opacity-45',
                 item.danger &&
-                  'danger-action text-red-600 data-[highlighted]:bg-red-50 data-[highlighted]:text-red-700'
+                  'danger-action text-[var(--status-danger-fg)] data-[highlighted]:bg-[var(--status-danger-bg)] data-[highlighted]:text-[var(--status-danger-fg)]'
               )
             "
             @select="onSelect(item.key)"

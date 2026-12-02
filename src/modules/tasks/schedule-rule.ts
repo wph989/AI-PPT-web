@@ -171,4 +171,11 @@ export function toInput(draft: ScheduleDraft): ScheduleInput {
 }
 /** 同一份表单内容得到同一个指纹：用来判断草稿有没有改动、服务器上的规则是不是发出的那一份。 */
 export const draftFingerprint = (draft: ScheduleDraft) => JSON.stringify(toInput(draft))
-export const ruleFingerprint = (rule: ScheduleInput) => draftFingerprint(toDraft(rule))
+export const ruleFingerprint = (rule: Partial<ScheduleInput> & { name: string }) =>
+  draftFingerprint(
+    toDraft({
+      ...(rule as ScheduleInput),
+      startsAt: rule.startsAt ?? undefined,
+      endsAt: rule.endsAt ?? undefined,
+    })
+  )

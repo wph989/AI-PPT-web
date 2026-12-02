@@ -57,6 +57,32 @@
             :disabled="busy || unknown || !canManage"
           />
         </div>
+        <div v-if="knowledgeId && canManage" class="space-y-1.5">
+          <label :for="scopeId" class="block text-sm font-medium text-foreground">共享范围</label>
+          <div class="flex flex-wrap items-center gap-2">
+            <Select
+              :id="scopeId"
+              v-model="draft.scope"
+              :options="scopeOptions"
+              :disabled="busy || unknown"
+              class="min-w-[200px] flex-1"
+            />
+            <LoadMoreButton
+              v-if="session.workspaceCursor"
+              :disabled="session.busy || busy || unknown"
+              @click="session.moreWorkspaces"
+            >
+              加载更多团队
+            </LoadMoreButton>
+          </div>
+          <p class="text-xs text-muted-foreground">
+            {{
+              canReturnToPersonal
+                ? '可把个人知识库共享给团队，或从团队收回为个人知识库（关联原件范围会同步更新）。'
+                : '团队成员仅可保留当前共享范围或迁移至有权限的团队；只有知识库创建者可收回为个人。'
+            }}
+          </p>
+        </div>
         <p v-if="current" class="break-words text-xs text-muted-foreground">
           资源身份 <span class="font-mono">{{ current.id }}</span> · 修订 {{ current.revision }} ·
           {{ current.documentCount }} 份资料
@@ -91,9 +117,11 @@ import type { KnowledgeBase, KnowledgeInput, KnowledgePatch } from '@aippt/proto
 import Alert from '@/components/ui/Alert.vue'
 import Button from '@/components/ui/Button.vue'
 import Input from '@/components/ui/Input.vue'
+import Select from '@/components/ui/Select.vue'
 import Sheet from '@/components/ui/Sheet.vue'
 import Textarea from '@/components/ui/Textarea.vue'
-import { api, ApiError, isOutcomeUnknown, isAccessDenied } from '../shared/api'
+import LoadMoreButton from '../ui/LoadMoreButton.vue'
+import { api, ApiError, isForbidden, isOutcomeUnknown, isAccessDenied } from '../shared/api'
 import { managesResource } from '../shared/team-admin'
 import { useSession } from '../identity/session'
 import {
@@ -111,6 +139,7 @@ const emit = defineEmits<{ close: []; changed: [] }>()
 const session = useSession(),
   nameId = useId(),
   descId = useId(),
+  scopeId = useId(),
   current = ref<KnowledgeBase | null>(null),
   etag = ref<string | null>(null),
   busy = ref(false),
@@ -118,14 +147,35 @@ const session = useSession(),
   conflict = ref(false),
   error = ref(''),
   notice = ref('')
-const draft = reactive({ name: '', description: '' })
+const draft = reactive({ name: '', description: '', scope: props.workspaceId ?? 'personal' })
 const baseline = ref(''),
   discarding = ref(false),
   needsRefresh = ref(false)
-const draftSnapshot = () =>
-  JSON.stringify({ name: draft.name.trim(), description: draft.description.trim() })
-baseline.value = draftSnapshot()
 const ownerId = session.me?.user.id ?? ''
+const canReturnToPersonal = computed(
+  () =>
+    !current.value || current.value.ownerId === ownerId || current.value.visibility === 'private'
+)
+const scopeOptions = computed(() => [
+  ...(canReturnToPersonal.value ? [{ label: '个人资料', value: 'personal' }] : []),
+  ...session.workspaces.map((team) => ({ label: `团队：${team.name}`, value: team.id })),
+  ...(current.value?.workspaceId &&
+  !session.workspaces.some((team) => team.id === current.value?.workspaceId)
+    ? [
+        {
+          label: `团队（${current.value.workspaceId.slice(0, 8)}…）`,
+          value: current.value.workspaceId,
+        },
+      ]
+    : []),
+])
+const draftSnapshot = () =>
+  JSON.stringify({
+    name: draft.name.trim(),
+    description: draft.description.trim(),
+    scope: draft.scope,
+  })
+baseline.value = draftSnapshot()
 let active = true
 let initialized = false
 let creation: KnowledgeCreation | null = null
@@ -190,14 +240,16 @@ watch(
 function matches(value: KnowledgeBase) {
   return (
     value.name === sent?.body.name &&
-    (sent?.body.description === undefined || value.description === sent.body.description)
+    (sent?.body.description === undefined || value.description === sent.body.description) &&
+    (sent?.body.visibility === undefined || value.visibility === sent.body.visibility) &&
+    (sent?.body.workspaceId === undefined || value.workspaceId === sent.body.workspaceId)
   )
 }
 function handleFailure(failure: unknown) {
   if (isAccessDenied(failure)) {
     current.value = null
     etag.value = null
-    Object.assign(draft, { name: '', description: '' })
+    Object.assign(draft, { name: '', description: '', scope: props.workspaceId ?? 'personal' })
     initialized = false
     accessLost.value = true
     conflict.value = false
@@ -206,20 +258,24 @@ function handleFailure(failure: unknown) {
   }
   error.value = failure instanceof Error ? failure.message : '知识库读取失败'
 }
-async function read() {
+async function read(scopeWorkspaceId: string | null | undefined = props.workspaceId) {
   const result = await api.request<KnowledgeBase>(`/knowledge-bases/${props.knowledgeId}`, {
     schema: 'KnowledgeBase',
-    ...options(),
+    ...(scopeWorkspaceId ? { workspaceId: scopeWorkspaceId } : {}),
   })
   if (!valid()) throw new Error('当前账号已变化。')
-  if (result.data.id !== props.knowledgeId || result.data.workspaceId !== props.workspaceId)
+  if (result.data.id !== props.knowledgeId || result.data.workspaceId !== scopeWorkspaceId)
     throw new Error('知识库回执身份与当前资源不一致。')
   current.value = result.data
   accessLost.value = false
   etag.value = result.etag
   // 第一次成功读取必须初始化完整字段；之后才保留用户已有的草稿。
   if (!initialized) {
-    Object.assign(draft, { name: result.data.name, description: result.data.description ?? '' })
+    Object.assign(draft, {
+      name: result.data.name,
+      description: result.data.description ?? '',
+      scope: result.data.workspaceId ?? 'personal',
+    })
     initialized = true
     baseline.value = draftSnapshot()
   }
@@ -251,14 +307,19 @@ async function perform() {
   etag.value = result.etag
   unknown.value = false
   sent = null
-  Object.assign(draft, { name: result.data.name, description: result.data.description ?? '' })
+  const migrated = result.data.workspaceId !== props.workspaceId
+  Object.assign(draft, {
+    name: result.data.name,
+    description: result.data.description ?? '',
+    scope: result.data.workspaceId ?? 'personal',
+  })
   baseline.value = draftSnapshot()
   conflict.value = false
   needsRefresh.value = false
   discarding.value = false
   emit('changed')
-  notice.value = '知识库已保存。'
-  if (!props.knowledgeId) emit('close')
+  notice.value = migrated ? '知识库共享范围已迁移。' : '知识库已保存。'
+  if (!props.knowledgeId || migrated) emit('close')
 }
 async function save() {
   if (busy.value || unknown.value || needsRefresh.value || !canManage.value || !valid()) return
@@ -275,10 +336,21 @@ async function save() {
   }
   // 协议中的说明可省略，但提供时不能为空；空白创建不能保存成无法恢复的非法请求。
   const description = draft.description.trim()
+  const currentScope = current.value?.workspaceId ?? 'personal'
+  const scopeChanged = !!props.knowledgeId && draft.scope !== currentScope
   sent = props.knowledgeId
     ? {
         kind: 'patch',
-        body: { name: draft.name.trim(), ...(description ? { description } : {}) },
+        body: {
+          name: draft.name.trim(),
+          ...(description ? { description } : {}),
+          ...(scopeChanged
+            ? {
+                visibility: draft.scope === 'personal' ? 'private' : 'workspace',
+                workspaceId: draft.scope === 'personal' ? null : draft.scope,
+              }
+            : {}),
+        },
         etag: etag.value!,
       }
     : {
@@ -336,7 +408,14 @@ async function recover() {
       await perform()
       return
     }
-    const value = await read()
+    let value: KnowledgeBase
+    try {
+      value = await read()
+    } catch (failure) {
+      if (sent?.kind !== 'patch' || sent.body.workspaceId === undefined || !isForbidden(failure))
+        throw failure
+      value = await read(sent.body.workspaceId)
+    }
     needsRefresh.value = false
     if (unknown.value && sent?.kind === 'patch') {
       if (matches(value)) {
@@ -345,6 +424,7 @@ async function recover() {
         baseline.value = draftSnapshot()
         emit('changed')
         notice.value = '已核对知识库保存结果。'
+        if (value.workspaceId !== props.workspaceId) emit('close')
       } else if (etag.value === sent.etag) {
         unknown.value = false
         sent = null

@@ -13,10 +13,10 @@
           : '创建一份空白演示文稿，随后可在工作室与 AI 对话或直接排版。'
       }}
       <span
-        v-if="templateVersionId"
+        v-if="selectedTemplate"
         class="mt-1 block font-mono text-xs text-muted-foreground break-all"
       >
-        模板版本：{{ templateVersionId }}
+        模板版本：{{ selectedTemplate }}
       </span>
     </p>
     <form class="space-y-4" @submit.prevent="create">

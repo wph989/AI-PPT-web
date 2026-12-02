@@ -10,23 +10,23 @@
     :class="
       cn(
         'conversation-history flex-1 min-h-0 overflow-y-auto overscroll-contain focus-visible:outline-2 focus-visible:outline-offset-[-3px] focus-visible:outline-ring',
-        editing ? 'compact px-4 py-4' : 'px-6 py-6'
+        editing ? 'compact px-4 py-4' : 'px-[var(--workspace-gutter)] py-6'
       )
     "
     @scroll="trackScroll"
   >
-    <div ref="content" class="space-y-4">
+    <div ref="content" :class="cn('space-y-5', !editing && 'mx-auto w-full max-w-[740px]')">
       <div
         v-if="!visibleMessages.length && !loading && !messagesLoading"
-        class="rounded-2xl border border-dashed border-border bg-secondary/35 p-5 text-center space-y-1"
+        class="rounded-xl border border-dashed border-border bg-secondary/60 px-5 py-6 text-center space-y-1.5"
       >
-        <h2 class="text-sm font-semibold text-foreground">AI 创作助手</h2>
-        <p v-if="messagesLoaded && !outgoing" class="text-xs text-muted-foreground">
+        <h2 class="text-[15px] font-semibold text-foreground">AI 创作助手</h2>
+        <p v-if="messagesLoaded && !outgoing" class="text-[13px] text-muted-foreground">
           还没有对话。可以先说明这份文稿的目标、受众或想修改的具体页面。
         </p>
       </div>
 
-      <p v-if="messagesLoading" role="status" class="text-xs text-muted-foreground">
+      <p v-if="messagesLoading" role="status" class="text-[13px] text-muted-foreground">
         正在读取对话记录…
       </p>
 
@@ -41,31 +41,50 @@
         </template>
       </Alert>
 
-      <ol v-if="visibleMessages.length" class="message-list space-y-3 list-none p-0 m-0">
+      <ol v-if="visibleMessages.length" class="message-list space-y-5 list-none p-0 m-0">
         <li
           v-for="message in visibleMessages"
           :key="message.id"
           v-memo="[message.text, message.proposal?.status]"
-          :class="
-            cn(
-              message.role,
-              'rounded-2xl px-4 py-3 text-sm leading-relaxed transition-colors',
-              message.role === 'user'
-                ? 'bg-secondary/90 text-foreground ml-4'
-                : 'border border-border/80 bg-card text-foreground shadow-2xs'
-            )
-          "
+          :class="message.role === 'user' ? 'flex flex-col items-end' : 'flex flex-col items-start'"
         >
-          <header class="mb-1.5 flex flex-wrap items-center justify-between gap-2 text-xs">
-            <strong class="font-semibold text-foreground">{{ roles[message.role] }}</strong>
-            <time :datetime="message.createdAt" class="text-muted-foreground tabular-nums">
-              {{ formatDateTime(message.createdAt) }}
-            </time>
-          </header>
-          <p class="m-0 whitespace-pre-wrap break-words">{{ message.text }}</p>
-          <p v-if="message.proposal" class="mt-2 text-xs text-muted-foreground">
-            提案状态：{{ proposalStatusNames[message.proposal.status] }}
-          </p>
+          <div
+            :class="
+              cn(
+                message.role,
+                'group max-w-full transition-colors',
+                message.role === 'user'
+                  ? cn(
+                      'rounded-2xl bg-secondary px-4 py-2.5 text-foreground',
+                      editing
+                        ? 'max-w-[90%] text-[14px] leading-[1.55]'
+                        : 'max-w-[78%] text-[15px] leading-[1.6]'
+                    )
+                  : cn(
+                      'w-full text-foreground',
+                      editing ? 'text-[14px] leading-[1.6]' : 'text-[16px] leading-[1.65]'
+                    )
+              )
+            "
+          >
+            <span class="sr-only">{{ roles[message.role] }}</span>
+            <p class="m-0 whitespace-pre-wrap break-words">{{ message.text }}</p>
+            <div class="mt-1.5 flex flex-wrap items-center gap-2 text-[11px] text-muted-foreground">
+              <span
+                v-if="message.proposal"
+                class="rounded-sm bg-secondary px-1.5 py-0.5 font-medium text-[var(--text-secondary)]"
+              >
+                提案状态：{{ proposalStatusNames[message.proposal.status] }}
+              </span>
+              <time
+                :datetime="message.createdAt"
+                :title="formatDateTime(message.createdAt)"
+                class="opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 transition-opacity duration-[160ms] tabular-nums"
+              >
+                {{ formatDateTime(message.createdAt) }}
+              </time>
+            </div>
+          </div>
         </li>
       </ol>
 
@@ -92,7 +111,7 @@
     <Button
       variant="outline"
       size="sm"
-      class="absolute bottom-3 rounded-full border-indigo-200 bg-card/95 text-indigo-700 shadow-md backdrop-blur-xs"
+      class="conversation-latest absolute bottom-3 rounded-full border-input bg-card/92 px-3.5 text-foreground shadow-[0_4px_16px_rgba(0,0,0,0.08)] backdrop-blur-md hover:border-[#B8B8C0]"
       @click="jumpToLatest"
     >
       <ArrowDown class="size-3.5" aria-hidden="true" />

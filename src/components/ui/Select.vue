@@ -7,7 +7,7 @@
       :aria-label="ariaLabel"
       :class="
         cn(
-          'inline-flex items-center justify-between gap-2 rounded-lg border border-input bg-card px-3 text-sm text-foreground shadow-2xs transition-[border-color,box-shadow] hover:border-stone-300 focus:outline-none focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/20 disabled:cursor-not-allowed disabled:bg-muted/60 disabled:opacity-65 cursor-pointer data-[placeholder]:text-muted-foreground',
+          'inline-flex items-center justify-between gap-2 rounded-md border border-input bg-card px-3 text-sm text-foreground transition-[border-color,box-shadow] duration-[140ms] ease-[var(--ease-apple)] hover:border-[#B8B8C0] focus:not(:focus-visible):outline-none focus-visible:outline-2 focus-visible:outline-ring focus-visible:outline-offset-2 focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/15 disabled:cursor-not-allowed disabled:border-border disabled:bg-[var(--disabled-bg)] disabled:text-[var(--disabled-text)] cursor-pointer data-[placeholder]:text-muted-foreground',
           size === 'sm' ? 'min-h-8 text-xs px-2.5' : 'min-h-9',
           props.class
         )
@@ -21,7 +21,7 @@
       <SelectContent
         position="popper"
         :side-offset="6"
-        class="z-[60] min-w-[var(--reka-select-trigger-width)] max-h-72 overflow-hidden rounded-xl border border-border bg-popover p-1 text-popover-foreground shadow-lg data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0 data-[state=closed]:zoom-out-95 data-[state=open]:zoom-in-95"
+        class="z-[60] min-w-[var(--reka-select-trigger-width)] max-h-72 overflow-hidden rounded-xl border border-border bg-popover p-1 text-popover-foreground shadow-[0_4px_20px_rgba(0,0,0,0.06),0_1px_3px_rgba(0,0,0,0.04)] data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0 data-[state=closed]:zoom-out-95 data-[state=open]:zoom-in-95"
       >
         <SelectViewport class="p-0.5">
           <SelectItem
@@ -29,7 +29,7 @@
             :key="item.internalValue"
             :value="item.internalValue"
             :disabled="item.disabled"
-            class="relative flex w-full cursor-pointer select-none items-center justify-between gap-2 rounded-lg py-1.5 pl-2.5 pr-8 text-sm outline-none data-[highlighted]:bg-accent data-[highlighted]:text-accent-foreground data-[state=checked]:font-medium data-[disabled]:pointer-events-none data-[disabled]:opacity-45"
+            class="relative flex w-full cursor-pointer select-none items-center justify-between gap-2 rounded-md py-1.5 pl-2.5 pr-8 text-sm outline-none data-[highlighted]:bg-accent data-[highlighted]:text-foreground data-[state=checked]:font-medium data-[disabled]:pointer-events-none data-[disabled]:opacity-45"
           >
             <SelectItemText>{{ item.label }}</SelectItemText>
             <SelectItemIndicator class="absolute right-2 flex items-center text-primary">

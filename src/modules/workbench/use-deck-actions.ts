@@ -27,8 +27,6 @@ type Opened<Action> = { deck: Deck; action: Action; trigger: HTMLElement }
  * 结果怎样写回列表、焦点回到哪里由页面决定。
  */
 export function useDeckActions(options: {
-  /** 首页的“最近文稿”：卡片上没有按钮行，导出历史收进菜单。 */
-  recent: boolean
   ownerId: string | undefined
   canRead: Ref<boolean>
   items: Ref<Deck[]>

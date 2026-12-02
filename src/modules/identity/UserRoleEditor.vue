@@ -47,7 +47,7 @@
       <form class="space-y-4" @submit.prevent="save">
         <fieldset
           :disabled="busy || unknown || !etag"
-          class="space-y-3 rounded-xl border border-border bg-secondary/25 p-4"
+          class="space-y-3 rounded-xl border border-border bg-secondary p-4"
         >
           <legend class="px-1 text-xs font-semibold text-foreground">当前范围的角色集合</legend>
           <CheckboxGroup

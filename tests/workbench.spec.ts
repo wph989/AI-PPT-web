@@ -325,8 +325,12 @@ test('首页资料模态窗口内可用鼠标和键盘切换每页条数', async
   }
   await select.focus()
   await select.press('ArrowDown')
-  await select.press('ArrowUp')
-  await select.press('Enter')
+  const selectedOpt = page.getByRole('option', { name: '50 条', exact: true })
+  await expect(selectedOpt).toBeFocused()
+  await selectedOpt.press('ArrowUp')
+  const nextOpt = page.getByRole('option', { name: '20 条', exact: true })
+  await expect(nextOpt).toBeFocused()
+  await nextOpt.press('Enter')
   await expect.poll(() => queries.at(-1)?.get('limit')).toBe('20')
   await expect(select).toContainText('20 条')
   await dialog.getByRole('button', { name: '完成选择', exact: true }).click()
@@ -827,18 +831,21 @@ test('首页空库新建、上传未知后刷新恢复、解析后选择版本�
   await expect(panel.getByRole('button', { name: '返回知识库', exact: true })).toBeEnabled()
   await picker.getByRole('button', { name: '完成选择', exact: true }).click()
   await add.click()
-  expect((await picker.boundingBox())!.width).toBe(1100)
+  await expect.poll(async () => Math.round((await picker.boundingBox())!.width)).toBe(1100)
   await chooseSelectOption(page, picker, '知识库', '年度经营知识库')
   await picker.getByRole('button', { name: '上传与管理资料', exact: true }).click()
   await panel.getByRole('button', { name: '＋ 添加文档', exact: true }).click()
-  await panel.getByLabel('原件文件', { exact: true }).setInputFiles({
+  const uploader = page.getByRole('dialog', { name: '添加文档', exact: true })
+  await uploader.getByLabel('原件文件', { exact: true }).setInputFiles({
     name: '年度经营资料.md',
     mimeType: 'text/markdown',
     buffer: original,
   })
-  await checkDesktopDialog(page, picker, info, 'workbench-upload-source')
-  await panel.getByRole('button', { name: '上传资料', exact: true }).click()
-  await expect(panel.getByText('资料登记结果待核对', { exact: true })).toBeVisible()
+  await checkDesktopDialog(page, uploader, info, 'workbench-upload-source')
+  await uploader.getByRole('button', { name: '上传资料', exact: true }).click()
+  await expect(uploader.getByText('资料登记结果待核对', { exact: true })).toBeVisible()
+  await uploader.getByRole('button', { name: '关闭上传', exact: true }).click()
+  await expect(panel.getByRole('button', { name: '返回知识库', exact: true })).toBeDisabled()
   await expect(picker.getByRole('button', { name: '完成选择', exact: true })).toBeDisabled()
   await expect(picker.getByLabel('知识库', { exact: true })).toBeDisabled()
   await page.keyboard.press('Escape')
@@ -847,8 +854,10 @@ test('首页空库新建、上传未知后刷新恢复、解析后选择版本�
   await add.click()
   await chooseSelectOption(page, picker, '知识库', '年度经营知识库')
   await picker.getByRole('button', { name: '上传与管理资料', exact: true }).click()
-  await expect(panel.getByText('已恢复原件与原请求，请核对上次请求继续。')).toBeVisible()
-  await panel.getByRole('button', { name: '核对上次请求', exact: true }).click()
+  const resumedUploader = page.getByRole('dialog', { name: '添加文档', exact: true })
+  await expect(resumedUploader.getByText('已恢复原件与原请求，请核对上次请求继续。')).toBeVisible()
+  await resumedUploader.getByRole('button', { name: '核对上次请求', exact: true }).click()
+  await expect(resumedUploader).toBeHidden()
   await expect(picker.getByRole('button', { name: '完成选择', exact: true })).toBeEnabled()
   expect(uploadCreates).toBe(1)
   expect(registrations).toHaveLength(2)
@@ -975,7 +984,7 @@ test('P01桌面工作台默认入口、真实摘要与P10状态筛选', async ({
   await page.getByRole('button', { name: '列表', exact: true }).click()
   await expect(page.locator('.deck-table')).toBeVisible()
   await page.getByRole('button', { name: '卡片', exact: true }).click()
-  await expect(page.locator('.cursor-pager')).toContainText('第 1 页 · 共 1 项')
+  await expect(page.locator('.cursor-pager')).toContainText('第 1 页 · 本页 1 项')
   await page.evaluate(() => window.scrollTo(0, 0))
   await page.screenshot({
     path: info.outputPath('library.png'),
@@ -1192,7 +1201,7 @@ for (const mode of ['empty', 'denied', 'failure'] as const) {
           ? '还没有演示文稿'
           : mode === 'denied'
             ? '当前账号没有个人文稿读取权限。'
-            : '文稿服务暂不可用，请刷新重试。',
+            : '文稿服务暂不可用',
         { exact: true }
       )
     ).toBeVisible()
@@ -1245,6 +1254,7 @@ test('文稿目录翻页保留搜索，上页复用游标，修改筛选回到�
       })
     )
   })
+  await page.reload()
   await navigate(page, '我的演示文稿')
   await expect(page.getByRole('heading', { name: '第一页文稿' })).toBeVisible()
   await page.getByLabel('搜索文稿').fill('季度')

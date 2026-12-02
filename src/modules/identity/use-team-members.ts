@@ -1,5 +1,12 @@
 import { computed, nextTick, onDeactivated, onUnmounted, reactive, ref, shallowRef } from 'vue'
-import type { Membership, MembershipList, Role, RoleList, Workspace } from '@aippt/protocol/types'
+import type {
+  Membership,
+  MembershipList,
+  Role,
+  RoleList,
+  Workspace,
+  WorkspaceList,
+} from '@aippt/protocol/types'
 import { api, ApiError, isForbidden, isOutcomeUnknown } from '../shared/api'
 import { appendPage, cursorQuery, readAllPages } from './cursor-pages'
 import { useSession } from './session'
@@ -12,6 +19,8 @@ import type { RoleDirectory } from './use-role-directory'
  */
 export function useTeamMembers(page: IdentityPage, directory: RoleDirectory) {
   const session = useSession()
+  const workspaces = ref<Workspace[]>([])
+  const workspaceCursor = ref<string | null>(null)
   const current = shallowRef<Workspace | null>(null)
   /** 每次选中团队加一：成员面板随之换成新实例，面板里的表单、候选和成员编辑一并丢弃。 */
   const opening = ref(0)
@@ -48,9 +57,25 @@ export function useTeamMembers(page: IdentityPage, directory: RoleDirectory) {
   })
 
   const readWorkspace = (id: string) =>
-    api.request<Workspace>(`/workspaces/${id}`, { workspaceId: id, schema: 'Workspace' })
+    api.request<Workspace>(`/workspaces/${id}?includeDisabled=true`, {
+      workspaceId: id,
+      schema: 'Workspace',
+    })
+  async function fetchAllWorkspaces(cursor: string | null = null) {
+    return (
+      await api.request<WorkspaceList>(
+        `/workspaces?includeDisabled=true${cursor ? `&cursor=${encodeURIComponent(cursor)}` : ''}`,
+        { schema: 'WorkspaceList' }
+      )
+    ).data
+  }
+  async function readWorkspaceAny(id: string): Promise<{ data: Workspace; etag: string }> {
+    const response = await readWorkspace(id)
+    return { data: response.data, etag: response.etag ?? `"${response.data.revision}"` }
+  }
   const memberPath = (teamId: string, userId: string) => `/workspaces/${teamId}/members/${userId}`
   function forget(id: string) {
+    workspaces.value = workspaces.value.filter((team) => team.id !== id)
     session.workspaces = session.workspaces.filter((team) => team.id !== id)
   }
   function clearSnapshot() {
@@ -76,6 +101,11 @@ export function useTeamMembers(page: IdentityPage, directory: RoleDirectory) {
     const turn = ++request
     current.value = team
     if (!keep) clearSnapshot()
+    if (team.status === 'disabled') {
+      loadError.value = ''
+      loading.value = false
+      return true
+    }
     loading.value = true
     try {
       const [list, roles] = await Promise.all([
@@ -121,13 +151,28 @@ export function useTeamMembers(page: IdentityPage, directory: RoleDirectory) {
     }
   }
   page.watchAccess({
-    clear: clearSnapshot,
+    clear() {
+      clearSnapshot()
+      workspaces.value = []
+      workspaceCursor.value = null
+    },
     async read(valid) {
+      try {
+        const first = await fetchAllWorkspaces()
+        if (!valid()) return
+        workspaces.value = first.items
+        workspaceCursor.value = first.nextCursor
+      } catch (failure) {
+        if (!valid()) return
+        workspaces.value = [...session.workspaces]
+        workspaceCursor.value = session.workspaceCursor
+        if (isForbidden(failure)) return
+      }
       const team = current.value
       if (!team) return
       let fresh: Workspace
       try {
-        fresh = (await readWorkspace(team.id)).data
+        fresh = (await readWorkspaceAny(team.id)).data
       } catch (failure) {
         if (!valid()) return
         if (!isForbidden(failure)) throw failure
@@ -168,9 +213,19 @@ export function useTeamMembers(page: IdentityPage, directory: RoleDirectory) {
         created()
         page.notice = '团队已创建'
         await session.restore()
+        workspaces.value = appendPage(workspaces.value, [result.data], (item) => item.id)
         opening.value++
         await load(result.data)
       },
+    })
+  }
+  async function moreWorkspaces() {
+    const cursor = workspaceCursor.value
+    if (!cursor) return
+    await page.run(async () => {
+      const next = await fetchAllWorkspaces(cursor)
+      workspaces.value = appendPage(workspaces.value, next.items, (item) => item.id)
+      workspaceCursor.value = next.nextCursor
     })
   }
   /** 修改选中团队的名称；返回是否已保存。 */
@@ -178,8 +233,7 @@ export function useTeamMembers(page: IdentityPage, directory: RoleDirectory) {
     const team = current.value
     if (!team || !name) return Promise.resolve(false)
     return page.run(async () => {
-      const latest = await readWorkspace(team.id)
-      if (!latest.etag) throw new Error('团队缺少修订回执，请刷新后重试。')
+      const latest = await readWorkspaceAny(team.id)
       const updated = (
         await api.request<Workspace>(`/workspaces/${team.id}`, {
           method: 'PATCH',
@@ -189,11 +243,53 @@ export function useTeamMembers(page: IdentityPage, directory: RoleDirectory) {
           schema: 'Workspace',
         })
       ).data
+      workspaces.value = workspaces.value.map((item) => (item.id === updated.id ? updated : item))
       session.workspaces = session.workspaces.map((item) =>
         item.id === updated.id ? updated : item
       )
       if (current.value?.id === updated.id) current.value = updated
       page.notice = '团队名称已保存'
+    })
+  }
+  function toggleStatus(targetStatus: 'disabled' | 'active') {
+    const team = current.value
+    if (!team || !canManageTeam.value) return Promise.resolve(false)
+    return page.run(async () => {
+      const latest = await readWorkspaceAny(team.id)
+      const updated = (
+        await api.request<Workspace>(`/workspaces/${team.id}`, {
+          method: 'PATCH',
+          workspaceId: team.id,
+          etag: latest.etag,
+          body: { status: targetStatus },
+          schema: 'Workspace',
+        })
+      ).data
+      workspaces.value = workspaces.value.map((item) => (item.id === updated.id ? updated : item))
+      if (current.value?.id === updated.id) {
+        current.value = updated
+        await readSnapshot(updated, false)
+      }
+      await session.restore()
+      page.notice =
+        targetStatus === 'disabled'
+          ? '团队已停用，停用期间不可新建或管理成员。'
+          : '团队已重新启用。'
+    })
+  }
+  function removeTeam() {
+    const team = current.value
+    if (!team || !canManageTeam.value) return Promise.resolve(false)
+    return page.run(async () => {
+      const latest = await readWorkspaceAny(team.id)
+      await api.request(`/workspaces/${team.id}`, {
+        method: 'DELETE',
+        workspaceId: team.id,
+        etag: latest.etag,
+      })
+      close()
+      forget(team.id)
+      page.notice = '空团队已删除。'
     })
   }
   async function more() {
@@ -326,6 +422,8 @@ export function useTeamMembers(page: IdentityPage, directory: RoleDirectory) {
   onUnmounted(invalidate)
 
   return reactive({
+    workspaces,
+    workspaceCursor,
     current,
     opening,
     members,
@@ -353,7 +451,10 @@ export function useTeamMembers(page: IdentityPage, directory: RoleDirectory) {
     select,
     reload,
     create,
+    moreWorkspaces,
     rename,
+    toggleStatus,
+    removeTeam,
     more,
     add,
     remove,

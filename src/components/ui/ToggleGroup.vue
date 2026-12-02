@@ -5,7 +5,7 @@
     :aria-label="label"
     :class="
       cn(
-        'inline-flex items-center rounded-lg border border-input bg-secondary/75 p-0.5 gap-0.5',
+        'inline-flex items-center gap-0.5 rounded-lg border border-black/[0.04] bg-black/[0.05] p-[3px]',
         props.class
       )
     "
@@ -16,7 +16,7 @@
       :key="item.value"
       :value="item.value"
       :disabled="item.disabled"
-      class="inline-flex items-center gap-1.5 rounded-md px-2.5 py-1 text-xs font-medium text-muted-foreground transition-all cursor-pointer hover:text-foreground data-[state=on]:bg-card data-[state=on]:text-foreground data-[state=on]:shadow-2xs disabled:pointer-events-none disabled:opacity-45"
+      class="inline-flex items-center gap-1.5 rounded-sm px-2.5 py-1 text-[13px] font-medium text-[var(--text-secondary)] transition-[background-color,color,box-shadow] duration-[180ms] ease-[var(--ease-apple)] cursor-pointer hover:not(:disabled):text-foreground data-[state=on]:bg-card data-[state=on]:text-foreground data-[state=on]:shadow-[0_1px_3px_rgba(0,0,0,0.08)] disabled:pointer-events-none disabled:text-[var(--disabled-text)]"
     >
       <slot name="item" :item="item">
         {{ item.label }}

@@ -32,7 +32,11 @@
                 </strong>
                 <p
                   class="text-xs font-medium"
-                  :class="item.status !== 'valid' ? 'text-amber-700' : 'text-emerald-700'"
+                  :class="
+                    item.status !== 'valid'
+                      ? 'text-[var(--status-warning-fg)]'
+                      : 'text-[var(--status-success-fg)]'
+                  "
                 >
                   {{ statuses[item.status] }}
                 </p>

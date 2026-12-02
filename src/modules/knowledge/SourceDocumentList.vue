@@ -104,7 +104,7 @@
           <TableCell>
             <div class="space-y-1">
               <span
-                class="inline-block rounded-md bg-primary/10 px-1.5 py-0.5 text-[11px] font-semibold text-primary"
+                class="inline-block rounded-sm bg-[var(--status-brand-bg)] px-1.5 py-0.5 text-[11px] font-semibold text-[var(--status-brand-fg)]"
               >
                 {{ item.fileType?.toUpperCase() ?? '文件' }}
               </span>
@@ -201,7 +201,7 @@
                       ? '需要任务控制权限才能重试解析'
                       : lockedTitle('重试解析')
                 "
-                @click="rowAction(item, 'retry_failed')"
+                @click="rowRetry(item)"
               >
                 重试解析
               </Button>
@@ -217,7 +217,7 @@
                       ? '资料删除处理中'
                       : lockedTitle('删除') || '先确认资料与引用影响，再受理删除'
                 "
-                @click="rowAction(item, 'delete')"
+                @click="openDelete(item, $event)"
               >
                 删除
               </Button>
@@ -226,6 +226,17 @@
         </TableRow>
       </TableBody>
     </Table>
+    <SourceDeleteDialog
+      v-if="deleting"
+      :key="deleting.id"
+      :source="deleting"
+      :workspace-id="knowledge.workspaceId"
+      :can-manage="canManageSources"
+      :can-read-task="actions.includes('task.read')"
+      :trigger="deleteTrigger"
+      @close="closeDelete"
+      @deleted="deleted"
+    />
     <SourceRenamePanel
       v-if="renaming"
       :key="renaming.id"
@@ -236,7 +247,6 @@
       @denied="renameDenied"
     />
     <SourceBatchPanel
-      ref="batchPanel"
       v-if="canManageSources"
       :knowledge="knowledge"
       :selected="list.selected"
@@ -280,7 +290,12 @@
 </template>
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, useId, watch } from 'vue'
-import type { KnowledgeBase, SourceDocument } from '@aippt/protocol/types'
+import type {
+  KnowledgeBase,
+  SourceBatchResult,
+  SourceDeletionAccepted,
+  SourceDocument,
+} from '@aippt/protocol/types'
 import Alert from '@/components/ui/Alert.vue'
 import Badge, { type BadgeTone } from '@/components/ui/Badge.vue'
 import Button from '@/components/ui/Button.vue'
@@ -294,10 +309,11 @@ import TableCell from '@/components/ui/TableCell.vue'
 import TableHead from '@/components/ui/TableHead.vue'
 import TableHeader from '@/components/ui/TableHeader.vue'
 import TableRow from '@/components/ui/TableRow.vue'
-import { ApiError } from '../shared/api'
+import { api, ApiError } from '../shared/api'
 import CursorPager from '../ui/CursorPager.vue'
 import TaskLink from '../tasks/TaskLink.vue'
 import SourceBatchPanel from './SourceBatchPanel.vue'
+import SourceDeleteDialog from './SourceDeleteDialog.vue'
 import SourceRenamePanel from './SourceRenamePanel.vue'
 import { patchSource, readSource } from './source-requests'
 import { useSourceList } from './use-source-list'
@@ -374,15 +390,19 @@ const draft = reactive({ query: '', state: '', fileType: '' })
 const error = ref(''),
   notice = ref(''),
   toggling = ref(false),
+  retrying = ref(false),
   batchLocked = ref(false),
   renaming = ref<SourceDocument | null>(null),
-  batchPanel = ref<InstanceType<typeof SourceBatchPanel>>()
+  deleting = ref<SourceDocument | null>(null)
 let active = true,
   renameTrigger: HTMLElement | null = null
+const deleteTrigger = ref<HTMLElement | null>(null)
 const canRetry = computed(() => props.actions.includes('task.control'))
 const ownLock = computed(() => {
   if (toggling.value) return '正在启用或停用资料'
+  if (retrying.value) return '正在提交资料重新解析'
   if (batchLocked.value) return '批量操作还没有结束或等待核对'
+  if (deleting.value) return '资料删除确认窗口仍处于打开状态'
   return renaming.value ? '资料重命名还没有保存或取消' : ''
 })
 // 有写入在进行或等待核对：筛选和逐行操作都先停下，避免在途请求对应的资料被换掉。
@@ -399,6 +419,7 @@ watch(
   (allowed) => {
     if (allowed) return
     renaming.value = null
+    deleting.value = null
     list.selectedIds = []
     batchLocked.value = false
   },
@@ -458,12 +479,57 @@ async function renameDenied() {
   await closeRename()
   await list.load()
 }
-// 行内删除和重试复用批量面板的确认与持久回执流程。
-async function rowAction(item: SourceDocument, action: 'delete' | 'retry_failed') {
-  if (locked.value || !props.canManageSources) return
-  list.selectedIds = [item.id]
-  await nextTick()
-  await batchPanel.value?.choose(action)
+function openDelete(item: SourceDocument, event: Event) {
+  if (locked.value || !props.canManageSources || item.status === 'deleting') return
+  error.value = ''
+  deleteTrigger.value = event.currentTarget as HTMLElement
+  deleting.value = item
+}
+function closeDelete() {
+  deleting.value = null
+}
+async function deleted(receipt: SourceDeletionAccepted) {
+  list.selectedIds = list.selectedIds.filter((id) => id !== receipt.resourceId)
+  notice.value = `已受理删除资料（受影响引用 ${receipt.affectedCitationCount} 处）。`
+  await list.load()
+  emit('changed')
+}
+async function rowRetry(item: SourceDocument) {
+  if (locked.value || !props.canManageSources || !canRetry.value) return
+  retrying.value = true
+  error.value = ''
+  try {
+    const current = await readSource(item.id, props.knowledge.workspaceId)
+    if (!active || !props.canManageSources) return
+    if (current.data.id !== item.id || current.data.knowledgeBaseId !== props.knowledge.id)
+      throw new Error('资料身份信息不一致，请重新读取。')
+    const { data } = await api.request<SourceBatchResult>(
+      `/knowledge-bases/${props.knowledge.id}/sources:batch`,
+      {
+        method: 'POST',
+        body: {
+          action: 'retry_failed',
+          items: [{ id: item.id, expectedRevision: current.data.revision }],
+        },
+        idempotencyKey: crypto.randomUUID(),
+        schema: 'SourceBatchResult',
+        ...(props.knowledge.workspaceId ? { workspaceId: props.knowledge.workspaceId } : {}),
+      }
+    )
+    if (!active || !props.canManageSources) return
+    const result = data.items[0]
+    if (result?.status === 'failed') throw new Error(result.code || '重试解析失败，请稍后重试。')
+    notice.value =
+      result?.status === 'skipped'
+        ? `“${item.title}”当前无需重试。`
+        : `已提交“${item.title}”重新解析。`
+    await list.load()
+    emit('changed')
+  } catch (failure) {
+    if (active) fail(failure)
+  } finally {
+    if (active) retrying.value = false
+  }
 }
 async function batchCompleted(failedIds: string[]) {
   list.selectedIds = failedIds

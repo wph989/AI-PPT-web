@@ -61,7 +61,7 @@
           <Button
             variant="ghost"
             size="sm"
-            class="text-destructive hover:bg-destructive/10 hover:text-destructive"
+            class="text-[var(--status-danger-fg)] hover:bg-[var(--status-danger-bg)] hover:text-[var(--status-danger-fg)]"
             :disabled="!!writeReason"
             :title="writeReason || undefined"
             @click="confirmDelete = true"

@@ -9,6 +9,7 @@ export interface SourcePolicyRequest {
   deckId: string
   key: string
   etag: string
+  workspaceId?: string | null
   body: SourcePolicy
 }
 const prefix = 'aippt:source-policy:'
@@ -31,6 +32,7 @@ export function readSourcePolicyRequest(
     !isUuid(saved.key) ||
     typeof saved.etag !== 'string' ||
     !/^"\d+"$/.test(saved.etag) ||
+    (saved.workspaceId !== undefined && saved.workspaceId !== null && !isUuid(saved.workspaceId)) ||
     publicValidator.check('SourcePolicy', saved.body).length
   )
     throw new Error('本地来源保存记录无效，请先检查浏览器存储。')

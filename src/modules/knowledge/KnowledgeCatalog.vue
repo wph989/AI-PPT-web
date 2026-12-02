@@ -24,7 +24,7 @@
     </PageHeader>
     <div v-show="!sourceKnowledge" class="space-y-5">
       <div
-        class="flex flex-wrap items-center gap-4 rounded-xl border border-border bg-secondary/45 px-4 py-3"
+        class="flex flex-wrap items-center gap-4 rounded-xl border border-border bg-secondary px-4 py-3"
       >
         <div class="flex items-center gap-3">
           <label :for="scopeId" class="whitespace-nowrap text-sm font-medium text-foreground">
@@ -104,75 +104,82 @@
       </div>
       <div
         v-if="layout === 'cards' && items.length"
-        class="grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-3"
+        class="catalog-cards grid grid-cols-1 gap-5 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 2xl:grid-cols-5"
       >
         <Card
           v-for="item in items"
           :key="item.id"
-          class="flex flex-col p-5 transition-shadow hover:shadow-md"
+          class="resource-card flex flex-col overflow-hidden rounded-xl transition-colors duration-[180ms] ease-[var(--ease-apple)] hover:border-[#C6C6CC]"
         >
-          <div class="mb-4 flex items-center justify-between">
-            <BookOpen class="size-6 text-primary/80" aria-hidden="true" />
-            <Badge :tone="item.visibility === 'private' ? 'neutral' : 'brand'">
-              {{ item.visibility === 'private' ? '个人' : '团队共享' }}
-            </Badge>
-          </div>
-          <h2>
-            <button
-              type="button"
-              class="line-clamp-2 text-left text-base font-semibold leading-snug text-foreground hover:text-primary disabled:opacity-55 cursor-pointer"
-              :title="item.name"
-              :disabled="editorOpen || !!sourceKnowledge || !actions.includes('source.read')"
-              @click="openSources(item, $event)"
+          <div class="resource-card-body flex flex-1 flex-col p-4">
+            <div class="mb-3.5 flex items-center justify-between">
+              <BookOpen class="size-5 text-primary" aria-hidden="true" />
+              <Badge :tone="item.visibility === 'private' ? 'neutral' : 'brand'">
+                {{ item.visibility === 'private' ? '个人' : '团队共享' }}
+              </Badge>
+            </div>
+            <h2>
+              <button
+                type="button"
+                class="line-clamp-2 text-left text-base font-semibold leading-snug text-foreground hover:text-primary disabled:text-muted-foreground disabled:cursor-not-allowed cursor-pointer"
+                :title="item.name"
+                :disabled="editorOpen || !!sourceKnowledge || !actions.includes('source.read')"
+                @click="openSources(item, $event)"
+              >
+                {{ item.name }}
+              </button>
+            </h2>
+            <p
+              class="mt-2 line-clamp-3 whitespace-pre-wrap break-words text-sm text-muted-foreground"
             >
-              {{ item.name }}
-            </button>
-          </h2>
-          <p
-            class="mt-2 line-clamp-3 whitespace-pre-wrap break-words text-sm text-muted-foreground"
-          >
-            {{ item.description || '暂无说明' }}
-          </p>
-          <p class="mt-auto pt-4 text-xs text-muted-foreground">
-            {{ item.documentCount }} 份资料 · 已启用 {{ item.enabledDocumentCount ?? '待统计' }} 份
-          </p>
-          <div class="mt-4 flex flex-wrap items-center gap-2 border-t border-border pt-3.5">
-            <Button
-              variant="secondary"
-              size="sm"
-              :disabled="editorOpen || !!sourceKnowledge || !actions.includes('source.read')"
-              :title="actions.includes('source.read') ? '查看资料' : '需要资料读取权限才能查看资料'"
-              @click="openSources(item, $event)"
-            >
-              查看资料
-            </Button>
-            <Button
-              variant="outline"
-              size="sm"
-              :disabled="editorOpen || !!sourceKnowledge"
-              @click="open(item.id, $event)"
-            >
-              {{ manages(item) ? '编辑知识库' : '查看知识库' }}
-            </Button>
-            <Button
-              variant="ghost"
-              size="sm"
-              class="text-destructive hover:bg-destructive/10 hover:text-destructive"
-              :disabled="editorOpen || !!sourceKnowledge || !manages(item) || !managesSources(item)"
-              :title="
-                manages(item) && managesSources(item)
-                  ? '删除知识库'
-                  : '需要知识库和资料管理权限才能删除'
-              "
-              @click="openDelete(item, $event)"
-            >
-              删除知识库
-            </Button>
+              {{ item.description || '暂无说明' }}
+            </p>
+            <p class="mt-auto pt-4 text-xs text-muted-foreground tabular-nums">
+              {{ item.documentCount }} 份资料 · 已启用
+              {{ item.enabledDocumentCount ?? '待统计' }} 份
+            </p>
+            <div class="mt-3.5 flex flex-wrap items-center gap-2 border-t border-border pt-3">
+              <Button
+                variant="secondary"
+                size="sm"
+                :disabled="editorOpen || !!sourceKnowledge || !actions.includes('source.read')"
+                :title="
+                  actions.includes('source.read') ? '查看资料' : '需要资料读取权限才能查看资料'
+                "
+                @click="openSources(item, $event)"
+              >
+                查看资料
+              </Button>
+              <Button
+                variant="outline"
+                size="sm"
+                :disabled="editorOpen || !!sourceKnowledge"
+                @click="open(item.id, $event)"
+              >
+                {{ manages(item) ? '编辑知识库' : '查看知识库' }}
+              </Button>
+              <Button
+                variant="ghost"
+                size="sm"
+                class="text-[var(--status-danger-fg)] hover:bg-[var(--status-danger-bg)] hover:text-[var(--status-danger-fg)]"
+                :disabled="
+                  editorOpen || !!sourceKnowledge || !manages(item) || !managesSources(item)
+                "
+                :title="
+                  manages(item) && managesSources(item)
+                    ? '删除知识库'
+                    : '需要知识库和资料管理权限才能删除'
+                "
+                @click="openDelete(item, $event)"
+              >
+                删除知识库
+              </Button>
+            </div>
           </div>
         </Card>
       </div>
       <div v-if="layout === 'list' || !items.length">
-        <Table v-if="layout === 'list' && items.length">
+        <Table v-if="layout === 'list' && items.length" class="resource-table">
           <TableHeader>
             <TableRow>
               <TableHead class="min-w-[200px]">知识库</TableHead>
@@ -191,7 +198,7 @@
               <TableCell>
                 <button
                   type="button"
-                  class="text-left font-medium text-foreground hover:text-primary disabled:opacity-50 cursor-pointer"
+                  class="text-left font-medium text-foreground hover:text-primary disabled:text-muted-foreground disabled:cursor-not-allowed cursor-pointer"
                   :title="item.name"
                   :disabled="editorOpen || !!sourceKnowledge || !actions.includes('source.read')"
                   @click="openSources(item, $event)"

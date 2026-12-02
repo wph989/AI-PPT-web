@@ -19,7 +19,7 @@
     </header>
 
     <form
-      class="flex flex-wrap items-end gap-3 rounded-xl border border-border bg-card p-3.5 shadow-2xs"
+      class="flex flex-wrap items-end gap-3 rounded-xl border border-border bg-card p-3.5"
       @submit.prevent="catalog.search()"
     >
       <div class="grid min-w-[220px] flex-[1_1_280px] max-w-[420px] gap-1.5">
@@ -54,7 +54,10 @@
     <Alert v-if="catalog.error" tone="error" class="my-0">{{ catalog.error }}</Alert>
 
     <Card class="ai-table-panel overflow-hidden">
-      <Table v-if="catalog.items.length" class="design-table [&_table]:table-fixed">
+      <Table
+        v-if="catalog.items.length"
+        class="design-table rounded-none border-0 [&_table]:table-fixed"
+      >
         <slot />
       </Table>
       <EmptyState v-if="!catalog.items.length" :title="emptyText" role="status" />

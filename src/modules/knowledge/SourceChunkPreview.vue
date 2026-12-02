@@ -37,7 +37,7 @@
     <article
       v-for="chunk in chunks.items"
       :key="chunk.id"
-      class="space-y-2 rounded-xl border border-border bg-secondary/35 p-4"
+      class="space-y-2 rounded-xl border border-border bg-secondary p-4"
     >
       <h4 class="text-sm font-semibold text-foreground">
         {{ chunk.page ? `第 ${chunk.page} 页` : '无页码' }} · {{ chunk.section || '无章节' }}

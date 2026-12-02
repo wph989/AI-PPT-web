@@ -46,10 +46,13 @@
         :importing="!!importTrigger"
         @preview="openPreview"
         @versions="openVersions"
+        @delete="openDelete"
       />
       <TemplateImportPanel
         v-if="importTrigger"
         :trigger="importTrigger"
+        :workspace-id="catalog.workspaceId ?? null"
+        :actions="catalog.actions"
         @close="importTrigger = null"
         @accepted="importAccepted"
       />
@@ -78,11 +81,22 @@
         :can-manage="catalog.canManageTemplate(selected)"
         :selection-mode="selectionMode"
         @updated="templateUpdated"
+        @deleted="templateDeleted(selected?.id)"
         @locked="versionsLock = $event"
         @denied="catalog.lose"
         @preview="openPreview(selected, $event)"
         @close="closeVersions"
         @start="startFrom"
+      />
+      <TemplateDeleteDialog
+        v-if="deleteTarget"
+        :template="deleteTarget"
+        :workspace-id="catalog.workspaceId"
+        :can-manage="catalog.canManageTemplate(deleteTarget)"
+        :trigger="deleteTrigger"
+        @close="closeDelete"
+        @deleted="templateDeleted"
+        @denied="catalog.lose"
       />
     </div>
   </section>
@@ -98,6 +112,7 @@ import { asyncView } from '../ui/async-view'
 import PageHeader from '../ui/PageHeader.vue'
 import { removeTemplateEdit } from './template-edit-save'
 import TemplateBrowser from './TemplateBrowser.vue'
+import TemplateDeleteDialog from './TemplateDeleteDialog.vue'
 import TemplateImportPanel from './TemplateImportPanel.vue'
 import TemplateVersionsPanel from './TemplateVersionsPanel.vue'
 import { useTemplateCatalog } from './use-template-catalog'
@@ -134,13 +149,18 @@ const previewTemplate = ref<Template | null>(null),
   previewBusy = ref(false)
 /** 导入窗口的入口按钮；非空表示窗口开着。 */
 const importTrigger = ref<HTMLElement | null>(null)
+/** 目录直接删除确认弹窗：记录待删模板及入口按钮。 */
+const deleteTarget = ref<Template | null>(null),
+  deleteTrigger = ref<HTMLElement | null>(null)
 const browsing = computed(() => !selected.value && !previewTemplate.value)
 
 const catalog = useTemplateCatalog({ locked: () => !!versionsLock.value, discard })
 const authorizationBlocked = computed(() => catalog.checking || !!catalog.authorizationError)
 const importTitle = computed(() => {
-  if (catalog.workspaceId) return '当前导入入口用于个人模板，请切换到我的模板'
-  return catalog.canCreate ? '上传本地PPTX模板' : '需要个人模板创建、资产创建和上传管理权限'
+  if (catalog.canCreate) return catalog.workspaceId ? '上传团队PPTX模板' : '上传本地PPTX模板'
+  return catalog.workspaceId
+    ? '需要团队模板创建、资产创建和上传管理权限'
+    : '需要个人模板创建、资产创建和上传管理权限'
 })
 function closeVersionsPanel() {
   selected.value = null
@@ -156,6 +176,8 @@ function discard(lost: boolean): void {
     })
   previewTemplate.value = null
   previewBusy.value = false
+  deleteTarget.value = null
+  deleteTrigger.value = null
   closeVersionsPanel()
 }
 
@@ -181,6 +203,15 @@ function openVersions(item: Template, trigger: HTMLElement) {
   if (versionsLock.value || !catalog.canRead) return
   leaveList(trigger)
   showVersions(item)
+}
+function openDelete(item: Template, trigger: HTMLElement) {
+  if (versionsLock.value || !catalog.canManageTemplate(item)) return
+  deleteTarget.value = item
+  deleteTrigger.value = trigger
+}
+function closeDelete() {
+  deleteTarget.value = null
+  deleteTrigger.value = null
 }
 /** 从在线预览转到同一模板的版本区。 */
 function previewVersions() {
@@ -217,6 +248,19 @@ function templateUpdated(value: Template) {
   // 目录信息、状态或发布版本变化可能使它离开查询结果：返回列表时要看到真实的总数与第一页。
   if (catalog.filtered) catalog.resetPage()
 }
+function templateDeleted(id?: string) {
+  deleteTarget.value = null
+  deleteTrigger.value = null
+  if (id) catalog.remove(id)
+  if (!id || selected.value?.id === id) closeVersionsPanel()
+  if (!id || previewTemplate.value?.id === id) {
+    previewTemplate.value = null
+    previewBusy.value = false
+  }
+  catalog.notice = '模板已删除。'
+  catalog.resetPage()
+  void nextTick(() => browser.value?.focusScope())
+}
 function templateSaved() {
   catalog.notice = '新的模板版本已保存，可在版本中完成布局确认与发布。'
   void catalog.load()
@@ -234,7 +278,7 @@ function startFrom(versionId: string, trigger: HTMLElement) {
 
 // 只读的在线预览不锁外层窗口：预览里未保存的调整由 requestLeave 交给预览自己确认。
 watch(
-  () => !!versionsLock.value || !!importTrigger.value || previewBusy.value,
+  () => !!versionsLock.value || !!importTrigger.value || !!deleteTarget.value || previewBusy.value,
   (value) => emit('locked', value),
   { flush: 'sync' }
 )
