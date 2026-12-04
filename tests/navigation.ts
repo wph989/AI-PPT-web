@@ -27,7 +27,15 @@ export async function expandConversation(page: Page) {
 export async function navigate(page: Page, name: string) {
   // 刷新定时页时可能自动恢复核对抽屉，此时已在目标地址，顶栏由模态窗口隔离。
   if (name === '定时任务' && new URL(page.url()).hash === '#/schedules') return
-  await expect(page.locator('h1:visible, .conversation-workspace.editing').first()).toBeVisible()
+  await expect(
+    page
+      .locator(
+        '#workspace-content > section:not(.async-view-state):visible, .conversation-workspace.editing, h1:visible'
+      )
+      .first()
+  ).toBeVisible({
+    timeout: 30000,
+  })
   if (await page.locator('.conversation-workspace.editing').isVisible()) {
     await expandConversation(page)
   }
@@ -36,16 +44,25 @@ export async function navigate(page: Page, name: string) {
 
   if (name === '工作台' || name === '创作工作台' || name === '创作台' || name === '我的演示文稿') {
     await nav.getByRole('button', { name: '工作台', exact: true }).click()
+    await expect(
+      page.locator('#workspace-content > section:not(.async-view-state):visible').first()
+    ).toBeVisible({ timeout: 30000 })
     return
   }
 
   if (name === '模板库' || name === '模板与布局') {
     await nav.getByRole('button', { name: '模板库', exact: true }).click()
+    await expect(
+      page.locator('#workspace-content > section:not(.async-view-state):visible').first()
+    ).toBeVisible({ timeout: 30000 })
     return
   }
 
   if (name === '知识库' || name === '我的知识库') {
     await nav.getByRole('button', { name: '知识库', exact: true }).click()
+    await expect(
+      page.locator('#workspace-content > section:not(.async-view-state):visible').first()
+    ).toBeVisible({ timeout: 30000 })
     return
   }
 

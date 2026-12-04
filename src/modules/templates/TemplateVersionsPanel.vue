@@ -150,13 +150,13 @@
       :can-delete-version="
         versions.length > 1 &&
         detail.id !== template.publishedVersionId &&
-        ['draft', 'failed', 'validated'].includes(detail.status)
+        !['parsing', 'validating'].includes(detail.status)
       "
       :delete-version-block="
         detail.id === template.publishedVersionId
-          ? '当前已发布版本不可删除'
-          : !['draft', 'failed', 'validated'].includes(detail.status)
-            ? '仅可删除草稿、验证失败或待发布版本'
+          ? '当前使用中的版本不可删除'
+          : ['parsing', 'validating'].includes(detail.status)
+            ? '正在解析中的版本不可删除'
             : versions.length <= 1
               ? '至少保留一个版本；如需移除请删除整个模板'
               : ''

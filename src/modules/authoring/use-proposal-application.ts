@@ -75,11 +75,20 @@ export function useProposalApplication(options: ProposalApplicationOptions) {
     try {
       if (!pendingProposal.value) {
         const preview = proposalPreviews.value[proposal.id]
-        if (!preview) throw new Error('请先核对所有修改页面的实际预览。')
+        let etag = preview?.etag
+        if (!etag) {
+          etag =
+            (
+              await api.request<Proposal>(`/messages/${proposal.messageId}/proposal`, {
+                schema: 'Proposal',
+              })
+            ).etag ?? undefined
+        }
+        if (!etag) throw new Error('提案缺少版本标识，请重新读取后再确认。')
         const body: ProposalApplicationInput = {
           operationId: crypto.randomUUID(),
           confirmed: true,
-          candidateSha256: preview.candidateSha256,
+          ...(preview ? { candidateSha256: preview.candidateSha256 } : {}),
           basis: proposal.basis,
           manualContext: nextOperationContext(),
         }
@@ -87,7 +96,7 @@ export function useProposalApplication(options: ProposalApplicationOptions) {
           messageId: proposal.messageId,
           body,
           key: `proposal-${body.operationId}`,
-          etag: preview.etag,
+          etag,
         }
         options.persist()
         created = true

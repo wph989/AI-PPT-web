@@ -61,10 +61,6 @@ export async function validateDeckImportState(state: DeckImportState, ownerId: s
       !state.terminal.message)
   )
     throw new Error('本地 Office 导入终止状态无效。')
-  if (state.decisions && publicValidator.check('DeckImportDecisionInput', state.decisions).length)
-    throw new Error('本地 Office 导入决策无效。')
-  if (state.decisionsAttempted && (!state.decisionsKey || !state.decisions))
-    throw new Error('本地 Office 导入决策请求不完整。')
 }
 
 export async function saveDeckImport(state: DeckImportState, valid: () => boolean) {

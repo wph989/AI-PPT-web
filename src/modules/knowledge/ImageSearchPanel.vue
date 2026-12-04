@@ -127,14 +127,6 @@
                 查看来源与许可
               </a>
             </div>
-            <Checkbox
-              v-if="!hit.autoUseEligible"
-              v-model="risks[hit.id]"
-              :disabled="busy || command?.kind === 'selection'"
-              class="items-start"
-            >
-              我已核对用途与许可，确认自行承担使用风险
-            </Checkbox>
             <div>
               <Button
                 variant="outline"
@@ -158,7 +150,7 @@
         }}</strong>
         <Alert v-if="selection.failure" tone="error">{{ selection.failure.message }}</Alert>
         <p class="text-xs text-muted-foreground">
-          许可：{{ licenseNames[selection.licenseSnapshot.status] }}；确认不会把未知许可改成已授权。
+          许可：{{ licenseNames[selection.licenseSnapshot.status] }}。
         </p>
         <p v-if="selection.state === 'ready'" class="text-xs text-foreground">
           准备有效期至 {{ formatDateTime(selection.expiresAt) }}
@@ -314,7 +306,6 @@
 import { computed, onBeforeUnmount, onMounted, ref, useId, watch } from 'vue'
 import Alert from '@/components/ui/Alert.vue'
 import Button from '@/components/ui/Button.vue'
-import Checkbox from '@/components/ui/Checkbox.vue'
 import Input from '@/components/ui/Input.vue'
 import Select from '@/components/ui/Select.vue'
 import { recoverySession } from '../shared/recovery-storage'
@@ -376,7 +367,6 @@ const query = ref(''),
   busy = ref(false),
   error = ref(''),
   notice = ref(''),
-  risks = ref<Record<string, boolean>>({}),
   result = ref<SearchResult | null>(null),
   selection = ref<ImageSelection | null>(null),
   applying = ref(false)
@@ -474,8 +464,7 @@ function selectReason(hit: SearchHit) {
   if (!canEdit.value) return '需要文稿编辑权限'
   if (command.value?.kind === 'selection') return '已选择一张图片，请先完成或取消当前选择'
   if (stale.value) return '来源范围已变化，请重新搜索'
-  if (!hit.licenseSnapshot) return '来源没有提供许可信息，不能选择'
-  return !hit.autoUseEligible && !risks.value[hit.id] ? '请先勾选许可核对确认' : ''
+  return hit.licenseSnapshot ? '' : '来源没有提供许可信息，不能选择'
 }
 const applyReason = computed(() => {
   const fixed = !!command.value?.application
@@ -506,7 +495,6 @@ function clearResults() {
   targetElement.value = ''
   purpose.value = 'insert'
   altText.value = ''
-  risks.value = {}
 }
 function resetSearch() {
   if (busy.value) return
@@ -628,14 +616,7 @@ async function search() {
   })
 }
 async function select(hit: SearchHit) {
-  if (
-    !result.value ||
-    !canEdit.value ||
-    stale.value ||
-    !hit.licenseSnapshot ||
-    (!hit.autoUseEligible && !risks.value[hit.id])
-  )
-    return
+  if (!result.value || !canEdit.value || stale.value || !hit.licenseSnapshot) return
   const searchId = result.value.id
   await run(async () => {
     persist({
@@ -651,7 +632,6 @@ async function select(hit: SearchHit) {
         sourcePolicyVersion: props.policy.version,
         licenseSnapshotHash: hit.licenseSnapshot!.sha256,
         purpose: purpose.value,
-        riskAcknowledged: !!risks.value[hit.id],
       },
     })
     await send(false)

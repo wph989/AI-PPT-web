@@ -20,7 +20,7 @@ importers:
   .:
     dependencies:
       '@aippt/protocol':
-        specifier: file:vendor/aippt-protocol-0.5.3.tgz
+        specifier: file:vendor\aippt-protocol-0.5.3.tgz
         version: file:vendor/aippt-protocol-0.5.3.tgz
       '@lucide/vue':
         specifier: 1.84.0
@@ -216,7 +216,7 @@ importers:
 packages:
 
   '@aippt/protocol@file:vendor/aippt-protocol-0.5.3.tgz':
-    resolution: {integrity: sha512-7uWsDk3ECvnmSsOtFh/F0dbgtdnRJjEtgJm0xy+kn6ayjAjxteIar7Oz7t/KVjt89yOrN/NxiT4D+B9NbyhETg==, tarball: file:vendor/aippt-protocol-0.5.3.tgz}
+    resolution: {integrity: sha512-eJl1KYT1sXp6UjdIj46H9M9JOl8fAr+SGPjJoTWb2XtRQOMQ+ccjDPdmYscF4KFR9yCiAvwcCPB8RypJjzO0qA==, tarball: file:vendor/aippt-protocol-0.5.3.tgz}
     version: 0.5.3
 
   '@antfu/install-pkg@1.1.0':

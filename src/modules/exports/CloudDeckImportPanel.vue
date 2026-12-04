@@ -120,79 +120,28 @@
         </Alert>
 
         <section
-          v-if="model.state.run?.state === 'failed' && model.issues.length"
+          v-if="
+            model.issues.length && ['completed', 'failed'].includes(model.state.run?.state ?? '')
+          "
           aria-labelledby="import-problems-title"
           class="space-y-2 rounded-xl border border-border bg-secondary p-3.5"
         >
-          <h4 id="import-problems-title" class="text-xs font-semibold text-foreground">导入问题</h4>
-          <ul class="space-y-1 text-xs text-destructive" aria-label="导入能力报告">
+          <h4 id="import-problems-title" class="text-xs font-semibold text-foreground">
+            {{ model.state.run?.state === 'failed' ? '导入问题' : '导入兼容性提示' }}
+          </h4>
+          <ul
+            class="space-y-1 text-xs"
+            :class="
+              model.state.run?.state === 'failed' ? 'text-destructive' : 'text-muted-foreground'
+            "
+            aria-label="导入能力报告"
+          >
             <li v-for="(issue, index) in model.issues" :key="index">{{ issue.message }}</li>
           </ul>
-          <p class="text-xs text-muted-foreground">
+          <p v-if="model.state.run?.state === 'failed'" class="text-xs text-muted-foreground">
             本次未创建云端文稿。请根据报告修正原件后重新导入。
           </p>
         </section>
-
-        <template v-if="model.state.run?.state === 'awaiting_decision'">
-          <div
-            class="space-y-3 rounded-xl border border-[var(--status-warning-border)] bg-[var(--status-warning-bg)] p-4"
-          >
-            <h4 class="text-sm font-semibold text-foreground">导入处理确认</h4>
-            <p class="text-xs text-muted-foreground">
-              服务端发现需要明确处理的对象。只对可识别的高级对象提供移除确认；字体替代必须由后续字体目录支持后再处理。
-            </p>
-            <ul class="space-y-2 text-xs">
-              <li
-                v-for="(issue, index) in model.issues"
-                :key="issue.objectId || `${issue.code}:${index}`"
-              >
-                <Checkbox
-                  v-if="
-                    issue.severity === 'decision_required' &&
-                    issue.objectKind !== 'font' &&
-                    issue.objectId
-                  "
-                  :model-value="model.removeObjects.includes(issue.objectId)"
-                  :disabled="model.busy || model.decisionPending"
-                  @update:model-value="
-                    (checked) => toggleRemoveObject(issue.objectId!, Boolean(checked))
-                  "
-                >
-                  {{ issue.message }}
-                </Checkbox>
-                <span v-else>{{ issue.message }}</span>
-              </li>
-            </ul>
-            <Alert v-if="model.blocker" tone="error">{{ model.blocker }}</Alert>
-            <Alert v-if="model.decisionPending" tone="info" live-role="status">
-              上次决策请求的结果尚未确认。请核对原选择；核对完成前不能修改或创建新决策。
-            </Alert>
-            <p v-else-if="model.requiredCount" class="text-xs text-muted-foreground tabular-nums">
-              已选择 {{ model.removeObjects.length }} / {{ model.requiredCount }} 个必选对象。
-            </p>
-            <div class="flex flex-wrap items-center gap-2">
-              <Button
-                v-if="
-                  model.requiredCount > 1 && !model.decisionPending && !model.allRequiredSelected
-                "
-                variant="outline"
-                size="sm"
-                :disabled="model.busy"
-                @click="model.selectAll"
-              >
-                全部勾选
-              </Button>
-              <Button
-                size="sm"
-                :disabled="!!model.confirmReason"
-                :title="model.confirmReason || undefined"
-                @click="model.confirm"
-              >
-                {{ model.decisionPending ? '核对原导入决策' : '确认全部选中对象并继续' }}
-              </Button>
-            </div>
-          </div>
-        </template>
       </template>
     </template>
   </section>
@@ -200,7 +149,6 @@
 <script setup lang="ts">
 import Alert from '@/components/ui/Alert.vue'
 import Button from '@/components/ui/Button.vue'
-import Checkbox from '@/components/ui/Checkbox.vue'
 import Input from '@/components/ui/Input.vue'
 import type { DocumentModel } from '@aippt/protocol/types'
 import { useDeckImport } from './use-deck-import'
@@ -230,16 +178,6 @@ const model = useDeckImport({
   onLocked: (locked) => emit('locked', locked),
   onImported: (deckId) => emit('imported', deckId),
 })
-
-function toggleRemoveObject(objectId: string, checked: boolean) {
-  if (checked) {
-    if (!model.removeObjects.includes(objectId)) {
-      model.removeObjects.push(objectId)
-    }
-  } else {
-    model.removeObjects = model.removeObjects.filter((id) => id !== objectId)
-  }
-}
 </script>
 <style scoped>
 .cloud-import {

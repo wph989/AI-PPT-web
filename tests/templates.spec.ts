@@ -88,11 +88,28 @@ test('切换团队范围后，迟到的旧团队模板列表不能覆盖个人�
   await expect(page.getByRole('heading', { name: '迟到团队模板', exact: true })).toHaveCount(0)
 })
 
-test('模板显示实际阻断报告，布局保存和验证未知请求保持原身份', async ({ page }, info) => {
+test('模板显示实际阻断报告，布局保存未知请求保持原身份', async ({ page }, info) => {
   const layoutId = '00000000-0000-4000-8000-000000000004'
   let current = {
     ...version(a),
-    mapping: { layouts: [{ layoutId, confirmed: false, slots: [] }] },
+    status: 'published',
+    mapping: {
+      layouts: [
+        {
+          layoutId,
+          slots: [
+            {
+              objectId: owner,
+              semantic: 'title',
+              fixed: false,
+              maxCharacters: 40,
+              minFontSizePt: 24,
+              overflowActions: ['split_page'],
+            },
+          ],
+        },
+      ],
+    },
     mappingHash: 'a'.repeat(64),
     parserSnapshot: {
       parserId: 'pptx-package-graph',
@@ -113,13 +130,13 @@ test('模板显示实际阻断报告，布局保存和验证未知请求保持�
           code: 'UNSUPPORTED_OBJECT',
           localKey: null,
           field: 'generationPackage',
-          message: '原生转换和实际渲染验证尚未完成',
+          message: '源文档包含不支持的对象',
         },
       ],
     },
     blockingIssueCount: 1,
   }
-  let validationWrites = 0,
+  let mappingWrites = 0,
     key = '',
     body: unknown
   await page.route('**/api/v1/**', async (route) => {
@@ -150,18 +167,8 @@ test('模板显示实际阻断报告，布局保存和验证未知请求保持�
     }
     if (path === `/template-versions/${a}/mapping`) {
       expect(request.method()).toBe('PATCH')
-      current = {
-        ...current,
-        revision: 2,
-        mapping: request.postDataJSON(),
-        mappingHash: 'd'.repeat(64),
-      }
-      await route.fulfill(protocolResponse({ json: current }))
-      return
-    }
-    if (path === `/template-versions/${a}/validations`) {
-      validationWrites++
-      if (validationWrites === 1) {
+      mappingWrites++
+      if (mappingWrites === 1) {
         key = request.headers()['idempotency-key']!
         body = request.postDataJSON()
         await route.abort('failed')
@@ -169,19 +176,14 @@ test('模板显示实际阻断报告，布局保存和验证未知请求保持�
       }
       expect(request.headers()['idempotency-key']).toBe(key)
       expect(request.postDataJSON()).toEqual(body)
-      expect(request.headers()['if-match']).toBe('"2"')
-      await route.fulfill(
-        protocolResponse({
-          status: 202,
-          json: {
-            requestId: owner,
-            taskId: b,
-            resourceId: a,
-            statusUrl: `/api/v1/tasks/${b}`,
-            resourceUrl: `/api/v1/template-versions/${a}`,
-          },
-        })
-      )
+      expect(request.headers()['if-match']).toBe('"1"')
+      current = {
+        ...current,
+        revision: 2,
+        mapping: request.postDataJSON(),
+        mappingHash: 'd'.repeat(64),
+      }
+      await route.fulfill(protocolResponse({ json: current }))
       return
     }
     const data =
@@ -213,20 +215,21 @@ test('模板显示实际阻断报告，布局保存和验证未知请求保持�
   await expect(page.getByRole('button', { name: '＋ 导入模板' })).toBeDisabled()
   await page.getByRole('button', { name: '查看版本' }).click()
   await page.getByRole('button', { name: '查看报告与布局' }).click()
-  await expect(page.getByText('原生转换和实际渲染验证尚未完成')).toBeVisible()
-  await expect(page.getByRole('button', { name: '发布版本', exact: true })).toBeDisabled()
-  await page.getByLabel('确认布局 1 的槽位语义').check()
-  await page.getByRole('button', { name: '保存布局确认' }).click()
-  await expect(page.getByRole('status').filter({ hasText: '布局确认已保存' })).toBeVisible()
-  await page.getByRole('button', { name: '验证当前版本' }).click()
-  await expect(page.getByRole('alert')).toContainText('尚未确认')
+  await expect(page.getByText('源文档包含不支持的对象')).toBeVisible()
+  await expect(page.getByRole('button', { name: '发布版本', exact: true })).toHaveCount(0)
+  await expect(page.getByRole('button', { name: '验证当前版本', exact: true })).toHaveCount(0)
+  await page.getByLabel('最大字数', { exact: true }).fill('64')
+  await page.getByRole('button', { name: '保存布局配置' }).click()
+  await expect(page.getByRole('alert').filter({ hasText: '尚未确认' })).toBeVisible()
   await expect(
     page
       .getByRole('region', { name: '经营模板 · 版本' })
       .getByRole('button', { name: '返回模板列表', exact: true })
   ).toBeDisabled()
   await page.getByRole('button', { name: '核对上次操作' }).click()
-  await expect(page.getByRole('status').filter({ hasText: '验证已受理' })).toBeVisible()
+  await expect(
+    page.getByRole('status').filter({ hasText: '布局设置已保存并同步为最新可用版本' })
+  ).toBeVisible()
   for (const width of [1440, 1920, 2560]) {
     await page.setViewportSize({ width, height: 1000 })
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
@@ -591,7 +594,7 @@ test('模板未知写入跨分区保留原键与正文，版本乱序及失败�
     mimeType: 'application/vnd.openxmlformats-officedocument.presentationml.presentation',
     buffer: file,
   })
-  await page.getByRole('button', { name: '提交验证', exact: true }).click()
+  await page.getByRole('button', { name: '导入模板', exact: true }).click()
   await expect(page.getByRole('alert')).toContainText('原请求已保留')
   await page
     .getByRole('dialog', { name: '导入模板' })
@@ -607,7 +610,7 @@ test('模板未知写入跨分区保留原键与正文，版本乱序及失败�
   await expect(page.getByText(`brand.pptx · ${file.length} B · 原文件已保留`)).toBeVisible()
   expect(writes).toBe(1)
   for (let attempt = 0; attempt < 3; attempt++) {
-    await expect(page.getByRole('button', { name: '提交验证', exact: true })).toBeDisabled()
+    await expect(page.getByRole('button', { name: '导入模板', exact: true })).toBeDisabled()
     await page.getByRole('button', { name: '核对上次请求' }).click()
   }
   await expect(page.getByRole('dialog', { name: '导入模板' }).getByRole('status')).toContainText(
@@ -618,7 +621,7 @@ test('模板未知写入跨分区保留原键与正文，版本乱序及失败�
   await page
     .getByLabel('模板原件（PPTX）')
     .setInputFiles({ name: 'brand.pptx', mimeType: 'application/zip', buffer: file })
-  await page.getByRole('button', { name: '提交验证', exact: true }).click()
+  await page.getByRole('button', { name: '导入模板', exact: true }).click()
   await expect(page.getByRole('dialog', { name: '导入模板' }).getByRole('alert')).toContainText(
     '模板参数被明确拒绝'
   )
@@ -807,7 +810,7 @@ test('模板分片失败后刷新复用原件，后台验证只核对，撤权�
   await page
     .getByLabel('模板原件（PPTX）')
     .setInputFiles({ name: 'brand.pptx', mimeType: 'application/zip', buffer: file })
-  await page.getByRole('button', { name: '提交验证', exact: true }).click()
+  await page.getByRole('button', { name: '导入模板', exact: true }).click()
   await expect(page.getByRole('alert')).toContainText('分片上传失败')
   expect(puts).toEqual([1, 2])
   failPart = false
@@ -845,7 +848,7 @@ test('模板分片失败后刷新复用原件，后台验证只核对，撤权�
   await page
     .getByLabel('模板原件（PPTX）')
     .setInputFiles({ name: 'logout.pptx', mimeType: 'application/zip', buffer: file })
-  await page.getByRole('button', { name: '提交验证', exact: true }).click()
+  await page.getByRole('button', { name: '导入模板', exact: true }).click()
   await expect(page.getByRole('dialog', { name: '导入模板' }).getByRole('status')).toContainText(
     '后台隔离验证'
   )

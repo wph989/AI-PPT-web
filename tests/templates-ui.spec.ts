@@ -167,17 +167,6 @@ async function fixture(page: Page, readonly = false) {
         f.version = { ...f.version, revision: f.version.revision + 1, mapping: req.postDataJSON() }
         return route.fulfill(protocolResponse({ json: f.version }))
       }
-      if (path.endsWith('/publication')) {
-        f.version = { ...f.version, revision: f.version.revision + 1, status: 'published' }
-        f.template = {
-          ...f.template,
-          revision: f.template.revision + 1,
-          status: 'published',
-          publishedVersionId: versionId,
-        }
-        f.entries[0] = f.template
-        return route.fulfill(protocolResponse({ json: f.version }))
-      }
       if (path.endsWith('/sharing')) {
         f.template = { ...f.template, ...req.postDataJSON(), revision: f.template.revision + 1 }
         f.entries = []
@@ -265,7 +254,7 @@ async function fixture(page: Page, readonly = false) {
 async function openReport(page: Page) {
   await page.getByRole('button', { name: '查看版本', exact: true }).first().click()
   await page.getByRole('button', { name: '查看报告与布局', exact: true }).click()
-  await expect(page.getByRole('heading', { name: '版本解析与验证', exact: true })).toBeFocused()
+  await expect(page.getByRole('heading', { name: '版本解析与布局', exact: true })).toBeFocused()
 }
 
 test('缓存返回团队模板核对权限，撤权只读且失败重试保留版本工作区', async ({ page }, info) => {
@@ -441,20 +430,17 @@ test('P07目录卡片、列表、长标题、搜索清除及游标分页', async
   }
 })
 
-test('P09逐布局编辑、重新确认、草稿保护、加载更多及修订冲突', async ({ page }, info) => {
+test('P09逐布局编辑、草稿保护、加载更多及修订冲突', async ({ page }, info) => {
   const f = await fixture(page)
   await openReport(page)
   await page.getByLabel('最大字数', { exact: true }).fill('48')
-  await expect(page.getByLabel('确认布局 1 的槽位语义')).not.toBeChecked()
   await expect(
     page.getByRole('combobox', { name: '模板范围', exact: true, includeHidden: true })
   ).toBeDisabled()
   await expect(page.getByRole('button', { name: '返回模板列表', exact: true })).toBeDisabled()
-  await expect(page.getByRole('button', { name: '验证当前版本', exact: true })).toBeDisabled()
   await chooseSelectOption(page, page, '当前布局', /^布局 2 ·/)
   await expect(page.getByLabel('最大字数', { exact: true })).toHaveValue('160')
   await page.getByLabel('固定内容', { exact: true }).check()
-  await expect(page.getByLabel('确认布局 2 的槽位语义')).not.toBeChecked()
   await page.getByRole('button', { name: '加载更多模板版本', exact: true }).click()
   await expect(page.locator(`[data-version-id="${secondVersionId}"]`)).toBeVisible()
   await expect(page.getByLabel('固定内容', { exact: true })).toBeChecked()
@@ -470,7 +456,7 @@ test('P09逐布局编辑、重新确认、草稿保护、加载更多及修订�
   f.version = { ...f.version, revision: 2 }
   await page.getByRole('button', { name: '刷新状态', exact: true }).click()
   await expect(page.getByRole('alert').filter({ hasText: '服务端版本已变化' })).toBeVisible()
-  await expect(page.getByRole('button', { name: '保存布局确认', exact: true })).toBeDisabled()
+  await expect(page.getByRole('button', { name: '保存布局配置', exact: true })).toBeDisabled()
   await page.getByRole('button', { name: '放弃未保存修改', exact: true }).click()
   await expect(page.getByLabel('最大字数', { exact: true })).toHaveValue('40')
   await chooseSelectOption(page, page, '槽位 1 用途', '正文')
@@ -478,18 +464,17 @@ test('P09逐布局编辑、重新确认、草稿保护、加载更多及修订�
     .getByRole('group', { name: '槽位 1 溢出策略', exact: true })
     .getByLabel('改写', { exact: true })
     .check()
-  await expect(page.getByLabel('确认布局 1 的槽位语义')).not.toBeChecked()
-  await page.getByLabel('确认布局 1 的槽位语义').check()
-  await page.getByRole('button', { name: '保存布局确认', exact: true }).click()
-  await expect(page.getByText('布局确认已保存，请重新验证。', { exact: true })).toBeVisible()
+  await page.getByRole('button', { name: '保存布局配置', exact: true }).click()
+  await expect(
+    page.getByText('布局设置已保存并同步为最新可用版本。', { exact: true })
+  ).toBeVisible()
   expect(f.writes.at(-1)!.etag).toBe('"2"')
   expect(f.writes.at(-1)!.body).toMatchObject({
     layouts: [
       {
-        confirmed: true,
         slots: [{ semantic: 'body', overflowActions: ['split_page', 'warn', 'rewrite'] }],
       },
-      { confirmed: true },
+      {},
     ],
   })
   await expect(page.getByRole('button', { name: '放弃未保存修改', exact: true })).toHaveCount(0)
@@ -510,16 +495,17 @@ test('P09权限不变的会话刷新保留布局草稿、焦点及未知保存�
   await expect(page.getByLabel('最大字数', { exact: true })).toBeFocused()
   await expect(page.getByRole('button', { name: '返回模板列表', exact: true })).toBeDisabled()
   await screenshots(page, info, 'p09-session-draft', '.version-details')
-  await page.getByLabel('确认布局 1 的槽位语义').check()
   f.failures.push(503)
-  await page.getByRole('button', { name: '保存布局确认', exact: true }).click()
+  await page.getByRole('button', { name: '保存布局配置', exact: true }).click()
   await expect(page.getByRole('button', { name: '核对上次操作', exact: true })).toBeEnabled()
   await refreshSession()
   await expect(page.getByRole('button', { name: '核对上次操作', exact: true })).toBeEnabled()
   await expect(page.getByLabel('最大字数', { exact: true })).toHaveValue('123')
   expect(f.writes).toHaveLength(1)
   await page.getByRole('button', { name: '核对上次操作', exact: true }).click()
-  await expect(page.getByText('布局确认已保存，请重新验证。', { exact: true })).toBeVisible()
+  await expect(
+    page.getByText('布局设置已保存并同步为最新可用版本。', { exact: true })
+  ).toBeVisible()
   expect(f.writes).toHaveLength(2)
   expect(f.writes[1]).toEqual(f.writes[0])
 })
@@ -532,62 +518,49 @@ test('P09只读用户可逐布局查看用途、容量、固定内容及溢出�
   await expect(page.getByText(/溢出策略：拆页、提示溢出/)).toBeVisible()
   await chooseSelectOption(page, page, '当前布局', /^布局 2 ·/)
   await expect(page.getByLabel('最大字数', { exact: true })).toHaveValue('160')
-  await expect(page.getByRole('button', { name: '保存布局确认', exact: true })).toHaveCount(0)
+  await expect(page.getByRole('button', { name: '保存布局配置', exact: true })).toHaveCount(0)
   await screenshots(page, info, 'p09-readonly', '.version-details')
   expect(f.writes).toHaveLength(0)
 })
 
-for (const status of [408, 429]) {
-  test(`P08验证HTTP ${status}及后续拒绝保留原键、正文与ETag`, async ({ page }) => {
-    const f = await fixture(page)
-    await openReport(page)
-    f.failures = [status, 422]
-    await page.getByRole('button', { name: '验证当前版本', exact: true }).click()
-    await expect(page.getByRole('alert').filter({ hasText: '尚未确认' })).toBeVisible()
-    await page.getByRole('button', { name: '核对上次操作', exact: true }).click()
-    await expect.poll(() => f.writes.length).toBe(2)
-    await expect(page.getByRole('button', { name: '返回模板列表', exact: true })).toBeDisabled()
-    await page.getByRole('button', { name: '核对上次操作', exact: true }).click()
-    await expect(page.getByText(/验证已受理，任务/)).toBeVisible()
-    expect(f.writes[1]).toEqual(f.writes[0])
-    expect(f.writes[2]).toEqual(f.writes[0])
-    expect(f.writes[0]!.etag).toBe('"1"')
-  })
-}
-
-test('P28发布后读取权威模板状态，停用与新草稿未知请求保持原身份', async ({ page }, info) => {
+test('P28自动发布版本立即可用创作，停用与新草稿未知请求保持原身份', async ({ page }, info) => {
   const f = await fixture(page)
+  f.template = {
+    ...f.template,
+    status: 'published',
+    publishedVersionId: versionId,
+  }
+  f.entries[0] = f.template
   f.version = {
     ...f.version,
-    status: 'validated',
+    status: 'published',
     validationId: owner,
     blockingIssueCount: 0,
     generationReadiness: { state: 'ready', packageHash: 'c'.repeat(64), issues: [] },
   }
+  await page.getByRole('button', { name: '刷新列表', exact: true }).click()
   await openReport(page)
-  await expect(page.getByRole('button', { name: '使用此版本创作', exact: true })).toBeDisabled()
-  await page.getByRole('button', { name: '发布版本', exact: true }).click()
+  await page.getByRole('button', { name: '刷新状态', exact: true }).click()
   await expect(page.getByRole('button', { name: '使用此版本创作', exact: true })).toBeEnabled()
-  expect(f.templateReads).toBeGreaterThan(0)
+  await expect.poll(() => f.templateReads).toBeGreaterThan(0)
   await screenshots(page, info, 'p28-published', '.resource-editor')
   await page.getByText('共享与模板管理', { exact: true }).click()
   f.failures = [429, 412]
   await page.getByRole('button', { name: '从发布版建立新草稿', exact: true }).click()
   await expect(page.getByRole('button', { name: '核对原模板操作', exact: true })).toBeVisible()
-  await expect(page.getByRole('button', { name: '验证当前版本', exact: true })).toBeDisabled()
   await page.getByRole('button', { name: '核对原模板操作', exact: true }).click()
-  await expect.poll(() => f.writes.length).toBe(3)
+  await expect.poll(() => f.writes.length).toBe(2)
   await page.getByRole('button', { name: '核对原模板操作', exact: true }).click()
   await expect(page.getByText('新草稿已受理，请刷新版本查看。', { exact: true })).toBeVisible()
   await expect.poll(() => f.versionReads).toBe(2)
-  expect(f.writes[2]).toEqual(f.writes[1])
-  expect(f.writes[3]).toEqual(f.writes[1])
-  expect(f.writes[1]!.body).toEqual({ sourceVersionId: versionId })
+  expect(f.writes[1]).toEqual(f.writes[0])
+  expect(f.writes[2]).toEqual(f.writes[0])
+  expect(f.writes[0]!.body).toEqual({ sourceVersionId: versionId })
   f.failures = [408]
   await page.getByRole('button', { name: '停用模板', exact: true }).click()
   await expect(page.getByRole('button', { name: '核对原模板操作', exact: true })).toBeVisible()
   await page.getByRole('button', { name: '核对原模板操作', exact: true }).click()
-  await expect.poll(() => f.writes.length).toBe(6)
+  await expect.poll(() => f.writes.length).toBe(5)
   await expect(page.getByText('模板管理操作已保存。', { exact: true })).toBeVisible()
   await expect(page.getByRole('button', { name: '停用模板', exact: true })).toBeDisabled()
   await expect(page.getByRole('button', { name: '使用此版本创作', exact: true })).toBeDisabled()

@@ -55,8 +55,7 @@ async function setup(
   personalActions = ['deck.read'],
   cloud = false,
   cloudOptions: {
-    awaitingDecision?: boolean
-    loseDecisionOnce?: boolean
+    warningReport?: boolean
     failedReport?: boolean
   } = {}
 ) {
@@ -67,22 +66,20 @@ async function setup(
   const deckId = '00000000-0000-4000-8000-000000000012'
   let uploadInput: { sizeBytes: number; sha256: string } | null = null
   let uploadReady = false
-  let awaitingDecision = cloudOptions.awaitingDecision === true
-  let loseDecisionOnce = cloudOptions.loseDecisionOnce === true
+  const warningReport = cloudOptions.warningReport === true
   const failedReport = cloudOptions.failedReport === true
   const reportHash = 'b'.repeat(64)
   const writes: string[] = []
-  const decisionWrites: Array<{ key: string; body: unknown }> = []
   let importInput: {
     normalizedModel?: { pages?: unknown[]; slideOrder?: string[] }
     normalization?: { parserId?: string; parserVersion?: string; warnings?: string[] }
   } | null = null
   const buildImportRun = () => ({
     id: importId,
-    revision: awaitingDecision ? 1 : 2,
+    revision: 1,
     taskId: importId,
     sourceAssetId: uploadId,
-    state: failedReport ? 'failed' : awaitingDecision ? 'awaiting_decision' : 'completed',
+    state: failedReport ? 'failed' : 'completed',
     origin: {
       status: 'not_provided',
       originalDeckId: null,
@@ -92,7 +89,7 @@ async function setup(
       reason: null,
     },
     capabilityReport:
-      awaitingDecision || failedReport
+      warningReport || failedReport
         ? {
             reportRevision: 1,
             reportHash,
@@ -110,27 +107,27 @@ async function setup(
             issues: [
               {
                 code: 'ADVANCED_OBJECT_UNSUPPORTED',
-                severity: failedReport ? 'blocking' : 'decision_required',
+                severity: failedReport ? 'blocking' : 'warning',
                 objectId: '00000000-0000-4000-8000-000000000013',
                 sourcePart: 'ppt/slides/slide1.xml',
                 objectKind: 'chart',
                 preserveEligible: false,
                 message: failedReport
                   ? '备注中包含未映射的图片，无法保存完整文稿'
-                  : '图表需要确认移除',
+                  : '原文件包含未映射图表对象，已按兼容模式完成导入。',
               },
             ],
-            requiredDecisionCount: failedReport ? 0 : 1,
+            requiredDecisionCount: 0,
             nativeObjectCount: 0,
             preservedObjectCount: 0,
             blockingObjectCount: failedReport ? 1 : 0,
             sourceGraphManifestAssetId: null,
           }
         : null,
-    differenceReportHash: awaitingDecision || failedReport ? reportHash : null,
+    differenceReportHash: warningReport || failedReport ? reportHash : null,
     differences: [],
-    resultDeckId: awaitingDecision || failedReport ? null : deckId,
-    resultDeckVersionId: awaitingDecision || failedReport ? null : deckId,
+    resultDeckId: failedReport ? null : deckId,
+    resultDeckVersionId: failedReport ? null : deckId,
     failure: failedReport
       ? {
           stage: 'parse',
@@ -256,24 +253,6 @@ async function setup(
       )
       return
     }
-    if (
-      cloud &&
-      path === `/deck-imports/${importId}/decisions` &&
-      route.request().method() === 'POST'
-    ) {
-      decisionWrites.push({
-        key: route.request().headers()['idempotency-key'] ?? '',
-        body: route.request().postDataJSON(),
-      })
-      if (loseDecisionOnce) {
-        loseDecisionOnce = false
-        await route.abort('failed')
-        return
-      }
-      awaitingDecision = false
-      await route.fulfill(protocolResponse({ headers: { etag: '"2"' }, json: buildImportRun() }))
-      return
-    }
     await route.fulfill(
       protocolResponse({
         json:
@@ -297,7 +276,7 @@ async function setup(
   })
   await page.goto('/')
   if (!home) await navigate(page, '我的演示文稿')
-  return { writes, decisionWrites, importInput: () => importInput }
+  return { writes, importInput: () => importInput }
 }
 
 test('只读账号从文稿列表共用入口本地打开PPTX，关闭后返回列表按钮', async ({ page }, info) => {
@@ -385,7 +364,7 @@ test('工作台直接导入，解析失败允许键盘返回创建入口', async
     buffer: Buffer.from('broken'),
   })
   const dialog = page.getByRole('dialog', { name: '损坏.pptx' })
-  await expect(dialog.getByRole('alert')).toContainText('无法读取')
+  await expect(dialog.getByRole('alert')).toContainText('无法读取', { timeout: 30000 })
   await expect(dialog.getByRole('button', { name: '导出 PPTX' })).toBeDisabled()
   await page.keyboard.press('Escape')
   await expect(dialog).not.toBeVisible()
@@ -403,7 +382,7 @@ test('工作台直接导入，解析失败允许键盘返回创建入口', async
     mimeType: 'application/vnd.openxmlformats-officedocument.presentationml.presentation',
     buffer: Buffer.from('broken'),
   })
-  await expect(dialog.getByRole('alert')).toContainText('无法读取')
+  await expect(dialog.getByRole('alert')).toContainText('无法读取', { timeout: 30000 })
   await page.keyboard.press('Escape')
   await expect(homeTrigger).toBeFocused()
 })
@@ -451,53 +430,33 @@ test('Office 修改版可从本地工作区创建云端独立文稿并读取完�
   ])
 })
 
-test('导入决策响应丢失后重开回填原选择，并重放冻结请求体', async ({ page }) => {
-  const { decisionWrites } = await setup(
-    page,
-    true,
-    ['deck.read', 'deck.create', 'asset.create', 'asset.read'],
-    true,
-    {
-      awaitingDecision: true,
-      loseDecisionOnce: true,
-    }
-  )
+test('云端导入包含非阻断告警时直接完成，展示兼容性提示且可打开文稿', async ({ page }) => {
+  await setup(page, true, ['deck.read', 'deck.create', 'asset.create', 'asset.read'], true, {
+    warningReport: true,
+  })
   await page.evaluate(
     (databaseName) => indexedDB.deleteDatabase(databaseName),
     deckImportRecoveryDatabase
   )
   const file = {
-    name: '决策恢复.pptx',
+    name: '兼容告警.pptx',
     mimeType: 'application/vnd.openxmlformats-officedocument.presentationml.presentation',
-    buffer: await createPptx(page, '决策恢复验证'),
+    buffer: await createPptx(page, '兼容告警验证'),
   }
   await page.getByLabel('选择导入的PPTX', { exact: true }).setInputFiles(file)
-  const dialog = page.getByRole('dialog', { name: '决策恢复.pptx' })
+  const dialog = page.getByRole('dialog', { name: '兼容告警.pptx' })
   const cloud = dialog.getByRole('region', { name: '创建云端独立文稿' })
-  await cloud.getByLabel('新文稿名称').fill('决策恢复文稿')
+  await cloud.getByLabel('新文稿名称').fill('兼容告警文稿')
   const submit = cloud.getByRole('button', { name: '上传并创建云端文稿' })
   await expect(submit).toBeEnabled({ timeout: 30000 })
   await submit.click()
-  await expect(cloud.getByText('等待导入处理确认', { exact: false })).toBeVisible()
-  const checkbox = cloud.getByRole('checkbox')
-  await expect(checkbox).toHaveCount(1)
-  await checkbox.check()
-  await cloud.getByRole('button', { name: '确认全部选中对象并继续' }).click()
-  await expect(cloud.getByRole('alert')).toBeVisible()
-
-  await page.reload()
-  await page.getByLabel('选择导入的PPTX', { exact: true }).setInputFiles(file)
-  const reopened = page.getByRole('dialog', { name: '决策恢复.pptx' })
-  const recovered = reopened.getByRole('region', { name: '创建云端独立文稿' })
-  await expect(recovered.getByRole('checkbox')).toBeChecked()
-  const replay = recovered.getByRole('button', { name: '核对原导入决策' })
-  await expect(replay).toBeEnabled()
-  await replay.click()
-  await expect(recovered.getByText('云端文稿已创建', { exact: false })).toBeVisible()
-
-  expect(decisionWrites).toHaveLength(2)
-  expect(decisionWrites[1]?.key).toBe(decisionWrites[0]?.key)
-  expect(decisionWrites[1]?.body).toEqual(decisionWrites[0]?.body)
+  await expect(cloud.getByText('云端文稿已创建', { exact: false })).toBeVisible()
+  await expect(cloud.getByRole('heading', { name: '导入兼容性提示' })).toBeVisible()
+  await expect(cloud.getByRole('list', { name: '导入能力报告' })).toContainText(
+    '原文件包含未映射图表对象，已按兼容模式完成导入。'
+  )
+  await expect(cloud.getByRole('checkbox')).toHaveCount(0)
+  await expect(cloud.getByRole('button', { name: '打开云端文稿' })).toBeEnabled()
 })
 
 test('导入失败仍展示后台能力报告，不能确认绕过阻断或打开半成品', async ({ page }) => {

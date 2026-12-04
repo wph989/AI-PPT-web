@@ -210,9 +210,6 @@ export const useSession = defineStore('product-session', () => {
         import('../templates/template-edit-save').then(({ clearTemplateEdits }) =>
           clearTemplateEdits(ownerId)
         ),
-        import('../templates/template-preview-recovery').then(({ clearTemplatePreviews }) =>
-          clearTemplatePreviews(ownerId)
-        ),
         import('../exports/export-recovery').then(({ clearExportRecovery }) =>
           clearExportRecovery(ownerId)
         ),

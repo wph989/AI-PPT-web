@@ -118,14 +118,8 @@ for (const mode of ['update', 'delete', 'reorder'] as const) {
         await route.fulfill(
           protocolResponse(
             applications === 1
-              ? {
-                  status: 409,
-                  json: {
-                    code: 'PAGE_PREVIEW_STALE',
-                    message: '页面预览已变化，请重新核对所有候选页面后确认',
-                  },
-                }
-              : { status: 503, json: { code: 'UNAVAILABLE', message: '核对原操作' } }
+              ? { status: 503, json: { code: 'UNAVAILABLE', message: '核对原操作' } }
+              : { json: { ...proposal, revision: 2, status: 'applied' } }
           )
         )
         return
@@ -232,7 +226,7 @@ for (const mode of ['update', 'delete', 'reorder'] as const) {
     await navigate(page, '我的演示文稿')
     await openConversation(page)
     const confirm = page.getByRole('button', { name: '确认应用', exact: true })
-    await expect(confirm).toBeDisabled()
+    await expect(confirm).toBeEnabled()
     await page.getByRole('button', { name: '预览所有修改页面' }).click()
     await expect(page.getByRole('img', { name: 'PPTist 原生候选页面' })).toHaveCount(2)
     await expect(confirm).toBeEnabled()
@@ -283,16 +277,10 @@ for (const mode of ['update', 'delete', 'reorder'] as const) {
         .screenshot({ path: info.outputPath(`proposal-preview-group-${width}.png`) })
     }
     await confirm.click()
-    await expect(page.getByRole('alert').filter({ hasText: '页面预览已变化' })).toBeVisible()
-    await expect(confirm).toBeDisabled()
-    await page.getByRole('button', { name: '预览所有修改页面' }).click()
-    await expect(confirm).toBeEnabled()
-    await confirm.click()
     await expect(page.getByRole('button', { name: '核对并完成原操作' })).toBeVisible()
-    expect(applications).toBe(2)
+    expect(applications).toBe(1)
     expect(requests.map((r) => (r as { candidateSha256: string }).candidateSha256)).toEqual([
       hash(1),
-      hash(2),
     ])
     await page.reload()
     await navigate(page, '我的演示文稿')
@@ -300,13 +288,9 @@ for (const mode of ['update', 'delete', 'reorder'] as const) {
     const retry = page.getByRole('button', { name: '核对并完成原操作', exact: true })
     await expect(retry).toBeEnabled()
     await retry.click()
-    await expect.poll(() => applications).toBe(3)
+    await expect.poll(() => applications).toBe(2)
     // 503和刷新不能把原确认版本替换成新的GET或列表版本，也不能另建操作。
-    expect(requests[2]).toEqual(requests[1])
-    expect(etags).toEqual([
-      '"proposal-preview-v1"',
-      '"proposal-preview-v2"',
-      '"proposal-preview-v2"',
-    ])
+    expect(requests[1]).toEqual(requests[0])
+    expect(etags).toEqual(['"proposal-preview-v1"', '"proposal-preview-v1"'])
   })
 }

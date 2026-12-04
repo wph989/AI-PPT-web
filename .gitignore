@@ -9,3 +9,4 @@ test-results/
 
 # 本地设计回归包含契约夹具与截图，不进入公开源码。
 .impeccable/review/
+.broken-test-results-tmp/

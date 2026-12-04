@@ -74,7 +74,7 @@
         </label>
         <div class="sm:col-span-2 flex flex-wrap items-center gap-2.5 pt-1">
           <Button type="submit" :disabled="!!submitReason" :title="submitReason || undefined">
-            提交验证
+            导入模板
           </Button>
           <Button
             v-if="state && !state.accepted && !state.templateRejected"
@@ -94,13 +94,13 @@
           </Button>
         </div>
         <p class="sm:col-span-2 text-xs leading-relaxed text-muted-foreground">
-          先上传原件并校验摘要，再交后台隔离验证。验证通过后才创建模板；模板仍需完成布局确认与发布。
+          上传 PPTX 原件后将在后台自动解析并发布为可用模板，无需额外审核或手工发布。
         </p>
         <p
           v-if="state?.accepted"
           class="sm:col-span-2 text-xs leading-relaxed text-muted-foreground"
         >
-          验证在后台进行。关闭窗口即结束本次导入，本机不再保留原文件；也可以结束本次导入后继续导入其他模板。
+          后台正在自动解析并发布模板。关闭窗口即结束本次导入，本机不再保留原文件；也可以继续导入其他模板。
         </p>
         <p v-else-if="state" class="sm:col-span-2 text-xs leading-relaxed text-muted-foreground">
           关闭或刷新会保留原文件和请求。核对会继续原请求；放弃本地导入不会取消已受理的上传验证，临时资产按后台策略清理。

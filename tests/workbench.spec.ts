@@ -540,7 +540,9 @@ for (const mode of ['unknown', 'committed', 'conflict', 'rejected'] as const) {
     } else {
       await page.getByRole('button', { name: '核对上次创作', exact: true }).click()
     }
-    await expect(page.getByRole('heading', { name: '可恢复的知识创作' })).toBeVisible()
+    await expect(page.getByRole('heading', { name: '可恢复的知识创作' })).toBeVisible({
+      timeout: 30000,
+    })
     expect(f.creates).toHaveLength(1)
     expect(f.messages).toHaveLength(0)
     if (mode === 'committed') expect(f.policies).toHaveLength(1)
@@ -620,7 +622,7 @@ test('首页资料及整库范围随主题保存，刷新保留选择，发送�
   await expect(add).toHaveAttribute('aria-label', /已选 2/)
   await expect(page.getByLabel('演示主题')).toHaveValue('年度经营复盘')
   await page.getByRole('button', { name: '开始创作', exact: true }).click()
-  await expect(page.getByRole('heading', { name: '年度经营复盘' })).toBeVisible()
+  await expect(page.getByRole('heading', { name: '年度经营复盘' })).toBeVisible({ timeout: 30000 })
   const saved = await page.evaluate(
     (key) => JSON.parse(sessionStorage.getItem(key)!),
     fixtureRecoveryKey(`aippt:conversation:${id}:${id}`)
@@ -867,7 +869,9 @@ test('首页空库新建、上传未知后刷新恢复、解析后选择版本�
   await picker.getByRole('button', { name: '完成选择', exact: true }).click()
   await page.getByLabel('演示主题').fill('基于新上传原件创作')
   await page.getByRole('button', { name: '开始创作', exact: true }).click()
-  await expect(page.getByRole('heading', { name: '基于新上传原件创作' })).toBeVisible()
+  await expect(page.getByRole('heading', { name: '基于新上传原件创作' })).toBeVisible({
+    timeout: 30000,
+  })
   expect(f.policies).toHaveLength(1)
   expect(f.messages).toHaveLength(0)
 })

@@ -1,11 +1,5 @@
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
-import type {
-  Accepted,
-  TemplateMapping,
-  TemplateValidation,
-  TemplateValidationInput,
-  TemplateVersion,
-} from '@aippt/protocol/types'
+import type { TemplateMapping, TemplateValidation, TemplateVersion } from '@aippt/protocol/types'
 import { api, ApiError, isAccessDenied, isOutcomeUnknown } from '../shared/api'
 import { useBackgroundPolling } from '../shared/background-polling'
 import { useUnloadGuard } from '../shared/unload-guard'
@@ -18,20 +12,20 @@ interface VersionEvents {
   denied(): void
 }
 type Command = {
-  kind: 'mapping' | 'validation' | 'publish'
-  body: TemplateMapping | TemplateValidationInput | { validationId: string }
+  kind: 'mapping'
+  body: TemplateMapping
   key: string
   etag: string
   /** 发出后结果不明：此后的拒绝不能证明原写入没有生效，保留原键继续核对。 */
   uncertain?: boolean
 }
-/** 后台解析或验证期间读取进度的间隔。 */
+/** 后台解析期间读取进度的间隔。 */
 const followInterval = 3000
 // 草稿来自响应式对象，结构化克隆处理不了代理：按 JSON 复制。
 const clone = <T>(value: T): T => JSON.parse(JSON.stringify(value)) as T
 
 /**
- * 一个模板版本的查看与操作：布局确认草稿、验证、发布，以及解析和验证期间的自动跟进。
+ * 一个模板版本的查看与操作：布局槽位编辑、解析状态与自动发布状态同步。
  * 写入带修订号和幂等键；结果不明时保留原请求，先读当前状态核对，不用旧修订重复写入。
  */
 export function useTemplateVersion(
@@ -55,8 +49,6 @@ export function useTemplateVersion(
     error = ref(''),
     notice = ref(''),
     pending = ref<Command | null>(null),
-    /** 实际预览核验正在进行或待核对；由核验面板上报。 */
-    previewPending = ref(false),
     /** 自动跟进读不到进度：停下，等用户手动刷新。 */
     followFailed = ref(false)
   // 草稿的比较基准：上一次从服务端采用的布局，以及它所在的修订。
@@ -66,38 +58,23 @@ export function useTemplateVersion(
   const draftConflict = computed(
     () => mappingDirty.value && draftRevision.value !== current.value.revision
   )
-  const editable = computed(() => ['draft', 'failed', 'validated'].includes(current.value.status))
-  /** 后台正在解析或验证，页面在自动读取进度。 */
+  const editable = computed(() => current.value.status !== 'validating')
+  /** 后台正在解析，页面在自动读取进度。 */
   const awaitingServer = computed(
     () => ['parsing', 'validating'].includes(current.value.status) && !followFailed.value
   )
-  /** 正在写入、有待核对的操作或核验未结束：上层据此锁住切换版本、返回列表等入口。 */
-  const engaged = computed(() => busy.value || !!pending.value || previewPending.value)
+  /** 正在写入或有待核对的操作：上层据此锁住切换版本、返回列表等入口。 */
+  const engaged = computed(() => busy.value || !!pending.value)
 
   /** 版本此刻被别的操作占着的原因；空串表示没有。 */
   const operationLock = computed(() => {
     if (props.blocked) return '共享、停用或目录信息里还有未完成的操作，处理完后才能操作此版本'
-    if (previewPending.value) return '实际预览核验尚未结束，请先完成或核对'
     if (pending.value) return '上次操作的结果待核对，请先核对'
     return busy.value ? '正在处理，请稍候' : ''
   })
-  /** 验证、发布和实际预览还要求布局没有未保存的修改。 */
   const actionLock = computed(
     () => operationLock.value || (mappingDirty.value ? '有未保存的布局修改，请先保存或放弃' : '')
   )
-  const validateReason = computed(() => {
-    if (actionLock.value || editable.value) return actionLock.value
-    return current.value.status === 'published'
-      ? '已发布的版本不需要再验证'
-      : '版本正在解析或验证，完成后才能再次验证'
-  })
-  const publishReason = computed(() => {
-    if (actionLock.value) return actionLock.value
-    const { status, validationId, generationReadiness } = current.value
-    if (status === 'published') return '此版本已发布'
-    if (status !== 'validated' || !validationId) return '验证通过后才能发布'
-    return generationReadiness.state === 'ready' ? '' : '还有待处理的问题，暂不能发布'
-  })
 
   function adoptMapping(value: TemplateVersion) {
     mapping.value = clone(value.mapping)
@@ -134,10 +111,9 @@ export function useTemplateVersion(
     if (isAccessDenied(failure)) on.denied()
     error.value = failure instanceof Error ? failure.message : fallback
   }
-  const idle = () =>
-    active && !busy.value && !pending.value && !previewPending.value && !props.blocked
+  const idle = () => active && !busy.value && !pending.value && !props.blocked
   async function readStatus(background: boolean) {
-    if (busy.value || previewPending.value || props.blocked) return
+    if (busy.value || props.blocked) return
     if (!active || (background && pending.value)) return
     const epoch = ++readEpoch
     const currentRead = () => active && epoch === readEpoch
@@ -171,50 +147,38 @@ export function useTemplateVersion(
     nextDelay: () => (awaitingServer.value && idle() ? followInterval : null),
     read: () => readStatus(true),
   })
-  // 子面板或模板管理开始写入时立即作废旧读取，即使回包时操作已结束也不能再采用。
+  // 模板管理开始写入时立即作废旧读取，即使回包时操作已结束也不能再采用。
   watch(
-    [previewPending, () => props.blocked],
-    ([preview, blocked]) => {
-      if (preview || blocked) readEpoch++
+    () => props.blocked,
+    (blocked) => {
+      if (blocked) readEpoch++
     },
     { flush: 'sync' }
   )
   watch([awaitingServer, engaged, () => props.blocked], () => polling.schedule())
   onMounted(() => polling.schedule())
 
-  function command(kind: Command['kind'], body: Command['body']) {
-    if (engaged.value || props.blocked || !props.canManage || !active) return
+  function saveMapping() {
+    if (
+      engaged.value ||
+      props.blocked ||
+      !props.canManage ||
+      !active ||
+      !mapping.value ||
+      !mappingDirty.value ||
+      draftConflict.value ||
+      !editable.value
+    )
+      return
     pending.value = {
-      kind,
-      body: clone(body),
+      kind: 'mapping',
+      body: clone(mapping.value),
       key: crypto.randomUUID(),
-      etag: `"${kind === 'mapping' ? draftRevision.value : current.value.revision}"`,
+      etag: `"${draftRevision.value}"`,
     }
     void reconcile()
   }
-  function saveMapping() {
-    if (mapping.value && mappingDirty.value && !draftConflict.value && editable.value)
-      command('mapping', mapping.value)
-  }
-  function validate() {
-    if (mappingDirty.value || !editable.value) return
-    if (!current.value.mappingHash) {
-      error.value = '请先刷新读取当前映射摘要。'
-      return
-    }
-    command('validation', {
-      sampleSet: 'all_supported_objects',
-      expectedRevision: current.value.revision,
-      expectedMappingHash: current.value.mappingHash,
-    })
-  }
-  function publish() {
-    const { status, validationId, generationReadiness } = current.value
-    if (mappingDirty.value || status !== 'validated' || generationReadiness.state !== 'ready')
-      return
-    if (validationId) command('publish', { validationId })
-  }
-  /** 发送待处理的操作；首次提交和“核对上次操作”走同一条路。 */
+  /** 发送待处理的布局修改；首次提交和“核对上次操作”走同一条路。 */
   async function reconcile() {
     const operation = pending.value
     if (busy.value || !operation || !props.canManage || props.blocked || !active) return
@@ -223,49 +187,26 @@ export function useTemplateVersion(
     error.value = ''
     try {
       const { id } = current.value
-      const write = <T>(path: string, method: 'POST' | 'PATCH', schema: string) =>
-        api.request<T>(`/template-versions/${id}/${path}`, {
-          method,
-          body: operation.body,
-          etag: operation.etag,
-          idempotencyKey: operation.key,
-          schema,
-          workspaceId,
-        })
-      if (operation.kind === 'validation') {
-        const { data } = await write<Accepted>('validations', 'POST', 'Accepted')
-        if (!active || !props.canManage) return
-        pending.value = null
-        notice.value = `验证已受理，任务 ${data.taskId}`
-        // 受理后版本进入验证中：读回当前状态让操作随之锁定，结果由自动跟进带出。
-        try {
-          const latest = await readVersion()
-          if (active) update(latest, mappingDirty.value)
-        } catch (failure) {
-          if (!active) return
-          if (isAccessDenied(failure)) on.denied()
-          else error.value = '验证已受理，但版本状态没有读到，请点击“刷新状态”。'
-        }
-        return
-      }
-      // 结果不明时先核对当前状态；已生效的映射或发布不再用旧修订重复写入。
+      // 结果不明时先核对当前状态；已生效的映射不再用旧修订重复写入。
       const latest = await readVersion()
       if (!active || !props.canManage) return
       verify(latest)
-      const applied =
-        operation.kind === 'mapping'
-          ? JSON.stringify(latest.mapping) === JSON.stringify(operation.body)
-          : latest.status === 'published' &&
-            latest.validationId === (operation.body as { validationId: string }).validationId
+      const applied = JSON.stringify(latest.mapping) === JSON.stringify(operation.body)
       update(
         applied
           ? latest
-          : (operation.kind === 'mapping'
-              ? await write<TemplateVersion>('mapping', 'PATCH', 'TemplateVersion')
-              : await write<TemplateVersion>('publication', 'POST', 'TemplateVersion')
+          : (
+              await api.request<TemplateVersion>(`/template-versions/${id}/mapping`, {
+                method: 'PATCH',
+                body: operation.body,
+                etag: operation.etag,
+                idempotencyKey: operation.key,
+                schema: 'TemplateVersion',
+                workspaceId,
+              })
             ).data
       )
-      notice.value = operation.kind === 'mapping' ? '布局确认已保存，请重新验证。' : '版本已发布。'
+      notice.value = '布局设置已保存并同步为最新可用版本。'
       pending.value = null
     } catch (failure) {
       if (!active) return
@@ -308,7 +249,7 @@ export function useTemplateVersion(
     }
   }
 
-  useUnloadGuard(() => mappingDirty.value || !!pending.value || previewPending.value)
+  useUnloadGuard(() => mappingDirty.value || !!pending.value)
   onBeforeUnmount(() => {
     active = false
   })
@@ -321,7 +262,6 @@ export function useTemplateVersion(
     error,
     notice,
     pending,
-    previewPending,
     mappingDirty,
     draftConflict,
     editable,
@@ -329,14 +269,10 @@ export function useTemplateVersion(
     engaged,
     operationLock,
     actionLock,
-    validateReason,
-    publishReason,
     update,
     reload,
     discardMapping,
     saveMapping,
-    validate,
-    publish,
     reconcile,
     remove,
   }

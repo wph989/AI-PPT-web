@@ -1,11 +1,4 @@
-import type {
-  Accepted,
-  DeckImportDecisionInput,
-  DeckImportInput,
-  DeckImportRun,
-  DocumentModel,
-  ImportDecision,
-} from '@aippt/protocol/types'
+import type { Accepted, DeckImportInput, DeckImportRun, DocumentModel } from '@aippt/protocol/types'
 import { api, ApiError, isDefinitiveRejection } from '../shared/api'
 import { advanceUpload, type AssetUpload } from '../shared/asset-upload'
 import { pollWhile } from '../shared/wait-until'
@@ -17,7 +10,6 @@ export const deckImportMime =
 export const deckImportStateNames: Record<DeckImportRun['state'], string> = {
   queued: '等待后台解析',
   parsing: '正在核对 PPTX 与规范化文稿',
-  awaiting_decision: '等待导入处理确认',
   compiling: '正在创建文稿',
   completed: '云端文稿已创建',
   failed: '导入失败',
@@ -51,18 +43,10 @@ export interface DeckImportState extends AssetUpload {
   importAttempted?: boolean
   importRejected?: boolean
   terminal?: DeckImportTerminal
-  decisionsKey?: string
-  decisions?: DeckImportDecisionInput
-  decisionsAttempted?: boolean
 }
 
 const qualification = (valid: () => boolean) => () => {
   if (!valid()) throw new Error('导入资格已变化，请重新核对当前会话。')
-}
-function dropDecisions(state: DeckImportState) {
-  state.decisionsAttempted = undefined
-  state.decisions = undefined
-  state.decisionsKey = undefined
 }
 
 /**
@@ -79,15 +63,6 @@ async function readRun(state: DeckImportState, check: () => void): Promise<boole
   const changed = response.data.revision !== state.run?.revision || etag !== state.runEtag
   state.run = response.data
   state.runEtag = etag
-  // 服务端已离开该份决策报告时，继续保留旧请求只会在下一次决策中错误重放。
-  if (
-    state.decisionsAttempted &&
-    (response.data.state !== 'awaiting_decision' ||
-      response.data.differenceReportHash !== state.decisions?.reportHash)
-  ) {
-    dropDecisions(state)
-    return true
-  }
   return changed
 }
 
@@ -231,50 +206,4 @@ export async function followDeckImport(
     check()
   }
   return changed
-}
-
-export async function submitDeckImportDecisions(
-  state: DeckImportState,
-  decisions: ImportDecision[],
-  persist: () => Promise<void>,
-  valid: () => boolean
-): Promise<DeckImportRun> {
-  const check = qualification(valid)
-  if (!state.importId || !state.runEtag) throw new Error('导入报告尚未准备完成，请先刷新导入状态。')
-  // 决策 POST 的响应未知时只能重放原请求体；换选择或换键会让后端按幂等冲突拒绝。
-  const replaying = !!state.decisionsAttempted && !!state.decisionsKey && !!state.decisions
-  if (!replaying) {
-    if (!state.run?.differenceReportHash)
-      throw new Error('导入报告尚未准备完成，请先刷新导入状态。')
-    if (!decisions.length) throw new Error('请先确认至少一项导入处理方式。')
-    state.decisionsKey = crypto.randomUUID()
-    state.decisions = {
-      reportHash: state.run.differenceReportHash,
-      decisions: structuredClone(decisions),
-    }
-    state.decisionsAttempted = true
-    await persist()
-  }
-  check()
-  try {
-    const { data } = await api.request<DeckImportRun>(`/deck-imports/${state.importId}/decisions`, {
-      method: 'POST',
-      body: state.decisions,
-      idempotencyKey: state.decisionsKey,
-      etag: state.runEtag,
-      schema: 'DeckImportRun',
-    })
-    check()
-    state.run = data
-    dropDecisions(state)
-    await persist()
-    return data
-  } catch (failure) {
-    // 明确拒绝才能证明本次决策未被受理；网络、5xx、限流和版本不符都保留原请求体等待核对。
-    if (isDefinitiveRejection(failure)) {
-      dropDecisions(state)
-      await persist().catch(() => undefined)
-    }
-    throw failure
-  }
 }

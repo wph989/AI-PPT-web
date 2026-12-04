@@ -14,7 +14,7 @@
         />
       </div>
       <p class="text-xs text-muted-foreground">
-        共 {{ mapping.layouts.length }} 个布局，修改用途或容量后需重新确认。
+        共 {{ mapping.layouts.length }} 个布局，可按需调整槽位用途或字数容量后直接保存生效。
       </p>
     </div>
     <p v-if="readonly" class="text-sm text-muted-foreground">
@@ -35,9 +35,6 @@
         原件未包含可编辑槽位布局，当前无法用于生成。
       </p>
       <div v-else :key="layout.layoutId" class="space-y-4">
-        <Checkbox v-model="layout.confirmed" :disabled="formDisabled">
-          确认布局 {{ layoutIndex + 1 }} 的槽位语义
-        </Checkbox>
         <Accordion>
           <AccordionItem value="layout" title="布局身份">
             <span class="break-all font-mono text-xs text-muted-foreground">{{
@@ -78,7 +75,6 @@
               :options="slotSemanticOptions"
               :disabled="formDisabled"
               class="w-full"
-              @change="layout.confirmed = false"
             />
           </div>
           <div class="space-y-1.5 min-w-0">
@@ -96,7 +92,7 @@
               max="100000"
               required
               :disabled="formDisabled"
-              @update:model-value="updateSlotNumber(layout, slot, 'maxCharacters', $event)"
+              @update:model-value="updateSlotNumber(slot, 'maxCharacters', $event)"
             />
           </div>
           <div class="space-y-1.5 min-w-0">
@@ -115,17 +111,11 @@
               step="0.5"
               required
               :disabled="formDisabled"
-              @update:model-value="updateSlotNumber(layout, slot, 'minFontSizePt', $event)"
+              @update:model-value="updateSlotNumber(slot, 'minFontSizePt', $event)"
             />
           </div>
           <div class="flex items-end pb-1.5">
-            <Checkbox
-              v-model="slot.fixed"
-              :disabled="formDisabled"
-              @update:model-value="layout.confirmed = false"
-            >
-              固定内容
-            </Checkbox>
+            <Checkbox v-model="slot.fixed" :disabled="formDisabled"> 固定内容 </Checkbox>
           </div>
           <p class="sm:col-span-2 text-xs text-muted-foreground">
             溢出策略：{{
@@ -151,7 +141,7 @@
               :key="action"
               :model-value="slot.overflowActions?.includes(action) ?? false"
               :disabled="formDisabled"
-              @update:model-value="setOverflow(layout, slot, action, $event)"
+              @update:model-value="setOverflow(slot, action, $event)"
             >
               {{ label }}
             </Checkbox>
@@ -166,7 +156,7 @@
         :title="saveBlocked || undefined"
         type="submit"
       >
-        保存布局确认
+        保存布局配置
       </Button>
       <Button
         v-if="dirty"
@@ -217,7 +207,7 @@ const layoutSelectId = useId(),
 const slotFieldId = (index: number, kind: string) => `${fieldIdPrefix}-${index}-${kind}`
 const layoutOptions = computed(() =>
   mapping.value.layouts.map((item, index) => ({
-    label: `布局 ${index + 1} · ${item.confirmed ? '已确认' : '待确认'} · ${item.slots.length} 个槽位`,
+    label: `布局 ${index + 1} · ${item.slots.length} 个槽位`,
     value: index,
   }))
 )
@@ -235,31 +225,23 @@ watch(
 const saveBlocked = computed(() => {
   if (props.lock) return props.lock
   if (props.conflict) return '服务端版本已变化，请先放弃修改'
-  if (!mapping.value.layouts.length) return '原件没有可确认的布局'
+  if (!mapping.value.layouts.length) return '原件没有可用的布局'
   return props.dirty ? '' : '没有需要保存的修改'
 })
 function updateSlotNumber(
-  target: LayoutMapping,
   slot: TemplateSlot,
   field: 'maxCharacters' | 'minFontSizePt',
   raw: string
 ) {
   const parsed = Number(raw)
   slot[field] = (raw === '' || Number.isNaN(parsed) ? '' : parsed) as unknown as number
-  target.confirmed = false
 }
-function setOverflow(
-  target: LayoutMapping,
-  slot: TemplateSlot,
-  action: OverflowAction,
-  checked: boolean
-) {
+function setOverflow(slot: TemplateSlot, action: OverflowAction, checked: boolean) {
   const selected = new Set(slot.overflowActions)
   if (checked) selected.add(action)
   else selected.delete(action)
   // 未选策略沿用服务端默认处理，不新增协议外的容量规则版本。
   if (selected.size) slot.overflowActions = [...selected]
   else delete slot.overflowActions
-  target.confirmed = false
 }
 </script>

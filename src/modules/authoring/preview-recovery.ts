@@ -42,7 +42,6 @@ function candidateHash(command: PendingPreview): Promise<string> {
         draftHash: command.candidate.draftHash,
         page: command.candidate.page,
         renderManifest: command.candidate.renderManifest,
-        visualReviewEnabled: command.candidate.visualReviewEnabled === true,
       })
     )
   )

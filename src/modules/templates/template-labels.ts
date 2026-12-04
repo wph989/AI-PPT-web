@@ -19,11 +19,11 @@ export const templateStatusTones: Record<Template['status'], BadgeTone> = {
 }
 export const versionStatusLabels: Record<TemplateVersion['status'], string> = {
   parsing: '正在解析',
-  draft: '待确认',
-  validating: '正在验证',
-  validated: '验证通过',
+  draft: '未就绪',
+  validating: '正在解析',
+  validated: '已就绪',
   published: '已发布',
-  failed: '验证失败',
+  failed: '解析失败',
 }
 export const versionStatusTones: Record<TemplateVersion['status'], BadgeTone> = {
   parsing: 'brand',

@@ -1,20 +1,9 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import type {
-  Accepted,
-  DeckImportRun,
-  DocumentModel,
-  ImportDecision,
-  UploadSession,
-} from '@aippt/protocol/types'
+import type { Accepted, DeckImportRun, DocumentModel, UploadSession } from '@aippt/protocol/types'
 import { api, ApiError } from '../shared/api'
 import { PPTIST_IMPORT_PARSER, PPTIST_IMPORT_WARNINGS } from '../editor/pptist-import-contract'
 import { fileSha256 } from '../shared/asset-upload'
-import {
-  deckImportMime,
-  resumeDeckImport,
-  submitDeckImportDecisions,
-  type DeckImportState,
-} from './deck-import'
+import { deckImportMime, resumeDeckImport, type DeckImportState } from './deck-import'
 
 afterEach(() => vi.restoreAllMocks())
 
@@ -344,70 +333,5 @@ describe('Office 修改版云端导入', () => {
       code: 'IDEMPOTENCY_CONFLICT',
       message: '原导入请求已失效',
     })
-  })
-
-  it('刷新到其他决策阶段后清除旧决策，避免错误重放到新报告', async () => {
-    const f = await fixture()
-    f.state.importId = f.state.ownerId
-    f.state.runEtag = '"1"'
-    f.state.run = { ...f.run, state: 'awaiting_decision', differenceReportHash: 'a'.repeat(64) }
-    f.state.decisionsKey = 'decision-key'
-    f.state.decisions = {
-      reportHash: 'a'.repeat(64),
-      decisions: [
-        {
-          kind: 'remove_advanced_object',
-          sourceObjectRef: 'slide-1#object-1',
-          confirmed: true,
-        },
-      ],
-    }
-    f.state.decisionsAttempted = true
-    await expect(resumeDeckImport(f.state, f.persist, () => true, vi.fn())).resolves.toEqual(f.run)
-    expect(f.state.decisionsAttempted).toBeUndefined()
-    expect(f.state.decisions).toBeUndefined()
-    expect(f.state.decisionsKey).toBeUndefined()
-  })
-
-  it('决策响应未知后重试冻结原请求体，不把新选择塞进同一幂等键', async () => {
-    const f = await fixture()
-    f.state.importId = f.state.ownerId
-    f.state.run = {
-      ...f.run,
-      state: 'awaiting_decision',
-      differenceReportHash: 'a'.repeat(64),
-    }
-    f.state.runEtag = '"1"'
-    const first: ImportDecision = {
-      kind: 'remove_advanced_object',
-      sourceObjectRef: 'slide-1#object-1',
-      confirmed: true,
-    }
-    const second: ImportDecision = {
-      kind: 'remove_advanced_object',
-      sourceObjectRef: 'slide-1#object-2',
-      confirmed: true,
-    }
-    const sent: { key?: string; body?: unknown }[] = []
-    vi.mocked(api.request).mockImplementation(async (path, options = {}) => {
-      await Promise.resolve()
-      if (!path.endsWith('/decisions')) throw new Error(`unexpected ${path}`)
-      sent.push({ key: options.idempotencyKey, body: structuredClone(options.body) })
-      if (sent.length === 1) throw new TypeError('网络响应丢失')
-      return {
-        data: { ...f.run, state: 'compiling', revision: 2 },
-        etag: '"2"',
-      }
-    })
-    await expect(
-      submitDeckImportDecisions(f.state, [first], f.persist, () => true)
-    ).rejects.toThrow('网络响应丢失')
-    expect(f.state.decisionsAttempted).toBe(true)
-    await submitDeckImportDecisions(f.state, [second], f.persist, () => true)
-    expect(sent).toHaveLength(2)
-    expect(sent[1]?.key).toBe(sent[0]?.key)
-    expect(sent[1]?.body).toEqual(sent[0]?.body)
-    expect(f.state.decisionsAttempted).toBeUndefined()
-    expect(f.state.decisions).toBeUndefined()
   })
 })

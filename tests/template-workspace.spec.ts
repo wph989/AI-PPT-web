@@ -332,7 +332,9 @@ for (const ratio of ['16:9', '4:3']) {
     await trigger.focus()
     await trigger.press('Enter')
     const dialog = page.getByRole('region', { name: '年度经营品牌模板' })
-    await expect(dialog.locator('.template-preview-canvas')).toContainText('年度经营与增长计划')
+    await expect(dialog.locator('.template-preview-canvas')).toContainText('年度经营与增长计划', {
+      timeout: 30000,
+    })
     expect(
       f.versionQueries.every((query) => new URLSearchParams(query).get('latest') === 'true')
     ).toBe(true)

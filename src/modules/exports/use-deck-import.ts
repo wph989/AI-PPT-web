@@ -8,7 +8,7 @@ import {
   triggerRef,
   watch,
 } from 'vue'
-import type { DocumentModel, ImportDecision } from '@aippt/protocol/types'
+import type { DocumentModel } from '@aippt/protocol/types'
 import { PPTIST_IMPORT_PARSER, PPTIST_IMPORT_WARNINGS } from '../editor/pptist-import-contract'
 import { useSession } from '../identity/session'
 import { ApiError } from '../shared/api'
@@ -21,7 +21,6 @@ import {
   deckImportWorking,
   followDeckImport,
   resumeDeckImport,
-  submitDeckImportDecisions,
   type DeckImportState,
 } from './deck-import'
 import { readDeckImport, removeDeckImport, saveDeckImport } from './deck-import-recovery'
@@ -46,7 +45,7 @@ interface DeckImportOptions {
 }
 
 /**
- * 把本地打开的 PPTX 提交成一份新的云端文稿：上传原件、创建导入、跟进后台处理、确认需要处理的对象。
+ * 把本地打开的 PPTX 提交成一份新的云端文稿：上传原件、创建导入并跟进后台完成。
  * 原请求随本地恢复记录保存，结果未知时只按原身份核对；同一时间只做一件由用户发起的动作。
  * 须在组件 setup 中调用。
  */
@@ -76,41 +75,12 @@ export function useDeckImport(options: DeckImportOptions) {
   const invalidRecovery = ref(false)
   const recovering = ref(false)
   let observedKey: string | null | undefined
-  /** 用户勾选的、确认要移除的对象。 */
-  const removeObjects = ref<string[]>([])
   const busy = ref(false),
     phase = ref(''),
     notice = ref(''),
     error = ref('')
 
   const issues = computed(() => state.value?.run?.capabilityReport?.issues ?? [])
-  /** 上一次决策请求的结果还不知道：只能按原选择核对，不能改选。 */
-  const decisionPending = computed(
-    () => !!state.value?.decisionsAttempted && !!state.value.decisions
-  )
-  const decisionIssues = computed(() =>
-    issues.value.filter((issue) => issue.severity === 'decision_required')
-  )
-  /** 可以由用户确认移除的对象；字体替代和缺少对象身份的必选项没有可提交的决策。 */
-  const requiredObjectIds = computed(() =>
-    decisionIssues.value.flatMap((issue) =>
-      issue.objectKind !== 'font' && issue.objectId ? [issue.objectId] : []
-    )
-  )
-  const allRequiredSelected = computed(() =>
-    requiredObjectIds.value.every((id) => removeObjects.value.includes(id))
-  )
-  /** 报告里有靠确认消除不了的问题时的说明：这样的导入只能清除后修正原件。 */
-  const blocker = computed(() => {
-    if (state.value?.run?.state !== 'awaiting_decision') return ''
-    if (issues.value.some((issue) => issue.severity === 'blocking'))
-      return '报告存在无法通过确认消除的阻断项，本次导入不能继续；请清除本地导入记录并修正原件。'
-    if (decisionIssues.value.some((issue) => issue.objectKind === 'font'))
-      return '报告要求字体替代，但当前没有可用字体目录，无法提交有效决策。'
-    return decisionIssues.value.some((issue) => issue.objectKind !== 'font' && !issue.objectId)
-      ? '报告包含缺少对象身份的必选处理项，无法提交完整决策。'
-      : ''
-  })
   const status = computed(() => {
     const record = state.value
     if (!record) return ''
@@ -126,9 +96,7 @@ export function useDeckImport(options: DeckImportOptions) {
   )
   /** 已有最终结果，或按原请求已无法继续：本地记录可以清除。 */
   const clearable = computed(
-    () =>
-      !!state.value &&
-      (deckImportSettled(state.value.run) || !!state.value.terminal || !!blocker.value)
+    () => !!state.value && (deckImportSettled(state.value.run) || !!state.value.terminal)
   )
   const startReason = computed(() => {
     if (recovering.value) return '正在读取本地导入记录'
@@ -137,14 +105,6 @@ export function useDeckImport(options: DeckImportOptions) {
     if (invalidRecovery.value) return '请先清除无效的本地恢复记录'
     if (!options.modelReady()) return 'PPTist 尚未完成读取'
     return title.value.trim() ? '' : '请填写新文稿名称'
-  })
-  const confirmReason = computed(() => {
-    if (busy.value) return '正在处理，请稍候'
-    if (decisionPending.value) return ''
-    if (blocker.value) return '报告存在无法通过确认消除的问题，本次导入不能继续'
-    if (!state.value?.run?.differenceReportHash || !requiredObjectIds.value.length)
-      return '报告里没有可以确认的处理项'
-    return allRequiredSelected.value ? '' : '请先勾选全部必选对象'
   })
 
   async function persist() {
@@ -156,22 +116,14 @@ export function useDeckImport(options: DeckImportOptions) {
       if (active) triggerRef(state)
     }
   }
-  /** 读到导入的新状态之后：收起进度说明，把勾选对齐到当前报告，并提示下一步。 */
+  /** 读到导入的新状态之后：收起进度说明并提示下一步。 */
   function settle() {
     triggerRef(state)
     const record = state.value
     if (!record?.run) return
     phase.value = ''
-    // 结果未知的决策按原选择显示；否则只留下当前报告里仍然要确认的那些，刷新不丢已有的勾选。
-    removeObjects.value = record.decisionsAttempted
-      ? (record.decisions?.decisions ?? []).flatMap((decision) =>
-          decision.kind === 'remove_advanced_object' ? [decision.sourceObjectRef] : []
-        )
-      : removeObjects.value.filter((id) => requiredObjectIds.value.includes(id))
     if (record.run.state === 'completed' && record.run.resultDeckId)
       notice.value = '云端独立文稿已创建，可以打开继续编辑。'
-    else if (record.run.state === 'awaiting_decision')
-      notice.value = '请确认服务端报告中的导入处理方式。'
   }
 
   /**
@@ -297,26 +249,6 @@ export function useDeckImport(options: DeckImportOptions) {
     run(async () => {
       if (state.value && resumable.value) await advance(state.value)
     })
-  /** 提交勾选的处理方式；上一次决策结果未知时改为按原选择核对。 */
-  async function confirm() {
-    const record = state.value
-    if (!record?.run || confirmReason.value) return
-    const decisions: ImportDecision[] = decisionPending.value
-      ? []
-      : removeObjects.value.map((sourceObjectRef) => ({
-          kind: 'remove_advanced_object',
-          sourceObjectRef,
-          confirmed: true,
-        }))
-    await run(async () => {
-      await submitDeckImportDecisions(record, decisions, persist, valid)
-      notice.value = '导入处理已受理。'
-      await advance(record)
-    })
-  }
-  function selectAll() {
-    if (!busy.value && !decisionPending.value) removeObjects.value = [...requiredObjectIds.value]
-  }
   /** 清除用户看到的记录；其他页已替换它时，重新核对当前记录。 */
   async function discard() {
     if (busy.value || !sameOwner()) return
@@ -340,7 +272,6 @@ export function useDeckImport(options: DeckImportOptions) {
         notice.value = '已清除另一份本地导入记录，可重新上传当前文件。'
       } else {
         state.value = null
-        removeObjects.value = []
         phase.value = ''
         following.value = false
       }
@@ -410,7 +341,6 @@ export function useDeckImport(options: DeckImportOptions) {
     state,
     conflictState,
     invalidRecovery,
-    removeObjects,
     busy,
     phase,
     notice,
@@ -418,18 +348,11 @@ export function useDeckImport(options: DeckImportOptions) {
     following,
     status,
     issues,
-    decisionPending,
-    requiredCount: computed(() => requiredObjectIds.value.length),
-    allRequiredSelected,
-    blocker,
     resumable,
     clearable,
     startReason,
-    confirmReason,
     start,
     resume,
-    confirm,
-    selectAll,
     discard,
     openDeck,
   })

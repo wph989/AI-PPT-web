@@ -33,7 +33,7 @@
         label="页面草稿的原生对象预览"
       />
       <p v-if="converted && busy" role="status" class="text-xs text-muted-foreground">
-        正在准备页面预览…
+        正在自动转换并写入页面…
       </p>
       <img
         v-if="previewUrl"
@@ -41,22 +41,6 @@
         :src="previewUrl"
         alt="页面草稿预览"
       />
-      <fieldset
-        v-if="envelope.receipt.state === 'awaiting_conversion' && previewUrl"
-        class="rounded-lg border border-border p-3 space-y-2"
-        :disabled="busy || !canSubmit || !!pendingCandidate || !!pendingPreview"
-      >
-        <legend class="px-1 text-xs font-medium text-foreground">候选页面检查</legend>
-        <Checkbox
-          v-model="visualReviewEnabled"
-          :disabled="busy || !canSubmit || !!pendingCandidate || !!pendingPreview"
-        >
-          启用实际画面检查
-        </Checkbox>
-        <p class="text-xs text-muted-foreground">
-          开启后提交候选会调用已配置的视觉模型；关闭时跳过视觉检查，仍需人工确认后才写入正文。
-        </p>
-      </fieldset>
       <ul v-if="issues.length" class="space-y-1.5 text-xs text-destructive" aria-label="转换问题">
         <li v-for="(issue, index) in issues" :key="index">
           <strong>{{ issue.localKey ? `对象 ${issue.localKey}` : '页面' }}</strong>
@@ -94,39 +78,21 @@
           {{ pending ? '核对原反馈' : '反馈转换问题' }}
         </Button>
       </div>
-      <p
-        v-if="converted && envelope.receipt.state === 'awaiting_conversion'"
-        class="text-xs text-muted-foreground"
-      >
-        页面已转换，选择是否检查后提交候选，再确认采用。
-      </p>
       <div
         v-if="
           pendingCandidate ||
-          (envelope.receipt.state === 'awaiting_conversion' && (previewUrl || pendingPreview))
+          pendingPreview ||
+          (envelope.receipt.state === 'awaiting_conversion' && previewUrl && error)
         "
         class="flex flex-wrap items-center gap-2"
       >
         <Button size="sm" :disabled="busy || !canSubmit" @click="submitCandidate">
-          {{
-            pendingCandidate
-              ? '核对上次候选提交'
-              : pendingPreview
-                ? '核对原预览上传'
-                : '提交页面候选'
-          }}
+          {{ pendingCandidate || pendingPreview ? '核对并继续提交页面' : '重试提交页面' }}
         </Button>
         <span v-if="!canSubmit" class="text-xs text-muted-foreground"
           >当前账号缺少页面候选上传或编辑权限。</span
         >
       </div>
-      <p
-        v-if="envelope.receipt.state === 'checking'"
-        class="text-xs text-[var(--status-warning-fg)]"
-        role="status"
-      >
-        实际画面检查尚未完成，当前候选尚未写入正文。
-      </p>
       <p
         v-if="envelope.receipt.state === 'repair_required'"
         class="text-xs text-[var(--status-warning-fg)]"
@@ -134,42 +100,16 @@
       >
         {{
           envelope.receipt.issues.some((issue) => issue.field === 'preview_merge')
-            ? '无关手改改变了完整画面，后台正在保留手改并重新生成预览。新预览需要重新检查和确认。'
-            : '实际画面检查发现问题，Agent 将在原预算内修复。新草稿到达后需要重新检查和确认。'
+            ? '手改改变了完整画面，后台正在保留手改并重新生成页面。'
+            : '正在修复页面问题，新草稿到达后会自动写入文稿。'
         }}
-      </p>
-      <div
-        v-if="envelope.receipt.state === 'awaiting_confirmation'"
-        class="flex flex-wrap items-center gap-2"
-      >
-        <Button
-          variant="outline"
-          size="sm"
-          :disabled="busy || !canAdopt"
-          :title="adoptReason || undefined"
-          @click="adoptCandidate"
-        >
-          确认采用此页面
-        </Button>
-        <span class="text-xs text-muted-foreground">
-          {{
-            envelope.receipt.visualReviewStatus === 'skipped' ? '已跳过视觉检查，请核对预览。' : ''
-          }}采用后才会写入当前文稿。
-        </span>
-      </div>
-      <p
-        v-if="envelope.receipt.state === 'awaiting_confirmation' && task.state === 'running'"
-        class="text-xs text-muted-foreground"
-        role="status"
-      >
-        Agent 正在完成本轮，进入页面交接后可确认采用。
       </p>
       <p
         v-if="envelope.receipt.state === 'adopted'"
         class="text-xs font-medium text-[var(--status-success-fg)]"
         role="status"
       >
-        页面候选已采用并保存到当前文稿。
+        页面已自动保存到当前文稿。
       </p>
       <p
         v-if="!writable && !saved && envelope.receipt.state !== 'repair_required'"
@@ -190,7 +130,6 @@
 import { recoverySession } from '../shared/recovery-storage'
 
 import Button from '@/components/ui/Button.vue'
-import Checkbox from '@/components/ui/Checkbox.vue'
 
 import {
   computed,
@@ -253,13 +192,6 @@ const writable = computed(
     props.task.state === 'running' ||
     (props.task.state === 'waiting' && props.task.waitReason === 'frontend_conversion')
 )
-// 草稿可在模型回合内提前上传；正文采用必须等到服务端已释放执行租约并进入页面交接。
-const canAdopt = computed(
-  () =>
-    canWrite.value &&
-    props.task.state === 'waiting' &&
-    props.task.waitReason === 'frontend_conversion'
-)
 const envelope = shallowRef<PageDraftEnvelope | null>(null),
   converted = shallowRef<ConvertedPage | null>(null)
 const issues = ref<PageConversionIssue[]>([]),
@@ -270,7 +202,6 @@ const issues = ref<PageConversionIssue[]>([]),
   previewUrl = ref(''),
   previewBlob = shallowRef<Blob | null>(null),
   previewManifest = shallowRef<SubmitPageCandidate['renderManifest'] | null>(null),
-  visualReviewEnabled = ref(false),
   recoveryKey = ref<string | null>(null)
 const nativePreview = ref<InstanceType<typeof NativePagePreview> | null>(null)
 interface PendingFeedback {
@@ -289,10 +220,8 @@ interface PendingCandidate {
 const pendingCandidate = shallowRef<PendingCandidate | null>(null)
 const pendingPreview = shallowRef<PendingPreview | null>(null)
 const stateNames: Record<PageCandidateReceipt['state'], string> = {
-  awaiting_conversion: '待转换，尚未保存',
-  checking: '候选检查中，尚未保存',
-  repair_required: '需要修复',
-  awaiting_confirmation: '等待确认，尚未保存',
+  awaiting_conversion: '正在自动转换并保存…',
+  repair_required: '正在修复',
   adopted: '页面已保存',
   conflicted: '页面修改冲突',
   conversion_failed: '转换失败，等待修复',
@@ -301,7 +230,9 @@ const stateNames: Record<PageCandidateReceipt['state'], string> = {
 }
 const stateLabel = computed(() =>
   envelope.value?.receipt.state === 'awaiting_conversion' && converted.value
-    ? '已转换，待提交候选'
+    ? canSubmit.value
+      ? '已转换，正在写入文稿…'
+      : '已转换（当前账号只读）'
     : envelope.value
       ? stateNames[envelope.value.receipt.state]
       : '后台草稿可在重开会话后继续处理'
@@ -313,10 +244,6 @@ const feedbackReason = computed(() => {
   if (busy.value) return '正在处理页面草稿，请稍候'
   if (!canWrite.value) return '需要文稿编辑权限'
   return !pending.value && !writable.value ? '任务当前只读，恢复后才能反馈' : ''
-})
-const adoptReason = computed(() => {
-  if (!canWrite.value) return '需要文稿编辑权限'
-  return canAdopt.value ? '' : 'Agent 完成本轮、进入页面交接后才能采用'
 })
 let epoch = 0,
   active = true,
@@ -463,20 +390,6 @@ async function load() {
         previewUrl.value = URL.createObjectURL(recovery.blob)
         if (draft.receipt.state === 'awaiting_conversion' && !pendingCandidate.value) {
           pendingPreview.value = recovery.command
-          visualReviewEnabled.value = recovery.command.candidate.visualReviewEnabled === true
-          persistCandidate()
-        }
-        if (
-          draft.receipt.state === 'checking' &&
-          !pendingCandidate.value &&
-          recovery.command.assetId
-        ) {
-          pendingCandidate.value = {
-            taskId,
-            stepId: draft.draft.stepId,
-            key: recovery.command.candidateKey,
-            body: { ...recovery.command.candidate, previewUploadId: recovery.command.assetId },
-          }
           persistCandidate()
         }
       }
@@ -511,6 +424,7 @@ async function renderPreview() {
     hash = envelope.value.draft.draftHash
   busy.value = true
   error.value = ''
+  let rendered = false
   try {
     const result = await capturePagePreview(
       nativePreview.value.canvas,
@@ -523,11 +437,24 @@ async function renderPreview() {
     previewBlob.value = result.blob
     previewManifest.value = result.manifest
     previewUrl.value = URL.createObjectURL(result.blob)
+    rendered = true
   } catch (value) {
     if (active && current === epoch && envelope.value?.draft.draftHash === hash) failure(value)
   } finally {
     if (current === epoch) busy.value = false
   }
+  if (
+    rendered &&
+    active &&
+    current === epoch &&
+    envelope.value?.draft.draftHash === hash &&
+    envelope.value.receipt.state === 'awaiting_conversion' &&
+    canSubmit.value &&
+    writable.value &&
+    !pendingPreview.value &&
+    !pendingCandidate.value
+  )
+    void submitCandidate()
 }
 function persistCandidate() {
   const key = storageKey()
@@ -585,7 +512,6 @@ async function submitCandidate() {
             draftHash: draft.draftHash,
             page: converted.value!.page,
             renderManifest: manifest,
-            visualReviewEnabled: visualReviewEnabled.value,
           },
         }
         persistCandidate()
@@ -653,9 +579,14 @@ async function submitCandidate() {
       result.stepGeneration !== command.body.stepGeneration
     )
       throw new Error('候选提交回执与当前任务不一致，请核对上次请求。')
-    if (result.state !== 'checking') pendingCandidate.value = null
+    pendingCandidate.value = null
     persistCandidate()
-    notice.value = result.state === 'checking' ? '候选已提交，等待检查结果。' : '候选已提交。'
+    notice.value =
+      result.state === 'adopted'
+        ? '页面已转换并自动保存到当前文稿。'
+        : result.state === 'no_changes'
+          ? '当前页面没有需要保存的变化。'
+          : '页面草稿已提交。'
     if (['adopted', 'no_changes'].includes(result.state)) await discardRecovery(ownerId)
     await load()
   } catch (value) {
@@ -734,54 +665,6 @@ async function feedback() {
     if (current === epoch) busy.value = false
   }
 }
-async function adoptCandidate() {
-  const receipt = envelope.value?.receipt
-  if (
-    busy.value ||
-    !canAdopt.value ||
-    !receipt ||
-    receipt.state !== 'awaiting_confirmation' ||
-    !receipt.candidateId
-  )
-    return
-  const current = epoch
-  busy.value = true
-  error.value = ''
-  notice.value = ''
-  try {
-    const result = (
-      await api.request<PageCandidateReceipt>(
-        `/tasks/${receipt.taskId}/steps/${receipt.stepId}/page-candidate/${receipt.candidateId}/adoption`,
-        {
-          method: 'POST',
-          schema: 'PageCandidateReceipt',
-          workspaceId: props.workspaceId,
-          body: { confirmed: true },
-          idempotencyKey: `page-adoption-${receipt.candidateId}`,
-        }
-      )
-    ).data
-    if (current !== epoch || !active) return
-    if (
-      result.candidateId !== receipt.candidateId ||
-      !['adopted', 'no_changes', 'repair_required'].includes(result.state)
-    )
-      throw new Error('采用回执与当前候选不一致，请刷新后核对。')
-    notice.value =
-      result.state === 'adopted'
-        ? '页面候选已采用。'
-        : result.state === 'repair_required'
-          ? '手改改变了完整画面，正在准备新候选；请在新预览生成后重新确认。'
-          : '当前页面没有需要保存的变化。'
-    await discardRecovery(session.me!.user.id)
-    await load()
-  } catch (value) {
-    if (current !== epoch || !active) return
-    failure(value)
-  } finally {
-    if (current === epoch) busy.value = false
-  }
-}
 async function discardRecovery(ownerId: string) {
   const key = recoveryKey.value
   if (!key) return
@@ -832,10 +715,6 @@ function start() {
       !publicValidator.check('SubmitPageCandidate', candidateStored.body).length
         ? candidateStored
         : null
-    visualReviewEnabled.value =
-      pendingCandidate.value?.body.visualReviewEnabled ??
-      pendingPreview.value?.candidate.visualReviewEnabled ??
-      false
   } catch {
     pending.value = null
     pendingCandidate.value = null

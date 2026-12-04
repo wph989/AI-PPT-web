@@ -299,7 +299,6 @@ async function fixture(
           state: 'ready',
           assetId,
           licenseSnapshot: license,
-          riskAcknowledged: body.riskAcknowledged,
           acknowledgedBy: owner,
           acknowledgedAt: draftNow,
           expiresAt: '2099-10-17T00:00:00Z',
@@ -510,8 +509,7 @@ test('未知搜索与选图刷新复用原身份，许可风险确认、下载�
   await expect(page.getByText('森林全景', { exact: true })).toBeVisible()
   expect(f.calls[0]).toEqual(f.calls[1])
   const choose = page.getByRole('button', { name: '选择并准备此图片' })
-  await expect(choose).toBeDisabled()
-  await page.getByLabel('我已核对用途与许可').check()
+  await expect(choose).toBeEnabled()
   await choose.click()
   await page.getByRole('button', { name: '核对原配图请求' }).click()
   await expect(page.getByText('图片已就绪', { exact: true })).toBeVisible()
@@ -554,7 +552,6 @@ test('未知搜索与选图刷新复用原身份，许可风险确认、下载�
 test('插入受理未知跨刷新只重放原正文，核对前不发第二次写入', async ({ page }) => {
   const f = await fixture(page, { unacceptedApply: true })
   await search(page)
-  await page.getByLabel('我已核对用途与许可').check()
   await page.getByRole('button', { name: '选择并准备此图片' }).click()
   await chooseSelectOption(page, page, '插入页面', '第 1 页')
   await page.getByLabel('图片替代文本').fill('固定原请求文本')
@@ -577,7 +574,6 @@ test('插入受理未知跨刷新只重放原正文，核对前不发第二次�
 test('插图前撤权清理私密选择及本地原请求，不回退成新写入', async ({ page }) => {
   const f = await fixture(page)
   await search(page)
-  await page.getByLabel('我已核对用途与许可').check()
   await page.getByRole('button', { name: '选择并准备此图片' }).click()
   await chooseSelectOption(page, page, '插入页面', '第 1 页')
   f.denyInsertion()
@@ -595,7 +591,6 @@ test('插图前撤权清理私密选择及本地原请求，不回退成新写�
 test('图片准备可取消且不登记正式引用', async ({ page }) => {
   const f = await fixture(page)
   await search(page)
-  await page.getByLabel('我已核对用途与许可').check()
   await page.getByRole('button', { name: '选择并准备此图片' }).click()
   await page.getByRole('button', { name: '取消选择', exact: true }).click()
   await expect(page.getByText('已取消图片选择', { exact: true })).toBeVisible()
@@ -611,7 +606,6 @@ test('替换图片固定用途、目标与基准，未知结果刷新只核对�
   )
   await search(page)
   await chooseSelectOption(page, page, '图片用途', '替换现有图片')
-  await page.getByLabel('我已核对用途与许可').check()
   await page.getByRole('button', { name: '选择并准备此图片' }).click()
   await expect(page.getByLabel('图片用途', { exact: true })).toBeDisabled()
   await expect(page.getByRole('button', { name: '替换所选图片', exact: true })).toBeDisabled()
@@ -665,7 +659,6 @@ test('替换页面没有图片时明确空状态，不能提交替换', async ({
   const f = await fixture(page)
   await search(page)
   await chooseSelectOption(page, page, '图片用途', '替换现有图片')
-  await page.getByLabel('我已核对用途与许可').check()
   await page.getByRole('button', { name: '选择并准备此图片' }).click()
   await chooseSelectOption(page, page, '替换页面', '第 1 页')
   await expect(page.getByText('此页没有可替换的图片。', { exact: true })).toBeVisible()

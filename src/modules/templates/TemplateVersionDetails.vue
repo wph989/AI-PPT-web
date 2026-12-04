@@ -10,13 +10,13 @@
         tabindex="-1"
         class="scroll-mt-6 text-lg font-semibold text-foreground focus:outline-none"
       >
-        版本解析与验证
+        版本解析与布局
       </h3>
       <Button
         variant="outline"
         size="sm"
-        :disabled="busy || previewPending || blocked"
-        :title="blocked || previewPending ? actionLock : undefined"
+        :disabled="busy || blocked"
+        :title="blocked ? actionLock : undefined"
         @click="version.reload"
       >
         刷新状态
@@ -33,8 +33,7 @@
     </p>
     <template v-else>
       <p class="text-sm text-muted-foreground">
-        已确认
-        {{ current.mapping?.layouts.filter((layout) => layout.confirmed).length ?? 0 }} 个布局 ·
+        共 {{ current.mapping?.layouts.length ?? 0 }} 个布局 ·
         {{ current.blockingIssueCount }} 项待解决问题
       </p>
       <Accordion>
@@ -58,7 +57,7 @@
         v-else-if="current.generationReadiness.state !== 'ready'"
         class="text-sm text-muted-foreground"
       >
-        生成准备尚未完成，请查看验证结果。
+        正在等待自动解析就绪。
       </p>
       <Accordion v-if="current.capabilityReport">
         <AccordionItem value="capability" title="查看对象检查报告">
@@ -101,47 +100,12 @@
         />
       </div>
     </template>
-    <div>
-      <Button
-        v-if="current.parserSnapshot && current.status !== 'validating'"
-        variant="outline"
-        size="sm"
-        :disabled="!!actionLock"
-        :title="actionLock || undefined"
-        @click="showPreview = !showPreview"
-      >
-        {{ showPreview ? '收起实际预览' : '实际预览与容量核验' }}
-      </Button>
-    </div>
-    <TemplatePreviewPanel
-      v-if="showPreview"
-      :key="`${current.id}:${current.revision}`"
-      :version="current"
-      :can-manage="canManage"
-      :workspace-id="workspaceId"
-      :actions="actions"
-      @updated="version.update"
-      @pending="previewPending = $event"
-      @denied="emit('denied')"
-    />
-    <div v-if="canManage" class="flex flex-wrap items-center gap-2.5 pt-2">
-      <Button
-        variant="outline"
-        :disabled="!!validateReason"
-        :title="validateReason || undefined"
-        @click="version.validate"
-      >
-        验证当前版本
-      </Button>
+    <div
+      v-if="canManage && (pending || canDeleteVersion || deleteVersionBlock)"
+      class="flex flex-wrap items-center gap-2.5 pt-2"
+    >
       <Button v-if="pending" variant="secondary" :disabled="busy" @click="version.reconcile">
         核对上次操作
-      </Button>
-      <Button
-        :disabled="!!publishReason"
-        :title="publishReason || undefined"
-        @click="version.publish"
-      >
-        发布版本
       </Button>
       <template v-if="canDeleteVersion">
         <template v-if="confirmingDelete">
@@ -193,11 +157,10 @@ import Button from '@/components/ui/Button.vue'
 import { validationLabels } from './template-labels'
 import TemplateMappingForm from './TemplateMappingForm.vue'
 import TemplateMappingPreview from './TemplateMappingPreview.vue'
-import TemplatePreviewPanel from './TemplatePreviewPanel.vue'
 import { useTemplateVersion } from './use-template-version'
 
 /**
- * 一个模板版本的报告与操作区：解析结果、布局确认、实际预览核验、验证和发布。
+ * 一个模板版本的解析报告与布局槽位管理区。
  * 状态与写入在 use-template-version；这里负责版面，并把“有未完成的操作 / 有未保存的布局”上报给模板页。
  */
 const props = defineProps<{
@@ -235,21 +198,17 @@ const {
   error,
   notice,
   pending,
-  previewPending,
   mappingDirty,
   draftConflict,
   editable,
   awaitingServer,
   operationLock,
   actionLock,
-  validateReason,
-  publishReason,
 } = version
 
 const reportHeading = ref<HTMLElement>(),
   layoutIndex = ref(0),
-  selectedSlot = ref<string>(),
-  showPreview = ref(false)
+  selectedSlot = ref<string>()
 
 // 同步上报：模板页靠这两项决定能否切换版本、返回列表或换范围，不能晚一拍。
 watch(version.engaged, (value) => emit('pending', value), { flush: 'sync' })

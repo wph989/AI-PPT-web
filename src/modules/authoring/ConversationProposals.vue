@@ -2,9 +2,9 @@
   <section class="space-y-3 pt-2" aria-labelledby="proposal-title">
     <header class="flex items-start justify-between gap-3">
       <div>
-        <h3 id="proposal-title" class="text-sm font-semibold text-foreground">待确认提案</h3>
+        <h3 id="proposal-title" class="text-sm font-semibold text-foreground">文稿修改提案</h3>
         <p class="mt-0.5 text-xs text-muted-foreground">
-          提案只会提交受限差异，应用前会再次核对当前文稿基准。
+          局部内容修改会自动应用；涉及删页、重排或换模板的操作可在此一键确认应用。
         </p>
       </div>
       <Button variant="outline" size="sm" :disabled="loading" @click="emit('refresh')"
@@ -24,7 +24,13 @@
         </Badge>
       </div>
       <p class="text-xs text-muted-foreground">
-        {{ proposal.impact === 'high' ? '高影响操作，需要确认。' : '低影响操作，仍需确认后写入。' }}
+        {{
+          proposal.status === 'applied'
+            ? '已应用到当前文稿。'
+            : proposal.impact === 'high'
+              ? '结构或模板修改，可一键确认应用。'
+              : '局部修改（非破坏性操作）。'
+        }}
       </p>
 
       <Accordion class="bg-secondary">
@@ -141,7 +147,7 @@ function applyReason(proposal: Proposal) {
   if (props.busyId || !props.canApply) return sharedReason()
   if (props.pendingMessageId)
     return props.pendingMessageId === proposal.messageId ? '' : sharedReason()
-  return props.previews[proposal.id] ? '' : '页面预览就绪后才能确认应用'
+  return ''
 }
 const patchTexts = computed(
   () =>

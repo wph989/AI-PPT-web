@@ -257,8 +257,8 @@ for (const workspaceId of [undefined, '00000000-0000-4000-8000-000000000099'])
                   revision: 1,
                   documentCount: 1,
                   ownerId: id,
-                  workspaceId: null,
-                  visibility: 'private',
+                  workspaceId: workspaceId ?? null,
+                  visibility: workspaceId ? 'workspace' : 'private',
                 },
               ])
             : path === `/knowledge-bases/${pageId}/documents`
@@ -302,9 +302,23 @@ for (const workspaceId of [undefined, '00000000-0000-4000-8000-000000000099'])
                 : path === '/workspaces'
                   ? list(
                       workspaceId
-                        ? [{ id: workspaceId, name: '创作团队', revision: 1, actions: ['ai.use'] }]
+                        ? [
+                            {
+                              id: workspaceId,
+                              name: '创作团队',
+                              revision: 1,
+                              actions: ['ai.use', 'knowledge.read', 'source.read', 'asset.read'],
+                            },
+                          ]
                         : []
                     )
+                  : workspaceId && path === `/workspaces/${workspaceId}`
+                    ? {
+                        id: workspaceId,
+                        name: '创作团队',
+                        revision: 1,
+                        actions: ['ai.use', 'knowledge.read', 'source.read', 'asset.read'],
+                      }
                   : path === '/decks'
                     ? list([deck])
                     : path === `/decks/${id}/workspace`
@@ -344,6 +358,7 @@ for (const workspaceId of [undefined, '00000000-0000-4000-8000-000000000099'])
     await page.locator('.message-options button[aria-expanded]').first().focus()
     await page.keyboard.press('Enter')
     await page.getByRole('button', { name: '选择或上传附件', exact: true }).click()
+    if (workspaceId) await chooseSelectOption(page, page, '知识库范围', '创作团队')
     await chooseSelectOption(page, page, '知识库', '经营资料库')
     await page.getByRole('button', { name: '选择原件版本', exact: true }).click()
     await page.getByRole('button', { name: '附加此版本', exact: true }).click()
