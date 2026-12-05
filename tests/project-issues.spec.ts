@@ -978,13 +978,14 @@ test('逐文件上传拒绝非法原件后继续Markdown长扩展名，同名不
   )
   const panel = await sources(page)
   await panel.getByRole('button', { name: '＋ 添加文档', exact: true }).click()
-  await panel.getByLabel('原件文件').setInputFiles([
+  const uploadDialog = page.getByRole('dialog', { name: '添加文档', exact: true })
+  await uploadDialog.getByLabel('原件文件').setInputFiles([
     { name: '坏文件.exe', mimeType: 'application/octet-stream', buffer: Buffer.from('invalid') },
     { name: '同名.MARKDOWN', mimeType: 'text/markdown', buffer: Buffer.from('# 合法资料') },
     { name: '同名.MARKDOWN', mimeType: 'text/markdown', buffer: Buffer.from('# 另一份') },
   ])
-  await panel.getByRole('button', { name: '上传资料', exact: true }).click()
-  const results = panel.getByRole('list', { name: '逐文件上传结果' })
+  await uploadDialog.getByRole('button', { name: '上传资料', exact: true }).click()
+  const results = uploadDialog.getByRole('list', { name: '逐文件上传结果' })
   await expect(results.getByText(/不支持的原件格式/)).toBeVisible()
   await expect(results.getByText(/解析已受理/)).toHaveCount(2)
   expect(inputs).toHaveLength(2)
@@ -1198,7 +1199,8 @@ test('解析预览读取确切版本并定位，检索试用区分空结果、�
     const heading = await panel.locator('.source-workspace-heading').boundingBox()
     const content = await panel.locator('.source-workspace-content').boundingBox()
     expect(nav && heading && content).toBeTruthy()
-    expect(nav!.x + nav!.width).toBeLessThan(heading!.x)
+    // 主导航位于顶栏，资料工作区在其下方；不再沿用旧左侧导航的水平位置断言。
+    expect(nav!.y + nav!.height).toBeLessThan(heading!.y)
     expect(heading!.y + heading!.height).toBeLessThan(content!.y)
     expect(Math.abs(heading!.x - content!.x)).toBeLessThanOrEqual(1)
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
@@ -1273,7 +1275,7 @@ test('解析预览读取确切版本并定位，检索试用区分空结果、�
     'href',
     'https://example.org/facts'
   )
-  await expect(trial.getByText(/许可未知/)).toBeVisible()
+  await expect(trial.getByText(/许可 未知/)).toBeVisible()
 })
 
 test('资料关联任务不在首批列表也能查看确切详情，已清理任务明确提示', async ({ page }) => {

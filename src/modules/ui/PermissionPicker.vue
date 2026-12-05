@@ -1,14 +1,18 @@
 <template>
-  <section class="grid gap-2.5" aria-label="角色权限选择">
-    <label :for="id" class="text-sm font-medium text-foreground">{{ searchLabel }}</label>
+  <section class="grid gap-2.5" :aria-label="translate('角色权限选择')">
+    <label :for="id" class="text-sm font-medium text-foreground">{{
+      searchLabel ?? translate('筛选角色权限')
+    }}</label>
     <Input
       :id="id"
       v-model="query"
       :disabled="disabled"
       clearable
-      placeholder="按权限名称或代码查找"
+      :placeholder="translate('按权限名称或代码查找')"
     />
-    <p class="text-xs text-muted-foreground tabular-nums">已选择 {{ modelValue.length }} 项权限</p>
+    <p class="text-xs text-muted-foreground tabular-nums">
+      {{ translate('已选择') }} {{ modelValue.length }} {{ translate('项权限') }}
+    </p>
     <TreeRoot
       v-slot="{ flattenItems }"
       v-model:expanded="expandedKeys"
@@ -32,7 +36,11 @@
           v-if="item.hasChildren"
           type="button"
           class="inline-flex size-5 items-center justify-center rounded text-muted-foreground hover:text-foreground cursor-pointer"
-          :aria-label="isExpanded ? `收起${item.value.label}` : `展开${item.value.label}`"
+          :aria-label="
+            isExpanded
+              ? translate('收起{value1}', { value1: item.value.label })
+              : translate('展开{value1}', { value1: item.value.label })
+          "
           @click.stop="handleToggle()"
         >
           <ChevronRight
@@ -64,6 +72,8 @@
   </section>
 </template>
 <script setup lang="ts">
+import { translate } from './messages'
+
 import { computed, ref, watch } from 'vue'
 import { TreeItem, TreeRoot } from 'reka-ui'
 import { ChevronRight } from '@lucide/vue'
@@ -71,33 +81,54 @@ import type { Permission } from '@aippt/protocol/types'
 import Checkbox from '@/components/ui/Checkbox.vue'
 import Input from '@/components/ui/Input.vue'
 
-const props = withDefaults(
-  defineProps<{
-    id: string
-    permissions: Permission[]
-    modelValue: string[]
-    disabled?: boolean
-    searchLabel?: string
-  }>(),
-  { searchLabel: '筛选角色权限' }
-)
+const props = defineProps<{
+  id: string
+  permissions: Permission[]
+  modelValue: string[]
+  disabled?: boolean
+  searchLabel?: string
+}>()
 
 const emit = defineEmits<{ 'update:modelValue': [value: string[]] }>()
 const query = ref('')
 
 const groupNames: Record<string, string> = {
-  deck: '演示文稿',
-  authoring: 'AI 创作',
-  knowledge: '知识库',
-  source: '资料',
-  template: '模板',
-  asset: '文件与素材',
-  ai: '模型与连接',
-  workspace: '团队与成员',
-  task: '任务',
-  schedule: '定时任务',
-  platform: '平台管理',
-  export: '保存与导出',
+  get deck() {
+    return translate('演示文稿')
+  },
+  get authoring() {
+    return translate('AI 创作')
+  },
+  get knowledge() {
+    return translate('知识库')
+  },
+  get source() {
+    return translate('资料')
+  },
+  get template() {
+    return translate('模板')
+  },
+  get asset() {
+    return translate('文件与素材')
+  },
+  get ai() {
+    return translate('模型与连接')
+  },
+  get workspace() {
+    return translate('团队与成员')
+  },
+  get task() {
+    return translate('任务')
+  },
+  get schedule() {
+    return translate('定时任务')
+  },
+  get platform() {
+    return translate('平台管理')
+  },
+  get export() {
+    return translate('保存与导出')
+  },
 }
 
 type PermissionNode = {

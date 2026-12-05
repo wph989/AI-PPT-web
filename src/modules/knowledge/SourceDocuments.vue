@@ -10,11 +10,8 @@
             tabindex="-1"
             class="text-xl font-semibold tracking-tight text-foreground focus:outline-none"
           >
-            {{ knowledge.name }} · 资料
+            {{ translate('knowledge.detail.sourceWorkspaceTitle', { title: knowledge.name }) }}
           </component>
-          <p class="mt-1 text-sm text-muted-foreground">
-            {{ knowledge.description || '原件与解析版本独立保留，新版失败继续使用旧有效版。' }}
-          </p>
         </div>
         <div class="flex shrink-0 flex-wrap items-center gap-2">
           <slot name="settings" />
@@ -22,59 +19,85 @@
             variant="outline"
             size="sm"
             :disabled="!!lockCause"
-            :title="lockCause ? `暂时不能返回知识库：${lockCause.text}。` : undefined"
+            :title="
+              lockCause
+                ? translate('knowledge.detail.resolveDocumentBlock', { reason: lockCause.text })
+                : undefined
+            "
             @click="close"
           >
-            返回知识库
+            {{ translate('knowledge.detail.backToKnowledge') }}
           </Button>
         </div>
       </header>
-      <nav aria-label="知识库工作区">
-        <Tabs v-model="activeTab" :items="workspaceTabItems" aria-label="知识库工作区" />
+      <nav :aria-label="translate('knowledge.detail.knowledgeWorkspace')">
+        <Tabs
+          v-model="activeTab"
+          :items="workspaceTabItems"
+          :aria-label="translate('knowledge.detail.knowledgeWorkspace')"
+        />
       </nav>
     </div>
     <Card class="source-workspace-content min-w-0 space-y-5 p-6">
       <Alert v-if="lockCause?.tab && lockCause.tab !== activeTab" tone="warning" role="status">
         <div class="flex flex-wrap items-center justify-between gap-3">
-          <span>{{ lockCause.text }}，处理之前不能返回知识库，也不能操作文档列表。</span>
+          <span>{{
+            translate('knowledge.detail.resolveDocumentBlock', { reason: lockCause.text })
+          }}</span>
           <Button variant="outline" size="sm" @click="activeTab = lockCause?.tab || activeTab">
-            前往“{{ lockCause.label }}”页签处理
+            {{ translate('knowledge.detail.openKnowledgeTab', { tab: lockCause.label }) }}
           </Button>
         </div>
       </Alert>
       <Alert v-if="error" tone="error">{{ error }}</Alert>
-      <section v-if="activeTab === 'overview'" class="space-y-4" aria-label="当前知识库总览">
-        <h2 class="text-base font-semibold text-foreground">库总览</h2>
-        <p class="text-sm text-foreground">{{ knowledge.description || '暂无知识库说明。' }}</p>
+      <section
+        v-if="activeTab === 'overview'"
+        class="space-y-4"
+        :aria-label="translate('knowledge.detail.knowledgeOverview')"
+      >
+        <h2 class="text-base font-semibold text-foreground">
+          {{ translate('knowledge.detail.overview') }}
+        </h2>
+        <p class="text-sm text-foreground">
+          {{ knowledge.description || translate('knowledge.detail.noKnowledgeDescription') }}
+        </p>
         <dl class="grid grid-cols-1 gap-4 sm:grid-cols-3">
           <div class="rounded-xl border border-border bg-secondary p-4">
-            <dt class="text-xs text-muted-foreground">文档</dt>
+            <dt class="text-xs text-muted-foreground">
+              {{ translate('knowledge.detail.documents') }}
+            </dt>
             <dd class="mt-2 text-xl font-semibold text-foreground">
-              {{ knowledge.documentCount }} 份
+              {{ translate('knowledge.detail.documentsCount', { count: knowledge.documentCount }) }}
             </dd>
           </div>
           <div class="rounded-xl border border-border bg-secondary p-4">
-            <dt class="text-xs text-muted-foreground">已启用文档</dt>
+            <dt class="text-xs text-muted-foreground">
+              {{ translate('knowledge.detail.enabledDocuments') }}
+            </dt>
             <dd class="mt-2 text-xl font-semibold text-foreground">
-              {{ knowledge.enabledDocumentCount ?? '待统计' }}
+              {{ knowledge.enabledDocumentCount ?? translate('knowledge.detail.countPending') }}
             </dd>
           </div>
           <div class="rounded-xl border border-border bg-secondary p-4">
-            <dt class="text-xs text-muted-foreground">共享范围</dt>
+            <dt class="text-xs text-muted-foreground">
+              {{ translate('knowledge.detail.sharing') }}
+            </dt>
             <dd class="mt-2 text-xl font-semibold text-foreground">
-              {{ knowledge.visibility === 'private' ? '个人' : '团队共享' }}
+              {{
+                knowledge.visibility === 'private'
+                  ? translate('knowledge.detail.personal')
+                  : translate('knowledge.detail.teamShared')
+              }}
             </dd>
           </div>
         </dl>
-        <p class="text-xs text-muted-foreground">
-          原件与解析版本独立保留，新版处理失败时继续使用旧有效版本。
-        </p>
       </section>
       <div v-show="activeTab === 'documents'" class="space-y-3">
         <header class="flex flex-wrap items-start justify-between gap-4">
           <div>
-            <h2 class="text-base font-semibold text-foreground">文档</h2>
-            <p class="mt-1 text-sm text-muted-foreground">管理文档，查看处理状态与引用版本。</p>
+            <h2 class="text-base font-semibold text-foreground">
+              {{ translate('knowledge.detail.documents') }}
+            </h2>
           </div>
           <Button
             aria-haspopup="dialog"
@@ -83,7 +106,7 @@
             :title="addBlock || undefined"
             @click="openUpload($event)"
           >
-            ＋ 添加文档
+            {{ translate('knowledge.detail.addDocumentPlus') }}
           </Button>
         </header>
         <Alert v-if="canRead && uploadRestriction" tone="info" role="status">
@@ -98,7 +121,7 @@
               :disabled="upload.recovering"
               @click="upload.recover()"
             >
-              重新读取上传记录
+              {{ translate('knowledge.detail.reloadUploadRecord') }}
             </Button>
           </div>
         </Alert>
@@ -154,10 +177,12 @@
       />
       <EmptyState
         v-else-if="activeTab === 'details'"
-        title="请从文档列表选择“查看版本”，查看原件、处理结果及解析片段。"
+        :title="translate('knowledge.detail.chooseVersionHint')"
       >
         <template #actions>
-          <Button variant="outline" @click="activeTab = 'documents'">选择文档</Button>
+          <Button variant="outline" @click="activeTab = 'documents'">{{
+            translate('knowledge.detail.chooseDocument')
+          }}</Button>
         </template>
       </EmptyState>
       <div v-show="activeTab === 'search'">
@@ -178,22 +203,36 @@
           @locked="indexLocked = $event"
         />
       </div>
-      <section v-if="activeTab === 'policy'" class="space-y-3" aria-label="权限与数据策略">
-        <h3 class="text-base font-semibold text-foreground">权限与数据策略</h3>
+      <section
+        v-if="activeTab === 'policy'"
+        class="space-y-3"
+        :aria-label="translate('knowledge.detail.permissionsPolicy')"
+      >
+        <h3 class="text-base font-semibold text-foreground">
+          {{ translate('knowledge.detail.permissionsPolicy') }}
+        </h3>
         <p class="text-sm text-foreground">
           {{
             knowledge.visibility === 'private'
-              ? '个人知识库，仅当前账号可访问。'
-              : '团队共享知识库，按当前团队授权访问。'
+              ? translate('knowledge.detail.personalAccessHint')
+              : translate('knowledge.detail.teamAccessHint')
           }}
         </p>
         <p class="text-sm text-foreground">
-          资料管理：{{ canBatchManage ? '可管理' : '只读或未授权' }}；原件下载：{{
-            canDownload ? '已授权' : '未授权'
+          {{ translate('knowledge.detail.manageSourcesLabel')
+          }}{{
+            canBatchManage
+              ? translate('knowledge.detail.canManage')
+              : translate('knowledge.detail.readonlyOrDenied')
+          }}{{ translate('knowledge.detail.downloadOriginalLabel')
+          }}{{
+            canDownload
+              ? translate('knowledge.detail.authorized')
+              : translate('knowledge.detail.unauthorized')
           }}。
         </p>
         <p class="text-xs text-muted-foreground">
-          资料停用后不参与新检索；历史文稿保留固定引用版本。删除先确认引用影响，原件在后台清理。
+          {{ translate('knowledge.detail.sourcePolicyHint') }}
         </p>
         <div>
           <slot name="settings" />
@@ -210,6 +249,8 @@
   </section>
 </template>
 <script setup lang="ts">
+import { translate } from './messages'
+
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, shallowRef, watch } from 'vue'
 import type { KnowledgeBase, SourceDocument } from '@aippt/protocol/types'
 import Alert from '@/components/ui/Alert.vue'
@@ -238,12 +279,42 @@ const props = defineProps<{
 }>()
 const emit = defineEmits<{ close: []; changed: []; locked: [boolean] }>()
 const workspaceTabs = [
-  { key: 'overview', label: '库总览' },
-  { key: 'documents', label: '文档' },
-  { key: 'details', label: '文档详情' },
-  { key: 'indexes', label: '索引与模型' },
-  { key: 'search', label: '检索测试' },
-  { key: 'policy', label: '权限与数据策略' },
+  {
+    key: 'overview',
+    get label() {
+      return translate('knowledge.detail.overview')
+    },
+  },
+  {
+    key: 'documents',
+    get label() {
+      return translate('knowledge.detail.documents')
+    },
+  },
+  {
+    key: 'details',
+    get label() {
+      return translate('knowledge.detail.documentDetails')
+    },
+  },
+  {
+    key: 'indexes',
+    get label() {
+      return translate('knowledge.detail.indexesModels')
+    },
+  },
+  {
+    key: 'search',
+    get label() {
+      return translate('knowledge.detail.searchTest')
+    },
+  },
+  {
+    key: 'policy',
+    get label() {
+      return translate('knowledge.detail.permissionsPolicy')
+    },
+  },
 ]
 const workspaceTabItems = workspaceTabs.map((tab) => ({ value: tab.key, label: tab.label }))
 const session = useSession()
@@ -286,9 +357,9 @@ const canManageIndex = computed(
 // 资料管理与资产上传是独立授权，不能让可重命名/启停的账号误以为缺少资料管理权限。
 const uploadRestriction = computed(() =>
   !canBatchManage.value
-    ? '当前知识库的资料为只读，添加、替换、重命名、启停和删除需要资料管理授权。'
+    ? translate('knowledge.detail.readonlySources')
     : !canManage.value
-      ? '可重命名、启停和删除资料；添加或替换原件还需要资产上传、归属和读取权限。'
+      ? translate('knowledge.detail.uploadPermissionHint')
       : ''
 )
 const upload = useSourceUpload({
@@ -303,11 +374,23 @@ const upload = useSourceUpload({
 // 工作区被占用的原因：有写入在进行或结果等待核对。要到别的页签才能处理的带上页签。
 const lockCause = computed(() => {
   const held = (text: string, tab = '', label = '') => ({ text, tab, label })
-  if (upload.unknown) return held('上次上传的结果还没有核对')
-  if (upload.busy) return held('上传正在处理')
-  if (listLock.value) return held(listLock.value, 'documents', '文档')
-  if (indexLocked.value) return held('索引重建请求还没有确认结果', 'indexes', '索引与模型')
-  return searchLocked.value ? held('检索请求还没有确认受理', 'search', '检索测试') : null
+  if (upload.unknown) return held(translate('knowledge.detail.previousUploadUnknown'))
+  if (upload.busy) return held(translate('knowledge.detail.uploadBusy'))
+  if (listLock.value)
+    return held(listLock.value, 'documents', translate('knowledge.detail.documents'))
+  if (indexLocked.value)
+    return held(
+      translate('knowledge.detail.rebuildUnsettled'),
+      'indexes',
+      translate('knowledge.detail.indexesModels')
+    )
+  return searchLocked.value
+    ? held(
+        translate('knowledge.detail.searchUnsettled'),
+        'search',
+        translate('knowledge.detail.searchTest')
+      )
+    : null
 })
 // 文档列表以外的占用原因；列表自己的写入由它自己掌握。
 const outsideLock = computed(() =>
@@ -324,12 +407,15 @@ const addBlock = computed(() => {
   // 有待核对的上传时仍可打开窗口去核对。
   if (upload.unknown) return ''
   return (
-    upload.startBlock() || (lockCause.value ? `${lockCause.value.text}，处理之后才能添加文档` : '')
+    upload.startBlock() ||
+    (lockCause.value
+      ? translate('knowledge.detail.resolveUploadBlock', { reason: lockCause.value.text })
+      : '')
   )
 })
 const replaceBlock = computed(() => {
   if (!canManage.value) return uploadRestriction.value
-  return upload.unknown ? '请先核对上次上传的结果' : upload.startBlock()
+  return upload.unknown ? translate('knowledge.detail.verifyUploadFirst') : upload.startBlock()
 })
 const denied = (failure: unknown) => isAccessDenied(failure)
 // 读取或写入被拒：立即收起依赖读取资格的内容，检索和索引面板一并卸载。
@@ -343,7 +429,8 @@ function versionsFailed(failure: unknown) {
   if (!denied(failure)) return
   failed(failure)
   // 版本区已随撤权收起，原因留在工作区顶部。
-  error.value = failure instanceof Error ? failure.message : '资料操作失败'
+  error.value =
+    failure instanceof Error ? failure.message : translate('knowledge.detail.sourceOperationFailed')
 }
 function loaded() {
   readDenied.value = false

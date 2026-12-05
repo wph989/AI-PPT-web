@@ -1,3 +1,4 @@
+import { translate } from './messages'
 import type { Accepted, DeckImportInput, DeckImportRun, DocumentModel } from '@aippt/protocol/types'
 import { api, ApiError, isDefinitiveRejection } from '../shared/api'
 import { advanceUpload, type AssetUpload } from '../shared/asset-upload'
@@ -8,12 +9,24 @@ export const deckImportMime =
 
 /** 导入状态名称。 */
 export const deckImportStateNames: Record<DeckImportRun['state'], string> = {
-  queued: '等待后台解析',
-  parsing: '正在核对 PPTX 与规范化文稿',
-  compiling: '正在创建文稿',
-  completed: '云端文稿已创建',
-  failed: '导入失败',
-  cancelled: '导入已取消',
+  get queued() {
+    return translate('exports.awaitingParsing')
+  },
+  get parsing() {
+    return translate('exports.checkingPptx')
+  },
+  get compiling() {
+    return translate('exports.creatingDeck')
+  },
+  get completed() {
+    return translate('exports.cloudCreated')
+  },
+  get failed() {
+    return translate('exports.importFailed')
+  },
+  get cancelled() {
+    return translate('exports.importCanceled')
+  },
 }
 /** 后台还在处理、不需要用户做任何事的状态：这期间只需读取进度。 */
 export const deckImportWorking = (run: DeckImportRun | undefined) =>
@@ -46,7 +59,7 @@ export interface DeckImportState extends AssetUpload {
 }
 
 const qualification = (valid: () => boolean) => () => {
-  if (!valid()) throw new Error('导入资格已变化，请重新核对当前会话。')
+  if (!valid()) throw new Error(translate('exports.importAccessChanged'))
 }
 
 /**
@@ -87,28 +100,30 @@ export async function resumeDeckImport(
   check()
   await save()
   if (state.terminal) throw new Error(state.terminal.message)
-  if (state.importRejected) throw new Error('云端导入已被明确拒绝，请清除本地导入记录后重新准备。')
+  if (state.importRejected) throw new Error(translate('exports.cloudRejected'))
 
   if (!state.importId) {
     try {
-      progress('正在核对原上传…')
+      progress(translate('exports.checkingUpload'))
       let submitted = false
       const advance = () =>
         advanceUpload(state, state.blob, {
           persist,
           check,
           purpose: 'deck_import',
-          changedText: '本地 Office 文件与原上传摘要不一致，不能覆盖原请求。',
+          get changedText() {
+            return translate('exports.originalMismatch')
+          },
           onPart: (partNumber, _, partCount) =>
-            progress(`正在上传 Office 文件 ${partNumber}/${partCount}…`),
+            progress(translate('exports.uploadProgress', { part: partNumber, count: partCount })),
           onCompleting: () => {
             submitted = true
-            progress('正在提交 Office 文件验证…')
+            progress(translate('exports.submitOfficeValidation'))
           },
         })
       let upload = await advance()
       if (submitted && upload.status === 'verifying' && uploadWait > 0) {
-        progress('Office 文件正在后台验证…')
+        progress(translate('exports.validatingOffice'))
         // 等待期间只读取原上传，不重发文件，也不重复提交完成。
         upload = await pollWhile(
           upload,
@@ -118,7 +133,7 @@ export async function resumeDeckImport(
         )
       }
       if (upload.status === 'failed' || upload.status === 'expired') {
-        const message = upload.failure?.message ?? '原 Office 文件上传已失败或到期。'
+        const message = upload.failure?.message ?? translate('exports.officeUploadExpired')
         state.terminal = {
           stage: 'upload',
           code: `UPLOAD_${upload.status.toUpperCase()}`,
@@ -128,13 +143,13 @@ export async function resumeDeckImport(
         throw new Error(message)
       }
       if (upload.status !== 'ready') {
-        progress('Office 文件正在后台验证，请稍后核对。')
+        progress(translate('exports.checkOfficeValidation'))
         return null
       }
       const previouslyAttempted = state.importAttempted
       state.importAttempted = true
       await save()
-      progress('正在创建云端独立文稿…')
+      progress(translate('exports.creatingCloud'))
       try {
         const accepted = (
           await api.request<Accepted>('/deck-imports', {

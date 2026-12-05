@@ -1,3 +1,4 @@
+import { translate } from './messages'
 import { isUuid } from '../shared/identity'
 import { recoverySession } from '../shared/recovery-storage'
 import type { TaskControlInput } from '@aippt/protocol/types'
@@ -31,7 +32,7 @@ export function readTaskControls(ownerId: string): PendingTaskControl[] {
       !/^"\d+"$/.test(value.etag) ||
       publicValidator.check('TaskControlInput', value.body).length
     )
-      throw new Error('原任务控制记录无效，请检查浏览器存储后核对。')
+      throw new Error(translate('task.message.controlRecoveryInvalid'))
     result.push(value)
   }
   return result

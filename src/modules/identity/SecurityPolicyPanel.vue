@@ -2,59 +2,64 @@
   <SettingPanel
     :setting="setting"
     heading-id="security-policy-heading"
-    title="平台安全策略"
-    description="管理登录事务、会话闲置与绝对有效期、身份复核间隔、下载签名与时钟容差。修改对新签发或下次复核生效，保存时须填写变更原因。"
-    legend="平台安全策略配置"
-    save-label="保存安全策略"
+    :title="translate('identity.securityTitle')"
+    :legend="translate('identity.securityLegend')"
+    :save-label="translate('identity.saveSecurity')"
   >
     <template #default="{ draft, current, disabled }">
       <div class="space-y-5">
         <div class="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
-          <div
+          <FormField
             v-for="item in fields"
+            :id="`sec-${item.key}`"
             :key="item.key"
-            class="min-w-0 space-y-1.5 rounded-xl border border-border bg-secondary/50 p-3.5"
+            :label="translate('field.withUnit', { label: item.label, unit: item.unit })"
+            required
+            :description="`${translate('范围')} ${item.min}–${item.max} ${item.unit} ${translate('· 当前')} ${current[item.key]} ${item.unit}`"
+            class="rounded-xl border border-border bg-secondary/50 p-3.5"
           >
-            <label :for="`sec-${item.key}`" class="block text-xs font-medium text-foreground">
-              {{ item.label }}（{{ item.unit }}）
-            </label>
-            <Input
-              :id="`sec-${item.key}`"
-              :model-value="String(draft[item.key] ?? '')"
-              type="number"
-              :min="item.min"
-              :max="item.max"
-              step="1"
-              :disabled="disabled"
-              @update:model-value="draft[item.key] = toNumericValue($event)"
-            />
-            <p class="text-[11px] text-muted-foreground tabular-nums">
-              范围 {{ item.min }}–{{ item.max }} {{ item.unit }} · 当前 {{ current[item.key] }}
-              {{ item.unit }}
-            </p>
-          </div>
+            <template #default="{ describedBy }">
+              <Input
+                :id="`sec-${item.key}`"
+                required
+                :aria-describedby="describedBy"
+                :model-value="String(draft[item.key] ?? '')"
+                type="number"
+                :min="item.min"
+                :max="item.max"
+                step="1"
+                :disabled="disabled"
+                @update:model-value="draft[item.key] = toNumericValue($event)"
+              />
+            </template>
+          </FormField>
         </div>
-        <div class="max-w-lg space-y-1.5">
-          <label for="security-policy-reason" class="block text-xs font-medium text-foreground">
-            变更原因（必填）
-          </label>
+        <FormField
+          id="security-policy-reason"
+          :label="translate('identity.securityReason')"
+          required
+          class="max-w-lg"
+        >
           <Input
             id="security-policy-reason"
+            required
             :model-value="String(draft.reason ?? '')"
             maxlength="500"
-            placeholder="说明调整安全策略的原因"
+            :placeholder="translate('identity.securityReasonPlaceholder')"
             :disabled="disabled"
             @update:model-value="draft.reason = String($event ?? '')"
           />
-        </div>
+        </FormField>
       </div>
     </template>
   </SettingPanel>
 </template>
 <script setup lang="ts">
+import { translate } from './messages'
 import { computed } from 'vue'
 import type { SecurityPolicy, SecurityPolicyValues } from '@aippt/protocol/types'
 import Input from '@/components/ui/Input.vue'
+import FormField from '@/components/ui/FormField.vue'
 import { useSession } from '../identity/session'
 import SettingPanel from '../settings/SettingPanel.vue'
 import { useVersionedSetting } from '../settings/versioned-setting'
@@ -80,12 +85,72 @@ const fields: Array<{
   min: number
   max: number
 }> = [
-  { key: 'loginTransactionSeconds', label: '登录事务有效期', unit: '秒', min: 60, max: 3600 },
-  { key: 'sessionIdleSeconds', label: '会话闲置超时', unit: '秒', min: 300, max: 604800 },
-  { key: 'sessionAbsoluteSeconds', label: '会话最长有效期', unit: '秒', min: 300, max: 2592000 },
-  { key: 'identityRecheckSeconds', label: '身份状态复核间隔', unit: '秒', min: 5, max: 300 },
-  { key: 'downloadTicketSeconds', label: '下载临时凭据有效期', unit: '秒', min: 30, max: 3600 },
-  { key: 'clockToleranceSeconds', label: '令牌时钟偏差容限', unit: '秒', min: 0, max: 120 },
+  {
+    key: 'loginTransactionSeconds',
+    get label() {
+      return translate('identity.loginTransaction')
+    },
+    get unit() {
+      return translate('identity.seconds')
+    },
+    min: 60,
+    max: 3600,
+  },
+  {
+    key: 'sessionIdleSeconds',
+    get label() {
+      return translate('identity.sessionIdle')
+    },
+    get unit() {
+      return translate('identity.seconds')
+    },
+    min: 300,
+    max: 604800,
+  },
+  {
+    key: 'sessionAbsoluteSeconds',
+    get label() {
+      return translate('identity.sessionAbsolute')
+    },
+    get unit() {
+      return translate('identity.seconds')
+    },
+    min: 300,
+    max: 2592000,
+  },
+  {
+    key: 'identityRecheckSeconds',
+    get label() {
+      return translate('identity.identityRecheck')
+    },
+    get unit() {
+      return translate('identity.seconds')
+    },
+    min: 5,
+    max: 300,
+  },
+  {
+    key: 'downloadTicketSeconds',
+    get label() {
+      return translate('identity.downloadTicket')
+    },
+    get unit() {
+      return translate('identity.seconds')
+    },
+    min: 30,
+    max: 3600,
+  },
+  {
+    key: 'clockToleranceSeconds',
+    get label() {
+      return translate('identity.clockTolerance')
+    },
+    get unit() {
+      return translate('identity.seconds')
+    },
+    min: 0,
+    max: 120,
+  },
 ]
 
 function toNumericValue(value: unknown) {
@@ -96,7 +161,9 @@ function toNumericValue(value: unknown) {
 const setting = useVersionedSetting<SecurityPolicy, SecurityDraft>({
   path: '/security-policy',
   schema: 'SecurityPolicy',
-  noun: '安全策略',
+  get noun() {
+    return translate('identity.securityNoun')
+  },
   canRead: () => canRead.value,
   canManage: () => canManage.value,
   values(data) {
@@ -109,11 +176,16 @@ const setting = useVersionedSetting<SecurityPolicy, SecurityDraft>({
     for (const field of fields) {
       const val = draft[field.key]
       if (!Number.isInteger(val) || val < field.min || val > field.max)
-        return `${field.label}须为 ${field.min} 到 ${field.max} ${field.unit}之间的整数。`
+        return translate('{value1}须为 {value2} 到 {value3} {value4}之间的整数。', {
+          value1: field.label,
+          value2: field.min,
+          value3: field.max,
+          value4: field.unit,
+        })
     }
     if (draft.sessionAbsoluteSeconds < draft.sessionIdleSeconds)
-      return '会话最长有效期不能小于会话闲置超时时间。'
-    if (!draft.reason.trim()) return '修改安全策略须填写变更原因。'
+      return translate('identity.securityTimeoutInvalid')
+    if (!draft.reason.trim()) return translate('identity.securityReasonRequired')
     return ''
   },
   body(draft) {
@@ -135,6 +207,8 @@ const setting = useVersionedSetting<SecurityPolicy, SecurityDraft>({
       reason: '',
     }
   },
-  savedText: '平台安全策略已更新，后续会话及复核将应用新阈值。',
+  get savedText() {
+    return translate('identity.securitySaved')
+  },
 })
 </script>

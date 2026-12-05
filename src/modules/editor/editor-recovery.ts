@@ -1,3 +1,4 @@
+import { translate } from './messages'
 import type { Dexie, Table } from 'dexie'
 import { recoveryDatabase } from '../shared/recovery-storage'
 import { validateEditorRecovery, type EditorRecovery, type EditorRecoveryStore } from './save-queue'
@@ -21,14 +22,14 @@ export function editorRecoveryStore(
       validateEditorRecovery(state, ownerId, deckId)
       try {
         await getDatabase().transaction('rw', getDatabase().drafts, async () => {
-          if (!eligible()) throw new Error('编辑资格已失效')
+          if (!eligible()) throw new Error(translate('编辑资格已失效'))
           // 传入的是队列刚生成、此后不再修改的私有副本，存储写入时自会序列化，不必再拷贝一次。
           await getDatabase().drafts.put(state)
           // 登出清理与迟到落盘串行；事务提交前失去资格必须回滚，不能重新留下私密正文。
-          if (!eligible()) throw new Error('编辑资格已失效')
+          if (!eligible()) throw new Error(translate('编辑资格已失效'))
         })
       } catch {
-        throw new Error('本地编辑草稿无法保存，已停止发送，请检查浏览器存储空间。')
+        throw new Error(translate('本地编辑草稿无法保存，已停止发送，请检查浏览器存储空间。'))
       }
     },
   }

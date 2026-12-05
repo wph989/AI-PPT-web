@@ -1,3 +1,4 @@
+import { translate } from './messages'
 import { ref, type Ref } from 'vue'
 import type {
   Message,
@@ -11,7 +12,7 @@ import { api, ApiError, isAccessDenied } from '../shared/api'
 import { isTaskFinished } from './task-state'
 
 const failureText = (value: unknown) =>
-  value instanceof Error ? value.message : '会话请求失败，请刷新重试。'
+  value instanceof Error ? value.message : translate('会话请求失败，请刷新重试。')
 
 interface WorkspaceSyncOptions {
   deckId: string

@@ -10,31 +10,33 @@
     <div class="space-y-4 overflow-y-auto min-h-0">
       <header class="flex items-start justify-between gap-4 border-b border-border pb-4">
         <div>
-          <h2
+          <DialogTitle
+            as="h2"
             id="source-upload-title"
             tabindex="-1"
             class="text-lg font-semibold text-foreground focus:outline-none"
           >
-            {{ upload.replacing ? '替换资料原件' : '添加文档' }}
-          </h2>
+            {{
+              upload.replacing
+                ? translate('knowledge.detail.replaceSourceFile')
+                : translate('knowledge.detail.addDocument')
+            }}
+          </DialogTitle>
           <p class="mt-1 text-sm text-muted-foreground">
             {{
               upload.replacing
-                ? `为“${upload.replacing.title}”创建新版本，历史引用保持。`
-                : '上传原件后由后台解析，传输完成尚未可检索。'
+                ? translate('knowledge.detail.replacementHint', { title: upload.replacing.title })
+                : translate('knowledge.detail.uploadParseHint')
             }}
           </p>
         </div>
         <Button variant="outline" size="sm" :disabled="upload.busy" @click="upload.close()">
-          关闭上传
+          {{ translate('knowledge.detail.closeUpload') }}
         </Button>
       </header>
       <form class="space-y-4" @submit.prevent="upload.submit()">
         <div class="grid grid-cols-1 gap-4 sm:grid-cols-2">
-          <div class="space-y-1.5">
-            <label :for="titleInputId" class="block text-sm font-medium text-foreground">
-              资料标题
-            </label>
+          <FormField :id="titleInputId" :label="translate('knowledge.detail.sourceTitle')">
             <Input
               :id="titleInputId"
               :model-value="upload.title"
@@ -43,11 +45,8 @@
               :disabled="locked || upload.queue.length > 1"
               @update:model-value="upload.setTitle($event)"
             />
-          </div>
-          <div class="space-y-1.5">
-            <label :for="fileInputId" class="block text-sm font-medium text-foreground">
-              原件文件
-            </label>
+          </FormField>
+          <FormField :id="fileInputId" :label="translate('knowledge.detail.originalFile')">
             <input
               :id="fileInputId"
               ref="fileInput"
@@ -58,14 +57,13 @@
               :disabled="locked"
               @change="selectFile"
             />
-          </div>
+          </FormField>
         </div>
         <p v-if="upload.queue.length > 1" class="text-xs text-muted-foreground">
-          已选择 {{ upload.queue.length }} 份文件，各自用文件名作为资料标题，上传后可以重命名。
+          {{ translate('knowledge.detail.uploadFilesCount', { count: upload.queue.length }) }}
         </p>
         <p class="text-xs leading-relaxed text-muted-foreground">
-          支持TXT、Markdown、PDF、DOCX和PPTX结构解析。OCR按当前解析配置执行，低置信度内容保留待复核标识。
-          一次最多100份，每份非空且不超过256MiB；服务端会按当前配置继续校验大小和格式。
+          {{ translate('knowledge.detail.uploadConstraints') }}
         </p>
         <div class="flex flex-wrap items-center gap-2.5">
           <Button
@@ -73,7 +71,11 @@
             :title="submitBlock || undefined"
             type="submit"
           >
-            {{ upload.replacing ? '上传新的原件版本' : '上传资料' }}
+            {{
+              upload.replacing
+                ? translate('knowledge.detail.uploadNewVersion')
+                : translate('knowledge.detail.uploadSources')
+            }}
           </Button>
           <Button
             v-if="upload.replacing"
@@ -81,7 +83,7 @@
             :disabled="upload.busy || upload.unknown"
             @click="upload.cancelReplace()"
           >
-            取消替换
+            {{ translate('knowledge.detail.cancelReplacement') }}
           </Button>
         </div>
         <p v-if="upload.phase" class="text-sm text-muted-foreground" role="status">
@@ -90,7 +92,7 @@
         <ul
           v-if="upload.queue.length"
           class="space-y-1.5 pl-4 text-sm list-disc"
-          aria-label="逐文件上传结果"
+          :aria-label="translate('knowledge.detail.fileUploadResults')"
         >
           <li v-for="entry in upload.queue" :key="entry.id" class="break-words">
             {{ entry.file.name }} · {{ entry.message }}
@@ -103,14 +105,14 @@
               :disabled="upload.busy || upload.unknown"
               @click="upload.retry(entry)"
             >
-              重试该文件
+              {{ translate('knowledge.detail.retryFile') }}
             </Button>
           </li>
         </ul>
         <Progress
           v-if="upload.busy && upload.total"
           :percentage="uploadPercent"
-          aria-label="上传进度"
+          :aria-label="translate('knowledge.detail.uploadProgress')"
         />
       </form>
       <Alert v-if="upload.error" tone="error">{{ upload.error }}</Alert>
@@ -122,9 +124,13 @@
   </Dialog>
 </template>
 <script setup lang="ts">
+import { translate } from './messages'
+
 import { computed, ref, useId, watch } from 'vue'
+import { DialogTitle } from 'reka-ui'
 import Alert from '@/components/ui/Alert.vue'
 import Button from '@/components/ui/Button.vue'
+import FormField from '@/components/ui/FormField.vue'
 import Dialog from '@/components/ui/Dialog.vue'
 import Input from '@/components/ui/Input.vue'
 import Progress from '@/components/ui/Progress.vue'
@@ -152,8 +158,10 @@ const uploadPercent = computed(() =>
 )
 // 上传按钮因为缺文件或缺标题而置灰时的原因；处理中和待核对另有可见说明。
 const submitBlock = computed(() => {
-  if (!props.upload.file) return '请先选择原件文件'
-  return props.upload.queue.length <= 1 && !props.upload.title.trim() ? '请填写资料标题' : ''
+  if (!props.upload.file) return translate('knowledge.detail.chooseOriginal')
+  return props.upload.queue.length <= 1 && !props.upload.title.trim()
+    ? translate('knowledge.detail.enterSourceTitle')
+    : ''
 })
 function selectFile(event: Event) {
   const input = event.target as HTMLInputElement

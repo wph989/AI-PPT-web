@@ -3,7 +3,7 @@
     ref="host"
     class="w-full aspect-[16/9] overflow-hidden border-b border-border bg-secondary"
     :style="coverStyle"
-    :aria-label="`${template.name}的封面`"
+    :aria-label="translate('templates.detail.coverLabel', { name: template.name })"
     :aria-busy="loading"
   >
     <ProposalPreviewSlide
@@ -18,11 +18,13 @@
       class="flex h-full flex-col items-center justify-center gap-2 p-4 text-center text-xs text-muted-foreground"
     >
       <LayoutTemplate class="size-7 text-muted-foreground/75" aria-hidden="true" />
-      <span>{{ loading ? '正在读取封面…' : message }}</span>
+      <span>{{ loading ? translate('templates.detail.loadingCover') : message }}</span>
     </div>
   </div>
 </template>
 <script setup lang="ts">
+import { translate } from './messages'
+
 import { computed, onBeforeUnmount, onMounted, ref, shallowRef, watch } from 'vue'
 import type { Template } from '@aippt/protocol/types'
 import useImport from '@/hooks/useImport'
@@ -54,7 +56,7 @@ const coverStyle = computed(() =>
   view.value ? { aspectRatio: `${view.value.width} / ${view.value.height}` } : undefined
 )
 const loading = ref(false),
-  message = ref('等待预览')
+  message = ref(translate('templates.detail.awaitingPreview'))
 let observer: IntersectionObserver | undefined,
   active = true,
   generation = 0,
@@ -66,7 +68,7 @@ function clear() {
   view.value = undefined
   releases.splice(0).forEach((release) => release())
 }
-function fail(text = '封面暂不可用，请查看版本') {
+function fail(text = translate('templates.detail.coverUnavailable')) {
   clear()
   message.value = text
 }
@@ -76,7 +78,7 @@ async function load() {
   const valid = () =>
     active && current === generation && owner === session.me?.user.id && props.canRead
   if (!valid()) {
-    message.value = '无权读取封面'
+    message.value = translate('templates.detail.coverDenied')
     return
   }
   loading.value = true
@@ -89,11 +91,11 @@ async function load() {
     if (!valid()) return
     const versionId = published ?? (draft?.parserSnapshot ? draft.id : null)
     try {
-      if (!versionId) throw new Error('版本尚未解析')
+      if (!versionId) throw new Error(translate('templates.detail.notParsed'))
       const bundle = await readTemplatePreviewBundle(versionId, props.workspaceId)
       if (!valid()) return
       const sample = bundle.samples.find((item) => item.kind === 'original')
-      if (!sample) throw new Error('暂无封面')
+      if (!sample) throw new Error(translate('templates.detail.noCover'))
       await loadDocumentFonts(
         sample.model,
         valid,
@@ -114,7 +116,7 @@ async function load() {
     if (valid())
       fail(
         failure instanceof ApiError && [401, 403].includes(failure.status)
-          ? '无权读取封面'
+          ? translate('templates.detail.coverDenied')
           : undefined
       )
   } finally {

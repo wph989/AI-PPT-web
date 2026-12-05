@@ -2,15 +2,19 @@
   <section
     class="editor-ribbon flex h-[42px] min-w-0 items-center gap-1.5 overflow-x-auto border-b border-border bg-card px-3.5 text-xs"
     role="toolbar"
-    aria-label="画布快捷工具栏"
+    :aria-label="translate('editor.ribbon')"
     :inert="disabled || undefined"
   >
-    <div class="flex shrink-0 items-center gap-0.5" role="group" aria-label="撤销与重做">
+    <div
+      class="flex shrink-0 items-center gap-0.5"
+      role="group"
+      :aria-label="translate('editor.undoRedo')"
+    >
       <button
         type="button"
         class="ribbon-btn inline-flex size-7 items-center justify-center rounded-md text-[var(--text-secondary)] hover:bg-secondary hover:text-foreground transition-colors duration-[160ms] ease-[var(--ease-apple)] disabled:text-[#AEAEB2] disabled:pointer-events-none cursor-pointer"
-        aria-label="撤销"
-        title="撤销（Ctrl + Z）"
+        :aria-label="translate('editor.undo')"
+        :title="`${translate('editor.undo')} (Ctrl + Z)`"
         :disabled="!canUndo"
         @click="undo"
       >
@@ -19,8 +23,8 @@
       <button
         type="button"
         class="ribbon-btn inline-flex size-7 items-center justify-center rounded-md text-[var(--text-secondary)] hover:bg-secondary hover:text-foreground transition-colors duration-[160ms] ease-[var(--ease-apple)] disabled:text-[#AEAEB2] disabled:pointer-events-none cursor-pointer"
-        aria-label="重做"
-        title="重做（Ctrl + Y）"
+        :aria-label="translate('editor.redo')"
+        :title="`${translate('editor.redo')} (Ctrl + Y)`"
         :disabled="!canRedo"
         @click="redo"
       >
@@ -30,13 +34,21 @@
 
     <Separator orientation="vertical" class="h-4 mx-1" />
 
-    <div class="flex shrink-0 items-center gap-1" role="group" aria-label="插入元素">
+    <div
+      class="flex shrink-0 items-center gap-1"
+      role="group"
+      :aria-label="translate('editor.insertGroup')"
+    >
       <div id="editor-ribbon-tools" class="ribbon-native" />
     </div>
 
     <Separator orientation="vertical" class="h-4 mx-1" />
 
-    <div class="flex shrink-0 items-center gap-1" role="group" aria-label="样式与排列">
+    <div
+      class="flex shrink-0 items-center gap-1"
+      role="group"
+      :aria-label="translate('editor.styleArrange')"
+    >
       <Popover v-model:open="textMenuOpen" class="w-[540px] max-w-[90vw] p-3">
         <template #trigger>
           <button
@@ -51,11 +63,13 @@
               )
             "
             :title="
-              textSelected ? '调整选中文字的字体、字号、加粗与颜色' : '选中文本后可调整文字样式'
+              textSelected
+                ? translate('editor.textStyleHint')
+                : translate('editor.textStyleSelectHint')
             "
           >
             <Type class="size-3.5" aria-hidden="true" />
-            <span>文字样式</span>
+            <span>{{ translate('editor.textStyle') }}</span>
             <ChevronDown class="size-3 text-muted-foreground" aria-hidden="true" />
           </button>
         </template>
@@ -68,8 +82,8 @@
         <template #trigger>
           <button
             type="button"
-            title="组合、层级排序与锁定"
-            aria-label="排列"
+            :title="translate('editor.objectArrange')"
+            :aria-label="translate('editor.arrange')"
             :class="
               cn(
                 'inline-flex h-7 items-center gap-1 rounded-md px-2 text-xs font-medium whitespace-nowrap transition-colors duration-[160ms] ease-[var(--ease-apple)] cursor-pointer',
@@ -80,18 +94,18 @@
             "
           >
             <Layers class="size-3.5" aria-hidden="true" />
-            <span>排列</span>
+            <span>{{ translate('editor.arrange') }}</span>
             <ChevronDown class="size-3 text-muted-foreground" aria-hidden="true" />
           </button>
         </template>
-        <div class="space-y-2.5" role="group" aria-label="对象排列操作">
+        <div class="space-y-2.5" role="group" :aria-label="translate('editor.objectArrange')">
           <p class="text-xs text-muted-foreground">
             {{
               activeElementList.length > 1
-                ? `已选中 ${activeElementList.length} 个对象`
+                ? translate('editor.selectedObjects', { count: activeElementList.length })
                 : handleElement
-                  ? '调整层级或锁定当前对象'
-                  : '请先在画布选中一个对象'
+                  ? translate('editor.arrangeSelected')
+                  : translate('editor.selectObjectFirst')
             }}
           </p>
           <div class="grid grid-cols-2 gap-1.5">
@@ -102,7 +116,7 @@
               :disabled="!canCombine"
               @click="combine"
             >
-              组合
+              {{ translate('editor.combine') }}
             </Button>
             <Button
               variant="outline"
@@ -111,7 +125,7 @@
               :disabled="!canUncombine"
               @click="uncombine"
             >
-              取消组合
+              {{ translate('editor.ungroup') }}
             </Button>
             <Button
               variant="outline"
@@ -120,7 +134,7 @@
               :disabled="!canRaise"
               @click="arrange(ElementOrderCommands.UP)"
             >
-              上移一层
+              {{ translate('editor.moveUp') }}
             </Button>
             <Button
               variant="outline"
@@ -129,7 +143,7 @@
               :disabled="!canLower"
               @click="arrange(ElementOrderCommands.DOWN)"
             >
-              下移一层
+              {{ translate('editor.moveDown') }}
             </Button>
             <Button
               variant="outline"
@@ -138,7 +152,7 @@
               :disabled="!canRaise"
               @click="arrange(ElementOrderCommands.TOP)"
             >
-              置于顶层
+              {{ translate('editor.bringToFront') }}
             </Button>
             <Button
               variant="outline"
@@ -147,7 +161,7 @@
               :disabled="!canLower"
               @click="arrange(ElementOrderCommands.BOTTOM)"
             >
-              置于底层
+              {{ translate('editor.sendToBack') }}
             </Button>
           </div>
           <Button
@@ -155,11 +169,11 @@
             size="sm"
             class="w-full justify-start"
             :disabled="!activeElementList.length"
-            title="锁定选中对象（Ctrl + L）"
+            :title="`${translate('editor.lockSelected')} (Ctrl + L)`"
             @click="lockSelected"
           >
             <Lock class="size-3.5" aria-hidden="true" />
-            锁定选中对象
+            {{ translate('editor.lockSelected') }}
           </Button>
         </div>
       </Popover>
@@ -170,10 +184,10 @@
             type="button"
             class="ribbon-unlock-trigger inline-flex h-7 items-center gap-1 rounded-md px-2 text-xs font-medium whitespace-nowrap text-[var(--text-secondary)] hover:bg-secondary hover:text-foreground transition-colors duration-[160ms] ease-[var(--ease-apple)] disabled:text-[#AEAEB2] disabled:pointer-events-none cursor-pointer"
             :disabled="!lockedElements.length"
-            title="选择本页已锁定的对象以解锁"
+            :title="translate('editor.unlockHint')"
           >
             <Unlock class="size-3.5" aria-hidden="true" />
-            <span>解锁对象</span>
+            <span>{{ translate('editor.unlockObjects') }}</span>
             <ChevronDown class="size-3 text-muted-foreground" aria-hidden="true" />
           </button>
         </DropdownMenuTrigger>
@@ -193,7 +207,7 @@
             >
               <span class="truncate">{{ objectLabel(element) }}</span>
               <Badge v-if="brandProtection?.has(element.id)" tone="brand" effect="soft">
-                品牌保护
+                {{ translate('editor.brandProtected') }}
               </Badge>
             </DropdownMenuItem>
           </DropdownMenuContent>
@@ -210,11 +224,11 @@
       <button
         type="button"
         class="inline-flex h-7 items-center gap-1 rounded-md px-2 text-xs font-medium whitespace-nowrap text-[var(--text-secondary)] hover:bg-secondary hover:text-foreground transition-colors duration-[160ms] ease-[var(--ease-apple)] cursor-pointer"
-        title="在右侧打开对象属性详情"
+        :title="translate('editor.openObjectDetails')"
         @click="$emit('panel', '对象')"
       >
         <SlidersHorizontal class="size-3.5" aria-hidden="true" />
-        <span>对象属性</span>
+        <span>{{ translate('editor.objectProperties') }}</span>
       </button>
     </div>
   </section>
@@ -242,7 +256,6 @@ import {
 import { useMainStore, useSlidesStore } from '@/store'
 import type { PPTElement } from '@/types/slides'
 import { ElementOrderCommands } from '@/types/edit'
-import { ELEMENT_TYPE_ZH } from '@/configs/element'
 import { htmlToText } from '@/utils/common'
 import useLockElement from '@/hooks/useLockElement'
 import useCombineElement from '@/hooks/useCombineElement'
@@ -255,6 +268,7 @@ import Popover from '@/components/ui/Popover.vue'
 import Separator from '@/components/ui/Separator.vue'
 import { cn } from '@/lib/utils'
 import { cloudEditorKey, cloudHistoryKey, cloudBrandProtectionKey } from './pptist-context'
+import { translate } from './messages'
 
 defineProps<{ disabled: boolean }>()
 defineEmits<{ panel: [name: '对象'] }>()
@@ -273,7 +287,7 @@ const { canCombine, canUncombine, combineElements, uncombineElements } = useComb
 const { orderElement } = useOrderElement()
 
 const lockedElements = computed(() =>
-  [...(currentSlide.value?.elements ?? [])].reverse().filter((element) => element.lock)
+  (currentSlide.value?.elements ?? []).toReversed().filter((element) => element.lock)
 )
 const selectedIndex = computed(
   () =>
@@ -297,7 +311,7 @@ function objectLabel(element: PPTElement) {
         : element.name
   return (
     text?.trim() ||
-    `${ELEMENT_TYPE_ZH[element.type]} ${currentSlide.value.elements.findIndex((entry) => entry.id === element.id) + 1}`
+    `${translate(`editor.elementType.${element.type}` as Parameters<typeof translate>[0])} ${currentSlide.value.elements.findIndex((entry) => entry.id === element.id) + 1}`
   )
 }
 function focusCanvas() {
@@ -337,10 +351,14 @@ const textSelected = computed(
     !handleElement.value.lock
 )
 const selection = computed(() => {
-  if (!activeElementList.value.length) return '未选中对象'
+  if (!activeElementList.value.length) return translate('editor.noSelection')
   if (activeElementList.value.length > 1 && !activeGroupElementId.value)
-    return `已选中 ${activeElementList.value.length} 项`
-  return `已选中：${ELEMENT_TYPE_ZH[handleElement.value?.type ?? ''] ?? '对象'}`
+    return translate('editor.selectedItems', { count: activeElementList.value.length })
+  const type = handleElement.value?.type
+  const typeLabel = type
+    ? translate(`editor.elementType.${type}` as Parameters<typeof translate>[0])
+    : translate('editor.objectProperties')
+  return translate('editor.selectedType', { type: typeLabel })
 })
 </script>
 <style scoped>

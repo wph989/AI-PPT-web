@@ -24,7 +24,7 @@
         size="icon-sm"
         :aria-label="closeLabel"
         :disabled="!closable"
-        :title="closable ? undefined : '保存或测试结束、结果核对之后才能关闭'"
+        :title="closable ? undefined : translate('保存或测试结束、结果核对之后才能关闭')"
         type="button"
         @click="emit('close')"
       >
@@ -37,6 +37,8 @@
   </Sheet>
 </template>
 <script setup lang="ts">
+import { translate } from './messages'
+
 import { computed, inject, type HTMLAttributes } from 'vue'
 import { DialogTitle } from 'reka-ui'
 import { X } from '@lucide/vue'

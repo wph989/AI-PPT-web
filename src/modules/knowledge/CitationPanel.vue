@@ -1,24 +1,26 @@
 <template>
-  <section class="citation-panel my-6 break-words" aria-label="当前引用状态">
+  <section
+    class="citation-panel my-6 break-words"
+    :aria-label="translate('knowledge.detail.citationStatus')"
+  >
     <Accordion v-model="panelExpanded">
-      <AccordionItem value="citations" title="当前引用状态">
+      <AccordionItem value="citations" :title="translate('knowledge.detail.citationStatus')">
         <div class="space-y-3">
-          <p class="text-xs text-muted-foreground">
-            按当前正文核对；演讲备注保留采用时的来源记录。
-          </p>
           <p v-if="list.busy && !quietly" class="text-sm text-muted-foreground" role="status">
-            正在核对引用状态…
+            {{ translate('knowledge.detail.checkingCitations') }}
           </p>
           <Alert v-else-if="list.error" tone="error">{{ list.error }}</Alert>
           <p v-else-if="!canRead" class="text-sm text-muted-foreground" role="status">
-            当前账号没有文稿引用读取权限。
+            {{ translate('knowledge.detail.citationDenied') }}
           </p>
           <template v-else-if="checkedAt">
             <p v-if="!list.items.length" class="text-sm text-muted-foreground" role="status">
-              当前正文没有来源引用。
+              {{ translate('knowledge.detail.noCitations') }}
             </p>
             <p v-else class="text-xs text-muted-foreground" role="status">
-              已核对 {{ list.items.length }} 条{{ list.nextCursor ? '，还有更多引用' : '' }} ·
+              {{ translate('knowledge.detail.verifiedCount', { count: list.items.length })
+              }}{{ list.nextCursor ? translate('knowledge.detail.moreCitationsRemain') : '' }}
+              ·
               {{ checkedAt }}
             </p>
             <ul class="divide-y divide-border/80">
@@ -42,7 +44,10 @@
                 </p>
                 <p class="text-xs text-muted-foreground">{{ item.location }}</p>
                 <Accordion>
-                  <AccordionItem value="claim" title="查看关联正文">
+                  <AccordionItem
+                    value="claim"
+                    :title="translate('knowledge.detail.viewCitedContent')"
+                  >
                     <p class="text-sm leading-relaxed text-foreground">{{ item.claim }}</p>
                   </AccordionItem>
                 </Accordion>
@@ -57,10 +62,10 @@
               :class="list.busy ? 'cursor-progress opacity-65' : ''"
               @click="check()"
             >
-              刷新引用状态
+              {{ translate('knowledge.detail.refreshCitations') }}
             </Button>
             <LoadMoreButton v-if="list.nextCursor" :aria-disabled="list.busy" @click="more">
-              加载更多引用
+              {{ translate('knowledge.detail.moreCitations') }}
             </LoadMoreButton>
           </div>
         </div>
@@ -69,6 +74,8 @@
   </section>
 </template>
 <script setup lang="ts">
+import { translate } from './messages'
+
 import {
   computed,
   onActivated,
@@ -103,10 +110,18 @@ const canRead = computed(
     )
 )
 const statuses: Record<Citation['status'], string> = {
-  valid: '当前引用有效',
-  needs_review: '待复核：正文或证据已变化',
-  source_removed: '来源已移除',
-  policy_changed: '来源权限或使用策略已变化',
+  get valid() {
+    return translate('knowledge.detail.citationValid')
+  },
+  get needs_review() {
+    return translate('knowledge.detail.citationReview')
+  },
+  get source_removed() {
+    return translate('knowledge.detail.citationRemoved')
+  },
+  get policy_changed() {
+    return translate('knowledge.detail.citationAccessChanged')
+  },
 }
 const panelExpanded = ref<string[]>([]),
   opened = computed(() => panelExpanded.value.includes('citations')),
@@ -124,7 +139,9 @@ const list = reactive(
   useAppendList<Citation>({
     canRead: readable,
     key: (item) => item.id,
-    failureText: '引用读取失败，请刷新重试。',
+    get failureText() {
+      return translate('knowledge.detail.citationReadFailed')
+    },
     async read(cursor) {
       const current = epoch
       const { deckId, revision, workspaceId } = props
@@ -141,7 +158,8 @@ const list = reactive(
           workspaceId,
         })
         if (!valid()) return none()
-        if (data.id !== workspaceId) throw new Error('团队授权范围不一致，请刷新重试。')
+        if (data.id !== workspaceId)
+          throw new Error(translate('knowledge.detail.teamScopeMismatch'))
         teamActions.value = data.actions
       }
       if (!canRead.value) {

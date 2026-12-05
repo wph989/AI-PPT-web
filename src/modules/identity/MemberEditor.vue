@@ -11,12 +11,12 @@
         tabindex="-1"
         class="text-base font-semibold text-foreground focus:outline-none"
       >
-        编辑成员
+        {{ translate('identity.editMember') }}
       </h3>
       <Button
         variant="ghost"
         size="icon-sm"
-        aria-label="关闭成员编辑"
+        :aria-label="translate('identity.close')"
         :disabled="!!closeReason"
         :title="closeReason || undefined"
         @click="close"
@@ -25,7 +25,8 @@
       </Button>
     </header>
     <p class="text-xs text-muted-foreground">
-      用户 ID <span class="font-mono text-foreground">{{ member.userId }}</span>
+      {{ translate('identity.userId') }}
+      <span class="font-mono text-foreground">{{ member.userId }}</span>
     </p>
     <Alert v-if="error" tone="error">{{ error }}</Alert>
     <Alert v-if="notice" tone="info" role="status">{{ notice }}</Alert>
@@ -34,11 +35,14 @@
         :disabled="busy || unknown"
         class="space-y-4 rounded-xl border border-border bg-card p-4"
       >
-        <legend class="px-1 text-xs font-semibold text-foreground">成员状态与角色</legend>
-        <div class="max-w-xs space-y-1.5">
-          <label :for="statusId" class="block text-xs font-medium text-muted-foreground">
-            成员状态
-          </label>
+        <legend class="px-1 text-xs font-semibold text-foreground">
+          {{ translate('identity.memberStatusAndRoles') }}
+        </legend>
+        <FormField
+          class="max-w-xs space-y-1.5"
+          :id="statusId"
+          :label="translate('identity.memberStatus')"
+        >
           <Select
             :id="statusId"
             v-model="status"
@@ -46,7 +50,7 @@
             :disabled="busy || unknown"
             class="w-full"
           />
-        </div>
+        </FormField>
         <CheckboxGroup
           v-model="roleIds"
           :options="assignableRoleOptions"
@@ -54,19 +58,24 @@
           class="flex-row flex-wrap gap-x-5 gap-y-2"
         />
       </fieldset>
-      <p class="text-xs text-muted-foreground">停用会清除该团队角色；重新启用时请明确选择角色。</p>
+      <p class="text-xs text-muted-foreground">{{ translate('identity.disableClearsRoles') }}</p>
       <div class="flex flex-wrap items-center gap-2.5">
         <Button :disabled="!!saveReason" :title="saveReason || undefined" type="submit" size="sm">
-          保存成员
+          {{ translate('identity.saveMember') }}
         </Button>
         <Button variant="outline" size="sm" :disabled="busy" @click="draft.load()">
-          {{ unknown ? '核对成员结果' : '读取当前成员并保留草稿' }}
+          {{
+            unknown
+              ? translate('identity.verifyMember')
+              : translate('identity.reloadMemberKeepDraft')
+          }}
         </Button>
       </div>
     </form>
   </section>
 </template>
 <script setup lang="ts">
+import FormField from '@/components/ui/FormField.vue'
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, useId, watch } from 'vue'
 import type { Membership, MembershipPatch } from '@aippt/protocol/types'
 import { X } from '@lucide/vue'
@@ -79,6 +88,7 @@ import { useSession } from './session'
 import type { IdentityPage } from './use-identity-page'
 import type { TeamMembers } from './use-team-members'
 import { sameIds, useVersionedDraft } from '../shared/versioned-draft'
+import { translate } from './messages'
 
 /**
  * 在成员表下方原位编辑一位成员的状态和团队角色。与页面共用一把操作锁。
@@ -99,8 +109,18 @@ const heading = ref<HTMLElement>(),
 const status = ref(props.member.status),
   roleIds = ref([...props.member.roleIds])
 const statusOptions = [
-  { label: '已启用', value: 'active' as const },
-  { label: '已停用', value: 'disabled' as const },
+  {
+    get label() {
+      return translate('identity.enabled')
+    },
+    value: 'active' as const,
+  },
+  {
+    get label() {
+      return translate('identity.disabled')
+    },
+    value: 'disabled' as const,
+  },
 ]
 const teamId = props.member.workspaceId,
   path = `/workspaces/${teamId}/members/${props.member.userId}`
@@ -119,31 +139,44 @@ const draft = useVersionedDraft<Membership, MembershipPatch>({
       ? !current.roleIds.length
       : sameIds(sent.roleIds ?? [], current.roleIds)),
   describe: (current) =>
-    `当前状态：${current.status === 'active' ? '已启用' : '已停用'}；当前角色：${current.roleIds.map(props.team.roleName).join('、') || '无'}。草稿已保留。`,
+    translate('identity.currentMemberState', {
+      get status() {
+        return translate(current.status === 'active' ? 'identity.enabled' : 'identity.disabled')
+      },
+      roles: current.roleIds.map(props.team.roleName).join('、') || translate('identity.noRole'),
+    }),
   texts: {
-    readFailed: '成员读取失败',
-    writeFailed: '成员保存失败',
-    confirmed: '已核对：当前成员与发送内容一致。',
-    unknown: '尚未确认成员变更，请核对当前成员。',
+    get readFailed() {
+      return translate('identity.memberReadFailed')
+    },
+    get writeFailed() {
+      return translate('identity.memberSaveFailed')
+    },
+    get confirmed() {
+      return translate('identity.memberChangeConfirmed')
+    },
+    get unknown() {
+      return translate('identity.verifyMemberResult')
+    },
   },
 })
 const { etag, busy, unknown, error, notice } = draft
 
 const saveReason = computed(() => {
-  if (busy.value) return '正在处理，请稍候'
-  if (unknown.value) return '上次变更的结果待核对，请先核对'
-  return etag.value ? '' : '手里的版本已失效，请先读取当前成员'
+  if (busy.value) return translate('identity.processing')
+  if (unknown.value) return translate('identity.memberSaveReason')
+  return etag.value ? '' : translate('identity.reloadMemberKeepDraft')
 })
 const closeReason = computed(() => {
-  if (busy.value) return '正在处理，完成后才能关闭'
-  return unknown.value ? '成员变更的结果待核对，核对后才能关闭' : ''
+  if (busy.value) return translate('identity.processingCloseReason')
+  return unknown.value ? translate('identity.memberEditCloseReason') : ''
 })
 function close() {
   if (!closeReason.value) emit('close')
 }
 watch(
   unknown,
-  (value) => emit('locked', value ? '成员变更的结果待核对，请先在成员编辑里核对' : ''),
+  (value) => emit('locked', value ? translate('identity.memberEditCloseReason') : ''),
   { flush: 'sync' }
 )
 
@@ -166,13 +199,13 @@ async function save() {
         schema: 'Membership',
       }),
     // 改的是自己：按新的成员身份重读会话和团队，旧授权下读到的内容先收起（本编辑区随面板一起卸载）。
-    self ? () => props.team.selfChanged(teamId, '成员已保存。') : undefined
+    self ? () => props.team.selfChanged(teamId, translate('identity.memberSaved')) : undefined
   )
   if (!saved || self) return
   status.value = saved.data.status
   roleIds.value = [...saved.data.roleIds]
   props.team.replaceMember(saved.data)
-  notice.value = '成员已保存。'
+  notice.value = translate('identity.memberSaved')
 }
 onMounted(async () => {
   await draft.load(true)

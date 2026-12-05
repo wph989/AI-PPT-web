@@ -7,17 +7,20 @@
   >
     <div class="space-y-5">
       <header class="flex items-center justify-between gap-4 border-b border-border pb-4">
-        <h3
+        <DialogTitle
+          as="h3"
           id="credential-editor-title"
           tabindex="-1"
           class="text-lg font-semibold text-foreground focus:outline-none"
         >
-          {{ userId ? '本地登录设置' : '创建本地账号' }}
-        </h3>
+          {{
+            translate(userId ? 'identity.credentialSettings' : 'identity.createLocalAccountTitle')
+          }}
+        </DialogTitle>
         <Button
           variant="ghost"
           size="icon-sm"
-          aria-label="关闭"
+          :aria-label="translate('identity.close')"
           :disabled="!!closeReason"
           :title="closeReason || undefined"
           @click="close"
@@ -29,8 +32,8 @@
       <Alert v-if="unknown" tone="warning" role="status">
         {{
           userId
-            ? '保存结果尚未确认。请先核对登录设置。'
-            : '创建结果尚未确认。请重试原创建请求完成核对。'
+            ? translate('identity.updateRequestUnconfirmed')
+            : translate('identity.createRequestUnconfirmed')
         }}
       </Alert>
       <Button
@@ -40,59 +43,75 @@
         :disabled="busy"
         @click="read"
       >
-        {{ unknown ? '核对登录设置' : '重新读取登录设置' }}
+        {{
+          unknown
+            ? translate('identity.verifyLoginSettings')
+            : translate('identity.reloadLoginSettings')
+        }}
       </Button>
       <form class="space-y-4" @submit.prevent="save">
-        <div v-if="!userId" class="space-y-1.5">
-          <label :for="displayNameId" class="block text-sm font-medium text-foreground">姓名</label>
-          <Input
-            :id="displayNameId"
-            v-model="displayName"
-            maxlength="80"
-            :disabled="busy || unknown"
-          />
-        </div>
-        <div class="space-y-1.5">
-          <label :for="loginNameId" class="block text-sm font-medium text-foreground"
-            >登录账号</label
-          >
-          <Input
-            :id="loginNameId"
-            v-model="loginName"
-            autocomplete="off"
-            maxlength="80"
-            :disabled="busy || unknown"
-          />
-          <p class="text-xs text-muted-foreground">
-            3—80位英文字母、数字、点、下划线、@或连字符，不区分大小写。
-          </p>
-        </div>
-        <div class="space-y-1.5">
-          <label :for="passwordId" class="block text-sm font-medium text-foreground">
-            {{ userId ? '设置新密码' : '密码' }}
-          </label>
-          <Input
-            :id="passwordId"
-            v-model="password"
-            type="password"
-            show-password
-            autocomplete="new-password"
-            maxlength="128"
-            :disabled="busy || unknown"
-          />
-          <p class="text-xs text-muted-foreground">
-            12—128个字符。{{ userId ? '留空保留当前密码。' : '创建后通过“分配角色”授予业务权限。' }}
-          </p>
-        </div>
+        <FormField v-if="!userId" :id="displayNameId" :label="translate('identity.name')">
+          <template #default="{ describedBy }">
+            <Input
+              :id="displayNameId"
+              v-model="displayName"
+              :aria-describedby="describedBy"
+              maxlength="80"
+              :disabled="busy || unknown"
+            />
+          </template>
+        </FormField>
+        <FormField
+          :id="loginNameId"
+          :label="translate('identity.loginAccount')"
+          :description="translate('identity.loginAccountPolicy')"
+        >
+          <template #default="{ describedBy }">
+            <Input
+              :id="loginNameId"
+              v-model="loginName"
+              :aria-describedby="describedBy"
+              autocomplete="off"
+              maxlength="80"
+              :disabled="busy || unknown"
+            />
+          </template>
+        </FormField>
+        <FormField
+          :id="passwordId"
+          :label="translate(userId ? 'identity.setNewPassword' : 'identity.password')"
+          :description="
+            translate(userId ? 'identity.passwordKeepHint' : 'identity.passwordRoleHint')
+          "
+        >
+          <template #default="{ describedBy }">
+            <Input
+              :id="passwordId"
+              v-model="password"
+              :aria-describedby="describedBy"
+              type="password"
+              show-password
+              autocomplete="new-password"
+              maxlength="128"
+              :disabled="busy || unknown"
+            />
+          </template>
+        </FormField>
         <Checkbox v-if="userId" v-model="enabled" :disabled="busy || unknown">
-          启用本地登录
+          {{ translate('identity.enableLocalLogin') }}
         </Checkbox>
         <p v-if="userId" class="text-xs leading-relaxed text-muted-foreground">
-          此操作可恢复该用户的登录身份，并以该身份访问其资料。保存后现有登录会话将退出。
+          {{ translate('identity.localLoginNotice') }}
         </p>
         <div class="pt-1">
           <Button type="submit" :disabled="!!submitReason" :title="submitReason || undefined">
-            {{ unknown && !userId ? '重试原创建请求' : userId ? '保存登录设置' : '创建账号' }}
+            {{
+              unknown && !userId
+                ? translate('identity.retryOriginalCreate')
+                : userId
+                  ? translate('identity.saveLoginSettings')
+                  : translate('identity.createAccount')
+            }}
           </Button>
         </div>
       </form>
@@ -100,15 +119,18 @@
   </Sheet>
 </template>
 <script setup lang="ts">
+import { DialogTitle } from 'reka-ui'
 import { computed, onMounted, ref, useId } from 'vue'
 import type { LocalCredentialStatus, PlatformUserStatus } from '@aippt/protocol/types'
 import { X } from '@lucide/vue'
 import Alert from '@/components/ui/Alert.vue'
 import Button from '@/components/ui/Button.vue'
 import Checkbox from '@/components/ui/Checkbox.vue'
+import FormField from '@/components/ui/FormField.vue'
 import Input from '@/components/ui/Input.vue'
 import Sheet from '@/components/ui/Sheet.vue'
 import { api, ApiError, isOutcomeUnknown } from '../shared/api'
+import { translate } from './messages'
 
 /**
  * 创建本地账号，或修改已有账号的本地登录设置（登录账号、密码、是否启用）。
@@ -136,23 +158,25 @@ let etag: string | null = null,
 
 /** 表单内容不能提交的原因；可以提交时为空。 */
 const invalidReason = computed(() => {
-  if (!props.userId && !displayName.value.trim()) return '请填写姓名'
+  if (!props.userId && !displayName.value.trim()) return translate('identity.fillName')
   if (!/^[a-z0-9][a-z0-9._@-]{2,79}$/i.test(loginName.value))
-    return '登录账号须为 3—80 位英文字母、数字、点、下划线、@ 或连字符'
+    return translate('identity.invalidLoginAccount')
   // 修改时密码留空表示保留当前密码。
   if (props.userId && !password.value) return ''
-  return password.value.length >= 12 ? '' : '密码须为 12—128 个字符'
+  return password.value.length >= 12 ? '' : translate('identity.invalidPassword')
 })
 const submitReason = computed(() => {
-  if (props.userId && !loaded.value) return '请先读取当前登录设置'
-  if (props.userId && unknown.value) return '保存结果待核对，请先核对登录设置'
+  if (props.userId && !loaded.value) return translate('identity.readLoginSettingsFirst')
+  if (props.userId && unknown.value) return translate('identity.loginSettingsUnknown')
   return invalidReason.value
 })
 const closeReason = computed(() => {
-  if (busy.value) return '正在处理，完成后才能关闭'
+  if (busy.value) return translate('identity.processingCloseReason')
   if (!unknown.value) return ''
   // 结果未确认时留住内存里的原请求和密码：关掉就丢了用同一请求核对所需的内容。
-  return props.userId ? '保存结果待核对，请先核对登录设置' : '创建结果待确认，请先重试原创建请求'
+  return props.userId
+    ? translate('identity.loginSettingsUnknown')
+    : translate('identity.createRequestUnconfirmed')
 })
 function close() {
   if (closeReason.value) return
@@ -175,7 +199,8 @@ async function read() {
     unknown.value = false
     password.value = ''
   } catch (failure) {
-    error.value = failure instanceof Error ? failure.message : '读取本地登录设置失败'
+    error.value =
+      failure instanceof Error ? failure.message : translate('identity.loginSettingsReadFailed')
   } finally {
     busy.value = false
   }
@@ -186,7 +211,7 @@ async function save() {
   error.value = ''
   try {
     if (props.userId) {
-      if (!etag) throw new Error('请先读取当前登录设置')
+      if (!etag) throw new Error(translate('identity.readLoginSettingsFirst'))
       await api.request<LocalCredentialStatus>(`/platform/users/${props.userId}/local-login`, {
         method: 'PUT',
         schema: 'LocalCredentialStatus',
@@ -215,7 +240,8 @@ async function save() {
     emit('changed')
     emit('close')
   } catch (failure) {
-    error.value = failure instanceof Error ? failure.message : '保存本地登录设置失败'
+    error.value =
+      failure instanceof Error ? failure.message : translate('identity.saveLoginSettingsFailed')
     // 没有确定答复时冻结表单；版本冲突（412）同样先读回当前设置，不在过期内容上继续改。
     unknown.value =
       isOutcomeUnknown(failure) || (failure instanceof ApiError && failure.status === 412)

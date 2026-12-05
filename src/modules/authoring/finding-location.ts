@@ -1,3 +1,4 @@
+import { translate } from './messages'
 import type { DocumentModel, Finding } from '@aippt/protocol/types'
 import { indexElements } from '@aippt/protocol/model'
 
@@ -22,9 +23,26 @@ export function findingLocation(
     finding.inputVersionId !== versionId ||
     (model && finding.basis.contentRevision !== model.contentRevision)
   )
-    return { label: '旧版本结果，请重新检查', available: false }
-  if (finding.target.scope === 'deck') return { label: '整份文稿', available: false }
-  if (!model) return { label: '等待当前正文', available: false }
+    return {
+      get label() {
+        return translate('旧版本结果，请重新检查')
+      },
+      available: false,
+    }
+  if (finding.target.scope === 'deck')
+    return {
+      get label() {
+        return translate('整份文稿')
+      },
+      available: false,
+    }
+  if (!model)
+    return {
+      get label() {
+        return translate('等待当前正文')
+      },
+      available: false,
+    }
   const pages = finding.target.pageIds ?? []
   const objects = finding.target.objectIds ?? []
   const elements = indexElements(model)
@@ -32,9 +50,15 @@ export function findingLocation(
     pages.length > 0 &&
     pages.every((id) => model.slideOrder.includes(id)) &&
     objects.every((id) => elements.has(id) && pages.includes(elements.get(id)!.page.slideId))
-  if (!valid) return { label: '目标已变化，请重新检查', available: false }
+  if (!valid)
+    return {
+      get label() {
+        return translate('目标已变化，请重新检查')
+      },
+      available: false,
+    }
   return {
-    label: `${pages.map((id) => `第 ${model.slideOrder.indexOf(id) + 1} 页`).join('、')}${objects.length ? ` · ${objects.length} 个对象` : ''}`,
+    label: `${pages.map((id) => translate('第 {value1} 页', { value1: model.slideOrder.indexOf(id) + 1 })).join('、')}${objects.length ? translate(' · {value1} 个对象', { value1: objects.length }) : ''}`,
     available: true,
   }
 }

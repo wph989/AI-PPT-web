@@ -15,10 +15,10 @@
           tabindex="-1"
           class="text-lg font-semibold tracking-tight text-foreground focus:outline-none"
         >
-          {{ task ? taskCapabilityLabel(task.capability) : '任务详情' }}
+          {{ task ? taskCapabilityLabel(task.capability) : translate('task.label.detail') }}
         </h2>
         <Accordion v-model="idExpanded">
-          <AccordionItem value="id" title="任务身份">
+          <AccordionItem value="id" :title="translate('task.label.identity')">
             <span class="break-all font-mono text-xs text-muted-foreground">{{ taskId }}</span>
           </AccordionItem>
         </Accordion>
@@ -30,7 +30,7 @@
           :disabled="detail.loading || controls.sending"
           @click="refresh"
         >
-          刷新任务详情
+          {{ translate('task.label.refreshDetails') }}
         </Button>
         <Button
           v-if="closable"
@@ -40,98 +40,121 @@
           :title="closeReason || undefined"
           @click="emit('close')"
         >
-          返回任务列表
+          {{ translate('task.label.backToList') }}
         </Button>
         <Badge v-if="task" :tone="taskStateTones[task.state]">
           {{ taskStateLabels[task.state] }}
         </Badge>
       </div>
     </header>
-    <p class="sr-only" role="status">{{ detail.loading ? '正在核对任务详情…' : '' }}</p>
-    <Alert v-if="!canRead" tone="warning" role="status">当前没有读取任务的权限。</Alert>
+    <p class="sr-only" role="status">
+      {{ detail.loading ? translate('task.label.verifyingDetails') : '' }}
+    </p>
+    <Alert v-if="!canRead" tone="warning" role="status">{{
+      translate('task.label.readDenied')
+    }}</Alert>
     <Alert v-else-if="!canControl" tone="info" role="status">
-      当前账号可查看任务，暂停、恢复、重试或取消需要任务控制权限。
+      {{ translate('task.label.controlPermission') }}
     </Alert>
     <Alert v-if="records.error" tone="error">
       <div class="flex flex-wrap items-center justify-between gap-2">
         <span>{{ records.error }}</span>
-        <Button variant="outline" size="sm" @click="records.sync">重新读取控制记录</Button>
+        <Button variant="outline" size="sm" @click="records.sync">
+          {{ translate('task.label.reloadCommands') }}
+        </Button>
       </div>
     </Alert>
     <Alert v-if="controls.error" tone="error">{{ controls.error }}</Alert>
     <Alert v-if="controls.notice" tone="info" role="status">{{ controls.notice }}</Alert>
     <Alert v-if="detail.error" tone="error">{{ detail.error }}</Alert>
-    <p v-if="!task && detail.loading" class="text-sm text-muted-foreground">正在读取任务…</p>
+    <p v-if="!task && detail.loading" class="text-sm text-muted-foreground">
+      {{ translate('task.label.loadingTasks') }}
+    </p>
     <template v-if="task">
-      <p class="text-sm text-muted-foreground">{{ formatDateTime(task.createdAt) }} 创建</p>
+      <p class="text-sm text-muted-foreground">
+        {{ formatDateTime(task.createdAt) }} {{ translate('task.label.createdSuffix') }}
+      </p>
       <Accordion v-model="diagExpanded">
-        <AccordionItem value="diagnostics" title="执行诊断与检查点">
+        <AccordionItem value="diagnostics" :title="translate('task.label.diagnostics')">
           <!-- 检查点有效不代表已结束的任务可以恢复；能做什么始终以服务端给出的可用操作为准。 -->
           <div class="space-y-3">
             <dl
               class="checkpoint-grid grid grid-cols-[repeat(auto-fit,minmax(170px,1fr))] gap-4 text-sm"
             >
               <div>
-                <dt class="text-xs text-muted-foreground">检查点</dt>
+                <dt class="text-xs text-muted-foreground">
+                  {{ translate('task.label.checkpoint') }}
+                </dt>
                 <dd class="mt-1 break-words text-foreground">
                   {{ checkpointText }}
                   <small v-if="task.checkpoint" class="block text-xs text-muted-foreground">
-                    保存于 {{ formatDateTime(task.checkpoint.createdAt) }}
+                    {{ translate('task.label.savedAt') }}
+                    {{ formatDateTime(task.checkpoint.createdAt) }}
                   </small>
                 </dd>
               </div>
               <div>
-                <dt class="text-xs text-muted-foreground">输入快照版本</dt>
+                <dt class="text-xs text-muted-foreground">
+                  {{ translate('task.label.inputSnapshot') }}
+                </dt>
                 <dd class="mt-1 text-foreground">{{ task.planVersion }}</dd>
               </div>
               <div>
-                <dt class="text-xs text-muted-foreground">当前任务尝试</dt>
+                <dt class="text-xs text-muted-foreground">{{ translate('task.label.attempt') }}</dt>
                 <dd class="mt-1 text-foreground">{{ task.attemptNumber }}</dd>
               </div>
               <div>
-                <dt class="text-xs text-muted-foreground">处理器</dt>
+                <dt class="text-xs text-muted-foreground">
+                  {{ translate('task.label.processor') }}
+                </dt>
                 <dd class="mt-1 break-words text-foreground">{{ task.handlerVersion }}</dd>
               </div>
             </dl>
-            <p class="text-xs text-muted-foreground">
-              任务身份在重连后保持，状态始终向服务端重新读取。控制请求已受理不代表暂停或取消已经完成。
-            </p>
           </div>
         </AccordionItem>
       </Accordion>
       <Progress
         :percentage="progressPercentage"
         :status="task.state === 'failed' ? 'exception' : undefined"
-        aria-label="已完成执行记录"
+        :aria-label="translate('task.label.completedLabel')"
       />
       <p class="text-sm text-foreground" role="status">
-        已完成 {{ task.progress.completedUnits }} / {{ task.progress.totalUnits ?? '待确定' }}
-        个执行记录
+        {{
+          translate('task.label.completedUnits', {
+            completed: task.progress.completedUnits,
+            total: task.progress.totalUnits ?? translate('task.label.undetermined'),
+          })
+        }}
       </p>
       <p v-if="task.progress.message" class="text-sm text-muted-foreground">
         {{ task.progress.message }}
       </p>
       <Alert v-if="detail.connectionLost" tone="warning" role="status">
-        实时通知已断开，仍定期按原任务身份核对；可刷新任务详情。
+        {{ translate('task.label.disconnected') }}
       </Alert>
       <Alert v-if="task.waitReason" tone="info">{{ taskWaitMessage(task, canOpenDeck) }}</Alert>
       <div v-if="task.deckId && canOpenDeck">
-        <Button size="sm" @click="emit('openDeck', task.deckId)">打开关联文稿</Button>
+        <Button size="sm" @click="emit('openDeck', task.deckId)">{{
+          translate('task.label.openDeck')
+        }}</Button>
       </div>
       <Alert v-if="task.waitEpisode" tone="info" role="status">
         <p v-if="task.waitEpisode.clockState === 'suspended'">
-          等待计时已暂停，恢复后继续使用剩余时间。
+          {{ translate('task.label.waitPaused') }}
         </p>
-        <p v-else-if="task.waitEpisode.clockState === 'expired'">人工等待已到期。</p>
+        <p v-else-if="task.waitEpisode.clockState === 'expired'">
+          {{ translate('task.label.waitExpired') }}
+        </p>
         <p v-else-if="task.waitEpisode.clockState === 'counting' && task.waitEpisode.expiryDueAt">
-          等待截止：{{ formatDateTime(task.waitEpisode.expiryDueAt) }}
+          {{ translate('task.label.waitDeadline') }}
+          {{ formatDateTime(task.waitEpisode.expiryDueAt) }}
         </p>
-        <p v-if="task.waitEpisode.warningAt">等待已达到告警时间，请处理所需条件。</p>
+        <p v-if="task.waitEpisode.warningAt">{{ translate('task.label.waitWarning') }}</p>
       </Alert>
       <Alert v-if="task.error" tone="error">{{ task.error.message }}</Alert>
       <Alert v-if="controls.unsettled" tone="warning">
         <div class="flex flex-wrap items-center justify-between gap-2">
-          <span>上次控制结果待确认。先核对回执，再继续操作。</span>
+          <span>{{ translate('task.label.verifyReceipt') }}</span>
           <Button
             variant="secondary"
             size="sm"
@@ -139,7 +162,7 @@
             :title="controls.blocked || undefined"
             @click="controls.retry"
           >
-            核对并重试
+            {{ translate('task.label.verifyRetry') }}
           </Button>
         </div>
       </Alert>
@@ -154,7 +177,7 @@
           :title="controls.blocked || undefined"
           @click="controls.request(action)"
         >
-          {{ taskActionLabels[action] }}任务
+          {{ translate('task.label.actionTask', { action: taskActionLabels[action] }) }}
         </Button>
       </div>
       <Dialog
@@ -166,24 +189,31 @@
         @dismiss="controls.dismissCancel"
       >
         <div class="space-y-4">
-          <h2
+          <DialogTitle
+            as="h2"
             id="cancel-heading"
             tabindex="-1"
             class="text-lg font-semibold text-foreground focus:outline-none"
           >
-            取消这个任务？
-          </h2>
-          <p class="text-sm text-muted-foreground">已保存的内容会保留，尚未完成的执行将停止。</p>
+            {{ translate('task.label.cancelTask') }}
+          </DialogTitle>
+          <p class="text-sm text-muted-foreground">{{ translate('task.label.cancelHint') }}</p>
           <div class="flex flex-wrap items-center justify-end gap-2 pt-2">
-            <Button variant="destructive" @click="controls.confirmCancel">确认取消</Button>
-            <Button variant="outline" autofocus @click="controls.dismissCancel">返回</Button>
+            <Button variant="destructive" @click="controls.confirmCancel">{{
+              translate('task.label.confirmCancel')
+            }}</Button>
+            <Button variant="outline" autofocus @click="controls.dismissCancel">{{
+              translate('task.label.back')
+            }}</Button>
           </div>
         </div>
       </Dialog>
       <div class="space-y-2 pt-3">
-        <h3 class="text-sm font-semibold text-foreground">执行记录</h3>
+        <h3 class="text-sm font-semibold text-foreground">
+          {{ translate('task.label.executionRecords') }}
+        </h3>
         <p v-if="detail.stepsBusy" class="text-sm text-muted-foreground" role="status">
-          正在读取执行记录…
+          {{ translate('task.label.loadingExecutions') }}
         </p>
         <Alert v-if="detail.stepsError" tone="error">
           <div class="flex flex-wrap items-center justify-between gap-2">
@@ -194,7 +224,7 @@
               :disabled="detail.stepsBusy || detail.loading"
               @click="refresh"
             >
-              重新读取执行记录
+              {{ translate('task.label.reloadExecutions') }}
             </Button>
           </div>
         </Alert>
@@ -202,7 +232,7 @@
           v-if="!detail.steps.length && !detail.stepsError && !detail.stepsBusy && !detail.loading"
           class="text-sm text-muted-foreground"
         >
-          当前尚无执行记录。
+          {{ translate('task.label.noExecutions') }}
         </p>
         <ol v-if="detail.steps.length" class="divide-y divide-border/80">
           <li
@@ -210,9 +240,15 @@
             :key="step.id"
             class="flex flex-wrap items-center justify-between gap-4 py-2.5 text-sm"
           >
-            <span class="font-medium text-foreground">执行记录 {{ index + 1 }}</span>
+            <span class="font-medium text-foreground"
+              >{{ translate('task.label.executionRecords') }} {{ index + 1 }}</span
+            >
             <span class="text-muted-foreground">
-              {{ step.state === 'invalidated' ? '执行资格已失效' : taskStateLabels[step.state] }}
+              {{
+                step.state === 'invalidated'
+                  ? translate('task.label.invalidated')
+                  : taskStateLabels[step.state]
+              }}
             </span>
             <small v-if="step.error" class="basis-full text-xs text-destructive">
               {{ step.error.message }}
@@ -224,26 +260,28 @@
           :disabled="detail.stepsBusy || detail.loading"
           @click="detail.moreSteps"
         >
-          加载更多执行记录
+          {{ translate('task.label.moreExecutions') }}
         </LoadMoreButton>
       </div>
       <div class="space-y-2 pt-3">
-        <h3 class="text-sm font-semibold text-foreground">控制记录</h3>
+        <h3 class="text-sm font-semibold text-foreground">
+          {{ translate('task.label.commandRecords') }}
+        </h3>
         <p v-if="!task.controlReceipts.length" class="text-sm text-muted-foreground">
-          暂无控制记录。
+          {{ translate('task.label.noCommands') }}
         </p>
         <template v-else>
           <!-- 回执记的是受理那一刻的状态：重放同一条命令得到的仍是原回执，不能当成任务现在的状态。 -->
           <p class="text-xs text-muted-foreground">
-            控制回执保留请求受理时的状态；当前执行状态以任务详情为准。
+            {{ translate('task.label.receiptHint') }}
           </p>
           <ul class="receipt-list space-y-2 pl-5 text-sm break-words list-disc">
             <li v-for="receipt in task.controlReceipts" :key="receipt.id">
-              <strong>{{ taskActionLabels[receipt.action] }}</strong> · 受理时：{{
-                taskReceiptLabels[receipt.status]
-              }}
+              <strong>{{ taskActionLabels[receipt.action] }}</strong>
+              {{ translate('task.label.acceptedAt') }}{{ taskReceiptLabels[receipt.status] }}
               <small class="block text-xs text-muted-foreground">
-                {{ receipt.id }} · {{ taskStateLabels[receipt.taskState] }} · 修订
+                {{ receipt.id }} · {{ taskStateLabels[receipt.taskState] }}
+                {{ translate('task.label.revision') }}
                 {{ receipt.taskRevision }}
               </small>
               <p v-if="receipt.reason" class="mt-0.5 text-xs text-muted-foreground">
@@ -259,6 +297,7 @@
 <script setup lang="ts">
 import { computed, onMounted, ref } from 'vue'
 import type { Task, TaskAction } from '@aippt/protocol/types'
+import { DialogTitle } from 'reka-ui'
 import Accordion from '@/components/ui/Accordion.vue'
 import AccordionItem from '@/components/ui/AccordionItem.vue'
 import Alert from '@/components/ui/Alert.vue'
@@ -285,6 +324,7 @@ import {
   type TaskControlRecords,
 } from './use-task-controls'
 import { useTaskDetail } from './use-task-detail'
+import { useLocale } from './messages'
 
 /**
  * 一项任务的详情：进度、等待原因、可用的控制、执行记录和控制记录。
@@ -315,6 +355,7 @@ const emit = defineEmits<{
 }>()
 
 const { ownerId, canRead, canControl, canOpenDeck } = useTaskAccess()
+const { translate } = useLocale()
 const records = props.records ?? useTaskControlRecords(ownerId, () => canRead.value)
 const heading = ref<HTMLElement>(),
   actionRow = ref<HTMLElement>()
@@ -351,13 +392,13 @@ const progressPercentage = computed(() => {
 
 const checkpointText = computed(() => {
   const checkpoint = task.value?.checkpoint
-  if (!checkpoint) return '尚无检查点'
-  return checkpoint.valid ? '已保存' : '执行资格已失效'
+  if (!checkpoint) return translate('task.label.noCheckpoint')
+  return translate(checkpoint.valid ? 'task.label.checkpointSaved' : 'task.label.invalidated')
 })
 /** 现在不能返回列表的原因：控制还没有着落时离开，回来就找不到它了。 */
 const closeReason = computed(() => {
-  if (controls.sending) return '正在处理，请稍候'
-  return controls.unsettled ? '上次控制结果待确认，请先核对' : ''
+  if (controls.sending) return translate('task.label.controlBusy')
+  return controls.unsettled ? translate('task.label.controlUnsettled') : ''
 })
 /** 详情里的“取消任务”按钮：确认窗口关闭后焦点回到它上面。 */
 const cancelButton = () =>

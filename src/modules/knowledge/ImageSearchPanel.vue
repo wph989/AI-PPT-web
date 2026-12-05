@@ -4,13 +4,12 @@
     aria-labelledby="image-search-heading"
   >
     <div>
-      <h3 id="image-search-heading" class="text-sm font-semibold text-foreground">查找配图</h3>
-      <p class="mt-1 text-xs text-muted-foreground">
-        在当前选择的来源中检索，确认许可后下载、插入或替换页面图片。
-      </p>
+      <h3 id="image-search-heading" class="text-sm font-semibold text-foreground">
+        {{ translate('knowledge.detail.findImages') }}
+      </h3>
     </div>
     <p v-if="!allowed" class="text-sm text-muted-foreground" role="status">
-      当前账号没有图片检索权限。
+      {{ translate('knowledge.detail.imageSearchDenied') }}
     </p>
     <template v-else>
       <Alert
@@ -18,21 +17,22 @@
         tone="warning"
         role="status"
       >
-        图片来源均未开启，请先在资料与配图设置中选择来源。
+        {{ translate('knowledge.detail.enableImageSources') }}
       </Alert>
       <form class="flex flex-col gap-3" @submit.prevent="search">
-        <div class="space-y-1.5">
-          <label :for="queryInputId" class="block text-xs font-medium text-muted-foreground">
-            配图关键词
-          </label>
+        <FormField
+          class="space-y-1.5"
+          :id="queryInputId"
+          :label="translate('knowledge.detail.imageQuery')"
+        >
           <Input
             :id="queryInputId"
             v-model="query"
             maxlength="2000"
             :disabled="busy || !!command"
-            placeholder="描述需要的图片内容"
+            :placeholder="translate('knowledge.detail.imageQueryPlaceholder')"
           />
-        </div>
+        </FormField>
         <div>
           <Button
             size="sm"
@@ -40,16 +40,22 @@
             :disabled="!!searchReason"
             :title="searchReason || undefined"
           >
-            搜索配图
+            {{ translate('knowledge.detail.searchImages') }}
           </Button>
         </div>
       </form>
-      <p v-if="busy" class="text-sm text-muted-foreground" role="status">正在处理配图请求…</p>
+      <p v-if="busy" class="text-sm text-muted-foreground" role="status">
+        {{ translate('knowledge.detail.processingImage') }}
+      </p>
       <Alert v-if="error" tone="error">{{ error }}</Alert>
       <p v-if="notice" class="text-sm text-muted-foreground" role="status">{{ notice }}</p>
       <div v-if="command" class="flex flex-wrap items-center gap-2">
         <Button variant="secondary" size="sm" :disabled="busy" @click="reconcile">
-          {{ command.accepted ? '刷新配图状态' : '核对原配图请求' }}
+          {{
+            command.accepted
+              ? translate('knowledge.detail.refreshImage')
+              : translate('knowledge.detail.verifyImageRequest')
+          }}
         </Button>
         <Button
           v-if="
@@ -60,7 +66,7 @@
           :disabled="busy"
           @click="resetSearch"
         >
-          重新搜索
+          {{ translate('knowledge.detail.searchAgain') }}
         </Button>
         <Button
           v-if="selection && ['preparing', 'ready'].includes(selection.state)"
@@ -69,14 +75,15 @@
           :disabled="busy || !canEdit"
           @click="cancelSelection"
         >
-          取消选择
+          {{ translate('knowledge.detail.cancelSelection') }}
         </Button>
       </div>
       <template v-if="result">
-        <div class="space-y-1.5">
-          <label for="image-purpose" class="block text-xs font-medium text-muted-foreground">
-            图片用途
-          </label>
+        <FormField
+          class="space-y-1.5"
+          id="image-purpose"
+          :label="translate('knowledge.detail.imagePurpose')"
+        >
           <Select
             id="image-purpose"
             v-model="purpose"
@@ -84,20 +91,20 @@
             :disabled="busy || command?.kind === 'selection' || !canEdit"
             class="w-full"
           />
-        </div>
+        </FormField>
         <Alert v-for="warning in result.warnings" :key="warning" tone="warning">
           {{ warning }}
         </Alert>
         <Alert v-if="result.failure" tone="error">{{ result.failure.message }}</Alert>
         <p v-if="result.outcome === 'empty'" class="text-sm text-muted-foreground" role="status">
-          当前来源没有匹配图片。
+          {{ translate('knowledge.detail.noImages') }}
         </p>
         <p
           v-if="['queued', 'running'].includes(result.status)"
           class="text-sm text-muted-foreground"
           role="status"
         >
-          图片检索尚未完成，请刷新状态。
+          {{ translate('knowledge.detail.imageSearchPending') }}
         </p>
         <ol class="space-y-3">
           <li
@@ -108,13 +115,15 @@
             <strong class="block font-semibold text-foreground">{{ hit.title }}</strong>
             <p class="text-foreground">{{ hit.excerpt }}</p>
             <p class="text-xs text-muted-foreground">
-              许可：{{ licenseNames[hit.licenseStatus] }} ·
-              {{ hit.licenseSnapshot?.licenseId || '未声明许可类型' }}
+              {{ translate('knowledge.detail.licenseLabel')
+              }}{{ licenseNames[hit.licenseStatus] }} ·
+              {{
+                hit.licenseSnapshot?.licenseId || translate('knowledge.detail.licenseUnspecified')
+              }}
             </p>
             <p v-if="hit.licenseSnapshot" class="text-xs text-muted-foreground">
-              {{ hit.licenseSnapshot.text }}<br />署名：{{
-                hit.licenseSnapshot.credit || '来源未提供'
-              }}
+              {{ hit.licenseSnapshot.text }}<br />{{ translate('knowledge.detail.attribution')
+              }}{{ hit.licenseSnapshot.credit || translate('knowledge.detail.sourceNotProvided') }}
             </p>
             <div>
               <a
@@ -124,7 +133,7 @@
                 rel="noopener noreferrer"
                 class="text-xs font-medium text-primary hover:underline"
               >
-                查看来源与许可
+                {{ translate('knowledge.detail.viewLicense') }}
               </a>
             </div>
             <div>
@@ -135,7 +144,7 @@
                 :title="selectReason(hit) || undefined"
                 @click="select(hit)"
               >
-                选择并准备此图片
+                {{ translate('knowledge.detail.prepareImage') }}
               </Button>
             </div>
           </li>
@@ -150,71 +159,79 @@
         }}</strong>
         <Alert v-if="selection.failure" tone="error">{{ selection.failure.message }}</Alert>
         <p class="text-xs text-muted-foreground">
-          许可：{{ licenseNames[selection.licenseSnapshot.status] }}。
+          {{ translate('knowledge.detail.licenseLabel')
+          }}{{ licenseNames[selection.licenseSnapshot.status] }}。
         </p>
         <p v-if="selection.state === 'ready'" class="text-xs text-foreground">
-          准备有效期至 {{ formatDateTime(selection.expiresAt) }}
+          {{
+            translate('knowledge.detail.selectionExpires', {
+              date: formatDateTime(selection.expiresAt),
+            })
+          }}
         </p>
         <template v-if="selection.state === 'ready' && !command?.application">
           <div class="space-y-1.5">
             <label for="image-target-page" class="block text-xs font-medium text-muted-foreground">
-              {{ replacing ? '替换页面' : '插入页面' }}
+              {{
+                replacing
+                  ? translate('knowledge.detail.replacePage')
+                  : translate('knowledge.detail.insertPage')
+              }}
             </label>
             <Select
               id="image-target-page"
               :model-value="targetPage || undefined"
               :options="targetPageOptions"
-              placeholder="请选择页面"
+              :placeholder="translate('knowledge.detail.selectPage')"
               :disabled="busy || !canEdit"
               class="w-full"
               @update:model-value="targetPage = String($event ?? '')"
             />
           </div>
           <template v-if="replacing">
-            <div class="space-y-1.5">
-              <label
-                for="image-target-element"
-                class="block text-xs font-medium text-muted-foreground"
-              >
-                替换图片
-              </label>
+            <FormField
+              class="space-y-1.5"
+              id="image-target-element"
+              :label="translate('knowledge.detail.replacementImage')"
+            >
               <Select
                 id="image-target-element"
                 :model-value="targetElement || undefined"
                 :options="targetElementOptions"
-                placeholder="请选择现有图片"
+                :placeholder="translate('knowledge.detail.selectImage')"
                 :disabled="busy || !canEdit"
                 class="w-full"
                 @update:model-value="targetElement = String($event ?? '')"
               />
-            </div>
+            </FormField>
             <p class="text-xs text-muted-foreground">
-              保留原图片的位置、尺寸和旋转，新图按原边框填充并重置裁剪。
+              {{ translate('knowledge.detail.replacementGeometry') }}
             </p>
             <p
               v-if="targetPage && !targetImages.length"
               class="text-xs text-muted-foreground"
               role="status"
             >
-              此页没有可替换的图片。
+              {{ translate('knowledge.detail.noReplaceableImage') }}
             </p>
           </template>
-          <div class="space-y-1.5">
-            <label :for="altTextId" class="block text-xs font-medium text-muted-foreground">
-              图片替代文本
-            </label>
+          <FormField
+            class="space-y-1.5"
+            :id="altTextId"
+            :label="translate('knowledge.detail.altText')"
+          >
             <Input
               :id="altTextId"
               v-model="altText"
               maxlength="2000"
               :disabled="busy || !canEdit"
             />
-          </div>
+          </FormField>
           <p
             v-if="targetModel && !targetModel.slideOrder.length"
             class="text-xs text-muted-foreground"
           >
-            文稿尚无页面，请先创建页面。
+            {{ translate('knowledge.detail.noPages') }}
           </p>
           <Button
             variant="outline"
@@ -222,22 +239,25 @@
             :disabled="busy || !canEdit"
             @click="run(loadTargets)"
           >
-            刷新{{ replacing ? '替换' : '插入' }}页面
+            {{ translate('knowledge.detail.refresh')
+            }}{{
+              replacing
+                ? translate('knowledge.detail.replace')
+                : translate('knowledge.detail.insert')
+            }}{{ translate('knowledge.detail.page') }}
           </Button>
         </template>
-        <p v-if="command?.application" class="text-xs text-muted-foreground">
-          {{ replacing ? '替换' : '插入' }}目标和正文基准已固定，核对时不会换页或更换对象。
-        </p>
+
         <div class="flex flex-wrap items-center gap-2 pt-1">
           <Button
             v-if="selection.assetId && ['ready', 'applied'].includes(selection.state)"
             variant="outline"
             size="sm"
             :disabled="busy || !canDownload"
-            :title="canDownload ? undefined : '需要资产下载权限'"
+            :title="canDownload ? undefined : translate('knowledge.detail.downloadPermission')"
             @click="download"
           >
-            下载图片
+            {{ translate('knowledge.detail.downloadImage') }}
           </Button>
           <Button
             v-if="selection.state === 'ready' || applying"
@@ -249,11 +269,11 @@
             {{
               command?.application
                 ? replacing
-                  ? '核对原图片替换'
-                  : '核对原图片插入'
+                  ? translate('knowledge.detail.verifyReplacement')
+                  : translate('knowledge.detail.verifyInsertion')
                 : replacing
-                  ? '替换所选图片'
-                  : '插入所选页面'
+                  ? translate('knowledge.detail.replaceSelected')
+                  : translate('knowledge.detail.insertSelected')
             }}
           </Button>
           <Button
@@ -263,7 +283,7 @@
             :disabled="busy"
             @click="resetSearch"
           >
-            继续搜索配图
+            {{ translate('knowledge.detail.continueImageSearch') }}
           </Button>
         </div>
         <p
@@ -275,8 +295,8 @@
         >
           {{
             replacing
-              ? '已替换图片并登记正式资产引用，原位置和尺寸已保留。'
-              : '已插入页面并登记正式资产引用，可在在线编辑中调整图片。'
+              ? translate('knowledge.detail.imageReplaced')
+              : translate('knowledge.detail.imageInserted')
           }}
         </p>
         <p
@@ -287,22 +307,26 @@
           {{
             command?.application
               ? replacing
-                ? '原替换结果待核对，请核对原图片替换。'
-                : '原插入结果待核对，请核对原图片插入。'
-              : '此素材已登记，尚无页面插入回执；请重新选择图片后插入。'
+                ? translate('knowledge.detail.replacementUnknown')
+                : translate('knowledge.detail.insertionUnknown')
+              : translate('knowledge.detail.assetWithoutInsertion')
           }}
         </p>
         <Alert v-if="command?.applicationReceipt?.status === 'rejected'" tone="error">
-          {{ command.applicationReceipt.error.message }}；原操作已被拒绝，请取消选择后重新准备。
+          {{ command.applicationReceipt.error.message
+          }}{{ translate('knowledge.detail.imageRejectedSuffix') }}
         </Alert>
       </article>
       <Alert v-if="stale" tone="warning" role="status">
-        来源范围已变化，请核对原请求后重新搜索，旧结果不能继续采用。
+        {{ translate('knowledge.detail.imageSourcesStale') }}
       </Alert>
     </template>
   </section>
 </template>
 <script setup lang="ts">
+import FormField from '@/components/ui/FormField.vue'
+import { translate } from './messages'
+
 import { computed, onBeforeUnmount, onMounted, ref, useId, watch } from 'vue'
 import Alert from '@/components/ui/Alert.vue'
 import Button from '@/components/ui/Button.vue'
@@ -396,7 +420,7 @@ watch(
     if (!target) return
     // 已冻结的选择与未知写入必须先核对；不能因另选画布对象改写原请求的用途或目标。
     if (command.value?.kind === 'selection') {
-      notice.value = '请先完成或取消当前图片选择，再替换此图片。'
+      notice.value = translate('knowledge.detail.finishImageSelection')
       return
     }
     purpose.value = 'replace'
@@ -423,18 +447,29 @@ const targetImages = computed(() =>
 const queryInputId = useId(),
   altTextId = useId()
 const purposeOptions = [
-  { label: '插入新图片', value: 'insert' as const },
-  { label: '替换现有图片', value: 'replace' as const },
+  {
+    get label() {
+      return translate('knowledge.detail.insertNewImage')
+    },
+    value: 'insert' as const,
+  },
+  {
+    get label() {
+      return translate('knowledge.detail.replaceImage')
+    },
+    value: 'replace' as const,
+  },
 ]
 const targetPageOptions = computed(() =>
   (targetModel.value?.slideOrder ?? []).map((id, index) => ({
-    label: `第 ${index + 1} 页`,
+    label: translate('knowledge.detail.documentPage', { page: index + 1 }),
     value: id,
   }))
 )
 const targetElementOptions = computed(() =>
   targetImages.value.map((image, index) => ({
-    label: image.content.altText || `图片 ${index + 1}`,
+    label:
+      image.content.altText || translate('knowledge.detail.imageAltLabel', { index: index + 1 }),
     value: image.elementId,
   }))
 )
@@ -442,42 +477,54 @@ const stale = computed(
   () => !!command.value && command.value.body.sourcePolicyVersion !== props.policy.version
 )
 const selectionNames = {
-  preparing: '正在准备图片',
-  ready: '图片已就绪',
-  applied: '文稿素材已登记',
-  failed: '图片准备失败',
-  stale: '图片选择已失效',
-  cancelled: '已取消图片选择',
+  get preparing() {
+    return translate('knowledge.detail.preparingImage')
+  },
+  get ready() {
+    return translate('knowledge.detail.imageReady')
+  },
+  get applied() {
+    return translate('knowledge.detail.assetRegistered')
+  },
+  get failed() {
+    return translate('knowledge.detail.imageFailed')
+  },
+  get stale() {
+    return translate('knowledge.detail.imageExpired')
+  },
+  get cancelled() {
+    return translate('knowledge.detail.imageCanceled')
+  },
 }
 let active = true
 const eligible = () => active && allowed.value
 // 各动作现在不能做的原因；可以做时为空。
 const searchReason = computed(() => {
-  if (busy.value) return '正在处理配图请求，请稍候'
-  if (invalidRecovery.value) return '本地原配图请求损坏，请核对任务记录'
-  if (command.value) return '请先完成当前这次配图请求'
-  if (!channels.value) return '图片来源均未开启'
-  return query.value.trim() ? '' : '请输入配图关键词'
+  if (busy.value) return translate('knowledge.detail.imageBusy')
+  if (invalidRecovery.value) return translate('knowledge.detail.imageRecoveryInvalid')
+  if (command.value) return translate('knowledge.detail.finishImageRequest')
+  if (!channels.value) return translate('knowledge.detail.imageSourcesOff')
+  return query.value.trim() ? '' : translate('knowledge.detail.enterImageQuery')
 })
 function selectReason(hit: SearchHit) {
-  if (busy.value) return '正在处理配图请求，请稍候'
-  if (!canEdit.value) return '需要文稿编辑权限'
-  if (command.value?.kind === 'selection') return '已选择一张图片，请先完成或取消当前选择'
-  if (stale.value) return '来源范围已变化，请重新搜索'
-  return hit.licenseSnapshot ? '' : '来源没有提供许可信息，不能选择'
+  if (busy.value) return translate('knowledge.detail.imageBusy')
+  if (!canEdit.value) return translate('knowledge.detail.editPermission')
+  if (command.value?.kind === 'selection') return translate('knowledge.detail.imageAlreadySelected')
+  if (stale.value) return translate('knowledge.detail.imageSourceChanged')
+  return hit.licenseSnapshot ? '' : translate('knowledge.detail.licenseMissing')
 }
 const applyReason = computed(() => {
   const fixed = !!command.value?.application
-  if (busy.value) return '正在处理配图请求，请稍候'
-  if (!canEdit.value) return '需要文稿编辑权限'
+  if (busy.value) return translate('knowledge.detail.imageBusy')
+  if (!canEdit.value) return translate('knowledge.detail.editPermission')
   if (command.value?.applicationReceipt?.status === 'rejected')
-    return '原操作已被拒绝，请取消选择后重新准备'
+    return translate('knowledge.detail.imageRejected')
   if (fixed) return ''
-  if (stale.value) return '来源范围已变化，请重新搜索'
-  if (!targetPage.value) return '请先选择页面'
+  if (stale.value) return translate('knowledge.detail.imageSourceChanged')
+  if (!targetPage.value) return translate('knowledge.detail.choosePage')
   return replacing.value &&
     !targetImages.value.some((image) => image.elementId === targetElement.value)
-    ? '请先选择要替换的图片'
+    ? translate('knowledge.detail.chooseReplacementImage')
     : ''
 })
 function persist(value: Command) {
@@ -517,7 +564,7 @@ async function read() {
       data.executionSnapshot.deckId !== props.deckId ||
       data.sourcePolicyVersion !== cmd.body.sourcePolicyVersion
     )
-      throw new Error('图片检索回执身份不一致。')
+      throw new Error(translate('knowledge.detail.imageSearchReceiptMismatch'))
     result.value = data
   } else {
     const { data } = await api.request<ImageSelection>(
@@ -535,7 +582,7 @@ async function read() {
       data.licenseSnapshot.sha256 !== input.licenseSnapshotHash ||
       data.acknowledgedBy !== owner
     )
-      throw new Error('图片选择回执与原请求不一致。')
+      throw new Error(translate('knowledge.detail.imageSelectionMismatch'))
     selection.value = data
     if (data.state === 'ready' && !cmd.application) await loadTargets()
     if (
@@ -565,7 +612,7 @@ async function send(wasUnknown: boolean) {
           ? `/api/v1/searches/${data.resourceId}`
           : `/api/v1/image-selections/${data.resourceId}`)
     )
-      throw new Error('图片任务回执无效。')
+      throw new Error(translate('knowledge.detail.invalidImageTask'))
     persist({ ...cmd, accepted: data })
     await read()
   } catch (failure) {
@@ -586,7 +633,10 @@ async function run(action: () => Promise<void>) {
     await action()
   } catch (failure) {
     if (eligible()) {
-      error.value = failure instanceof Error ? failure.message : '图片请求失败。'
+      error.value =
+        failure instanceof Error
+          ? failure.message
+          : translate('knowledge.detail.imageRequestFailed')
       if (failure instanceof ApiError && [401, 403].includes(failure.status)) {
         recoverySession.removeItem(storageKey)
         revoked.value = true
@@ -690,8 +740,9 @@ async function loadTargets() {
     data.deck.ownerId !== owner ||
     data.documentModel.deckId !== props.deckId
   )
-    throw new Error('插入页面归属不一致。')
-  if (data.writeControl.mode !== 'editable') throw new Error('当前正文只读，暂不能插入图片。')
+    throw new Error(translate('knowledge.detail.pageOwnerMismatch'))
+  if (data.writeControl.mode !== 'editable')
+    throw new Error(translate('knowledge.detail.readonlyImage'))
   targetModel.value = data.documentModel
   if (!data.documentModel.slideOrder.includes(targetPage.value)) targetPage.value = ''
   if (!targetImages.value.some((image) => image.elementId === targetElement.value))
@@ -720,9 +771,9 @@ async function download() {
     })
     if (!eligible()) return
     if (data.assetId !== assetId || Date.parse(data.expiresAt) <= Date.now())
-      throw new Error('图片下载回执无效。')
-    saveTicketFile(data, '图片下载回执无效。')
-    notice.value = '已发起图片下载。'
+      throw new Error(translate('knowledge.detail.imageDownloadInvalid'))
+    saveTicketFile(data, translate('knowledge.detail.imageDownloadInvalid'))
+    notice.value = translate('knowledge.detail.imageDownloadStarted')
   })
 }
 watch(allowed, (value) => {
@@ -751,7 +802,7 @@ onMounted(() => {
       (value.applicationReceipt &&
         publicValidator.check('DocumentOperationReceipt', value.applicationReceipt).length)
     )
-      throw new Error('本地原配图请求损坏，请核对任务记录。')
+      throw new Error(translate('knowledge.detail.imageRecoveryDamaged'))
     command.value = value
     applying.value = !!value.applying
     if (value.kind === 'selection') purpose.value = (value.body as ImageSelectionInput).purpose
@@ -763,7 +814,10 @@ onMounted(() => {
     if (value.kind === 'search') query.value = (value.body as SearchInput).query
   } catch (failure) {
     invalidRecovery.value = true
-    error.value = failure instanceof Error ? failure.message : '无法恢复原请求。'
+    error.value =
+      failure instanceof Error
+        ? failure.message
+        : translate('knowledge.detail.requestRecoveryFailed')
   }
 })
 onBeforeUnmount(() => {

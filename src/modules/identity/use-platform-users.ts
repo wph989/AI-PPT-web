@@ -1,3 +1,4 @@
+import { translate } from './messages'
 import { computed, reactive, ref } from 'vue'
 import type { PlatformUserStatus, PlatformUserStatusList } from '@aippt/protocol/types'
 import { api, isOutcomeUnknown } from '../shared/api'
@@ -70,9 +71,9 @@ export function usePlatformUsers(page: IdentityPage) {
       // 列表里的状态已经过期时让用户重新确认目标，不能把新版本和过期列表上的反向动作拼在一起提交。
       if (latest.data.status !== user.status) {
         replace(latest.data)
-        throw new Error('账号状态已变化，已更新当前状态，请重新选择操作。')
+        throw new Error(translate('identity.accountChanged'))
       }
-      if (!latest.etag) throw new Error('账号缺少修订回执，请刷新后重试。')
+      if (!latest.etag) throw new Error(translate('identity.accountRevisionMissing'))
       const status = user.status === 'active' ? 'disabled' : 'active'
       let updated: PlatformUserStatus
       try {
@@ -88,21 +89,23 @@ export function usePlatformUsers(page: IdentityPage) {
       } catch (failure) {
         if (isOutcomeUnknown(failure))
           page.uncertain = {
-            label: '账号状态变更',
-            blocked: () => (canRead.value ? '' : '当前账号已没有查看系统账号的权限，无法核对'),
+            get label() {
+              return translate('identity.accountStatusChange')
+            },
+            blocked: () => (canRead.value ? '' : translate('identity.accountReadDenied')),
             async verify() {
               const now = (await readUser(user.id)).data
               replace(now)
-              if (now.status !== status) return '当前账号状态与发送目标不同，请重新选择操作。'
+              if (now.status !== status) return translate('identity.accountStatusDifferent')
               applied()
-              return '已核对：当前账号状态与发送目标一致。'
+              return translate('identity.accountStatusConfirmed')
             },
           }
         throw failure
       }
       replace(updated)
       applied()
-      page.notice = '账号状态已更新'
+      page.setNotice(() => translate('identity.accountStatusUpdated'))
     })
   }
   async function rename(user: PlatformUserStatus, displayName: string) {
@@ -110,7 +113,7 @@ export function usePlatformUsers(page: IdentityPage) {
     if (page.uncertain || !trimmed) return
     await page.run(async () => {
       const latest = await readUser(user.id)
-      if (!latest.etag) throw new Error('账号缺少修订回执，请刷新后重试。')
+      if (!latest.etag) throw new Error(translate('identity.accountRevisionMissing'))
       const updated = (
         await api.request<PlatformUserStatus>(`/platform/users/${user.id}`, {
           method: 'PATCH',
@@ -120,7 +123,7 @@ export function usePlatformUsers(page: IdentityPage) {
         })
       ).data
       replace(updated)
-      page.notice = '账号姓名已更新'
+      page.setNotice(() => translate('identity.accountNameUpdated'))
     })
   }
 

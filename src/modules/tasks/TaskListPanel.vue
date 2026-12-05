@@ -1,14 +1,26 @@
 <template>
-  <section class="task-list min-w-0 space-y-4" aria-label="任务列表" :aria-busy="list.busy">
+  <section
+    class="task-list min-w-0 space-y-4"
+    :aria-label="translate('task.label.taskList')"
+    :aria-busy="list.busy"
+  >
     <header class="flex flex-wrap items-center justify-between gap-4">
       <div>
-        <h2 id="tasks-heading" class="sr-only" tabindex="-1">任务列表</h2>
-        <p class="text-sm text-muted-foreground">已加载 {{ list.items.length }} 项任务</p>
+        <h2 id="tasks-heading" class="sr-only" tabindex="-1">
+          {{ translate('task.label.taskList') }}
+        </h2>
+        <p class="text-sm text-muted-foreground">
+          {{ translate('task.label.loadedCount', { count: list.items.length }) }}
+        </p>
       </div>
       <div class="flex items-center gap-2">
-        <ToggleGroup v-model="layout" :items="layoutOptions" label="显示方式" />
+        <ToggleGroup
+          v-model="layout"
+          :items="layoutOptions"
+          :label="translate('task.label.layout')"
+        />
         <Button variant="outline" size="sm" :disabled="list.busy || !canRead" @click="list.refresh">
-          刷新
+          {{ translate('task.label.refresh') }}
         </Button>
       </div>
     </header>
@@ -18,97 +30,105 @@
     >
       <!-- 读取途中不置灰：回车查询后焦点留在输入框里，期间改了条件会在读完后按最新的再读一次。 -->
       <fieldset :disabled="!canRead" class="flex flex-wrap items-end gap-3">
-        <div class="min-w-[220px] max-w-sm flex-[2] space-y-1.5">
-          <label :for="searchId" class="block text-xs font-medium text-muted-foreground"
-            >搜索任务</label
-          >
+        <FormField
+          class="min-w-[220px] max-w-[360px] flex-[2]"
+          :id="searchId"
+          :label="translate('task.label.search')"
+        >
           <Input
             :id="searchId"
             v-model="draft.query"
             :disabled="!canRead"
             clearable
-            placeholder="搜索任务类型或编号"
+            :placeholder="translate('task.label.searchPlaceholder')"
             maxlength="200"
           />
-        </div>
-        <div class="w-40 space-y-1.5">
-          <label :for="stateId" class="block text-xs font-medium text-muted-foreground">状态</label>
+        </FormField>
+        <FormField class="w-40" :id="stateId" :label="translate('task.label.status')">
           <Select
             :id="stateId"
             v-model="draft.state"
             :disabled="!canRead"
             :options="stateOptions"
-            placeholder="全部状态"
+            :placeholder="translate('task.label.allStates')"
             class="w-full"
           />
-        </div>
-        <div class="w-44 space-y-1.5">
-          <label :for="capabilityId" class="block text-xs font-medium text-muted-foreground">
-            任务类型
-          </label>
+        </FormField>
+        <FormField class="w-44" :id="capabilityId" :label="translate('task.label.type')">
           <Select
             :id="capabilityId"
             v-model="draft.capability"
             :disabled="!canRead"
             :options="capabilityOptions"
-            placeholder="全部类型"
+            :placeholder="translate('task.label.allTypes')"
             class="w-full"
           />
-        </div>
-        <Button type="submit" variant="secondary">查询</Button>
+        </FormField>
+        <Button type="submit" variant="secondary">{{ translate('task.label.query') }}</Button>
         <Button v-if="hasInput || list.filtered" variant="outline" @click="clearFilters">
-          清除筛选
+          {{ translate('task.label.clear') }}
         </Button>
       </fieldset>
       <Accordion v-model="advancedOpen">
         <AccordionItem
           value="advanced"
-          :title="`更多筛选${draft.queueId || draft.from || draft.to ? '（已设置）' : ''}`"
+          :title="
+            translate(
+              draft.queueId || draft.from || draft.to
+                ? 'task.label.moreFiltersSet'
+                : 'task.label.moreFilters'
+            )
+          "
         >
           <div class="space-y-3">
             <div class="flex flex-wrap items-end gap-3">
-              <div class="min-w-[160px] flex-1 space-y-1.5">
-                <label :for="queueId" class="block text-xs font-medium text-muted-foreground"
-                  >队列</label
-                >
+              <FormField
+                class="min-w-[160px] flex-1"
+                :id="queueId"
+                :label="translate('task.label.queue')"
+              >
                 <Input
                   :id="queueId"
                   v-model="draft.queueId"
                   :disabled="!canRead"
-                  placeholder="全部队列"
+                  :placeholder="translate('task.label.allQueues')"
                 />
-              </div>
-              <div class="min-w-[160px] flex-1 space-y-1.5">
-                <label :for="fromId" class="block text-xs font-medium text-muted-foreground"
-                  >起始日期</label
-                >
+              </FormField>
+              <FormField
+                class="min-w-[160px] flex-1"
+                :id="fromId"
+                :label="translate('task.label.from')"
+              >
                 <Input :id="fromId" v-model="draft.from" :disabled="!canRead" type="date" />
-              </div>
-              <div class="min-w-[160px] flex-1 space-y-1.5">
-                <label :for="toId" class="block text-xs font-medium text-muted-foreground"
-                  >结束日期</label
-                >
+              </FormField>
+              <FormField
+                class="min-w-[160px] flex-1"
+                :id="toId"
+                :label="translate('task.label.to')"
+              >
                 <Input :id="toId" v-model="draft.to" :disabled="!canRead" type="date" />
-              </div>
+              </FormField>
             </div>
-            <p class="text-xs text-muted-foreground">日期包含起止当天，按 UTC+08:00 筛选。</p>
+            <p class="text-xs text-muted-foreground">{{ translate('task.label.dateHint') }}</p>
           </div>
         </AccordionItem>
       </Accordion>
     </form>
     <Alert v-if="list.filterError" tone="error">{{ list.filterError }}</Alert>
-    <p v-if="list.busy" class="text-sm text-muted-foreground" role="status">正在读取任务…</p>
+    <p v-if="list.busy" class="text-sm text-muted-foreground" role="status">
+      {{ translate('task.label.loadingTasks') }}
+    </p>
     <Alert v-if="list.error" tone="error">
-      {{ list.error }}{{ list.items.length ? '；当前为上次成功读取的快照。' : '' }}
+      {{ list.error }}{{ list.items.length ? translate('task.label.staleSnapshot') : '' }}
     </Alert>
     <Table v-if="list.items.length && layout === 'list'" class="task-table">
       <TableHeader>
         <TableRow>
-          <TableHead class="min-w-[180px]">任务</TableHead>
-          <TableHead class="min-w-[120px]">状态</TableHead>
-          <TableHead class="min-w-[180px]">进度</TableHead>
-          <TableHead class="min-w-[160px]">创建时间</TableHead>
-          <TableHead class="min-w-[200px]">操作</TableHead>
+          <TableHead class="min-w-[180px]">{{ translate('task.label.task') }}</TableHead>
+          <TableHead class="min-w-[120px]">{{ translate('task.label.status') }}</TableHead>
+          <TableHead class="min-w-[180px]">{{ translate('task.label.progress') }}</TableHead>
+          <TableHead class="min-w-[160px]">{{ translate('task.label.created') }}</TableHead>
+          <TableHead class="min-w-[200px]">{{ translate('task.label.actions') }}</TableHead>
         </TableRow>
       </TableHeader>
       <TableBody>
@@ -121,7 +141,7 @@
               class="mt-1 block break-all font-mono text-xs text-muted-foreground"
               :title="task.id"
             >
-              编号 {{ task.id.slice(0, 8) }}
+              {{ translate('task.label.id') }} {{ task.id.slice(0, 8) }}
             </span>
           </TableCell>
           <TableCell class="whitespace-nowrap">
@@ -189,6 +209,7 @@
   </section>
 </template>
 <script setup lang="ts">
+import FormField from '@/components/ui/FormField.vue'
 import { computed, reactive, ref, useId } from 'vue'
 import type { Task, TaskAction } from '@aippt/protocol/types'
 import Accordion from '@/components/ui/Accordion.vue'
@@ -217,6 +238,7 @@ import {
   taskWaitMessage,
 } from './task-labels'
 import TaskRowActions from './TaskRowActions.vue'
+import { useLocale } from './messages'
 import { noTaskFilters, type TaskListModel } from './use-task-list'
 
 /**
@@ -241,30 +263,34 @@ const searchId = useId(),
   queueId = useId(),
   fromId = useId(),
   toId = useId()
+const { translate } = useLocale()
 const layout = ref<'list' | 'cards'>('list')
-const layoutOptions = [
-  { value: 'list', label: '列表' },
-  { value: 'cards', label: '卡片' },
-]
+const layoutOptions = computed(() => [
+  { value: 'list', label: translate('task.label.list') },
+  { value: 'cards', label: translate('task.label.cards') },
+])
 const advancedOpen = ref<string[]>([])
-const stateOptions = [
-  { label: '全部状态', value: '' },
+const stateOptions = computed(() => [
+  { label: translate('task.label.allStates'), value: '' },
   ...Object.entries(taskStateLabels).map(([value, label]) => ({ value, label })),
-]
-const capabilityOptions = [
-  { label: '全部类型', value: '' },
+])
+const capabilityOptions = computed(() => [
+  { label: translate('task.label.allTypes'), value: '' },
   ...Object.entries(taskCapabilityLabels).map(([value, label]) => ({ value, label })),
-]
+])
 /** 筛选表单里还没有提交的输入：点“查询”才生效。 */
 const draft = reactive(noTaskFilters())
 const hasInput = computed(() => Object.values(draft).some(Boolean))
 const emptyText = computed(() => {
-  if (!props.canRead) return '当前没有读取任务的权限。'
-  return '暂无符合条件的任务。创作和内容检查任务会显示在这里。'
+  if (!props.canRead) return translate('task.label.readDenied')
+  return translate('task.label.filterEmpty')
 })
 
 const progressText = (task: Task) =>
-  `已完成 ${task.progress.completedUnits} / ${task.progress.totalUnits ?? '待确定'} 执行记录`
+  translate('task.label.completedUnits', {
+    completed: task.progress.completedUnits,
+    total: task.progress.totalUnits ?? translate('task.label.undetermined'),
+  })
 function clearFilters() {
   Object.assign(draft, noTaskFilters())
   props.list.search(draft)

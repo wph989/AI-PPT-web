@@ -1,20 +1,13 @@
 <template>
   <section
     class="attachment-picker space-y-3"
-    :aria-label="selectedLibraries ? '创作资料' : '本次消息附件'"
+    :aria-label="selectedLibraries ? translate('创作资料') : translate('本次消息附件')"
   >
     <div v-show="!managingSources" class="space-y-3">
       <div class="space-y-1">
         <h3 class="text-sm font-semibold text-foreground">
-          {{ selectedLibraries ? '创作资料' : '本次消息附件' }}
+          {{ selectedLibraries ? translate('创作资料') : translate('本次消息附件') }}
         </h3>
-        <p class="text-xs text-muted-foreground leading-relaxed">
-          {{
-            selectedLibraries
-              ? '整库使用当前有效资料，单独选择版本可固定原件。'
-              : '选择确切的原件版本。'
-          }}上传资料复用知识库的解析流程，解析完成后再附加。
-        </p>
       </div>
 
       <ul v-if="canRead && modelValue.length" class="space-y-1.5 text-xs">
@@ -24,17 +17,18 @@
           class="flex items-center justify-between gap-2 rounded-lg border border-border bg-secondary px-2.5 py-1.5"
         >
           <span class="truncate"
-            >{{ item.title }} · {{ item.filename }} · 版本 {{ item.version }}</span
+            >{{ item.title }} · {{ item.filename }} {{ translate('· 版本') }}
+            {{ item.version }}</span
           >
-          <Button variant="ghost" size="sm" :disabled="disabled" @click="remove(item.assetId)"
-            >移除附件</Button
-          >
+          <Button variant="ghost" size="sm" :disabled="disabled" @click="remove(item.assetId)">{{
+            translate('移除附件')
+          }}</Button>
         </li>
       </ul>
 
       <ul
         v-if="canRead && selectedLibraries?.length"
-        aria-label="已选整库范围"
+        :aria-label="translate('已选整库范围')"
         class="space-y-1.5 text-xs"
       >
         <li
@@ -42,7 +36,7 @@
           :key="item.id"
           class="flex items-center justify-between gap-2 rounded-md border border-[var(--status-brand-border)] bg-[var(--status-brand-bg)] px-2.5 py-1.5 text-[var(--status-brand-fg)]"
         >
-          <span class="truncate">{{ item.name }} · 整个知识库</span>
+          <span class="truncate">{{ item.name }} {{ translate('· 整个知识库') }}</span>
           <Button
             variant="ghost"
             size="sm"
@@ -54,7 +48,7 @@
               )
             "
           >
-            移除知识库
+            {{ translate('移除知识库') }}
           </Button>
         </li>
       </ul>
@@ -66,15 +60,16 @@
         :disabled="disabled || !canRead || uploadLocked"
         @click="toggle"
       >
-        {{ opened ? '收起附件选择' : '选择或上传附件' }}
+        {{ opened ? translate('收起附件选择') : translate('选择或上传附件') }}
       </Button>
 
       <div v-if="opened" class="space-y-3 pt-1">
         <div class="flex flex-wrap items-end gap-2">
-          <div class="min-w-[160px] flex-1 space-y-1">
-            <label :for="scopeSelectId" class="text-xs font-medium text-foreground">
-              知识库范围
-            </label>
+          <FormField
+            class="min-w-[160px] flex-1 space-y-1"
+            :id="scopeSelectId"
+            :label="translate('知识库范围')"
+          >
             <Select
               :id="scopeSelectId"
               v-model="scope"
@@ -84,13 +79,13 @@
               :disabled="busy || disabled || uploadLocked"
               @update:model-value="changeScope"
             />
-          </div>
+          </FormField>
           <LoadMoreButton
             v-if="session.workspaceCursor"
             :disabled="session.busy || busy || disabled || uploadLocked"
             @click="session.moreWorkspaces"
           >
-            加载更多团队
+            {{ translate('加载更多团队') }}
           </LoadMoreButton>
         </div>
         <div class="flex flex-wrap items-center gap-2">
@@ -100,7 +95,7 @@
             :disabled="busy || disabled || !canRead || uploadLocked"
             @click="loadLibraries(false)"
           >
-            刷新知识库
+            {{ translate('刷新知识库') }}
           </Button>
           <Button
             v-if="selectedLibraries && actions.includes('knowledge.create')"
@@ -109,12 +104,12 @@
             :disabled="disabled || busy || uploadLocked"
             @click="openKnowledge"
           >
-            {{ workspaceId ? '新建团队知识库' : '新建个人知识库' }}
+            {{ workspaceId ? translate('新建团队知识库') : translate('新建个人知识库') }}
           </Button>
         </div>
 
         <p v-if="!scopeChecking && !canRead" class="text-xs text-muted-foreground">
-          当前范围缺少知识库、资料或资产读取权限，可切换其他范围。
+          {{ translate('当前范围缺少知识库、资料或资产读取权限，可切换其他范围。') }}
         </p>
         <p
           v-else-if="!busy && !scopeChecking && !error && !libraries.length"
@@ -122,31 +117,30 @@
         >
           {{
             workspaceId
-              ? '当前团队下还没有可选择的共享知识库。'
-              : '还没有可选择的个人知识库，可新建后上传资料。'
+              ? translate('当前团队下还没有可选择的共享知识库。')
+              : translate('还没有可选择的个人知识库，可新建后上传资料。')
           }}
         </p>
 
-        <div class="grid gap-1.5">
-          <label :for="librarySelectId" class="text-xs font-medium text-foreground">知识库</label>
+        <FormField class="grid gap-1.5" :id="librarySelectId" :label="translate('知识库')">
           <Select
             :id="librarySelectId"
             :model-value="libraryId || undefined"
             :options="libraryOptions"
-            placeholder="请选择知识库"
+            :placeholder="translate('请选择知识库')"
             size="sm"
             class="w-full"
             :disabled="busy || scopeChecking || disabled || uploadLocked || !canRead"
             @update:model-value="updateLibrary"
           />
-        </div>
+        </FormField>
 
         <LoadMoreButton
           v-if="libraryCursor"
           :disabled="busy || disabled || uploadLocked"
           @click="loadLibraries(true)"
         >
-          加载更多知识库
+          {{ translate('加载更多知识库') }}
         </LoadMoreButton>
 
         <template v-if="library">
@@ -157,7 +151,7 @@
             :disabled="libraryScopeDisabled"
             @update:model-value="toggleLibrary"
           >
-            使用整个知识库：{{ library.name }}
+            {{ translate('使用整个知识库：') }}{{ library.name }}
           </Checkbox>
 
           <div class="flex flex-wrap items-center gap-2">
@@ -167,7 +161,7 @@
               :disabled="disabled || busy"
               @click="loadSources(false)"
             >
-              刷新解析状态
+              {{ translate('刷新解析状态') }}
             </Button>
             <Button
               v-if="canManage"
@@ -176,7 +170,7 @@
               :disabled="disabled || uploadLocked"
               @click="openUpload"
             >
-              上传与管理资料
+              {{ translate('上传与管理资料') }}
             </Button>
           </div>
 
@@ -195,12 +189,12 @@
                 "
                 :title="
                   item.status !== 'available' || item.enabled === false
-                    ? '资料可用并已启用后才能选择版本'
+                    ? translate('资料可用并已启用后才能选择版本')
                     : undefined
                 "
                 @click="loadVersions(item)"
               >
-                选择原件版本
+                {{ translate('选择原件版本') }}
               </Button>
             </li>
           </ul>
@@ -209,10 +203,10 @@
             :disabled="disabled || busy"
             @click="loadSources(true)"
           >
-            加载更多资料
+            {{ translate('加载更多资料') }}
           </LoadMoreButton>
           <p v-if="!sources.length && !busy" class="text-xs text-muted-foreground">
-            暂无资料，可先上传并完成解析。
+            {{ translate('暂无资料，可先上传并完成解析。') }}
           </p>
         </template>
 
@@ -221,7 +215,7 @@
           class="rounded-xl border border-border bg-secondary p-3 space-y-2"
         >
           <h4 class="text-xs font-semibold text-foreground">
-            {{ versionSource.title }} · 原件版本
+            {{ versionSource.title }} {{ translate('· 原件版本') }}
           </h4>
           <ul class="space-y-1.5 text-xs">
             <li
@@ -230,8 +224,8 @@
               class="flex items-center justify-between gap-2"
             >
               <span class="truncate">
-                版本 {{ item.version }} · {{ item.assetName }} ·
-                {{ item.state === 'ready' ? '解析完成' : '尚不可附加' }}
+                {{ translate('版本') }} {{ item.version }} · {{ item.assetName }} ·
+                {{ item.state === 'ready' ? translate('解析完成') : translate('尚不可附加') }}
               </span>
               <Button
                 variant="outline"
@@ -240,7 +234,7 @@
                 :title="attachReason(item) || undefined"
                 @click="select(item)"
               >
-                附加此版本
+                {{ translate('附加此版本') }}
               </Button>
             </li>
           </ul>
@@ -249,12 +243,14 @@
             :disabled="disabled || busy"
             @click="loadVersions(versionSource, true)"
           >
-            加载更多版本
+            {{ translate('加载更多版本') }}
           </LoadMoreButton>
         </div>
 
         <p v-if="error" class="text-xs text-destructive" role="alert">{{ error }}</p>
-        <p v-if="busy" role="status" class="text-xs text-muted-foreground">正在读取附件…</p>
+        <p v-if="busy" role="status" class="text-xs text-muted-foreground">
+          {{ translate('正在读取附件…') }}
+        </p>
       </div>
     </div>
     <SourceDocuments
@@ -278,6 +274,9 @@
   </section>
 </template>
 <script setup lang="ts">
+import FormField from '@/components/ui/FormField.vue'
+import { translate } from './messages'
+
 import Button from '@/components/ui/Button.vue'
 import Checkbox from '@/components/ui/Checkbox.vue'
 import Select from '@/components/ui/Select.vue'
@@ -333,8 +332,18 @@ const scope = ref('personal'),
   scopeChecking = ref(false)
 const workspaceId = computed(() => (scope.value === 'personal' ? null : scope.value))
 const scopeOptions = computed(() => [
-  { label: '个人资料', value: 'personal' },
-  ...session.workspaces.map((team) => ({ label: `团队：${team.name}`, value: team.id })),
+  {
+    get label() {
+      return translate('个人资料')
+    },
+    value: 'personal',
+  },
+  ...session.workspaces.map((team) => ({
+    get label() {
+      return translate('团队：{value1}', { value1: team.name })
+    },
+    value: team.id,
+  })),
 ])
 const actions = computed(() =>
   workspaceId.value ? teamActions.value : (session.me?.personalActions ?? [])
@@ -399,11 +408,21 @@ const libraryScopeDisabled = computed(
     ((props.selectedLibraries?.length ?? 0) >= 100 && !librarySelected.value)
 )
 const sourceNames: Record<SourceDocument['status'], string> = {
-  processing: '解析中',
-  available: '可用',
-  failed: '解析失败',
-  disabled: '已停用',
-  deleting: '删除中',
+  get processing() {
+    return translate('解析中')
+  },
+  get available() {
+    return translate('可用')
+  },
+  get failed() {
+    return translate('解析失败')
+  },
+  get disabled() {
+    return translate('已停用')
+  },
+  get deleting() {
+    return translate('删除中')
+  },
 }
 let active = true
 const readable = () => active && canRead.value
@@ -438,7 +457,9 @@ const {
     }
   },
   key: (item) => item.id,
-  failureText: '附件读取失败。',
+  get failureText() {
+    return translate('附件读取失败。')
+  },
 })
 const {
   items: sources,
@@ -461,7 +482,9 @@ const {
       )
     ).data,
   key: (item) => item.id,
-  failureText: '附件读取失败。',
+  get failureText() {
+    return translate('附件读取失败。')
+  },
 })
 const versionSource = ref<SourceDocument | null>(null)
 const {
@@ -485,7 +508,9 @@ const {
       )
     ).data,
   key: (item) => item.id,
-  failureText: '附件读取失败。',
+  get failureText() {
+    return translate('附件读取失败。')
+  },
 })
 // 三份列表逐级依附：任何一份在读时整块暂停操作，免得读到一半又切换了上一级。
 const busy = computed(() => librariesBusy.value || sourcesBusy.value || versionsBusy.value)
@@ -522,7 +547,7 @@ async function changeScope(value: string | number) {
   } catch (failure) {
     if (!active || request !== scopeRequest) return
     scopeChecking.value = false
-    scopeError.value = failure instanceof Error ? failure.message : '团队权限读取失败。'
+    scopeError.value = failure instanceof Error ? failure.message : translate('团队权限读取失败。')
   }
 }
 function openUpload(event: Event) {
@@ -576,25 +601,28 @@ async function loadVersions(source: SourceDocument, append = false) {
 }
 /** 这个版本现在不能附加的原因；可以附加时为空。 */
 function attachReason(version: SourceVersion) {
-  if (props.modelValue.some((entry) => entry.assetId === version.assetId)) return '已附加此版本'
-  if (version.state !== 'ready') return '原件尚未解析完成'
+  if (props.modelValue.some((entry) => entry.assetId === version.assetId))
+    return translate('已附加此版本')
+  if (version.state !== 'ready') return translate('原件尚未解析完成')
   const currentTeam = library.value?.workspaceId ?? null
   // 消息任务共享一个附件范围，首页来源策略支持组合个人库和一个团队。
   if (
     !props.selectedLibraries &&
     props.modelValue.some((entry) => (entry.workspaceId ?? null) !== currentTeam)
   )
-    return '单条消息的附件须来自同一个范围'
+    return translate('单条消息的附件须来自同一个范围')
   if (
     currentTeam &&
     props.modelValue.some((entry) => entry.workspaceId && entry.workspaceId !== currentTeam)
   )
-    return '单条消息只能附加个人资料与同一个团队的资料'
+    return translate('单条消息只能附加个人资料与同一个团队的资料')
   // 整库范围里给已附加的资料换版本不占新名额。
   const replacing =
     !!props.selectedLibraries &&
     props.modelValue.some((entry) => entry.sourceId === version.sourceId)
-  return props.modelValue.length >= 20 && !replacing ? '每条消息最多附加 20 个原件版本' : ''
+  return props.modelValue.length >= 20 && !replacing
+    ? translate('每条消息最多附加 20 个原件版本')
+    : ''
 }
 function select(version: SourceVersion) {
   if (

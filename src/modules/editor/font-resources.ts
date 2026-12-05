@@ -1,3 +1,4 @@
+import { translate } from './messages'
 import type { DocumentModel, DownloadTicket } from '@aippt/protocol/types'
 import { mapLimit } from '../shared/concurrency'
 import { createScopedReader } from '../shared/resource-scope'
@@ -11,13 +12,13 @@ import {
 type FontEntry = DocumentModel['fontManifest'][number]
 
 const messages: DownloadMessages = {
-  ticket: '字体下载回执与固定资源不一致。',
-  address: '字体下载地址无效。',
-  response: '字体实际文件读取失败或大小不一致。',
-  length: '字体实际文件读取失败或大小不一致。',
-  body: '字体响应没有文件内容。',
-  overflow: '字体读取资格变化或超出登记大小。',
-  digest: '字体实际字节与不可变文件摘要不一致。',
+  ticket: translate('字体下载回执与固定资源不一致。'),
+  address: translate('字体下载地址无效。'),
+  response: translate('字体实际文件读取失败或大小不一致。'),
+  length: translate('字体实际文件读取失败或大小不一致。'),
+  body: translate('字体响应没有文件内容。'),
+  overflow: translate('字体读取资格变化或超出登记大小。'),
+  digest: translate('字体实际字节与不可变文件摘要不一致。'),
 }
 
 // FontFace属于浏览器全局集合；同名字形不同文件不能同时混用，否则一个预览会改变另一个画面。
@@ -40,7 +41,7 @@ export function fontPreviewCss(model: Pick<DocumentModel, 'fontManifest'>): stri
       const { weight, style, key } = faceOf(font)
       const loaded = activeFaces.get(key)
       if (!loaded || loaded.sha256 !== font.fileSha256 || font.embeddingPermission !== 'allowed')
-        throw new Error('固定字体尚未加载，不能生成正式预览。')
+        throw new Error(translate('固定字体尚未加载，不能生成正式预览。'))
       return `@font-face{font-family:${JSON.stringify(font.fontFamily)};font-style:${style};font-weight:${weight};src:url(data:font/ttf;base64,${bytesToBase64(loaded.bytes)})}`
     })
     .join('\n')
@@ -73,7 +74,9 @@ export async function loadDocumentFonts(
         !font.fontVersion ||
         !/^[\p{L}\p{N}\s,_-]+$/u.test(font.fontFamily)
       )
-        throw new Error(`字体“${font.fontFamily}”缺少有效文件、许可或可用字形。`)
+        throw new Error(
+          translate('字体“{value1}”缺少有效文件、许可或可用字形。', { value1: font.fontFamily })
+        )
       const face = faceOf(font)
       if (
         font.axes.some(
@@ -84,15 +87,19 @@ export async function loadDocumentFonts(
             axis.maximum < face.weight
         )
       )
-        throw new Error('字体变量轴不能映射到已固定的原生字形。')
+        throw new Error(translate('字体变量轴不能映射到已固定的原生字形。'))
       // 同一字形只能对应一份文件：别的预览正在用另一份，或这份清单自己就给了两份，都不能加载。
       const occupied = activeFaces.get(face.key)?.sha256 ?? pinned.get(face.key)
       if (occupied && occupied !== resource.sha256)
-        throw new Error(`字体“${font.fontFamily}”的其他文件版本正在使用，请先关闭该预览。`)
+        throw new Error(
+          translate('字体“{value1}”的其他文件版本正在使用，请先关闭该预览。', {
+            value1: font.fontFamily,
+          })
+        )
       pinned.set(face.key, resource.sha256)
       return { font, resource, ...face }
     })
-    if (!valid()) throw new Error('字体读取资格已变化。')
+    if (!valid()) throw new Error(translate('字体读取资格已变化。'))
     // 每个消费者都重新取得授权票据并校验字节；只共享已验证的浏览器实例，不跨账号缓存凭证。
     const files = await mapLimit(fonts, resourceConcurrency, async ({ resource }) => {
       const { data } = await read<DownloadTicket>(
@@ -106,7 +113,8 @@ export async function loadDocumentFonts(
     for (const [index, { font, resource, weight, style, key }] of fonts.entries()) {
       const hash = resource.sha256
       let loaded = activeFaces.get(key)
-      if (loaded && loaded.sha256 !== hash) throw new Error('字体文件版本已被另一个预览占用。')
+      if (loaded && loaded.sha256 !== hash)
+        throw new Error(translate('字体文件版本已被另一个预览占用。'))
       if (!loaded) {
         const face = new FontFace(font.fontFamily, files[index], {
           weight: String(weight),
@@ -114,10 +122,11 @@ export async function loadDocumentFonts(
           ...(font.axes.length ? { variationSettings: `"wght" ${weight}` } : {}),
         })
         await face.load()
-        if (!valid()) throw new Error('字体加载期间访问资格已变化。')
+        if (!valid()) throw new Error(translate('字体加载期间访问资格已变化。'))
         // 异步解码期间可能已有另一个预览注册；第二次核对后才写全局集合。
         loaded = activeFaces.get(key)
-        if (loaded && loaded.sha256 !== hash) throw new Error('字体文件版本已被另一个预览占用。')
+        if (loaded && loaded.sha256 !== hash)
+          throw new Error(translate('字体文件版本已被另一个预览占用。'))
         if (!loaded) {
           document.fonts.add(face)
           loaded = { sha256: hash, face, users: 0, bytes: files[index] }
@@ -136,7 +145,7 @@ export async function loadDocumentFonts(
         }
       })
     }
-    if (!valid()) throw new Error('字体读取资格已变化。')
+    if (!valid()) throw new Error(translate('字体读取资格已变化。'))
     for (const release of releases) register(release)
   } catch (error) {
     for (const release of releases) release()

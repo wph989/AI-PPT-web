@@ -7,12 +7,14 @@
         tabindex="-1"
         class="text-base font-semibold text-foreground focus:outline-none"
       >
-        {{ source.title }} · 原件版本
+        {{ translate('knowledge.detail.versionHeader', { title: source.title }) }}
       </h3>
-      <Button variant="outline" size="sm" @click="emit('close')">关闭版本列表</Button>
+      <Button variant="outline" size="sm" @click="emit('close')">{{
+        translate('knowledge.detail.closeVersions')
+      }}</Button>
     </header>
     <p v-if="versions.busy" class="text-sm text-muted-foreground" role="status">
-      正在读取原件版本…
+      {{ translate('knowledge.detail.loadingVersions') }}
     </p>
     <Alert v-if="versions.error || downloadError || actionError" tone="error">
       {{ versions.error || downloadError || actionError }}
@@ -20,7 +22,7 @@
     <p v-if="notice" class="text-sm text-muted-foreground" role="status">{{ notice }}</p>
     <EmptyState
       v-if="!versions.busy && !versions.error && !versions.items.length"
-      title="此资料暂无原件版本。"
+      :title="translate('knowledge.detail.noVersions')"
     />
     <div>
       <Button
@@ -29,32 +31,39 @@
         :disabled="versions.busy || !canRead"
         @click="versions.reload()"
       >
-        重新读取版本
+        {{ translate('knowledge.detail.reloadVersions') }}
       </Button>
     </div>
     <Alert v-if="canRead && !canDownload" tone="info" role="status">
-      当前账号可查看版本与就绪版本的解析片段，下载原件和解析产物需要资产下载权限。
+      {{ translate('knowledge.detail.versionDownloadPermission') }}
     </Alert>
     <Table v-if="versions.items.length">
       <TableHeader>
         <TableRow>
-          <TableHead class="min-w-[200px]">版本/原件</TableHead>
-          <TableHead class="min-w-[160px]">处理结果</TableHead>
-          <TableHead class="min-w-[260px]">文件</TableHead>
+          <TableHead class="min-w-[200px]">{{
+            translate('knowledge.detail.versionFile')
+          }}</TableHead>
+          <TableHead class="min-w-[160px]">{{
+            translate('knowledge.detail.processingResult')
+          }}</TableHead>
+          <TableHead class="min-w-[260px]">{{ translate('knowledge.detail.file') }}</TableHead>
         </TableRow>
       </TableHeader>
       <TableBody>
         <TableRow v-for="version in versions.items" :key="version.id">
           <TableCell>
             <div class="space-y-0.5">
-              <span class="font-medium text-foreground">第 {{ version.version }} 版</span>
+              <span class="font-medium text-foreground">{{
+                translate('knowledge.detail.versionNumber', { version: version.version })
+              }}</span>
               <small class="block text-xs text-muted-foreground">{{ version.assetName }}</small>
             </div>
           </TableCell>
           <TableCell>
             <div class="space-y-1">
               <span>
-                {{ versionStateNames[version.state] }}{{ version.active ? ' · 当前有效版' : '' }}
+                {{ versionStateNames[version.state]
+                }}{{ version.active ? translate('knowledge.detail.activeVersionSuffix') : '' }}
               </span>
               <small v-if="version.failure" class="block text-xs text-destructive">
                 {{ version.failure.code }}
@@ -75,10 +84,14 @@
                   variant="outline"
                   size="sm"
                   :disabled="downloading || !canDownload"
-                  :title="canDownload ? '下载原件' : '需要原件下载权限'"
+                  :title="
+                    canDownload
+                      ? translate('knowledge.detail.downloadOriginal')
+                      : translate('knowledge.detail.originalDownloadPermission')
+                  "
                   @click="download(version.assetId)"
                 >
-                  下载原件
+                  {{ translate('knowledge.detail.downloadOriginal') }}
                 </Button>
                 <Button
                   variant="outline"
@@ -86,14 +99,14 @@
                   :disabled="downloading || !canDownload || !version.parseArtifactAssetId"
                   :title="
                     !canDownload
-                      ? '需要解析产物下载权限'
+                      ? translate('knowledge.detail.artifactDownloadPermission')
                       : version.parseArtifactAssetId
-                        ? '下载解析产物'
-                        : '当前版本没有解析产物'
+                        ? translate('knowledge.detail.downloadArtifact')
+                        : translate('knowledge.detail.noArtifact')
                   "
                   @click="download(version.parseArtifactAssetId!)"
                 >
-                  下载解析产物
+                  {{ translate('knowledge.detail.downloadArtifact') }}
                 </Button>
                 <Button
                   variant="secondary"
@@ -101,14 +114,14 @@
                   :disabled="!canRead || version.state !== 'ready'"
                   :title="
                     !canRead
-                      ? '需要资料读取权限才能预览'
+                      ? translate('knowledge.detail.previewReadPermission')
                       : version.state === 'ready'
-                        ? '预览解析片段'
-                        : '当前版本尚未就绪'
+                        ? translate('knowledge.detail.previewChunks')
+                        : translate('knowledge.detail.versionNotReady')
                   "
                   @click="openPreview(version, $event)"
                 >
-                  预览解析片段
+                  {{ translate('knowledge.detail.previewChunks') }}
                 </Button>
                 <Button
                   v-if="canManage"
@@ -117,14 +130,14 @@
                   :disabled="busyAction || version.state !== 'ready' || version.active"
                   :title="
                     version.active
-                      ? '当前已为有效版本'
+                      ? translate('knowledge.detail.alreadyActiveVersion')
                       : version.state !== 'ready'
-                        ? '仅已就绪版本可设为当前版本'
-                        : '将此版本切换为当前检索版本'
+                        ? translate('knowledge.detail.readyVersionRequired')
+                        : translate('knowledge.detail.activateVersionHint')
                   "
                   @click="activateVersion(version)"
                 >
-                  设为当前版本
+                  {{ translate('knowledge.detail.activateVersion') }}
                 </Button>
                 <template v-if="canManage && version.state !== 'deleted'">
                   <template v-if="confirmDeleteId === version.id">
@@ -134,7 +147,7 @@
                       :disabled="busyAction"
                       @click="removeVersion(version)"
                     >
-                      确认删除版本
+                      {{ translate('knowledge.detail.confirmDeleteVersion') }}
                     </Button>
                     <Button
                       variant="outline"
@@ -142,7 +155,7 @@
                       :disabled="busyAction"
                       @click="confirmDeleteId = ''"
                     >
-                      取消
+                      {{ translate('knowledge.detail.cancel') }}
                     </Button>
                   </template>
                   <Button
@@ -153,14 +166,14 @@
                     :disabled="busyAction || version.active || versions.items.length <= 1"
                     :title="
                       version.active
-                        ? '当前有效版本不可直接删除，请先切换当前版本或删除整份资料'
+                        ? translate('knowledge.detail.activeVersionDeleteBlocked')
                         : versions.items.length <= 1
-                          ? '仅剩一个版本时不可删除，请删除整份资料'
-                          : '删除此历史或失败版本'
+                          ? translate('knowledge.detail.lastVersionDeleteBlocked')
+                          : translate('knowledge.detail.deleteVersionHint')
                     "
                     @click="confirmDeleteId = version.id"
                   >
-                    删除版本
+                    {{ translate('knowledge.detail.deleteVersion') }}
                   </Button>
                 </template>
               </div>
@@ -168,7 +181,7 @@
                 v-if="!version.parseArtifactAssetId"
                 class="block text-xs text-muted-foreground"
               >
-                此版本暂无可下载的解析产物。
+                {{ translate('knowledge.detail.noDownloadableArtifact') }}
               </small>
             </div>
           </TableCell>
@@ -176,7 +189,7 @@
       </TableBody>
     </Table>
     <LoadMoreButton :disabled="versions.busy || !versions.nextCursor" @click="versions.more()">
-      加载更多版本
+      {{ translate('knowledge.detail.moreVersions') }}
     </LoadMoreButton>
     <SourceChunkPreview
       v-if="previewVersion"
@@ -190,6 +203,8 @@
   </section>
 </template>
 <script setup lang="ts">
+import { translate } from './messages'
+
 import { nextTick, onBeforeUnmount, onMounted, reactive, ref } from 'vue'
 import type {
   DownloadTicket,
@@ -230,13 +245,27 @@ const emit = defineEmits<{
 }>()
 // 原件版本有独立处理阶段，不能直接显示内部状态码或套用资料可用状态。
 const versionStateNames: Record<SourceVersion['state'], string> = {
-  queued: '等待处理',
-  parsing: '正在解析',
-  ocr: '文字识别中',
-  indexing: '正在建立索引',
-  ready: '已就绪',
-  failed: '处理失败',
-  deleted: '已删除',
+  get queued() {
+    return translate('knowledge.detail.awaitingProcessing')
+  },
+  get parsing() {
+    return translate('knowledge.detail.parsing')
+  },
+  get ocr() {
+    return translate('knowledge.detail.ocrRunning')
+  },
+  get indexing() {
+    return translate('knowledge.detail.indexing')
+  },
+  get ready() {
+    return translate('knowledge.detail.versionReady')
+  },
+  get failed() {
+    return translate('knowledge.detail.processingFailed')
+  },
+  get deleted() {
+    return translate('knowledge.detail.deleted')
+  },
 }
 const heading = ref<HTMLElement>(),
   previewVersion = ref<SourceVersion | null>(null),
@@ -253,7 +282,9 @@ const versions = reactive(
   useAppendList<SourceVersion>({
     canRead: () => props.canRead,
     key: (version) => version.id,
-    failureText: '原件版本读取失败',
+    get failureText() {
+      return translate('knowledge.detail.originalVersionsFailed')
+    },
     async read(cursor) {
       const params = new URLSearchParams({ limit: '20' })
       if (cursor) params.set('cursor', cursor)
@@ -262,7 +293,7 @@ const versions = reactive(
         { ...scope(), schema: 'SourceVersionList' }
       )
       if (data.items.some((version) => version.sourceId !== props.source.id))
-        throw new Error('版本回执与当前资料不一致。')
+        throw new Error(translate('knowledge.detail.versionSourceMismatch'))
       return data
     },
     onFailure: (failure) => emit('failed', failure),
@@ -280,10 +311,11 @@ async function download(id: string) {
       })
     ).data
     if (!active || !props.canDownload) return
-    saveTicketFile(ticket, '下载入口无效')
+    saveTicketFile(ticket, translate('knowledge.detail.invalidDownload'))
   } catch (failure) {
     if (!active) return
-    downloadError.value = failure instanceof Error ? failure.message : '下载失败'
+    downloadError.value =
+      failure instanceof Error ? failure.message : translate('knowledge.detail.downloadFailed')
     emit('failed', failure)
   } finally {
     downloading.value = false
@@ -299,7 +331,7 @@ async function activateVersion(version: SourceVersion) {
     const current = await readSource(props.source.id, props.workspaceId)
     if (!active || !props.canManage) return
     if (!current.etag || current.data.id !== props.source.id)
-      throw new Error('资料修订信息不完整，请重新读取。')
+      throw new Error(translate('knowledge.detail.sourceRevisionIncomplete'))
     await api.request<SourceDocument>(`/source-documents/${props.source.id}/active-version`, {
       method: 'PUT',
       etag: current.etag,
@@ -308,12 +340,15 @@ async function activateVersion(version: SourceVersion) {
       ...scope(),
     })
     if (!active) return
-    notice.value = `已将第 ${version.version} 版设为当前有效版本。`
+    notice.value = translate('knowledge.detail.versionActivated', { version: version.version })
     await versions.reload()
     emit('changed')
   } catch (failure) {
     if (!active) return
-    actionError.value = failure instanceof Error ? failure.message : '切换有效版本失败'
+    actionError.value =
+      failure instanceof Error
+        ? failure.message
+        : translate('knowledge.detail.activateVersionFailed')
     emit('failed', failure)
   } finally {
     if (active) busyAction.value = false
@@ -335,7 +370,7 @@ async function removeVersion(version: SourceVersion) {
     const current = await readSource(props.source.id, props.workspaceId)
     if (!active || !props.canManage) return
     if (!current.etag || current.data.id !== props.source.id)
-      throw new Error('资料修订信息不完整，请重新读取。')
+      throw new Error(translate('knowledge.detail.sourceRevisionIncomplete'))
     await api.request(`/source-documents/${props.source.id}/versions/${version.id}`, {
       method: 'DELETE',
       etag: current.etag,
@@ -343,12 +378,13 @@ async function removeVersion(version: SourceVersion) {
     })
     if (!active) return
     confirmDeleteId.value = ''
-    notice.value = `已删除第 ${version.version} 版。`
+    notice.value = translate('knowledge.detail.versionDeleted', { version: version.version })
     await versions.reload()
     emit('changed')
   } catch (failure) {
     if (!active) return
-    actionError.value = failure instanceof Error ? failure.message : '删除原件版本失败'
+    actionError.value =
+      failure instanceof Error ? failure.message : translate('knowledge.detail.deleteVersionFailed')
     emit('failed', failure)
   } finally {
     if (active) busyAction.value = false

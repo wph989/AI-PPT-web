@@ -3,17 +3,18 @@
     ref="panel"
     tabindex="-1"
     class="my-5 space-y-3 rounded-xl border border-border bg-secondary p-5 focus:outline-none"
-    aria-label="批量资料操作"
+    :aria-label="translate('knowledge.detail.batchDocuments')"
     :aria-busy="busy"
   >
     <p class="text-sm text-foreground">
-      已选择 {{ selected.length }} 份资料。逐项核对当前版本，成功项保留，失败项可重新选择后重试。
+      {{ translate('knowledge.detail.batchSelection', { count: selected.length }) }}
     </p>
     <div class="flex flex-wrap items-end gap-3">
-      <div class="w-60 space-y-1.5">
-        <label :for="actionId" class="block text-xs font-medium text-muted-foreground"
-          >批量操作</label
-        >
+      <FormField
+        class="w-60 space-y-1.5"
+        :id="actionId"
+        :label="translate('knowledge.detail.batchAction')"
+      >
         <Select
           :id="actionId"
           v-model="action"
@@ -21,9 +22,9 @@
           :disabled="busy || !!pending || !canManage"
           class="w-full"
         />
-      </div>
+      </FormField>
       <Button size="sm" :disabled="!!blockReason" :title="blockReason || undefined" @click="submit">
-        执行批量操作
+        {{ translate('knowledge.detail.runBatch') }}
       </Button>
     </div>
     <Checkbox
@@ -32,15 +33,15 @@
       :disabled="busy"
       class="items-start pt-1"
     >
-      确认删除所选资料并移除摘录；原件将异步清理，引用保留失效标识。
+      {{ translate('knowledge.detail.confirmBatchDelete') }}
     </Checkbox>
     <p v-if="busy && !pending" class="text-sm text-muted-foreground" role="status">
-      正在核对所选资料的当前版本…
+      {{ translate('knowledge.detail.checkingSelectedSources') }}
     </p>
     <Alert v-if="pending" tone="warning" role="status">
       <div class="flex flex-wrap items-center justify-between gap-2">
         <span>
-          上次批量请求共 {{ pending.body.items.length }} 项，结果待核对；原请求和各项版本已保留。
+          {{ translate('knowledge.detail.batchPending', { count: pending.body.items.length }) }}
         </span>
         <Button
           variant="outline"
@@ -48,14 +49,14 @@
           :disabled="busy || disabled || !canManage"
           :title="
             !canManage
-              ? '需要资料管理权限才能核对'
+              ? translate('knowledge.detail.verifyManagePermission')
               : disabled
-                ? '资料列表还有读取、上传或重命名没有结束，结束后才能核对'
-                : '按原请求再提交一次，核对上次的结果'
+                ? translate('knowledge.detail.waitForSourceList')
+                : translate('knowledge.detail.replayBatchHint')
           "
           @click="perform"
         >
-          核对批量原请求
+          {{ translate('knowledge.detail.verifyBatch') }}
         </Button>
       </div>
     </Alert>
@@ -64,7 +65,7 @@
     <ul
       v-if="result"
       class="space-y-1.5 pl-5 text-sm break-words list-disc"
-      aria-label="批量逐项结果"
+      :aria-label="translate('knowledge.detail.batchResults')"
     >
       <li v-for="item in result.items" :key="item.sourceId">
         {{ titles.get(item.sourceId) ?? item.sourceId }} · {{ statuses[item.status]
@@ -75,6 +76,9 @@
   </section>
 </template>
 <script setup lang="ts">
+import FormField from '@/components/ui/FormField.vue'
+import { translate } from './messages'
+
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, useId, watch } from 'vue'
 import type {
   KnowledgeBase,
@@ -105,14 +109,29 @@ const emit = defineEmits<{ completed: [failedIds: string[]]; locked: [value: boo
 const session = useSession()
 const actionId = useId()
 const actionOptions = computed(() => [
-  { label: '启用', value: 'enable' as const },
-  { label: '停用', value: 'disable' as const },
   {
-    label: `重试失败解析${props.canRetry ? '' : '（需要任务控制权限）'}`,
+    get label() {
+      return translate('knowledge.detail.enable')
+    },
+    value: 'enable' as const,
+  },
+  {
+    get label() {
+      return translate('knowledge.detail.disable')
+    },
+    value: 'disable' as const,
+  },
+  {
+    label: `${translate('knowledge.detail.retryParsing')}${props.canRetry ? '' : translate('knowledge.detail.taskPermissionSuffix')}`,
     value: 'retry_failed' as const,
     disabled: !props.canRetry,
   },
-  { label: '删除资料', value: 'delete' as const },
+  {
+    get label() {
+      return translate('knowledge.detail.deleteSource')
+    },
+    value: 'delete' as const,
+  },
 ])
 const action = ref<SourceBatchInput['action']>('disable'),
   confirmed = ref(false),
@@ -128,15 +147,17 @@ const panel = ref<HTMLElement>()
 const titles = new Map<string, string>()
 // 不能执行时的原因，同时决定“执行批量操作”是否可用。
 const blockReason = computed(() => {
-  if (!props.canManage) return '当前没有管理资料的权限'
-  if (blocked.value) return '本地保存的上一次批量请求读不出来，暂时不能发起新的批量操作'
-  if (pending.value) return '请先核对上一次批量请求'
-  if (busy.value) return '批量操作正在处理'
-  if (props.disabled) return '资料列表还有读取、上传或重命名没有结束'
-  if (!props.selected.length) return '请先在列表中勾选资料'
-  if (props.selected.length > 100) return '一次最多操作 100 份资料'
-  if (action.value === 'retry_failed' && !props.canRetry) return '重试解析需要任务控制权限'
-  if (action.value === 'delete' && !confirmed.value) return '请先勾选删除确认'
+  if (!props.canManage) return translate('knowledge.detail.sourceManageDenied')
+  if (blocked.value) return translate('knowledge.detail.batchRecordUnreadable')
+  if (pending.value) return translate('knowledge.detail.verifyBatchFirst')
+  if (busy.value) return translate('knowledge.detail.batchBusy')
+  if (props.disabled) return translate('knowledge.detail.sourceListBusy')
+  if (!props.selected.length) return translate('knowledge.detail.selectSources')
+  if (props.selected.length > 100) return translate('knowledge.detail.batchLimit')
+  if (action.value === 'retry_failed' && !props.canRetry)
+    return translate('knowledge.detail.retryPermission')
+  if (action.value === 'delete' && !confirmed.value)
+    return translate('knowledge.detail.confirmDeleteFirst')
   return ''
 })
 // 行内删除/重试复用同一确认和持久回执流程，避免单项入口绕过批量的并发保护。
@@ -159,10 +180,18 @@ watch(
 )
 const owner = computed(() => session.me?.user.id ?? '')
 const statuses = {
-  updated: '已更新',
-  accepted: '已受理清理或重试',
-  skipped: '状态已符合',
-  failed: '失败',
+  get updated() {
+    return translate('knowledge.detail.updated')
+  },
+  get accepted() {
+    return translate('knowledge.detail.cleanupRetryAccepted')
+  },
+  get skipped() {
+    return translate('knowledge.detail.alreadyMatches')
+  },
+  get failed() {
+    return translate('knowledge.detail.failed')
+  },
 }
 let alive = true,
   epoch = 0
@@ -176,7 +205,7 @@ watch(
     if (!allowed) {
       epoch++
       result.value = null
-      error.value = '当前没有管理资料的权限。'
+      error.value = translate('knowledge.detail.sourceManageDeniedMessage')
     }
   }
 )
@@ -227,7 +256,7 @@ async function submit() {
           data.revision !== source.revision ||
           !etag
         )
-          throw new Error('所选资料已变化，请刷新后重新确认。')
+          throw new Error(translate('knowledge.detail.selectionChanged'))
         items.push({ sourceId: source.id, etag })
       }
     }
@@ -248,7 +277,10 @@ async function submit() {
     original.freeze(value)
   } catch (failure) {
     if (current(actor, generation))
-      error.value = failure instanceof Error ? failure.message : '批量确认失败'
+      error.value =
+        failure instanceof Error
+          ? failure.message
+          : translate('knowledge.detail.batchConfirmFailed')
   } finally {
     busy.value = false
   }
@@ -282,13 +314,16 @@ async function perform() {
       value.items.length !== ids.length ||
       value.items.some((item, i) => item.sourceId !== ids[i])
     )
-      throw new Error('批量回执身份与原请求不一致，请保留原请求核对。')
+      throw new Error(translate('knowledge.detail.batchReceiptMismatch'))
     original.release()
     result.value = value
     const failed = value.items
       .filter((item) => item.status === 'failed')
       .map((item) => item.sourceId)
-    notice.value = `已核对 ${value.items.length} 项，${failed.length} 项失败。受理不代表清理或重试已经完成。`
+    notice.value = translate('knowledge.detail.batchVerified', {
+      count: value.items.length,
+      failed: failed.length,
+    })
     emit('completed', failed)
   } catch (failure) {
     if (!current(actor, generation)) return
@@ -296,7 +331,8 @@ async function perform() {
     // 第一次发出就被服务器明确拒绝，或者根本没有发出：原请求没有执行，放开它。
     // 重放时的失败不能证明这一点，仍然保留原请求等待核对。
     if (neverExecuted(failure, first)) original.release()
-    error.value = failure instanceof Error ? failure.message : '批量操作结果未知，请核对原请求'
+    error.value =
+      failure instanceof Error ? failure.message : translate('knowledge.detail.batchUnknown')
   } finally {
     if (alive) busy.value = false
   }
@@ -306,7 +342,10 @@ onMounted(() => {
     if (original.restore(owner.value) && pending.value) action.value = pending.value.body.action
   } catch (failure) {
     blocked.value = true
-    error.value = failure instanceof Error ? failure.message : '原请求恢复失败'
+    error.value =
+      failure instanceof Error
+        ? failure.message
+        : translate('knowledge.detail.requestRestoreFailed')
   }
 })
 onBeforeUnmount(() => {

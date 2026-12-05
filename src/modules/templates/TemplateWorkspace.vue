@@ -17,7 +17,8 @@
           {{ template.name }}
         </h1>
         <p class="mt-1 text-sm text-muted-foreground" role="status">
-          {{ editing ? '编辑模板' : '模板预览' }} · {{ status }}
+          {{ editing ? translate('templates.detail.edit') : translate('templates.detail.preview') }}
+          · {{ status }}
         </p>
       </div>
       <div class="flex shrink-0 flex-wrap items-center gap-2">
@@ -27,7 +28,7 @@
           :title="editReason"
           @click="edit"
         >
-          编辑模板
+          {{ translate('templates.detail.edit') }}
         </Button>
         <Button
           v-if="!canReset && (editing || (state && !state.accepted))"
@@ -35,7 +36,11 @@
           :title="saveReason || undefined"
           @click="save"
         >
-          {{ state ? '核对保存进度' : '保存为新版本' }}
+          {{
+            state
+              ? translate('templates.detail.verifySave')
+              : translate('templates.detail.saveNewVersion')
+          }}
         </Button>
         <Button
           variant="outline"
@@ -43,15 +48,15 @@
           :title="leaveReason || undefined"
           @click="openVersions"
         >
-          查看版本与发布
+          {{ translate('templates.detail.versionsAndPublishing') }}
         </Button>
         <Button
           variant="outline"
           :disabled="busy"
-          :title="busy ? '正在处理，完成后才能返回' : undefined"
+          :title="busy ? translate('templates.detail.busyReturn') : undefined"
           @click="close"
         >
-          返回模板列表
+          {{ translate('templates.detail.backToList') }}
         </Button>
       </div>
     </header>
@@ -62,16 +67,18 @@
       <Alert v-if="error" tone="error">{{ error }}</Alert>
       <p v-if="notice" class="text-foreground" role="status">{{ notice }}</p>
       <p v-if="canReset && !error" class="text-muted-foreground" role="status">
-        保存未完成，已保留本次调整，可继续编辑后重新保存。
+        {{ translate('templates.detail.saveRetry') }}
       </p>
       <p v-if="state && !state.accepted && !canReset" class="text-muted-foreground">
-        本次文件已保留，重新打开后可以继续核对保存进度。
+        {{ translate('templates.detail.saveRetained') }}
       </p>
       <div v-if="state?.accepted" class="flex flex-wrap items-center gap-3">
         <p class="text-[var(--status-success-fg)] font-medium" role="status">
-          新版本已保存，正在解析。完成布局确认与验证后即可发布使用。
+          {{ translate('templates.detail.newVersionParsing') }}
         </p>
-        <Button variant="outline" size="sm" @click="openVersions">查看新版本</Button>
+        <Button variant="outline" size="sm" @click="openVersions">{{
+          translate('templates.detail.viewNewVersion')
+        }}</Button>
       </div>
       <Button
         v-if="canReset"
@@ -80,17 +87,21 @@
         :disabled="busy || !view || !canSave"
         @click="continueEditing"
       >
-        结束本次保存并继续调整
+        {{ translate('templates.detail.endSave') }}
       </Button>
       <Alert
         v-if="confirmClose"
         tone="warning"
         class="flex flex-wrap items-center justify-between gap-3"
       >
-        <span>模板有未保存的调整，是否放弃并关闭？</span>
+        <span>{{ translate('templates.detail.discardPrompt') }}</span>
         <div class="flex items-center gap-2">
-          <Button size="sm" @click="confirmClose = false">继续编辑</Button>
-          <Button variant="outline" size="sm" @click="emit('close')">放弃调整并关闭</Button>
+          <Button size="sm" @click="confirmClose = false">{{
+            translate('templates.detail.keepEditing')
+          }}</Button>
+          <Button variant="outline" size="sm" @click="emit('close')">{{
+            translate('templates.detail.discardAndClose')
+          }}</Button>
         </div>
       </Alert>
     </div>
@@ -99,14 +110,18 @@
       class="grid flex-1 place-content-center gap-4 text-center text-sm text-muted-foreground"
       role="status"
     >
-      正在读取模板原件…
+      {{ translate('templates.detail.loadingOriginal') }}
     </div>
     <div
       v-else-if="!view"
       class="grid flex-1 place-content-center justify-items-center gap-4 text-center"
     >
-      <p class="text-sm text-muted-foreground">模板预览暂不可用。</p>
-      <Button variant="outline" :disabled="busy" @click="load">重新读取</Button>
+      <p class="text-sm text-muted-foreground">
+        {{ translate('templates.detail.previewUnavailable') }}
+      </p>
+      <Button variant="outline" :disabled="busy" @click="load">{{
+        translate('templates.detail.reload')
+      }}</Button>
     </div>
     <PptistWorkbench
       v-else-if="editing"
@@ -123,20 +138,26 @@
     >
       <span class="tabular-nums">{{
         view
-          ? `${view.slides.length} 页 · ${Math.round(view.width)} × ${Math.round(view.height)}`
-          : '等待模板内容'
+          ? translate('templates.detail.slideDimensions', {
+              count: view.slides.length,
+              width: Math.round(view.width),
+              height: Math.round(view.height),
+            })
+          : translate('templates.detail.awaitingContent')
       }}</span>
       <span>{{
         editing
-          ? '调整后保存为新的模板版本'
+          ? translate('templates.detail.saveEditsHint')
           : canSave
-            ? '可在线编辑文字、配色与页面布局'
+            ? translate('templates.detail.editHint')
             : editReason
       }}</span>
     </footer>
   </section>
 </template>
 <script setup lang="ts">
+import { translate } from './messages'
+
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import type { Accepted, Template } from '@aippt/protocol/types'
 import Alert from '@/components/ui/Alert.vue'
@@ -193,14 +214,17 @@ const {
   denied: () => emit('denied'),
 })
 const status = computed(() => {
-  if (loading.value) return '正在读取'
-  if (busy.value) return '正在处理…'
-  if (state.value?.accepted) return '新版本已保存'
-  if (canReset.value) return '保存未完成'
-  if (state.value) return '保存请求待核对'
-  if (dirty.value) return '有未保存的调整'
-  const kind = version.value?.status === 'published' ? '已发布版本' : '草稿版本'
-  return `${view.value?.slides.length ?? 0} 页 · ${kind}`
+  if (loading.value) return translate('templates.detail.loading')
+  if (busy.value) return translate('templates.detail.processing')
+  if (state.value?.accepted) return translate('templates.detail.newVersionSaved')
+  if (canReset.value) return translate('templates.detail.saveIncomplete')
+  if (state.value) return translate('templates.detail.savePending')
+  if (dirty.value) return translate('templates.detail.unsavedEdits')
+  const kind =
+    version.value?.status === 'published'
+      ? translate('templates.detail.publishedVersion')
+      : translate('templates.detail.draftVersion')
+  return translate('templates.detail.slideStatus', { count: view.value?.slides.length ?? 0, kind })
 })
 
 /** 返回模板列表；有未保存的调整时先在页内确认。返回是否已经离开。 */

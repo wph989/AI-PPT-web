@@ -1,29 +1,42 @@
 <template>
-  <section class="space-y-3" aria-label="整组页面修改预览">
+  <section class="space-y-3" :aria-label="translate('整组页面修改预览')">
     <Button variant="outline" size="sm" :disabled="loading || disabled" @click="load">
-      {{ loading ? '正在准备预览…' : preview ? '重新核对页面预览' : '预览所有修改页面' }}
+      {{
+        loading
+          ? translate('正在准备预览…')
+          : preview
+            ? translate('重新核对页面预览')
+            : translate('预览所有修改页面')
+      }}
     </Button>
     <Alert v-if="error" tone="error">{{ error }}</Alert>
     <template v-if="preview && view">
       <template v-if="preview.structure">
         <p class="text-xs font-medium text-foreground" role="status">
-          页面总数 {{ preview.structure.beforeSlideOrder.length }} →
-          {{ preview.structure.afterSlideOrder.length }} 页；删除
-          {{ preview.structure.removedPages.length }} 页。整组修改将作为一次操作应用。
+          {{
+            translate('preview.structure', {
+              before: preview.structure.beforeSlideOrder.length,
+              after: preview.structure.afterSlideOrder.length,
+              removed: preview.structure.removedPages.length,
+            })
+          }}
         </p>
         <p v-if="preview.structure.removedPages.length" class="text-xs text-destructive">
-          删除范围：{{
+          {{ translate('删除范围：')
+          }}{{
             preview.structure.removedPages.map(({ page }) => originalLabel(page.slideId)).join('、')
           }}
         </p>
         <p class="text-xs text-muted-foreground">
-          应用后顺序：{{
-            preview.structure.afterSlideOrder.map(originalLabel).join(' → ') || '文稿将没有页面'
+          {{ translate('应用后顺序：')
+          }}{{
+            preview.structure.afterSlideOrder.map(originalLabel).join(' → ') ||
+            translate('文稿将没有页面')
           }}
         </p>
       </template>
       <p v-else class="text-xs text-muted-foreground">
-        共 {{ view.slides.length }} 页，将作为一次操作全部应用。
+        {{ translate('preview.count', { count: view.slides.length }) }}
       </p>
       <div class="preview-pages">
         <figure
@@ -37,7 +50,7 @@
           >
             {{
               entries[index].deleted
-                ? `将删除 · ${originalLabel(slide.id)}`
+                ? translate('将删除 · {value1}', { value1: originalLabel(slide.id) })
                 : candidateLabel(slide.id, index)
             }}
           </figcaption>
@@ -56,7 +69,9 @@
           >
             <AccordionItem
               v-if="entries[index].page.notes"
-              :title="entries[index].deleted ? '原页演讲备注' : '候选演讲备注'"
+              :title="
+                entries[index].deleted ? translate('原页演讲备注') : translate('候选演讲备注')
+              "
               value="notes"
             >
               <p class="text-xs whitespace-pre-wrap text-muted-foreground">
@@ -65,12 +80,16 @@
             </AccordionItem>
             <AccordionItem
               v-if="entries[index].deleted && sourceBindings(entries[index].page).length"
-              :title="`将随本页删除的来源绑定（${sourceBindings(entries[index].page).length} 条）`"
+              :title="
+                translate('将随本页删除的来源绑定（{value1} 条）', {
+                  value1: sourceBindings(entries[index].page).length,
+                })
+              "
               value="bindings"
             >
               <ul class="space-y-1 text-xs text-muted-foreground">
                 <li v-for="binding in sourceBindings(entries[index].page)" :key="binding.bindingId">
-                  {{ binding.locator || '未标注位置' }}
+                  {{ binding.locator || translate('未标注位置') }}
                 </li>
               </ul>
             </AccordionItem>
@@ -81,6 +100,8 @@
   </section>
 </template>
 <script setup lang="ts">
+import { translate } from './messages'
+
 import Accordion from '@/components/ui/Accordion.vue'
 import AccordionItem from '@/components/ui/AccordionItem.vue'
 import Alert from '@/components/ui/Alert.vue'
@@ -108,13 +129,16 @@ const entries = computed(() => [
 ])
 function originalLabel(slideId: string) {
   const index = preview.value?.structure?.beforeSlideOrder.indexOf(slideId) ?? -1
-  return index < 0 ? '新增页' : `原第 ${index + 1} 页`
+  return index < 0 ? translate('新增页') : translate('原第 {value1} 页', { value1: index + 1 })
 }
 function candidateLabel(slideId: string, index: number) {
   const structure = preview.value?.structure
   return structure
-    ? `应用后第 ${structure.afterSlideOrder.indexOf(slideId) + 1} 页（${originalLabel(slideId)}）`
-    : `候选页面 ${index + 1}`
+    ? translate('应用后第 {value1} 页（{value2}）', {
+        value1: structure.afterSlideOrder.indexOf(slideId) + 1,
+        value2: originalLabel(slideId),
+      })
+    : translate('候选页面 {value1}', { value1: index + 1 })
 }
 function sourceBindings(page: DocumentPage) {
   const collect = (element: DocumentPage['elements'][number]): DocumentPage['sourceBindings'] => [
@@ -161,8 +185,8 @@ async function load() {
     )
     if (!valid()) return
     if (data.status !== 'awaiting_confirmation' || !data.preview)
-      throw new Error('提案目标已经变化，请重新生成修改提案。')
-    if (!etag) throw new Error('提案缺少版本标识，请重新读取后再确认。')
+      throw new Error(translate('提案目标已经变化，请重新生成修改提案。'))
+    if (!etag) throw new Error(translate('提案缺少版本标识，请重新读取后再确认。'))
     // 预览摘要与其GET返回的ETag一同交接，防止确认时使用列表版本或后来读取的候选。
     proposalEtag = etag
     const {
@@ -204,7 +228,8 @@ async function load() {
     preview.value = data.preview
     // 实际预览全部挂载并等待字体/图片完成后才开放确认；失败不能只展示补丁JSON冒充实画面。
   } catch (failure) {
-    if (valid()) error.value = failure instanceof Error ? failure.message : '页面预览准备失败。'
+    if (valid())
+      error.value = failure instanceof Error ? failure.message : translate('页面预览准备失败。')
   } finally {
     if (current === generation) loading.value = false
   }

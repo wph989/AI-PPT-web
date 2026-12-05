@@ -1,3 +1,4 @@
+import { translate } from './messages'
 import { computed, onScopeDispose, reactive, ref, shallowRef, watch } from 'vue'
 import type { Schedule, ScheduleInput, SchedulePatch } from '@aippt/protocol/types'
 import { api, isAccessDenied } from '../shared/api'
@@ -81,14 +82,14 @@ export function useScheduleEditor(options: ScheduleEditorOptions) {
   const versioned = useVersionedDraft<Schedule, ScheduleInput | SchedulePatch>({
     async read() {
       const id = scheduleId.value
-      if (!id) throw new Error('定时任务尚未创建。')
+      if (!id) throw new Error(translate('task.scheduleForm.taskNotCreated'))
       const result = await api.request<Schedule>(`/schedules/${id}`, { schema: 'Schedule' })
-      if (result.data.id !== id) throw new Error('定时定义回执身份不一致。')
+      if (result.data.id !== id) throw new Error(translate('task.scheduleForm.receiptMismatch'))
       return result
     },
     adopt,
     matches: (sent, current) => ruleFingerprint(sent as ScheduleInput) === ruleFingerprint(current),
-    describe: () => '已读取当前规则。草稿已保留，请与下方当前规则比较后保存。',
+    describe: () => translate('task.scheduleForm.draftLoaded'),
     // 重试原创建请求时，再被拒绝也不能证明上一次没有受理：继续按结果未知处理。
     alsoUnknown: () => replaying,
     onReadFailure(failure) {
@@ -97,10 +98,18 @@ export function useScheduleEditor(options: ScheduleEditorOptions) {
       return true
     },
     texts: {
-      readFailed: '定时规则读取失败',
-      writeFailed: '定时规则保存失败',
-      confirmed: '已核对：当前规则与发送的内容一致，已经保存。',
-      conflict: '定时规则已更新，草稿已保留。请读取当前规则后比较。',
+      get readFailed() {
+        return translate('task.scheduleForm.ruleReadFailed')
+      },
+      get writeFailed() {
+        return translate('task.scheduleForm.ruleSaveFailed')
+      },
+      get confirmed() {
+        return translate('task.scheduleForm.saveConfirmed')
+      },
+      get conflict() {
+        return translate('task.scheduleForm.ruleConflict')
+      },
     },
   })
   const { current, etag, busy, saving, unknown, error, notice } = versioned
@@ -111,7 +120,7 @@ export function useScheduleEditor(options: ScheduleEditorOptions) {
     adopt(creation.body)
     unknown.value = true
     error.value = ''
-    notice.value = '已恢复原定时创建请求，请重试原创建请求核对。'
+    notice.value = translate('task.scheduleForm.creationRecovered')
   }
   if (options.recovered) resume(options.recovered)
 
@@ -121,12 +130,12 @@ export function useScheduleEditor(options: ScheduleEditorOptions) {
   const frozen = computed(() => busy.value || unknown.value || !options.canManage())
   /** 现在不能保存的原因；可以保存时为空。 */
   const saveReason = computed(() => {
-    if (busy.value) return '正在处理，请稍候'
+    if (busy.value) return translate('task.scheduleForm.busy')
     if (unknown.value)
       return scheduleId.value
-        ? '上次保存的结果待确认，请先核对当前规则'
-        : '上次创建的结果待确认，请先重试原创建请求'
-    return scheduleId.value && !etag.value ? '手里的版本已失效，请先读取当前规则' : ''
+        ? translate('task.scheduleForm.verifyCurrentRule')
+        : translate('task.scheduleForm.retryOriginalCreation')
+    return scheduleId.value && !etag.value ? translate('task.scheduleForm.versionExpired') : ''
   })
 
   // 重复方式和执行时刻只是 Cron 的另一种填法，不另存一份。
@@ -185,8 +194,7 @@ export function useScheduleEditor(options: ScheduleEditorOptions) {
       const outline = await decks.outline(deckId)
       if (turn === targetTurn) target.value = outline
     } catch {
-      if (turn === targetTurn)
-        targetError.value = '页面列表暂未读到。可以重试，或展开“高级目标身份”直接填写。'
+      if (turn === targetTurn) targetError.value = translate('task.scheduleForm.pagesUnavailable')
     } finally {
       if (turn === targetTurn) targetBusy.value = false
     }
@@ -224,11 +232,11 @@ export function useScheduleEditor(options: ScheduleEditorOptions) {
   }
   /** 浏览器的表单校验之外还须满足的条件；不满足时返回要显示的说明。 */
   function invalidReason() {
-    if (!draft.deckId.trim()) return '请选择目标文稿。'
+    if (!draft.deckId.trim()) return translate('task.scheduleForm.chooseDeck')
     if (draft.scope !== 'deck' && !splitIds(draft.pageIds).length)
-      return '请选择页面，或展开“高级目标身份”填写页面 ID。'
+      return translate('task.scheduleForm.choosePages')
     if (draft.scope === 'object' && !splitIds(draft.objectIds).length)
-      return '请选择对象，或展开“高级目标身份”填写对象 ID。'
+      return translate('task.scheduleForm.chooseObjects')
     return ''
   }
 
@@ -264,13 +272,13 @@ export function useScheduleEditor(options: ScheduleEditorOptions) {
         etag: version,
         schema: 'Schedule',
       })
-      if (result.data.id !== id) throw new Error('定时定义回执身份不一致。')
+      if (result.data.id !== id) throw new Error(translate('task.scheduleForm.receiptMismatch'))
       return result
     })
     if (!saved || disposed) return
     current.value = saved.data
     adopt(saved.data)
-    notice.value = '定时规则已保存。'
+    notice.value = translate('task.scheduleForm.ruleSaved')
     options.onSaved()
   }
 
@@ -282,7 +290,7 @@ export function useScheduleEditor(options: ScheduleEditorOptions) {
       try {
         stored = readScheduleCreation(ownerId)
       } catch {
-        fail('本机保存的原定时创建请求无法读取，这次没有发出。请检查浏览器存储后刷新列表。')
+        fail(translate('task.scheduleForm.createStoreReadFailed'))
         return
       }
       if (stored) {
@@ -300,7 +308,7 @@ export function useScheduleEditor(options: ScheduleEditorOptions) {
       // 重试时原请求早已发出过，本机这次写不进去不妨碍按原键重发。
       if (!replay) {
         pending = null
-        fail('创建请求无法写入浏览器存储，这次没有发出。请检查浏览器存储后重试。')
+        fail(translate('task.scheduleForm.createStoreWriteFailed'))
         return
       }
     }
@@ -330,7 +338,7 @@ export function useScheduleEditor(options: ScheduleEditorOptions) {
     current.value = created.data
     versioned.ready.value = true
     adopt(created.data)
-    notice.value = '定时任务已创建。'
+    notice.value = translate('task.scheduleForm.created')
     options.onSaved()
   }
 
@@ -365,7 +373,10 @@ export function useScheduleEditor(options: ScheduleEditorOptions) {
     } catch (failure) {
       if (disposed) return
       if (isAccessDenied(failure)) options.onUnavailable(failure.message)
-      else fail(failure instanceof Error ? failure.message : '删除定时任务失败')
+      else
+        fail(
+          failure instanceof Error ? failure.message : translate('task.scheduleForm.deleteFailed')
+        )
     } finally {
       if (!disposed) busy.value = false
     }

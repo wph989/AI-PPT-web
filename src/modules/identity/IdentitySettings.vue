@@ -1,16 +1,11 @@
 <template>
   <section class="identity-settings space-y-5" aria-labelledby="identity-title">
-    <PageHeader
-      id="identity-title"
-      tag="h2"
-      :title="headings[section].title"
-      :description="headings[section].description"
-    >
+    <PageHeader id="identity-title" tag="h2" :title="translate(headings[section].title)">
       <template #actions>
         <div
           class="inline-flex items-center gap-0.5 rounded-[10px] bg-black/[0.05] p-[3px]"
           role="tablist"
-          aria-label="组织管理分区"
+          :aria-label="translate('identity.sectionLabel')"
         >
           <button
             type="button"
@@ -24,7 +19,7 @@
             ]"
             @click="emit('navigate', 'teams')"
           >
-            团队成员
+            {{ translate('identity.teams') }}
           </button>
           <button
             v-if="users.canRead"
@@ -39,7 +34,7 @@
             ]"
             @click="emit('navigate', 'users')"
           >
-            系统账号
+            {{ translate('identity.users') }}
           </button>
           <button
             v-if="directory.canManage"
@@ -54,7 +49,7 @@
             ]"
             @click="emit('navigate', 'roles')"
           >
-            角色与权限
+            {{ translate('identity.roles') }}
           </button>
           <button
             v-if="canSecurityRead"
@@ -69,7 +64,7 @@
             ]"
             @click="emit('navigate', 'security')"
           >
-            安全策略
+            {{ translate('identity.security') }}
           </button>
         </div>
         <Button
@@ -79,7 +74,9 @@
           @click="page.refresh(true)"
         >
           <RefreshCw class="size-3.5" aria-hidden="true" />
-          {{ page.failed ? '重新核对权限' : '刷新' }}
+          {{
+            page.failed ? translate('identity.refreshPermissions') : translate('identity.refresh')
+          }}
         </Button>
       </template>
     </PageHeader>
@@ -88,7 +85,7 @@
     <Alert v-if="redirected" tone="info" role="status">{{ redirected }}</Alert>
     <Alert v-if="page.pendingCreate" v-show="!page.blocked" tone="error">
       <div class="flex flex-wrap items-center justify-between gap-2">
-        <span>创建结果尚未确认，已保留原请求。重试使用相同内容和幂等键。</span>
+        <span>{{ translate('identity.pendingCreate') }}</span>
         <Button
           variant="outline"
           size="sm"
@@ -96,13 +93,13 @@
           :title="page.retryReason || undefined"
           @click="page.retryCreate"
         >
-          重试原创建请求
+          {{ translate('identity.retryCreate') }}
         </Button>
       </div>
     </Alert>
     <Alert v-if="page.uncertain" v-show="!page.blocked" tone="error">
       <div class="flex flex-wrap items-center justify-between gap-2">
-        <span>尚未确认{{ page.uncertain.label }}结果，请读取当前状态后再操作。</span>
+        <span>{{ translate('identity.uncertainChange', { label: page.uncertain.label }) }}</span>
         <Button
           variant="outline"
           size="sm"
@@ -110,7 +107,7 @@
           :title="page.verifyReason || undefined"
           @click="page.verifyChange"
         >
-          核对当前状态
+          {{ translate('identity.verifyCurrent') }}
         </Button>
       </div>
     </Alert>
@@ -155,6 +152,7 @@ import { usePlatformUsers } from './use-platform-users'
 import { useRoleDirectory } from './use-role-directory'
 import { useTeamMembers } from './use-team-members'
 import UsersSection from './UsersSection.vue'
+import { translate } from './messages'
 
 /**
  * 成员与权限页：团队成员、系统账号、角色与权限、平台安全策略共用一次授权核对和一把操作锁。
@@ -173,11 +171,11 @@ const canSecurityRead = computed(
   () => !!session.me?.platformActions.includes('platform.security.read')
 )
 
-const headings: Record<Section, { title: string; description: string }> = {
-  teams: { title: '团队成员', description: '管理团队信息、成员与访问权限。' },
-  users: { title: '系统账号', description: '管理本地和组织账号、登录设置与角色分配。' },
-  roles: { title: '角色与权限', description: '将权限组织成角色，按业务与平台范围分配。' },
-  security: { title: '安全策略', description: '管理会话期限、令牌校验容差与签名有效期。' },
+const headings: Record<Section, { title: Parameters<typeof translate>[0] }> = {
+  teams: { title: 'identity.teams' },
+  users: { title: 'identity.users' },
+  roles: { title: 'identity.roles' },
+  security: { title: 'identity.security' },
 }
 const permitted = (view: Section) =>
   view === 'teams' ||
@@ -197,7 +195,11 @@ watch(
       if (view !== 'teams') redirected.value = ''
       return
     }
-    redirected.value = `当前账号没有“${headings[view].title}”的访问权限，已回到团队成员。`
+    redirected.value = translate('identity.deniedSection', {
+      get section() {
+        return translate(headings[view].title)
+      },
+    })
     emit('navigate', 'teams')
   },
   { immediate: true }
@@ -207,8 +209,8 @@ onDeactivated(() => {
 })
 
 const statusText = computed(() => {
-  if (page.checking) return '正在核对当前权限…'
-  if (page.syncing) return '正在同步当前权限…'
-  return page.busy ? '正在处理…' : page.notice
+  if (page.checking) return translate('identity.checkingPermissions')
+  if (page.syncing) return translate('identity.syncingPermissions')
+  return page.busy ? translate('identity.processing') : page.notice
 })
 </script>

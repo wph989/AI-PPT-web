@@ -1,3 +1,4 @@
+import { translate } from './messages'
 import type {
   DocWriteTableContent,
   DocWriteTableElement,
@@ -23,7 +24,7 @@ function tableViewData(view: PPTTableElement): TableCell[][] {
         (theme.colHeader && columnIndex === 0) ||
         (theme.colFooter && columnIndex === row.length - 1)
       const background = tinycolor(value.style?.backcolor ?? theme.color)
-      if (!background.isValid()) throw new Error('表格主题颜色无效。')
+      if (!background.isValid()) throw new Error(translate('表格主题颜色无效。'))
       const alpha =
         value.style?.backcolor || header ? background.getAlpha() : rowIndex % 2 ? 0.3 : 0.1
       // 原生主题在白色表格底面上绘制半透明条纹；固化合成色后，叠放或换页面背景仍保持原观感。
@@ -87,7 +88,7 @@ function tableContentFromView(
   const data = tableViewData(current)
   const columnCount = data[0]?.length ?? 0
   if (!data.length || !columnCount || data.some((row) => row.length !== columnCount))
-    throw new Error('表格必须包含完整的行和列。')
+    throw new Error(translate('表格必须包含完整的行和列。'))
   if (
     data
       .flat()
@@ -96,22 +97,22 @@ function tableContentFromView(
           ![cell.rowspan, cell.colspan].every((value) => Number.isInteger(value) && value > 0)
       )
   )
-    throw new Error('表格合并范围必须为正整数。')
+    throw new Error(translate('表格合并范围必须为正整数。'))
   if (
     current.colWidths.length !== columnCount ||
     current.colWidths.some((width) => !Number.isFinite(width) || width <= 0)
   )
-    throw new Error('表格列宽无效。')
+    throw new Error(translate('表格列宽无效。'))
   if (!Number.isFinite(current.cellMinHeight) || current.cellMinHeight <= 0)
-    throw new Error('表格行高无效。')
+    throw new Error(translate('表格行高无效。'))
   const cells = new Map(original?.cells.map((cell) => [cell.cellId, cell]))
   if (new Set(data.flat().map((cell) => cell.id)).size !== data.length * columnCount)
-    throw new Error('表格单元格身份重复。')
+    throw new Error(translate('表格单元格身份重复。'))
   const axisId = (axisCells: TableCell[], axis: 'rowId' | 'columnId') => {
     const known = new Set(
       axisCells.flatMap((cell) => (cells.has(cell.id) ? [cells.get(cell.id)![axis]] : []))
     )
-    if (known.size > 1) throw new Error('表格单元格身份或位置变化。')
+    if (known.size > 1) throw new Error(translate('表格单元格身份或位置变化。'))
     return [...known][0] ?? identity(`${current.id}:${axis}:${axisCells[0].id}`)
   }
   const widthsChanged =
@@ -145,7 +146,7 @@ function tableContentFromView(
     new Set(rows.map((row) => row.rowId)).size !== rows.length ||
     new Set(columns.map((column) => column.columnId)).size !== columns.length
   )
-    throw new Error('表格行列身份重复。')
+    throw new Error(translate('表格行列身份重复。'))
   const contentMerges: DocWriteTableContent['merges'] = []
   const content: DocWriteTableContent = {
     rows,
@@ -157,7 +158,7 @@ function tableContentFromView(
         const rowId = rows[rowIndex].rowId
         const columnId = columns[columnIndex].columnId
         if (prior && (prior.rowId !== rowId || prior.columnId !== columnId))
-          throw new Error('表格单元格身份或位置变化。')
+          throw new Error(translate('表格单元格身份或位置变化。'))
         if (cell.rowspan > 1 || cell.colspan > 1)
           contentMerges.push({
             anchorCellId: cell.id,
@@ -237,8 +238,10 @@ export function tableElementFromView(
     'theme',
   ]
   for (const key of Object.keys(current))
-    if (!keys.includes(key)) throw new Error(`此表格字段尚未映射：${key}`)
-  if (expected && current.lock !== expected.lock) throw new Error('对象锁定须经受控操作。')
+    if (!keys.includes(key))
+      throw new Error(translate('此表格字段尚未映射：{value1}', { value1: key }))
+  if (expected && current.lock !== expected.lock)
+    throw new Error(translate('对象锁定须经受控操作。'))
   const result = cloneJson(original)
   result.content = tableContentFromView(
     expected ? original.content : undefined,
@@ -267,7 +270,7 @@ export function tableElementFromView(
     const line = current.outline
     const color = tinycolor(line?.color ?? 'transparent')
     if (!color.isValid() || (line && (!Number.isFinite(line.width) || (line.width ?? 0) < 0)))
-      throw new Error('表格边框无效。')
+      throw new Error(translate('表格边框无效。'))
     result.style.line =
       line?.width && color.getAlpha()
         ? {

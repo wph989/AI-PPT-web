@@ -1,3 +1,4 @@
+import { translate } from './messages'
 import { computed, nextTick, onBeforeUnmount, provide, reactive, ref, shallowRef } from 'vue'
 import type { DocWriteElement, DocumentModel, WorkspaceSnapshot } from '@aippt/protocol/types'
 import { diffDocumentModels } from '@aippt/protocol/diff'
@@ -201,7 +202,8 @@ export function useEditorDocument(options: EditorDocumentOptions) {
     localWork = task.catch((failure: unknown) => {
       // 这次捕获没有落成草稿，下次核对须重新捕获。
       capturedSequence = -1
-      if (eligible()) error.value = failure instanceof Error ? failure.message : '本地草稿保存失败'
+      if (eligible())
+        error.value = failure instanceof Error ? failure.message : translate('本地草稿保存失败')
     })
     await localWork
   }
@@ -271,7 +273,7 @@ export function useEditorDocument(options: EditorDocumentOptions) {
     notice.value = ''
     error.value = failure.message
     await removeEditorRecovery(ownerId, deckId).catch(() => {
-      error.value += '；本地缓存清理失败，请清除本站浏览器数据。'
+      error.value += translate('；本地缓存清理失败，请清除本站浏览器数据。')
     })
     return true
   }
@@ -287,7 +289,7 @@ export function useEditorDocument(options: EditorDocumentOptions) {
       const snapshot = initial ?? (await readWorkspace())
       if (!eligible()) return false
       if (snapshot.deck.id !== deckId || snapshot.deck.ownerId !== ownerId)
-        throw new Error('文稿归属不一致')
+        throw new Error(translate('文稿归属不一致'))
       title.value = snapshot.deck.title
       serverHistory.value = snapshot.operationHistory
       editable.value = snapshot.writeControl.mode === 'editable'
@@ -308,7 +310,7 @@ export function useEditorDocument(options: EditorDocumentOptions) {
       view.value = toPptistDocument(draft.projected, resources.images)
       viewProjection = view.value
       syncState()
-      if (draft.edits.length) notice.value = '已恢复未确认编辑，保存时先核对原回执。'
+      if (draft.edits.length) notice.value = translate('已恢复未确认编辑，保存时先核对原回执。')
       return true
     } catch (failure) {
       if (!(await revoke(failure)) && active) {
@@ -317,7 +319,7 @@ export function useEditorDocument(options: EditorDocumentOptions) {
         queue.value = null
         dropView()
         editable.value = false
-        loadError.value = failure instanceof Error ? failure.message : '文稿编辑恢复失败'
+        loadError.value = failure instanceof Error ? failure.message : translate('文稿编辑恢复失败')
       }
       return false
     } finally {
@@ -332,7 +334,7 @@ export function useEditorDocument(options: EditorDocumentOptions) {
     await settleInput()
     if (unsavedView.value) {
       // 落盘失败的具体原因比这句提示更有用：已有说明时不覆盖。
-      error.value ||= '当前编辑尚未保存为本地草稿，请先撤销不支持的动作后返回。'
+      error.value ||= translate('当前编辑尚未保存为本地草稿，请先撤销不支持的动作后返回。')
       return false
     }
     return true

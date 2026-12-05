@@ -1,33 +1,38 @@
 <template>
-  <form class="mt-5 max-w-2xl space-y-4" aria-label="模板目录信息" @submit.prevent="save">
+  <form
+    class="mt-5 max-w-2xl space-y-4"
+    :aria-label="translate('templates.detail.catalogForm')"
+    @submit.prevent="save"
+  >
     <div>
-      <h3 class="text-sm font-semibold text-foreground">目录信息</h3>
-      <p class="mt-0.5 text-sm text-muted-foreground">填写用途与风格，便于在模板库中筛选。</p>
+      <h3 class="text-sm font-semibold text-foreground">
+        {{ translate('templates.detail.catalogDetails') }}
+      </h3>
     </div>
     <div class="grid grid-cols-1 gap-4 sm:grid-cols-2">
-      <div class="space-y-1.5">
-        <label :for="purposeId" class="block text-sm font-medium text-foreground">用途</label>
+      <FormField :id="purposeId" :label="translate('templates.detail.purpose')">
         <Input
           :id="purposeId"
           v-model="draft.purpose"
           maxlength="120"
-          placeholder="例如：季度汇报"
+          :placeholder="translate('templates.detail.purposeExample')"
           :disabled="disabled"
         />
-      </div>
-      <div class="space-y-1.5">
-        <label :for="styleId" class="block text-sm font-medium text-foreground">风格</label>
+      </FormField>
+      <FormField :id="styleId" :label="translate('templates.detail.style')">
         <Input
           :id="styleId"
           v-model="draft.style"
           maxlength="120"
-          placeholder="例如：简洁商务"
+          :placeholder="translate('templates.detail.styleExample')"
           :disabled="disabled"
         />
-      </div>
+      </FormField>
     </div>
     <div class="flex flex-wrap items-center gap-2">
-      <Button type="submit" size="sm" :disabled="disabled || !dirty">保存目录信息</Button>
+      <Button type="submit" size="sm" :disabled="disabled || !dirty">{{
+        translate('templates.detail.saveCatalog')
+      }}</Button>
       <Button
         v-if="dirty && !pending && !conflict"
         variant="outline"
@@ -35,7 +40,7 @@
         :disabled="busy"
         @click="restore"
       >
-        撤销填写
+        {{ translate('templates.detail.discardCatalog') }}
       </Button>
       <Button
         v-if="pending"
@@ -44,23 +49,26 @@
         :disabled="busy || blocked || !canManage"
         @click="reconcile"
       >
-        核对目录保存结果
+        {{ translate('templates.detail.verifyCatalog') }}
       </Button>
       <Button v-if="conflict" variant="outline" size="sm" :disabled="busy" @click="restore">
-        使用最新目录信息
+        {{ translate('templates.detail.useLatestCatalog') }}
       </Button>
     </div>
     <p v-if="!canManage" class="text-xs text-muted-foreground">
-      需要模板管理权限以及创建者或团队管理员资格。
+      {{ translate('templates.detail.catalogPermission') }}
     </p>
     <p v-if="dirty && !pending && !conflict" class="text-xs text-[var(--status-warning-fg)]">
-      填写尚未保存。保存或撤销后，才能返回列表、打开预览或进行其他模板操作。
+      {{ translate('templates.detail.catalogDirty') }}
     </p>
     <Alert v-if="error" tone="error">{{ error }}</Alert>
     <p v-if="notice" class="text-sm text-muted-foreground" role="status">{{ notice }}</p>
   </form>
 </template>
 <script setup lang="ts">
+import FormField from '@/components/ui/FormField.vue'
+import { translate } from './messages'
+
 import { computed, onBeforeUnmount, onMounted, ref, useId, watch } from 'vue'
 import type { Template, TemplateCatalogMetadata } from '@aippt/protocol/types'
 import { publicValidator } from '@aippt/protocol/validate'
@@ -148,7 +156,7 @@ function accepted(item: Template) {
   draft.value = { ...metadata(item) }
   conflict.value = false
   error.value = ''
-  notice.value = '目录信息已保存。'
+  notice.value = translate('templates.detail.catalogSaved')
   emit('updated', item)
 }
 async function save() {
@@ -179,8 +187,9 @@ async function save() {
       restore()
       emit('denied')
     } else {
-      error.value = failure instanceof Error ? failure.message : '目录信息保存失败'
-      if (!pending.value) error.value += '；本地恢复记录无法保存，请检查浏览器存储。'
+      error.value =
+        failure instanceof Error ? failure.message : translate('templates.detail.catalogSaveFailed')
+      if (!pending.value) error.value += translate('templates.detail.recoveryWriteFailed')
     }
   } finally {
     if (request === epoch) busy.value = false
@@ -204,12 +213,15 @@ async function reconcile() {
     else if (`"${data.revision}"` === command.etag) {
       clearPending()
       baseline.value = data
-      notice.value = '本次填写尚未保存，可以再次保存。'
+      notice.value = translate('templates.detail.unsavedRetry')
       emit('updated', data)
     } else {
       clearPending()
       conflict.value = true
-      error.value = `目录已更新：用途“${current.purpose || '未填写'}”，风格“${current.style || '未填写'}”。请使用最新信息后重新填写。`
+      error.value = translate('templates.detail.catalogConflict', {
+        purpose: current.purpose || translate('templates.detail.notSpecified'),
+        style: current.style || translate('templates.detail.notSpecified'),
+      })
       emit('updated', data)
     }
   } catch (failure) {
@@ -217,7 +229,9 @@ async function reconcile() {
     if (isAccessDenied(failure)) {
       restore()
       emit('denied')
-    } else error.value = failure instanceof Error ? failure.message : '保存结果核对失败，请重试'
+    } else
+      error.value =
+        failure instanceof Error ? failure.message : translate('templates.detail.verifySaveFailed')
   } finally {
     if (request === epoch) busy.value = false
   }
@@ -231,12 +245,15 @@ onMounted(() => {
       publicValidator.check('TemplateCatalogMetadata', command.body).length ||
       !/^"[1-9]\d*"$/.test(command.etag)
     )
-      throw new Error('目录保存恢复记录无效')
+      throw new Error(translate('templates.detail.invalidCatalogRecovery'))
     pending.value = command
     draft.value = { ...command.body }
-    notice.value = '发现待核对的目录保存，请先核对原结果。'
+    notice.value = translate('templates.detail.verifyCatalogFirst')
   } catch (failure) {
-    error.value = failure instanceof Error ? failure.message : '目录恢复失败'
+    error.value =
+      failure instanceof Error
+        ? failure.message
+        : translate('templates.detail.catalogRecoveryFailed')
   }
 })
 onBeforeUnmount(() => {

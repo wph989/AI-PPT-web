@@ -1,3 +1,4 @@
+import { translate } from './messages'
 import type { ShapeText } from '../../types/slides'
 import type {
   DocWriteColor,
@@ -21,7 +22,7 @@ interface TextEnvironment {
   font(value: DocWriteFontReference): string
 }
 const unsupported = (message: string): never => {
-  throw new Error(`富文本尚不能安全保存：${message}`)
+  throw new Error(translate('富文本尚不能安全保存：{value1}', { value1: message }))
 }
 
 /** 使用PPTist原生框级排版属性，避免ProseMirror清理段落CSS后丢失行距和字距。 */
@@ -34,26 +35,26 @@ export function textLayout(text: DocWriteTextContent, scale: number) {
       style.firstLineIndent ||
       style.spaceAfter
     )
-      unsupported('方向、缩进和段后距须先完成原生映射')
+      unsupported(translate('方向、缩进和段后距须先完成原生映射'))
     if (style.lineSpacing && style.lineSpacing.kind !== 'multiple')
-      unsupported('固定行距须先完成原生映射')
+      unsupported(translate('固定行距须先完成原生映射'))
     return style.lineSpacing?.value ?? 1
   })
   const lineHeight = lineHeights[0] ?? 1
-  if (lineHeights.some((value) => value !== lineHeight)) unsupported('段落行距不一致')
-  if (text.paragraphs[0]?.paragraphStyle.spaceBefore) unsupported('首段段前距')
+  if (lineHeights.some((value) => value !== lineHeight)) unsupported(translate('段落行距不一致'))
+  if (text.paragraphs[0]?.paragraphStyle.spaceBefore) unsupported(translate('首段段前距'))
   const gaps = text.paragraphs
     .slice(1)
     .map((paragraph) => paragraph.paragraphStyle.spaceBefore ?? 0)
   const paragraphSpace = gaps[0] ?? 0
-  if (gaps.some((value) => value !== paragraphSpace)) unsupported('段落间距不一致')
+  if (gaps.some((value) => value !== paragraphSpace)) unsupported(translate('段落间距不一致'))
   const spacings = text.paragraphs.flatMap((paragraph) =>
     paragraph.runs.flatMap((run) =>
       run.kind === 'text' ? [run.runStyle.characterSpacing ?? 0] : []
     )
   )
   const wordSpace = spacings[0] ?? 0
-  if (spacings.some((value) => value !== wordSpace)) unsupported('文字字距不一致')
+  if (spacings.some((value) => value !== wordSpace)) unsupported(translate('文字字距不一致'))
   return { lineHeight, paragraphSpace: paragraphSpace * scale, wordSpace: wordSpace * scale }
 }
 
@@ -64,7 +65,8 @@ export function textToHtml(text: DocWriteTextContent, environment: TextEnvironme
     .map((paragraph) => {
       const style = paragraph.paragraphStyle,
         attributes: string[] = []
-      if (style.bullet && style.bullet.kind !== 'none') unsupported('列表须通过原生列表适配')
+      if (style.bullet && style.bullet.kind !== 'none')
+        unsupported(translate('列表须通过原生列表适配'))
       if (style.alignment) attributes.push(`text-align:${style.alignment}`)
       const content = paragraph.runs
         .map((run) => {
@@ -72,11 +74,12 @@ export function textToHtml(text: DocWriteTextContent, environment: TextEnvironme
           const runStyle = run.runStyle,
             css: string[] = []
           if (runStyle.fontWeight && ![400, 700].includes(runStyle.fontWeight))
-            unsupported('此字重无法由原生粗体标记保留')
-          if (runStyle.underline === 'double') unsupported('双下划线须先完成原生映射')
+            unsupported(translate('此字重无法由原生粗体标记保留'))
+          if (runStyle.underline === 'double') unsupported(translate('双下划线须先完成原生映射'))
           if (runStyle.font) {
             const family = environment.font(runStyle.font)
-            if (!/^[\p{L}\p{N}\s,_-]+$/u.test(family)) unsupported('字体名称包含不可直接映射的字符')
+            if (!/^[\p{L}\p{N}\s,_-]+$/u.test(family))
+              unsupported(translate('字体名称包含不可直接映射的字符'))
             css.push(`font-family:${family}`)
           }
           if (runStyle.fontSize) css.push(`font-size:${runStyle.fontSize * scale}px`)
@@ -94,7 +97,7 @@ export function textToHtml(text: DocWriteTextContent, environment: TextEnvironme
                 runStyle.fontAxes[0].value !== weight ||
                 ![400, 700].includes(weight)))
           )
-            unsupported('基线偏移和可变字体轴须专用适配')
+            unsupported(translate('基线偏移和可变字体轴须专用适配'))
           const decorations = [
             runStyle.underline && runStyle.underline !== 'none' ? 'underline' : '',
             runStyle.strike ? 'line-through' : '',
@@ -253,9 +256,9 @@ export function textFromHtml(
   original: DocWriteTextContent,
   scale: number
 ): DocWriteTextContent {
-  if (html.length > 2_000_000) return unsupported('内容超出解析预算')
+  if (html.length > 2_000_000) return unsupported(translate('内容超出解析预算'))
   if (/<\/?\s*(?:script|style|iframe|object|embed|img|svg|math|link|meta)\b/i.test(html))
-    return unsupported('包含外部或可执行标记')
+    return unsupported(translate('包含外部或可执行标记'))
   const parsed = new DOMParser().parseFromString(html, 'text/html')
   const allowed = new Set([
     'P',
@@ -298,15 +301,17 @@ export function textFromHtml(
     'line-height',
   ])
   for (const element of Array.from(parsed.body.querySelectorAll('*'))) {
-    if (!allowed.has(element.tagName)) unsupported(`标记${element.tagName}`)
+    if (!allowed.has(element.tagName))
+      unsupported(translate('标记{value1}', { value1: element.tagName }))
     for (const attribute of Array.from(element.attributes))
-      if (attribute.name !== 'style') unsupported(`属性${attribute.name}`)
+      if (attribute.name !== 'style')
+        unsupported(translate('属性{value1}', { value1: attribute.name }))
     const style = (element as HTMLElement).style
     // 没有制表符时，制表间距不影响当前文本，不进入文稿排版协议。
     if (!element.textContent?.includes('\t')) style.removeProperty('tab-size')
     // CSS文本对齐可展开成两个长属性；独立末行对齐不能投影为段落的整体对齐。
     const lastAlignment = style.getPropertyValue('text-align-last')
-    if (lastAlignment && lastAlignment !== 'auto') unsupported('独立末行对齐')
+    if (lastAlignment && lastAlignment !== 'auto') unsupported(translate('独立末行对齐'))
     // 文稿逻辑文本保留空格和显式换行，只接受相同的保留空白、自然换行语义。
     if (
       (style.whiteSpace && style.whiteSpace !== 'pre-wrap') ||
@@ -317,18 +322,18 @@ export function textFromHtml(
       (style.getPropertyValue('white-space-trim') &&
         style.getPropertyValue('white-space-trim') !== 'none')
     )
-      unsupported('不能映射的空白或换行规则')
+      unsupported(translate('不能映射的空白或换行规则'))
     for (const property of Array.from(style))
       if (
         !runCss.has(property) &&
         !(['P', 'DIV'].includes(element.tagName) && blockCss.has(property))
       )
-        unsupported(`样式${property}`)
+        unsupported(translate('样式{value1}', { value1: property }))
     if (/url\s*\(|expression\s*\(|[<>]/i.test(element.getAttribute('style') ?? ''))
-      unsupported('外部或动态样式')
+      unsupported(translate('外部或动态样式'))
   }
   const px = (value: string): number => {
-    if (!/^-?(?:\d+(?:\.\d+)?|\.\d+)px$/.test(value)) return unsupported('非像素尺寸')
+    if (!/^-?(?:\d+(?:\.\d+)?|\.\d+)px$/.test(value)) return unsupported(translate('非像素尺寸'))
     return parseFloat(value) / scale
   }
   const paragraphs: DocWriteTextContent['paragraphs'] = []
@@ -422,7 +427,7 @@ export function textFromHtml(
       if (css.letterSpacing) next.characterSpacing = px(css.letterSpacing)
       if (css.color) {
         const match = css.color.match(/^rgba?\((\d+),\s*(\d+),\s*(\d+)(?:,\s*([\d.]+))?\)$/)
-        if (!match) unsupported('颜色未归一化')
+        if (!match) unsupported(translate('颜色未归一化'))
         next.color = {
           kind: 'srgb',
           value: `#${[match![1], match![2], match![3]].map((value) => Number(value).toString(16).padStart(2, '0')).join('')}`,
@@ -487,7 +492,7 @@ export function importShapeText(
         'paragraphSpace',
       ].includes(key)
     )
-      return fail(`形状内文字字段尚未映射：${key}`)
+      return fail(translate('形状内文字字段尚未映射：{value1}', { value1: key }))
   const content = textFromHtml(
     text.content || '<p></p>',
     {

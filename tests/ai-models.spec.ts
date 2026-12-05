@@ -1,4 +1,5 @@
 import { protocolResponse } from './protocol-fixture'
+import { setLanguage, captureLanguageLayouts } from './language'
 import { expect, test } from '@playwright/test'
 import type { AiModel, AiProvider, Task, AiTest } from '@aippt/protocol/types'
 import { chooseSelectOption, navigate } from './navigation'
@@ -196,6 +197,16 @@ test('模型编辑中浏览器后退保留抽屉和草稿，关闭后恢复页�
   await page.goBack()
   await expect(page).toHaveURL(/#\/ai-models$/)
   await expect(drawer).toBeVisible()
+  await expect(name).toHaveValue('后退时保留的模型草稿')
+  await setLanguage(page, 'en-US')
+  await expect(drawer.getByLabel('Display name', { exact: true })).toHaveValue(
+    '后退时保留的模型草稿'
+  )
+  await expect(drawer.getByRole('combobox', { name: 'Model kind', exact: true })).toContainText(
+    'Language model'
+  )
+  await captureLanguageLayouts(page, info, 'model-editor-en')
+  await setLanguage(page, 'zh-CN')
   await expect(name).toHaveValue('后退时保留的模型草稿')
   for (const width of [1440, 1920, 2560]) {
     await page.setViewportSize({ width, height: 1000 })

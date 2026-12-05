@@ -1,3 +1,4 @@
+import { translate } from './messages'
 import type { UploadInput, UploadPart, UploadSession } from '@aippt/protocol/types'
 import { api } from './api'
 
@@ -42,12 +43,12 @@ export function verifyUploadSession(
     upload.purpose !== purpose ||
     (original.uploadId && upload.id !== original.uploadId)
   )
-    throw new Error('上传回执与原请求不一致。')
+    throw new Error(translate('上传回执与原请求不一致。'))
   if (
     upload.status === 'ready' &&
     (!upload.assetId || upload.actualSha256 !== original.input.sha256)
   )
-    throw new Error('已验证文件的摘要或资产身份与原上传不一致。')
+    throw new Error(translate('已验证文件的摘要或资产身份与原上传不一致。'))
 }
 
 interface PartOptions {
@@ -73,10 +74,10 @@ export async function putUploadParts(
       part.lengthBytes <= 0 ||
       offset + part.lengthBytes > file.size
     )
-      throw new Error('上传分片范围不完整，请核对原上传。')
+      throw new Error(translate('上传分片范围不完整，请核对原上传。'))
     offset += part.lengthBytes
   }
-  if (offset !== file.size) throw new Error('上传分片范围不完整，请核对原上传。')
+  if (offset !== file.size) throw new Error(translate('上传分片范围不完整，请核对原上传。'))
 
   const receipts: NonNullable<AssetUpload['parts']> = []
   for (const part of parts) {
@@ -92,12 +93,15 @@ export async function putUploadParts(
     if (!response.ok)
       throw new Error(
         errorMessage?.(response.status) ??
-          `文件分片上传失败（HTTP ${response.status}），请核对原上传后重试。`
+          translate('文件分片上传失败（HTTP {value1}），请核对原上传后重试。', {
+            value1: response.status,
+          })
       )
     const etag = response.headers.get('etag')
     if (!etag)
       throw new Error(
-        errorMessage?.(null) ?? '文件已上传，但无法读取ETag，请核对存储跨域响应头后重试。'
+        errorMessage?.(null) ??
+          translate('文件已上传，但无法读取ETag，请核对存储跨域响应头后重试。')
       )
     receipts.push({ partNumber: part.partNumber, etag })
   }

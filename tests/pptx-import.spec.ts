@@ -314,7 +314,7 @@ test('只读账号从文稿列表共用入口本地打开PPTX，关闭后返回�
   const dialog = page.getByRole('dialog', { name: '外部修改.pptx' })
   await expect(dialog.getByRole('button', { name: '导出 PPTX' })).toBeEnabled({ timeout: 30000 })
   await expect(dialog.locator('.cloud-pptist')).toContainText('外部修改后的中文标题')
-  await expect(dialog).toContainText('默认在浏览器中独立打开')
+  await expect(dialog.getByRole('button', { name: '关闭本地文稿' })).toBeVisible()
   // 动画样式随编辑器延迟加载，打开本地文稿后仍应支持原生对象动画。
   const animation = await dialog.evaluate((node) => {
     const preview = document.createElement('span')
@@ -399,7 +399,7 @@ test('Office 修改版可从本地工作区创建云端独立文稿并读取完�
     deckImportRecoveryDatabase
   )
   const bytes = await createPptx(page, '云端规范化验证')
-  await page.getByLabel('选择导入的PPTX', { exact: true }).setInputFiles({
+  await page.getByLabel('选择导入的 PPTX', { exact: true }).setInputFiles({
     name: '云端修改版.pptx',
     mimeType: 'application/vnd.openxmlformats-officedocument.presentationml.presentation',
     buffer: bytes,
@@ -443,7 +443,7 @@ test('云端导入包含非阻断告警时直接完成，展示兼容性提示�
     mimeType: 'application/vnd.openxmlformats-officedocument.presentationml.presentation',
     buffer: await createPptx(page, '兼容告警验证'),
   }
-  await page.getByLabel('选择导入的PPTX', { exact: true }).setInputFiles(file)
+  await page.getByLabel('选择导入的 PPTX', { exact: true }).setInputFiles(file)
   const dialog = page.getByRole('dialog', { name: '兼容告警.pptx' })
   const cloud = dialog.getByRole('region', { name: '创建云端独立文稿' })
   await cloud.getByLabel('新文稿名称').fill('兼容告警文稿')
@@ -468,7 +468,7 @@ test('导入失败仍展示后台能力报告，不能确认绕过阻断或打�
     { failedReport: true }
   )
   const bytes = await createPptx(page, '失败报告验证')
-  await page.getByLabel('选择导入的PPTX', { exact: true }).setInputFiles({
+  await page.getByLabel('选择导入的 PPTX', { exact: true }).setInputFiles({
     name: '失败报告.pptx',
     mimeType: 'application/vnd.openxmlformats-officedocument.presentationml.presentation',
     buffer: bytes,

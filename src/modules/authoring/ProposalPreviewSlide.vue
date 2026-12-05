@@ -4,7 +4,7 @@
     class="proposal-slide"
     :style="{ height: fitHeight ? '100%' : height * scale + 'px' }"
     role="img"
-    aria-label="PPTist 原生候选页面"
+    :aria-label="translate('PPTist 原生候选页面')"
   >
     <div
       ref="canvas"
@@ -28,6 +28,8 @@
   </div>
 </template>
 <script setup lang="ts">
+import { translate } from './messages'
+
 import { computed, nextTick, onBeforeUnmount, onMounted, provide, ref } from 'vue'
 import ThumbnailElement from '@/views/components/ThumbnailSlide/ThumbnailElement.vue'
 import useSlideBackgroundStyle from '@/hooks/useSlideBackgroundStyle'
@@ -71,7 +73,7 @@ onMounted(async () => {
     )
     if (active) emit('ready', props.slide.id)
   } catch {
-    if (active) emit('failed', '候选图片、字体或图表未完成加载，不能确认此预览。')
+    if (active) emit('failed', translate('候选图片、字体或图表未完成加载，不能确认此预览。'))
   }
 })
 onBeforeUnmount(() => {

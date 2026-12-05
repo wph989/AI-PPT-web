@@ -12,7 +12,7 @@
         tabindex="-1"
         class="flex min-h-8 items-center text-base font-semibold tracking-tight text-foreground focus:outline-none"
       >
-        {{ current?.name ?? '读取功能绑定' }}
+        {{ current?.name ?? translate('读取功能绑定') }}
       </h2>
       <Button
         v-if="dirty"
@@ -20,10 +20,10 @@
         size="sm"
         type="button"
         :disabled="guarded"
-        :title="guarded ? '保存结果确认后才能放弃更改' : undefined"
+        :title="guarded ? translate('保存结果确认后才能放弃更改') : undefined"
         @click="discard"
       >
-        放弃未保存更改
+        {{ translate('放弃未保存更改') }}
       </Button>
     </div>
 
@@ -33,8 +33,8 @@
     <template v-if="current">
       <p class="text-[13px] text-muted-foreground">{{ current.description }}</p>
       <div class="flex flex-wrap items-center gap-3 text-xs text-muted-foreground">
-        <Badge tone="brand">已保存 v{{ current.revision }}</Badge>
-        <span>{{ current.bindings.length }} 个候选模型</span>
+        <Badge tone="brand">{{ translate('已保存 v') }}{{ current.revision }}</Badge>
+        <span>{{ current.bindings.length }} {{ translate('个候选模型') }}</span>
       </div>
 
       <Card
@@ -42,15 +42,16 @@
         class="feature-budget grid items-end gap-x-4 gap-y-3 bg-secondary p-4 sm:grid-cols-[minmax(0,1fr)_auto]"
         @submit.prevent="saveBudget"
       >
-        <h3 class="sr-only">调用上限</h3>
+        <h3 class="sr-only">{{ translate('调用上限') }}</h3>
         <fieldset
           class="grid gap-4 border-0 p-0 m-0 sm:grid-cols-2"
           :disabled="locked || !canManage"
         >
-          <div class="grid gap-1.5">
-            <label :for="failoverId" class="text-xs font-medium text-muted-foreground">
-              最多尝试不同可用候选
-            </label>
+          <FormField
+            class="grid gap-1.5"
+            :id="failoverId"
+            :label="translate('最多尝试不同可用候选')"
+          >
             <Input
               :id="failoverId"
               :model-value="budget.failoverLimit ?? ''"
@@ -63,11 +64,13 @@
               :disabled="locked || !canManage"
               @update:model-value="updateBudgetNumber('failoverLimit', $event)"
             />
-          </div>
-          <div v-if="!isAuthoring" class="grid gap-1.5">
-            <label :for="totalReqId" class="text-xs font-medium text-muted-foreground">
-              逻辑调用请求总上限
-            </label>
+          </FormField>
+          <FormField
+            v-if="!isAuthoring"
+            class="grid gap-1.5"
+            :id="totalReqId"
+            :label="translate('逻辑调用请求总上限')"
+          >
             <Input
               :id="totalReqId"
               :model-value="budget.maxTotalRequests ?? ''"
@@ -80,27 +83,29 @@
               :disabled="locked || !canManage"
               @update:model-value="updateBudgetNumber('maxTotalRequests', $event)"
             />
-          </div>
+          </FormField>
         </fieldset>
         <div v-if="canManage" class="flex justify-end">
           <Button size="sm" type="submit" :disabled="locked || !etag" :title="saveTitle">
-            保存调用上限
+            {{ translate('保存调用上限') }}
           </Button>
         </div>
         <p class="text-xs leading-relaxed text-muted-foreground sm:col-span-2">
           {{
             isAuthoring
-              ? '整稿创作的请求总量和执行期限由“Agent 预算”统一设置。这里设置候选范围与顺序，保存后用于新任务。'
-              : '分别保存上限和候选顺序。新调用固定预算，重试和未知请求计入总数。'
+              ? translate(
+                  '整稿创作的请求总量和执行期限由“Agent 预算”统一设置。这里设置候选范围与顺序，保存后用于新任务。'
+                )
+              : translate('分别保存上限和候选顺序。新调用固定预算，重试和未知请求计入总数。')
           }}
         </p>
       </Card>
 
       <form class="feature-bindings space-y-4 pt-2" @submit.prevent="saveBindings">
         <div class="space-y-1">
-          <h3 class="text-sm font-semibold text-foreground">候选模型顺序</h3>
+          <h3 class="text-sm font-semibold text-foreground">{{ translate('候选模型顺序') }}</h3>
           <p class="text-[13px] text-muted-foreground">
-            优先级从上到下。最多{{ maxBindings }}个候选，可移除全部绑定；完整顺序一次保存。
+            {{ translate('bindings.limit', { count: maxBindings }) }}
           </p>
         </div>
 
@@ -127,7 +132,7 @@
           type="multiple"
           class="feature-comparison"
         >
-          <AccordionItem value="compare" title="比较当前保存配置">
+          <AccordionItem value="compare" :title="translate('比较当前保存配置')">
             <div class="space-y-2 text-xs text-muted-foreground">
               <ol class="list-decimal pl-5 space-y-1">
                 <li v-for="binding in current.bindings" :key="binding.modelId">
@@ -136,20 +141,24 @@
                 </li>
               </ol>
               <p>
-                上限对照：候选 {{ current.failoverLimit }} → {{ budget.failoverLimit }}
+                {{ translate('上限对照：候选') }} {{ current.failoverLimit }} →
+                {{ budget.failoverLimit }}
                 <template v-if="!isAuthoring">
-                  · 总请求 {{ current.maxTotalRequests }} → {{ budget.maxTotalRequests }}
+                  {{ translate('· 总请求') }} {{ current.maxTotalRequests }} →
+                  {{ budget.maxTotalRequests }}
                 </template>
               </p>
               <p>
-                当前草稿：{{
-                  draftBindings.map((binding) => binding.modelName).join(' → ') || '无候选'
+                {{ translate('当前草稿：')
+                }}{{
+                  draftBindings.map((binding) => binding.modelName).join(' → ') ||
+                  translate('无候选')
                 }}
               </p>
               <Alert v-if="unavailable.length" tone="warning" class="my-0">
-                保存后会保留不可用项：{{
-                  unavailable.map((binding) => binding.modelName).join('、')
-                }}。运行时会跳过，仍可移动或移除。
+                {{ translate('保存后会保留不可用项：')
+                }}{{ unavailable.map((binding) => binding.modelName).join('、')
+                }}{{ translate('。运行时会跳过，仍可移动或移除。') }}
               </Alert>
             </div>
           </AccordionItem>
@@ -163,18 +172,24 @@
             :disabled="locked || !etag"
             :title="saveTitle"
           >
-            保存完整绑定顺序
+            {{ translate('保存完整绑定顺序') }}
           </Button>
-          <span v-else class="text-xs text-muted-foreground">当前仅可查看绑定。</span>
+          <span v-else class="text-xs text-muted-foreground">{{
+            translate('当前仅可查看绑定。')
+          }}</span>
         </div>
       </form>
 
       <p
+        v-if="featureKey === 'content_review' || featureKey === 'embedding'"
         class="rounded-xl border border-border bg-secondary px-4 py-2.5 text-xs leading-relaxed text-muted-foreground"
       >
-        保存绑定不会调用模型或自动收费测试。
-        <template v-if="featureKey === 'content_review'">实际画面检查还需图片输入能力。</template>
-        <template v-else-if="featureKey === 'embedding'">向量候选必须通过同空间兼容验证。</template>
+        <template v-if="featureKey === 'content_review'">{{
+          translate('实际画面检查还需图片输入能力。')
+        }}</template>
+        <template v-else-if="featureKey === 'embedding'">{{
+          translate('向量候选必须通过同空间兼容验证。')
+        }}</template>
       </p>
     </template>
 
@@ -194,6 +209,9 @@
   </section>
 </template>
 <script setup lang="ts">
+import FormField from '@/components/ui/FormField.vue'
+import { translate } from './messages'
+
 import { computed, nextTick, onMounted, reactive, ref, useId, watch } from 'vue'
 import type {
   AiBinding,
@@ -285,7 +303,9 @@ function matches(feature: AiFeature, held: Command | null) {
   return false
 }
 const editor = useResourceEditor<AiFeature, Command>({
-  noun: '功能',
+  get noun() {
+    return translate('功能')
+  },
   read: () => api.request<AiFeature>(path, { schema: 'AiFeature', ...scope() }),
   adopt,
   reread(feature, held) {
@@ -297,16 +317,20 @@ const editor = useResourceEditor<AiFeature, Command>({
       return saved ? { ...saved, priority: binding.priority } : binding
     })
     return matches(feature, held)
-      ? '当前保存配置与本次请求一致。草稿已保留。'
-      : '已读取当前保存配置，草稿已保留。请比较顺序和上限后再保存。'
+      ? translate('当前保存配置与本次请求一致。草稿已保留。')
+      : translate('已读取当前保存配置，草稿已保留。请比较顺序和上限后再保存。')
   },
   // 打开功能时的读取不改变任何内容，列表不必跟着重读；核对未知结果或冲突之后的重读才通知。
   loaded(_, first) {
     if (!first) emit('changed')
   },
   texts: {
-    unknown: '结果尚未确认，请先读取当前功能核对。',
-    conflict: '功能已被另一窗口修改。读取当前功能后比较，草稿会保留。',
+    get unknown() {
+      return translate('结果尚未确认，请先读取当前功能核对。')
+    },
+    get conflict() {
+      return translate('功能已被另一窗口修改。读取当前功能后比较，草稿会保留。')
+    },
   },
   close: () => emit('close'),
 })
@@ -330,7 +354,7 @@ const unavailable = computed(() =>
   draftBindings.value.filter((binding) => binding.availability !== 'available')
 )
 const saveTitle = computed(() =>
-  !etag.value && !locked.value ? '请先读取当前功能，再保存' : undefined
+  !etag.value && !locked.value ? translate('请先读取当前功能，再保存') : undefined
 )
 // 读取功能和候选模型是只读请求，不锁。
 watch(
@@ -359,13 +383,14 @@ function closeByEscape(event: KeyboardEvent) {
   // 输入法选字时的 Esc 只是取消候选词。
   if (event.isComposing) return
   if (!dirty.value) editor.close()
-  else if (!guarded.value) notice.value = '有未保存的更改：请先保存，或点击“放弃未保存更改”。'
+  else if (!guarded.value)
+    notice.value = translate('有未保存的更改：请先保存，或点击“放弃未保存更改”。')
 }
 // 放弃草稿：就地恢复成当前保存的配置，编辑器不关闭，也不必重新读取。
 async function discard() {
   if (guarded.value || !current.value) return
   adopt(current.value)
-  notice.value = '已放弃未保存的更改，恢复为当前保存的配置。'
+  notice.value = translate('已放弃未保存的更改，恢复为当前保存的配置。')
   // 按钮随草稿一起消失，焦点交回标题。
   await nextTick()
   heading.value?.focus()
@@ -389,8 +414,8 @@ async function send(command: Command) {
       if (bindings) draftBindings.value = copy(saved.data.bindings)
       else Object.assign(budget, limitsOf(saved.data))
       notice.value = bindings
-        ? '完整绑定顺序已保存。调用上限草稿保留。'
-        : '调用上限已保存。候选顺序草稿保留。'
+        ? translate('完整绑定顺序已保存。调用上限草稿保留。')
+        : translate('调用上限已保存。候选顺序草稿保留。')
       emit('changed')
     }
   )

@@ -57,6 +57,51 @@ async function screenshot(page: Page, info: TestInfo, name: string) {
   await page.setViewportSize({ width: 1440, height: 1000 })
 }
 
+test('任务列表和状态标签随界面语言切换', async ({ page }, info) => {
+  await fixture(page, async () => false)
+  await page.goto('/')
+  await navigate(page, '我的任务')
+  await page.getByLabel('界面语言').selectOption('en-US')
+  await expect(page.getByRole('heading', { name: 'Task list', exact: true })).toBeVisible()
+  await expect(page.getByLabel('Search tasks', { exact: true })).toBeVisible()
+  await expect(page.getByText('Content check', { exact: true })).toBeVisible()
+  await expect(page.getByText('Running', { exact: true })).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Cards', exact: true })).toBeVisible()
+  await page.getByRole('combobox', { name: 'Status', exact: true }).click()
+  await expect(page.getByRole('option', { name: 'Paused', exact: true })).toBeVisible()
+  await page.keyboard.press('Escape')
+  await page.getByRole('button', { name: 'More filters', exact: true }).click()
+  await expect(page.getByLabel('Start date', { exact: true })).toBeVisible()
+  await expect(page.getByLabel('Items per page')).toBeVisible()
+  await screenshot(page, info, 'tasks-english')
+  await page.setViewportSize({ width: 1440, height: 800 })
+  const pageSize = page.getByLabel('Items per page')
+  await pageSize.scrollIntoViewIfNeeded()
+  await expect(pageSize).toBeInViewport()
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
+  await page.screenshot({ path: info.outputPath('tasks-english-1440x800.png') })
+})
+
+test('任务详情、诊断、取消确认和执行记录随界面语言切换', async ({ page }) => {
+  await fixture(page, async () => false)
+  await page.goto('/')
+  await navigate(page, '我的任务')
+  await page.getByRole('button', { name: /内容检查.*详情/ }).click()
+  await expect(page.getByRole('button', { name: '执行诊断与检查点' })).toBeVisible()
+  await page.getByLabel('界面语言').selectOption('en-US')
+  await expect(
+    page.getByRole('button', { name: 'Execution diagnostics and checkpoints' })
+  ).toBeVisible()
+  await page.getByRole('button', { name: 'Execution diagnostics and checkpoints' }).click()
+  await expect(page.locator('.checkpoint-grid')).toContainText('No checkpoint yet')
+  await expect(page.getByRole('heading', { name: 'Execution records', exact: true })).toBeVisible()
+  await page.getByRole('button', { name: 'Cancel task', exact: true }).click()
+  await expect(page.getByRole('heading', { name: 'Cancel this task?' })).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Back', exact: true })).toBeFocused()
+  await page.keyboard.press('Escape')
+  await expect(page.getByRole('button', { name: 'Cancel task', exact: true })).toBeFocused()
+})
+
 test('任务列表与详情分别占据主区，返回保留筛选和键盘入口', async ({ page }, info) => {
   await fixture(page, async () => false)
   await page.goto('/')
@@ -339,12 +384,12 @@ test('只读任务展示控制权限说明，保留详情与执行记录入口',
     return false
   })
   await page.goto('/')
+  await navigate(page, '我的任务')
   await page.evaluate(async () => {
     const modulePath = '/src/modules/identity/session.ts'
     const { useSession } = await import(modulePath)
     useSession().me.personalActions = ['task.read']
   })
-  await navigate(page, '我的任务')
   const explanation = page.getByText('当前账号可查看任务，暂停、恢复、重试或取消需要任务控制权限。')
   await expect(explanation).toBeVisible()
   await expect(

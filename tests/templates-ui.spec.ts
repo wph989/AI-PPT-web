@@ -257,6 +257,16 @@ async function openReport(page: Page) {
   await expect(page.getByRole('heading', { name: '版本解析与布局', exact: true })).toBeFocused()
 }
 
+test('模板目录可随界面语言切换中英文', async ({ page }) => {
+  await fixture(page)
+  await page.getByLabel('界面语言').selectOption('en-US')
+  await expect(page.getByRole('heading', { name: 'Templates and layouts' })).toBeVisible()
+  await expect(page.getByRole('textbox', { name: 'Search templates' })).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Filters' })).toBeVisible()
+  await expect(page.getByText('Draft', { exact: true }).first()).toBeVisible()
+  await expect(page.getByLabel('Display mode')).toBeVisible()
+})
+
 test('缓存返回团队模板核对权限，撤权只读且失败重试保留版本工作区', async ({ page }, info) => {
   const f = await fixture(page)
   let currentActions = [
@@ -594,7 +604,7 @@ test('P07加载、失败快照、查询空、资源空和无权限分别呈现',
   f.mode = 'normal'
   await page.getByRole('textbox', { name: '搜索模板', exact: true }).fill('无匹配')
   await page.getByRole('button', { name: '查询', exact: true }).click()
-  await expect(page.getByText('没有匹配的模板，请调整查询。', { exact: true })).toBeVisible()
+  await expect(page.getByText('没有匹配的模板。', { exact: true })).toBeVisible()
   f.mode = 'empty'
   await page.getByRole('button', { name: '清除', exact: true }).click()
   await expect(page.getByText('当前暂无可用模板。', { exact: true })).toBeVisible()

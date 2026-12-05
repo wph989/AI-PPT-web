@@ -1,12 +1,19 @@
 import type { Schedule, ScheduleInput, ScheduleOccurrence } from '@aippt/protocol/types'
 import { formatDateTime } from '../shared/format'
+import { translate } from './messages'
 
 /** 周期规则的三种常用写法；其余一律按自定义 Cron 处理。 */
 export type RepeatPreset = 'weekdays' | 'daily' | 'weekly'
 export const repeatLabels: Record<RepeatPreset, string> = {
-  weekdays: '每个工作日',
-  daily: '每天',
-  weekly: '每周一',
+  get weekdays() {
+    return translate('task.scheduleForm.weekdays')
+  },
+  get daily() {
+    return translate('task.scheduleForm.daily')
+  },
+  get weekly() {
+    return translate('task.scheduleForm.weekly')
+  },
 }
 const presetDays: Record<RepeatPreset, string> = { weekdays: '1-5', daily: '*', weekly: '1' }
 const presetPattern = /^(\d{1,2}) (\d{1,2}) \* \* (1-5|1|\*)$/
@@ -27,7 +34,9 @@ export function presetCron(preset: RepeatPreset, time: string) {
 export function describeRule(rule: Pick<Schedule, 'kind' | 'cron' | 'runAt'>) {
   if (rule.kind !== 'cron') return formatDateTime(rule.runAt)
   const preset = parsePreset(rule.cron ?? '')
-  return preset ? `${repeatLabels[preset.preset]} ${preset.time}` : `自定义：${rule.cron}`
+  return preset
+    ? `${repeatLabels[preset.preset]} ${preset.time}`
+    : translate('task.scheduleForm.customRule', { cron: rule.cron ?? '' })
 }
 
 /** 可以定时执行的任务类型；显示名称取自任务类型名称表。 */
@@ -57,15 +66,33 @@ export function fromLocalInput(value: string) {
 }
 
 export const occurrenceDecisionLabels: Record<ScheduleOccurrence['decision'], string> = {
-  execute: '按时执行',
-  overlap_skip: '前次未结束，跳过',
-  queued_one: '等待前次结束',
-  merged: '合并到待执行任务',
-  misfire_skip: '漏跑跳过',
-  misfire_run_once: '补最近一次',
-  dst_missing: '夏令时缺失时刻',
-  boundary_skip: '超过结束边界',
-  permission_failed: '当前权限不足',
+  get execute() {
+    return translate('task.scheduleForm.decisionExecute')
+  },
+  get overlap_skip() {
+    return translate('task.scheduleForm.decisionOverlapSkip')
+  },
+  get queued_one() {
+    return translate('task.scheduleForm.decisionQueued')
+  },
+  get merged() {
+    return translate('task.scheduleForm.decisionMerged')
+  },
+  get misfire_skip() {
+    return translate('task.scheduleForm.decisionMisfireSkip')
+  },
+  get misfire_run_once() {
+    return translate('task.scheduleForm.decisionCatchUp')
+  },
+  get dst_missing() {
+    return translate('task.scheduleForm.decisionDstMissing')
+  },
+  get boundary_skip() {
+    return translate('task.scheduleForm.decisionBoundary')
+  },
+  get permission_failed() {
+    return translate('task.scheduleForm.decisionPermission')
+  },
 }
 
 /**

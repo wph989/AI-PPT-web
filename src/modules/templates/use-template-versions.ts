@@ -1,3 +1,4 @@
+import { translate } from './messages'
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import type { Template, TemplateVersion, TemplateVersionList } from '@aippt/protocol/types'
 import { useSession } from '../identity/session'
@@ -36,7 +37,9 @@ export function useTemplateVersions(
         )
       ).data,
     key: (version) => version.id,
-    failureText: '模板版本读取失败',
+    get failureText() {
+      return translate('templates.detail.versionsReadFailed')
+    },
     onFailure: (failure) => {
       if (isAccessDenied(failure)) on.denied()
     },
@@ -51,10 +54,10 @@ export function useTemplateVersions(
     metadataPending = ref(false)
   /** 离开版本区、换一个版本查看或打开预览之前，要先处理哪一处；空串表示没有。 */
   const lock = computed(() => {
-    if (detailDirty.value) return '请先保存或放弃布局修改'
-    if (metadataPending.value) return '请先保存或撤销目录信息，或核对目录保存结果'
-    if (lifecyclePending.value) return '请先等模板管理操作完成，或核对原模板操作'
-    return versionPending.value ? '请先等版本操作完成，或核对上次操作' : ''
+    if (detailDirty.value) return translate('templates.detail.resolveLayoutFirst')
+    if (metadataPending.value) return translate('templates.detail.resolveCatalogFirst')
+    if (lifecyclePending.value) return translate('templates.detail.resolveManagementFirst')
+    return versionPending.value ? translate('templates.detail.resolveVersionFirst') : ''
   })
 
   /** 版本详情读到了新状态：同步到列表；发布后还要读回模板，模板可能随之变为可选。 */
@@ -76,7 +79,7 @@ export function useTemplateVersions(
     } catch (failure) {
       if (!active) return
       if (isAccessDenied(failure)) on.denied()
-      else list.error.value = '版本已发布，但模板状态读取失败，请刷新列表后重新查看版本。'
+      else list.error.value = translate('templates.detail.publishedStateUnreadable')
     }
   }
 
@@ -101,15 +104,20 @@ export function useTemplateVersions(
   function startTitle(version: TemplateVersion) {
     if (lock.value) return lock.value
     const change = props.selectionMode === 'change'
-    if (canStart(version)) return change ? '为当前文稿选择此确切版本' : '使用此确切版本起稿'
+    if (canStart(version))
+      return change
+        ? translate('templates.detail.selectExactVersion')
+        : translate('templates.detail.createExactVersion')
     if (props.template.status !== 'published')
       return props.template.status === 'inactive'
-        ? '模板已停用，不能用于创作'
-        : '模板还没有发布，不能用于创作'
-    if (version.status !== 'published') return '只有已发布的版本可以用于创作'
+        ? translate('templates.detail.inactiveCreation')
+        : translate('templates.detail.unpublishedTemplate')
+    if (version.status !== 'published') return translate('templates.detail.unpublishedVersion')
     if (version.generationReadiness.state !== 'ready')
-      return '此版本还有待处理的问题，暂不能用于生成'
-    return change ? '需要文稿编辑权限' : '需要文稿创建权限'
+      return translate('templates.detail.generationBlocked')
+    return change
+      ? translate('templates.detail.editDeckPermission')
+      : translate('templates.detail.createDeckPermission')
   }
 
   onMounted(() => void list.reload())

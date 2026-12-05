@@ -2,8 +2,8 @@
   <AiResourceDrawer
     class="ai-provider-editor"
     title-id="provider-editor-title"
-    :title="current ? current.name : providerId ? '读取供应商' : '新增供应商'"
-    close-label="关闭供应商编辑"
+    :title="current ? current.name : providerId ? translate('读取供应商') : translate('新增供应商')"
+    :close-label="translate('关闭供应商编辑')"
     :busy="busy || panelPending"
     :closable="!guarded"
     :error="error"
@@ -12,13 +12,15 @@
   >
     <div class="space-y-5">
       <Accordion v-if="current && notice" type="multiple">
-        <AccordionItem value="compare" title="比较当前保存配置">
+        <AccordionItem value="compare" :title="translate('比较当前保存配置')">
           <p class="text-xs leading-relaxed text-muted-foreground">
-            名称：{{ current.name }}<br />
-            地址：{{ current.baseUrl }}<br />
-            认证：{{ current.authMode === 'api_key' ? 'API 密钥' : '匿名' }}<br />
-            范围：{{ current.workspaceId ?? '个人空间' }}<br />
-            凭证修订：{{ current.credentialRevision }} · {{ current.enabled ? '已启用' : '已停用' }}
+            {{ translate('名称：') }}{{ current.name }}<br />
+            {{ translate('地址：') }}{{ current.baseUrl }}<br />
+            {{ translate('认证：')
+            }}{{ current.authMode === 'api_key' ? translate('API 密钥') : translate('匿名') }}<br />
+            {{ translate('范围：') }}{{ current.workspaceId ?? translate('个人空间') }}<br />
+            {{ translate('凭证修订：') }}{{ current.credentialRevision }} ·
+            {{ current.enabled ? translate('已启用') : translate('已停用') }}
           </p>
         </AccordionItem>
       </Accordion>
@@ -26,10 +28,7 @@
       <template v-if="!providerId || current">
         <form v-if="mode === 'config'" class="space-y-5" @submit.prevent="save">
           <fieldset class="grid gap-4 border-0 p-0 m-0 sm:grid-cols-2" :disabled="formDisabled">
-            <div class="grid gap-1.5">
-              <label :for="nameId" class="text-xs font-medium text-muted-foreground">
-                供应商名称
-              </label>
+            <FormField class="grid gap-1.5" :id="nameId" :label="translate('供应商名称')">
               <Input
                 :id="nameId"
                 v-model="draft.name"
@@ -39,12 +38,9 @@
                 autocomplete="off"
                 :disabled="formDisabled"
               />
-            </div>
+            </FormField>
 
-            <div class="grid gap-1.5">
-              <label :for="protocolId" class="text-xs font-medium text-muted-foreground"
-                >协议</label
-              >
+            <FormField class="grid gap-1.5" :id="protocolId" :label="translate('协议')">
               <Select
                 :id="protocolId"
                 v-model="draft.protocol"
@@ -54,13 +50,13 @@
                 :disabled="formDisabled || !!current"
               />
               <small class="text-xs text-muted-foreground">
-                创建后不可修改；原生与兼容协议分别登记。
+                {{ translate('创建后不可修改；原生与兼容协议分别登记。') }}
               </small>
-            </div>
+            </FormField>
 
             <div class="grid gap-1.5 sm:col-span-2">
               <label :for="baseUrlId" class="text-xs font-medium text-muted-foreground">
-                API 根地址
+                {{ translate('API 根地址') }}
               </label>
               <Input
                 :id="baseUrlId"
@@ -73,14 +69,11 @@
                 :disabled="formDisabled"
               />
               <small class="text-xs text-muted-foreground">
-                适配器追加固定路径；本地 / 内网目标由部署管理员批准。
+                {{ translate('适配器追加固定路径；本地 / 内网目标由部署管理员批准。') }}
               </small>
             </div>
 
-            <div class="grid gap-1.5">
-              <label :for="authModeId" class="text-xs font-medium text-muted-foreground">
-                认证方式
-              </label>
+            <FormField class="grid gap-1.5" :id="authModeId" :label="translate('认证方式')">
               <Select
                 :id="authModeId"
                 v-model="draft.authMode"
@@ -89,13 +82,17 @@
                 :options="authModeOptions"
                 :disabled="formDisabled"
               />
-            </div>
+            </FormField>
 
             <div class="grid content-start gap-1.5">
-              <span class="text-xs font-medium text-muted-foreground">可用配置</span>
-              <Checkbox v-model="draft.enabled" :disabled="formDisabled">启用供应商</Checkbox>
+              <span class="text-xs font-medium text-muted-foreground">{{
+                translate('可用配置')
+              }}</span>
+              <Checkbox v-model="draft.enabled" :disabled="formDisabled">{{
+                translate('启用供应商')
+              }}</Checkbox>
               <small class="text-xs text-muted-foreground">
-                启用不代表密钥或所有模型已通过测试。
+                {{ translate('启用不代表密钥或所有模型已通过测试。') }}
               </small>
             </div>
 
@@ -103,13 +100,16 @@
               class="rounded-xl border border-border bg-secondary p-3.5 text-[13px] sm:col-span-2 space-y-1"
             >
               <p class="font-medium text-foreground">
-                当前凭证：{{ current ? credentialLabels[current.credentialState] : '未配置密钥' }}
+                {{ translate('当前凭证：')
+                }}{{
+                  current ? credentialLabels[current.credentialState] : translate('未配置密钥')
+                }}
                 <span v-if="current?.apiKeyHint" class="font-mono text-xs text-muted-foreground">
                   · {{ current.apiKeyHint }}
                 </span>
               </p>
               <small class="block text-xs text-muted-foreground">
-                更新时间：{{ formatDateTime(current?.apiKeyUpdatedAt) }}
+                {{ translate('更新时间：') }}{{ formatDateTime(current?.apiKeyUpdatedAt) }}
               </small>
             </div>
 
@@ -129,27 +129,23 @@
                   :spellcheck="false"
                   :disabled="formDisabled || draft.clearApiKey"
                 />
-                <small class="text-xs text-muted-foreground">
-                  保存或关闭后立即清空输入；不使用星号占位串作为密钥。
-                </small>
               </div>
               <div v-if="current" class="sm:col-span-2">
                 <Checkbox v-model="draft.clearApiKey" :disabled="formDisabled || !!draft.apiKey">
-                  清除当前密钥
+                  {{ translate('清除当前密钥') }}
                 </Checkbox>
               </div>
               <Alert v-if="draft.clearApiKey" tone="warning" class="my-0 sm:col-span-2">
-                保存后新请求无法使用密钥，配置仍会保留。
+                {{ translate('保存后新请求无法使用密钥，配置仍会保留。') }}
               </Alert>
             </template>
 
-            <div
+            <FormField
               v-if="current && current.ownerId === session.me?.user.id"
               class="grid gap-1.5 sm:col-span-2"
+              :id="scopeId"
+              :label="translate('共享范围')"
             >
-              <label :for="scopeId" class="text-xs font-medium text-muted-foreground">
-                共享范围
-              </label>
               <Select
                 :id="scopeId"
                 v-model="draft.scope"
@@ -158,33 +154,37 @@
                 :options="scopeOptions"
                 :disabled="formDisabled"
               />
-            </div>
+            </FormField>
             <p v-else-if="current" class="text-xs text-muted-foreground sm:col-span-2">
-              团队管理员可以维护配置；只有归属用户可以收回共享。
+              {{ translate('团队管理员可以维护配置；只有归属用户可以收回共享。') }}
             </p>
             <Alert
               v-if="current && draft.scope !== (current.workspaceId ?? 'personal')"
               tone="warning"
               class="my-0 sm:col-span-2"
             >
-              保存后将改变供应商及其模型的使用范围。旧范围的使用资格会立即失效。
+              {{ translate('保存后将改变供应商及其模型的使用范围。旧范围的使用资格会立即失效。') }}
             </Alert>
           </fieldset>
 
           <div class="flex flex-wrap items-center gap-2 border-t border-border pt-4">
             <Button variant="outline" size="sm" type="button" :disabled="guarded" @click="close">
-              取消
+              {{ translate('取消') }}
             </Button>
             <Button
               v-if="canManage"
               size="sm"
               :disabled="locked || !!current?.deletedAt || (!!providerId && !etag)"
-              :title="providerId && !etag && !locked ? '请先读取当前供应商，再保存' : undefined"
+              :title="
+                providerId && !etag && !locked ? translate('请先读取当前供应商，再保存') : undefined
+              "
               type="submit"
             >
-              {{ current ? '保存供应商' : '创建供应商' }}
+              {{ current ? translate('保存供应商') : translate('创建供应商') }}
             </Button>
-            <span v-else class="text-xs text-muted-foreground">当前仅可查看配置。</span>
+            <span v-else class="text-xs text-muted-foreground">{{
+              translate('当前仅可查看配置。')
+            }}</span>
           </div>
         </form>
 
@@ -211,7 +211,7 @@
           />
           <AiDeleteConfirm
             v-if="mode === 'delete' && canManage"
-            noun="供应商"
+            :noun="translate('供应商')"
             :name="current.name"
             title-id="provider-delete-title"
             :impact="current.deletionImpact"
@@ -220,7 +220,7 @@
             @confirm="remove"
             @cancel="close"
           >
-            将同时停用子模型，保留历史调用。服务器会再次检查引用。
+            {{ translate('将同时停用子模型，保留历史调用。服务器会再次检查引用。') }}
           </AiDeleteConfirm>
         </template>
       </template>
@@ -243,6 +243,9 @@
   </AiResourceDrawer>
 </template>
 <script setup lang="ts">
+import FormField from '@/components/ui/FormField.vue'
+import { translate } from './messages'
+
 import { computed, onBeforeUnmount, onMounted, reactive, ref, useId } from 'vue'
 import type {
   AiProvider,
@@ -329,22 +332,32 @@ function leave() {
   emit('close')
 }
 const editor = useResourceEditor<AiProvider, Command>({
-  noun: '供应商',
+  get noun() {
+    return translate('供应商')
+  },
   read: (held) => (props.providerId ? readProvider(held) : null),
   adopt: assign,
   reread: (provider) =>
     provider.deletedAt
-      ? '供应商已删除，历史调用仍保留。'
-      : '已读取当前配置，草稿已保留。请比较名称、地址、认证和共享范围后再保存。密钥写入结果无法从脱敏视图确认，核对后可显式重新配置。',
+      ? translate('供应商已删除，历史调用仍保留。')
+      : translate(
+          '已读取当前配置，草稿已保留。请比较名称、地址、认证和共享范围后再保存。密钥写入结果无法从脱敏视图确认，核对后可显式重新配置。'
+        ),
   loaded(provider) {
     if (provider.workspaceId !== props.workspaceId) leave()
     else if (provider.deletedAt) emit('changed')
   },
   occupied: () => panelPending.value,
   texts: {
-    unknown: '结果尚未确认。请先核对，保留本次请求内容。',
-    conflict: '配置已被修改。请读取当前供应商，草稿会保留。',
-    denied: '当前权限不允许核对，原创建结果仍未知。恢复权限后请继续核对原请求。',
+    get unknown() {
+      return translate('结果尚未确认。请先核对，保留本次请求内容。')
+    },
+    get conflict() {
+      return translate('配置已被修改。请读取当前供应商，草稿会保留。')
+    },
+    get denied() {
+      return translate('当前权限不允许核对，原创建结果仍未知。恢复权限后请继续核对原请求。')
+    },
   },
   close: () => emit('close'),
 })
@@ -372,13 +385,25 @@ const canManage = computed(() =>
   current.value ? access.manages(current.value) : access.canManage.value
 )
 const formDisabled = computed(() => locked.value || !!current.value?.deletedAt || !canManage.value)
-const protocolOptions = Object.entries(protocols).map(([value, label]) => ({
-  label,
-  value: value as AiProviderInput['protocol'],
-}))
+const protocolOptions = computed(() =>
+  Object.entries(protocols).map(([value, label]) => ({
+    label,
+    value: value as AiProviderInput['protocol'],
+  }))
+)
 const authModeOptions = [
-  { label: 'API 密钥', value: 'api_key' as const },
-  { label: '批准的匿名服务', value: 'none' as const },
+  {
+    get label() {
+      return translate('API 密钥')
+    },
+    value: 'api_key' as const,
+  },
+  {
+    get label() {
+      return translate('批准的匿名服务')
+    },
+    value: 'none' as const,
+  },
 ]
 const shareTeams = computed(() =>
   session.workspaces.filter(
@@ -388,11 +413,21 @@ const shareTeams = computed(() =>
   )
 )
 const scopeOptions = computed(() => [
-  { label: '个人空间', value: 'personal' },
-  ...shareTeams.value.map((team) => ({ label: `团队 · ${team.name}`, value: team.id })),
+  {
+    get label() {
+      return translate('个人空间')
+    },
+    value: 'personal',
+  },
+  ...shareTeams.value.map((team) => ({
+    get label() {
+      return translate('团队 · {value1}', { value1: team.name })
+    },
+    value: team.id,
+  })),
 ])
 const keyLabel = computed(() =>
-  current.value ? '替换 API 密钥（留空保留）' : 'API 密钥（可稍后配置）'
+  current.value ? translate('替换 API 密钥（留空保留）') : translate('API 密钥（可稍后配置）')
 )
 
 async function save() {
@@ -453,7 +488,7 @@ async function save() {
       }
       editor.replace(saved.data, saved.etag)
       assign(saved.data)
-      notice.value = '供应商已保存。模型能力测试须单独执行。'
+      notice.value = translate('供应商已保存。模型能力测试须单独执行。')
       emit('changed')
     }
   )

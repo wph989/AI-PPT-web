@@ -1,3 +1,4 @@
+import { translate } from './messages'
 import { computed, onBeforeUnmount, ref, shallowRef, type ShallowRef } from 'vue'
 import { useUnloadGuard } from '../shared/unload-guard'
 import { useGuardedWrite, type WriteTexts } from './guarded-write'
@@ -34,7 +35,18 @@ export interface ResourceEditorOptions<Resource, Command> {
 export function useResourceEditor<Resource, Command extends { kind: string }>(
   options: ResourceEditorOptions<Resource, Command>
 ) {
-  const writes = useGuardedWrite<Command>({ denied: options.texts.unknown, ...options.texts })
+  // 转发 getter 保留语言响应性，展开对象会把当前翻译固化到整个编辑会话。
+  const writes = useGuardedWrite<Command>({
+    get unknown() {
+      return options.texts.unknown
+    },
+    get conflict() {
+      return options.texts.conflict
+    },
+    get denied() {
+      return options.texts.denied ?? options.texts.unknown
+    },
+  })
   const { saving, unknown, error, pending } = writes
   // 泛型下 shallowRef 的返回类型推不出具体形状，这里写明。
   const current = shallowRef<Resource | null>(null) as ShallowRef<Resource | null>,
@@ -52,9 +64,9 @@ export function useResourceEditor<Resource, Command extends { kind: string }>(
   const recoverLabel = computed(() =>
     unknown.value
       ? pending.value?.kind === 'create'
-        ? '核对创建结果'
-        : '核对变更结果'
-      : `读取当前${options.noun}并保留草稿`
+        ? translate('核对创建结果')
+        : translate('核对变更结果')
+      : translate('读取当前{value1}并保留草稿', { value1: options.noun })
   )
 
   async function load(initial = false) {
@@ -78,7 +90,10 @@ export function useResourceEditor<Resource, Command extends { kind: string }>(
       options.loaded?.(saved.data, first)
     } catch (failure) {
       if (!disposed)
-        error.value = failure instanceof Error ? failure.message : `${options.noun}读取失败`
+        error.value =
+          failure instanceof Error
+            ? failure.message
+            : translate('{value1}读取失败', { value1: options.noun })
     } finally {
       busy.value = false
     }

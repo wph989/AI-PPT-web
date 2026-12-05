@@ -1,3 +1,4 @@
+import { translate } from './messages'
 import type { Dexie, Table } from 'dexie'
 import { recoveryDatabase } from '../shared/recovery-storage'
 import { publicValidator } from '@aippt/protocol/validate'
@@ -30,14 +31,14 @@ function validate(state: TemplateImport, ownerId: string) {
     !['16:9', '4:3'].includes(state.aspectRatio) ||
     [state.createKey, state.completeKey, state.templateKey].some((key) => !key)
   )
-    throw new Error('本地模板导入记录不属于当前账号或原件信息无效。')
+    throw new Error(translate('templates.detail.invalidImportRecord'))
   if (
     state.parts &&
     (!state.uploadId ||
       !state.parts.length ||
       state.parts.some((part, index) => part.partNumber !== index + 1 || !part.etag))
   )
-    throw new Error('本地模板分片回执不完整。')
+    throw new Error(translate('templates.detail.incompleteParts'))
   if (
     state.template &&
     (!state.uploadId ||
@@ -47,23 +48,23 @@ function validate(state: TemplateImport, ownerId: string) {
       state.template.visibility !== state.input.visibility ||
       (state.template.workspaceId ?? null) !== (state.input.workspaceId ?? null))
   )
-    throw new Error('本地模板请求与原件绑定不一致。')
+    throw new Error(translate('templates.detail.requestFileMismatch'))
   if (
     state.accepted &&
     (!state.template || publicValidator.check('Accepted', state.accepted).length)
   )
-    throw new Error('本地模板受理回执无效。')
+    throw new Error(translate('templates.detail.invalidImportReceipt'))
   if (state.templateRejected && (!state.template || !state.templateAttempted || state.accepted))
-    throw new Error('本地模板拒绝记录与原请求不一致。')
+    throw new Error(translate('templates.detail.invalidRejection'))
 }
 
 export async function saveTemplateImport(state: TemplateImport, valid: () => boolean) {
   validate(state, state.ownerId)
   await getDatabase().transaction('rw', getDatabase().imports, async () => {
-    if (!valid()) throw new Error('模板导入资格已失效。')
+    if (!valid()) throw new Error(translate('templates.detail.importExpired'))
     await getDatabase().imports.put(structuredClone(state))
     // 与登出清理串行；迟到的网络回执不能重新留下私密原件。
-    if (!valid()) throw new Error('模板导入资格已失效。')
+    if (!valid()) throw new Error(translate('templates.detail.importExpired'))
   })
 }
 export async function readTemplateImport(ownerId: string) {
@@ -71,7 +72,7 @@ export async function readTemplateImport(ownerId: string) {
   if (!state) return null
   validate(state, ownerId)
   if ((await fileSha256(state.blob)) !== state.input.sha256)
-    throw new Error('本地模板原件摘要不一致，请清除本站浏览器存储后重新导入。')
+    throw new Error(translate('templates.detail.localDigestMismatch'))
   return state
 }
 export const removeTemplateImport = (ownerId: string) => getDatabase().imports.delete(ownerId)

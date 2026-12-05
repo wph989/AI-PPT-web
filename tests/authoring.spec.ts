@@ -3,6 +3,7 @@ import { expect, test } from '@playwright/test'
 import { chooseSelectOption, navigate, openConversation } from './navigation'
 import { publicValidator } from '@aippt/protocol/validate'
 import { draftFixture, draftIds } from './page-draft-fixture'
+import { captureLanguageLayouts, setLanguage } from './language'
 const id = '00000000-0000-4000-8000-000000000001',
   pageId = '00000000-0000-4000-8000-000000000002',
   taskId = '00000000-0000-4000-8000-000000000003',
@@ -225,6 +226,34 @@ for (const workspaceId of [undefined, '00000000-0000-4000-8000-000000000099'])
       }
       if (path === `/decks/${id}/plans/1`)
         expect(route.request().headers()['x-workspace-id']).toBe(workspaceId)
+      if (path === `/decks/${id}/brief` || path === `/decks/${id}/outline`) {
+        const isBrief = path.endsWith('/brief')
+        const revision = {
+          deckId: id,
+          revision: 1,
+          planVersion: 1,
+          content: isBrief
+            ? {
+                topic: '年度经营汇报',
+                audience: '管理层',
+                goal: '解释经营数据',
+                language: 'zh-CN',
+                pageCount: 1,
+                tone: '专业',
+                constraints: [],
+              }
+            : {
+                pages: [
+                  { clientItemId: pageId, title: '经营概览', purpose: '解释数据', points: [] },
+                ],
+              },
+        }
+        expect(
+          publicValidator.check(isBrief ? 'BriefRevision' : 'OutlineRevision', revision)
+        ).toEqual([])
+        await route.fulfill(protocolResponse({ json: revision, headers: { etag: '"1"' } }))
+        return
+      }
       const data =
         path === '/me'
           ? {
@@ -319,17 +348,17 @@ for (const workspaceId of [undefined, '00000000-0000-4000-8000-000000000099'])
                         revision: 1,
                         actions: ['ai.use', 'knowledge.read', 'source.read', 'asset.read'],
                       }
-                  : path === '/decks'
-                    ? list([deck])
-                    : path === `/decks/${id}/workspace`
-                      ? workspace
-                      : path === `/decks/${id}/messages`
-                        ? list(history)
-                        : path === `/tasks/${taskId}`
-                          ? task
-                          : path === `/decks/${id}/plans/1`
-                            ? plan
-                            : null
+                    : path === '/decks'
+                      ? list([deck])
+                      : path === `/decks/${id}/workspace`
+                        ? workspace
+                        : path === `/decks/${id}/messages`
+                          ? list(history)
+                          : path === `/tasks/${taskId}`
+                            ? task
+                            : path === `/decks/${id}/plans/1`
+                              ? plan
+                              : null
       await route.fulfill(
         protocolResponse({
           status: data ? 200 : 404,
@@ -366,6 +395,14 @@ for (const workspaceId of [undefined, '00000000-0000-4000-8000-000000000099'])
     expect(await page.locator('form form').count()).toBe(0)
     await expect(page.getByLabel('本次对话目标')).toHaveCount(0)
     await page.getByLabel('消息', { exact: true }).fill('解释第一页面向管理层的内容')
+    await setLanguage(page, 'en-US')
+    await expect(page.getByRole('textbox', { name: 'Message', exact: true })).toHaveValue(
+      '解释第一页面向管理层的内容'
+    )
+    await expect(page.getByRole('button', { name: 'Send message', exact: true })).toBeEnabled()
+    await expect(page.getByText(/经营旧版.pdf · Version 1/)).toBeVisible()
+    await captureLanguageLayouts(page, info, 'authoring-en')
+    await setLanguage(page, 'zh-CN')
     await page.getByRole('button', { name: '发送消息', exact: true }).click()
     await expect(page.getByRole('button', { name: '核对上次消息', exact: true })).toBeVisible()
     expect(submissions[0].body).toMatchObject({

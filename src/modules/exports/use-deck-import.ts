@@ -1,3 +1,4 @@
+import { translate } from './messages'
 import {
   computed,
   onBeforeUnmount,
@@ -84,10 +85,13 @@ export function useDeckImport(options: DeckImportOptions) {
   const status = computed(() => {
     const record = state.value
     if (!record) return ''
-    let name = '原请求待核对'
+    let name = translate('exports.requestPending')
     if (record.run) name = deckImportStateNames[record.run.state]
     else if (record.terminal)
-      name = record.terminal.stage === 'upload' ? '原件上传未能完成' : '导入请求未被受理'
+      name =
+        record.terminal.stage === 'upload'
+          ? translate('exports.originalUploadFailed')
+          : translate('exports.importNotAccepted')
     return `${record.title} · ${name}`
   })
   /** 还能接着原请求往下走：既没有最终结果，原请求也没有被判定为无法继续。 */
@@ -99,12 +103,12 @@ export function useDeckImport(options: DeckImportOptions) {
     () => !!state.value && (deckImportSettled(state.value.run) || !!state.value.terminal)
   )
   const startReason = computed(() => {
-    if (recovering.value) return '正在读取本地导入记录'
-    if (busy.value) return '正在处理，请稍候'
-    if (conflictState.value) return '请先处理另一份导入记录'
-    if (invalidRecovery.value) return '请先清除无效的本地恢复记录'
-    if (!options.modelReady()) return 'PPTist 尚未完成读取'
-    return title.value.trim() ? '' : '请填写新文稿名称'
+    if (recovering.value) return translate('exports.loadingImportRecord')
+    if (busy.value) return translate('exports.processing')
+    if (conflictState.value) return translate('exports.resolveOtherImport')
+    if (invalidRecovery.value) return translate('exports.clearInvalidFirst')
+    if (!options.modelReady()) return translate('exports.editorLoading')
+    return title.value.trim() ? '' : translate('exports.enterDeckName')
   })
 
   async function persist() {
@@ -123,7 +127,7 @@ export function useDeckImport(options: DeckImportOptions) {
     if (!record?.run) return
     phase.value = ''
     if (record.run.state === 'completed' && record.run.resultDeckId)
-      notice.value = '云端独立文稿已创建，可以打开继续编辑。'
+      notice.value = translate('exports.cloudReady')
   }
 
   /**
@@ -148,7 +152,7 @@ export function useDeckImport(options: DeckImportOptions) {
       // 一次读取失败不打扰用户，下一轮再读；访问被拒绝则停下并说明。
       if (undisturbed() && failure instanceof ApiError && [401, 403].includes(failure.status)) {
         following.value = false
-        error.value = '当前账号已失去云端导入权限。'
+        error.value = translate('exports.cloudAccessRevoked')
       }
     }
     if (!undisturbed()) return
@@ -177,8 +181,10 @@ export function useDeckImport(options: DeckImportOptions) {
       // 原请求已判定无法继续时，原因随记录保存并单独呈现，不再重复成一条普通错误。
       if (!active || state.value?.terminal) return
       if (failure instanceof ApiError && [401, 403].includes(failure.status))
-        error.value = '当前账号已失去云端导入权限。'
-      else error.value = failure instanceof Error ? failure.message : '云端导入失败，请核对原请求。'
+        error.value = translate('exports.cloudAccessRevoked')
+      else
+        error.value =
+          failure instanceof Error ? failure.message : translate('exports.cloudImportFailed')
     } finally {
       if (active) {
         busy.value = false
@@ -206,7 +212,8 @@ export function useDeckImport(options: DeckImportOptions) {
     try {
       normalizedModel = options.capture()
     } catch (failure) {
-      error.value = failure instanceof Error ? failure.message : 'PPTist 画布无法转换为云端文稿。'
+      error.value =
+        failure instanceof Error ? failure.message : translate('exports.conversionFailed')
       return
     }
     await run(async () => {
@@ -266,17 +273,18 @@ export function useDeckImport(options: DeckImportOptions) {
       }
       if (invalidRecovery.value) {
         invalidRecovery.value = false
-        notice.value = '已清除无效的本地导入恢复记录，可重新上传当前文件。'
+        notice.value = translate('exports.invalidRecordCleared')
       } else if (conflictState.value) {
         conflictState.value = null
-        notice.value = '已清除另一份本地导入记录，可重新上传当前文件。'
+        notice.value = translate('exports.otherRecordCleared')
       } else {
         state.value = null
         phase.value = ''
         following.value = false
       }
     } catch (failure) {
-      error.value = failure instanceof Error ? failure.message : '清除导入恢复记录失败。'
+      error.value =
+        failure instanceof Error ? failure.message : translate('exports.clearRecordFailed')
     } finally {
       busy.value = false
     }
@@ -324,7 +332,8 @@ export function useDeckImport(options: DeckImportOptions) {
     } catch (failure) {
       if (!active) return
       invalidRecovery.value = true
-      error.value = failure instanceof Error ? failure.message : '云端导入恢复记录无效。'
+      error.value =
+        failure instanceof Error ? failure.message : translate('exports.invalidRecovery')
     } finally {
       recovering.value = false
     }

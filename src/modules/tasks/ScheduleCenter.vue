@@ -1,11 +1,10 @@
 <template>
-  <section class="min-w-0 space-y-5" aria-label="定时任务">
-    <h2 class="sr-only">定时任务</h2>
+  <section class="min-w-0 space-y-5" :aria-label="translate('task.schedule.title')">
+    <h2 class="sr-only">{{ translate('task.schedule.title') }}</h2>
     <header class="flex flex-wrap items-center justify-between gap-4">
-      <p class="text-sm text-muted-foreground">停用后停止后续触发，已受理任务继续执行。</p>
       <div ref="toolbar" class="flex flex-wrap items-center gap-2">
         <Button variant="outline" size="sm" :disabled="refreshing" @click="refresh">
-          刷新列表
+          {{ translate('task.schedule.refresh') }}
         </Button>
         <Button
           v-if="canManage"
@@ -14,7 +13,7 @@
           :title="switchReason || undefined"
           @click="open(null, $event.currentTarget)"
         >
-          新建定时任务
+          {{ translate('task.schedule.create') }}
         </Button>
         <!-- 抽屉收起后草稿和待核对的结果都还在，这里是回去的入口。 -->
         <Button
@@ -24,58 +23,67 @@
           size="sm"
           @click="collapsed = false"
         >
-          {{ status.unknown ? '继续核对结果' : '继续编辑草稿' }}
+          {{
+            translate(status.unknown ? 'task.schedule.resumeVerify' : 'task.schedule.resumeDraft')
+          }}
         </Button>
       </div>
     </header>
     <Alert v-if="storeBroken" tone="error">
-      本机保存的原定时创建请求无法读取，新建和编辑已暂停。请检查浏览器存储后刷新列表。
+      {{ translate('task.scheduleForm.scheduleStoreBroken') }}
     </Alert>
     <Alert v-if="error" tone="error">{{ error }}</Alert>
-    <section class="min-w-0 space-y-4" aria-label="定时定义列表" :aria-busy="list.busy">
+    <section
+      class="min-w-0 space-y-4"
+      :aria-label="translate('task.scheduleForm.scheduleList')"
+      :aria-busy="list.busy"
+    >
       <form
         class="flex flex-wrap items-end gap-3 rounded-xl border border-border bg-secondary p-4"
         @submit.prevent="list.search(searchDraft)"
       >
         <!-- 读取途中不置灰：回车搜索后焦点留在输入框里。 -->
-        <div class="min-w-[240px] max-w-sm flex-1 space-y-1.5">
-          <label :for="searchId" class="block text-xs font-medium text-muted-foreground">
-            搜索定时任务
-          </label>
+        <FormField
+          class="min-w-[240px] max-w-sm flex-1"
+          :id="searchId"
+          :label="translate('task.schedule.search')"
+        >
           <Input
             :id="searchId"
             v-model="searchDraft"
             clearable
             :disabled="!canRead"
             maxlength="200"
-            placeholder="搜索定时任务名称"
+            :placeholder="translate('task.schedule.searchPlaceholder')"
             @clear="clearSearch"
           />
-        </div>
-        <Button :disabled="!canRead" type="submit" variant="secondary">搜索</Button>
+        </FormField>
+        <Button :disabled="!canRead" type="submit" variant="secondary">{{
+          translate('task.schedule.submit')
+        }}</Button>
         <Button
           v-if="searchDraft || list.query"
           variant="outline"
           :disabled="!canRead"
           @click="clearSearch"
         >
-          清除搜索
+          {{ translate('task.schedule.clear') }}
         </Button>
       </form>
       <p v-if="list.busy && !list.items.length" class="text-sm text-muted-foreground" role="status">
-        正在读取定时任务…
+        {{ translate('task.schedule.loading') }}
       </p>
       <Alert v-if="list.error" tone="error">
-        {{ list.error }}{{ list.items.length ? '；当前为上次成功读取的快照。' : '' }}
+        {{ list.error }}{{ list.items.length ? translate('task.label.staleSnapshot') : '' }}
       </Alert>
       <Table v-if="list.items.length">
         <TableHeader>
           <TableRow>
-            <TableHead class="min-w-[200px]">定时定义</TableHead>
-            <TableHead class="min-w-[160px]">规则 / 时区</TableHead>
-            <TableHead class="min-w-[160px]">下一计划</TableHead>
-            <TableHead class="min-w-[120px]">状态</TableHead>
-            <TableHead class="min-w-[140px]">操作</TableHead>
+            <TableHead class="min-w-[200px]">{{ translate('task.schedule.definition') }}</TableHead>
+            <TableHead class="min-w-[160px]">{{ translate('task.schedule.rule') }}</TableHead>
+            <TableHead class="min-w-[160px]">{{ translate('task.schedule.next') }}</TableHead>
+            <TableHead class="min-w-[120px]">{{ translate('task.schedule.status') }}</TableHead>
+            <TableHead class="min-w-[140px]">{{ translate('task.schedule.actions') }}</TableHead>
           </TableRow>
         </TableHeader>
         <TableBody>
@@ -92,7 +100,7 @@
                 {{ item.name }}
               </strong>
               <small class="block text-xs text-muted-foreground tabular-nums"
-                >修订 {{ item.revision }}</small
+                >{{ translate('task.schedule.revision') }} {{ item.revision }}</small
               >
             </TableCell>
             <TableCell>
@@ -100,11 +108,11 @@
               <small class="block text-xs text-muted-foreground">{{ item.timezone }}</small>
             </TableCell>
             <TableCell class="whitespace-nowrap text-muted-foreground tabular-nums">
-              {{ formatDateTime(item.nextPlannedAt, '无未来触发') }}
+              {{ formatDateTime(item.nextPlannedAt, translate('task.schedule.noFuture')) }}
             </TableCell>
             <TableCell class="whitespace-nowrap">
               <Badge :tone="item.enabled ? 'success' : 'neutral'">
-                {{ item.enabled ? '已启用' : '已停用' }}
+                {{ translate(item.enabled ? 'task.schedule.enabled' : 'task.schedule.disabled') }}
               </Badge>
             </TableCell>
             <TableCell class="whitespace-nowrap">
@@ -113,7 +121,7 @@
                 size="sm"
                 :disabled="!!switchReason"
                 :title="switchReason || undefined"
-                :aria-label="`${item.name} ${item.enabled ? '已启用' : '已停用'} ${entryLabel}`"
+                :aria-label="`${item.name} ${translate(item.enabled ? 'task.schedule.enabled' : 'task.schedule.disabled')} ${entryLabel}`"
                 @click="open(item.id, $event.currentTarget)"
               >
                 {{ entryLabel }}
@@ -160,25 +168,30 @@
       @dismiss="keepDraft"
     >
       <div class="space-y-4">
-        <h2
+        <DialogTitle
+          as="h2"
           id="schedule-discard-heading"
           tabindex="-1"
           class="text-lg font-semibold text-foreground focus:outline-none"
         >
-          放弃未保存的定时规则？
-        </h2>
-        <p class="text-sm text-muted-foreground">当前草稿尚未保存，切换定义会丢弃这些修改。</p>
+          {{ translate('task.schedule.discardTitle') }}
+        </DialogTitle>
+        <p class="text-sm text-muted-foreground">{{ translate('task.schedule.discardHint') }}</p>
         <div class="flex flex-wrap items-center justify-end gap-2 pt-2">
-          <Button autofocus @click="keepDraft">继续编辑</Button>
-          <Button variant="outline" @click="discardAndSwitch">放弃草稿并切换</Button>
+          <Button autofocus @click="keepDraft">{{ translate('task.schedule.continue') }}</Button>
+          <Button variant="outline" @click="discardAndSwitch">{{
+            translate('task.schedule.discard')
+          }}</Button>
         </div>
       </div>
     </Dialog>
   </section>
 </template>
 <script setup lang="ts">
+import FormField from '@/components/ui/FormField.vue'
 import { computed, nextTick, onActivated, onMounted, ref, shallowRef, useId, watch } from 'vue'
 import type { Schedule } from '@aippt/protocol/types'
+import { DialogTitle } from 'reka-ui'
 import Alert from '@/components/ui/Alert.vue'
 import Badge from '@/components/ui/Badge.vue'
 import Button from '@/components/ui/Button.vue'
@@ -203,6 +216,7 @@ import { useScheduleAccess } from './task-access'
 import { useScheduleDecks } from './use-schedule-decks'
 import type { ScheduleEditorStatus } from './use-schedule-editor'
 import { useScheduleList } from './use-schedule-list'
+import { useLocale } from './messages'
 
 /**
  * 定时任务：规则列表，以及在抽屉里新建、查看和修改一条规则。
@@ -211,6 +225,7 @@ import { useScheduleList } from './use-schedule-list'
 const session = useSession()
 const { ownerId, canRead, canManage, canReadDecks } = useScheduleAccess()
 const list = useScheduleList(() => canRead.value)
+const { translate } = useLocale()
 const decks = useScheduleDecks(() => canReadDecks.value)
 
 /** 一次编辑。每次开始都换一个 key，抽屉随之换成新的实例。 */
@@ -247,18 +262,18 @@ const searchDraft = ref(''),
   storeBroken = ref(false)
 let keys = 0
 
-const entryLabel = computed(() => (canManage.value ? '详情 / 编辑' : '详情'))
+const entryLabel = computed(() =>
+  translate(canManage.value ? 'task.schedule.entry' : 'task.schedule.entryDetails')
+)
 const emptyText = computed(() => {
-  if (!canRead.value) return '当前没有读取定时任务的权限。'
-  return list.query
-    ? '没有匹配的定时任务，请调整搜索。'
-    : '暂无定时任务。选择文稿，安排定期生成或内容检查。'
+  if (!canRead.value) return translate('task.schedule.readDenied')
+  return list.query ? translate('task.schedule.noMatch') : translate('task.schedule.empty')
 })
 /** 现在不能新建、也不能换一条规则编辑的原因；可以时为空。 */
 const switchReason = computed(() => {
-  if (storeBroken.value) return '本机保存的原创建请求无法读取，请检查浏览器存储后刷新列表'
-  if (status.value.busy) return '正在处理，请稍候'
-  return status.value.unknown ? '上次保存的结果待确认，请先核对' : ''
+  if (storeBroken.value) return translate('task.scheduleForm.scheduleRecoveryBroken')
+  if (status.value.busy) return translate('task.scheduleForm.busy')
+  return status.value.unknown ? translate('task.scheduleForm.verifyLastSave') : ''
 })
 const isEditing = (row: Schedule) => !!editing.value && row.id === status.value.scheduleId
 

@@ -1,4 +1,5 @@
-import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { translate } from './messages'
+import { computed, onBeforeUnmount, onMounted, ref, toRaw, watch } from 'vue'
 import type { TemplateMapping, TemplateValidation, TemplateVersion } from '@aippt/protocol/types'
 import { api, ApiError, isAccessDenied, isOutcomeUnknown } from '../shared/api'
 import { useBackgroundPolling } from '../shared/background-polling'
@@ -21,8 +22,7 @@ type Command = {
 }
 /** 后台解析期间读取进度的间隔。 */
 const followInterval = 3000
-// 草稿来自响应式对象，结构化克隆处理不了代理：按 JSON 复制。
-const clone = <T>(value: T): T => JSON.parse(JSON.stringify(value)) as T
+const clone = <T>(value: T): T => structuredClone(toRaw(value))
 
 /**
  * 一个模板版本的查看与操作：布局槽位编辑、解析状态与自动发布状态同步。
@@ -68,12 +68,13 @@ export function useTemplateVersion(
 
   /** 版本此刻被别的操作占着的原因；空串表示没有。 */
   const operationLock = computed(() => {
-    if (props.blocked) return '共享、停用或目录信息里还有未完成的操作，处理完后才能操作此版本'
-    if (pending.value) return '上次操作的结果待核对，请先核对'
-    return busy.value ? '正在处理，请稍候' : ''
+    if (props.blocked) return translate('templates.detail.versionOperationBlocked')
+    if (pending.value) return translate('templates.detail.verifyPending')
+    return busy.value ? translate('templates.detail.busy') : ''
   })
   const actionLock = computed(
-    () => operationLock.value || (mappingDirty.value ? '有未保存的布局修改，请先保存或放弃' : '')
+    () =>
+      operationLock.value || (mappingDirty.value ? translate('templates.detail.resolveLayout') : '')
   )
 
   function adoptMapping(value: TemplateVersion) {
@@ -83,7 +84,7 @@ export function useTemplateVersion(
   }
   function verify(value: TemplateVersion) {
     if (value.id !== current.value.id || value.templateId !== current.value.templateId)
-      throw new Error('版本回执与当前模板不一致，请核对原请求。')
+      throw new Error(translate('templates.detail.versionReceiptMismatch'))
   }
   /** 采用服务端返回的版本。保留草稿时只换版本本身，未保存的布局修改留给用户处理。 */
   function update(value: TemplateVersion, keepDraft = false) {
@@ -136,7 +137,7 @@ export function useTemplateVersion(
     } catch (failure) {
       if (!currentRead()) return
       if (background) followFailed.value = true
-      failed(failure, '版本读取失败')
+      failed(failure, translate('templates.detail.versionReadFailed'))
     } finally {
       if (!background) busy.value = false
     }
@@ -206,7 +207,7 @@ export function useTemplateVersion(
               })
             ).data
       )
-      notice.value = '布局设置已保存并同步为最新可用版本。'
+      notice.value = translate('templates.detail.layoutSaved')
       pending.value = null
     } catch (failure) {
       if (!active) return
@@ -215,10 +216,10 @@ export function useTemplateVersion(
       const uncertain = operation.uncertain || isOutcomeUnknown(failure)
       if (uncertain) operation.uncertain = true
       error.value = uncertain
-        ? '操作结果尚未确认，请核对上次操作。'
+        ? translate('templates.detail.unknownResult')
         : failure instanceof Error
           ? failure.message
-          : '操作失败'
+          : translate('templates.detail.operationFailed')
       // 会话或权限变化时保留原请求：恢复后仍按原身份核对。
       if (!uncertain && !(failure instanceof ApiError && [401, 403].includes(failure.status)))
         pending.value = null
@@ -243,7 +244,7 @@ export function useTemplateVersion(
       if (!active) return
       on.deleted?.(latest.id)
     } catch (failure) {
-      failed(failure, '删除版本失败')
+      failed(failure, translate('templates.detail.deleteVersionFailed'))
     } finally {
       if (active) busy.value = false
     }

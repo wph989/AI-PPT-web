@@ -1,3 +1,4 @@
+import { translate } from './messages'
 import {
   computed,
   onActivated,
@@ -127,7 +128,7 @@ export function useTemplateCatalog(hooks: CatalogHooks) {
     accessLost.value = true
     busy.value = false
     teamActions.value = []
-    error.value = '模板访问资格已变化，请重新选择范围核对当前授权。'
+    error.value = translate('templates.detail.refreshAccess')
   }
 
   /** 读取一页并返回是否读到；读取失败保留上次成功读到的内容。 */
@@ -166,8 +167,8 @@ export function useTemplateCatalog(hooks: CatalogHooks) {
         return false
       }
       error.value =
-        (failure instanceof Error ? failure.message : '模板读取失败') +
-        (items.value.length ? '；当前显示上次成功读取的快照。' : '')
+        (failure instanceof Error ? failure.message : translate('templates.detail.readFailed')) +
+        (items.value.length ? translate('templates.detail.staleSnapshot') : '')
       return false
     } finally {
       if (request === listRequest) busy.value = false
@@ -203,7 +204,7 @@ export function useTemplateCatalog(hooks: CatalogHooks) {
       filters.versionNumber &&
       (!Number.isInteger(versionNumber) || versionNumber < 1 || versionNumber > 100000)
     ) {
-      error.value = '目录版本号须为1—100000之间的整数。'
+      error.value = translate('templates.detail.invalidCatalogVersion')
       return
     }
     criteria.value = { query: next.query.trim(), filters }
@@ -248,7 +249,10 @@ export function useTemplateCatalog(hooks: CatalogHooks) {
       if (request === scopeRequest) {
         // 明确被拒绝按没有权限呈现，其余失败可以重试。
         scopeFailed.value = !isForbidden(failure)
-        error.value = failure instanceof Error ? failure.message : '团队授权读取失败'
+        error.value =
+          failure instanceof Error
+            ? failure.message
+            : translate('templates.detail.teamAccessFailed')
       }
     } finally {
       if (request === scopeRequest) {
@@ -290,7 +294,8 @@ export function useTemplateCatalog(hooks: CatalogHooks) {
       if (isForbidden(failure)) lose()
       else
         authorizationError.value =
-          (failure instanceof Error && failure.message) || '团队权限核对失败，请重试。'
+          (failure instanceof Error && failure.message) ||
+          translate('templates.detail.teamVerifyFailed')
     } finally {
       if (current()) checking.value = false
     }

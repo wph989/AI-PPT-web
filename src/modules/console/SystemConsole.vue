@@ -3,57 +3,25 @@
     class="system-console mx-auto w-full max-w-[1680px] px-[var(--workspace-gutter)] py-8 space-y-6"
     aria-labelledby="console-title"
   >
-    <PageHeader
-      id="console-title"
-      title="设置与后台"
-      description="统一管理任务队列、定时规则、AI 服务配置、导出下载与组织权限。"
-    />
+    <PageHeader id="console-title" :title="translate('console.title')" />
 
     <Tabs
       :model-value="activeTab"
       :items="consoleTabs"
       variant="underline"
-      aria-label="设置与后台分区"
+      :aria-label="translate('console.sections')"
       @tab-change="switchSection($event as ConsoleSection)"
     />
 
     <div class="console-body pt-1">
       <!-- 切换后台分区时保留内部缓存，收起的定时草稿仍可继续编辑。 -->
       <div v-show="activeTab === 'tasks'" class="console-tasks-hub space-y-5">
-        <div
-          class="inline-flex items-center gap-0.5 rounded-[10px] bg-black/[0.05] p-[3px]"
-          role="group"
-          aria-label="任务视图"
-        >
-          <button
-            v-if="canTaskRead"
-            type="button"
-            :aria-pressed="section !== 'schedules'"
-            :class="[
-              'inline-flex h-[28px] items-center justify-center rounded-[8px] px-3 text-[13px] font-medium transition-all duration-[180ms] ease-[var(--ease-apple)] cursor-pointer',
-              section !== 'schedules'
-                ? 'bg-card text-foreground shadow-[0_1px_3px_rgba(0,0,0,0.08)]'
-                : 'text-muted-foreground hover:text-foreground',
-            ]"
-            @click="emit('navigate', 'tasks')"
-          >
-            任务队列
-          </button>
-          <button
-            v-if="canScheduleRead"
-            type="button"
-            :aria-pressed="section === 'schedules'"
-            :class="[
-              'inline-flex h-[28px] items-center justify-center rounded-[8px] px-3 text-[13px] font-medium transition-all duration-[180ms] ease-[var(--ease-apple)] cursor-pointer',
-              section === 'schedules'
-                ? 'bg-card text-foreground shadow-[0_1px_3px_rgba(0,0,0,0.08)]'
-                : 'text-muted-foreground hover:text-foreground',
-            ]"
-            @click="emit('navigate', 'schedules')"
-          >
-            定时规则
-          </button>
-        </div>
+        <ToggleGroup
+          :model-value="section"
+          :items="taskViews"
+          :label="translate('console.taskViews')"
+          @update:model-value="emit('navigate', $event as View)"
+        />
         <TaskCenter v-if="section === 'tasks'" @open-deck="emit('openDeck', $event)" />
         <KeepAlive>
           <ScheduleCenter v-if="section === 'schedules'" />
@@ -91,6 +59,8 @@
 </template>
 <script setup lang="ts">
 import { computed } from 'vue'
+import ToggleGroup from '@/components/ui/ToggleGroup.vue'
+import { translate } from '../i18n'
 import Tabs, { type TabItem } from '@/components/ui/Tabs.vue'
 import { useSession } from '../identity/session'
 import type { View } from '../shared/page-location'
@@ -124,31 +94,82 @@ const session = useSession()
 const canTaskRead = computed(() => !!session.me?.personalActions.includes('task.read'))
 const canScheduleRead = computed(() => !!session.me?.personalActions.includes('schedule.read'))
 
+const taskViews = computed(() => [
+  ...(canTaskRead.value ? [{ value: 'tasks', label: translate('console.tasks') }] : []),
+  ...(canScheduleRead.value ? [{ value: 'schedules', label: translate('console.schedules') }] : []),
+])
+
 const activeTab = computed(() => (props.section === 'schedules' ? 'tasks' : props.section))
 
 const consoleTabs = computed<TabItem[]>(() => {
   const items: TabItem[] = []
-  if (props.canTasksSection) items.push({ value: 'tasks', label: '任务与定时' })
-  if (props.canAiSection) items.push({ value: 'ai', label: 'AI 配置与模型' })
-  items.push({ value: 'identity', label: '团队与权限' })
+  if (props.canTasksSection)
+    items.push({
+      value: 'tasks',
+      get label() {
+        return translate('console.tasksTab')
+      },
+    })
+  if (props.canAiSection)
+    items.push({
+      value: 'ai',
+      get label() {
+        return translate('console.ai')
+      },
+    })
+  items.push({
+    value: 'identity',
+    get label() {
+      return translate('console.identity')
+    },
+  })
   if (props.canDownloads || props.section === 'downloads') {
-    items.push({ value: 'downloads', label: '下载记录' })
+    items.push({
+      value: 'downloads',
+      get label() {
+        return translate('console.downloads')
+      },
+    })
   }
-  if (props.canRuntime) items.push({ value: 'runtime', label: '平台运行状态' })
+  if (props.canRuntime)
+    items.push({
+      value: 'runtime',
+      get label() {
+        return translate('console.runtime')
+      },
+    })
   return items
 })
 
-const TaskCenter = asyncView(() => import('../tasks/TaskCenter.vue'), { label: '任务队列' })
-const ScheduleCenter = asyncView(() => import('../tasks/ScheduleCenter.vue'), { label: '定时规则' })
-const AiManagement = asyncView(() => import('../settings/AiManagement.vue'), { label: 'AI 配置' })
+const TaskCenter = asyncView(() => import('../tasks/TaskCenter.vue'), {
+  get label() {
+    return translate('console.tasks')
+  },
+})
+const ScheduleCenter = asyncView(() => import('../tasks/ScheduleCenter.vue'), {
+  get label() {
+    return translate('console.schedules')
+  },
+})
+const AiManagement = asyncView(() => import('../settings/AiManagement.vue'), {
+  get label() {
+    return translate('console.ai')
+  },
+})
 const IdentitySettings = asyncView(() => import('../identity/IdentitySettings.vue'), {
-  label: '团队与权限',
+  get label() {
+    return translate('console.identity')
+  },
 })
 const DownloadRecords = asyncView(() => import('../exports/DownloadRecords.vue'), {
-  label: '下载记录',
+  get label() {
+    return translate('console.downloads')
+  },
 })
 const RuntimeSettings = asyncView(() => import('../settings/RuntimeSettings.vue'), {
-  label: '平台运行状态',
+  get label() {
+    return translate('console.runtime')
+  },
 })
 
 function switchSection(target: ConsoleSection) {

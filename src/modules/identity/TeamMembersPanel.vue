@@ -8,10 +8,11 @@
           tabindex="-1"
           class="flex flex-wrap items-center gap-2 text-base font-semibold text-foreground focus:outline-none"
         >
-          <span>{{ workspace.name }} · 成员</span>
-          <Badge v-if="workspace.status === 'disabled'" tone="warning">已停用</Badge>
+          <span>{{ translate('identity.membersTitle', { name: workspace.name }) }}</span>
+          <Badge v-if="workspace.status === 'disabled'" tone="warning">{{
+            translate('identity.disabled')
+          }}</Badge>
         </h2>
-        <p class="mt-1 text-sm text-muted-foreground">团队授权仅在该团队内生效。</p>
       </div>
       <div class="flex flex-wrap items-center gap-2">
         <Button
@@ -21,24 +22,24 @@
           :aria-expanded="renaming"
           @click="renaming = !renaming"
         >
-          团队信息
+          {{ translate('identity.teamInfo') }}
         </Button>
         <Button
           v-if="team.canManageMembers && workspace.status !== 'disabled'"
           size="sm"
-          aria-label="＋ 添加团队成员"
+          :aria-label="`＋ ${translate('identity.addTeamMember')}`"
           :aria-expanded="adding"
           :disabled="!!addReason"
           :title="addReason || undefined"
           @click="adding = !adding"
         >
           <Plus class="size-3.5" aria-hidden="true" />
-          添加团队成员
+          {{ translate('identity.addTeamMember') }}
         </Button>
       </div>
     </div>
     <Alert v-if="workspace.status === 'disabled'" tone="info" role="status">
-      当前团队已停用，停用期间不开放成员与业务协作；可在“团队信息”中重新启用或删除空团队。
+      {{ translate('identity.teamDisabledMessage') }}
     </Alert>
     <form
       v-if="team.canManageTeam"
@@ -46,12 +47,14 @@
       class="space-y-3 rounded-xl bg-secondary p-4"
       @submit.prevent="rename"
     >
-      <div class="max-w-md space-y-1.5">
-        <label :for="renameId" class="block text-xs font-medium text-muted-foreground">
-          团队名称修改
-        </label>
+      <FormField
+        class="max-w-md space-y-1.5"
+        :id="renameId"
+        :label="translate('identity.renameTeam')"
+        required
+      >
         <Input :id="renameId" v-model="nameDraft" maxlength="120" required />
-      </div>
+      </FormField>
       <div class="flex flex-wrap items-center gap-2">
         <Button
           variant="outline"
@@ -60,7 +63,7 @@
           :title="renameReason || undefined"
           type="submit"
         >
-          保存团队名称
+          {{ translate('identity.saveTeamName') }}
         </Button>
         <Button
           v-if="workspace.status !== 'disabled'"
@@ -69,7 +72,7 @@
           :disabled="page.busy || !!uncertainReason"
           @click="team.toggleStatus('disabled')"
         >
-          停用团队
+          {{ translate('identity.disableTeam') }}
         </Button>
         <Button
           v-else
@@ -78,7 +81,7 @@
           :disabled="page.busy || !!uncertainReason"
           @click="team.toggleStatus('active')"
         >
-          重新启用团队
+          {{ translate('identity.enableTeam') }}
         </Button>
         <template v-if="confirmDeleteTeam">
           <Button
@@ -87,7 +90,7 @@
             :disabled="page.busy || !!uncertainReason"
             @click="confirmDeleteEmptyTeam"
           >
-            确认删除空团队
+            {{ translate('identity.confirmDeleteEmptyTeam') }}
           </Button>
           <Button
             variant="ghost"
@@ -95,7 +98,7 @@
             :disabled="page.busy"
             @click="confirmDeleteTeam = false"
           >
-            取消
+            {{ translate('identity.cancel') }}
           </Button>
         </template>
         <Button
@@ -104,14 +107,16 @@
           size="sm"
           class="text-destructive hover:bg-destructive/10 hover:text-destructive"
           :disabled="page.busy || !!uncertainReason"
-          title="仅当团队名下无文稿、知识库、模板、AI配置、定时任务、资产及活跃任务时可删除"
+          :title="translate('identity.deleteTeamTitle')"
           @click="confirmDeleteTeam = true"
         >
-          删除空团队
+          {{ translate('identity.deleteEmptyTeam') }}
         </Button>
       </div>
     </form>
-    <p v-if="team.loading" class="text-sm text-muted-foreground" role="status">正在读取团队成员…</p>
+    <p v-if="team.loading" class="text-sm text-muted-foreground" role="status">
+      {{ translate('identity.readingTeamMembers') }}
+    </p>
     <Alert v-if="team.loadError" tone="error">
       <div class="flex flex-wrap items-center justify-between gap-2">
         <span>{{ team.loadError }}</span>
@@ -121,7 +126,7 @@
           :disabled="page.busy || team.loading"
           @click="team.reload"
         >
-          重新读取成员
+          {{ translate('identity.reloadMembers') }}
         </Button>
       </div>
     </Alert>
@@ -133,29 +138,37 @@
       :team-id="workspace.id"
     />
     <div class="flex flex-wrap items-end justify-between gap-4">
-      <div class="min-w-[240px] max-w-sm flex-1 space-y-1.5">
-        <label :for="filterId" class="block text-xs font-medium text-muted-foreground">
-          筛选已加载成员
-        </label>
+      <FormField
+        class="min-w-[240px] max-w-sm flex-1 space-y-1.5"
+        :id="filterId"
+        :label="translate('identity.filterMembers')"
+      >
         <Input
           :id="filterId"
           v-model="filter"
           clearable
-          placeholder="按姓名、用户 ID 或角色名称筛选"
+          :placeholder="translate('identity.filterMembersPlaceholder')"
         />
-      </div>
+      </FormField>
       <span class="whitespace-nowrap text-xs text-muted-foreground">
-        已加载 {{ team.members.length }} 位成员
+        {{ translate('identity.loadedMembers', { count: team.members.length }) }}
       </span>
     </div>
-    <div class="overflow-x-auto" tabindex="0" role="region" aria-label="团队成员，可横向滚动查看">
+    <div
+      class="overflow-x-auto"
+      tabindex="0"
+      role="region"
+      :aria-label="translate('identity.membersTable')"
+    >
       <Table v-if="visibleMembers.length">
         <TableHeader>
           <TableRow>
-            <TableHead class="min-w-[200px]">成员</TableHead>
-            <TableHead class="min-w-[120px]">状态</TableHead>
-            <TableHead class="min-w-[180px]">角色</TableHead>
-            <TableHead v-if="team.canManageMembers" class="min-w-[180px]">操作</TableHead>
+            <TableHead class="min-w-[200px]">{{ translate('identity.member') }}</TableHead>
+            <TableHead class="min-w-[120px]">{{ translate('identity.status') }}</TableHead>
+            <TableHead class="min-w-[180px]">{{ translate('identity.role') }}</TableHead>
+            <TableHead v-if="team.canManageMembers" class="min-w-[180px]">{{
+              translate('identity.actions')
+            }}</TableHead>
           </TableRow>
         </TableHeader>
         <TableBody>
@@ -166,10 +179,14 @@
           >
             <TableCell>
               <strong class="block font-semibold text-foreground">
-                {{ member.displayName || '未命名成员' }}
+                {{ member.displayName || translate('identity.unnamedMember') }}
               </strong>
               <Accordion class="mt-1.5 border-0 bg-transparent">
-                <AccordionItem value="id" title="账号身份" class="border-0">
+                <AccordionItem
+                  value="id"
+                  :title="translate('identity.accountIdentity')"
+                  class="border-0"
+                >
                   <span class="break-all font-mono text-xs text-muted-foreground">
                     {{ member.userId }}
                   </span>
@@ -178,11 +195,13 @@
             </TableCell>
             <TableCell class="whitespace-nowrap">
               <Badge :tone="member.status === 'active' ? 'success' : 'neutral'">
-                {{ member.status === 'active' ? '已启用' : '已停用' }}
+                {{
+                  translate(member.status === 'active' ? 'identity.enabled' : 'identity.disabled')
+                }}
               </Badge>
             </TableCell>
             <TableCell class="text-muted-foreground">
-              {{ member.roleIds.map(team.roleName).join('、') || '无角色' }}
+              {{ member.roleIds.map(team.roleName).join('、') || translate('identity.noRole') }}
             </TableCell>
             <TableCell v-if="team.canManageMembers" class="whitespace-nowrap">
               <div class="flex flex-wrap items-center gap-1.5">
@@ -194,7 +213,7 @@
                   :title="editReason || undefined"
                   @click="edit(member, $event)"
                 >
-                  编辑成员
+                  {{ translate('identity.editMember') }}
                 </Button>
                 <Button
                   variant="ghost"
@@ -204,7 +223,7 @@
                   :title="rowReason || undefined"
                   @click="remove(member)"
                 >
-                  移除
+                  {{ translate('identity.removeMember') }}
                 </Button>
               </div>
             </TableCell>
@@ -213,7 +232,7 @@
       </Table>
       <EmptyState
         v-if="!visibleMembers.length && !team.loading && !team.loadError"
-        title="暂无符合条件的已加载成员。"
+        :title="translate('identity.noMembers')"
       />
     </div>
     <LoadMoreButton
@@ -221,7 +240,7 @@
       :disabled="page.busy || team.loading"
       @click="team.more"
     >
-      加载更多成员
+      {{ translate('identity.loadMoreMembers') }}
     </LoadMoreButton>
     <MemberEditor
       v-if="editing && team.canManageMembers"
@@ -246,6 +265,7 @@ import Button from '@/components/ui/Button.vue'
 import Card from '@/components/ui/Card.vue'
 import EmptyState from '@/components/ui/EmptyState.vue'
 import Input from '@/components/ui/Input.vue'
+import FormField from '@/components/ui/FormField.vue'
 import Table from '@/components/ui/Table.vue'
 import TableBody from '@/components/ui/TableBody.vue'
 import TableCell from '@/components/ui/TableCell.vue'
@@ -258,6 +278,7 @@ import MemberAddForm from './MemberAddForm.vue'
 import MemberEditor from './MemberEditor.vue'
 import type { IdentityPage } from './use-identity-page'
 import type { TeamMembers } from './use-team-members'
+import { translate } from './messages'
 
 /**
  * 选中团队的成员面板：团队信息、添加成员、成员表和成员编辑。
@@ -290,25 +311,27 @@ const visibleMembers = computed(() => {
 })
 
 const uncertainReason = computed(() =>
-  props.page.uncertain ? `${props.page.uncertain.label}的结果待核对，请先核对当前状态` : ''
+  props.page.uncertain
+    ? translate('identity.verifyChangeReason', { label: props.page.uncertain.label })
+    : ''
 )
 /** 成员行上的操作共同的置灰原因；可以操作时为空。 */
 const rowReason = computed(() => {
-  if (props.page.busy) return '正在处理，请稍候'
-  if (!props.team.ready) return '团队成员尚未读取完成'
+  if (props.page.busy) return translate('identity.processing')
+  if (!props.team.ready) return translate('identity.teamNotReady')
   return uncertainReason.value
 })
 const editReason = computed(() => rowReason.value || editLock.value)
 const addReason = computed(() => {
-  if (props.page.busy) return '正在处理，请稍候'
-  return props.page.pendingCreate ? '有一次创建的结果待确认，请先重试原创建请求' : ''
+  if (props.page.busy) return translate('identity.processing')
+  return props.page.pendingCreate ? translate('identity.pendingCreateReason') : ''
 })
 const renameReason = computed(() => {
-  if (props.page.busy) return '正在处理，请稍候'
+  if (props.page.busy) return translate('identity.processing')
   if (uncertainReason.value) return uncertainReason.value
   const name = nameDraft.value.trim()
-  if (!name) return '请填写团队名称'
-  return name === props.workspace.name ? '团队名称没有变化' : ''
+  if (!name) return translate('identity.fillTeamName')
+  return name === props.workspace.name ? translate('identity.teamNameUnchanged') : ''
 })
 
 function rename() {

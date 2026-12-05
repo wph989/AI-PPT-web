@@ -7,46 +7,43 @@
     @dismiss="close"
   >
     <header class="flex items-center justify-between gap-4 border-b border-border pb-4">
-      <h2
+      <DialogTitle
+        as="h2"
         id="template-editor-title"
         ref="heading"
         tabindex="-1"
         class="text-lg font-semibold text-foreground focus:outline-none"
       >
-        导入模板
-      </h2>
+        {{ translate('templates.detail.import') }}
+      </DialogTitle>
       <Button
         variant="outline"
         size="sm"
         :disabled="busy"
-        :title="busy ? '正在处理，完成后才能关闭' : undefined"
+        :title="busy ? translate('templates.detail.busyClose') : undefined"
         @click="close"
       >
-        关闭
+        {{ translate('templates.detail.close') }}
       </Button>
     </header>
     <div class="mt-4 space-y-3 overflow-y-auto">
       <Alert v-if="error" tone="error">{{ error }}</Alert>
       <p v-if="notice" class="text-sm text-muted-foreground" role="status">{{ notice }}</p>
       <Alert v-if="!allowed" tone="warning" role="status">
-        导入需要当前范围的模板创建、资产创建和上传管理权限。
+        {{ translate('templates.detail.importPermission') }}
       </Alert>
       <Alert v-if="recoveryBlocked" tone="warning" role="status">
-        本地恢复记录不可读，未发送新请求；请检查浏览器存储后重新打开。
+        {{ translate('templates.detail.recoveryUnreadable') }}
       </Alert>
       <form
         v-if="allowed && !recoveryBlocked"
         class="grid grid-cols-1 gap-4 sm:grid-cols-2"
         @submit.prevent="start"
       >
-        <div class="space-y-1.5">
-          <label :for="nameId" class="block text-sm font-medium text-foreground">模板名称</label>
+        <FormField :id="nameId" :label="translate('templates.detail.name')">
           <Input :id="nameId" v-model="name" :disabled="busy || !!state" required maxlength="120" />
-        </div>
-        <div class="space-y-1.5">
-          <label :for="aspectRatioId" class="block text-sm font-medium text-foreground"
-            >页面比例</label
-          >
+        </FormField>
+        <FormField :id="aspectRatioId" :label="translate('templates.detail.ratio')">
           <Select
             :id="aspectRatioId"
             v-model="aspectRatio"
@@ -54,11 +51,11 @@
             :disabled="busy || !!state"
             class="w-full"
           />
-        </div>
+        </FormField>
         <label
           class="sm:col-span-2 grid gap-2 rounded-xl border border-dashed border-border bg-secondary p-5 text-sm font-medium text-foreground cursor-pointer transition-colors hover:border-primary/60"
         >
-          模板原件（PPTX）
+          {{ translate('templates.detail.originalPptx') }}
           <input
             v-if="!state"
             type="file"
@@ -69,12 +66,13 @@
             @change="selectFile"
           />
           <span v-else class="break-all text-xs font-normal text-muted-foreground">
-            {{ state.input.filename }} · {{ formatSize(state.input.sizeBytes) }} · 原文件已保留
+            {{ state.input.filename }} · {{ formatSize(state.input.sizeBytes) }}
+            {{ translate('templates.detail.fileKept') }}
           </span>
         </label>
         <div class="sm:col-span-2 flex flex-wrap items-center gap-2.5 pt-1">
           <Button type="submit" :disabled="!!submitReason" :title="submitReason || undefined">
-            导入模板
+            {{ translate('templates.detail.import') }}
           </Button>
           <Button
             v-if="state && !state.accepted && !state.templateRejected"
@@ -82,7 +80,7 @@
             :disabled="busy"
             @click="resume"
           >
-            核对上次请求
+            {{ translate('templates.detail.verifyRequest') }}
           </Button>
           <Button
             v-if="state && (!state.template || state.accepted || state.templateRejected)"
@@ -90,26 +88,32 @@
             :disabled="busy"
             @click="reset"
           >
-            {{ state.accepted || state.templateRejected ? '结束本次导入' : '放弃本地导入' }}
+            {{
+              state.accepted || state.templateRejected
+                ? translate('templates.detail.endImport')
+                : translate('templates.detail.discardImport')
+            }}
           </Button>
         </div>
-        <p class="sm:col-span-2 text-xs leading-relaxed text-muted-foreground">
-          上传 PPTX 原件后将在后台自动解析并发布为可用模板，无需额外审核或手工发布。
-        </p>
+
         <p
           v-if="state?.accepted"
           class="sm:col-span-2 text-xs leading-relaxed text-muted-foreground"
         >
-          后台正在自动解析并发布模板。关闭窗口即结束本次导入，本机不再保留原文件；也可以继续导入其他模板。
+          {{ translate('templates.detail.importAcceptedHint') }}
         </p>
         <p v-else-if="state" class="sm:col-span-2 text-xs leading-relaxed text-muted-foreground">
-          关闭或刷新会保留原文件和请求。核对会继续原请求；放弃本地导入不会取消已受理的上传验证，临时资产按后台策略清理。
+          {{ translate('templates.detail.importRetainedHint') }}
         </p>
       </form>
     </div>
   </Dialog>
 </template>
 <script setup lang="ts">
+import FormField from '@/components/ui/FormField.vue'
+import { DialogTitle } from 'reka-ui'
+import { translate } from './messages'
+
 import {
   computed,
   nextTick,
@@ -179,10 +183,10 @@ const allowed = computed(
 )
 const valid = () => active && allowed.value
 const submitReason = computed(() => {
-  if (state.value) return '本次导入已经提交，请先核对或结束'
-  if (!file.value) return '请先选择 PPTX 原件'
-  if (!name.value.trim()) return '请填写模板名称'
-  return busy.value ? '正在处理，请稍候' : ''
+  if (state.value) return translate('templates.detail.importPending')
+  if (!file.value) return translate('templates.detail.chooseFile')
+  if (!name.value.trim()) return translate('templates.detail.enterName')
+  return busy.value ? translate('templates.detail.busy') : ''
 })
 async function close() {
   // 上传在途时保留窗口；结果未知但已持久化的原文件仍可在重新打开后核对。
@@ -201,7 +205,7 @@ async function clearPrivate() {
   name.value = ''
   notice.value = ''
   await removeTemplateImport(ownerId).catch(() => {
-    if (active) error.value = '本地原件清理失败，请清除本站浏览器存储。'
+    if (active) error.value = translate('templates.detail.localCleanupFailed')
   })
 }
 watch(
@@ -220,11 +224,11 @@ async function failure(value: unknown) {
   }
   if (active)
     error.value =
-      (value instanceof Error ? value.message : '请求尚未确认。') +
+      (value instanceof Error ? value.message : translate('templates.detail.requestUnconfirmed')) +
       (allowed.value && state.value
         ? state.value.templateRejected
-          ? ' 可结束本次导入后重新准备。'
-          : ' 原请求已保留，请核对上次请求。'
+          ? translate('templates.detail.endImportHint')
+          : translate('templates.detail.verifyImportHint')
         : '')
 }
 function selectFile(event: Event) {
@@ -232,7 +236,8 @@ function selectFile(event: Event) {
   if (file.value && !name.value) name.value = file.value.name.replace(/\.pptx$/i, '').slice(0, 120)
 }
 async function persist() {
-  if (!state.value || !valid()) throw new Error('模板导入资格已变化。')
+  if (!state.value || !valid())
+    throw new Error(translate('templates.detail.importPermissionChanged'))
   await saveTemplateImport(state.value, valid)
   if (valid()) triggerRef(state)
 }
@@ -244,7 +249,7 @@ async function run() {
   if (!valid()) return
   triggerRef(state)
   if (result) {
-    notice.value = `模板已受理验证，任务 ${result.taskId}`
+    notice.value = translate('templates.detail.importAccepted', { taskId: result.taskId })
     emit('accepted', result)
   }
 }
@@ -265,8 +270,8 @@ async function start() {
   const original = file.value
   await guarded(async () => {
     if (!/\.pptx$/i.test(original.name) || !original.size)
-      throw new Error('请选择非空的.pptx文件；旧版.ppt请先在PowerPoint或WPS中另存为.pptx。')
-    notice.value = '正在计算原件摘要…'
+      throw new Error(translate('templates.detail.invalidPptx'))
+    notice.value = translate('templates.detail.calculatingDigest')
     const sha256 = await fileSha256(original)
     if (!valid()) return
     state.value = {
@@ -323,12 +328,16 @@ onMounted(async () => {
       aspectRatio.value = saved.aspectRatio
       const scopeMismatch = (saved.input.workspaceId ?? null) !== (props.workspaceId ?? null)
       notice.value = saved.accepted
-        ? `模板已受理验证，任务 ${saved.accepted.taskId}`
+        ? translate('templates.detail.importAccepted', { taskId: saved.accepted.taskId })
         : saved.templateRejected
-          ? '模板创建已被明确拒绝，可结束本次导入后重新准备。'
+          ? translate('templates.detail.creationRejectedRetry')
           : scopeMismatch
-            ? `已恢复之前在“${saved.input.workspaceId ? '团队' : '个人'}”范围保留的原件与请求，请先核对或结束该导入。`
-            : '已恢复原文件和请求，请核对上次请求后继续。'
+            ? translate('templates.detail.importScopeRecovered', {
+                scope: saved.input.workspaceId
+                  ? translate('templates.detail.team')
+                  : translate('templates.detail.personal'),
+              })
+            : translate('templates.detail.importRestored')
     }
   } catch (value) {
     recoveryBlocked.value = true

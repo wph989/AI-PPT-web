@@ -1,3 +1,4 @@
+import { translate } from './messages'
 import type { VersionList } from '@aippt/protocol/types'
 import { api } from './api'
 
@@ -12,6 +13,6 @@ export async function readDeckVersions(
     schema: 'VersionList',
   })
   if (data.items.some((version) => version.deckId !== deckId))
-    throw new Error('历史版本与当前文稿不一致。')
+    throw new Error(translate('历史版本与当前文稿不一致。'))
   return data
 }

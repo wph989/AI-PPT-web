@@ -7,18 +7,21 @@
   >
     <header class="flex items-start justify-between gap-4 border-b border-border pb-4">
       <div class="min-w-0">
-        <h2
+        <DialogTitle
+          as="h2"
           id="account-security-title"
           tabindex="-1"
           class="text-lg font-semibold text-foreground focus:outline-none"
         >
-          个人设置与安全
-        </h2>
+          {{ translate('identity.personalSecurity') }}
+        </DialogTitle>
         <p class="mt-1 truncate font-mono text-xs text-muted-foreground">
           {{ session.me?.user.id }}
         </p>
       </div>
-      <Button variant="outline" size="sm" :disabled="busy" @click="emit('close')">关闭</Button>
+      <Button variant="outline" size="sm" :disabled="busy" @click="emit('close')">
+        {{ translate('identity.close') }}
+      </Button>
     </header>
 
     <div class="max-h-[75vh] space-y-6 overflow-y-auto py-4">
@@ -26,12 +29,15 @@
       <Alert v-if="notice" tone="info" role="status">{{ notice }}</Alert>
 
       <section class="space-y-3" aria-labelledby="profile-name-heading">
-        <h3 id="profile-name-heading" class="text-sm font-semibold text-foreground">个人资料</h3>
+        <h3 id="profile-name-heading" class="text-sm font-semibold text-foreground">
+          {{ translate('identity.profile') }}
+        </h3>
         <form class="flex flex-wrap items-end gap-3" @submit.prevent="saveDisplayName">
-          <div class="min-w-[220px] flex-1 space-y-1.5">
-            <label :for="ids.displayName" class="block text-xs font-medium text-muted-foreground">
-              显示名称
-            </label>
+          <FormField
+            class="min-w-[220px] flex-1 space-y-1.5"
+            :id="ids.displayName"
+            :label="translate('identity.displayName')"
+          >
             <Input
               :id="ids.displayName"
               v-model="displayName"
@@ -39,7 +45,7 @@
               required
               :disabled="busy"
             />
-          </div>
+          </FormField>
           <Button
             type="submit"
             size="sm"
@@ -47,7 +53,7 @@
               busy || !displayName.trim() || displayName.trim() === session.me?.user.displayName
             "
           >
-            保存显示名称
+            {{ translate('identity.saveDisplayName') }}
           </Button>
         </form>
       </section>
@@ -55,21 +61,19 @@
       <section class="space-y-3 border-t border-border pt-5" aria-labelledby="own-password-heading">
         <div>
           <h3 id="own-password-heading" class="text-sm font-semibold text-foreground">
-            修改本地登录密码
+            {{ translate('identity.changePassword') }}
           </h3>
           <p class="mt-0.5 text-xs text-muted-foreground">
-            密码长度须为 12–128 位字符；修改成功后当前会话保持有效，并自动退出所有其他设备会话。
+            {{ translate('identity.passwordPolicy') }}
           </p>
         </div>
         <form class="space-y-3" @submit.prevent="changePassword">
           <div class="grid grid-cols-1 gap-3 sm:grid-cols-2">
-            <div class="sm:col-span-2 space-y-1.5">
-              <label
-                :for="ids.currentPassword"
-                class="block text-xs font-medium text-muted-foreground"
-              >
-                当前密码
-              </label>
+            <FormField
+              class="sm:col-span-2 space-y-1.5"
+              :id="ids.currentPassword"
+              :label="translate('identity.currentPassword')"
+            >
               <Input
                 :id="ids.currentPassword"
                 v-model="currentPassword"
@@ -78,11 +82,12 @@
                 :disabled="busy"
                 required
               />
-            </div>
-            <div class="space-y-1.5">
-              <label :for="ids.newPassword" class="block text-xs font-medium text-muted-foreground">
-                新密码（12–128 位）
-              </label>
+            </FormField>
+            <FormField
+              class="space-y-1.5"
+              :id="ids.newPassword"
+              :label="translate('identity.newPassword')"
+            >
               <Input
                 :id="ids.newPassword"
                 v-model="newPassword"
@@ -93,14 +98,12 @@
                 :disabled="busy"
                 required
               />
-            </div>
-            <div class="space-y-1.5">
-              <label
-                :for="ids.confirmPassword"
-                class="block text-xs font-medium text-muted-foreground"
-              >
-                确认新密码
-              </label>
+            </FormField>
+            <FormField
+              class="space-y-1.5"
+              :id="ids.confirmPassword"
+              :label="translate('identity.confirmPassword')"
+            >
               <Input
                 :id="ids.confirmPassword"
                 v-model="confirmPassword"
@@ -111,10 +114,10 @@
                 :disabled="busy"
                 required
               />
-            </div>
+            </FormField>
           </div>
           <Button type="submit" variant="outline" size="sm" :disabled="busy || !!passwordBlock">
-            更新本地密码
+            {{ translate('identity.updatePassword') }}
           </Button>
         </form>
       </section>
@@ -125,34 +128,35 @@
       >
         <div>
           <h3 id="session-revocations-heading" class="text-sm font-semibold text-foreground">
-            在线设备会话管理
+            {{ translate('identity.onlineSessions') }}
           </h3>
           <p class="mt-0.5 text-xs text-muted-foreground">
-            如果怀疑账号在其他设备上留有登录状态，可立即撤销其他或全部设备会话。
+            {{ translate('identity.onlineSessionsHint') }}
           </p>
         </div>
-        <div class="space-y-1.5">
-          <label :for="ids.revokeReason" class="block text-xs font-medium text-muted-foreground">
-            撤销原因（可选说明）
-          </label>
+        <FormField
+          class="space-y-1.5"
+          :id="ids.revokeReason"
+          :label="translate('identity.revokeReason')"
+        >
           <Input
             :id="ids.revokeReason"
             v-model="revokeReason"
             maxlength="200"
-            placeholder="例如：清理旧设备登录状态"
+            :placeholder="translate('identity.revokeReasonPlaceholder')"
             :disabled="busy"
           />
-        </div>
+        </FormField>
         <div class="flex flex-wrap items-center gap-2.5">
           <Button variant="outline" size="sm" :disabled="busy" @click="revokeSessions(false)">
-            退出其他设备
+            {{ translate('identity.signOutOtherDevices') }}
           </Button>
           <template v-if="confirmAll">
             <Button variant="destructive" size="sm" :disabled="busy" @click="revokeSessions(true)">
-              确认退出全部设备（含本机）
+              {{ translate('identity.confirmSignOutAll') }}
             </Button>
             <Button variant="ghost" size="sm" :disabled="busy" @click="confirmAll = false">
-              取消
+              {{ translate('identity.cancel') }}
             </Button>
           </template>
           <Button
@@ -163,7 +167,7 @@
             :disabled="busy"
             @click="confirmAll = true"
           >
-            退出全部设备
+            {{ translate('identity.signOutAll') }}
           </Button>
         </div>
       </section>
@@ -171,6 +175,8 @@
   </Dialog>
 </template>
 <script setup lang="ts">
+import { DialogTitle } from 'reka-ui'
+import FormField from '@/components/ui/FormField.vue'
 import { computed, ref, useId } from 'vue'
 import type { LocalCredentialStatus, Me, SessionRevocationResult } from '@aippt/protocol/types'
 import Alert from '@/components/ui/Alert.vue'
@@ -179,6 +185,7 @@ import Dialog from '@/components/ui/Dialog.vue'
 import Input from '@/components/ui/Input.vue'
 import { api } from '../shared/api'
 import { useSession } from './session'
+import { translate } from './messages'
 
 const emit = defineEmits<{ close: [] }>()
 const session = useSession()
@@ -195,7 +202,7 @@ const displayName = ref(session.me?.user.displayName ?? '')
 const currentPassword = ref('')
 const newPassword = ref('')
 const confirmPassword = ref('')
-const revokeReason = ref('用户主动下线设备')
+const revokeReason = ref(translate('用户主动下线设备'))
 const confirmAll = ref(false)
 const busy = ref(false)
 const error = ref('')
@@ -203,10 +210,10 @@ const notice = ref('')
 
 const passwordBlock = computed(() => {
   if (!currentPassword.value || !newPassword.value || !confirmPassword.value)
-    return '请填写当前密码与两次新密码'
+    return translate('identity.passwordFieldsRequired')
   if (newPassword.value.length < 12 || newPassword.value.length > 128)
-    return '新密码长度需在 12 到 128 位之间'
-  if (newPassword.value !== confirmPassword.value) return '两次输入的新密码不一致'
+    return translate('identity.passwordLength')
+  if (newPassword.value !== confirmPassword.value) return translate('identity.passwordMismatch')
   return ''
 })
 
@@ -224,9 +231,10 @@ async function saveDisplayName() {
     })
     session.me = data
     displayName.value = data.user.displayName
-    notice.value = '显示名称已更新。'
+    notice.value = translate('identity.displayNameUpdated')
   } catch (failure) {
-    error.value = failure instanceof Error ? failure.message : '显示名称保存失败'
+    error.value =
+      failure instanceof Error ? failure.message : translate('identity.displayNameSaveFailed')
   } finally {
     busy.value = false
   }
@@ -252,9 +260,10 @@ async function changePassword() {
     currentPassword.value = ''
     newPassword.value = ''
     confirmPassword.value = ''
-    notice.value = '本地密码已修改，其他设备会话已撤销。'
+    notice.value = translate('identity.localPasswordUpdated')
   } catch (failure) {
-    error.value = failure instanceof Error ? failure.message : '修改本地密码失败'
+    error.value =
+      failure instanceof Error ? failure.message : translate('identity.localPasswordUpdateFailed')
   } finally {
     busy.value = false
   }
@@ -266,7 +275,9 @@ async function revokeSessions(includeCurrent: boolean) {
   error.value = ''
   notice.value = ''
   try {
-    const reason = revokeReason.value.trim() || (includeCurrent ? '退出全部设备' : '退出其他设备')
+    const reason =
+      revokeReason.value.trim() ||
+      translate(includeCurrent ? 'identity.signOutAllReason' : 'identity.signOutOtherReason')
     const { data } = await api.request<SessionRevocationResult>('/auth/session-revocations', {
       method: 'POST',
       body: { includeCurrent, reason },
@@ -279,9 +290,10 @@ async function revokeSessions(includeCurrent: boolean) {
       emit('close')
       return
     }
-    notice.value = `已撤销 ${data.revokedCount} 个其他设备会话。`
+    notice.value = translate('identity.sessionsRevoked', { count: data.revokedCount })
   } catch (failure) {
-    error.value = failure instanceof Error ? failure.message : '撤销设备会话失败'
+    error.value =
+      failure instanceof Error ? failure.message : translate('identity.sessionsRevokeFailed')
   } finally {
     busy.value = false
   }

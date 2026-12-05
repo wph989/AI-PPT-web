@@ -2,7 +2,7 @@
   <tr
     :class="
       cn(
-        'transition-colors hover:bg-[#F9F9FB] data-[selected=true]:bg-[var(--status-brand-bg)]',
+        'transition-colors hover:bg-[var(--row-hover)] data-[selected=true]:bg-[var(--status-brand-bg)]',
         props.class
       )
     "

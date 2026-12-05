@@ -1,4 +1,5 @@
 import { protocolResponse } from './protocol-fixture'
+import { setLanguage, captureLanguageLayouts } from './language'
 import { chooseSelectOption, navigate } from './navigation'
 import { expect, test } from '@playwright/test'
 
@@ -90,6 +91,21 @@ test('权限设置按允许动作展示，桌面团队成员表与分区', async
   await page.goto('/')
   await navigate(page, '管理设置')
   await expect(page.getByRole('heading', { name: '团队成员', exact: true })).toBeVisible()
+  await page.locator('#application-language').evaluate((element: HTMLSelectElement) => {
+    element.value = 'en-US'
+    element.dispatchEvent(new Event('change', { bubbles: true }))
+  })
+  await expect(page.getByRole('heading', { name: 'Team members', exact: true })).toBeVisible()
+  await expect(
+    page.getByRole('tablist', { name: 'Organization management sections' }).getByRole('tab', {
+      name: 'System accounts',
+      exact: true,
+    })
+  ).toBeVisible()
+  await page.locator('#application-language').evaluate((element: HTMLSelectElement) => {
+    element.value = 'zh-CN'
+    element.dispatchEvent(new Event('change', { bubbles: true }))
+  })
   await page
     .getByRole('tablist', { name: '组织管理分区' })
     .getByRole('tab', { name: '系统账号', exact: true })
@@ -98,6 +114,10 @@ test('权限设置按允许动作展示，桌面团队成员表与分区', async
   await page.getByLabel('筛选已加载账号').fill('不存在的账号')
   await expect(page.getByText('暂无符合条件的已加载账号。')).toBeVisible()
   await page.getByLabel('筛选已加载账号').fill('测试管理员')
+  await setLanguage(page, 'en-US')
+  await expect(page.getByLabel('Filter loaded accounts')).toHaveValue('测试管理员')
+  await captureLanguageLayouts(page, testInfo, 'identity-users-en')
+  await setLanguage(page, 'zh-CN')
   await expect(
     page.getByRole('region', { name: '账号列表' }).getByText('测试管理员', { exact: true })
   ).toBeVisible()
@@ -108,6 +128,18 @@ test('权限设置按允许动作展示，桌面团队成员表与分区', async
     .getByRole('tab', { name: '角色与权限', exact: true })
     .click()
   await expect(page.getByRole('heading', { name: '角色与权限', level: 2 })).toBeVisible()
+  await page.getByRole('button', { name: '创建自定义角色', exact: true }).click()
+  await page.getByRole('textbox', { name: '角色代码', exact: true }).fill('draft-role')
+  await page.getByRole('textbox', { name: '角色名称', exact: true }).fill('未提交草稿')
+  await setLanguage(page, 'en-US')
+  await expect(page.getByRole('textbox', { name: 'Role code', exact: true })).toHaveValue(
+    'draft-role'
+  )
+  await expect(page.getByRole('textbox', { name: 'Role name', exact: true })).toHaveValue(
+    '未提交草稿'
+  )
+  await captureLanguageLayouts(page, testInfo, 'identity-roles-en')
+  await setLanguage(page, 'zh-CN')
   await page
     .getByRole('tablist', { name: '组织管理分区' })
     .getByRole('tab', { name: '团队成员', exact: true })

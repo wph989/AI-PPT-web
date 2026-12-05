@@ -1,4 +1,5 @@
 import { protocolResponse } from './protocol-fixture'
+import { setLanguage, captureLanguageLayouts } from './language'
 import { expect, test, type Page, type TestInfo } from '@playwright/test'
 import { publicValidator } from '@aippt/protocol/validate'
 import type { ActiveSourceVersionInput } from '@aippt/protocol/types'
@@ -327,8 +328,25 @@ test('个人设置与安全、账号改名、团队启停删除、安全策略�
   // 1. 个人设置与安全弹窗：修改显示名称、本地密码、退出其他设备
   await page.getByRole('button', { name: '账号菜单', exact: true }).click()
   await page.getByRole('menuitem', { name: '个人设置与安全', exact: true }).click()
-  const secDialog = page.getByRole('dialog', { name: '个人设置与安全' })
+  const secDialog = page.getByRole('dialog')
   await checkDesktopDialog(page, secDialog, info, 'crud-account-security')
+  await page.locator('#application-language').evaluate((element: HTMLSelectElement) => {
+    element.value = 'en-US'
+    element.dispatchEvent(new Event('change', { bubbles: true }))
+  })
+  await expect(page.getByRole('dialog', { name: 'Personal settings and security' })).toBeVisible()
+  await expect(secDialog.getByLabel('Display name')).toBeVisible()
+  await expect(secDialog.getByRole('button', { name: 'Update local password' })).toBeVisible()
+  await checkDesktopDialog(
+    page,
+    page.getByRole('dialog', { name: 'Personal settings and security' }),
+    info,
+    'crud-account-security-en'
+  )
+  await page.locator('#application-language').evaluate((element: HTMLSelectElement) => {
+    element.value = 'zh-CN'
+    element.dispatchEvent(new Event('change', { bubbles: true }))
+  })
   await secDialog.getByLabel('显示名称').fill('已改名本人')
   await secDialog.getByRole('button', { name: '保存显示名称', exact: true }).click()
   await expect(secDialog.getByText('显示名称已更新。')).toBeVisible()
@@ -387,6 +405,18 @@ test('个人设置与安全、账号改名、团队启停删除、安全策略�
     .getByRole('article')
     .filter({ has: page.getByRole('heading', { name: '平台安全策略' }) })
   await secPolicySection.getByLabel('会话闲置超时（秒）').fill('7200')
+  await setLanguage(page, 'en-US')
+  await expect(page.getByText('Team re-enabled.', { exact: true })).toBeVisible()
+  const englishTimeout = page.getByRole('spinbutton', {
+    name: 'Session idle timeout (seconds)',
+    exact: true,
+  })
+  await expect(englishTimeout).toHaveValue('7200')
+  const description = await englishTimeout.getAttribute('aria-describedby')
+  expect(description).toBeTruthy()
+  await expect(page.locator(`[id="${description}"]`)).toBeVisible()
+  await captureLanguageLayouts(page, info, 'security-policy-en')
+  await setLanguage(page, 'zh-CN')
   await secPolicySection.getByLabel('变更原因（必填）').fill('统一延长会话有效期')
   await secPolicySection.getByRole('button', { name: '保存安全策略', exact: true }).click()
   await expect(

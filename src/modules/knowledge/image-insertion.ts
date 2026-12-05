@@ -1,3 +1,4 @@
+import { translate } from './messages'
 import type {
   DocumentModel,
   DocumentOperationReceipt,
@@ -16,10 +17,11 @@ export function createImageInsertion(
   altText: string
 ): ImageSelectionApplicationInput {
   const page = model.pages.find((item) => item.slideId === slideId)
-  if (!page) throw new Error('请先选择仍存在的页面。')
+  if (!page) throw new Error(translate('knowledge.detail.chooseExistingPage'))
   const afterElementId = page.elementOrder[page.elementOrder.length - 1] ?? null
   const anchor = page.elements.find((element) => element.elementId === afterElementId)
-  if (afterElementId && !anchor) throw new Error('所选页面的对象顺序不完整。')
+  if (afterElementId && !anchor)
+    throw new Error(translate('knowledge.detail.incompleteObjectOrder'))
   return {
     slideId,
     elementId: crypto.randomUUID(),
@@ -52,10 +54,10 @@ export function createImageReplacement(
   const indexed = indexElements(model)
   let entry = indexed.get(elementId)
   if (entry?.page.slideId !== slideId || entry.element.kind !== 'image')
-    throw new Error('请选择当前页面中仍存在的图片。')
+    throw new Error(translate('knowledge.detail.chooseExistingImage'))
   const elementRevisions = []
   while (entry) {
-    if (entry.element.protection.content) throw new Error('图片或父组已锁定内容修改。')
+    if (entry.element.protection.content) throw new Error(translate('knowledge.detail.imageLocked'))
     elementRevisions.push({
       elementId: entry.element.elementId,
       elementRevision: entry.element.elementRevision,
@@ -88,7 +90,7 @@ export async function insertSelectedImage(
   purpose: ImageSelectionInput['purpose'] = 'insert'
 ): Promise<DocumentOperationReceipt> {
   const check = () => {
-    if (!valid()) throw new Error('图片插入资格已变化。')
+    if (!valid()) throw new Error(translate('knowledge.detail.imageAccessChanged'))
   }
   check()
   let receipt: DocumentOperationReceipt
@@ -117,7 +119,7 @@ export async function insertSelectedImage(
     receipt.inputRevision !== input.basis.contentRevision ||
     canonicalJson(receipt.manualContext) !== canonicalJson(input.manualContext)
   )
-    throw new Error('图片插入回执与原操作身份不一致。')
+    throw new Error(translate('knowledge.detail.imageReceiptMismatch'))
   if (receipt.status === 'committed') {
     const change = receipt.normalizedChanges[0]
     if (purpose === 'replace') {
@@ -128,7 +130,7 @@ export async function insertSelectedImage(
         change.content.assetId !== selection.assetId ||
         change.content.altText !== input.altText
       )
-        throw new Error('图片替换回执与原目标或素材不一致。')
+        throw new Error(translate('knowledge.detail.replacementReceiptMismatch'))
       return receipt
     }
     const element = change?.kind === 'createElements' ? change.elements[0] : undefined
@@ -144,7 +146,7 @@ export async function insertSelectedImage(
       element.content.assetId !== selection.assetId ||
       element.content.altText !== input.altText
     )
-      throw new Error('图片插入回执的页面或对象与原请求不一致。')
+      throw new Error(translate('knowledge.detail.imageTargetMismatch'))
   }
   return receipt
 }

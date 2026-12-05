@@ -2,7 +2,7 @@
   <DialogRoot :open="isOpen" @update:open="handleOpenChange">
     <DialogPortal :to="portalTo" force-mount>
       <DialogOverlay
-        class="fixed inset-0 z-50 bg-[#1D1D1F]/24 backdrop-blur-[4px] data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0"
+        class="fixed inset-0 z-50 bg-[var(--overlay)] backdrop-blur-[4px] data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0"
       />
       <DialogContent
         v-bind="id ? { id } : {}"
@@ -44,7 +44,7 @@
               v-if="showClose"
               variant="ghost"
               size="icon-sm"
-              aria-label="关闭"
+              :aria-label="translate('dialog.close')"
               :disabled="closeDisabled"
               @click="emit('dismiss')"
             >
@@ -70,6 +70,7 @@ import {
 import { X } from '@lucide/vue'
 import { cn } from '@/lib/utils'
 import Button from './Button.vue'
+import { useLocale } from '@/modules/i18n'
 
 /**
  * 统一模态窗口：基于 Reka UI Dialog，支持 v-if 挂载即打开或受控 open，
@@ -106,6 +107,7 @@ const emit = defineEmits<{
   'update:open': [value: boolean]
   dismiss: []
 }>()
+const { translate } = useLocale()
 
 const fallbackId = useId()
 const titleId = computed(() => props.labelledby ?? fallbackId)

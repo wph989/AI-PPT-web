@@ -4,6 +4,7 @@ import { draftFixture, draftIds, draftNow } from './page-draft-fixture'
 import { chooseSelectOption, expandConversation, navigate, openConversation } from './navigation'
 import { publicValidator } from '@aippt/protocol/validate'
 import { writeFile } from 'node:fs/promises'
+import { setLanguage } from './language'
 
 async function installWorkspace(page: Page, omitActions: string[] = []) {
   const { workspace, envelope } = draftFixture()
@@ -382,6 +383,41 @@ for (const editable of [true, false]) {
   })
 }
 
+for (const target of [
+  { file: 'ui/ApplicationShell', route: '/', label: 'Workspace' },
+  { file: 'templates/TemplateCatalog', route: '/#/templates', label: 'Templates' },
+]) {
+  test(`${target.label} 模块延迟与失败提示随界面语言变化`, async ({ page }) => {
+    await installWorkspace(page)
+    await page.addInitScript(() => localStorage.setItem('pagecraft.locale', 'en-US'))
+    let release!: () => void
+    const gate = new Promise<void>((resolve) => {
+      release = resolve
+    })
+    await page.route(new RegExp(`/src/modules/${target.file}\\.vue(?:\\?.*)?$`), async (route) => {
+      await gate
+      await route.fulfill({ status: 503, body: 'module unavailable' })
+    })
+    try {
+      await page.goto(target.route)
+      await expect(page.getByRole('status')).toContainText(`Loading ${target.label}…`)
+      if (target.label === 'Templates') {
+        await setLanguage(page, 'zh-CN')
+        await expect(page.getByRole('status')).toContainText('正在加载模板库…')
+        await setLanguage(page, 'en-US')
+        await expect(page.getByRole('status')).toContainText('Loading Templates…')
+      }
+    } finally {
+      release()
+    }
+    await expect(page.getByText(`Could not load ${target.label}`, { exact: true })).toBeVisible()
+    const retry = page.getByRole('button', { name: 'Retry', exact: true })
+    await expect(retry).toBeEnabled()
+    await retry.focus()
+    await expect(retry).toBeFocused()
+  })
+}
+
 test('编辑模块延迟与加载失败都有主区反馈及返回入口', async ({ page }, info) => {
   await installWorkspace(page)
   let release!: () => void
@@ -394,22 +430,16 @@ test('编辑模块延迟与加载失败都有主区反馈及返回入口', async
   })
   try {
     await page.goto(`/#/authoring?deck=${draftIds.deck}`)
-    await expect(page.getByText('正在准备在线编辑器…', { exact: true })).toBeVisible()
-    await expect(page.getByRole('tab', { name: 'AI 协作', exact: true })).toBeVisible()
+    await expect(page.getByRole('region', { name: '在线编辑器准备状态' })).toBeVisible()
+    await expect(page.getByRole('status')).toContainText('正在读取文稿…')
+    await expect(page.getByRole('button', { name: '返回工作台', exact: true })).toBeEnabled()
     await page.screenshot({ path: info.outputPath('editor-module-pending-1440.png') })
-    await page.getByRole('button', { name: '全屏展开对话', exact: true }).click()
-    await expect(page.getByRole('button', { name: '在线编辑', exact: true })).toBeFocused()
-    await page.getByRole('button', { name: '在线编辑', exact: true }).click()
-    await expect(page.getByText('正在准备在线编辑器…', { exact: true })).toBeVisible()
   } finally {
     release()
   }
   await expect(page.getByText('在线编辑器加载失败，请重新加载。', { exact: true })).toBeVisible()
   await expect(page.getByRole('button', { name: '重新加载', exact: true })).toBeVisible()
   await page.screenshot({ path: info.outputPath('editor-module-error-1440.png') })
-  await page.getByRole('button', { name: '全屏展开对话', exact: true }).click()
-  await expect(page.getByRole('button', { name: '在线编辑', exact: true })).toBeFocused()
-  await page.screenshot({ path: info.outputPath('editor-module-error-expanded-1440.png') })
   await page.getByRole('button', { name: '返回工作台', exact: true }).click()
   await expect(
     page.getByRole('heading', { name: '开始创建新的演示文稿', exact: true })

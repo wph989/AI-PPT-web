@@ -1,15 +1,7 @@
 <template>
   <div class="space-y-5">
-    <Accordion>
-      <AccordionItem value="intro" title="模板与布局使用说明">
-        <p class="text-sm text-muted-foreground">
-          模板管理配色与品牌，布局承载封面、观点、数据和行动计划。
-        </p>
-      </AccordionItem>
-    </Accordion>
     <div class="template-browse-heading flex flex-wrap items-end justify-between gap-4">
-      <div class="w-56 space-y-1.5">
-        <label :for="scopeId" class="block text-sm font-medium text-foreground">模板范围</label>
+      <FormField :id="scopeId" :label="translate('templates.scope')" class="w-56">
         <Select
           :id="scopeId"
           ref="scopeSelect"
@@ -20,19 +12,19 @@
           class="w-full"
           @change="catalog.changeScope($event)"
         />
-      </div>
+      </FormField>
       <form class="flex flex-wrap items-center gap-2" @submit.prevent="search">
         <div class="w-64 sm:w-72">
           <Input
             v-model="queryDraft"
-            aria-label="搜索模板"
+            :aria-label="translate('templates.search')"
             maxlength="200"
-            placeholder="搜索模板名称"
+            :placeholder="translate('templates.searchPlaceholder')"
             :disabled="catalog.busy"
           />
         </div>
         <Button :disabled="catalog.busy || !catalog.canRead" type="submit" variant="secondary">
-          查询
+          {{ translate('templates.searchAction') }}
         </Button>
         <Button
           v-if="catalog.criteria.query || queryDraft || hasFilters || hasDraftFilters"
@@ -40,7 +32,7 @@
           :disabled="catalog.busy"
           @click="clearSearch"
         >
-          清除
+          {{ translate('templates.clearSearch') }}
         </Button>
         <Button
           variant="outline"
@@ -48,10 +40,11 @@
           aria-controls="template-catalog-filters"
           @click="filtersExpanded = !filtersExpanded"
         >
-          筛选{{ hasFilters ? ' · 已应用' : '' }}
+          {{ translate('templates.filter')
+          }}{{ hasFilters ? ` · ${translate('templates.applied')}` : '' }}
         </Button>
         <Button variant="outline" :disabled="catalog.busy" @click="catalog.refresh">
-          刷新列表
+          {{ translate('templates.refresh') }}
         </Button>
       </form>
     </div>
@@ -62,70 +55,58 @@
       @submit.prevent="search"
     >
       <div class="grid grid-cols-1 gap-4 sm:grid-cols-3 2xl:grid-cols-6">
-        <div class="space-y-1.5 min-w-0">
-          <label :for="purposeId" class="block text-xs font-medium text-muted-foreground"
-            >用途</label
-          >
+        <FormField :id="purposeId" :label="translate('templates.purpose')" class="min-w-0">
           <Input
             :id="purposeId"
             v-model="filtersDraft.purpose"
             maxlength="200"
-            placeholder="用途关键词"
+            :placeholder="translate('templates.purposePlaceholder')"
             :disabled="catalog.busy"
           />
-        </div>
-        <div class="space-y-1.5 min-w-0">
-          <label :for="aspectRatioId" class="block text-xs font-medium text-muted-foreground"
-            >页面比例</label
-          >
+        </FormField>
+        <FormField :id="aspectRatioId" :label="translate('templates.aspectRatio')" class="min-w-0">
           <Select
             :id="aspectRatioId"
             v-model="filtersDraft.aspectRatio"
             :options="aspectRatioOptions"
-            placeholder="全部比例"
+            :placeholder="translate('templates.allRatios')"
             :disabled="catalog.busy"
             class="w-full"
           />
-        </div>
-        <div class="space-y-1.5 min-w-0">
-          <label :for="styleId" class="block text-xs font-medium text-muted-foreground">风格</label>
+        </FormField>
+        <FormField :id="styleId" :label="translate('templates.style')" class="min-w-0">
           <Input
             :id="styleId"
             v-model="filtersDraft.style"
             maxlength="200"
-            placeholder="风格关键词"
+            :placeholder="translate('templates.stylePlaceholder')"
             :disabled="catalog.busy"
           />
-        </div>
-        <div class="space-y-1.5 min-w-0">
-          <label :for="ownerQueryId" class="block text-xs font-medium text-muted-foreground"
-            >所有者</label
-          >
+        </FormField>
+        <FormField :id="ownerQueryId" :label="translate('templates.owner')" class="min-w-0">
           <Input
             :id="ownerQueryId"
             v-model="filtersDraft.ownerQuery"
             maxlength="200"
-            placeholder="所有者名称"
+            :placeholder="translate('templates.ownerPlaceholder')"
             :disabled="catalog.busy"
           />
-        </div>
-        <div class="space-y-1.5 min-w-0">
-          <label :for="statusId" class="block text-xs font-medium text-muted-foreground"
-            >状态</label
-          >
+        </FormField>
+        <FormField :id="statusId" :label="translate('templates.status')" class="min-w-0">
           <Select
             :id="statusId"
             v-model="filtersDraft.status"
             :options="statusFilterOptions"
-            placeholder="全部状态"
+            :placeholder="translate('templates.allStatuses')"
             :disabled="catalog.busy"
             class="w-full"
           />
-        </div>
-        <div class="space-y-1.5 min-w-0">
-          <label :for="versionNumberId" class="block text-xs font-medium text-muted-foreground"
-            >目录版本号</label
-          >
+        </FormField>
+        <FormField
+          :id="versionNumberId"
+          :label="translate('templates.versionNumber')"
+          class="min-w-0"
+        >
           <Input
             :id="versionNumberId"
             v-model="filtersDraft.versionNumber"
@@ -133,34 +114,27 @@
             min="1"
             max="100000"
             step="1"
-            placeholder="全部版本号"
+            :placeholder="translate('templates.allVersions')"
             :disabled="catalog.busy"
           />
-        </div>
+        </FormField>
       </div>
       <div class="flex flex-wrap items-center justify-between gap-4 border-t border-border/60 pt-3">
         <p class="text-xs text-muted-foreground">
-          比例与版本号按当前发布版筛选；没有发布版时使用最新版本。
+          {{ translate('templates.filterNote') }}
         </p>
         <Button type="submit" size="sm" :disabled="catalog.busy || !catalog.canRead">
-          应用筛选
+          {{ translate('templates.applyFilters') }}
         </Button>
       </div>
     </form>
-    <div class="flex flex-wrap items-center gap-3 text-xs text-muted-foreground">
-      <p>
-        {{
-          catalog.workspaceId
-            ? '按当前团队授权预览与核验共享模板。'
-            : '查看和管理当前账号的个人模板。'
-        }}
-      </p>
+    <div class="flex flex-wrap items-center justify-end gap-3 text-xs text-muted-foreground">
       <LoadMoreButton
         v-if="session.workspaceCursor"
         :disabled="session.busy || !!lock || importing"
         @click="session.moreWorkspaces"
       >
-        加载更多团队
+        {{ translate('templates.loadTeams') }}
       </LoadMoreButton>
     </div>
     <Alert v-if="catalog.error" tone="error">{{ catalog.error }}</Alert>
@@ -171,20 +145,24 @@
       <p class="text-sm font-medium text-foreground">
         {{
           catalog.total === null
-            ? `本页 ${catalog.items.length} 套模板 · 总数待统计`
-            : `找到 ${catalog.total} 套模板`
+            ? translate('templates.pageCount').replace('{count}', String(catalog.items.length))
+            : translate('templates.totalCount').replace('{count}', String(catalog.total))
         }}
       </p>
-      <ToggleGroup v-model="layout" :items="layoutOptions" label="显示方式" />
+      <ToggleGroup
+        v-model="layout"
+        :items="layoutOptions"
+        :label="translate('templates.displayMode')"
+      />
     </div>
     <Table v-if="layout === 'list' && catalog.items.length">
       <TableHeader>
         <TableRow>
-          <TableHead class="min-w-[200px]">模板</TableHead>
-          <TableHead class="min-w-[120px]">状态</TableHead>
-          <TableHead class="min-w-[120px]">范围</TableHead>
-          <TableHead class="min-w-[180px]">用途与风格</TableHead>
-          <TableHead class="min-w-[260px]">操作</TableHead>
+          <TableHead class="min-w-[200px]">{{ translate('templates.template') }}</TableHead>
+          <TableHead class="min-w-[120px]">{{ translate('templates.status') }}</TableHead>
+          <TableHead class="min-w-[120px]">{{ translate('templates.scopeColumn') }}</TableHead>
+          <TableHead class="min-w-[180px]">{{ translate('templates.purposeStyle') }}</TableHead>
+          <TableHead class="min-w-[260px]">{{ translate('templates.actions') }}</TableHead>
         </TableRow>
       </TableHeader>
       <TableBody>
@@ -202,7 +180,7 @@
           </TableCell>
           <TableCell class="whitespace-nowrap">
             <Badge :tone="templateStatusTones[item.status]">
-              {{ templateStatusLabels[item.status] }}
+              {{ statusLabels[item.status] }}
             </Badge>
           </TableCell>
           <TableCell class="whitespace-nowrap text-muted-foreground">
@@ -210,7 +188,7 @@
           </TableCell>
           <TableCell>
             <span class="text-muted-foreground" :title="catalogLabels(item)">
-              {{ catalogLabels(item) || '未填写' }}
+              {{ catalogLabels(item) || translate('templates.notProvided') }}
             </span>
           </TableCell>
           <TableCell class="whitespace-nowrap">
@@ -221,7 +199,7 @@
                 :disabled="!!lock"
                 @click="emit('preview', item, $event.currentTarget as HTMLElement)"
               >
-                在线预览
+                {{ translate('templates.preview') }}
               </Button>
               <Button
                 variant="ghost"
@@ -229,7 +207,7 @@
                 :disabled="!!lock"
                 @click="emit('versions', item, $event.currentTarget as HTMLElement)"
               >
-                查看版本
+                {{ translate('templates.versions') }}
               </Button>
               <Button
                 variant="ghost"
@@ -239,7 +217,7 @@
                 :title="deleteTitle(item)"
                 @click="emit('delete', item, $event.currentTarget as HTMLElement)"
               >
-                删除
+                {{ translate('templates.delete') }}
               </Button>
             </div>
           </TableCell>
@@ -259,7 +237,7 @@
           type="button"
           class="block w-full text-left focus-visible:outline-2 focus-visible:outline-inset focus-visible:outline-ring disabled:cursor-not-allowed cursor-pointer"
           :disabled="!!lock"
-          :aria-label="`预览${item.name}`"
+          :aria-label="`${translate('templates.preview')}: ${item.name}`"
           @click="emit('preview', item, $event.currentTarget as HTMLElement)"
         >
           <TemplateCover
@@ -282,7 +260,7 @@
           </h3>
           <div class="mt-1.5 flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
             <Badge :tone="templateStatusTones[item.status]">
-              {{ templateStatusLabels[item.status] }}
+              {{ statusLabels[item.status] }}
             </Badge>
             <span>{{ visibilityLabel(item) }}</span>
           </div>
@@ -300,7 +278,7 @@
               :disabled="!!lock"
               @click="emit('preview', item, $event.currentTarget as HTMLElement)"
             >
-              在线预览
+              {{ translate('templates.preview') }}
             </Button>
             <Button
               variant="outline"
@@ -308,7 +286,7 @@
               :disabled="!!lock"
               @click="emit('versions', item, $event.currentTarget as HTMLElement)"
             >
-              查看版本
+              {{ translate('templates.versions') }}
             </Button>
             <Button
               variant="ghost"
@@ -318,7 +296,7 @@
               :title="deleteTitle(item)"
               @click="emit('delete', item, $event.currentTarget as HTMLElement)"
             >
-              删除
+              {{ translate('templates.delete') }}
             </Button>
           </div>
         </div>
@@ -340,10 +318,9 @@
   </div>
 </template>
 <script setup lang="ts">
+import FormField from '@/components/ui/FormField.vue'
 import { computed, ref, useId, watch } from 'vue'
 import type { Template } from '@aippt/protocol/types'
-import Accordion from '@/components/ui/Accordion.vue'
-import AccordionItem from '@/components/ui/AccordionItem.vue'
 import Alert from '@/components/ui/Alert.vue'
 import Badge from '@/components/ui/Badge.vue'
 import Button from '@/components/ui/Button.vue'
@@ -358,10 +335,11 @@ import TableHead from '@/components/ui/TableHead.vue'
 import TableHeader from '@/components/ui/TableHeader.vue'
 import TableRow from '@/components/ui/TableRow.vue'
 import ToggleGroup from '@/components/ui/ToggleGroup.vue'
+import { useLocale } from './messages'
 import { useSession } from '../identity/session'
 import CursorPager from '../ui/CursorPager.vue'
 import LoadMoreButton from '../ui/LoadMoreButton.vue'
-import { templateStatusLabels, templateStatusTones } from './template-labels'
+import { templateStatusTones } from './template-labels'
 import TemplateCover from './TemplateCover.vue'
 import { emptyTemplateFilters, type TemplateCatalogModel } from './use-template-catalog'
 
@@ -382,6 +360,7 @@ const emit = defineEmits<{
   delete: [template: Template, trigger: HTMLElement]
 }>()
 const session = useSession()
+const { translate } = useLocale()
 
 const scopeSelect = ref<{ focus: () => void }>(),
   scopeId = useId(),
@@ -396,22 +375,27 @@ const scopeSelect = ref<{ focus: () => void }>(),
   queryDraft = ref(''),
   filtersDraft = ref(emptyTemplateFilters())
 const layoutOptions = computed(() => [
-  { value: 'cards', label: '卡片', disabled: !!props.lock },
-  { value: 'list', label: '列表', disabled: !!props.lock },
+  { value: 'cards', label: translate('templates.cards'), disabled: !!props.lock },
+  { value: 'list', label: translate('templates.list'), disabled: !!props.lock },
 ])
 const scopeOptions = computed(() => [
-  { label: '我的模板', value: 'personal' },
+  { label: translate('templates.myTemplates'), value: 'personal' },
   ...session.workspaces.map((team) => ({ label: team.name, value: team.id })),
 ])
-const aspectRatioOptions = [
-  { label: '全部比例', value: '' },
-  { label: '16:9 宽屏', value: '16:9' },
-  { label: '4:3 标准', value: '4:3' },
-]
-const statusFilterOptions = [
-  { label: '全部状态', value: '' },
-  ...Object.entries(templateStatusLabels).map(([value, label]) => ({ label, value })),
-]
+const statusLabels = computed(() => ({
+  draft: translate('templates.statusDraft'),
+  published: translate('templates.statusPublished'),
+  inactive: translate('templates.statusInactive'),
+}))
+const aspectRatioOptions = computed(() => [
+  { label: translate('templates.allRatios'), value: '' },
+  { label: translate('templates.wide'), value: '16:9' },
+  { label: translate('templates.standard'), value: '4:3' },
+])
+const statusFilterOptions = computed(() => [
+  { label: translate('templates.allStatuses'), value: '' },
+  ...Object.entries(statusLabels.value).map(([value, label]) => ({ label, value })),
+])
 // 生效的条件每次变化（应用、清除、换范围）后，输入框都以它为准。
 watch(
   () => props.catalog.criteria,
@@ -433,19 +417,20 @@ function clearSearch() {
 }
 const emptyText = computed(() => {
   const { catalog } = props
-  if (catalog.busy) return '正在读取模板…'
-  if (catalog.scopeFailed) return '团队权限没有读取成功，请点击“刷新列表”重试。'
-  if (!catalog.canRead) return '当前范围没有读取模板的权限。'
-  if (catalog.error) return '模板读取失败，请重试。'
-  return catalog.filtered ? '没有匹配的模板，请调整查询。' : '当前暂无可用模板。'
+  if (catalog.busy) return translate('templates.loading')
+  if (catalog.scopeFailed) return translate('templates.permissionCheckFailed')
+  if (!catalog.canRead) return translate('templates.readDenied')
+  if (catalog.error) return translate('templates.readFailed')
+  return catalog.filtered ? translate('templates.noMatch') : translate('templates.empty')
 })
-const visibilityLabel = (item: Template) => (item.visibility === 'private' ? '个人' : '团队共享')
+const visibilityLabel = (item: Template) =>
+  translate(item.visibility === 'private' ? 'templates.personal' : 'templates.teamShared')
 const catalogLabels = (item: Template) =>
   [item.catalogMetadata?.purpose, item.catalogMetadata?.style].filter(Boolean).join(' · ')
 const deleteTitle = (item: Template) => {
   if (props.lock) return props.lock
-  if (props.catalog.canManageTemplate(item)) return '删除模板'
-  return '只有模板创建者或团队管理员且具备模板管理权限才可删除'
+  if (props.catalog.canManageTemplate(item)) return translate('templates.detail.delete')
+  return translate('templates.deletePermission')
 }
 
 defineExpose({

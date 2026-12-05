@@ -3,62 +3,73 @@
     <Alert v-if="list.error || error" tone="error">{{ list.error || error }}</Alert>
     <p v-if="notice" class="text-sm text-muted-foreground" role="status">{{ notice }}</p>
     <form class="flex flex-wrap items-end gap-3" @submit.prevent="search">
-      <div class="min-w-[220px] max-w-xs flex-1 space-y-1.5">
-        <label :for="ids.query" class="block text-xs font-medium text-muted-foreground"
-          >搜索资料</label
-        >
+      <FormField
+        class="min-w-[220px] max-w-xs flex-1 space-y-1.5"
+        :id="ids.query"
+        :label="translate('knowledge.detail.searchSources')"
+      >
         <Input
           :id="ids.query"
           v-model="draft.query"
           clearable
           :disabled="!!writeLock"
           maxlength="200"
-          placeholder="按资料名称搜索"
+          :placeholder="translate('knowledge.detail.sourceSearchPlaceholder')"
           @clear="search"
         />
-      </div>
-      <div class="w-44 space-y-1.5">
-        <label :for="ids.state" class="block text-xs font-medium text-muted-foreground"
-          >资料状态</label
-        >
+      </FormField>
+      <FormField
+        class="w-44 space-y-1.5"
+        :id="ids.state"
+        :label="translate('knowledge.detail.sourceStatus')"
+      >
         <Select
           :id="ids.state"
           v-model="draft.state"
           :options="stateOptions"
-          placeholder="全部状态"
+          :placeholder="translate('knowledge.detail.allStatuses')"
           :disabled="!!writeLock"
           class="w-full"
         />
-      </div>
-      <div class="w-44 space-y-1.5">
-        <label :for="ids.fileType" class="block text-xs font-medium text-muted-foreground"
-          >文件类型</label
-        >
+      </FormField>
+      <FormField
+        class="w-44 space-y-1.5"
+        :id="ids.fileType"
+        :label="translate('knowledge.detail.fileType')"
+      >
         <Select
           :id="ids.fileType"
           v-model="draft.fileType"
           :options="fileTypeOptions"
-          placeholder="全部类型"
+          :placeholder="translate('knowledge.detail.allTypes')"
           :disabled="!!writeLock"
           class="w-full"
         />
-      </div>
+      </FormField>
       <div class="flex flex-wrap items-center gap-2">
         <Button
           :disabled="!!writeLock || !canRead"
-          :title="canRead ? lockedTitle('查询资料') : '需要资料读取权限才能查询资料'"
+          :title="
+            canRead
+              ? lockedTitle(translate('knowledge.detail.querySources'))
+              : translate('knowledge.detail.querySourcePermission')
+          "
           type="submit"
           variant="secondary"
         >
-          查询资料
+          {{ translate('knowledge.detail.querySources') }}
         </Button>
         <Button
           variant="outline"
           :disabled="!!writeLock || !canRead"
-          :title="canRead ? lockedTitle('刷新资料') : '需要资料读取权限才能刷新资料'"
+          :title="
+            canRead
+              ? lockedTitle(translate('knowledge.detail.refreshSources'))
+              : translate('knowledge.detail.refreshSourcePermission')
+          "
           @click="refresh"
         >
-          刷新资料
+          {{ translate('knowledge.detail.refreshSources') }}
         </Button>
         <Button
           v-if="Object.values(draft).some(Boolean) || Object.values(list.filters).some(Boolean)"
@@ -66,9 +77,11 @@
           :disabled="!!writeLock"
           @click="clearFilters"
         >
-          清除筛选
+          {{ translate('knowledge.detail.clearFilters') }}
         </Button>
-        <span class="text-xs text-muted-foreground">{{ list.items.length }} 份已加载资料</span>
+        <span class="text-xs text-muted-foreground">{{
+          translate('knowledge.detail.documentLoadedCount', { count: list.items.length })
+        }}</span>
       </div>
     </form>
     <Table v-if="list.items.length">
@@ -81,13 +94,13 @@
               :disabled="locked || !selectable.length"
               @update:model-value="selectPage"
             >
-              <span class="sr-only">选择本页全部资料</span>
+              <span class="sr-only">{{ translate('knowledge.detail.selectPageSources') }}</span>
             </Checkbox>
           </TableHead>
-          <TableHead class="min-w-[220px]">资料</TableHead>
-          <TableHead class="min-w-[130px]">状态</TableHead>
-          <TableHead class="min-w-[130px]">版本</TableHead>
-          <TableHead class="min-w-[260px]">操作</TableHead>
+          <TableHead class="min-w-[220px]">{{ translate('knowledge.detail.source') }}</TableHead>
+          <TableHead class="min-w-[130px]">{{ translate('knowledge.detail.status') }}</TableHead>
+          <TableHead class="min-w-[130px]">{{ translate('knowledge.detail.version') }}</TableHead>
+          <TableHead class="min-w-[260px]">{{ translate('knowledge.detail.actions') }}</TableHead>
         </TableRow>
       </TableHeader>
       <TableBody>
@@ -98,7 +111,9 @@
               :disabled="locked || item.status === 'deleting'"
               @update:model-value="toggleItem(item.id, $event)"
             >
-              <span class="sr-only">选择资料：{{ item.title }}</span>
+              <span class="sr-only"
+                >{{ translate('knowledge.detail.selectSourceLabel') }}{{ item.title }}</span
+              >
             </Checkbox>
           </TableCell>
           <TableCell>
@@ -106,24 +121,37 @@
               <span
                 class="inline-block rounded-sm bg-[var(--status-brand-bg)] px-1.5 py-0.5 text-[11px] font-semibold text-[var(--status-brand-fg)]"
               >
-                {{ item.fileType?.toUpperCase() ?? '文件' }}
+                {{ item.fileType?.toUpperCase() ?? translate('knowledge.detail.file') }}
               </span>
               <strong class="block text-sm font-semibold text-foreground">{{ item.title }}</strong>
               <small class="block text-xs text-muted-foreground">{{ item.assetName }}</small>
               <small v-if="item.failureCode" class="block text-xs text-destructive">
                 {{ item.failureCode }} ·
-                {{ item.currentVersionId ? '旧有效版保留' : '未生成有效版' }}
+                {{
+                  item.currentVersionId
+                    ? translate('knowledge.detail.previousVersionKept')
+                    : translate('knowledge.detail.noActiveVersionYet')
+                }}
               </small>
             </div>
           </TableCell>
           <TableCell class="whitespace-nowrap">
             <Badge :tone="stateTones[item.status]">{{ stateNames[item.status] }}</Badge>
             <small v-if="item.pendingVersionId" class="mt-1 block text-xs text-muted-foreground">
-              新版{{ item.activeTaskId ? '正在处理' : '处理失败' }}
+              {{ translate('knowledge.detail.newVersion')
+              }}{{
+                item.activeTaskId
+                  ? translate('knowledge.detail.processing')
+                  : translate('knowledge.detail.processingFailed')
+              }}
             </small>
           </TableCell>
           <TableCell class="whitespace-nowrap text-muted-foreground">
-            {{ item.currentVersionId ? '有有效版本' : '尚无有效版本' }}
+            {{
+              item.currentVersionId
+                ? translate('knowledge.detail.hasActiveVersion')
+                : translate('knowledge.detail.noActiveVersion')
+            }}
           </TableCell>
           <TableCell class="whitespace-nowrap">
             <div class="flex flex-wrap items-center gap-1.5">
@@ -136,10 +164,10 @@
                 variant="outline"
                 size="sm"
                 :disabled="locked"
-                :title="lockedTitle('查看版本')"
+                :title="lockedTitle(translate('knowledge.detail.viewVersions'))"
                 @click="emit('versions', item, $event.currentTarget as HTMLElement)"
               >
-                查看版本
+                {{ translate('knowledge.detail.viewVersions') }}
               </Button>
               <Button
                 variant="ghost"
@@ -147,14 +175,14 @@
                 :disabled="locked || !canManageSources || item.status === 'deleting'"
                 :title="
                   !canManageSources
-                    ? '需要资料管理权限'
+                    ? translate('knowledge.detail.manageSourcePermission')
                     : item.status === 'deleting'
-                      ? '资料删除处理中'
-                      : lockedTitle('重命名')
+                      ? translate('knowledge.detail.sourceDeleting')
+                      : lockedTitle(translate('knowledge.detail.rename'))
                 "
                 @click="rename(item, $event)"
               >
-                重命名
+                {{ translate('knowledge.detail.rename') }}
               </Button>
               <Button
                 variant="ghost"
@@ -165,14 +193,14 @@
                 :title="
                   replaceBlock ||
                   (item.activeTaskId
-                    ? '当前资料仍有处理任务，完成后才能替换原件'
+                    ? translate('knowledge.detail.waitToReplace')
                     : item.status === 'deleting'
-                      ? '资料删除处理中'
-                      : lockedTitle('替换原件'))
+                      ? translate('knowledge.detail.sourceDeleting')
+                      : lockedTitle(translate('knowledge.detail.replaceOriginal')))
                 "
                 @click="emit('replace', item, $event.currentTarget as HTMLElement)"
               >
-                替换原件
+                {{ translate('knowledge.detail.replaceOriginal') }}
               </Button>
               <Button
                 variant="ghost"
@@ -180,14 +208,18 @@
                 :disabled="locked || !canManageSources || item.status === 'deleting'"
                 :title="
                   !canManageSources
-                    ? '需要资料管理权限才能切换状态'
+                    ? translate('knowledge.detail.statePermission')
                     : item.status === 'deleting'
-                      ? '资料删除处理中'
-                      : lockedTitle('启用或停用资料')
+                      ? translate('knowledge.detail.sourceDeleting')
+                      : lockedTitle(translate('knowledge.detail.toggleSource'))
                 "
                 @click="toggle(item)"
               >
-                {{ item.enabled === false ? '启用' : '停用' }}
+                {{
+                  item.enabled === false
+                    ? translate('knowledge.detail.enable')
+                    : translate('knowledge.detail.disable')
+                }}
               </Button>
               <Button
                 v-if="item.failureCode || item.status === 'failed'"
@@ -196,14 +228,14 @@
                 :disabled="locked || !canManageSources || !canRetry"
                 :title="
                   !canManageSources
-                    ? '需要资料管理权限才能重试解析'
+                    ? translate('knowledge.detail.retryManagePermission')
                     : !canRetry
-                      ? '需要任务控制权限才能重试解析'
-                      : lockedTitle('重试解析')
+                      ? translate('knowledge.detail.retryTaskPermission')
+                      : lockedTitle(translate('knowledge.detail.retryParsing'))
                 "
                 @click="rowRetry(item)"
               >
-                重试解析
+                {{ translate('knowledge.detail.retryParsing') }}
               </Button>
               <Button
                 variant="ghost"
@@ -212,14 +244,15 @@
                 :disabled="locked || !canManageSources || item.status === 'deleting'"
                 :title="
                   !canManageSources
-                    ? '需要资料管理权限'
+                    ? translate('knowledge.detail.manageSourcePermission')
                     : item.status === 'deleting'
-                      ? '资料删除处理中'
-                      : lockedTitle('删除') || '先确认资料与引用影响，再受理删除'
+                      ? translate('knowledge.detail.sourceDeleting')
+                      : lockedTitle(translate('knowledge.detail.delete')) ||
+                        translate('knowledge.detail.deleteImpactHint')
                 "
                 @click="openDelete(item, $event)"
               >
-                删除
+                {{ translate('knowledge.detail.delete') }}
               </Button>
             </div>
           </TableCell>
@@ -262,16 +295,16 @@
       role="status"
       :title="
         !canRead || readDenied
-          ? '当前无法访问资料列表。'
+          ? translate('knowledge.detail.sourceListDenied')
           : list.busy
-            ? '正在读取资料…'
+            ? translate('knowledge.detail.loadingSources')
             : list.error
-              ? '资料读取失败。'
+              ? translate('knowledge.detail.sourceReadFailedMessage')
               : Object.values(list.filters).some(Boolean)
-                ? '没有匹配的资料，请调整查询。'
+                ? translate('knowledge.detail.noMatchingSources')
                 : canUpload
-                  ? '暂无资料，上传原件后开始整理。'
-                  : '当前知识库暂无资料。'
+                  ? translate('knowledge.detail.noSourcesUpload')
+                  : translate('knowledge.detail.noSources')
       "
     />
     <CursorPager
@@ -289,6 +322,9 @@
   </div>
 </template>
 <script setup lang="ts">
+import FormField from '@/components/ui/FormField.vue'
+import { translate } from './messages'
+
 import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, useId, watch } from 'vue'
 import type {
   KnowledgeBase,
@@ -346,11 +382,21 @@ const emit = defineEmits<{
   renamed: [item: SourceDocument]
 }>()
 const stateNames: Record<SourceDocument['status'], string> = {
-  processing: '处理中',
-  available: '可用',
-  failed: '失败',
-  disabled: '已停用',
-  deleting: '删除中',
+  get processing() {
+    return translate('knowledge.detail.sourceProcessing')
+  },
+  get available() {
+    return translate('knowledge.detail.available')
+  },
+  get failed() {
+    return translate('knowledge.detail.failed')
+  },
+  get disabled() {
+    return translate('knowledge.detail.disabled')
+  },
+  get deleting() {
+    return translate('knowledge.detail.deleting')
+  },
 }
 const stateTones: Record<SourceDocument['status'], BadgeTone> = {
   processing: 'brand',
@@ -361,18 +407,36 @@ const stateTones: Record<SourceDocument['status'], BadgeTone> = {
 }
 // 筛选状态来自公开契约；新版失败与旧有效版可用可以同时成立。
 const filterStateNames = {
-  ready: '可检索',
-  processing: '处理中',
-  failed: '解析失败',
-  disabled: '已停用',
+  get ready() {
+    return translate('knowledge.detail.searchable')
+  },
+  get processing() {
+    return translate('knowledge.detail.sourceProcessing')
+  },
+  get failed() {
+    return translate('knowledge.detail.parseFailed')
+  },
+  get disabled() {
+    return translate('knowledge.detail.disabled')
+  },
 }
 const ids = { query: useId(), state: useId(), fileType: useId() }
 const stateOptions = [
-  { label: '全部状态', value: '' },
+  {
+    get label() {
+      return translate('knowledge.detail.allStatuses')
+    },
+    value: '',
+  },
   ...Object.entries(filterStateNames).map(([value, label]) => ({ value, label })),
 ]
 const fileTypeOptions = [
-  { label: '全部类型', value: '' },
+  {
+    get label() {
+      return translate('knowledge.detail.allTypes')
+    },
+    value: '',
+  },
   ...['pdf', 'docx', 'pptx', 'txt', 'md'].map((type) => ({
     label: type.toUpperCase(),
     value: type,
@@ -399,18 +463,20 @@ let active = true,
 const deleteTrigger = ref<HTMLElement | null>(null)
 const canRetry = computed(() => props.actions.includes('task.control'))
 const ownLock = computed(() => {
-  if (toggling.value) return '正在启用或停用资料'
-  if (retrying.value) return '正在提交资料重新解析'
-  if (batchLocked.value) return '批量操作还没有结束或等待核对'
-  if (deleting.value) return '资料删除确认窗口仍处于打开状态'
-  return renaming.value ? '资料重命名还没有保存或取消' : ''
+  if (toggling.value) return translate('knowledge.detail.changingSourceState')
+  if (retrying.value) return translate('knowledge.detail.retryingSource')
+  if (batchLocked.value) return translate('knowledge.detail.batchUnsettled')
+  if (deleting.value) return translate('knowledge.detail.deleteDialogOpen')
+  return renaming.value ? translate('knowledge.detail.renameUnsettled') : ''
 })
 // 有写入在进行或等待核对：筛选和逐行操作都先停下，避免在途请求对应的资料被换掉。
 const writeLock = computed(() => props.lockReason || ownLock.value)
 // 逐行操作和翻页在重读期间也先停下，读到新内容再继续。
 const locked = computed(() => !!writeLock.value || list.busy)
 const lockedTitle = (action: string) =>
-  writeLock.value ? `暂时不能${action}：${writeLock.value}。` : undefined
+  writeLock.value
+    ? translate('knowledge.detail.actionLocked', { action, reason: writeLock.value })
+    : undefined
 // 分区切换不卸载批量和重命名面板；切库则须等待原操作完成，避免丢失未确认请求。
 watch(ownLock, (reason) => emit('locked', reason), { immediate: true, flush: 'sync' })
 // 失去资料管理资格时销毁管理面板，使其在途响应失效，并解除它留下的锁。
@@ -455,7 +521,8 @@ function clearFilters() {
   search()
 }
 function fail(failure: unknown) {
-  error.value = failure instanceof Error ? failure.message : '资料操作失败'
+  error.value =
+    failure instanceof Error ? failure.message : translate('knowledge.detail.sourceOperationFailed')
   emit('failed', failure)
 }
 function rename(item: SourceDocument, event: Event) {
@@ -470,7 +537,7 @@ async function closeRename() {
 }
 async function renamed(item: SourceDocument) {
   list.replace(item)
-  notice.value = '资料名称已保存。'
+  notice.value = translate('knowledge.detail.sourceNameSaved')
   await closeRename()
   emit('renamed', item)
   emit('changed')
@@ -490,7 +557,9 @@ function closeDelete() {
 }
 async function deleted(receipt: SourceDeletionAccepted) {
   list.selectedIds = list.selectedIds.filter((id) => id !== receipt.resourceId)
-  notice.value = `已受理删除资料（受影响引用 ${receipt.affectedCitationCount} 处）。`
+  notice.value = translate('knowledge.detail.deleteSourceAccepted', {
+    count: receipt.affectedCitationCount,
+  })
   await list.load()
   emit('changed')
 }
@@ -502,7 +571,7 @@ async function rowRetry(item: SourceDocument) {
     const current = await readSource(item.id, props.knowledge.workspaceId)
     if (!active || !props.canManageSources) return
     if (current.data.id !== item.id || current.data.knowledgeBaseId !== props.knowledge.id)
-      throw new Error('资料身份信息不一致，请重新读取。')
+      throw new Error(translate('knowledge.detail.sourceIdentityMismatch'))
     const { data } = await api.request<SourceBatchResult>(
       `/knowledge-bases/${props.knowledge.id}/sources:batch`,
       {
@@ -518,11 +587,12 @@ async function rowRetry(item: SourceDocument) {
     )
     if (!active || !props.canManageSources) return
     const result = data.items[0]
-    if (result?.status === 'failed') throw new Error(result.code || '重试解析失败，请稍后重试。')
+    if (result?.status === 'failed')
+      throw new Error(result.code || translate('knowledge.detail.retryParseFailed'))
     notice.value =
       result?.status === 'skipped'
-        ? `“${item.title}”当前无需重试。`
-        : `已提交“${item.title}”重新解析。`
+        ? translate('knowledge.detail.retryNotNeeded', { title: item.title })
+        : translate('knowledge.detail.retrySubmitted', { title: item.title })
     await list.load()
     emit('changed')
   } catch (failure) {
@@ -548,8 +618,9 @@ async function toggle(item: SourceDocument) {
       current.data.knowledgeBaseId !== props.knowledge.id ||
       !current.etag
     )
-      throw new Error('资料身份或修订信息不完整，请重新读取。')
-    if (current.data.revision !== item.revision) throw new Error('资料已经更新，请刷新后核对。')
+      throw new Error(translate('knowledge.detail.sourceIdentityIncomplete'))
+    if (current.data.revision !== item.revision)
+      throw new Error(translate('knowledge.detail.sourceUpdated'))
     try {
       await patchSource(item.id, props.knowledge.workspaceId, current.etag, {
         enabled: item.enabled === false,
@@ -559,10 +630,13 @@ async function toggle(item: SourceDocument) {
       // 没有收到回执时读回当前状态：已经是目标状态就算成功，否则提示核对。
       const actual = (await readSource(item.id, props.knowledge.workspaceId)).data
       if (actual.enabled !== (item.enabled === false))
-        throw new Error('启停请求结果尚未确认，请刷新资料核对状态。', { cause: failure })
+        throw new Error(translate('knowledge.detail.sourceStateUnknown'), { cause: failure })
     }
     if (!active || !props.canManageSources) return
-    notice.value = item.enabled === false ? '资料已启用。' : '资料已停用，新检索不会选择该资料。'
+    notice.value =
+      item.enabled === false
+        ? translate('knowledge.detail.sourceEnabled')
+        : translate('knowledge.detail.sourceDisabled')
     emit('changed')
     await list.load()
   } catch (failure) {

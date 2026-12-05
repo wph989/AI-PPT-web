@@ -1,22 +1,32 @@
 <template>
   <div ref="policyRoot" class="mt-6">
     <Accordion v-model="policyExpanded">
-      <AccordionItem value="policy" :title="factsOnly ? '知识库与资料范围' : '资料与配图来源'">
+      <AccordionItem
+        value="policy"
+        :title="
+          factsOnly
+            ? translate('knowledge.detail.knowledgeSourceScope')
+            : translate('knowledge.detail.sourceImageSettings')
+        "
+      >
         <div class="space-y-4">
           <p v-if="!canRead" class="text-sm text-muted-foreground" role="status">
-            当前账号没有文稿来源读取权限。
+            {{ translate('knowledge.detail.sourcePolicyDenied') }}
           </p>
           <Alert v-else-if="!canEdit" tone="info">
-            当前账号只能查看这份文稿的来源设置，修改需要文稿编辑权限。
+            {{ translate('knowledge.detail.readonlySourcePolicy') }}
           </Alert>
-          <p v-if="busy" class="text-sm text-muted-foreground" role="status">正在核对资料范围…</p>
+          <p v-if="busy" class="text-sm text-muted-foreground" role="status">
+            {{ translate('knowledge.detail.checkingSourceScope') }}
+          </p>
           <Alert v-if="error" tone="error">{{ error }}</Alert>
           <p v-if="notice" class="text-sm text-muted-foreground" role="status">{{ notice }}</p>
           <form v-if="draft" class="space-y-4" @submit.prevent="save">
-            <div class="space-y-1.5">
-              <label :for="modeSelectId" class="block text-sm font-medium text-foreground">
-                事实资料范围
-              </label>
+            <FormField
+              class="space-y-1.5"
+              :id="modeSelectId"
+              :label="translate('knowledge.detail.factSourceScope')"
+            >
               <Select
                 :id="modeSelectId"
                 v-model="draft.mode"
@@ -25,16 +35,19 @@
                 class="w-full"
                 @change="modeChanged"
               />
-            </div>
+            </FormField>
             <!-- 勾选项各自按 locked 禁用，不禁用整个分组：只读或待核对时仍然可以继续读取后面的知识库。 -->
             <fieldset
               class="min-w-0 space-y-2.5 rounded-xl border border-border bg-secondary p-3.5"
             >
-              <legend class="px-1 text-xs font-semibold text-foreground">知识库与资料范围</legend>
-              <div class="flex flex-wrap items-center gap-2">
-                <label :for="scopeSelectId" class="text-xs font-medium text-muted-foreground">
-                  浏览范围
-                </label>
+              <legend class="px-1 text-xs font-semibold text-foreground">
+                {{ translate('knowledge.detail.knowledgeSourceScope') }}
+              </legend>
+              <FormField
+                class="flex flex-wrap items-center gap-2"
+                :id="scopeSelectId"
+                :label="translate('knowledge.detail.browseScope')"
+              >
                 <Select
                   :id="scopeSelectId"
                   v-model="libraryScope"
@@ -49,11 +62,11 @@
                   :disabled="session.busy || libraries.busy"
                   @click="session.moreWorkspaces"
                 >
-                  加载更多团队
+                  {{ translate('knowledge.detail.moreTeams') }}
                 </LoadMoreButton>
-              </div>
+              </FormField>
               <p v-if="activeTeamConstraint" class="text-xs text-muted-foreground">
-                当前已选定团队知识库，每次保存仅可组合个人知识库与单个团队的资源；取消已选团队项后可切换其他团队。
+                {{ translate('knowledge.detail.teamSelectionHint') }}
               </p>
               <Alert v-if="libraries.error" tone="error">{{ libraries.error }}</Alert>
               <p v-else-if="!libraries.items.length" class="text-xs text-muted-foreground">
@@ -81,7 +94,11 @@
                       :disabled="locked"
                       @click="toggleExpandLibrary(library)"
                     >
-                      {{ expandedLibrary?.id === library.id ? '收起资料版本' : '选择固定版本' }}
+                      {{
+                        expandedLibrary?.id === library.id
+                          ? translate('knowledge.detail.collapseDocuments')
+                          : translate('knowledge.detail.chooseFixedVersion')
+                      }}
                     </Button>
                   </div>
                   <div
@@ -90,10 +107,10 @@
                   >
                     <Alert v-if="expandedDocs.error" tone="error">{{ expandedDocs.error }}</Alert>
                     <p v-else-if="expandedDocs.busy" class="text-xs text-muted-foreground">
-                      正在加载资料…
+                      {{ translate('knowledge.detail.loadingDocuments') }}
                     </p>
                     <p v-else-if="!expandedDocs.items.length" class="text-xs text-muted-foreground">
-                      该知识库暂无可选资料。
+                      {{ translate('knowledge.detail.noSelectableSources') }}
                     </p>
                     <div
                       v-for="doc in expandedDocs.items"
@@ -109,7 +126,11 @@
                           :disabled="locked || doc.status !== 'available' || doc.enabled === false"
                           @click="toggleSourceVersions(doc)"
                         >
-                          {{ expandedSource?.id === doc.id ? '收起版本' : '选定版本' }}
+                          {{
+                            expandedSource?.id === doc.id
+                              ? translate('knowledge.detail.collapseVersions')
+                              : translate('knowledge.detail.selectVersion')
+                          }}
                         </Button>
                       </div>
                       <div v-if="expandedSource?.id === doc.id" class="space-y-1 pl-2 pt-1">
@@ -117,10 +138,10 @@
                           {{ expandedVersions.error }}
                         </Alert>
                         <p v-else-if="expandedVersions.busy" class="text-xs text-muted-foreground">
-                          正在加载可用版本…
+                          {{ translate('knowledge.detail.loadingReadyVersions') }}
                         </p>
                         <p v-else-if="!readyVersions.length" class="text-xs text-muted-foreground">
-                          暂无已就绪版本可选。
+                          {{ translate('knowledge.detail.noReadyVersions') }}
                         </p>
                         <Checkbox
                           v-for="ver in readyVersions"
@@ -129,8 +150,12 @@
                           :disabled="locked"
                           @update:model-value="toggleSourceVersion(doc.id, library, ver.id, $event)"
                         >
-                          第 {{ ver.version }} 版 · {{ ver.assetName
-                          }}{{ ver.active ? '（当前有效）' : '' }}
+                          {{
+                            translate('knowledge.detail.versionChoice', {
+                              version: ver.version,
+                              asset: ver.assetName,
+                            })
+                          }}{{ ver.active ? translate('knowledge.detail.currentlyActive') : '' }}
                         </Checkbox>
                       </div>
                     </div>
@@ -144,7 +169,10 @@
                 :key="id"
                 class="flex items-center justify-between gap-2 text-xs text-muted-foreground"
               >
-                <span>已选知识库：{{ libraryDisplayName(id) }}</span>
+                <span
+                  >{{ translate('knowledge.detail.selectedKnowledge')
+                  }}{{ libraryDisplayName(id) }}</span
+                >
                 <Button
                   v-if="canEdit"
                   type="button"
@@ -153,12 +181,16 @@
                   :disabled="locked"
                   @click="removeLibraryId(id)"
                 >
-                  移除
+                  {{ translate('knowledge.detail.remove') }}
                 </Button>
               </p>
               <div v-if="draft.sourceVersionIds.length" class="space-y-1 pt-1">
                 <p class="text-xs font-medium text-foreground">
-                  已固定 {{ draft.sourceVersionIds.length }} 个资料版本
+                  {{
+                    translate('knowledge.detail.fixedVersionsCount', {
+                      count: draft.sourceVersionIds.length,
+                    })
+                  }}
                 </p>
                 <div class="flex flex-wrap gap-1.5">
                   <span
@@ -166,13 +198,16 @@
                     :key="vid"
                     class="inline-flex items-center gap-1 rounded-md border border-border bg-card px-2 py-0.5 text-xs text-foreground"
                   >
-                    {{ versionLabels.get(vid) ?? `版本 ${vid.slice(0, 8)}…` }}
+                    {{
+                      versionLabels.get(vid) ??
+                      translate('knowledge.detail.fixedVersion', { version: vid.slice(0, 8) })
+                    }}
                     <button
                       v-if="canEdit"
                       type="button"
                       class="text-muted-foreground hover:text-destructive"
                       :disabled="locked"
-                      :aria-label="`移除固定版本 ${vid}`"
+                      :aria-label="translate('knowledge.detail.removeFixedVersion', { id: vid })"
                       @click="removeSourceVersionId(vid)"
                     >
                       ×
@@ -185,7 +220,7 @@
                 :disabled="libraries.busy"
                 @click="libraries.more()"
               >
-                加载更多知识库
+                {{ translate('knowledge.detail.moreKnowledge') }}
               </LoadMoreButton>
             </fieldset>
             <fieldset
@@ -193,43 +228,46 @@
               :disabled="locked"
               class="min-w-0 space-y-2.5 rounded-xl border border-border bg-secondary p-3.5"
             >
-              <legend class="px-1 text-xs font-semibold text-foreground">独立渠道</legend>
+              <legend class="px-1 text-xs font-semibold text-foreground">
+                {{ translate('knowledge.detail.independentChannels') }}
+              </legend>
               <div class="space-y-2">
                 <Checkbox
                   v-model="draft.webSearch"
                   :title="draft.mode !== 'mixed' ? needsMixed : undefined"
                   :disabled="locked || draft.mode !== 'mixed'"
                 >
-                  联网检索事实资料
+                  {{ translate('knowledge.detail.webSearchFacts') }}
                 </Checkbox>
                 <Checkbox
                   v-model="draft.knowledgeBaseImages"
                   :title="
                     !draft.knowledgeBaseIds.length && !draft.sourceVersionIds.length
-                      ? '先在上面选择知识库，才能从其中取图'
+                      ? translate('knowledge.detail.selectKnowledgeForImages')
                       : undefined
                   "
                   :disabled="
                     locked || (!draft.knowledgeBaseIds.length && !draft.sourceVersionIds.length)
                   "
                 >
-                  从所选知识库或资料取图
+                  {{ translate('knowledge.detail.imagesFromSources') }}
                 </Checkbox>
                 <Checkbox
                   v-model="draft.imageSearch"
                   :title="draft.mode !== 'mixed' ? needsMixed : undefined"
                   :disabled="locked || draft.mode !== 'mixed'"
                 >
-                  联网搜索配图
+                  {{ translate('knowledge.detail.webImageSearch') }}
                 </Checkbox>
               </div>
-              <p class="text-xs text-muted-foreground">
-                事实资料与两种图片渠道分别控制；许可不明的图片仍需手动确认。
-              </p>
             </fieldset>
             <div class="flex flex-wrap items-center gap-2">
               <Button variant="outline" size="sm" :disabled="busy" @click="load">
-                {{ pending ? '核对原来源设置' : '刷新来源设置' }}
+                {{
+                  pending
+                    ? translate('knowledge.detail.verifySourceSettings')
+                    : translate('knowledge.detail.refreshSourceSettings')
+                }}
               </Button>
               <Button
                 v-if="pending && frozen"
@@ -238,14 +276,14 @@
                 :disabled="busy || !canEdit"
                 @click="save"
               >
-                核对原来源保存请求
+                {{ translate('knowledge.detail.verifySourceSave') }}
               </Button>
               <Button v-if="!pending" size="sm" :disabled="busy || !canEdit" type="submit">
-                保存来源范围
+                {{ translate('knowledge.detail.saveSourceScope') }}
               </Button>
             </div>
             <Alert v-if="pending" tone="warning" role="status">
-              保存结果待核对，原选择和请求身份已保留；可读取当前设置或按原身份核对保存请求。
+              {{ translate('knowledge.detail.sourceSavePending') }}
             </Alert>
           </form>
           <ImageSearchPanel
@@ -262,7 +300,10 @@
   </div>
 </template>
 <script setup lang="ts">
-import { computed, onBeforeUnmount, reactive, ref, useId, watch, nextTick } from 'vue'
+import FormField from '@/components/ui/FormField.vue'
+import { translate } from './messages'
+
+import { computed, onBeforeUnmount, reactive, ref, toRaw, useId, watch, nextTick } from 'vue'
 import type {
   KnowledgeBase,
   KnowledgeList,
@@ -315,8 +356,16 @@ const locked = computed(() => !canEdit.value || busy.value || pending.value)
 const libraryScope = ref<string>('personal')
 const scopeSelectId = useId()
 const libraryScopeOptions = computed(() => [
-  { label: '个人知识库', value: 'personal' },
-  ...session.workspaces.map((team) => ({ label: `团队：${team.name}`, value: team.id })),
+  {
+    get label() {
+      return translate('knowledge.detail.personalKnowledge')
+    },
+    value: 'personal',
+  },
+  ...session.workspaces.map((team) => ({
+    label: translate('knowledge.detail.teamOption', { name: team.name }),
+    value: team.id,
+  })),
 ])
 const knownLibraries = reactive(new Map<string, KnowledgeBase>())
 const knownVersionTeam = reactive(new Map<string, string | null>())
@@ -328,19 +377,28 @@ const canList = computed(
 )
 // 知识库范围为空时分别说明：没有权限、还在读取、确实没有。
 const libraryHint = computed(() => {
-  if (!canList.value)
-    return '当前账号没有读取个人知识库的权限，可尝试切换有权限的团队或联系管理员。'
+  if (!canList.value) return translate('knowledge.detail.personalKnowledgeDenied')
   return librariesLoaded.value
     ? libraryScope.value === 'personal'
-      ? '还没有可以选择的个人知识库，请先到“知识库”创建。'
-      : '当前团队下暂无可读取的知识库。'
-    : '正在读取知识库…'
+      ? translate('knowledge.detail.noPersonalKnowledge')
+      : translate('knowledge.detail.noTeamKnowledge')
+    : translate('knowledge.detail.loadingKnowledge')
 })
-const needsMixed = '事实资料范围选“允许所选资料与联网来源”后才能开启'
+const needsMixed = computed(() => translate('knowledge.detail.enableWebScopeFirst'))
 const modeSelectId = useId()
 const modeOptions = [
-  { label: '仅使用所选资料', value: 'selected_only' as const },
-  { label: '允许所选资料与联网来源', value: 'mixed' as const },
+  {
+    get label() {
+      return translate('knowledge.detail.selectedSourcesOnly')
+    },
+    value: 'selected_only' as const,
+  },
+  {
+    get label() {
+      return translate('knowledge.detail.selectedAndWeb')
+    },
+    value: 'mixed' as const,
+  },
 ]
 const policyRoot = ref<HTMLElement>()
 const policyExpanded = ref<string[]>(props.initialOpen ? ['policy'] : [])
@@ -427,7 +485,10 @@ try {
     draft.value = structuredClone(restored.body)
   }
 } catch (failure) {
-  recoveryError = failure instanceof Error ? failure.message : '原来源保存请求无法恢复。'
+  recoveryError =
+    failure instanceof Error
+      ? failure.message
+      : translate('knowledge.detail.sourceSaveRecoveryFailed')
   pending.value = true
 }
 let active = true
@@ -454,7 +515,9 @@ const libraries = reactive(
   useAppendList<KnowledgeBase>({
     canRead: () => valid() && canList.value,
     key: (library) => library.id,
-    failureText: '知识库加载失败。',
+    get failureText() {
+      return translate('knowledge.detail.knowledgeLoadFailed')
+    },
     async read(cursor) {
       const workspaceId = libraryScope.value === 'personal' ? undefined : libraryScope.value
       const { data } = await api.request<KnowledgeList>(
@@ -471,7 +534,9 @@ const expandedDocs = reactive(
   useAppendList<SourceDocument>({
     canRead: () => valid() && !!expandedLibrary.value,
     key: (doc) => doc.id,
-    failureText: '资料列表加载失败。',
+    get failureText() {
+      return translate('knowledge.detail.sourceListLoadFailed')
+    },
     async read(cursor) {
       const target = expandedLibrary.value!
       const { data } = await api.request<SourceList>(
@@ -486,7 +551,9 @@ const expandedVersions = reactive(
   useAppendList<SourceVersion>({
     canRead: () => valid() && !!expandedSource.value,
     key: (version) => version.id,
-    failureText: '资料版本加载失败。',
+    get failureText() {
+      return translate('knowledge.detail.versionsLoadFailed')
+    },
     async read(cursor) {
       const doc = expandedSource.value!
       const workspaceId = expandedLibrary.value?.workspaceId
@@ -501,7 +568,10 @@ const expandedVersions = reactive(
       )
       for (const item of data.items) {
         knownVersionTeam.set(item.id, workspaceId ?? null)
-        versionLabels.set(item.id, `${doc.title} · 第${item.version}版`)
+        versionLabels.set(
+          item.id,
+          translate('knowledge.detail.teamVersion', { title: doc.title, version: item.version })
+        )
       }
       return data
     },
@@ -555,14 +625,15 @@ async function load() {
       { schema: 'SourcePolicyRevision' }
     )
     if (!valid()) return
-    if (data.deckId !== props.deckId) throw new Error('来源设置与文稿不一致。')
+    if (data.deckId !== props.deckId)
+      throw new Error(translate('knowledge.detail.policyDeckMismatch'))
     current.value = data
     if (recoveryError) error.value = recoveryError
     else if (pending.value) {
       notice.value =
         draft.value && same(data.policy, draft.value)
-          ? '当前来源设置已符合本次选择。'
-          : '当前设置与草稿不同，请比较后重新确认保存。'
+          ? translate('knowledge.detail.policyAlreadyMatches')
+          : translate('knowledge.detail.policyDraftDiffers')
       if (draft.value && same(data.policy, draft.value)) {
         draft.value = structuredClone(data.policy)
         clearRequest()
@@ -570,7 +641,9 @@ async function load() {
       if (!frozen.value) pending.value = false
     } else draft.value = structuredClone(data.policy)
   } catch (failure) {
-    if (valid()) error.value = failure instanceof Error ? failure.message : '来源设置读取失败。'
+    if (valid())
+      error.value =
+        failure instanceof Error ? failure.message : translate('knowledge.detail.policyReadFailed')
   } finally {
     if (active) busy.value = false
   }
@@ -578,15 +651,15 @@ async function load() {
 async function save() {
   if (!draft.value || !current.value || busy.value || recoveryError || !canEdit.value) return
   if (selectedTeamIds.value.size > 1) {
-    error.value = '一次只能组合个人知识库与一个团队的资源，请先取消多余团队的知识库或版本。'
+    error.value = translate('knowledge.detail.singleTeamOnly')
     return
   }
   busy.value = true
   error.value = ''
   notice.value = ''
   try {
-    // Vue的响应式代理不能交给structuredClone；只复制协议中的JSON值。
-    const body = JSON.parse(JSON.stringify(draft.value)) as SourcePolicy
+    // Vue代理不能结构化克隆，先解包再冻结本次提交正文。
+    const body = structuredClone(toRaw(draft.value))
     if (!body.knowledgeBaseIds.length && !body.sourceVersionIds.length)
       body.knowledgeBaseImages = false
     const teamWorkspaceId =
@@ -616,11 +689,18 @@ async function save() {
       }
     )
     if (!valid()) return
-    if (data.deckId !== props.deckId) throw new Error('来源保存回执不一致。')
+    if (data.deckId !== props.deckId)
+      throw new Error(translate('knowledge.detail.policyReceiptMismatch'))
     clearRequest()
     current.value = data
     draft.value = structuredClone(data.policy)
-    notice.value = `来源范围已保存${data.affectedCitationCount ? `，${data.affectedCitationCount} 处已有引用需关注` : ''}。`
+    notice.value = translate('knowledge.detail.policySaved', {
+      affected: data.affectedCitationCount
+        ? translate('knowledge.detail.policyAffectedCitations', {
+            count: data.affectedCitationCount,
+          })
+        : '',
+    })
     emit('changed')
   } catch (failure) {
     if (!valid()) return
@@ -630,7 +710,8 @@ async function save() {
       // 版本冲突后仍保留选择：先读取当前修订，再由用户决定是否提交新命令。
       pending.value = failure instanceof ApiError && failure.status === 412
     }
-    error.value = failure instanceof Error ? failure.message : '来源设置保存未确认。'
+    error.value =
+      failure instanceof Error ? failure.message : translate('knowledge.detail.policySaveUnknown')
   } finally {
     if (active) busy.value = false
   }

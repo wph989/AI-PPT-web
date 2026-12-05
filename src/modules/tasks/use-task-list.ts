@@ -1,3 +1,4 @@
+import { translate } from './messages'
 import { computed, onMounted, reactive, ref, shallowRef, watch } from 'vue'
 import type { Task, TaskList } from '@aippt/protocol/types'
 import { api, isAccessDenied } from '../shared/api'
@@ -32,7 +33,9 @@ export function useTaskList(canRead: () => boolean) {
 
   const list = useCursorList<Task>({
     canRead,
-    failureText: '任务列表读取失败，请刷新重试。',
+    get failureText() {
+      return translate('task.message.listReadFailed')
+    },
     // 刷新或翻页读不到时留着眼前这一页；权限被收回时不留。
     keepOnFailure: (failure) => !isAccessDenied(failure),
     async read(cursor, limit) {
@@ -53,7 +56,7 @@ export function useTaskList(canRead: () => boolean) {
   function search(filters: TaskFilters) {
     filterError.value = ''
     if (filters.from && filters.to && filters.from > filters.to) {
-      filterError.value = '起始日期不能晚于结束日期，请调整后再查询。'
+      filterError.value = translate('task.message.dateRangeInvalid')
       return
     }
     applied.value = { ...filters, query: filters.query.trim(), queueId: filters.queueId.trim() }

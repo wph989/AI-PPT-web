@@ -1,3 +1,4 @@
+import { translate } from './messages'
 import { ref, type Ref } from 'vue'
 import type {
   DocumentOperationReceipt,
@@ -9,13 +10,27 @@ import { api, ApiError, isOutcomeUnknown } from '../shared/api'
 import { recoverySession } from '../shared/recovery-storage'
 
 export const proposalStatusNames: Record<Proposal['status'], string> = {
-  preparing: '准备中',
-  awaiting_confirmation: '待确认',
-  applying: '应用中',
-  applied: '已应用',
-  dismissed: '已放弃',
-  stale: '已失效',
-  failed: '失败',
+  get preparing() {
+    return translate('准备中')
+  },
+  get awaiting_confirmation() {
+    return translate('待确认')
+  },
+  get applying() {
+    return translate('应用中')
+  },
+  get applied() {
+    return translate('已应用')
+  },
+  get dismissed() {
+    return translate('已放弃')
+  },
+  get stale() {
+    return translate('已失效')
+  },
+  get failed() {
+    return translate('失败')
+  },
 }
 
 /** 结果尚未确认的提案应用；核对完成前保留原操作身份。 */
@@ -84,7 +99,7 @@ export function useProposalApplication(options: ProposalApplicationOptions) {
               })
             ).etag ?? undefined
         }
-        if (!etag) throw new Error('提案缺少版本标识，请重新读取后再确认。')
+        if (!etag) throw new Error(translate('提案缺少版本标识，请重新读取后再确认。'))
         const body: ProposalApplicationInput = {
           operationId: crypto.randomUUID(),
           confirmed: true,
@@ -116,7 +131,7 @@ export function useProposalApplication(options: ProposalApplicationOptions) {
         const { etag } = await api.request<Proposal>(`/messages/${command.messageId}/proposal`, {
           schema: 'Proposal',
         })
-        if (!etag) throw new Error('提案缺少版本标识，请重新读取后再确认。')
+        if (!etag) throw new Error(translate('提案缺少版本标识，请重新读取后再确认。'))
         command.etag = etag
         options.persist()
       }
@@ -136,7 +151,9 @@ export function useProposalApplication(options: ProposalApplicationOptions) {
       pendingProposal.value = null
       options.persist()
       options.notice.value =
-        receipt.status === 'committed' ? '提案已应用。' : `提案未应用：${receipt.error.message}`
+        receipt.status === 'committed'
+          ? translate('提案已应用。')
+          : translate('提案未应用：{value1}', { value1: receipt.error.message })
       await options.refresh()
     } catch (value) {
       if (!isOutcomeUnknown(value)) {
@@ -147,7 +164,9 @@ export function useProposalApplication(options: ProposalApplicationOptions) {
             const receipt = await readReceipt(command)
             settleSequence(command)
             options.notice.value =
-              receipt.status === 'committed' ? '原提案操作已应用。' : receipt.error.message
+              receipt.status === 'committed'
+                ? translate('原提案操作已应用。')
+                : receipt.error.message
             pendingProposal.value = null
           } catch (check) {
             if (check instanceof ApiError && check.status === 404) pendingProposal.value = null
@@ -168,7 +187,7 @@ export function useProposalApplication(options: ProposalApplicationOptions) {
       const { etag } = await api.request<Proposal>(`/messages/${proposal.messageId}/proposal`, {
         schema: 'Proposal',
       })
-      if (!etag) throw new Error('提案缺少版本标识，请重新读取后再放弃。')
+      if (!etag) throw new Error(translate('提案缺少版本标识，请重新读取后再放弃。'))
       await api.request(`/messages/${proposal.messageId}/proposal/dismissals`, {
         method: 'POST',
         body: {},

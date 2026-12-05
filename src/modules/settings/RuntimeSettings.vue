@@ -1,11 +1,11 @@
 <template>
-  <section class="space-y-6" aria-label="平台运行">
-    <h2 class="sr-only">平台运行</h2>
-    <nav aria-label="运行设置分区">
-      <Tabs v-model="activeSection" :items="tabItems" aria-label="运行设置分区" />
+  <section class="space-y-6" :aria-label="translate('平台运行')">
+    <h2 class="sr-only">{{ translate('平台运行') }}</h2>
+    <nav :aria-label="translate('运行设置分区')">
+      <Tabs v-model="activeSection" :items="tabItems" :aria-label="translate('运行设置分区')" />
     </nav>
     <p v-if="!tabs.length" class="text-sm text-muted-foreground" role="status">
-      当前账号没有读取运行设置的权限。
+      {{ translate('当前账号没有读取运行设置的权限。') }}
     </p>
     <!-- 分区第一次打开才挂载并读取；之后切换只隐藏，草稿和待核对的写入都留在原处。 -->
     <div v-if="visited.has('status')" v-show="activeSection === 'status'" class="space-y-6">
@@ -38,6 +38,8 @@
   </section>
 </template>
 <script setup lang="ts">
+import { translate } from './messages'
+
 import { computed, reactive, ref, watch } from 'vue'
 import Tabs from '@/components/ui/Tabs.vue'
 import { usePlatformAccess } from './access'
@@ -55,20 +57,57 @@ const waiting = waitingSetting(access),
   retention = retentionSetting(access)
 const tabs = computed(() => [
   ...(access.statusRead.value || access.queueRead.value
-    ? [{ name: 'status', label: '服务与队列' }]
+    ? [
+        {
+          name: 'status',
+          get label() {
+            return translate('服务与队列')
+          },
+        },
+      ]
     : []),
   ...(access.runtimeRead.value
     ? [
-        { name: 'capacity', label: '并发配置' },
-        { name: 'search', label: '联网搜索' },
-        { name: 'waiting', label: '人工等待期限' },
-        { name: 'runtime', label: '执行与扫描' },
+        {
+          name: 'capacity',
+          get label() {
+            return translate('并发配置')
+          },
+        },
+        {
+          name: 'search',
+          get label() {
+            return translate('联网搜索')
+          },
+        },
+        {
+          name: 'waiting',
+          get label() {
+            return translate('人工等待期限')
+          },
+        },
+        {
+          name: 'runtime',
+          get label() {
+            return translate('执行与扫描')
+          },
+        },
       ]
     : []),
   ...(access.platformManage.value
     ? [
-        { name: 'retention', label: '数据保留期限' },
-        { name: 'resources', label: '资源与检索策略' },
+        {
+          name: 'retention',
+          get label() {
+            return translate('数据保留期限')
+          },
+        },
+        {
+          name: 'resources',
+          get label() {
+            return translate('资源与检索策略')
+          },
+        },
       ]
     : []),
 ])

@@ -2,7 +2,7 @@
   <label
     :class="
       cn(
-        'inline-flex items-center gap-2 text-sm text-foreground select-none cursor-pointer',
+        'inline-flex items-center gap-2 text-control text-foreground select-none cursor-pointer',
         disabled && 'cursor-not-allowed opacity-55',
         props.class
       )
@@ -12,7 +12,7 @@
       :id="id"
       :model-value="indeterminate ? 'indeterminate' : modelValue"
       :disabled="disabled"
-      class="peer inline-flex size-4 shrink-0 items-center justify-center rounded-[5px] border border-[#B8B8C0] bg-card transition-colors focus-visible:outline-2 focus-visible:outline-ring data-[state=checked]:border-primary data-[state=checked]:bg-primary data-[state=checked]:text-primary-foreground data-[state=indeterminate]:border-primary data-[state=indeterminate]:bg-primary data-[state=indeterminate]:text-primary-foreground cursor-pointer disabled:cursor-not-allowed"
+      class="peer inline-flex size-4 shrink-0 items-center justify-center rounded-[5px] border border-[var(--field-border-hover)] bg-card transition-colors focus-visible:outline-2 focus-visible:outline-ring data-[state=checked]:border-primary data-[state=checked]:bg-primary data-[state=checked]:text-primary-foreground data-[state=indeterminate]:border-primary data-[state=indeterminate]:bg-primary data-[state=indeterminate]:text-primary-foreground cursor-pointer disabled:cursor-not-allowed"
       @update:model-value="emit('update:modelValue', $event === true)"
     >
       <CheckboxIndicator class="flex items-center justify-center text-current">

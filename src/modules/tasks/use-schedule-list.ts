@@ -1,3 +1,4 @@
+import { translate } from './messages'
 import { reactive, ref, watch } from 'vue'
 import type { Schedule, ScheduleList } from '@aippt/protocol/types'
 import { api, isAccessDenied } from '../shared/api'
@@ -13,7 +14,9 @@ export function useScheduleList(canRead: () => boolean) {
 
   const list = useCursorList<Schedule>({
     canRead,
-    failureText: '定时任务读取失败，请重试。',
+    get failureText() {
+      return translate('task.scheduleForm.listReadFailed')
+    },
     // 刷新或翻页读不到时留着眼前这一页；权限被收回时不留。
     keepOnFailure: (failure) => !isAccessDenied(failure),
     async read(cursor, limit) {

@@ -327,7 +327,7 @@ for (const ratio of ['16:9', '4:3']) {
         return useSlidesStore().slides.length
       })
     ).toBe(0)
-    const trigger = page.getByRole('button', { name: '预览年度经营品牌模板', exact: true })
+    const trigger = page.getByRole('button', { name: '在线预览: 年度经营品牌模板', exact: true })
     await page.screenshot({ path: info.outputPath('template-catalog-1440.png') })
     await trigger.focus()
     await trigger.press('Enter')

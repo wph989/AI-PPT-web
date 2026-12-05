@@ -1,19 +1,23 @@
 <template>
-  <section aria-label="模板生命周期管理" class="space-y-3 border-b border-border py-4">
-    <h3 class="text-sm font-semibold text-foreground">模板管理</h3>
-    <p class="text-sm text-muted-foreground">
-      停用会阻止新选择，已有文稿继续引用固定版本；可随时重新启用，或确认不再使用后删除模板。
-    </p>
+  <section
+    :aria-label="translate('templates.detail.lifecycleRegion')"
+    class="space-y-3 border-b border-border py-4"
+  >
+    <h3 class="text-sm font-semibold text-foreground">
+      {{ translate('templates.detail.management') }}
+    </h3>
+
     <p v-if="!canManage" class="text-sm text-muted-foreground">
-      当前仅可查看模板，需要模板管理权限才能调整共享、改名、停用、启用、删除或建立草稿。
+      {{ translate('templates.detail.readonlyManagement') }}
     </p>
     <div v-if="canManage" class="flex flex-wrap items-end gap-2.5 pt-1">
-      <div class="min-w-[200px] max-w-xs flex-1 space-y-1">
-        <label :for="renameId" class="block text-xs font-medium text-muted-foreground">
-          模板名称
-        </label>
+      <FormField
+        :id="renameId"
+        :label="translate('templates.detail.name')"
+        class="min-w-[200px] max-w-xs flex-1"
+      >
         <Input :id="renameId" v-model="renameDraft" maxlength="120" :disabled="!!lockReason" />
-      </div>
+      </FormField>
       <Button
         variant="outline"
         size="sm"
@@ -21,12 +25,15 @@
         :title="renameReason || undefined"
         @click="start('rename')"
       >
-        修改模板名称
+        {{ translate('templates.detail.rename') }}
       </Button>
     </div>
     <div class="flex flex-wrap items-center gap-3 pt-1">
-      <div class="inline-flex items-center gap-2.5 whitespace-nowrap">
-        <label :for="sharingId" class="text-sm font-medium text-foreground">共享范围</label>
+      <FormField
+        :id="sharingId"
+        :label="translate('templates.detail.sharing')"
+        class="inline-flex items-center gap-2.5 whitespace-nowrap"
+      >
         <Select
           :id="sharingId"
           v-model="sharing"
@@ -35,7 +42,7 @@
           :title="lockReason || (isOwner ? undefined : ownerOnly)"
           class="min-w-[160px]"
         />
-      </div>
+      </FormField>
       <div class="flex flex-wrap items-center gap-2">
         <Button
           variant="outline"
@@ -44,14 +51,14 @@
           :title="shareReason || undefined"
           @click="start('share')"
         >
-          保存共享范围
+          {{ translate('templates.detail.saveSharing') }}
         </Button>
         <LoadMoreButton
           v-if="session.workspaceCursor"
           :disabled="session.busy || busy || !!pending"
           @click="session.moreWorkspaces"
         >
-          加载更多共享团队
+          {{ translate('templates.detail.moreTeams') }}
         </LoadMoreButton>
         <Button
           variant="outline"
@@ -60,7 +67,7 @@
           :title="deactivateReason || undefined"
           @click="start('deactivate')"
         >
-          停用模板
+          {{ translate('templates.detail.deactivate') }}
         </Button>
         <Button
           v-if="template.status === 'inactive'"
@@ -70,7 +77,7 @@
           :title="activateReason || undefined"
           @click="start('activate')"
         >
-          重新启用模板
+          {{ translate('templates.detail.activate') }}
         </Button>
         <Button
           variant="outline"
@@ -79,7 +86,7 @@
           :title="draftReason || undefined"
           @click="start('draft')"
         >
-          从发布版建立新草稿
+          {{ translate('templates.detail.newDraft') }}
         </Button>
         <template v-if="canManage">
           <template v-if="confirmingDelete">
@@ -89,10 +96,10 @@
               :disabled="!!lockReason"
               @click="removeTemplate"
             >
-              确认删除模板
+              {{ translate('templates.detail.confirmDelete') }}
             </Button>
             <Button variant="outline" size="sm" :disabled="busy" @click="confirmingDelete = false">
-              取消删除
+              {{ translate('templates.detail.cancelDelete') }}
             </Button>
           </template>
           <Button
@@ -101,14 +108,14 @@
             size="sm"
             class="text-destructive hover:bg-destructive/10 hover:text-destructive"
             :disabled="!!lockReason"
-            :title="lockReason || '逻辑删除此模板，目录不再列出；已有文稿固定版本不受影响'"
+            :title="lockReason || translate('templates.detail.deleteEffect')"
             @click="confirmingDelete = true"
           >
-            删除模板
+            {{ translate('templates.detail.delete') }}
           </Button>
         </template>
         <Button v-if="pending" variant="secondary" size="sm" :disabled="busy" @click="reconcile">
-          核对原模板操作
+          {{ translate('templates.detail.verifyOperation') }}
         </Button>
       </div>
     </div>
@@ -117,6 +124,9 @@
   </section>
 </template>
 <script setup lang="ts">
+import FormField from '@/components/ui/FormField.vue'
+import { translate } from './messages'
+
 import { computed, onBeforeUnmount, ref, useId, watch } from 'vue'
 import type {
   Accepted,
@@ -169,7 +179,12 @@ watch(
   }
 )
 const sharingOptions = computed(() => [
-  { label: '个人', value: 'personal' },
+  {
+    get label() {
+      return translate('templates.detail.personal')
+    },
+    value: 'personal',
+  },
   ...session.workspaces.map((team) => ({ label: team.name, value: team.id })),
 ])
 type Command = {
@@ -187,34 +202,42 @@ watch(
   { flush: 'sync' }
 )
 
-const ownerOnly = '只有模板创建者可以调整共享范围'
+const ownerOnly = computed(() => translate('templates.detail.ownerOnly'))
 const isOwner = computed(() => props.template.ownerId === ownerId)
 /** 操作共同的置灰原因；空串表示可以操作。 */
 const lockReason = computed(() => {
-  if (!props.canManage) return '需要模板管理权限'
-  if (pending.value) return '上次模板操作的结果待核对，请先核对'
-  if (props.blocked) return '版本或目录信息里还有未完成的操作，处理完后才能调整'
-  return busy.value ? '正在处理，请稍候' : ''
+  if (!props.canManage) return translate('templates.detail.managePermission')
+  if (pending.value) return translate('templates.detail.verifyOperationFirst')
+  if (props.blocked) return translate('templates.detail.otherOperationPending')
+  return busy.value ? translate('templates.detail.busy') : ''
 })
 const renameReason = computed(() => {
   if (lockReason.value) return lockReason.value
   const trimmed = renameDraft.value.trim()
-  if (!trimmed) return '模板名称不能为空'
-  return trimmed === props.template.name ? '模板名称没有变化' : ''
+  if (!trimmed) return translate('templates.detail.nameRequired')
+  return trimmed === props.template.name ? translate('templates.detail.nameUnchanged') : ''
 })
 const shareReason = computed(() => {
   if (lockReason.value) return lockReason.value
-  if (!isOwner.value) return ownerOnly
-  return sharing.value === (props.template.workspaceId ?? 'personal') ? '共享范围没有变化' : ''
+  if (!isOwner.value) return ownerOnly.value
+  return sharing.value === (props.template.workspaceId ?? 'personal')
+    ? translate('templates.detail.sharingUnchanged')
+    : ''
 })
 const deactivateReason = computed(
-  () => lockReason.value || (props.template.status === 'inactive' ? '模板已停用' : '')
+  () =>
+    lockReason.value ||
+    (props.template.status === 'inactive' ? translate('templates.detail.alreadyInactive') : '')
 )
 const activateReason = computed(
-  () => lockReason.value || (props.template.status !== 'inactive' ? '模板当前已启用' : '')
+  () =>
+    lockReason.value ||
+    (props.template.status !== 'inactive' ? translate('templates.detail.alreadyActive') : '')
 )
 const draftReason = computed(
-  () => lockReason.value || (props.template.publishedVersionId ? '' : '模板还没有发布版')
+  () =>
+    lockReason.value ||
+    (props.template.publishedVersionId ? '' : translate('templates.detail.noPublishedVersion'))
 )
 
 let active = true,
@@ -227,8 +250,9 @@ async function read(workspaceId: string | null | undefined = props.workspaceId) 
     schema: 'Template',
     ...(workspaceId ? { workspaceId } : {}),
   })
-  if (!response.etag) throw new Error('模板缺少修订回执，请重新读取。')
-  if (response.data.id !== props.template.id) throw new Error('模板回执身份不一致，请重新读取。')
+  if (!response.etag) throw new Error(translate('templates.detail.missingRevision'))
+  if (response.data.id !== props.template.id)
+    throw new Error(translate('templates.detail.identityMismatch'))
   return response
 }
 async function perform() {
@@ -259,7 +283,10 @@ async function perform() {
   pending.value = null
   if (sent.kind !== 'draft') emit('updated', response.data as Template)
   else versionsChanged = true
-  notice.value = sent.kind === 'draft' ? '新草稿已受理，请刷新版本查看。' : '模板管理操作已保存。'
+  notice.value =
+    sent.kind === 'draft'
+      ? translate('templates.detail.draftAccepted')
+      : translate('templates.detail.operationSaved')
 }
 async function run(action: () => Promise<void>) {
   if (busy.value || !eligible()) return
@@ -275,7 +302,8 @@ async function run(action: () => Promise<void>) {
     if (pending.value?.uncertain || isOutcomeUnknown(failure)) {
       if (pending.value) pending.value.uncertain = true
     } else pending.value = null
-    error.value = failure instanceof Error ? failure.message : '结果待确认，请核对原模板操作。'
+    error.value =
+      failure instanceof Error ? failure.message : translate('templates.detail.operationUnknown')
   } finally {
     if (active) {
       busy.value = false
@@ -295,7 +323,7 @@ async function start(kind: Command['kind']) {
     const current = await read()
     if (!eligible()) return
     if (kind === 'draft' && !current.data.publishedVersionId)
-      throw new Error('当前模板没有发布版，请刷新版本后核对。')
+      throw new Error(translate('templates.detail.refreshPublished'))
     pending.value = {
       kind,
       etag: current.etag!,
@@ -364,12 +392,12 @@ async function reconcile() {
     if (applied) {
       pending.value = null
       emit('updated', current.data)
-      notice.value = '已核对模板操作结果。'
+      notice.value = translate('templates.detail.operationVerified')
     } else if (current.etag === sent.etag) await perform()
     else {
       pending.value = null
       emit('updated', current.data)
-      throw new Error('模板已由其他操作更新，请核对后重新操作。')
+      throw new Error(translate('templates.detail.operationConflict'))
     }
   })
 }

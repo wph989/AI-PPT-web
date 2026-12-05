@@ -12,7 +12,7 @@
         tabindex="-1"
         class="text-xl font-semibold tracking-tight text-foreground focus:outline-none"
       >
-        {{ template.name }} · 版本
+        {{ template.name }} · {{ translate('templates.detail.version') }}
       </h1>
       <div class="flex flex-wrap items-center gap-2">
         <Button
@@ -22,7 +22,7 @@
           :title="lock || undefined"
           @click="emit('preview', $event.currentTarget as HTMLElement)"
         >
-          在线预览
+          {{ translate('templates.detail.onlinePreview') }}
         </Button>
         <Button
           variant="outline"
@@ -31,12 +31,12 @@
           :title="lock || undefined"
           @click="emit('close')"
         >
-          返回模板列表
+          {{ translate('templates.detail.backToList') }}
         </Button>
       </div>
     </header>
     <Accordion v-model="managementPanel">
-      <AccordionItem value="management" title="共享与模板管理">
+      <AccordionItem value="management" :title="translate('templates.detail.sharingManagement')">
         <TemplateLifecyclePanel
           :template="template"
           :can-manage="canManage"
@@ -62,28 +62,32 @@
     <!-- 已读到的版本在重读、追加和读取失败时都留在原处；只有还没有任何版本时才整块显示读取状态。 -->
     <div class="flex flex-wrap items-center justify-end gap-4">
       <p v-if="busy && !versions.length" class="mr-auto text-sm text-foreground" role="status">
-        正在读取模板版本…
+        {{ translate('templates.detail.loadingTemplateVersions') }}
       </p>
       <p v-else-if="busy" class="mr-auto text-sm text-muted-foreground" role="status">
-        正在读取版本…
+        {{ translate('templates.detail.loadingVersions') }}
       </p>
       <p
         v-else-if="!versions.length && !error"
         class="mr-auto text-sm text-foreground"
         role="status"
       >
-        当前暂无模板版本。
+        {{ translate('templates.detail.noVersions') }}
       </p>
-      <Button variant="outline" size="sm" :disabled="busy" @click="reload">刷新版本列表</Button>
+      <Button variant="outline" size="sm" :disabled="busy" @click="reload">{{
+        translate('templates.detail.refreshVersions')
+      }}</Button>
     </div>
     <Alert v-if="error" tone="error">{{ error }}</Alert>
     <Table v-if="versions.length">
       <TableHeader>
         <TableRow>
-          <TableHead class="min-w-[200px]">版本</TableHead>
-          <TableHead class="min-w-[140px]">状态</TableHead>
-          <TableHead class="min-w-[140px]">生成就绪</TableHead>
-          <TableHead class="min-w-[240px]">操作</TableHead>
+          <TableHead class="min-w-[200px]">{{ translate('templates.detail.version') }}</TableHead>
+          <TableHead class="min-w-[140px]">{{ translate('templates.detail.status') }}</TableHead>
+          <TableHead class="min-w-[140px]">{{
+            translate('templates.detail.generationReadiness')
+          }}</TableHead>
+          <TableHead class="min-w-[240px]">{{ translate('templates.detail.actions') }}</TableHead>
         </TableRow>
       </TableHeader>
       <TableBody>
@@ -95,10 +99,14 @@
           <TableCell>
             <div class="template-version-number space-y-1.5" :data-version-id="version.id">
               <strong class="block text-sm font-semibold text-foreground">
-                版本 {{ version.id.slice(-8) }}
+                {{ translate('templates.detail.version') }} {{ version.id.slice(-8) }}
               </strong>
               <Accordion class="border-0 bg-transparent">
-                <AccordionItem value="id" title="版本编号" class="border-0">
+                <AccordionItem
+                  value="id"
+                  :title="translate('templates.detail.versionNumber')"
+                  class="border-0"
+                >
                   <span class="break-all font-mono text-xs text-muted-foreground">{{
                     version.id
                   }}</span>
@@ -126,7 +134,7 @@
                 :aria-pressed="detail?.id === version.id"
                 @click="detail = version"
               >
-                查看报告与布局
+                {{ translate('templates.detail.viewReport') }}
               </Button>
               <Button
                 size="sm"
@@ -134,14 +142,20 @@
                 :title="startTitle(version)"
                 @click="emit('start', version.id, $event.currentTarget as HTMLElement)"
               >
-                {{ selectionMode === 'change' ? '选择此版本换模板' : '使用此版本创作' }}
+                {{
+                  selectionMode === 'change'
+                    ? translate('templates.detail.selectVersion')
+                    : translate('templates.detail.createWithVersion')
+                }}
               </Button>
             </div>
           </TableCell>
         </TableRow>
       </TableBody>
     </Table>
-    <LoadMoreButton v-if="hasMore" :disabled="busy" @click="more">加载更多模板版本</LoadMoreButton>
+    <LoadMoreButton v-if="hasMore" :disabled="busy" @click="more">{{
+      translate('templates.detail.moreVersions')
+    }}</LoadMoreButton>
     <TemplateVersionDetails
       v-if="detail"
       :key="detail.id"
@@ -154,11 +168,11 @@
       "
       :delete-version-block="
         detail.id === template.publishedVersionId
-          ? '当前使用中的版本不可删除'
+          ? translate('templates.detail.currentVersionDelete')
           : ['parsing', 'validating'].includes(detail.status)
-            ? '正在解析中的版本不可删除'
+            ? translate('templates.detail.parsingVersionDelete')
             : versions.length <= 1
-              ? '至少保留一个版本；如需移除请删除整个模板'
+              ? translate('templates.detail.lastVersionDelete')
               : ''
       "
       :workspace-id="workspaceId"
@@ -173,6 +187,8 @@
   </Card>
 </template>
 <script setup lang="ts">
+import { translate } from './messages'
+
 import { onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import type { Template } from '@aippt/protocol/types'
 import Accordion from '@/components/ui/Accordion.vue'

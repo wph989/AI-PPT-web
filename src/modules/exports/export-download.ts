@@ -1,3 +1,4 @@
+import { translate } from './messages'
 import type { DownloadTicket } from '@aippt/protocol/types'
 import { api } from '../shared/api'
 import { saveTicketFile } from '../shared/ticket-download'
@@ -31,7 +32,7 @@ export async function downloadExport(
     data.sha256 !== file.sha256 ||
     data.deckVersionId !== file.deckVersionId
   )
-    throw new Error('下载文件与记录不一致，请刷新后重试。')
+    throw new Error(translate('exports.downloadMismatch'))
   saveTicketFile(data)
   return true
 }

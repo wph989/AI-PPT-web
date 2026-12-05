@@ -1,3 +1,4 @@
+import { translate } from './messages'
 import { isUuid } from '../shared/identity'
 import { recoverySession } from '../shared/recovery-storage'
 import type { KnowledgeInput } from '@aippt/protocol/types'
@@ -26,7 +27,7 @@ export function readKnowledgeCreation(
     !isUuid(value.key) ||
     publicValidator.check('KnowledgeInput', value.body).length
   )
-    throw new Error('原知识库创建记录无效，请检查浏览器存储后核对。')
+    throw new Error(translate('knowledge.detail.invalidCreateRecord'))
   return value
 }
 export function saveKnowledgeCreation(value: KnowledgeCreation) {

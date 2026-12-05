@@ -1,3 +1,4 @@
+import { translate } from './messages'
 import {
   computed,
   markRaw,
@@ -53,7 +54,14 @@ export function useIdentityPage() {
   const session = useSession()
   const busy = ref(false),
     error = ref(''),
-    notice = ref('')
+    noticeSource = shallowRef<string | (() => string)>('')
+  // 操作结果保留语义，切换语言时更新反馈，不重发请求或重建表单草稿。
+  const notice = computed(() =>
+    typeof noticeSource.value === 'function' ? noticeSource.value() : noticeSource.value
+  )
+  function setNotice(message: string | (() => string)) {
+    noticeSource.value = message
+  }
   /** 正在核对授权，期间隐藏并冻结页面内容；进入页面从核对开始。 */
   const checking = ref(true)
   /** 授权没有核对成功：内容保持隐藏，等用户重新核对。 */
@@ -74,7 +82,7 @@ export function useIdentityPage() {
     releaseFocus = holdFocus()
     busy.value = true
     error.value = ''
-    notice.value = ''
+    setNotice('')
   }
   function end() {
     busy.value = false
@@ -89,7 +97,8 @@ export function useIdentityPage() {
       await action()
       return true
     } catch (failure) {
-      error.value = failure instanceof Error ? failure.message : '操作失败'
+      error.value =
+        failure instanceof Error ? failure.message : translate('identity.operationFailed')
       return false
     } finally {
       end()
@@ -142,11 +151,11 @@ export function useIdentityPage() {
           (result): result is PromiseRejectedResult => result.status === 'rejected'
         )
         if (rejected) throw rejected.reason
-        notice.value = '已按当前权限更新'
       } catch (failure) {
         if (!current()) return
         failed.value = true
-        error.value = failure instanceof Error ? failure.message : '权限核对失败，请重试。'
+        error.value =
+          failure instanceof Error ? failure.message : translate('identity.permissionsFailed')
       } finally {
         syncing.value = false
         if (current()) checking.value = false
@@ -182,7 +191,7 @@ export function useIdentityPage() {
     await run(async () => {
       const conclusion = await change.verify()
       uncertain.value = null
-      notice.value = conclusion
+      setNotice(conclusion)
     })
   }
 
@@ -206,6 +215,7 @@ export function useIdentityPage() {
     busy,
     error,
     notice,
+    setNotice,
     checking,
     failed,
     syncing,
@@ -214,11 +224,11 @@ export function useIdentityPage() {
     uncertain,
     /** “重试原创建请求”置灰的原因；可点时为空。 */
     retryReason: computed(() =>
-      busy.value ? '正在处理，请稍候' : (pendingCreate.value?.blocked() ?? '')
+      busy.value ? translate('identity.busy') : (pendingCreate.value?.blocked() ?? '')
     ),
     /** “核对当前状态”置灰的原因；可点时为空。 */
     verifyReason: computed(() =>
-      busy.value ? '正在处理，请稍候' : (uncertain.value?.blocked() ?? '')
+      busy.value ? translate('identity.busy') : (uncertain.value?.blocked() ?? '')
     ),
     // 锁里带着 ref，交给带版本草稿时要保持原样。
     gate: markRaw(gate),

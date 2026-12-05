@@ -2,7 +2,7 @@
   <AccordionItem :value="value" :disabled="disabled" :class="cn('group', props.class)">
     <AccordionHeader as="div">
       <AccordionTrigger
-        class="flex w-full items-center justify-between gap-3 px-4 py-3 text-left text-sm font-medium text-foreground hover:bg-accent/50 transition-colors cursor-pointer disabled:cursor-not-allowed disabled:opacity-50"
+        class="flex w-full items-center justify-between gap-3 px-4 py-3 text-left text-control font-medium text-foreground hover:bg-accent/50 transition-colors cursor-pointer disabled:cursor-not-allowed disabled:opacity-50"
       >
         <span class="min-w-0 truncate">
           <slot name="title">{{ title }}</slot>
@@ -16,7 +16,7 @@
     <!-- 折叠后保留子组件，目录保存核对等流程需要在内容隐藏时恢复状态。 -->
     <AccordionContent
       force-mount
-      class="overflow-hidden px-4 pb-3.5 pt-0.5 text-sm data-[state=closed]:hidden"
+      class="overflow-hidden px-4 pb-3.5 pt-0.5 text-control data-[state=closed]:hidden"
     >
       <slot />
     </AccordionContent>

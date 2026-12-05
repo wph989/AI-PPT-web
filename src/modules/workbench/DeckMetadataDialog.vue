@@ -1,5 +1,7 @@
 <template>
-  <p v-if="busy && !shown" role="status" class="text-sm text-muted-foreground">正在处理文稿状态…</p>
+  <p v-if="busy && !shown" role="status" class="text-sm text-muted-foreground">
+    {{ translate('decks.updatingState') }}
+  </p>
   <DeckDialog
     v-if="shown"
     title-id="deck-metadata-title"
@@ -10,8 +12,11 @@
   >
     <p class="text-sm text-muted-foreground">{{ deck.title }}</p>
     <form class="space-y-4" @submit.prevent="save">
-      <div v-if="action === 'rename'" class="grid gap-1.5">
-        <label for="deck-rename-input" class="text-sm font-medium text-foreground">新名称</label>
+      <FormField
+        v-if="action === 'rename'"
+        id="deck-rename-input"
+        :label="translate('decks.newName')"
+      >
         <Input
           id="deck-rename-input"
           ref="nameInput"
@@ -19,11 +24,13 @@
           :maxlength="200"
           :disabled="busy || unknown"
         />
-      </div>
-      <p v-if="busy" role="status" class="text-sm text-muted-foreground">正在核对文稿…</p>
+      </FormField>
+      <p v-if="busy" role="status" class="text-sm text-muted-foreground">
+        {{ translate('decks.checking') }}
+      </p>
       <Alert v-if="error" tone="error">{{ error }}</Alert>
       <Alert v-if="review && current" tone="info" live-role="status">
-        <p class="mb-2">文稿状态已重新读取，请核对后再保存。</p>
+        <p class="mb-2">{{ translate('decks.reviewCurrent') }}</p>
         <KeyValueList :items="reviewItems" :columns="3" />
       </Alert>
       <footer class="flex items-center justify-end gap-2.5 pt-2">
@@ -34,20 +41,27 @@
           :disabled="busy || !canManage"
           @click="reconcile"
         >
-          核对当前状态
+          {{ translate('decks.verifyCurrent') }}
         </Button>
         <Button v-else type="submit" :loading="busy" :disabled="busy || !canManage || !current">
-          {{ review ? '确认基于当前状态保存' : '确认' + label }}
+          {{
+            review
+              ? translate('decks.saveCurrent')
+              : translate('decks.confirmAction', { action: label })
+          }}
         </Button>
       </footer>
     </form>
   </DeckDialog>
 </template>
 <script setup lang="ts">
+import { translate } from './messages'
+
 import { computed, nextTick, ref } from 'vue'
 import type { Deck } from '@aippt/protocol/types'
 import Alert from '@/components/ui/Alert.vue'
 import Button from '@/components/ui/Button.vue'
+import FormField from '@/components/ui/FormField.vue'
 import Input from '@/components/ui/Input.vue'
 import KeyValueList from '../ui/KeyValueList.vue'
 import DeckDialog from './DeckDialog.vue'
@@ -93,11 +107,30 @@ const {
 const reviewItems = computed(() =>
   current.value
     ? [
-        { label: '当前名称', value: current.value.title, tabular: false },
-        { label: '当前收藏', value: current.value.favorite ? '已收藏' : '未收藏', tabular: false },
         {
-          label: '当前状态',
-          value: current.value.status === 'archived' ? '已归档' : '未归档',
+          get label() {
+            return translate('decks.currentName')
+          },
+          value: current.value.title,
+          tabular: false,
+        },
+        {
+          get label() {
+            return translate('decks.currentFavorite')
+          },
+          value: current.value.favorite
+            ? translate('decks.favorited')
+            : translate('decks.notFavorited'),
+          tabular: false,
+        },
+        {
+          get label() {
+            return translate('decks.currentStatus')
+          },
+          value:
+            current.value.status === 'archived'
+              ? translate('decks.archived')
+              : translate('decks.notArchived'),
           tabular: false,
         },
       ]

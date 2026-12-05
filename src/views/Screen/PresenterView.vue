@@ -310,6 +310,7 @@ const contextmenus = (): ContextmenuItem[] => {
     height: calc(100% - 60px);
     padding: 20px;
     line-height: 1.5;
+    scrollbar-width: none;
     @include overflow-overlay();
 
     &.empty {
@@ -345,8 +346,4 @@ const contextmenus = (): ContextmenuItem[] => {
   }
 }
 
-::-webkit-scrollbar {
-  width: 0;
-  height: 0;
-}
 </style>

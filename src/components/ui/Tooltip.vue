@@ -7,7 +7,7 @@
       <TooltipPortal>
         <TooltipContent
           :side-offset="6"
-          class="z-[70] rounded-lg bg-foreground px-2.5 py-1.5 text-xs font-medium text-background shadow-md animate-in fade-in-0 zoom-in-95"
+          class="z-[70] rounded-lg bg-foreground px-2.5 py-1.5 text-supporting font-medium text-background shadow-md animate-in fade-in-0 zoom-in-95"
         >
           {{ content }}
         </TooltipContent>

@@ -8,12 +8,12 @@
         size="sm"
         class="shrink-0 text-[var(--text-secondary)] hover:text-foreground"
         :disabled="!!model.backReason"
-        :title="model.backReason || '返回工作台'"
-        aria-label="返回工作台"
+        :title="model.backReason || translate('editor.back')"
+        :aria-label="translate('editor.back')"
         @click="emit('back')"
       >
         <ArrowLeft class="size-4" aria-hidden="true" />
-        <span>工作台</span>
+        <span>{{ translate('navigation.home') }}</span>
       </Button>
 
       <Separator orientation="vertical" class="h-4 shrink-0" />
@@ -26,7 +26,7 @@
         class="m-0 min-w-0 truncate text-sm font-semibold text-foreground focus:outline-none"
         @keydown.esc.prevent="emit('back')"
       >
-        {{ model.title || '未命名文稿' }}
+        {{ model.title || translate('editor.unnamed') }}
       </h2>
 
       <Badge
@@ -40,14 +40,18 @@
     </div>
 
     <div class="flex shrink-0 items-center gap-2">
-      <div class="flex items-center gap-1.5" role="group" aria-label="文稿保存">
+      <div
+        class="flex items-center gap-1.5"
+        role="group"
+        :aria-label="translate('editor.savingGroup')"
+      >
         <Button
           size="sm"
           :disabled="!!model.saveReason"
           :title="model.saveReason || undefined"
           @click="emit('save', false)"
         >
-          {{ model.pending ? '核对并继续保存' : '保存正文' }}
+          {{ model.pending ? translate('editor.reconcileSave') : translate('editor.saveContent') }}
         </Button>
         <Button
           ref="versionButton"
@@ -57,29 +61,37 @@
           :title="model.versionReason || undefined"
           @click="emit('save', true)"
         >
-          {{ model.versionPending ? '核对原历史保存' : '保存历史版本' }}
+          {{
+            model.versionPending
+              ? translate('editor.reconcileVersion')
+              : translate('editor.saveVersion')
+          }}
         </Button>
       </div>
 
       <Separator orientation="vertical" class="h-4 mx-1" />
 
-      <div class="flex items-center gap-1.5" role="group" aria-label="演示与工具">
+      <div
+        class="flex items-center gap-1.5"
+        role="group"
+        :aria-label="translate('editor.toolsGroup')"
+      >
         <Button
           variant="ghost"
           size="sm"
           :disabled="!!model.playReason"
-          :title="model.playReason || '从当前页开始放映'"
+          :title="model.playReason || translate('editor.playFromCurrent')"
           @click="emit('play')"
         >
           <Play class="size-3.5" aria-hidden="true" />
-          播放
+          {{ translate('editor.play') }}
         </Button>
 
         <div class="inline-flex items-center gap-0.5 rounded-[10px] bg-black/[0.05] p-[3px]">
           <button
             id="editor-assistant-trigger"
             type="button"
-            aria-label="AI 协作"
+            :aria-label="translate('editor.aiCollaboration')"
             :aria-pressed="panelOpen && activePanel === 'AI助手'"
             :class="
               cn(
@@ -92,7 +104,7 @@
             @click="emit('panel', 'AI助手')"
           >
             <Sparkles class="size-3.5" aria-hidden="true" />
-            <span>AI 协作</span>
+            <span>{{ translate('editor.aiCollaboration') }}</span>
           </button>
           <button
             type="button"
@@ -107,7 +119,7 @@
             "
             @click="emit('panel', '资料')"
           >
-            <span>资料与引用</span>
+            <span>{{ translate('editor.references') }}</span>
           </button>
         </div>
 
@@ -117,21 +129,21 @@
           variant="outline"
           size="sm"
           :disabled="!!model.quality.reason"
-          :title="model.quality.reason || '检查当前已保存版本的叙事、术语、证据与全稿一致性'"
+          :title="model.quality.reason || translate('editor.qualityReviewHint')"
           @click="emit('qualityCheck', $event.currentTarget as HTMLElement)"
         >
-          内容检查
+          {{ translate('editor.qualityReview') }}
         </Button>
 
         <Button
           variant="outline"
           size="sm"
           :disabled="!!model.exportReason"
-          :title="model.exportReason || '选择已保存版本，生成或下载 PPTX'"
+          :title="model.exportReason || translate('editor.exportHint')"
           @click="emit('export', $event.currentTarget as HTMLElement)"
         >
           <Download class="size-3.5" aria-hidden="true" />
-          导出 PPTX
+          {{ translate('editor.export') }}
         </Button>
       </div>
     </div>
@@ -139,6 +151,7 @@
 </template>
 <script setup lang="ts">
 import { ref } from 'vue'
+import { translate } from './messages'
 import { ArrowLeft, Download, Play, Sparkles } from '@lucide/vue'
 import Badge from '@/components/ui/Badge.vue'
 import Button from '@/components/ui/Button.vue'

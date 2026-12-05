@@ -1,34 +1,35 @@
 <template>
   <section
     class="mx-auto w-full max-w-[1680px] px-[var(--workspace-gutter)] py-7 pb-12"
-    aria-label="模板库"
+    :aria-label="translate('navigation.templates')"
   >
     <PageHeader
       v-show="browsing"
       id="template-title"
       tag="h1"
-      title="模板与布局"
-      description="选择模板作为创作起点，管理个人与团队的品牌版式。"
+      :title="translate('templates.heading')"
     >
       <template #actions>
         <Button
-          aria-label="＋ 导入模板"
+          :aria-label="`＋ ${translate('templates.import')}`"
           :disabled="!catalog.canCreate || catalog.busy"
           :title="importTitle"
           @click="openImport"
         >
           <Upload class="size-4" aria-hidden="true" />
-          导入模板
+          {{ translate('templates.import') }}
         </Button>
       </template>
     </PageHeader>
     <Alert v-if="catalog.checking" tone="info" class="mb-4" role="status">
-      正在核对当前团队权限…
+      {{ translate('templates.checkingAccess') }}
     </Alert>
     <Alert v-if="catalog.authorizationError" tone="error" class="mb-4">
       <div class="flex flex-wrap items-center justify-between gap-3">
         <span>{{ catalog.authorizationError }}</span>
-        <Button variant="outline" size="sm" @click="catalog.recheck">重新核对权限</Button>
+        <Button variant="outline" size="sm" @click="catalog.recheck">{{
+          translate('templates.recheckAccess')
+        }}</Button>
       </div>
     </Alert>
     <!-- 版本区的实例一直保留：重新核对期间只隐藏旧内容，恢复后草稿和待核对的操作还在。 -->
@@ -108,6 +109,7 @@ import type { Accepted, Template } from '@aippt/protocol/types'
 import Alert from '@/components/ui/Alert.vue'
 import Button from '@/components/ui/Button.vue'
 import { useSession } from '../identity/session'
+import { useLocale } from './messages'
 import { asyncView } from '../ui/async-view'
 import PageHeader from '../ui/PageHeader.vue'
 import { removeTemplateEdit } from './template-edit-save'
@@ -133,9 +135,12 @@ const emit = defineEmits<{
 }>()
 // 在线预览带编辑画布，体积大，只在打开时加载。
 const TemplateWorkspace = asyncView(() => import('./TemplateWorkspace.vue'), {
-  label: '模板预览',
+  get label() {
+    return translate('templates.detail.preview')
+  },
 })
 const ownerId = useSession().me?.user.id
+const { translate } = useLocale()
 
 const browser = ref<InstanceType<typeof TemplateBrowser>>(),
   previewWorkspace = ref<InstanceType<typeof TemplateWorkspace>>()
@@ -157,10 +162,13 @@ const browsing = computed(() => !selected.value && !previewTemplate.value)
 const catalog = useTemplateCatalog({ locked: () => !!versionsLock.value, discard })
 const authorizationBlocked = computed(() => catalog.checking || !!catalog.authorizationError)
 const importTitle = computed(() => {
-  if (catalog.canCreate) return catalog.workspaceId ? '上传团队PPTX模板' : '上传本地PPTX模板'
+  if (catalog.canCreate)
+    return translate(
+      catalog.workspaceId ? 'templates.importTeamTitle' : 'templates.importPersonalTitle'
+    )
   return catalog.workspaceId
-    ? '需要团队模板创建、资产创建和上传管理权限'
-    : '需要个人模板创建、资产创建和上传管理权限'
+    ? translate('templates.needTeamImportAccess')
+    : translate('templates.needPersonalImportAccess')
 })
 function closeVersionsPanel() {
   selected.value = null
@@ -172,7 +180,7 @@ function discard(lost: boolean): void {
   const previewed = previewTemplate.value
   if (lost && previewed && ownerId)
     void removeTemplateEdit(ownerId, previewed.id).catch(() => {
-      catalog.error = '模板访问资格已变化，本地保存文件清理失败，请清除本站浏览器存储。'
+      catalog.error = translate('templates.deleteAccessChanged')
     })
   previewTemplate.value = null
   previewBusy.value = false
@@ -257,19 +265,19 @@ function templateDeleted(id?: string) {
     previewTemplate.value = null
     previewBusy.value = false
   }
-  catalog.notice = '模板已删除。'
+  catalog.notice = translate('templates.deleted')
   catalog.resetPage()
   void nextTick(() => browser.value?.focusScope())
 }
 function templateSaved() {
-  catalog.notice = '新的模板版本已保存，可在版本中完成布局确认与发布。'
+  catalog.notice = translate('templates.versionSaved')
   void catalog.load()
 }
 function openImport(event: MouseEvent) {
   if (catalog.canCreate && !catalog.busy) importTrigger.value = event.currentTarget as HTMLElement
 }
 function importAccepted(receipt: Accepted) {
-  catalog.notice = `模板已受理验证，任务 ${receipt.taskId}`
+  catalog.notice = translate('templates.validationAccepted').replace('{taskId}', receipt.taskId)
   void catalog.load()
 }
 function startFrom(versionId: string, trigger: HTMLElement) {

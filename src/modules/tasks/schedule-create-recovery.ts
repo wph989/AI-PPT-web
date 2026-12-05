@@ -1,3 +1,4 @@
+import { translate } from './messages'
 import { isUuid } from '../shared/identity'
 import { recoverySession } from '../shared/recovery-storage'
 import type { ScheduleInput } from '@aippt/protocol/types'
@@ -17,7 +18,7 @@ export function readScheduleCreation(ownerId: string): ScheduleCreation | null {
   if (!raw) return null
   const value = JSON.parse(raw) as ScheduleCreation
   if (!isUuid(value.key) || publicValidator.check('ScheduleInput', value.body).length)
-    throw new Error('原定时创建记录无效，请检查浏览器存储后核对。')
+    throw new Error(translate('task.scheduleForm.invalidScheduleRecovery'))
   return value
 }
 export function clearScheduleCreation(ownerId: string) {

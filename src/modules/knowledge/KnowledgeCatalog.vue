@@ -9,16 +9,15 @@
       v-if="!sourceKnowledge"
       id="knowledge-title"
       tag="h1"
-      title="知识库"
-      description="按主题整理资料，在创作中随时引用。"
+      :title="translate('knowledge.title')"
     >
       <template #actions>
         <Button
           :disabled="!!createReason"
-          :title="createReason || '新建知识库'"
+          :title="createReason || translate('knowledge.create')"
           @click="open(null, $event)"
         >
-          ＋ 新建知识库
+          ＋ {{ translate('knowledge.create') }}
         </Button>
       </template>
     </PageHeader>
@@ -26,10 +25,11 @@
       <div
         class="flex flex-wrap items-center gap-4 rounded-xl border border-border bg-secondary px-4 py-3"
       >
-        <div class="flex items-center gap-3">
-          <label :for="scopeId" class="whitespace-nowrap text-sm font-medium text-foreground">
-            知识库范围
-          </label>
+        <FormField
+          class="flex items-center gap-3"
+          :id="scopeId"
+          :label="translate('knowledge.scope')"
+        >
           <Select
             :id="scopeId"
             v-model="scope"
@@ -38,19 +38,16 @@
             class="w-56"
             @change="changeScope"
           />
-        </div>
-        <span class="text-xs text-muted-foreground">
-          {{ scope === 'personal' ? '个人资料' : '团队共享资料' }}
-        </span>
+        </FormField>
         <LoadMoreButton
           v-if="session.workspaceCursor"
           :disabled="session.busy || editorOpen || !!sourceKnowledge"
           @click="session.moreWorkspaces"
         >
-          加载更多团队
+          {{ translate('knowledge.loadTeams') }}
         </LoadMoreButton>
         <Button v-if="authorizationFailed" variant="outline" size="sm" @click="refreshCurrentScope">
-          重新核对团队权限
+          {{ translate('knowledge.recheckAccess') }}
         </Button>
       </div>
       <Alert
@@ -58,26 +55,29 @@
         tone="info"
         role="status"
       >
-        <span v-if="!canCreate">当前范围可查看知识库，新建需要知识库创建权限。</span>
-        <span v-if="!actions.includes('source.read')">查看库内资料还需要资料读取权限。</span>
+        <span v-if="!canCreate">{{ translate('knowledge.createAccess') }}</span>
+        <span v-if="!actions.includes('source.read')">{{
+          translate('knowledge.readSourceAccess')
+        }}</span>
       </Alert>
       <form class="flex flex-wrap items-end gap-3" @submit.prevent="search">
-        <div class="min-w-[240px] max-w-sm flex-1 space-y-1.5">
-          <label :for="searchId" class="block text-sm font-medium text-foreground"
-            >搜索知识库</label
-          >
+        <FormField
+          class="min-w-[240px] max-w-sm flex-1 space-y-1.5"
+          :id="searchId"
+          :label="translate('knowledge.search')"
+        >
           <Input
             :id="searchId"
             v-model="queryDraft"
             clearable
             :disabled="busy || editorOpen || !!sourceKnowledge"
             maxlength="200"
-            placeholder="按知识库名称或简介查询"
+            :placeholder="translate('knowledge.searchPlaceholder')"
             @clear="clearSearch"
           />
-        </div>
+        </FormField>
         <Button :disabled="busy || !canRead || editorOpen" type="submit" variant="secondary">
-          查询
+          {{ translate('knowledge.searchAction') }}
         </Button>
         <Button
           v-if="queryDraft || query"
@@ -85,22 +85,31 @@
           :disabled="busy || editorOpen"
           @click="clearSearch"
         >
-          清除搜索
+          {{ translate('knowledge.clearSearch') }}
         </Button>
         <Button variant="outline" :disabled="busy || !canRead || editorOpen" @click="load()">
-          刷新列表
+          {{ translate('knowledge.refresh') }}
         </Button>
       </form>
       <Alert v-if="listError" tone="error">
-        {{ listError }}{{ items.length ? '；当前显示上次成功读取的快照。' : '' }}
+        {{ listError }}{{ items.length ? translate('knowledge.snapshot') : '' }}
       </Alert>
       <Alert v-if="error" tone="error">{{ error }}</Alert>
       <p v-if="notice" class="text-sm text-muted-foreground" role="status">{{ notice }}</p>
       <div class="flex items-center justify-between gap-4">
         <p class="text-sm text-muted-foreground">
-          本页 {{ items.length }} 个知识库 · {{ total === null ? '总数待统计' : `共 ${total} 个` }}
+          {{ translate('knowledge.pageCount').replace('{count}', String(items.length)) }} ·
+          {{
+            total === null
+              ? translate('knowledge.totalPending')
+              : translate('knowledge.totalCount').replace('{count}', String(total))
+          }}
         </p>
-        <ToggleGroup v-model="layout" :items="layoutOptions" label="知识库显示方式" />
+        <ToggleGroup
+          v-model="layout"
+          :items="layoutOptions"
+          :label="translate('knowledge.displayMode')"
+        />
       </div>
       <div
         v-if="layout === 'cards' && items.length"
@@ -115,7 +124,11 @@
             <div class="mb-3.5 flex items-center justify-between">
               <BookOpen class="size-5 text-primary" aria-hidden="true" />
               <Badge :tone="item.visibility === 'private' ? 'neutral' : 'brand'">
-                {{ item.visibility === 'private' ? '个人' : '团队共享' }}
+                {{
+                  translate(
+                    item.visibility === 'private' ? 'knowledge.personal' : 'knowledge.teamShared'
+                  )
+                }}
               </Badge>
             </div>
             <h2>
@@ -132,11 +145,14 @@
             <p
               class="mt-2 line-clamp-3 whitespace-pre-wrap break-words text-sm text-muted-foreground"
             >
-              {{ item.description || '暂无说明' }}
+              {{ item.description || translate('knowledge.noDescription') }}
             </p>
             <p class="mt-auto pt-4 text-xs text-muted-foreground tabular-nums">
-              {{ item.documentCount }} 份资料 · 已启用
-              {{ item.enabledDocumentCount ?? '待统计' }} 份
+              {{
+                translate('knowledge.documentsEnabled')
+                  .replace('{count}', String(item.documentCount))
+                  .replace('{enabled}', String(item.enabledDocumentCount ?? '…'))
+              }}
             </p>
             <div class="mt-3.5 flex flex-wrap items-center gap-2 border-t border-border pt-3">
               <Button
@@ -144,11 +160,13 @@
                 size="sm"
                 :disabled="editorOpen || !!sourceKnowledge || !actions.includes('source.read')"
                 :title="
-                  actions.includes('source.read') ? '查看资料' : '需要资料读取权限才能查看资料'
+                  actions.includes('source.read')
+                    ? translate('knowledge.viewSources')
+                    : translate('knowledge.needSourceRead')
                 "
                 @click="openSources(item, $event)"
               >
-                查看资料
+                {{ translate('knowledge.viewSources') }}
               </Button>
               <Button
                 variant="outline"
@@ -156,7 +174,7 @@
                 :disabled="editorOpen || !!sourceKnowledge"
                 @click="open(item.id, $event)"
               >
-                {{ manages(item) ? '编辑知识库' : '查看知识库' }}
+                {{ translate(manages(item) ? 'knowledge.edit' : 'knowledge.view') }}
               </Button>
               <Button
                 variant="ghost"
@@ -167,12 +185,12 @@
                 "
                 :title="
                   manages(item) && managesSources(item)
-                    ? '删除知识库'
-                    : '需要知识库和资料管理权限才能删除'
+                    ? translate('knowledge.delete')
+                    : translate('knowledge.needDeleteAccess')
                 "
                 @click="openDelete(item, $event)"
               >
-                删除知识库
+                {{ translate('knowledge.delete') }}
               </Button>
             </div>
           </div>
@@ -182,11 +200,15 @@
         <Table v-if="layout === 'list' && items.length" class="resource-table">
           <TableHeader>
             <TableRow>
-              <TableHead class="min-w-[200px]">知识库</TableHead>
-              <TableHead class="min-w-[180px]">说明</TableHead>
-              <TableHead class="min-w-[140px]">资料</TableHead>
-              <TableHead class="min-w-[120px]">范围</TableHead>
-              <TableHead class="min-w-[240px]">操作</TableHead>
+              <TableHead class="min-w-[200px]">{{ translate('knowledge.nameColumn') }}</TableHead>
+              <TableHead class="min-w-[180px]">{{
+                translate('knowledge.descriptionColumn')
+              }}</TableHead>
+              <TableHead class="min-w-[140px]">{{
+                translate('knowledge.documentsColumn')
+              }}</TableHead>
+              <TableHead class="min-w-[120px]">{{ translate('knowledge.scopeColumn') }}</TableHead>
+              <TableHead class="min-w-[240px]">{{ translate('knowledge.actions') }}</TableHead>
             </TableRow>
           </TableHeader>
           <TableBody>
@@ -207,21 +229,30 @@
                 </button>
               </TableCell>
               <TableCell class="text-muted-foreground">
-                {{ item.description || '暂无说明' }}
+                {{ item.description || translate('knowledge.noDescription') }}
               </TableCell>
               <TableCell class="whitespace-nowrap">
-                <span class="font-medium">{{ item.documentCount }} 份</span>
+                <span class="font-medium">{{
+                  translate('knowledge.documents').replace('{count}', String(item.documentCount))
+                }}</span>
                 <small class="block text-xs text-muted-foreground">
                   {{
                     item.enabledDocumentCount === null || item.enabledDocumentCount === undefined
-                      ? '启用数量待统计'
-                      : `已启用 ${item.enabledDocumentCount} 份`
+                      ? translate('knowledge.enabledCountPending')
+                      : translate('knowledge.enabledCount').replace(
+                          '{count}',
+                          String(item.enabledDocumentCount)
+                        )
                   }}
                 </small>
               </TableCell>
               <TableCell class="whitespace-nowrap">
                 <Badge :tone="item.visibility === 'private' ? 'neutral' : 'brand'">
-                  {{ item.visibility === 'private' ? '个人' : '团队共享' }}
+                  {{
+                    translate(
+                      item.visibility === 'private' ? 'knowledge.personal' : 'knowledge.teamShared'
+                    )
+                  }}
                 </Badge>
               </TableCell>
               <TableCell class="whitespace-nowrap">
@@ -231,11 +262,13 @@
                     size="sm"
                     :disabled="editorOpen || !!sourceKnowledge || !actions.includes('source.read')"
                     :title="
-                      actions.includes('source.read') ? '查看资料' : '需要资料读取权限才能查看资料'
+                      actions.includes('source.read')
+                        ? translate('knowledge.viewSources')
+                        : translate('knowledge.needSourceRead')
                     "
                     @click="openSources(item, $event)"
                   >
-                    查看资料
+                    {{ translate('knowledge.viewSources') }}
                   </Button>
                   <Button
                     variant="ghost"
@@ -243,7 +276,7 @@
                     :disabled="editorOpen || !!sourceKnowledge"
                     @click="open(item.id, $event)"
                   >
-                    {{ manages(item) ? '编辑知识库' : '查看知识库' }}
+                    {{ translate(manages(item) ? 'knowledge.edit' : 'knowledge.view') }}
                   </Button>
                   <Button
                     variant="ghost"
@@ -254,12 +287,12 @@
                     "
                     :title="
                       manages(item) && managesSources(item)
-                        ? '删除知识库'
-                        : '需要知识库和资料管理权限才能删除'
+                        ? translate('knowledge.delete')
+                        : translate('knowledge.needDeleteAccess')
                     "
                     @click="openDelete(item, $event)"
                   >
-                    删除知识库
+                    {{ translate('knowledge.delete') }}
                   </Button>
                 </div>
               </TableCell>
@@ -289,14 +322,13 @@
       "
       tone="warning"
       class="mt-5 space-y-2"
-      aria-label="待核对知识库删除请求"
+      :aria-label="translate('knowledge.deletionPending')"
     >
-      <h2 class="text-sm font-semibold">待核对知识库删除请求</h2>
-      <p class="text-xs">下列记录来自当前账号保存的原请求，仍需服务器核对。</p>
+      <h2 class="text-sm font-semibold">{{ translate('knowledge.deletionPending') }}</h2>
       <div v-for="item in pendingDeletions" :key="item.id" class="flex items-center gap-3">
         <span>{{ item.name }}</span>
         <Button variant="outline" size="sm" @click="openDelete(item, $event)">
-          核对原知识库删除
+          {{ translate('knowledge.originalDelete') }}
         </Button>
       </div>
     </Alert>
@@ -326,7 +358,9 @@
             :disabled="sourceLocked || editorOpen"
             @click="open(sourceKnowledge.id, $event)"
           >
-            {{ manages(sourceKnowledge) ? '知识库设置' : '查看知识库设置' }}
+            {{
+              translate(manages(sourceKnowledge) ? 'knowledge.settings' : 'knowledge.viewSettings')
+            }}
           </Button>
         </template>
       </SourceDocuments>
@@ -342,6 +376,7 @@
   </section>
 </template>
 <script setup lang="ts">
+import FormField from '@/components/ui/FormField.vue'
 import { BookOpen } from '@lucide/vue'
 import Alert from '@/components/ui/Alert.vue'
 import Badge from '@/components/ui/Badge.vue'
@@ -371,6 +406,7 @@ import {
   watch,
 } from 'vue'
 import type { KnowledgeBase, KnowledgeList, Workspace } from '@aippt/protocol/types'
+import { useLocale } from './messages'
 import { api, isAccessDenied } from '../shared/api'
 import { managesResource } from '../shared/team-admin'
 import { useSession } from '../identity/session'
@@ -381,18 +417,19 @@ import SourceDocuments from './SourceDocuments.vue'
 import KnowledgeDeleteDialog from './KnowledgeDeleteDialog.vue'
 import { pendingKnowledgeDeletions } from './knowledge-command-recovery'
 const session = useSession()
+const { translate } = useLocale()
 const scopeId = useId(),
   searchId = useId()
 const scopeOptions = computed(() => [
-  { label: '我的知识库', value: 'personal' },
+  { label: translate('knowledge.myLibraries'), value: 'personal' },
   ...session.workspaces.map((team) => ({ label: team.name, value: team.id })),
 ])
 const sourceLocked = ref(false)
 const layout = ref<'cards' | 'list'>('list')
-const layoutOptions = [
-  { value: 'cards', label: '卡片' },
-  { value: 'list', label: '列表' },
-]
+const layoutOptions = computed(() => [
+  { value: 'cards', label: translate('knowledge.cards') },
+  { value: 'list', label: translate('knowledge.list') },
+])
 const scope = ref('personal'),
   teamActions = ref<string[]>([]),
   checkingAuthorization = ref(false),
@@ -413,9 +450,9 @@ const actions = computed(() =>
 const canRead = computed(() => actions.value.includes('knowledge.read')),
   canCreate = computed(() => actions.value.includes('knowledge.create'))
 const createReason = computed(() => {
-  if (!canCreate.value) return '当前范围没有新建知识库的权限'
-  if (busy.value) return '正在读取知识库，请稍候'
-  return editorOpen.value ? '请先关闭当前知识库编辑' : ''
+  if (!canCreate.value) return translate('knowledge.noCreatePermission')
+  if (busy.value) return translate('knowledge.waitForRead')
+  return editorOpen.value ? translate('knowledge.closeEditor') : ''
 })
 const focusHeading = () => document.getElementById('knowledge-title')?.focus()
 let trigger: HTMLElement | null = null,
@@ -459,7 +496,9 @@ const {
       throw failure
     }
   },
-  failureText: '知识库读取失败',
+  get failureText() {
+    return translate('knowledge.readFailed')
+  },
   keepOnFailure: (failure) => !isAccessDenied(failure),
 })
 // 资料工作区显示的是列表里那一项：列表重读后换成最新的记录。
@@ -523,7 +562,10 @@ function readPendingDeletions() {
       ? pendingKnowledgeDeletions(session.me.user.id, workspaceId.value)
       : []
   } catch (failure) {
-    error.value = failure instanceof Error ? failure.message : '原删除记录无法恢复'
+    error.value =
+      failure instanceof Error
+        ? failure.message
+        : translate('knowledge.detail.deleteRecoveryFailed')
   }
 }
 function openDelete(item: KnowledgeBase, event: Event) {
@@ -588,7 +630,7 @@ async function refreshWorkspace() {
     )
       return
     if (result.data.id !== selected.id || result.data.workspaceId !== selected.workspaceId)
-      throw new Error('知识库回执身份不一致。')
+      throw new Error(translate('knowledge.detail.knowledgeReceiptMismatch'))
     sourceKnowledge.value = result.data
   } catch (failure) {
     if (!active || epoch !== requestEpoch || actor !== owner.value) return
@@ -596,18 +638,21 @@ async function refreshWorkspace() {
       sourceKnowledge.value = null
       sourceLocked.value = false
     }
-    error.value = failure instanceof Error ? failure.message : '当前知识库刷新失败'
+    error.value =
+      failure instanceof Error
+        ? failure.message
+        : translate('knowledge.detail.knowledgeRefreshFailed')
   }
 }
 // 团队权限正在核对或没有核对成功时，不能显示成“没有权限”。
 const emptyText = computed(() => {
-  if (checkingAuthorization.value) return '正在核对团队权限…'
-  if (authorizationFailed.value) return '团队权限没有核对成功，请点击“重新核对团队权限”。'
-  if (!canRead.value) return '当前范围没有读取知识库的权限。'
-  if (busy.value) return '正在读取知识库…'
-  if (listError.value) return '知识库读取失败，请重试。'
-  if (query.value) return '没有匹配的知识库，请调整查询。'
-  return canCreate.value ? '当前范围暂无知识库，可以新建知识库整理资料。' : '当前范围暂无知识库。'
+  if (checkingAuthorization.value) return translate('templates.checkingAccess')
+  if (authorizationFailed.value) return translate('knowledge.permissionFailed')
+  if (!canRead.value) return translate('knowledge.readDenied')
+  if (busy.value) return translate('knowledge.loading')
+  if (listError.value) return translate('knowledge.readFailed')
+  if (query.value) return translate('knowledge.noMatch')
+  return translate('knowledge.empty')
 })
 async function changeScope() {
   scopeEpoch++
@@ -646,7 +691,10 @@ async function refreshCurrentScope() {
       // 无法取得当前授权时不沿用旧管理员资格；持久化原请求仍可在授权恢复后核对。
       teamActions.value = []
       authorizationFailed.value = true
-      error.value = failure instanceof Error ? failure.message : '团队授权读取失败'
+      error.value =
+        failure instanceof Error
+          ? failure.message
+          : translate('knowledge.detail.teamPermissionsFailed')
       return
     } finally {
       if (current()) checkingAuthorization.value = false
@@ -675,7 +723,7 @@ async function close() {
   trigger?.focus()
 }
 async function changed() {
-  notice.value = '知识库已保存。'
+  notice.value = translate('knowledge.detail.knowledgeSaved')
   await refreshWorkspace()
 }
 onActivated(() => {

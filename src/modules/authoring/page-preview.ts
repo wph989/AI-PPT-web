@@ -1,3 +1,4 @@
+import { translate } from './messages'
 import { toBlob } from 'html-to-image'
 import { fontPreviewCss } from '../editor/font-resources'
 import type { GeneratedPageDraft, PageRenderManifest } from '@aippt/protocol/types'
@@ -21,7 +22,7 @@ export function canonicalPageJson(value: unknown): string {
       .map((key) => `${JSON.stringify(key)}:${canonicalPageJson(record[key])}`)
       .join(',')}}`
   }
-  throw new TypeError('页面摘要只能包含有限JSON值')
+  throw new TypeError(translate('页面摘要只能包含有限JSON值'))
 }
 export async function previewSha256(bytes: BufferSource): Promise<string> {
   return Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256', bytes)), (n) =>
@@ -59,7 +60,9 @@ export async function validateDraftDigests(draft: GeneratedPageDraft): Promise<v
         code: 'SEMANTIC_MISMATCH',
         localKey: null,
         field: 'draftHash',
-        message: '草稿或固定环境摘要不一致，请重新读取草稿。',
+        get message() {
+          return translate('草稿或固定环境摘要不一致，请重新读取草稿。')
+        },
       },
     ])
 }
@@ -74,7 +77,7 @@ export async function capturePagePreview(
     Math.abs(node.offsetWidth - converted.width) > 1 ||
     Math.abs(node.offsetHeight - converted.height) > 1
   )
-    throw new Error('页面渲染尺寸尚未就绪')
+    throw new Error(translate('页面渲染尺寸尚未就绪'))
   await document.fonts.ready
   await new Promise<void>((resolve) =>
     requestAnimationFrame(() => requestAnimationFrame(() => resolve()))
@@ -90,7 +93,8 @@ export async function capturePagePreview(
     cacheBust: false,
     style: { transform: 'none', position: 'relative', top: '0', left: '0' },
   })
-  if (!blob || blob.type !== 'image/png' || !blob.size) throw new Error('页面PNG预览未生成')
+  if (!blob || blob.type !== 'image/png' || !blob.size)
+    throw new Error(translate('页面PNG预览未生成'))
   const [pageSha256, pngSha] = await Promise.all([
     previewSha256(new TextEncoder().encode(canonicalPageJson(converted.page))),
     previewSha256(await blob.arrayBuffer()),

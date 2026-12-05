@@ -1,12 +1,12 @@
 <template>
   <section class="space-y-4" aria-labelledby="features-title" :aria-busy="busy">
-    <h2 id="features-title" class="sr-only">功能绑定</h2>
+    <h2 id="features-title" class="sr-only">{{ translate('功能绑定') }}</h2>
     <Alert v-if="error" tone="error" class="my-0">{{ error }}</Alert>
     <div class="grid items-start gap-6 md:grid-cols-[224px_minmax(0,1fr)]">
       <nav
         ref="navigation"
         class="flex flex-col gap-1.5 rounded-xl border border-border bg-secondary p-3"
-        aria-label="选择AI功能"
+        :aria-label="translate('选择AI功能')"
       >
         <div class="mb-1.5 flex items-center gap-2">
           <Button
@@ -15,16 +15,16 @@
             :disabled="busy || !canRead"
             :title="
               !canRead
-                ? '需要读取功能绑定的权限'
+                ? translate('需要读取功能绑定的权限')
                 : busy
-                  ? '正在读取功能绑定，请稍候'
-                  : '刷新功能绑定'
+                  ? translate('正在读取功能绑定，请稍候')
+                  : translate('刷新功能绑定')
             "
-            aria-label="刷新功能"
+            :aria-label="translate('刷新功能')"
             type="button"
             @click="load"
           >
-            刷新
+            {{ translate('刷新') }}
           </Button>
         </div>
         <div
@@ -35,11 +35,18 @@
         >
           <Button
             variant="ghost"
-            :aria-label="`${owns(feature.ownerId, !!workspaceId) ? '编辑' : '查看'}功能绑定：${feature.name}`"
+            :aria-label="
+              translate('{value1}功能绑定：{value2}', {
+                value1: owns(feature.ownerId, !!workspaceId)
+                  ? translate('编辑')
+                  : translate('查看'),
+                value2: feature.name,
+              })
+            "
             :disabled="editorLocked && editingKey !== feature.key"
             :title="
               editorLocked && editingKey !== feature.key
-                ? '当前功能有未保存的更改或待确认的保存，处理后才能切换'
+                ? translate('当前功能有未保存的更改或待确认的保存，处理后才能切换')
                 : undefined
             "
             :aria-current="editingKey === feature.key ? 'page' : undefined"
@@ -54,19 +61,19 @@
           >
             <strong class="truncate text-[13px] font-medium">{{ feature.name }}</strong>
             <small class="shrink-0 whitespace-nowrap text-xs text-muted-foreground">
-              {{ feature.bindings.length }} 个已绑定
+              {{ feature.bindings.length }} {{ translate('个已绑定') }}
             </small>
           </Button>
         </div>
         <p v-if="!items.length" class="px-2 py-3 text-xs text-muted-foreground" role="status">
           {{
             !canRead
-              ? '当前范围没有读取功能绑定的权限。'
+              ? translate('当前范围没有读取功能绑定的权限。')
               : busy
-                ? '正在读取功能绑定…'
+                ? translate('正在读取功能绑定…')
                 : error
-                  ? '功能读取失败，请重试。'
-                  : '当前范围没有功能配置。'
+                  ? translate('功能读取失败，请重试。')
+                  : translate('当前范围没有功能配置。')
           }}
         </p>
       </nav>
@@ -82,21 +89,24 @@
         />
       </Card>
       <Card v-else as="section" class="min-h-[260px] space-y-2 p-7">
-        <h3 class="text-base font-semibold text-foreground">配置创作 Agent 与资料服务</h3>
+        <h3 class="text-base font-semibold text-foreground">
+          {{ translate('配置创作 Agent 与资料服务') }}
+        </h3>
         <p class="text-sm text-foreground/90">
-          创作 Agent 共用一套模型与预算；资料服务按需要配置。
+          {{ translate('创作 Agent 共用一套模型与预算；资料服务按需要配置。') }}
         </p>
-        <p class="text-[13px] text-muted-foreground">保存绑定不会发起模型请求。</p>
       </Card>
     </div>
     <p
       class="rounded-xl border border-border bg-secondary px-4 py-2.5 text-xs leading-relaxed text-muted-foreground"
     >
-      模型停用或撤权会保留原绑定位置。调用按候选顺序、输入能力和预算选择模型。
+      {{ translate('模型停用或撤权会保留原绑定位置。调用按候选顺序、输入能力和预算选择模型。') }}
     </p>
   </section>
 </template>
 <script setup lang="ts">
+import { translate } from './messages'
+
 import { nextTick, onMounted, ref, watch } from 'vue'
 import type { AiFeature, AiFeatureList } from '@aippt/protocol/types'
 import Alert from '@/components/ui/Alert.vue'
@@ -126,7 +136,9 @@ const {
   load: read,
 } = useCursorList<AiFeature>({
   canRead: () => canRead.value,
-  failureText: '功能读取失败',
+  get failureText() {
+    return translate('功能读取失败')
+  },
   async read() {
     const { items: features } = (
       await api.request<AiFeatureList>('/ai/features', {

@@ -1,3 +1,4 @@
+import { translate } from './messages'
 import type {
   DocWriteColor,
   DocWriteFontReference,
@@ -21,7 +22,7 @@ export const pageRendererVersion = 'pptist-82ecf100'
 
 export class PageConversionError extends Error {
   constructor(readonly issues: PageConversionIssue[]) {
-    super(issues[0]?.message ?? '页面转换失败')
+    super(issues[0]?.message ?? translate('页面转换失败'))
   }
 }
 function reject(
@@ -63,10 +64,10 @@ function numbers(value: string, field: string, key: string | null): number[] {
     !parts.length ||
     parts.some((part) => !/^[+-]?(?:\d+\.?\d*|\.\d+)(?:e[+-]?\d+)?$/i.test(part))
   )
-    reject('INVALID_SVG', field, '坐标必须是有限数值，不能使用百分比或隐式单位。', key)
+    reject('INVALID_SVG', field, translate('坐标必须是有限数值，不能使用百分比或隐式单位。'), key)
   const result = parts.map(Number)
   if (result.some((n) => !Number.isFinite(n) || Math.abs(n) > 1e9))
-    reject('INVALID_SVG', field, '坐标超出转换预算。', key)
+    reject('INVALID_SVG', field, translate('坐标超出转换预算。'), key)
   return result
 }
 function transform(value: string, key: string | null): Matrix {
@@ -75,7 +76,7 @@ function transform(value: string, key: string | null): Matrix {
   let end = 0
   for (const match of value.matchAll(pattern)) {
     if (value.slice(end, match.index).trim().replace(/,/g, ''))
-      reject('INVALID_SVG', 'transform', '变换语法不完整。', key)
+      reject('INVALID_SVG', 'transform', translate('变换语法不完整。'), key)
     const args = numbers(match[2], 'transform', key)
     let next: Matrix
     if (match[1] === 'translate' && [1, 2].includes(args.length))
@@ -97,11 +98,12 @@ function transform(value: string, key: string | null): Matrix {
           -args[1],
           -args[2],
         ])
-    } else reject('UNSUPPORTED_SYNTAX', 'transform', '当前原生映射不能表达该变换。', key)
+    } else reject('UNSUPPORTED_SYNTAX', 'transform', translate('当前原生映射不能表达该变换。'), key)
     matrix = multiply(matrix, next)
     end = match.index! + match[0].length
   }
-  if (value.slice(end).trim()) reject('INVALID_SVG', 'transform', '变换语法不完整。', key)
+  if (value.slice(end).trim())
+    reject('INVALID_SVG', 'transform', translate('变换语法不完整。'), key)
   return matrix
 }
 
@@ -153,9 +155,9 @@ function paint(node: Element, inherited: Record<string, string>, key: string | n
   if (textStyleNodes.has(node.localName)) for (const name of textAttributes) allowed.add(name)
   for (const attribute of Array.from(node.attributes)) {
     if (attribute.namespaceURI && attribute.name !== 'xmlns')
-      reject('UNSUPPORTED_SYNTAX', attribute.name, '不允许外部命名空间或资源引用。', key)
+      reject('UNSUPPORTED_SYNTAX', attribute.name, translate('不允许外部命名空间或资源引用。'), key)
     if (!allowed.has(attribute.name) && !renderingNeutralMetadata.has(attribute.name))
-      reject('UNSUPPORTED_SYNTAX', attribute.name, '该SVG属性尚未映射到原生对象。', key)
+      reject('UNSUPPORTED_SYNTAX', attribute.name, translate('该SVG属性尚未映射到原生对象。'), key)
     if (paintAttributes.has(attribute.name) || textAttributes.has(attribute.name))
       result[attribute.name] = attribute.value
   }
@@ -167,24 +169,24 @@ function paint(node: Element, inherited: Record<string, string>, key: string | n
       (!paintAttributes.has(name) && !textAttributes.has(name)) ||
       (textAttributes.has(name) && !textStyleNodes.has(node.localName))
     )
-      reject('UNSUPPORTED_SYNTAX', 'style', '仅允许已映射的局部绘制属性。', key)
+      reject('UNSUPPORTED_SYNTAX', 'style', translate('仅允许已映射的局部绘制属性。'), key)
     result[name] = pair[1].trim()
   }
   // SVG组透明度作用于合成结果，不能分摊到子对象，否则重叠画面会改变。
   if (['g', 'svg'].includes(node.localName) && result.opacity && Number(result.opacity) !== 1)
-    reject('UNSUPPORTED_SYNTAX', 'opacity', '组合透明度尚不能忠实映射。', key)
+    reject('UNSUPPORTED_SYNTAX', 'opacity', translate('组合透明度尚不能忠实映射。'), key)
   return result
 }
 function number(node: Element, name: string, key: string | null, fallback = 0) {
   const raw = node.getAttribute(name)
   if (raw === null) return fallback
   const result = numbers(raw, name, key)
-  if (result.length !== 1) reject('INVALID_SVG', name, '该属性只接受一个数值。', key)
+  if (result.length !== 1) reject('INVALID_SVG', name, translate('该属性只接受一个数值。'), key)
   return result[0]
 }
 function singleNumber(raw: string, field: string, key: string) {
   const values = numbers(raw, field, key)
-  if (values.length !== 1) reject('INVALID_SVG', field, '该属性只接受一个数值。', key)
+  if (values.length !== 1) reject('INVALID_SVG', field, translate('该属性只接受一个数值。'), key)
   return values[0]
 }
 function pathFor(node: Element, key: string): string {
@@ -196,10 +198,12 @@ function pathFor(node: Element, key: string): string {
         y = number(node, 'y', key),
         w = number(node, 'width', key),
         h = number(node, 'height', key)
-      if (w <= 0 || h <= 0) reject('INVALID_SVG', 'geometry', '矩形宽高必须大于零。', key)
+      if (w <= 0 || h <= 0)
+        reject('INVALID_SVG', 'geometry', translate('矩形宽高必须大于零。'), key)
       const rx = Math.min(number(node, 'rx', key, number(node, 'ry', key)), w / 2)
       const ry = Math.min(number(node, 'ry', key, rx), h / 2)
-      if (rx < 0 || ry < 0) reject('INVALID_SVG', 'geometry', '圆角半径不能为负数。', key)
+      if (rx < 0 || ry < 0)
+        reject('INVALID_SVG', 'geometry', translate('圆角半径不能为负数。'), key)
       return rx && ry
         ? `M${x + rx} ${y}H${x + w - rx}A${rx} ${ry} 0 0 1 ${x + w} ${y + ry}V${y + h - ry}A${rx} ${ry} 0 0 1 ${x + w - rx} ${y + h}H${x + rx}A${rx} ${ry} 0 0 1 ${x} ${y + h - ry}V${y + ry}A${rx} ${ry} 0 0 1 ${x + rx} ${y}Z`
         : `M${x} ${y}H${x + w}V${y + h}H${x}Z`
@@ -210,18 +214,19 @@ function pathFor(node: Element, key: string): string {
         y = number(node, 'cy', key)
       const rx = number(node, node.localName === 'circle' ? 'r' : 'rx', key)
       const ry = node.localName === 'circle' ? rx : number(node, 'ry', key)
-      if (rx <= 0 || ry <= 0) reject('INVALID_SVG', 'geometry', '椭圆半径必须大于零。', key)
+      if (rx <= 0 || ry <= 0)
+        reject('INVALID_SVG', 'geometry', translate('椭圆半径必须大于零。'), key)
       return `M${x - rx} ${y}A${rx} ${ry} 0 1 0 ${x + rx} ${y}A${rx} ${ry} 0 1 0 ${x - rx} ${y}Z`
     }
     case 'polygon':
     case 'polyline': {
       const coords = numbers(node.getAttribute('points') ?? '', 'points', key)
       if (coords.length < 4 || coords.length % 2)
-        reject('INVALID_SVG', 'points', '顶点必须是完整坐标对。', key)
+        reject('INVALID_SVG', 'points', translate('顶点必须是完整坐标对。'), key)
       return `M${coords[0]} ${coords[1]}${coords.slice(2).reduce((s, n, i) => s + (i % 2 ? ` ${n}` : `L${n}`), '')}${node.localName === 'polygon' ? 'Z' : ''}`
     }
     default:
-      return reject('UNSUPPORTED_OBJECT', 'kind', '该对象的原生映射尚未接通。', key)
+      return reject('UNSUPPORTED_OBJECT', 'kind', translate('该对象的原生映射尚未接通。'), key)
   }
 }
 function commands(path: SVGPathData, key: string): DocWritePathCommand[] {
@@ -253,22 +258,27 @@ function commands(path: SVGPathData, key: string): DocWritePathCommand[] {
           point: { x: c.x, y: c.y },
         }
       default:
-        return reject('UNSUPPORTED_SYNTAX', 'path', '路径没有规范化为完整有限命令。', key)
+        return reject(
+          'UNSUPPORTED_SYNTAX',
+          'path',
+          translate('路径没有规范化为完整有限命令。'),
+          key
+        )
     }
   })
 }
 function color(value: string, alpha: string | undefined, key: string | null): DocWriteColor {
   if (!/^#[a-f\d]{3,8}$/i.test(value) && !/^(?:rgba?\([\d\s.,%]+\)|[a-z]+)$/i.test(value))
-    reject('UNSUPPORTED_SYNTAX', 'color', '颜色不能包含URL、变量或外部引用。', key)
+    reject('UNSUPPORTED_SYNTAX', 'color', translate('颜色不能包含URL、变量或外部引用。'), key)
   const parsed = tinycolor(value)
-  if (!parsed.isValid()) reject('INVALID_SVG', 'color', '颜色无效。', key)
+  if (!parsed.isValid()) reject('INVALID_SVG', 'color', translate('颜色无效。'), key)
   const opacity = alpha === undefined ? 1 : Number(alpha)
   if (!Number.isFinite(opacity) || opacity < 0 || opacity > 1)
-    reject('INVALID_SVG', 'opacity', '透明度必须位于0到1之间。', key)
+    reject('INVALID_SVG', 'opacity', translate('透明度必须位于0到1之间。'), key)
   return { kind: 'srgb', value: parsed.toHexString(), alpha: parsed.getAlpha() * opacity }
 }
 function cssColor(value: DocWriteColor): string {
-  if (value.kind !== 'srgb') throw new Error('转换绘制颜色必须已解析')
+  if (value.kind !== 'srgb') throw new Error(translate('转换绘制颜色必须已解析'))
   return tinycolor(value.value).setAlpha(value.alpha).toRgbString()
 }
 function same(a: unknown, b: unknown): boolean {
@@ -327,13 +337,13 @@ export function draftDocument(draft: GeneratedPageDraft): DocumentModel {
 /** 已有页使用服务端同字体完整SVG证明；语义身份/逻辑框仍逐对象核对，不从软换行重建段落。 */
 function nativeEditPage(draft: GeneratedPageDraft, root: Element): ConvertedPage {
   if (draft.mode !== 'edit')
-    reject('SEMANTIC_MISMATCH', 'mode', '原生修改SVG不能作为未经核验的新页输入。')
+    reject('SEMANTIC_MISMATCH', 'mode', translate('原生修改SVG不能作为未经核验的新页输入。'))
   const page = draft.semanticPage
   const children = [...root.children].filter(
     (node) => node.getAttribute('data-background') !== 'true'
   )
   if (children.length !== page.elementOrder.length)
-    reject('IDENTITY_MISMATCH', 'elements', '完整SVG与原生对象数量不符。')
+    reject('IDENTITY_MISMATCH', 'elements', translate('完整SVG与原生对象数量不符。'))
   for (const [index, id] of page.elementOrder.entries()) {
     const element = page.elements.find((e) => e.elementId === id)!,
       node = children[index]
@@ -342,18 +352,18 @@ function nativeEditPage(draft: GeneratedPageDraft, root: Element): ConvertedPage
       node.localName !== 'g' ||
       node.id !== `n_${id}`
     )
-      reject('IDENTITY_MISMATCH', 'id', 'SVG必须逐对象绑定原始身份。')
+      reject('IDENTITY_MISMATCH', 'id', translate('SVG必须逐对象绑定原始身份。'))
     const box = numbers(node.getAttribute('data-box') ?? '', 'data-box', id),
       g = element.geometry
     if (!same(box, [0, 0, g.width, g.height]))
-      reject('SEMANTIC_MISMATCH', 'geometry', 'SVG逻辑框与候选语义不一致。', id)
+      reject('SEMANTIC_MISMATCH', 'geometry', translate('SVG逻辑框与候选语义不一致。'), id)
     const expected = transform(
       `translate(${g.x + g.width / 2} ${g.y + g.height / 2}) rotate(${g.rotation}) scale(${g.flipX ? -1 : 1} ${g.flipY ? -1 : 1}) translate(${-g.width / 2} ${-g.height / 2})`,
       id
     )
     const actual = transform(node.getAttribute('transform') ?? '', id)
     if (!actual.every((value, i) => close(value, expected[i])))
-      reject('SEMANTIC_MISMATCH', 'transform', 'SVG变换与候选语义不一致。', id)
+      reject('SEMANTIC_MISMATCH', 'transform', translate('SVG变换与候选语义不一致。'), id)
     const content =
       element.kind === 'text'
         ? element.content
@@ -365,7 +375,7 @@ function nativeEditPage(draft: GeneratedPageDraft, root: Element): ConvertedPage
         .flatMap((p) => p.runs.flatMap((r) => (r.kind === 'text' ? [r.text] : [])))
         .join('') ?? ''
     if ([...node.querySelectorAll('tspan')].map((n) => n.textContent ?? '').join('') !== text)
-      reject('SEMANTIC_MISMATCH', 'text', 'SVG全文与原生逻辑文字不一致。', id)
+      reject('SEMANTIC_MISMATCH', 'text', translate('SVG全文与原生逻辑文字不一致。'), id)
   }
   const view = toPptistDocument(draftDocument(draft), new Map(), draft.environment.pageSize.width)
   return {
@@ -395,7 +405,12 @@ interface SvgTextLine {
 function normalizeFamily(value: string, key: string | null): string {
   const family = value.trim().replace(/^['"]|['"]$/g, '')
   if (!family || /[,"]/u.test(family))
-    reject('UNSUPPORTED_SYNTAX', 'font-family', '字体名称必须唯一且不能包含回退列表。', key)
+    reject(
+      'UNSUPPORTED_SYNTAX',
+      'font-family',
+      translate('字体名称必须唯一且不能包含回退列表。'),
+      key
+    )
   return family
 }
 
@@ -407,7 +422,7 @@ function fontFamily(
   if (value?.kind === 'explicit') return normalizeFamily(value.fontFamily, key)
   const token = value?.kind === 'theme' ? value.token : 'minorEastAsian'
   const entry = theme.fonts.find((candidate) => candidate.token === token)
-  if (!entry) reject('SEMANTIC_MISMATCH', 'font', '主题缺少可用的文字字体。', key)
+  if (!entry) reject('SEMANTIC_MISMATCH', 'font', translate('主题缺少可用的文字字体。'), key)
   return normalizeFamily(entry.font.fontFamily, key)
 }
 
@@ -441,11 +456,11 @@ function textStyle(
   )
   if (!runs.length) return null
   const fallbackColor = theme.colors.find((entry) => entry.token === 'dk1')?.color
-  if (!fallbackColor) reject('SEMANTIC_MISMATCH', 'color', '主题缺少正文默认颜色。', key)
+  if (!fallbackColor) reject('SEMANTIC_MISMATCH', 'color', translate('主题缺少正文默认颜色。'), key)
   const resolve = (value: DocWriteColor) => {
     const resolved = resolveColor(value, key)
     if (resolved.kind !== 'srgb')
-      reject('UNSUPPORTED_OBJECT', 'color', '文字颜色尚未解析为SRGB。', key)
+      reject('UNSUPPORTED_OBJECT', 'color', translate('文字颜色尚未解析为SRGB。'), key)
     return color(resolved.value, String(resolved.alpha), key)
   }
   let result: ResolvedTextStyle | null = null
@@ -462,9 +477,14 @@ function textStyle(
         style.fontWeight !== null &&
         ![400, 700].includes(style.fontWeight))
     )
-      reject('UNSUPPORTED_OBJECT', 'text', '斜体、装饰、字距及基线和可变字体尚未接通。', key)
+      reject(
+        'UNSUPPORTED_OBJECT',
+        'text',
+        translate('斜体、装饰、字距及基线和可变字体尚未接通。'),
+        key
+      )
     const fontSize = style.fontSize ?? 16
-    if (!(fontSize > 0)) reject('INVALID_SVG', 'font-size', '文字字号必须大于零。', key)
+    if (!(fontSize > 0)) reject('INVALID_SVG', 'font-size', translate('文字字号必须大于零。'), key)
     const candidate = {
       fontSize,
       fontFamily: fontFamily(style.font, theme, key),
@@ -483,7 +503,7 @@ function textStyle(
       reject(
         'UNSUPPORTED_OBJECT',
         'text',
-        '同一文本对象暂只支持统一的字体、字号、字重和颜色。',
+        translate('同一文本对象暂只支持统一的字体、字号、字重和颜色。'),
         key
       )
     result = candidate
@@ -494,18 +514,23 @@ function textStyle(
       (alignment) => !['left', 'center', 'right'].includes(alignment) || alignment !== alignments[0]
     )
   )
-    reject('UNSUPPORTED_OBJECT', 'alignment', '同一文本对象暂只支持统一且有限的段落对齐。', key)
+    reject(
+      'UNSUPPORTED_OBJECT',
+      'alignment',
+      translate('同一文本对象暂只支持统一且有限的段落对齐。'),
+      key
+    )
   const lineHeights = paragraphs.map((paragraph) => {
     const spacing = paragraph.paragraphStyle.lineSpacing
     if (spacing && spacing.kind !== 'multiple')
-      reject('UNSUPPORTED_OBJECT', 'lineSpacing', '固定行距尚未接通文本几何转换。', key)
+      reject('UNSUPPORTED_OBJECT', 'lineSpacing', translate('固定行距尚未接通文本几何转换。'), key)
     const value = spacing?.kind === 'multiple' ? spacing.value : 1
-    if (!(value > 0)) reject('INVALID_SVG', 'lineSpacing', '行距必须大于零。', key)
+    if (!(value > 0)) reject('INVALID_SVG', 'lineSpacing', translate('行距必须大于零。'), key)
     return value
   })
   const lineHeight = lineHeights[0] ?? 1
   if (lineHeights.some((value) => !close(value, lineHeight)))
-    reject('UNSUPPORTED_OBJECT', 'lineSpacing', '同一文本对象的行距必须一致。', key)
+    reject('UNSUPPORTED_OBJECT', 'lineSpacing', translate('同一文本对象的行距必须一致。'), key)
   return {
     ...result!,
     alignment: alignments[0] as ResolvedTextStyle['alignment'],
@@ -555,15 +580,15 @@ function svgTextLines(
 ): SvgTextLine[] {
   const children = Array.from(node.children)
   if (children.some((child) => child.localName !== 'tspan' || child.children.length))
-    reject('UNSUPPORTED_OBJECT', 'text', '文字只能包含纯文本或单层tspan。', key)
+    reject('UNSUPPORTED_OBJECT', 'text', translate('文字只能包含纯文本或单层tspan。'), key)
   const directText = Array.from(node.childNodes).some(
     (child) => child.nodeType === Node.TEXT_NODE && !!child.textContent?.trim()
   )
   if (children.length && directText)
-    reject('UNSUPPORTED_OBJECT', 'text', '文字不能同时使用直接文本和tspan。', key)
+    reject('UNSUPPORTED_OBJECT', 'text', translate('文字不能同时使用直接文本和tspan。'), key)
   if (!children.length) {
     if (node.getAttribute('x') === null || node.getAttribute('y') === null)
-      reject('INVALID_SVG', 'text', '文字必须提供明确的x和y锚点。', key)
+      reject('INVALID_SVG', 'text', translate('文字必须提供明确的x和y锚点。'), key)
     return [
       {
         text: node.textContent ?? '',
@@ -575,11 +600,11 @@ function svgTextLines(
   }
   return children.map((child) => {
     if (child.getAttribute('transform') !== null)
-      reject('UNSUPPORTED_SYNTAX', 'transform', '暂不支持tspan局部变换。', key)
+      reject('UNSUPPORTED_SYNTAX', 'transform', translate('暂不支持tspan局部变换。'), key)
     const x = child.getAttribute('x') === null ? null : number(child, 'x', key)
     const y = child.getAttribute('y') === null ? null : number(child, 'y', key)
     if (x === null || y === null)
-      reject('INVALID_SVG', 'text', '每个tspan都必须明确x和y锚点。', key)
+      reject('INVALID_SVG', 'text', translate('每个tspan都必须明确x和y锚点。'), key)
     return { text: child.textContent ?? '', x, y, style: paint(child, inherited, key) }
   })
 }
@@ -587,28 +612,28 @@ function svgTextLines(
 /** SVG始终在惰性XML树中读取；只生成已验证的原生对象，绝不把原SVG插入页面或作为整页图片。 */
 export function convertPageDraft(draft: GeneratedPageDraft): ConvertedPage {
   if (publicValidator.check('GeneratedPageDraft', draft).length)
-    reject('SEMANTIC_MISMATCH', 'draft', '页面草稿不符合协议。')
+    reject('SEMANTIC_MISMATCH', 'draft', translate('页面草稿不符合协议。'))
   if (draft.capabilityVersion !== 'aippt-svg-v1')
-    reject('UNSUPPORTED_SYNTAX', 'capabilityVersion', '当前浏览器不支持该草稿能力版本。')
+    reject('UNSUPPORTED_SYNTAX', 'capabilityVersion', translate('当前浏览器不支持该草稿能力版本。'))
   const resolveColor = (value: DocWriteColor, key: string | null): DocWriteColor => {
     if (value.kind === 'srgb') return value
     const resolved = draft.environment.theme.colors.find(
       (entry) => entry.token === value.token
     )?.color
     if (!resolved || value.transforms.length)
-      reject('UNSUPPORTED_OBJECT', 'color', '主题颜色的变换尚未完成原生映射。', key)
+      reject('UNSUPPORTED_OBJECT', 'color', translate('主题颜色的变换尚未完成原生映射。'), key)
     return resolved
   }
   const previewColor = (value: DocWriteColor, key: string | null = null) =>
     cssColor(resolveColor(value, key))
   if (/<!DOCTYPE|<!ENTITY|<\?xml-stylesheet/i.test(draft.svgMarkup))
-    reject('INVALID_SVG', 'svgMarkup', 'SVG不能声明DTD、实体或外部样式表。')
+    reject('INVALID_SVG', 'svgMarkup', translate('SVG不能声明DTD、实体或外部样式表。'))
   if (new TextEncoder().encode(draft.svgMarkup).byteLength > 8000000)
-    reject('INVALID_SVG', 'svgMarkup', 'SVG超出当前字节预算。')
+    reject('INVALID_SVG', 'svgMarkup', translate('SVG超出当前字节预算。'))
   let starts = 0
   const nodes = draft.svgMarkup.matchAll(/<[A-Za-z_]/g)
   while (!nodes.next().done) {
-    if (++starts > 20001) reject('INVALID_SVG', 'svgMarkup', 'SVG超出解析节点预算。')
+    if (++starts > 20001) reject('INVALID_SVG', 'svgMarkup', translate('SVG超出解析节点预算。'))
   }
   const xml = new DOMParser().parseFromString(draft.svgMarkup, 'image/svg+xml')
   const root = xml.documentElement
@@ -617,9 +642,9 @@ export function convertPageDraft(draft: GeneratedPageDraft): ConvertedPage {
     root.localName !== 'svg' ||
     root.namespaceURI !== 'http://www.w3.org/2000/svg'
   )
-    reject('INVALID_SVG', 'svgMarkup', 'SVG文档不完整或命名空间错误。')
+    reject('INVALID_SVG', 'svgMarkup', translate('SVG文档不完整或命名空间错误。'))
   if (root.querySelectorAll('*').length > 20000)
-    reject('INVALID_SVG', 'svgMarkup', 'SVG超出当前节点或字节预算。')
+    reject('INVALID_SVG', 'svgMarkup', translate('SVG超出当前节点或字节预算。'))
   if (root.getAttribute('data-native-model') === 'page-svg-v1') {
     // 惰性XML也须完整拒绝活动内容，不能因为来自服务器就直接插入SVG。
     for (const node of [root, ...root.querySelectorAll('*')]) {
@@ -632,11 +657,11 @@ export function convertPageDraft(draft: GeneratedPageDraft): ConvertedPage {
             (/(?:https?:|javascript:|data:|file:|url\()/i.test(a.value) && a.name !== 'xmlns')
         )
       )
-        reject('INVALID_SVG', 'svgMarkup', '修改SVG包含活动内容或未映射节点。')
+        reject('INVALID_SVG', 'svgMarkup', translate('修改SVG包含活动内容或未映射节点。'))
     }
     const vb = numbers(root.getAttribute('viewBox') ?? '', 'viewBox', null)
     if (!same(vb, [0, 0, draft.environment.pageSize.width, draft.environment.pageSize.height]))
-      reject('SEMANTIC_MISMATCH', 'viewBox', '修改SVG尺寸与固定环境不符。')
+      reject('SEMANTIC_MISMATCH', 'viewBox', translate('修改SVG尺寸与固定环境不符。'))
     return nativeEditPage(draft, root)
   }
   const vb = numbers(root.getAttribute('viewBox') ?? '', 'viewBox', null)
@@ -646,33 +671,34 @@ export function convertPageDraft(draft: GeneratedPageDraft): ConvertedPage {
     ![width, height].every((n) => Number.isFinite(n) && n > 0 && n * 2 <= 16384) ||
     width * height * 4 > 40000000
   )
-    reject('INVALID_PREVIEW', 'pageSize', '页面超出当前浏览器预览画布或4000万像素预算。')
+    reject('INVALID_PREVIEW', 'pageSize', translate('页面超出当前浏览器预览画布或4000万像素预算。'))
   if (vb.length !== 4 || vb[2] <= 0 || vb[3] <= 0 || !close(vb[2] / vb[3], width / height))
-    reject('INVALID_SVG', 'viewBox', 'SVG页面比例与固定文稿尺寸不一致。')
+    reject('INVALID_SVG', 'viewBox', translate('SVG页面比例与固定文稿尺寸不一致。'))
   const ratio = width / vb[2],
     base: Matrix = [ratio, 0, 0, ratio, -vb[0] * ratio, -vb[1] * ratio]
   const page: DocumentPage = JSON.parse(JSON.stringify(draft.semanticPage))
-  if (page.slideId !== draft.slideId) reject('IDENTITY_MISMATCH', 'slideId', '草稿页身份不一致。')
+  if (page.slideId !== draft.slideId)
+    reject('IDENTITY_MISMATCH', 'slideId', translate('草稿页身份不一致。'))
   // 母版/布局尚未完成合并时，不能把页面正文假称为包含完整继承外观的预览。
   if (
     page.layoutRef ||
     draft.environment.masterBindings.length ||
     draft.environment.layoutBindings.length
   )
-    reject('UNSUPPORTED_OBJECT', 'layoutRef', '模板继承的原生视图尚未接通。')
+    reject('UNSUPPORTED_OBJECT', 'layoutRef', translate('模板继承的原生视图尚未接通。'))
   if (page.background && page.background.kind !== 'solid' && page.background.kind !== 'none')
-    reject('UNSUPPORTED_OBJECT', 'background', '该背景尚未映射到原生视图。')
+    reject('UNSUPPORTED_OBJECT', 'background', translate('该背景尚未映射到原生视图。'))
   const bindings = new Map<string, { id: string; key: string }>(),
     keys = new Set<string>(),
     businessIds = new Set<string>()
   for (const entry of draft.identityMap) {
     if (keys.has(entry.localKey) || businessIds.has(entry.businessId))
-      reject('IDENTITY_MISMATCH', 'identityMap', '草稿身份映射重复。', entry.localKey)
+      reject('IDENTITY_MISMATCH', 'identityMap', translate('草稿身份映射重复。'), entry.localKey)
     keys.add(entry.localKey)
     businessIds.add(entry.businessId)
     if (entry.svgNodeId && entry.role === 'element') {
       if (bindings.has(entry.svgNodeId))
-        reject('IDENTITY_MISMATCH', 'svgNodeId', 'SVG可视节点重复绑定。', entry.localKey)
+        reject('IDENTITY_MISMATCH', 'svgNodeId', translate('SVG可视节点重复绑定。'), entry.localKey)
       bindings.set(entry.svgNodeId, { id: entry.businessId, key: entry.localKey })
     }
   }
@@ -683,7 +709,7 @@ export function convertPageDraft(draft: GeneratedPageDraft): ConvertedPage {
     new Set(page.elementOrder).size !== elements.size ||
     page.elementOrder.some((id) => !elements.has(id))
   )
-    reject('IDENTITY_MISMATCH', 'elementOrder', '页面顺序与对象身份不一致。')
+    reject('IDENTITY_MISMATCH', 'elementOrder', translate('页面顺序与对象身份不一致。'))
   const seenNodes = new Set<string>(),
     consumed = new Set<string>(),
     visualOrder: string[] = []
@@ -695,11 +721,17 @@ export function convertPageDraft(draft: GeneratedPageDraft): ConvertedPage {
   ) => {
     const binding = bindings.get(node.id),
       key = binding?.key ?? node.id ?? null
-    if (depth > 64) reject('INVALID_SVG', 'nodes', 'SVG嵌套超过转换预算。', key)
+    if (depth > 64) reject('INVALID_SVG', 'nodes', translate('SVG嵌套超过转换预算。'), key)
     if (node.namespaceURI !== 'http://www.w3.org/2000/svg' || (depth && node.localName === 'svg'))
-      reject('UNSUPPORTED_SYNTAX', 'node', '不能嵌入其他命名空间或第二个页面坐标空间。', key)
+      reject(
+        'UNSUPPORTED_SYNTAX',
+        'node',
+        translate('不能嵌入其他命名空间或第二个页面坐标空间。'),
+        key
+      )
     if (node.id) {
-      if (seenNodes.has(node.id)) reject('IDENTITY_MISMATCH', 'id', 'SVG节点ID重复。', key)
+      if (seenNodes.has(node.id))
+        reject('IDENTITY_MISMATCH', 'id', translate('SVG节点ID重复。'), key)
       seenNodes.add(node.id)
     }
     if (
@@ -718,32 +750,44 @@ export function convertPageDraft(draft: GeneratedPageDraft): ConvertedPage {
         'image',
       ].includes(node.localName)
     )
-      reject('UNSUPPORTED_SYNTAX', 'node', 'SVG包含未映射节点。', key)
+      reject('UNSUPPORTED_SYNTAX', 'node', translate('SVG包含未映射节点。'), key)
     const styles = paint(node, inherited, key),
       matrix = multiply(parent, transform(node.getAttribute('transform') ?? '', key))
     if (node.localName === 'svg' || node.localName === 'g') {
       if (binding)
-        reject('UNSUPPORTED_OBJECT', 'group', '原生组合、表格或图表语义组尚未接通。', key)
+        reject(
+          'UNSUPPORTED_OBJECT',
+          'group',
+          translate('原生组合、表格或图表语义组尚未接通。'),
+          key
+        )
       for (const child of Array.from(node.childNodes)) {
         if (child.nodeType === Node.ELEMENT_NODE) visit(child as Element, matrix, styles, depth + 1)
         else if (child.nodeType !== Node.COMMENT_NODE && child.textContent?.trim())
-          reject('INVALID_SVG', 'nodes', '几何组不能包含游离文字。', key)
+          reject('INVALID_SVG', 'nodes', translate('几何组不能包含游离文字。'), key)
       }
       return
     }
     if (!binding || !elements.has(binding.id) || consumed.has(binding.id))
-      reject('IDENTITY_MISMATCH', 'identityMap', '可视对象必须唯一绑定本页已登记对象。', key)
+      reject(
+        'IDENTITY_MISMATCH',
+        'identityMap',
+        translate('可视对象必须唯一绑定本页已登记对象。'),
+        key
+      )
     const element = elements.get(binding.id)!
     if (element.kind === 'shape' && element.content.text)
       reject(
         'UNSUPPORTED_OBJECT',
         'shape.text',
-        '形状内文字尚未接通原生转换；请把文字拆成独立kind=text元素，并各自绑定SVG文字节点。',
+        translate(
+          '形状内文字尚未接通原生转换；请把文字拆成独立kind=text元素，并各自绑定SVG文字节点。'
+        ),
         key
       )
     if (element.kind === 'text') {
       if (node.localName !== 'text' || element.parentId || hasOriginRef(element))
-        reject('SEMANTIC_MISMATCH', 'kind', '文本对象必须唯一绑定SVG文字叶子节点。', key)
+        reject('SEMANTIC_MISMATCH', 'kind', translate('文本对象必须唯一绑定SVG文字叶子节点。'), key)
       // 纯色文本框背景已有PPTist投影、保存及导出字段，沿原语义保留即可，
       // 不能因其他文字特效尚未映射而一并拒绝原生已支持的fill。
       if (
@@ -752,17 +796,22 @@ export function convertPageDraft(draft: GeneratedPageDraft): ConvertedPage {
         element.style.shadow ||
         (element.style.opacity ?? 1) !== 1
       )
-        reject('UNSUPPORTED_OBJECT', 'style', '文本对象渐变背景、描边、阴影和透明度尚未接通。', key)
+        reject(
+          'UNSUPPORTED_OBJECT',
+          'style',
+          translate('文本对象渐变背景、描边、阴影和透明度尚未接通。'),
+          key
+        )
       if (element.content.textFrame.direction !== 'horizontal')
-        reject('UNSUPPORTED_OBJECT', 'direction', '竖排文字尚未接通原生转换。', key)
+        reject('UNSUPPORTED_OBJECT', 'direction', translate('竖排文字尚未接通原生转换。'), key)
       const style = textStyle(element, draft.environment.theme, key, resolveColor)
-      if (!style) reject('INVALID_SVG', 'text', '文本对象缺少可转换的文字run。', key)
+      if (!style) reject('INVALID_SVG', 'text', translate('文本对象缺少可转换的文字run。'), key)
       const lines = svgTextLines(node, key, styles)
       if (lines.length < semanticLineCount(element))
         reject(
           'SEMANTIC_MISMATCH',
           'text',
-          'SVG文字行数少于语义段落或硬换行数，不能把多段文字压成一行。',
+          translate('SVG文字行数少于语义段落或硬换行数，不能把多段文字压成一行。'),
           key
         )
       if (
@@ -771,7 +820,7 @@ export function convertPageDraft(draft: GeneratedPageDraft): ConvertedPage {
           .join('')
           .trim() !== textValue(element).replace(/\r?\n/g, '').trim()
       )
-        reject('SEMANTIC_MISMATCH', 'text', 'SVG全文与语义文字不一致。', key)
+        reject('SEMANTIC_MISMATCH', 'text', translate('SVG全文与语义文字不一致。'), key)
       const sx = Math.hypot(matrix[0], matrix[1]),
         sy = Math.hypot(matrix[2], matrix[3])
       if (
@@ -781,32 +830,37 @@ export function convertPageDraft(draft: GeneratedPageDraft): ConvertedPage {
         matrix[0] <= 0 ||
         !close(sx, sy)
       )
-        reject('UNSUPPORTED_SYNTAX', 'transform', '文本只支持等比缩放和平移。', key)
+        reject('UNSUPPORTED_SYNTAX', 'transform', translate('文本只支持等比缩放和平移。'), key)
       const anchors = new Set(lines.map((line) => line.style['text-anchor'] ?? 'start'))
       if (anchors.size !== 1)
-        reject('UNSUPPORTED_OBJECT', 'text-anchor', '多行文字必须使用同一锚点。', key)
+        reject('UNSUPPORTED_OBJECT', 'text-anchor', translate('多行文字必须使用同一锚点。'), key)
       const anchor = [...anchors][0]
       if (!['start', 'middle', 'end'].includes(anchor))
-        reject('UNSUPPORTED_SYNTAX', 'text-anchor', '文字锚点尚未完成映射。', key)
+        reject('UNSUPPORTED_SYNTAX', 'text-anchor', translate('文字锚点尚未完成映射。'), key)
       const alignment = anchor === 'middle' ? 'center' : anchor === 'end' ? 'right' : 'left'
       if (style.alignment !== alignment)
-        reject('SEMANTIC_MISMATCH', 'alignment', 'SVG文字锚点与语义段落对齐不一致。', key)
+        reject(
+          'SEMANTIC_MISMATCH',
+          'alignment',
+          translate('SVG文字锚点与语义段落对齐不一致。'),
+          key
+        )
       if (new Set(lines.map((line) => line.x)).size > 1)
-        reject('UNSUPPORTED_OBJECT', 'text', '多行文字暂不支持不同x锚点。', key)
+        reject('UNSUPPORTED_OBJECT', 'text', translate('多行文字暂不支持不同x锚点。'), key)
       if (lines.some((line, index) => index && line.y <= lines[index - 1].y))
-        reject('UNSUPPORTED_OBJECT', 'text', '多行文字基线必须按阅读顺序递增。', key)
+        reject('UNSUPPORTED_OBJECT', 'text', translate('多行文字基线必须按阅读顺序递增。'), key)
       for (const line of lines) {
         const rawSize = line.style['font-size']
         if (rawSize === undefined)
-          reject('INVALID_SVG', 'font-size', 'SVG文字必须显式声明字号。', key)
+          reject('INVALID_SVG', 'font-size', translate('SVG文字必须显式声明字号。'), key)
         const svgSize = singleNumber(rawSize, 'font-size', key)
         if (!(svgSize > 0) || !close(svgSize * sx, style.fontSize))
-          reject('SEMANTIC_MISMATCH', 'font-size', 'SVG字号与语义run字号不一致。', key)
+          reject('SEMANTIC_MISMATCH', 'font-size', translate('SVG字号与语义run字号不一致。'), key)
         const rawFamily = line.style['font-family']
         if (rawFamily === undefined)
-          reject('INVALID_SVG', 'font-family', 'SVG文字必须显式声明字体。', key)
+          reject('INVALID_SVG', 'font-family', translate('SVG文字必须显式声明字体。'), key)
         if (normalizeFamily(rawFamily, key) !== style.fontFamily)
-          reject('SEMANTIC_MISMATCH', 'font-family', 'SVG字体与语义run字体不一致。', key)
+          reject('SEMANTIC_MISMATCH', 'font-family', translate('SVG字体与语义run字体不一致。'), key)
         const rawWeight = line.style['font-weight']
         const weight =
           rawWeight === undefined || rawWeight === 'normal'
@@ -815,22 +869,22 @@ export function convertPageDraft(draft: GeneratedPageDraft): ConvertedPage {
               ? 700
               : Number(rawWeight)
         if (![400, 700].includes(weight) || (weight === 700) !== style.bold)
-          reject('SEMANTIC_MISMATCH', 'font-weight', 'SVG字重与语义run字重不一致。', key)
+          reject('SEMANTIC_MISMATCH', 'font-weight', translate('SVG字重与语义run字重不一致。'), key)
         const opacity = line.style.opacity === undefined ? 1 : Number(line.style.opacity)
         if (!Number.isFinite(opacity) || opacity !== 1)
-          reject('UNSUPPORTED_OBJECT', 'opacity', '文字局部透明度尚未接通。', key)
+          reject('UNSUPPORTED_OBJECT', 'opacity', translate('文字局部透明度尚未接通。'), key)
         if (line.style.stroke && line.style.stroke !== 'none')
-          reject('UNSUPPORTED_OBJECT', 'stroke', '文字描边尚未接通原生转换。', key)
+          reject('UNSUPPORTED_OBJECT', 'stroke', translate('文字描边尚未接通原生转换。'), key)
         const fill = color(line.style.fill ?? '#000000', line.style['fill-opacity'], key)
         if (!same(fill, style.color))
-          reject('SEMANTIC_MISMATCH', 'fill', 'SVG文字颜色与语义run颜色不一致。', key)
+          reject('SEMANTIC_MISMATCH', 'fill', translate('SVG文字颜色与语义run颜色不一致。'), key)
       }
       const width = Math.max(
         ...lines.map(
           (line) => measureText(line.text, style.fontSize, style.fontFamily, style.bold).width
         )
       )
-      if (!(width > 0)) reject('INVALID_SVG', 'text', '文字必须包含可测量内容。', key)
+      if (!(width > 0)) reject('INVALID_SVG', 'text', translate('文字必须包含可测量内容。'), key)
       const firstBaseline = matrix[3] * lines[0].y + matrix[5]
       const lastBaseline = matrix[3] * lines[lines.length - 1].y + matrix[5]
       const metrics = measureText(lines[0].text, style.fontSize, style.fontFamily, style.bold)
@@ -847,7 +901,7 @@ export function convertPageDraft(draft: GeneratedPageDraft): ConvertedPage {
         flipY: false,
       }
       if (element.protection.geometry && !same(element.geometry, geometry))
-        reject('OUT_OF_SCOPE', 'geometry', '转换会改变受保护的文本几何。', key)
+        reject('OUT_OF_SCOPE', 'geometry', translate('转换会改变受保护的文本几何。'), key)
       const nextFrame = {
         ...element.content.textFrame,
         margins: { left: 0, top: 0, right: 0, bottom: 0 },
@@ -855,7 +909,7 @@ export function convertPageDraft(draft: GeneratedPageDraft): ConvertedPage {
         direction: 'horizontal' as const,
       }
       if (element.protection.content && !same(element.content.textFrame, nextFrame))
-        reject('OUT_OF_SCOPE', 'content', '转换会改变受保护的文本排版。', key)
+        reject('OUT_OF_SCOPE', 'content', translate('转换会改变受保护的文本排版。'), key)
       element.geometry = geometry
       element.content = { ...element.content, textFrame: nextFrame }
       consumed.add(element.elementId)
@@ -863,13 +917,18 @@ export function convertPageDraft(draft: GeneratedPageDraft): ConvertedPage {
       return
     }
     if (element.kind !== 'shape' || element.parentId || hasOriginRef(element))
-      reject('UNSUPPORTED_OBJECT', 'kind', '该对象或继承关系尚未完成原生映射。', key)
+      reject('UNSUPPORTED_OBJECT', 'kind', translate('该对象或继承关系尚未完成原生映射。'), key)
     if (node.children.length || node.textContent?.trim())
-      reject('SEMANTIC_MISMATCH', 'nodes', '普通几何对象不能隐藏额外可视内容。', key)
+      reject('SEMANTIC_MISMATCH', 'nodes', translate('普通几何对象不能隐藏额外可视内容。'), key)
     const sx = Math.hypot(matrix[0], matrix[1]),
       sy = Math.hypot(matrix[2], matrix[3])
     if (!sx || !sy || !close(matrix[0] * matrix[2] + matrix[1] * matrix[3], 0) || !close(sx, sy))
-      reject('UNSUPPORTED_SYNTAX', 'transform', '倾斜或非等比变换尚不能忠实映射描边。', key)
+      reject(
+        'UNSUPPORTED_SYNTAX',
+        'transform',
+        translate('倾斜或非等比变换尚不能忠实映射描边。'),
+        key
+      )
     let path: SVGPathData
     try {
       const rawPath = pathFor(node, binding.key)
@@ -877,13 +936,14 @@ export function convertPageDraft(draft: GeneratedPageDraft): ConvertedPage {
         rawPath.length > 400000 ||
         (rawPath.match(/[+-]?(?:\d+\.?\d*|\.\d+)(?:e[+-]?\d+)?/gi)?.length ?? 0) > 70000
       )
-        reject('INVALID_SVG', 'path', '单对象路径超出解析预算。', key)
+        reject('INVALID_SVG', 'path', translate('单对象路径超出解析预算。'), key)
       path = new SVGPathData(rawPath).toAbs().normalizeHVZ(false, true, true).normalizeST()
     } catch (error) {
       if (error instanceof PageConversionError) throw error
-      return reject('INVALID_SVG', 'path', 'SVG路径无效。', key)
+      return reject('INVALID_SVG', 'path', translate('SVG路径无效。'), key)
     }
-    if (path.commands.length > 10000) reject('INVALID_SVG', 'path', '单对象路径超出命令预算。', key)
+    if (path.commands.length > 10000)
+      reject('INVALID_SVG', 'path', translate('单对象路径超出命令预算。'), key)
     if (
       path.commands.some((command) =>
         Object.values(command).some(
@@ -891,12 +951,12 @@ export function convertPageDraft(draft: GeneratedPageDraft): ConvertedPage {
         )
       )
     )
-      reject('INVALID_SVG', 'path', '路径坐标超出有限数值预算。', key)
+      reject('INVALID_SVG', 'path', translate('路径坐标超出有限数值预算。'), key)
     const bounds = path.getBounds(),
       w = bounds.maxX - bounds.minX,
       h = bounds.maxY - bounds.minY
     if (![bounds.minX, bounds.minY, w, h].every(Number.isFinite) || w <= 0 || h <= 0)
-      reject('UNSUPPORTED_OBJECT', 'geometry', '零尺寸路径需要专用线对象映射。', key)
+      reject('UNSUPPORTED_OBJECT', 'geometry', translate('零尺寸路径需要专用线对象映射。'), key)
     const cx = bounds.minX + w / 2,
       cy = bounds.minY + h / 2
     const centerX = matrix[0] * cx + matrix[2] * cy + matrix[4],
@@ -914,7 +974,12 @@ export function convertPageDraft(draft: GeneratedPageDraft): ConvertedPage {
     path.translate(-bounds.minX, -bounds.minY)
     const fillRule = styles['fill-rule'] ?? 'nonzero'
     if (fillRule !== 'nonzero')
-      reject('UNSUPPORTED_SYNTAX', 'fill-rule', 'evenodd尚未完成原生编辑与导出映射。', key)
+      reject(
+        'UNSUPPORTED_SYNTAX',
+        'fill-rule',
+        translate('evenodd尚未完成原生编辑与导出映射。'),
+        key
+      )
     let source: DocWriteShapeContent['geometrySource'] = {
       kind: 'path' as const,
       viewBox: { x: 0, y: 0, width: w, height: h },
@@ -936,7 +1001,7 @@ export function convertPageDraft(draft: GeneratedPageDraft): ConvertedPage {
       element.protection.geometry &&
       (!same(element.geometry, geometry) || !same(element.content.geometrySource, source))
     )
-      reject('OUT_OF_SCOPE', 'geometry', '转换会改变受保护的几何。', key)
+      reject('OUT_OF_SCOPE', 'geometry', translate('转换会改变受保护的几何。'), key)
     const fill =
       styles.fill === 'none'
         ? { kind: 'none' as const }
@@ -948,7 +1013,7 @@ export function convertPageDraft(draft: GeneratedPageDraft): ConvertedPage {
       styles['stroke-width'] === undefined
         ? 1
         : singleNumber(styles['stroke-width'], 'stroke-width', binding.key)
-    if (strokeWidth < 0) reject('INVALID_SVG', 'stroke-width', '描边宽度不能为负。', key)
+    if (strokeWidth < 0) reject('INVALID_SVG', 'stroke-width', translate('描边宽度不能为负。'), key)
     const line =
       !styles.stroke || styles.stroke === 'none' || !strokeWidth
         ? null
@@ -965,10 +1030,15 @@ export function convertPageDraft(draft: GeneratedPageDraft): ConvertedPage {
         (styles['stroke-linecap'] ?? 'butt') !== 'butt' ||
         (styles['stroke-miterlimit'] ?? '4') !== '8')
     )
-      reject('UNSUPPORTED_SYNTAX', 'stroke', '该描边端点、连接或斜接限制尚未完成原生映射。', key)
+      reject(
+        'UNSUPPORTED_SYNTAX',
+        'stroke',
+        translate('该描边端点、连接或斜接限制尚未完成原生映射。'),
+        key
+      )
     const opacity = styles.opacity === undefined ? 1 : Number(styles.opacity)
     if (!Number.isFinite(opacity) || opacity < 0 || opacity > 1)
-      reject('INVALID_SVG', 'opacity', '对象透明度无效。', key)
+      reject('INVALID_SVG', 'opacity', translate('对象透明度无效。'), key)
     const style = { fill, line, opacity, shadow: null }
     // 视觉色值相同仍保留原主题引用，不能把未修改的继承关系摊平成局部RGB覆盖。
     const expectedFill = element.style.fill
@@ -988,7 +1058,7 @@ export function convertPageDraft(draft: GeneratedPageDraft): ConvertedPage {
       element.protection.style &&
       (!same(element.style, style) || !same(element.content.geometrySource, source))
     )
-      reject('OUT_OF_SCOPE', 'style', '转换会改变受保护的样式。', key)
+      reject('OUT_OF_SCOPE', 'style', translate('转换会改变受保护的样式。'), key)
     // 永久对象只变更允许的视觉字段，所有来源/保护/子身份仍来自服务器语义。
     if (!same(element.geometry, geometry)) element.geometry = geometry
     if (!same(element.content.geometrySource, source)) element.content.geometrySource = source
@@ -1002,9 +1072,13 @@ export function convertPageDraft(draft: GeneratedPageDraft): ConvertedPage {
     visualOrder.length !== page.elementOrder.length ||
     visualOrder.some((id, index) => id !== page.elementOrder[index])
   )
-    reject('SEMANTIC_MISMATCH', 'elementOrder', 'SVG可视内容、对象范围或堆叠顺序与语义不一致。')
+    reject(
+      'SEMANTIC_MISMATCH',
+      'elementOrder',
+      translate('SVG可视内容、对象范围或堆叠顺序与语义不一致。')
+    )
   if (publicValidator.check('DocumentPage', page).length)
-    reject('SEMANTIC_MISMATCH', 'page', '转换后的页面不符合权威模型协议。')
+    reject('SEMANTIC_MISMATCH', 'page', translate('转换后的页面不符合权威模型协议。'))
   try {
     // 形状和文本统一走既有PPTist投影，避免转换器另维护一份不完整的Slide字段。
     const view = toPptistDocument(draftDocument({ ...draft, semanticPage: page }), new Map(), width)
@@ -1013,7 +1087,7 @@ export function convertPageDraft(draft: GeneratedPageDraft): ConvertedPage {
     return reject(
       'UNSUPPORTED_OBJECT',
       'page',
-      error instanceof Error ? error.message : '转换为原生页面失败。'
+      error instanceof Error ? error.message : translate('转换为原生页面失败。')
     )
   }
 }

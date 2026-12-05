@@ -1,3 +1,4 @@
+import { translate } from '../shared/messages'
 import { defineStore } from 'pinia'
 import { ref } from 'vue'
 import type {
@@ -9,17 +10,6 @@ import type {
 } from '@aippt/protocol/types'
 import { api, ApiError } from '../shared/api'
 import { clientRuntime } from '../shared/runtime-protocol'
-import { clearDeckCreateRecovery } from '../workbench/deck-create-recovery'
-import { clearDeckLifecycleRecovery } from '../workbench/deck-lifecycle-recovery'
-import { clearImageSearchRecovery } from '../knowledge/image-search-recovery'
-import { clearSourcePolicyRecovery } from '../knowledge/source-policy-recovery'
-import { clearTopicCreation } from '../workbench/topic-creation-recovery'
-import { clearKnowledgeCommands } from '../knowledge/knowledge-command-recovery'
-import { clearKnowledgeCreations } from '../knowledge/knowledge-create-recovery'
-import { clearTaskControls } from '../tasks/task-command-recovery'
-import { clearScheduleCreation } from '../tasks/schedule-create-recovery'
-import { clearAuthoringRecovery } from '../authoring/authoring-recovery'
-import { removeTemplateImport } from '../templates/template-import-recovery'
 
 export const useSession = defineStore('product-session', () => {
   const me = ref<Me | null>(null),
@@ -35,7 +25,7 @@ export const useSession = defineStore('product-session', () => {
     // 保留已挂载编辑器，让协议阻断流程先完成本地落盘。
     if (clientRuntime.state.blocked) return
     if (!(failure instanceof ApiError) || failure.status !== 401)
-      error.value = failure instanceof Error ? failure.message : '会话读取失败'
+      error.value = failure instanceof Error ? failure.message : translate('会话读取失败')
     me.value = null
     workspaces.value = []
     workspaceCursor.value = null
@@ -95,7 +85,7 @@ export const useSession = defineStore('product-session', () => {
       workspaceCursor.value = page.nextCursor
     } catch (failure) {
       if (teams === teamRead)
-        error.value = failure instanceof Error ? failure.message : '团队列表读取失败'
+        error.value = failure instanceof Error ? failure.message : translate('团队列表读取失败')
     } finally {
       busy.value = false
     }
@@ -116,7 +106,7 @@ export const useSession = defineStore('product-session', () => {
       ).data
       window.location.assign(redirect.redirectUrl)
     } catch (failure) {
-      error.value = failure instanceof Error ? failure.message : '登录启动失败'
+      error.value = failure instanceof Error ? failure.message : translate('登录启动失败')
       busy.value = false
     }
   }
@@ -150,7 +140,7 @@ export const useSession = defineStore('product-session', () => {
         if (me.value?.user.id !== ownerId) await clearPrivatePreview(ownerId)
         return
       }
-      error.value = failure instanceof Error ? failure.message : '退出失败'
+      error.value = failure instanceof Error ? failure.message : translate('退出失败')
     } finally {
       busy.value = false
     }
@@ -171,7 +161,7 @@ export const useSession = defineStore('product-session', () => {
       // 本地登录签发同一Cookie，立即复核现有用户权限及团队，不调用组织身份服务。
       await restore()
     } catch (failure) {
-      error.value = failure instanceof Error ? failure.message : '账号密码登录失败'
+      error.value = failure instanceof Error ? failure.message : translate('账号密码登录失败')
     } finally {
       busy.value = false
     }
@@ -180,20 +170,41 @@ export const useSession = defineStore('product-session', () => {
     if (!ownerId) return
     try {
       // 身份先撤掉，页面同步失去写入资格，再清理账号隔离的私密预览和原请求。
+      // 清理模块在退出时加载，避免登录首屏提前下载所有业务的恢复存储。
       const results = await Promise.allSettled([
-        Promise.resolve().then(() => clearDeckCreateRecovery(ownerId)),
-        Promise.resolve().then(() => clearTopicCreation(ownerId)),
-        Promise.resolve().then(() => clearDeckLifecycleRecovery(ownerId)),
-        Promise.resolve().then(() => clearImageSearchRecovery(ownerId)),
-        Promise.resolve().then(() => clearSourcePolicyRecovery(ownerId)),
-        Promise.resolve().then(() => clearKnowledgeCommands(ownerId)),
-        Promise.resolve().then(() => clearKnowledgeCreations(ownerId)),
-        Promise.resolve().then(() => clearTaskControls(ownerId)),
-        Promise.resolve().then(() => clearScheduleCreation(ownerId)),
+        import('../workbench/deck-create-recovery').then(({ clearDeckCreateRecovery }) =>
+          clearDeckCreateRecovery(ownerId)
+        ),
+        import('../workbench/topic-creation-recovery').then(({ clearTopicCreation }) =>
+          clearTopicCreation(ownerId)
+        ),
+        import('../workbench/deck-lifecycle-recovery').then(({ clearDeckLifecycleRecovery }) =>
+          clearDeckLifecycleRecovery(ownerId)
+        ),
+        import('../knowledge/image-search-recovery').then(({ clearImageSearchRecovery }) =>
+          clearImageSearchRecovery(ownerId)
+        ),
+        import('../knowledge/source-policy-recovery').then(({ clearSourcePolicyRecovery }) =>
+          clearSourcePolicyRecovery(ownerId)
+        ),
+        import('../knowledge/knowledge-command-recovery').then(({ clearKnowledgeCommands }) =>
+          clearKnowledgeCommands(ownerId)
+        ),
+        import('../knowledge/knowledge-create-recovery').then(({ clearKnowledgeCreations }) =>
+          clearKnowledgeCreations(ownerId)
+        ),
+        import('../tasks/task-command-recovery').then(({ clearTaskControls }) =>
+          clearTaskControls(ownerId)
+        ),
+        import('../tasks/schedule-create-recovery').then(({ clearScheduleCreation }) =>
+          clearScheduleCreation(ownerId)
+        ),
         import('../knowledge/source-upload-recovery').then(({ clearSourceUploads }) =>
           clearSourceUploads(ownerId)
         ),
-        Promise.resolve().then(() => clearAuthoringRecovery(ownerId)),
+        import('../authoring/authoring-recovery').then(({ clearAuthoringRecovery }) =>
+          clearAuthoringRecovery(ownerId)
+        ),
         import('../authoring/preview-recovery').then(({ clearPreviewRecovery }) =>
           clearPreviewRecovery(ownerId)
         ),
@@ -203,7 +214,9 @@ export const useSession = defineStore('product-session', () => {
         import('../editor/editor-recovery').then(({ clearEditorRecovery }) =>
           clearEditorRecovery(ownerId)
         ),
-        Promise.resolve().then(() => removeTemplateImport(ownerId)),
+        import('../templates/template-import-recovery').then(({ removeTemplateImport }) =>
+          removeTemplateImport(ownerId)
+        ),
         import('../templates/template-catalog-recovery').then(({ clearTemplateCatalogRecovery }) =>
           clearTemplateCatalogRecovery(ownerId)
         ),
@@ -218,9 +231,9 @@ export const useSession = defineStore('product-session', () => {
         ),
       ])
       if (results.some((result) => result.status === 'rejected'))
-        throw new Error('本地缓存清理失败')
+        throw new Error(translate('本地缓存清理失败'))
     } catch {
-      error.value = '已退出登录，但本地页面预览缓存未能完全清理，请检查浏览器存储。'
+      error.value = translate('已退出登录，但本地页面预览缓存未能完全清理，请检查浏览器存储。')
     }
   }
   return {

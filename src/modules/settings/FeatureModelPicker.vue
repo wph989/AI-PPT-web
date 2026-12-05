@@ -1,18 +1,21 @@
 <template>
   <div class="space-y-3 pt-4">
     <div class="flex flex-wrap items-end gap-3">
-      <div class="grid min-w-[200px] flex-1 gap-1.5">
-        <label :for="queryId" class="text-xs font-medium text-muted-foreground">查询候选模型</label>
+      <FormField
+        class="grid min-w-[200px] flex-1 gap-1.5"
+        :id="queryId"
+        :label="translate('查询候选模型')"
+      >
         <Input
           :id="queryId"
           v-model="query"
           size="sm"
           maxlength="200"
           :disabled="disabled || busy"
-          placeholder="模型名称或标识"
+          :placeholder="translate('模型名称或标识')"
           @keydown.enter="searchOnEnter"
         />
-      </div>
+      </FormField>
       <div class="flex flex-wrap items-center gap-2">
         <Button
           variant="outline"
@@ -21,10 +24,10 @@
           :disabled="disabled || busy"
           @click="search"
         >
-          查询模型
+          {{ translate('查询模型') }}
         </Button>
         <LoadMoreButton v-if="nextCursor" :disabled="disabled || busy" @click="more">
-          读取更多模型
+          {{ translate('读取更多模型') }}
         </LoadMoreButton>
       </div>
     </div>
@@ -32,21 +35,22 @@
     <Alert v-if="error" tone="error" class="my-0">{{ error }}</Alert>
 
     <div class="flex flex-wrap items-end gap-3">
-      <div class="grid min-w-[220px] flex-1 gap-1.5">
-        <label :for="selectId" class="text-xs font-medium text-muted-foreground"
-          >添加候选模型</label
-        >
+      <FormField
+        class="grid min-w-[220px] flex-1 gap-1.5"
+        :id="selectId"
+        :label="translate('添加候选模型')"
+      >
         <Select
           :id="selectId"
           v-model="selected"
           size="sm"
           class="w-full"
           :options="eligibleOptions"
-          placeholder="选择当前范围可用模型"
+          :placeholder="translate('选择当前范围可用模型')"
           :disabled="disabled || busy || full"
           :title="fullTitle"
         />
-      </div>
+      </FormField>
       <Button
         variant="secondary"
         size="sm"
@@ -55,7 +59,7 @@
         :title="fullTitle"
         @click="add"
       >
-        添加到候选末尾
+        {{ translate('添加到候选末尾') }}
       </Button>
     </div>
 
@@ -65,6 +69,9 @@
   </div>
 </template>
 <script setup lang="ts">
+import FormField from '@/components/ui/FormField.vue'
+import { translate } from './messages'
+
 import { computed, onMounted, ref, useId, watch } from 'vue'
 import type { AiModel, AiModelList } from '@aippt/protocol/types'
 import Alert from '@/components/ui/Alert.vue'
@@ -104,7 +111,9 @@ const {
 } = useAppendList<AiModel>({
   canRead: () => true,
   key: (model) => model.id,
-  failureText: '候选模型读取失败',
+  get failureText() {
+    return translate('候选模型读取失败')
+  },
   async read(cursor) {
     const params = new URLSearchParams({
       kind: props.kind,
@@ -137,16 +146,18 @@ const eligibleOptions = computed(() =>
     value: model.id,
   }))
 )
-const fullTitle = computed(() => (props.full ? '候选已到上限，移除一个后才能再添加' : undefined))
+const fullTitle = computed(() =>
+  props.full ? translate('候选已到上限，移除一个后才能再添加') : undefined
+)
 // 没有可选项时说清是哪一种：查不到、都已经在候选里，还是这个范围根本没有可用模型。
 const emptyText = computed(() =>
   models.value.length
     ? nextCursor.value
-      ? '已读取的模型都在候选里，可以读取更多模型或调整查询。'
-      : '可用的模型都已经在候选里。'
+      ? translate('已读取的模型都在候选里，可以读取更多模型或调整查询。')
+      : translate('可用的模型都已经在候选里。')
     : submitted.value
-      ? '没有匹配的可用模型，请调整查询。'
-      : '当前范围没有这类可用模型，请先配置供应商和模型。'
+      ? translate('没有匹配的可用模型，请调整查询。')
+      : translate('当前范围没有这类可用模型，请先配置供应商和模型。')
 )
 // 选中的模型不再可选（已经加进候选，或换了一批查询结果）：这次选择作废。
 watch(eligible, (list) => {

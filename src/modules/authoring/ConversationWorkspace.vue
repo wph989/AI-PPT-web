@@ -18,13 +18,10 @@
         <h1
           id="conversation-title"
           :title="snapshot?.deck.title"
-          class="text-[20px] font-semibold tracking-[-0.02em] text-foreground line-clamp-2"
+          class="text-title font-semibold tracking-[-0.02em] text-foreground line-clamp-2"
         >
           {{ deckTitle }}
         </h1>
-        <p class="mt-0.5 text-[13px] text-muted-foreground">
-          与 AI 梳理内容，在画布工作室打磨每一页。
-        </p>
       </div>
       <div class="flex shrink-0 items-center gap-2">
         <Button
@@ -33,7 +30,7 @@
           :disabled="editorOpen"
           @click="openEditor"
         >
-          在线编辑
+          {{ translate('在线编辑') }}
         </Button>
         <Button
           v-if="snapshot && !canEditDocument && canRunQuality"
@@ -42,16 +39,16 @@
           :title="qualityHeaderTitle"
           @click="openQualityCheck($event.currentTarget as HTMLElement)"
         >
-          内容检查
+          {{ translate('内容检查') }}
         </Button>
         <Button
           v-if="snapshot && canExport"
           variant="outline"
           @click="openExport($event.currentTarget as HTMLElement)"
         >
-          导出 PPTX
+          {{ translate('导出 PPTX') }}
         </Button>
-        <Button variant="ghost" @click="returnToLibrary">返回工作台</Button>
+        <Button variant="ghost" @click="returnToLibrary">{{ translate('返回工作台') }}</Button>
       </div>
     </header>
 
@@ -76,7 +73,7 @@
       role="status"
       class="px-[var(--workspace-gutter)] py-6 text-sm text-muted-foreground"
     >
-      当前账号没有文稿会话读取权限。
+      {{ translate('当前账号没有文稿会话读取权限。') }}
     </p>
 
     <div
@@ -85,7 +82,7 @@
     >
       <div class="editor-stage flex-1 flex flex-col min-h-0">
         <EditorStartup
-          :message="error || '正在读取文稿…'"
+          :message="error"
           :failed="!!error"
           @close="closeWorkspace"
           @retry="retryWorkspace"
@@ -98,7 +95,7 @@
       role="status"
       class="px-[var(--workspace-gutter)] py-6 text-sm text-muted-foreground"
     >
-      正在恢复文稿与会话…
+      {{ translate('正在恢复文稿与会话…') }}
     </p>
 
     <div
@@ -141,7 +138,7 @@
         <SplitterResizeHandle
           v-show="sidePanelOpen"
           class="relative w-px bg-border hover:bg-primary/60 active:bg-primary transition-colors cursor-col-resize shrink-0"
-          aria-label="调整画布与协作区宽度"
+          :aria-label="translate('调整画布与协作区宽度')"
           @dragging="(dragging) => dragging && (sideManuallyResized = true)"
         >
           <span class="absolute inset-y-0 -inset-x-1.5 z-10 cursor-col-resize" aria-hidden="true" />
@@ -171,7 +168,7 @@
         >
           <section
             class="conversation-panel flex flex-col flex-1 min-h-0 overflow-hidden bg-background"
-            aria-label="对话记录"
+            :aria-label="translate('对话记录')"
           >
             <ConversationSideTabs
               v-model="sideTab"
@@ -203,7 +200,11 @@
                 @answer="answerDecision"
               />
               <Alert v-if="pending" tone="info" live-role="status">
-                上次消息受理结果待确认。原消息和目标已保留，核对完成后才能发送新指令。
+                {{
+                  translate(
+                    '上次消息受理结果待确认。原消息和目标已保留，核对完成后才能发送新指令。'
+                  )
+                }}
               </Alert>
               <ConversationProposals
                 v-if="proposals.length"
@@ -219,10 +220,12 @@
                 @preview="(id, preview) => (proposalPreviews[id] = preview)"
               />
               <Alert v-if="pendingProposal" tone="info" live-role="status">
-                提案应用结果尚未确认，已保留原操作身份；核对完成后才能应用其他提案。
+                {{
+                  translate('提案应用结果尚未确认，已保留原操作身份；核对完成后才能应用其他提案。')
+                }}
               </Alert>
               <Alert v-if="editorUnsettled" tone="warning" live-role="status">
-                画布尚有未确认编辑，请先保存正文，再确认应用提案。
+                {{ translate('画布尚有未确认编辑，请先保存正文，再确认应用提案。') }}
               </Alert>
             </ConversationStream>
             <div
@@ -236,7 +239,7 @@
               id="side-panel-对象"
               role="tabpanel"
               aria-labelledby="side-tab-对象"
-              aria-label="对象属性"
+              :aria-label="translate('对象属性')"
             >
               <div id="editor-object-tools" class="[&>.toolbar]:w-full [&>.toolbar]:border-l-0" />
               <p
@@ -244,7 +247,7 @@
                 role="status"
                 class="p-4 text-xs text-muted-foreground"
               >
-                生成期间对象属性只读。
+                {{ translate('生成期间对象属性只读。') }}
               </p>
             </section>
             <section
@@ -253,7 +256,7 @@
               id="side-panel-资料"
               role="tabpanel"
               aria-labelledby="side-tab-资料"
-              aria-label="简报、大纲与来源设置"
+              :aria-label="translate('简报、大纲与来源设置')"
             >
               <div id="editor-document-tools" />
             </section>
@@ -264,7 +267,7 @@
       <template v-else>
         <section
           class="conversation-panel flex flex-col min-h-0 overflow-hidden bg-background"
-          aria-label="对话记录"
+          :aria-label="translate('对话记录')"
         >
           <ConversationStream
             ref="stream"
@@ -290,7 +293,9 @@
               @answer="answerDecision"
             />
             <Alert v-if="pending" tone="info" live-role="status">
-              上次消息受理结果待确认。原消息和目标已保留，核对完成后才能发送新指令。
+              {{
+                translate('上次消息受理结果待确认。原消息和目标已保留，核对完成后才能发送新指令。')
+              }}
             </Alert>
             <ConversationProposals
               v-if="proposals.length"
@@ -306,7 +311,9 @@
               @preview="(id, preview) => (proposalPreviews[id] = preview)"
             />
             <Alert v-if="pendingProposal" tone="info" live-role="status">
-              提案应用结果尚未确认，已保留原操作身份；核对完成后才能应用其他提案。
+              {{
+                translate('提案应用结果尚未确认，已保留原操作身份；核对完成后才能应用其他提案。')
+              }}
             </Alert>
           </ConversationStream>
           <div
@@ -361,7 +368,7 @@
 
     <div v-else class="flex items-center gap-2">
       <!-- 没有编辑入口的账号读取失败时停在会话页，重试入口不能只放在编辑器启动画面里。 -->
-      <Button variant="outline" @click="retryWorkspace">重新读取</Button>
+      <Button variant="outline" @click="retryWorkspace">{{ translate('重新读取') }}</Button>
     </div>
 
     <ConversationKnowledgePicker
@@ -395,6 +402,8 @@
   </section>
 </template>
 <script setup lang="ts">
+import { translate } from './messages'
+
 import {
   computed,
   defineAsyncComponent,
@@ -608,12 +617,16 @@ const assistantShown = computed(() => !editorOpen.value || sideTab.value === 'AI
 const deckTitle = computed(
   () =>
     snapshot.value?.deck.title ??
-    (!canRead.value ? '文稿会话' : error.value && !loading.value ? '文稿没有读取成功' : '读取文稿…')
+    (!canRead.value
+      ? translate('文稿会话')
+      : error.value && !loading.value
+        ? translate('文稿没有读取成功')
+        : translate('读取文稿…'))
 )
 watch(
   () => snapshot.value?.deck.title,
   (title) => {
-    if (title) document.title = `${title} - 页序`
+    if (title) document.title = translate('{value1} - 页序', { value1: title })
   }
 )
 
@@ -657,10 +670,10 @@ const qualityCheckOpen = ref(false),
   qualityCheckTrigger = ref<HTMLElement | null>(null)
 const qualityHeaderTitle = computed(() =>
   !snapshot.value?.deck.currentVersionId
-    ? '请先在编辑器中保存历史版本'
+    ? translate('请先在编辑器中保存历史版本')
     : editorUnsettled.value
-      ? '正文尚有未确认编辑，请先完成保存'
-      : '检查当前已保存版本，不修改正文'
+      ? translate('正文尚有未确认编辑，请先完成保存')
+      : translate('检查当前已保存版本，不修改正文')
 )
 function openQualityCheck(trigger: HTMLElement) {
   if (!canRunQuality.value || !snapshot.value?.deck.currentVersionId || editorUnsettled.value)
@@ -696,8 +709,9 @@ onMounted(() => {
     if (saved.taskWorkspaceId !== undefined) taskWorkspaceId.value = saved.taskWorkspaceId
     pendingProposal.value = saved.pendingProposal
   } catch {
-    notice.value =
+    notice.value = translate(
       '本地恢复记录已损坏，上次未确认的消息和草稿可能没有恢复；再次发送前请先查看对话记录。'
+    )
   }
   void refresh()
 })

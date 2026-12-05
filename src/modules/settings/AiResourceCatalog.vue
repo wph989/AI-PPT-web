@@ -14,7 +14,7 @@
         :title="createTitle"
         @click="catalog.open(null, $event)"
       >
-        ＋ 新增{{ noun }}
+        {{ translate('＋ 新增') }}{{ noun }}
       </Button>
     </header>
 
@@ -36,7 +36,9 @@
         />
       </div>
       <div class="flex flex-wrap items-center gap-2">
-        <Button size="sm" :disabled="catalog.busy || !canRead" type="submit">查询</Button>
+        <Button size="sm" :disabled="catalog.busy || !canRead" type="submit">{{
+          translate('查询')
+        }}</Button>
         <Button
           variant="outline"
           size="sm"
@@ -44,7 +46,7 @@
           type="button"
           @click="catalog.load()"
         >
-          刷新列表
+          {{ translate('刷新列表') }}
         </Button>
       </div>
     </form>
@@ -82,6 +84,7 @@
   lang="ts"
   generic="Item extends { id: string } & Record<string, unknown>, Mode extends string"
 >
+import { translate } from './messages'
 import { computed, useId } from 'vue'
 import Alert from '@/components/ui/Alert.vue'
 import Button from '@/components/ui/Button.vue'
@@ -118,23 +121,23 @@ const searchId = useId()
 
 const createTitle = computed(() =>
   !props.canManage
-    ? `需要${props.noun}管理权限才能新增${props.noun}`
+    ? translate('需要{value1}管理权限才能新增{value2}', { value1: props.noun, value2: props.noun })
     : props.catalog.busy
-      ? `正在读取${props.noun}，请稍候`
+      ? translate('正在读取{value1}，请稍候', { value1: props.noun })
       : props.catalog.editorOpen
-        ? `请先关闭当前${props.noun}编辑器`
-        : `新增${props.noun}`
+        ? translate('请先关闭当前{value1}编辑器', { value1: props.noun })
+        : translate('新增{value1}', { value1: props.noun })
 )
 // 无权限、读取中、失败、筛选无结果、确实为空分别说明。
 const emptyText = computed(() =>
   !props.canRead
-    ? `当前范围没有读取${props.noun}的权限。`
+    ? translate('当前范围没有读取{value1}的权限。', { value1: props.noun })
     : props.catalog.busy
-      ? `正在读取${props.noun}…`
+      ? translate('正在读取{value1}…', { value1: props.noun })
       : props.catalog.error
-        ? `${props.noun}读取失败，请重试。`
+        ? translate('{value1}读取失败，请重试。', { value1: props.noun })
         : props.catalog.filtered
-          ? `没有匹配的${props.noun}，请调整查询条件。`
+          ? translate('没有匹配的{value1}，请调整查询条件。', { value1: props.noun })
           : props.emptyHint
 )
 </script>

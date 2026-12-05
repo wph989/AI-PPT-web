@@ -1,3 +1,4 @@
+import { translate } from './messages'
 import { computed, onBeforeUnmount, ref } from 'vue'
 import type { CreateDeck, Deck, DeckCreated } from '@aippt/protocol/types'
 import { publicValidator } from '@aippt/protocol/validate'
@@ -42,8 +43,7 @@ export function useDeckCreate(
 
   const restored = stored.restore()
   if (restored) title.value = restored.body.title
-  else if (unreadable.value)
-    error.value = '无法读取上次创建请求，请先在文稿列表核对结果并检查浏览器存储。'
+  else if (unreadable.value) error.value = translate('decks.createRecordReadFailed')
 
   /** 发送落盘的原请求；replayed 表示这是对未确认结果的核对。 */
   async function send(replayed: boolean) {
@@ -66,13 +66,13 @@ export function useDeckCreate(
         data.deck.templateVersionId !== (request.body.templateVersionId ?? null) ||
         data.initializationTaskId !== null
       )
-        throw new Error('返回文稿与当前账号不一致，请核对原请求。')
+        throw new Error(translate('decks.createOwnerMismatch'))
       stored.discard()
       created(data.deck)
     } catch (failure) {
       if (!active || session.me?.user.id !== ownerId) return
       if (canDiscardRequest(failure, replayed)) stored.discard()
-      error.value = failure instanceof Error ? failure.message : '创建失败，请重试。'
+      error.value = failure instanceof Error ? failure.message : translate('decks.createFailed')
     } finally {
       if (active) busy.value = false
     }
@@ -84,7 +84,7 @@ export function useDeckCreate(
       ? { title: name, origin: 'template', templateVersionId: props.templateVersionId }
       : { title: name, origin: 'blank' }
     if (publicValidator.check('CreateDeck', body).length) {
-      error.value = '请输入有效的文稿名称（最多160字）。'
+      error.value = translate('decks.invalidName')
       return
     }
     // 团队只限定模板资源授权；创建出的文稿仍属于个人。未知结果恢复必须保留原范围头。
@@ -96,7 +96,7 @@ export function useDeckCreate(
     }
     // 请求发出前保存身份，刷新或切换页面后的核对必须复用原键和正文。
     if (!stored.begin(request)) {
-      error.value = '无法保存创建请求，请检查浏览器存储后重试。'
+      error.value = translate('decks.createRecordWriteFailed')
       return
     }
     await send(false)

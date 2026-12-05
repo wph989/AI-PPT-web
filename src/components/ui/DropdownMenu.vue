@@ -31,7 +31,7 @@
             :disabled="item.disabled"
             :class="
               cn(
-                'relative flex cursor-pointer select-none items-center gap-2 rounded-md px-2.5 py-1.5 text-sm outline-none transition-colors data-[highlighted]:bg-accent data-[highlighted]:text-foreground data-[disabled]:pointer-events-none data-[disabled]:opacity-45',
+                'relative flex cursor-pointer select-none items-center gap-2 rounded-md px-2.5 py-1.5 text-control outline-none transition-colors data-[highlighted]:bg-accent data-[highlighted]:text-foreground data-[disabled]:pointer-events-none data-[disabled]:opacity-45',
                 item.danger &&
                   'danger-action text-[var(--status-danger-fg)] data-[highlighted]:bg-[var(--status-danger-bg)] data-[highlighted]:text-[var(--status-danger-fg)]'
               )

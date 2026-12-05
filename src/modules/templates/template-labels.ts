@@ -1,3 +1,4 @@
+import { translate } from './messages'
 import type {
   Template,
   TemplateSlot,
@@ -8,9 +9,15 @@ import type { BadgeTone } from '@/components/ui/Badge.vue'
 
 /** 模板、版本与验证各状态在界面上的名称；目录、版本表和版本详情共用这一份。 */
 export const templateStatusLabels: Record<Template['status'], string> = {
-  draft: '草稿',
-  published: '已发布',
-  inactive: '已停用',
+  get draft() {
+    return translate('templates.detail.draft')
+  },
+  get published() {
+    return translate('templates.detail.published')
+  },
+  get inactive() {
+    return translate('templates.detail.inactive')
+  },
 }
 export const templateStatusTones: Record<Template['status'], BadgeTone> = {
   draft: 'warning',
@@ -18,12 +25,24 @@ export const templateStatusTones: Record<Template['status'], BadgeTone> = {
   inactive: 'neutral',
 }
 export const versionStatusLabels: Record<TemplateVersion['status'], string> = {
-  parsing: '正在解析',
-  draft: '未就绪',
-  validating: '正在解析',
-  validated: '已就绪',
-  published: '已发布',
-  failed: '解析失败',
+  get parsing() {
+    return translate('templates.detail.parsing')
+  },
+  get draft() {
+    return translate('templates.detail.notReady')
+  },
+  get validating() {
+    return translate('templates.detail.parsing')
+  },
+  get validated() {
+    return translate('templates.detail.ready')
+  },
+  get published() {
+    return translate('templates.detail.published')
+  },
+  get failed() {
+    return translate('templates.detail.parseFailed')
+  },
 }
 export const versionStatusTones: Record<TemplateVersion['status'], BadgeTone> = {
   parsing: 'brand',
@@ -34,9 +53,15 @@ export const versionStatusTones: Record<TemplateVersion['status'], BadgeTone> = 
   failed: 'danger',
 }
 export const readinessLabels: Record<TemplateVersion['generationReadiness']['state'], string> = {
-  preparing: '准备中',
-  ready: '可用于生成',
-  blocked: '需要处理问题',
+  get preparing() {
+    return translate('templates.detail.preparing')
+  },
+  get ready() {
+    return translate('templates.detail.generationReady')
+  },
+  get blocked() {
+    return translate('templates.detail.needsAttention')
+  },
 }
 export const readinessTones: Record<TemplateVersion['generationReadiness']['state'], BadgeTone> = {
   preparing: 'brand',
@@ -44,24 +69,54 @@ export const readinessTones: Record<TemplateVersion['generationReadiness']['stat
   blocked: 'warning',
 }
 export const validationLabels: Record<TemplateValidation['status'], string> = {
-  queued: '验证排队中',
-  running: '正在验证',
-  passed: '验证通过',
-  blocked: '验证未通过',
-  failed: '验证失败',
+  get queued() {
+    return translate('templates.detail.validationQueued')
+  },
+  get running() {
+    return translate('templates.detail.validating')
+  },
+  get passed() {
+    return translate('templates.detail.validationPassed')
+  },
+  get blocked() {
+    return translate('templates.detail.validationRejected')
+  },
+  get failed() {
+    return translate('templates.detail.validationFailed')
+  },
 }
 export const slotSemanticLabels: Record<TemplateSlot['semantic'], string> = {
-  title: '标题',
-  body: '正文',
-  image: '图片',
-  table: '表格',
-  chart: '图表',
-  decoration: '装饰',
+  get title() {
+    return translate('templates.detail.slotTitle')
+  },
+  get body() {
+    return translate('templates.detail.slotBody')
+  },
+  get image() {
+    return translate('templates.detail.slotImage')
+  },
+  get table() {
+    return translate('templates.detail.slotTable')
+  },
+  get chart() {
+    return translate('templates.detail.slotChart')
+  },
+  get decoration() {
+    return translate('templates.detail.slotDecoration')
+  },
 }
 export type OverflowAction = NonNullable<TemplateSlot['overflowActions']>[number]
 export const overflowActionLabels: Record<OverflowAction, string> = {
-  split_page: '拆页',
-  rewrite: '改写',
-  change_layout: '更换布局',
-  warn: '提示溢出',
+  get split_page() {
+    return translate('templates.detail.splitSlides')
+  },
+  get rewrite() {
+    return translate('templates.detail.rewrite')
+  },
+  get change_layout() {
+    return translate('templates.detail.changeLayout')
+  },
+  get warn() {
+    return translate('templates.detail.showOverflow')
+  },
 }

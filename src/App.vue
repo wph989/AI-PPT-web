@@ -8,7 +8,7 @@
         <Skeleton class="h-4 w-5/6" />
         <Skeleton class="h-4 w-2/3" />
       </div>
-      <p role="status" class="text-sm text-muted-foreground">正在读取安全会话…</p>
+      <p role="status" class="text-sm text-muted-foreground">{{ translate('session.loading') }}</p>
     </main>
 
     <main
@@ -17,31 +17,36 @@
     >
       <section
         class="flex flex-col justify-center px-10 py-14 lg:px-16 bg-card border-r border-border"
-        aria-label="页序登录"
+        :aria-label="translate('login.section')"
       >
         <div class="mx-auto w-full max-w-[356px]">
-          <div class="mb-9 inline-flex items-center gap-2.5">
-            <span
-              class="inline-flex size-7 items-center justify-center rounded-sm bg-foreground text-background"
-              aria-hidden="true"
-            >
-              <AppIcon name="file" />
-            </span>
-            <span class="text-[15px] font-semibold tracking-[-0.015em] text-foreground">页序</span>
+          <div class="mb-9 flex items-center justify-between gap-4">
+            <div class="inline-flex items-center gap-2.5">
+              <span
+                class="inline-flex size-7 items-center justify-center rounded-sm bg-foreground text-background"
+                aria-hidden="true"
+              >
+                <AppIcon name="file" />
+              </span>
+              <span class="text-[15px] font-semibold tracking-[-0.015em] text-foreground">{{
+                translate('brand.name')
+              }}</span>
+            </div>
+            <LanguageSelect />
           </div>
 
-          <h1 class="text-[28px] font-semibold tracking-[-0.025em] leading-[1.28] text-foreground">
-            让好想法，清晰呈现。
+          <h1 class="text-headline font-semibold tracking-[-0.025em] leading-[1.3] text-foreground">
+            {{ translate('login.tagline') }}
           </h1>
           <p class="mt-2.5 mb-8 text-[15px] leading-relaxed text-muted-foreground">
-            整理资料、与 AI 协作，在冷静专一的画布工作室完成演示文稿。
+            {{ translate('login.description') }}
           </p>
 
           <LocalLoginForm />
 
           <div class="relative my-6 flex items-center">
             <span class="h-px flex-1 bg-border" />
-            <span class="px-3 text-xs text-muted-foreground">或</span>
+            <span class="px-3 text-xs text-muted-foreground">{{ translate('login.or') }}</span>
             <span class="h-px flex-1 bg-border" />
           </div>
 
@@ -52,11 +57,11 @@
             :loading="session.busy"
             @click="session.login"
           >
-            {{ session.busy ? '正在连接身份服务…' : '使用组织账号登录' }}
+            {{ session.busy ? translate('login.connecting') : translate('login.organization') }}
             <AppIcon name="arrow" />
           </Button>
           <p class="mt-2.5 text-[13px] text-muted-foreground">
-            已开通组织账号时，也可使用组织身份服务登录。
+            {{ translate('login.organizationHint') }}
           </p>
 
           <Alert v-if="session.error" tone="error" class="mt-4">
@@ -67,11 +72,11 @@
 
       <aside
         class="login-visual hidden lg:flex flex-col justify-between p-16 bg-secondary text-foreground"
-        aria-label="创作流程"
+        :aria-label="translate('login.workflow')"
       >
         <div class="max-w-lg space-y-10 my-auto">
-          <h2 class="text-[32px] font-semibold tracking-[-0.025em] leading-[1.24] text-foreground">
-            从资料到演示，<br />在一块画布从容完成。
+          <h2 class="text-headline font-semibold tracking-[-0.025em] leading-[1.3] text-foreground">
+            {{ translate('login.promise') }}
           </h2>
 
           <ol class="login-workflow divide-y divide-border border-y border-border">
@@ -82,11 +87,11 @@
                 <AppIcon name="book" />
               </div>
               <div class="space-y-1">
-                <strong class="block text-[15px] font-semibold text-foreground"
-                  >挂接事实依据</strong
-                >
+                <strong class="block text-[15px] font-semibold text-foreground">{{
+                  translate('login.sourceTitle')
+                }}</strong>
                 <p class="text-sm text-muted-foreground leading-relaxed">
-                  企业资料直连大纲，引用来源清晰可溯，避免空泛编造。
+                  {{ translate('login.sourceDescription') }}
                 </p>
               </div>
             </li>
@@ -97,11 +102,11 @@
                 <AppIcon name="magic" />
               </div>
               <div class="space-y-1">
-                <strong class="block text-[15px] font-semibold text-foreground"
-                  >AI 对话同屏精修</strong
-                >
+                <strong class="block text-[15px] font-semibold text-foreground">{{
+                  translate('login.refineTitle')
+                }}</strong>
                 <p class="text-sm text-muted-foreground leading-relaxed">
-                  页面提案即时对照预览与采用，直接在画布里打磨细节。
+                  {{ translate('login.refineDescription') }}
                 </p>
               </div>
             </li>
@@ -112,11 +117,11 @@
                 <AppIcon name="layout" />
               </div>
               <div class="space-y-1">
-                <strong class="block text-[15px] font-semibold text-foreground"
-                  >原生 PPTX 流畅交付</strong
-                >
+                <strong class="block text-[15px] font-semibold text-foreground">{{
+                  translate('login.deliveryTitle')
+                }}</strong>
                 <p class="text-sm text-muted-foreground leading-relaxed">
-                  版式、图表与文本保持原生可编辑，一键导出随时交付。
+                  {{ translate('login.deliveryDescription') }}
                 </p>
               </div>
             </li>
@@ -126,7 +131,7 @@
         <span
           class="login-wordmark text-xs font-medium tracking-[0.14em] uppercase text-muted-foreground"
         >
-          PAGECRAFT · 页序创作工作室
+          {{ translate('login.brand') }}
         </span>
       </aside>
     </main>
@@ -204,7 +209,7 @@
         class="sr-only"
         type="file"
         accept=".pptx"
-        aria-label="选择导入的PPTX"
+        :aria-label="translate('import.choosePptx')"
         @change="pickImport"
         @cancel="importPickerTrigger = null"
       />
@@ -241,37 +246,75 @@ import { useSession } from './modules/identity/session'
 import ProtocolNotice from './modules/shared/ProtocolNotice.vue'
 import { primaryWorkspaceOf, type View } from './modules/shared/page-location'
 import LocalLoginForm from './modules/identity/LocalLoginForm.vue'
-import WorkbenchHome from './modules/workbench/WorkbenchHome.vue'
-import DeckCreateDialog from './modules/workbench/DeckCreateDialog.vue'
 import type { Deck } from '@aippt/protocol/types'
 import { loadEditorWorkspace } from './modules/editor/load-editor-workspace'
 import { asyncView } from './modules/ui/async-view'
 import Alert from '@/components/ui/Alert.vue'
 import Button from '@/components/ui/Button.vue'
 import Skeleton from '@/components/ui/Skeleton.vue'
-import ApplicationShell from './modules/ui/ApplicationShell.vue'
+import LanguageSelect from './modules/ui/LanguageSelect.vue'
+import { useLocale } from './modules/i18n'
 import AppIcon from './modules/ui/AppIcon.vue'
 import { aiViewOf, identityViewOf, isAiView, useAppNavigation } from './modules/ui/app-navigation'
+
+// 登录界面不使用账号菜单与工作区导航，取得会话后再加载其交互依赖。
+const ApplicationShell = asyncView(() => import('./modules/ui/ApplicationShell.vue'), {
+  get label() {
+    return translate('navigation.home')
+  },
+})
 
 const loadTemplateCatalog = () => import('./modules/templates/TemplateCatalog.vue')
 const loadKnowledgeCatalog = () => import('./modules/knowledge/KnowledgeCatalog.vue')
 const loadSystemConsole = () => import('./modules/console/SystemConsole.vue')
+const WorkbenchHome = asyncView(() => import('./modules/workbench/WorkbenchHome.vue'), {
+  get label() {
+    return translate('navigation.home')
+  },
+})
+const DeckCreateDialog = asyncView(() => import('./modules/workbench/DeckCreateDialog.vue'), {
+  get label() {
+    return translate('workbench.createDeckTitle')
+  },
+})
 const AccountSecurityDialog = asyncView(
   () => import('./modules/identity/AccountSecurityDialog.vue'),
-  { label: '个人设置与安全' }
+  {
+    get label() {
+      return translate('navigation.personalSettings')
+    },
+  }
 )
 const accountSecurityOpen = ref(false)
-const TemplateCatalog = asyncView(loadTemplateCatalog, { label: '模板库' })
-const KnowledgeCatalog = asyncView(loadKnowledgeCatalog, { label: '知识库' })
-const SystemConsole = asyncView(loadSystemConsole, { label: '设置与后台' })
+const TemplateCatalog = asyncView(loadTemplateCatalog, {
+  get label() {
+    return translate('navigation.templates')
+  },
+})
+const KnowledgeCatalog = asyncView(loadKnowledgeCatalog, {
+  get label() {
+    return translate('navigation.knowledge')
+  },
+})
+const SystemConsole = asyncView(loadSystemConsole, {
+  get label() {
+    return translate('navigation.settingsAndAdmin')
+  },
+})
 const ConversationWorkspace = asyncView(
   () => import('./modules/authoring/ConversationWorkspace.vue'),
-  { label: '创作工作室' }
+  {
+    get label() {
+      return translate('view.authoring')
+    },
+  }
 )
 const pendingImportFile = shallowRef<File | null>(null)
 const importTrigger = ref<HTMLElement | null>(null)
 const PptxImportWorkspace = asyncView(() => import('./modules/exports/PptxImportWorkspace.vue'), {
-  label: '本地 PPTX 工作区',
+  get label() {
+    return translate('view.pptxImport')
+  },
   onDismiss: () => {
     pendingImportFile.value = null
     importTrigger.value?.focus()
@@ -295,6 +338,7 @@ function prefetchView(target: View) {
 }
 
 const session = useSession()
+const { translate } = useLocale()
 const view = ref<View>('home')
 const workspace = computed(() => primaryWorkspaceOf(view.value))
 const conversationDeckId = ref<string | null>(null)
@@ -495,7 +539,7 @@ async function restoreLocation() {
 watch(
   currentTitle,
   (title) => {
-    document.title = `${title} - 页序`
+    document.title = `${title} - ${translate('brand.suffix')}`
   },
   { immediate: true }
 )

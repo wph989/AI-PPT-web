@@ -24,8 +24,8 @@
         :class="
           cn(
             variant === 'pill'
-              ? 'inline-flex items-center justify-center gap-1.5 rounded-sm px-3 py-1 text-[13px] font-medium whitespace-nowrap transition-[background-color,color,box-shadow] duration-[180ms] ease-[var(--ease-apple)] cursor-pointer disabled:pointer-events-none disabled:text-[var(--disabled-text)] data-[state=active]:bg-card data-[state=active]:text-foreground data-[state=active]:shadow-[0_1px_3px_rgba(0,0,0,0.08)] hover:not(:disabled):text-foreground'
-              : 'relative pb-2.5 text-sm font-medium text-muted-foreground whitespace-nowrap transition-colors duration-[180ms] ease-[var(--ease-apple)] cursor-pointer disabled:pointer-events-none disabled:text-[var(--disabled-text)] hover:not(:disabled):text-foreground data-[state=active]:text-primary after:absolute after:inset-x-0 after:bottom-0 after:h-0.5 after:rounded-full after:bg-primary after:opacity-0 data-[state=active]:after:opacity-100'
+              ? 'inline-flex items-center justify-center gap-1.5 rounded-sm px-3 py-1 text-control font-medium whitespace-nowrap transition-[background-color,color,box-shadow] duration-[180ms] ease-[var(--ease-apple)] cursor-pointer disabled:pointer-events-none disabled:text-[var(--disabled-text)] data-[state=active]:bg-card data-[state=active]:text-foreground data-[state=active]:shadow-[0_1px_3px_rgba(0,0,0,0.08)] hover:not(:disabled):text-foreground'
+              : 'relative pb-2.5 text-control font-medium text-muted-foreground whitespace-nowrap transition-colors duration-[180ms] ease-[var(--ease-apple)] cursor-pointer disabled:pointer-events-none disabled:text-[var(--disabled-text)] hover:not(:disabled):text-foreground data-[state=active]:text-primary after:absolute after:inset-x-0 after:bottom-0 after:h-0.5 after:rounded-full after:bg-primary after:opacity-0 data-[state=active]:after:opacity-100'
           )
         "
       >

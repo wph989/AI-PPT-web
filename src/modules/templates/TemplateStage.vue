@@ -1,13 +1,13 @@
 <template>
   <section
     class="grid min-h-0 flex-1 grid-cols-[208px_minmax(0,1fr)]"
-    aria-label="模板逐页预览"
+    :aria-label="translate('templates.detail.slidePreview')"
     @keydown.left.prevent="select(index - 1)"
     @keydown.right.prevent="select(index + 1)"
   >
     <nav
       class="template-thumbnails flex flex-col gap-4 overflow-y-auto border-r border-border bg-secondary px-4 py-5"
-      aria-label="模板页面"
+      :aria-label="translate('templates.detail.slides')"
     >
       <button
         v-for="(slide, pageIndex) in view.slides"
@@ -19,12 +19,14 @@
             ? 'border-primary bg-[var(--status-brand-bg)] text-foreground'
             : 'border-transparent bg-transparent text-muted-foreground hover:bg-card'
         "
-        :aria-label="`预览第 ${pageIndex + 1} 页`"
+        :aria-label="translate('templates.detail.previewSlide', { number: pageIndex + 1 })"
         :aria-pressed="index === pageIndex"
         @click="select(pageIndex)"
       >
         <ProposalPreviewSlide :slide="slide" :width="view.width" :height="view.height" />
-        <span class="mt-2 block text-center text-xs font-medium">第 {{ pageIndex + 1 }} 页</span>
+        <span class="mt-2 block text-center text-xs font-medium">{{
+          translate('templates.detail.slideNumber', { number: pageIndex + 1 })
+        }}</span>
       </button>
     </nav>
     <div
@@ -42,9 +44,12 @@
           :height="view.height"
         />
       </div>
-      <nav class="template-page-controls flex items-center gap-5" aria-label="预览翻页">
+      <nav
+        class="template-page-controls flex items-center gap-5"
+        :aria-label="translate('templates.detail.previewNavigation')"
+      >
         <Button variant="outline" size="sm" :disabled="index === 0" @click="select(index - 1)">
-          上一页
+          {{ translate('templates.detail.previousSlide') }}
         </Button>
         <span class="text-sm font-medium tabular-nums text-foreground">
           {{ index + 1 }} / {{ view.slides.length }}
@@ -55,13 +60,15 @@
           :disabled="index === view.slides.length - 1"
           @click="select(index + 1)"
         >
-          下一页
+          {{ translate('templates.detail.nextSlide') }}
         </Button>
       </nav>
     </div>
   </section>
 </template>
 <script setup lang="ts">
+import { translate } from './messages'
+
 import { ref, watch } from 'vue'
 import Button from '@/components/ui/Button.vue'
 import ProposalPreviewSlide from '../authoring/ProposalPreviewSlide.vue'

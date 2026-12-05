@@ -2,43 +2,54 @@
   <Card as="section" class="space-y-5 p-6" aria-labelledby="roles-title">
     <div class="flex flex-wrap items-start justify-between gap-4">
       <div>
-        <h2 id="roles-title" class="text-base font-semibold text-foreground">角色列表</h2>
-        <p class="mt-1 text-sm text-muted-foreground">
-          用角色组织访问能力，再分配给账号或团队成员。
-        </p>
+        <h2 id="roles-title" class="text-base font-semibold text-foreground">
+          {{ translate('identity.rolesTitle') }}
+        </h2>
       </div>
       <span class="whitespace-nowrap text-xs text-muted-foreground">
-        已加载 {{ directory.roles.length }} 个角色
+        {{ translate('identity.loadedRoles', { count: directory.roles.length }) }}
       </span>
     </div>
     <div class="flex flex-wrap items-end gap-4">
-      <div class="min-w-[240px] max-w-sm flex-1 space-y-1.5">
-        <label :for="filterId" class="block text-xs font-medium text-muted-foreground">
-          筛选已加载角色
-        </label>
-        <Input :id="filterId" v-model="filter" clearable placeholder="按角色名称或代码筛选" />
-      </div>
-      <div class="w-44 space-y-1.5">
-        <label :for="scopeFilterId" class="block text-xs font-medium text-muted-foreground">
-          角色范围
-        </label>
+      <FormField
+        class="min-w-[240px] max-w-sm flex-1 space-y-1.5"
+        :id="filterId"
+        :label="translate('identity.filterRoles')"
+      >
+        <Input
+          :id="filterId"
+          v-model="filter"
+          clearable
+          :placeholder="translate('identity.filterRolesPlaceholder')"
+        />
+      </FormField>
+      <FormField
+        class="w-44 space-y-1.5"
+        :id="scopeFilterId"
+        :label="translate('identity.roleScope')"
+      >
         <Select
           :id="scopeFilterId"
           v-model="scope"
           :options="scopeFilterOptions"
-          placeholder="全部范围"
+          :placeholder="translate('identity.allScopes')"
           class="w-full"
         />
-      </div>
+      </FormField>
     </div>
-    <div class="overflow-x-auto" tabindex="0" role="region" aria-label="角色列表，可横向滚动查看">
+    <div
+      class="overflow-x-auto"
+      tabindex="0"
+      role="region"
+      :aria-label="translate('identity.rolesTable')"
+    >
       <Table v-if="visibleRoles.length">
         <TableHeader>
           <TableRow>
-            <TableHead class="min-w-[180px]">角色</TableHead>
-            <TableHead class="min-w-[120px]">范围</TableHead>
-            <TableHead class="min-w-[220px]">权限</TableHead>
-            <TableHead class="min-w-[120px]">操作</TableHead>
+            <TableHead class="min-w-[180px]">{{ translate('identity.role') }}</TableHead>
+            <TableHead class="min-w-[120px]">{{ translate('identity.scope') }}</TableHead>
+            <TableHead class="min-w-[220px]">{{ translate('identity.permissions') }}</TableHead>
+            <TableHead class="min-w-[120px]">{{ translate('identity.actions') }}</TableHead>
           </TableRow>
         </TableHeader>
         <TableBody>
@@ -50,12 +61,16 @@
             <TableCell>
               <strong class="block font-semibold text-foreground">{{ role.name }}</strong>
               <small class="mt-0.5 block font-mono text-xs text-muted-foreground">
-                {{ role.code }}{{ role.system ? ' · 系统内置' : '' }}
+                {{ role.code }}{{ role.system ? translate('identity.builtIn') : '' }}
               </small>
             </TableCell>
             <TableCell class="whitespace-nowrap">
               <Badge :tone="role.scope === 'platform' ? 'brand' : 'neutral'">
-                {{ role.scope === 'platform' ? '平台' : '业务' }}
+                {{
+                  role.scope === 'platform'
+                    ? translate('identity.platform')
+                    : translate('identity.business')
+                }}
               </Badge>
             </TableCell>
             <TableCell>
@@ -68,10 +83,12 @@
                   {{ directory.permissionName(permissionId) }}
                 </Badge>
                 <Badge v-if="role.permissionIds.length > 3" effect="outline">
-                  另 {{ role.permissionIds.length - 3 }} 项
+                  {{
+                    translate('identity.morePermissions', { count: role.permissionIds.length - 3 })
+                  }}
                 </Badge>
                 <span v-if="!role.permissionIds.length" class="text-xs text-muted-foreground">
-                  尚未分配权限
+                  {{ translate('identity.noPermissions') }}
                 </span>
               </div>
             </TableCell>
@@ -81,19 +98,22 @@
                 size="sm"
                 :data-editor-trigger="'role:' + role.id"
                 :disabled="page.busy"
-                :title="page.busy ? '正在处理，请稍候' : undefined"
+                :title="page.busy ? translate('identity.busy') : undefined"
                 @click="edit(role.id, $event)"
               >
-                编辑角色
+                {{ translate('identity.editRole') }}
               </Button>
             </TableCell>
           </TableRow>
         </TableBody>
       </Table>
-      <EmptyState v-if="!visibleRoles.length && !page.busy" title="暂无符合条件的已加载角色。" />
+      <EmptyState
+        v-if="!visibleRoles.length && !page.busy"
+        :title="translate('identity.noMatchingRoles')"
+      />
     </div>
     <LoadMoreButton v-if="directory.roleCursor" :disabled="page.busy" @click="directory.more">
-      加载更多角色
+      {{ translate('identity.loadMoreRoles') }}
     </LoadMoreButton>
     <RoleEditor
       v-if="editing"
@@ -105,25 +125,30 @@
       @changed="page.refresh(false)"
     />
     <Accordion>
-      <AccordionItem value="create" title="创建自定义角色">
+      <AccordionItem value="create" :title="translate('identity.createCustomRole')">
         <form class="space-y-4 rounded-xl bg-secondary p-4" @submit.prevent="create">
           <div class="grid grid-cols-1 gap-4 sm:grid-cols-3">
-            <div class="space-y-1.5">
-              <label :for="codeId" class="block text-xs font-medium text-muted-foreground">
-                角色代码
-              </label>
+            <FormField
+              class="space-y-1.5"
+              :id="codeId"
+              :label="translate('identity.roleCode')"
+              required
+            >
               <Input :id="codeId" v-model="draft.code" required maxlength="80" />
-            </div>
-            <div class="space-y-1.5">
-              <label :for="nameId" class="block text-xs font-medium text-muted-foreground">
-                角色名称
-              </label>
+            </FormField>
+            <FormField
+              class="space-y-1.5"
+              :id="nameId"
+              :label="translate('identity.roleName')"
+              required
+            >
               <Input :id="nameId" v-model="draft.name" required maxlength="120" />
-            </div>
-            <div class="space-y-1.5">
-              <label :for="draftScopeId" class="block text-xs font-medium text-muted-foreground">
-                作用域
-              </label>
+            </FormField>
+            <FormField
+              class="space-y-1.5"
+              :id="draftScopeId"
+              :label="translate('identity.roleScopeLabel')"
+            >
               <Select
                 :id="draftScopeId"
                 v-model="draft.scope"
@@ -131,14 +156,14 @@
                 class="w-full"
                 @change="draft.permissionIds = []"
               />
-            </div>
+            </FormField>
           </div>
           <PermissionPicker
             id="new-role-permission-search"
             v-model="draft.permissionIds"
             :permissions="scopedPermissions"
             :disabled="!!createReason"
-            search-label="筛选新角色权限"
+            :search-label="translate('identity.newRolePermissions')"
           />
           <Button
             :disabled="!!createReason"
@@ -146,7 +171,7 @@
             type="submit"
             size="sm"
           >
-            创建角色
+            {{ translate('identity.createRole') }}
           </Button>
         </form>
       </AccordionItem>
@@ -154,6 +179,7 @@
   </Card>
 </template>
 <script setup lang="ts">
+import { translate } from './messages'
 import { computed, reactive, ref, useId } from 'vue'
 import type { Role, RoleInput } from '@aippt/protocol/types'
 import Accordion from '@/components/ui/Accordion.vue'
@@ -163,6 +189,7 @@ import Button from '@/components/ui/Button.vue'
 import Card from '@/components/ui/Card.vue'
 import EmptyState from '@/components/ui/EmptyState.vue'
 import Input from '@/components/ui/Input.vue'
+import FormField from '@/components/ui/FormField.vue'
 import Select from '@/components/ui/Select.vue'
 import Table from '@/components/ui/Table.vue'
 import TableBody from '@/components/ui/TableBody.vue'
@@ -188,15 +215,40 @@ const filterId = useId(),
 const filter = ref(''),
   scope = ref<'' | Role['scope']>(''),
   editing = ref<string | null>(null)
-const scopeFilterOptions = [
-  { label: '全部范围', value: '' as const },
-  { label: '业务', value: 'business' as const },
-  { label: '平台', value: 'platform' as const },
-]
-const draftScopeOptions = [
-  { label: '业务', value: 'business' as const },
-  { label: '平台', value: 'platform' as const },
-]
+const scopeFilterOptions = computed(() => [
+  {
+    get label() {
+      return translate('identity.allScopes')
+    },
+    value: '' as const,
+  },
+  {
+    get label() {
+      return translate('identity.business')
+    },
+    value: 'business' as const,
+  },
+  {
+    get label() {
+      return translate('identity.platform')
+    },
+    value: 'platform' as const,
+  },
+])
+const draftScopeOptions = computed(() => [
+  {
+    get label() {
+      return translate('identity.business')
+    },
+    value: 'business' as const,
+  },
+  {
+    get label() {
+      return translate('identity.platform')
+    },
+    value: 'platform' as const,
+  },
+])
 const draft = reactive<RoleInput>({ code: '', name: '', scope: 'business', permissionIds: [] })
 const editorReturn = useEditorReturn(() => props.page.busy)
 
@@ -213,9 +265,9 @@ const scopedPermissions = computed(() =>
   props.directory.permissions.filter((permission) => permission.scope === draft.scope)
 )
 const createReason = computed(() => {
-  if (props.page.busy) return '正在处理，请稍候'
-  if (props.page.pendingCreate) return '有一次创建的结果待确认，请先重试原创建请求'
-  return props.directory.ready ? '' : '权限目录尚未读取完成'
+  if (props.page.busy) return translate('identity.busy')
+  if (props.page.pendingCreate) return translate('identity.pendingCreateReason')
+  return props.directory.ready ? '' : translate('identity.permissionDirectoryLoading')
 })
 
 function edit(roleId: string, event: Event) {

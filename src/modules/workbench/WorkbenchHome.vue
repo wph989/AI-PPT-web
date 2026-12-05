@@ -7,18 +7,15 @@
       <header class="mb-7 text-center space-y-2.5">
         <h1
           id="workbench-title"
-          class="text-[30px] sm:text-[34px] font-semibold tracking-[-0.025em] leading-[1.24] text-foreground"
+          class="text-headline font-semibold tracking-[-0.025em] leading-[1.3] text-foreground"
         >
-          开始创建新的演示文稿
+          {{ translate('workbench.createTitle') }}
         </h1>
-        <p class="text-[15px] text-muted-foreground">
-          输入演讲主题或粘贴已有大纲，一键结合知识库资料生成可编辑幻灯片。
-        </p>
       </header>
 
       <Card
         as="section"
-        aria-label="快速发起演示文稿"
+        :aria-label="translate('workbench.quickCreate')"
         class="creation-composer-card rounded-2xl border-input bg-card shadow-[0_4px_20px_rgba(0,0,0,0.05),0_1px_3px_rgba(0,0,0,0.04)] focus-within:border-primary/70 focus-within:ring-[3px] focus-within:ring-primary/12 transition-[border-color,box-shadow] duration-[160ms] ease-[var(--ease-apple)]"
       >
         <TopicCreationForm
@@ -32,21 +29,21 @@
               variant="ghost"
               size="sm"
               :disabled="!canCreateDeck"
-              :title="canCreateDeck ? '从空白画布新建文稿' : createBlocked"
+              :title="canCreateDeck ? translate('workbench.blankDeckTitle') : createBlocked"
               @click="emit('createBlank', $event)"
             >
               <AppIcon name="plus" />
-              空白文稿
+              {{ translate('workbench.blankDeck') }}
             </Button>
             <Button
               variant="ghost"
               size="sm"
               :disabled="!canCreateDeck"
-              :title="canCreateDeck ? '导入本地 .pptx 继续编辑' : createBlocked"
+              :title="canCreateDeck ? translate('workbench.importPptxTitle') : createBlocked"
               @click="emit('chooseImport', $event)"
             >
               <AppIcon name="upload" />
-              导入 PPTX
+              {{ translate('workbench.importPptx') }}
             </Button>
           </template>
         </TopicCreationForm>
@@ -65,7 +62,7 @@
             id="library-title"
             class="text-[21px] font-semibold tracking-[-0.015em] text-foreground"
           >
-            最近文稿
+            {{ translate('workbench.recentDecks') }}
           </h2>
         </template>
       </DeckOverview>
@@ -77,6 +74,7 @@ import { computed, nextTick, ref } from 'vue'
 import Button from '@/components/ui/Button.vue'
 import Card from '@/components/ui/Card.vue'
 import Separator from '@/components/ui/Separator.vue'
+import { useLocale } from './messages'
 import { useSession } from '../identity/session'
 import AppIcon from '../ui/AppIcon.vue'
 import DeckOverview from './DeckOverview.vue'
@@ -93,8 +91,9 @@ const emit = defineEmits<{
 }>()
 
 const session = useSession()
+const { translate } = useLocale()
 const canCreateDeck = computed(() => !!session.me?.personalActions.includes('deck.create'))
-const createBlocked = '当前账号没有创建文稿的权限，请联系工作区管理员。'
+const createBlocked = computed(() => translate('workbench.noCreatePermission'))
 
 const topicForm = ref<InstanceType<typeof TopicCreationForm>>()
 defineExpose({

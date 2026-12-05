@@ -1,3 +1,4 @@
+import { translate } from './messages'
 import type { Dexie, Table } from 'dexie'
 import { recoveryDatabase, recoverySession } from '../shared/recovery-storage'
 import type { PageCandidateReceipt, SubmitPageCandidate } from '@aippt/protocol/types'
@@ -61,7 +62,7 @@ async function verifyBytes(command: PendingPreview, blob: Blob): Promise<void> {
     command.input.sha256 !== command.candidate.renderManifest.previewSha256 ||
     (await previewSha256(await blob.arrayBuffer())) !== command.input.sha256
   )
-    throw new Error('本地原预览与上传请求不一致，已停止提交，请重新核对草稿。')
+    throw new Error(translate('本地原预览与上传请求不一致，已停止提交，请重新核对草稿。'))
 }
 
 export async function savePreviewRecovery(
@@ -73,11 +74,12 @@ export async function savePreviewRecovery(
   valid: () => boolean
 ): Promise<void> {
   await verifyBytes(command, blob)
-  if (command.input.pagePreview!.taskId !== taskId) throw new Error('本地预览任务不一致。')
+  if (command.input.pagePreview!.taskId !== taskId)
+    throw new Error(translate('本地预览任务不一致。'))
   const candidateSha256 = await candidateHash(command)
   try {
     await getDatabase().transaction('rw', getDatabase().previews, async () => {
-      if (!valid()) throw new Error('页面或权限已变化')
+      if (!valid()) throw new Error(translate('页面或权限已变化'))
       await getDatabase().previews.put({
         ownerId,
         deckId,
@@ -89,10 +91,10 @@ export async function savePreviewRecovery(
         blob,
       })
       // 与登出清理串行，禁止已失去身份的迟到写入重新留下私密PNG。
-      if (!valid()) throw new Error('页面或权限已变化')
+      if (!valid()) throw new Error(translate('页面或权限已变化'))
     })
   } catch {
-    throw new Error('本地预览恢复数据保存失败，已停止后续提交，请检查浏览器存储空间。')
+    throw new Error(translate('本地预览恢复数据保存失败，已停止后续提交，请检查浏览器存储空间。'))
   }
 }
 
@@ -110,7 +112,8 @@ export async function restorePreviewRecovery(
       .equals([ownerId, deckId, taskId, receipt.draftHash])
       .toArray()
   } catch {
-    if (expected) throw new Error('原页面预览的本地恢复存储不可用，请检查浏览器存储后重试。')
+    if (expected)
+      throw new Error(translate('原页面预览的本地恢复存储不可用，请检查浏览器存储后重试。'))
     return null
   }
   const row = expected
@@ -122,7 +125,9 @@ export async function restorePreviewRecovery(
         : undefined
   if (!row) {
     if (expected && expected.candidate.draftHash === receipt.draftHash)
-      throw new Error('原页面预览字节未能恢复，不能用重新截图覆盖原上传，请检查浏览器存储。')
+      throw new Error(
+        translate('原页面预览字节未能恢复，不能用重新截图覆盖原上传，请检查浏览器存储。')
+      )
     return null
   }
   if (
@@ -134,7 +139,7 @@ export async function restorePreviewRecovery(
         expected.createKey !== row.command.createKey ||
         expected.completeKey !== row.command.completeKey))
   )
-    throw new Error('本地恢复记录与当前候选不一致，不能复用旧预览。')
+    throw new Error(translate('本地恢复记录与当前候选不一致，不能复用旧预览。'))
   await verifyBytes(row.command, row.blob)
   return row
 }

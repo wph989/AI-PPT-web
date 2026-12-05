@@ -6,14 +6,11 @@
   >
     <div>
       <h3 id="browser-export-title" class="text-base font-semibold text-foreground">
-        导出保存版本
+        {{ translate('exports.savedVersionExport') }}
       </h3>
-      <p class="mt-1 text-xs text-muted-foreground leading-relaxed">
-        先在编辑器保存历史版本，再选择导出。文件固定于所选版本，后续编辑不影响本次导出。
-      </p>
     </div>
 
-    <ol class="flex flex-wrap items-center gap-2 text-xs" aria-label="导出步骤">
+    <ol class="flex flex-wrap items-center gap-2 text-xs" :aria-label="translate('exports.steps')">
       <li
         v-for="(name, index) in stages"
         :key="name"
@@ -38,38 +35,41 @@
       {{ model.notice }}
     </p>
     <p v-if="!model.allowed" role="status" class="text-xs text-muted-foreground">
-      当前导出资格已变化，请关闭面板后重新核对。
+      {{ translate('exports.recheckPermissions') }}
     </p>
 
     <template v-else-if="!model.state">
-      <div class="grid gap-1.5 max-w-md">
-        <label for="export-version" class="text-xs font-medium text-foreground">保存版本</label>
+      <FormField
+        id="export-version"
+        :label="translate('exports.savedVersion')"
+        class="grid gap-1.5 max-w-md"
+      >
         <Select
           id="export-version"
           v-model="model.selected"
           :options="versionOptions"
           :disabled="model.busy || !model.versions.length"
-          placeholder="请选择保存版本"
+          :placeholder="translate('exports.selectVersion')"
         />
-      </div>
+      </FormField>
       <div class="flex flex-wrap items-center gap-2">
         <Button variant="outline" size="sm" :disabled="model.busy" @click="model.reloadVersions">
-          刷新版本
+          {{ translate('exports.refreshVersions') }}
         </Button>
         <LoadMoreButton
           v-if="model.hasMoreVersions"
           :disabled="model.busy"
           @click="model.moreVersions"
         >
-          加载更多版本
+          {{ translate('exports.moreVersions') }}
         </LoadMoreButton>
         <Button
           size="sm"
           :disabled="model.busy || !model.selected"
-          :title="model.selected ? undefined : '请先选择保存版本'"
+          :title="model.selected ? undefined : translate('exports.chooseVersionFirst')"
           @click="model.start"
         >
-          准备 PPTX
+          {{ translate('exports.prepare') }}
         </Button>
       </div>
       <div
@@ -77,7 +77,7 @@
         class="rounded-xl border border-dashed border-border p-4 space-y-2.5"
       >
         <p role="status" class="text-xs text-muted-foreground">
-          还没有完整保存版本，请先在编辑器保存历史版本。
+          {{ translate('exports.noSavedVersion') }}
         </p>
         <Button
           variant="outline"
@@ -85,21 +85,22 @@
           :disabled="!model.canSaveVersion"
           @click="emit('saveVersion')"
         >
-          前往保存历史版本
+          {{ translate('exports.goSaveVersion') }}
         </Button>
         <p v-if="!model.canSaveVersion" class="text-xs text-muted-foreground">
-          需要文稿编辑与历史版本保存权限，请联系文稿维护者。
+          {{ translate('exports.savePermission') }}
         </p>
       </div>
     </template>
 
     <template v-else>
       <p class="text-xs text-foreground leading-relaxed">
-        保存版本 <span class="font-mono">{{ model.state.versionId }}</span><br />{{ model.status }}
+        {{ translate('exports.savedVersion') }}
+        <span class="font-mono">{{ model.state.versionId }}</span><br />{{ model.status }}
       </p>
       <Alert v-if="model.state.terminal" tone="error">
-        本次导出无法继续：{{ model.state.terminal.message }}
-        结束本次导出后，可以重新选择保存版本。
+        {{ translate('exports.exportStopped') }}{{ model.state.terminal.message }}
+        {{ translate('exports.restartExportHint') }}
       </Alert>
       <div class="flex flex-wrap items-center gap-2">
         <Button
@@ -109,7 +110,11 @@
           :disabled="model.busy"
           @click="model.resume(false)"
         >
-          {{ model.state.blob ? '下载同一 PPTX' : '核对并准备原 PPTX' }}
+          {{
+            model.state.blob
+              ? translate('exports.downloadSame')
+              : translate('exports.verifyPrepare')
+          }}
         </Button>
         <Button
           v-if="!model.state.terminal"
@@ -118,7 +123,11 @@
           :title="model.publishReason || undefined"
           @click="model.resume(true)"
         >
-          {{ model.run?.state === 'verifying' ? '后台正在发布' : '上传并发布历史' }}
+          {{
+            model.run?.state === 'verifying'
+              ? translate('exports.publishing')
+              : translate('exports.uploadPublish')
+          }}
         </Button>
         <Button
           v-if="!model.state.terminal || model.state.accepted"
@@ -127,7 +136,7 @@
           :disabled="model.busy"
           @click="model.refresh"
         >
-          核对发布状态
+          {{ translate('exports.verifyPublication') }}
         </Button>
         <Button
           v-if="model.canCancel"
@@ -137,7 +146,7 @@
           :disabled="model.busy"
           @click="model.cancel"
         >
-          取消导出
+          {{ translate('exports.cancelExport') }}
         </Button>
         <Button
           v-if="model.finished"
@@ -146,20 +155,25 @@
           :disabled="model.busy"
           @click="model.reset"
         >
-          结束本次导出
+          {{ translate('exports.endExport') }}
         </Button>
       </div>
       <p class="text-xs text-muted-foreground">
-        关闭后保留原请求和已生成文件。后台发布成功后才可从导出历史下载；取消或失败后不会采用迟到文件。
+        {{ translate('exports.retainedExport') }}
       </p>
     </template>
 
     <p v-if="model.busy" role="status" class="text-xs text-muted-foreground">
-      {{ model.state ? '正在处理原导出请求…' : '正在读取保存版本…' }}
+      {{
+        model.state ? translate('exports.processingOriginal') : translate('exports.loadingVersions')
+      }}
     </p>
   </Card>
 </template>
 <script setup lang="ts">
+import FormField from '@/components/ui/FormField.vue'
+import { translate } from './messages'
+
 import { computed } from 'vue'
 import type { Deck } from '@aippt/protocol/types'
 import Alert from '@/components/ui/Alert.vue'
@@ -175,7 +189,11 @@ const emit = defineEmits<{
   changed: []
   saveVersion: []
 }>()
-const stages = ['选择保存版本', '准备 PPTX', '发布与下载']
+const stages = computed(() => [
+  translate('exports.chooseVersion'),
+  translate('exports.prepare'),
+  translate('exports.publishDownload'),
+])
 const model = useBrowserExport({ deck: () => props.deck, onChanged: () => emit('changed') })
 const versionOptions = computed(() =>
   model.versions.map((version) => ({

@@ -7,8 +7,8 @@
         tabindex="-1"
         :class="
           tag === 'h1'
-            ? 'text-[28px] sm:text-[30px] font-semibold tracking-[-0.025em] leading-[1.3] text-foreground focus:outline-none'
-            : 'text-[21px] font-semibold tracking-[-0.015em] leading-[1.38] text-foreground focus:outline-none'
+            ? 'text-headline font-semibold tracking-[-0.025em] leading-[1.3] text-foreground focus:outline-none'
+            : 'text-title font-semibold tracking-[-0.015em] leading-[1.38] text-foreground focus:outline-none'
         "
       >
         <slot>{{ title }}</slot>
@@ -18,7 +18,7 @@
       </p>
       <div
         v-if="$slots.meta"
-        class="flex flex-wrap items-center gap-x-4 gap-y-2 pt-1 text-xs text-muted-foreground"
+        class="flex flex-wrap items-center gap-x-4 gap-y-2 pt-1 text-supporting text-muted-foreground"
       >
         <slot name="meta" />
       </div>

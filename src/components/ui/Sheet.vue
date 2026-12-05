@@ -2,7 +2,7 @@
   <DialogRoot :open="visible" @update:open="handleOpenChange">
     <DialogPortal force-mount>
       <DialogOverlay
-        class="fixed inset-0 z-50 bg-[#1D1D1F]/24 backdrop-blur-[4px] data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0"
+        class="fixed inset-0 z-50 bg-[var(--overlay)] backdrop-blur-[4px] data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0"
       />
       <DialogContent
         v-bind="id ? { id } : {}"
@@ -21,24 +21,26 @@
         @pointer-down-outside.prevent="closeOnOutside ? requestDismiss() : undefined"
         @open-auto-focus="onOpenAutoFocus"
       >
-        <div
-          v-if="title"
-          class="flex items-center justify-between gap-4 border-b border-border px-6 py-4 shrink-0"
-        >
-          <DialogTitle :id="resolvedTitleId" class="text-base font-semibold text-foreground">
-            {{ title }}
-          </DialogTitle>
-          <Button
-            v-if="showClose"
-            variant="ghost"
-            size="icon-sm"
-            aria-label="关闭"
-            :disabled="closeDisabled"
-            @click="requestDismiss"
+        <slot name="header">
+          <div
+            v-if="title"
+            class="flex items-center justify-between gap-4 border-b border-border px-6 py-4 shrink-0"
           >
-            <X class="size-4" aria-hidden="true" />
-          </Button>
-        </div>
+            <DialogTitle :id="resolvedTitleId" class="text-base font-semibold text-foreground">
+              {{ title }}
+            </DialogTitle>
+            <Button
+              v-if="showClose"
+              variant="ghost"
+              size="icon-sm"
+              :aria-label="translate('dialog.close')"
+              :disabled="closeDisabled"
+              @click="requestDismiss"
+            >
+              <X class="size-4" aria-hidden="true" />
+            </Button>
+          </div>
+        </slot>
         <div class="flex-1 overflow-y-auto px-6 py-5 min-h-0">
           <slot />
         </div>
@@ -61,6 +63,7 @@ import { DialogContent, DialogOverlay, DialogPortal, DialogRoot, DialogTitle } f
 import { X } from '@lucide/vue'
 import { cn } from '@/lib/utils'
 import Button from './Button.vue'
+import { useLocale } from '@/modules/i18n'
 
 const props = withDefaults(
   defineProps<{
@@ -90,6 +93,7 @@ const emit = defineEmits<{
   dismiss: []
   closed: []
 }>()
+const { translate } = useLocale()
 
 const fallbackId = useId()
 const resolvedTitleId = computed(() => props.labelledby ?? fallbackId)

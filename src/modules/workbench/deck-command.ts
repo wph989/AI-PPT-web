@@ -1,3 +1,4 @@
+import { translate } from './messages'
 import { ref, shallowRef, type ShallowRef } from 'vue'
 import type { Deck } from '@aippt/protocol/types'
 import { api, isOutcomeUnknown } from '../shared/api'
@@ -5,7 +6,8 @@ import { api, isOutcomeUnknown } from '../shared/api'
 /** 读取文稿当前状态；返回的不是这份文稿或不属于当前账号时不采用。 */
 export async function readOwnedDeck(deckId: string, ownerId: string) {
   const { data } = await api.request<Deck>(`/decks/${deckId}`, { schema: 'Deck' })
-  if (data.id !== deckId || data.ownerId !== ownerId) throw new Error('返回文稿与当前账号不一致。')
+  if (data.id !== deckId || data.ownerId !== ownerId)
+    throw new Error(translate('decks.ownerMismatch'))
   return data
 }
 

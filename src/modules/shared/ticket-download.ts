@@ -1,7 +1,11 @@
+import { translate } from './messages'
 import type { DownloadTicket } from '@aippt/protocol/types'
 
 /** 下载票据里的地址只能是不带账号口令的 http(s) 地址；不符合时抛出 message。 */
-export function ticketUrl(ticket: Pick<DownloadTicket, 'url'>, message = '下载链接无效，请重试。') {
+export function ticketUrl(
+  ticket: Pick<DownloadTicket, 'url'>,
+  message = translate('下载链接无效，请重试。')
+) {
   let url: URL
   try {
     url = new URL(ticket.url, location.origin)

@@ -10,7 +10,7 @@
         tabindex="-1"
         class="scroll-mt-6 text-lg font-semibold text-foreground focus:outline-none"
       >
-        版本解析与布局
+        {{ translate('templates.detail.versionDetails') }}
       </h3>
       <Button
         variant="outline"
@@ -19,7 +19,7 @@
         :title="blocked ? actionLock : undefined"
         @click="version.reload"
       >
-        刷新状态
+        {{ translate('templates.detail.refreshState') }}
       </Button>
     </header>
     <Alert v-if="error" tone="error">{{ error }}</Alert>
@@ -27,18 +27,24 @@
     <p v-if="!current.parserSnapshot" class="text-sm text-muted-foreground" role="status">
       {{
         awaitingServer
-          ? '原件正在解析，完成后会自动显示布局和对象报告。'
-          : '原件尚未完成解析，完成后可查看布局和对象报告。'
+          ? translate('templates.detail.parsingLive')
+          : translate('templates.detail.parsingPending')
       }}
     </p>
     <template v-else>
       <p class="text-sm text-muted-foreground">
-        共 {{ current.mapping?.layouts.length ?? 0 }} 个布局 ·
-        {{ current.blockingIssueCount }} 项待解决问题
+        {{
+          translate('templates.detail.layoutSummary', {
+            layouts: current.mapping?.layouts.length ?? 0,
+            issues: current.blockingIssueCount,
+          })
+        }}
       </p>
       <Accordion>
-        <AccordionItem value="parser" title="解析信息">
-          <p class="text-sm text-muted-foreground">解析器：{{ current.parserSnapshot.parserId }}</p>
+        <AccordionItem value="parser" :title="translate('templates.detail.parserInfo')">
+          <p class="text-sm text-muted-foreground">
+            {{ translate('templates.detail.parser') }}{{ current.parserSnapshot.parserId }}
+          </p>
         </AccordionItem>
       </Accordion>
       <ul
@@ -57,10 +63,10 @@
         v-else-if="current.generationReadiness.state !== 'ready'"
         class="text-sm text-muted-foreground"
       >
-        正在等待自动解析就绪。
+        {{ translate('templates.detail.awaitingParsing') }}
       </p>
       <Accordion v-if="current.capabilityReport">
-        <AccordionItem value="capability" title="查看对象检查报告">
+        <AccordionItem value="capability" :title="translate('templates.detail.objectReport')">
           <ul class="space-y-2 pl-5 text-sm text-foreground list-disc">
             <li
               v-for="(issue, index) in current.capabilityReport.issues"
@@ -69,7 +75,7 @@
             >
               {{ issue.message }}
               <small v-if="issue.sourcePart" class="block text-xs text-muted-foreground">
-                来源部件：{{ issue.sourcePart }}
+                {{ translate('templates.detail.sourcePart') }}{{ issue.sourcePart }}
               </small>
             </li>
           </ul>
@@ -105,15 +111,15 @@
       class="flex flex-wrap items-center gap-2.5 pt-2"
     >
       <Button v-if="pending" variant="secondary" :disabled="busy" @click="version.reconcile">
-        核对上次操作
+        {{ translate('templates.detail.verifyPrevious') }}
       </Button>
       <template v-if="canDeleteVersion">
         <template v-if="confirmingDelete">
           <Button variant="destructive" size="sm" :disabled="!!actionLock" @click="confirmRemove">
-            确认删除此版本
+            {{ translate('templates.detail.confirmDeleteVersion') }}
           </Button>
           <Button variant="outline" size="sm" :disabled="busy" @click="confirmingDelete = false">
-            取消
+            {{ translate('templates.detail.cancel') }}
           </Button>
         </template>
         <Button
@@ -122,10 +128,10 @@
           size="sm"
           class="text-destructive hover:bg-destructive/10 hover:text-destructive"
           :disabled="!!actionLock"
-          :title="actionLock || '删除此非当前草稿或失败版本'"
+          :title="actionLock || translate('templates.detail.deleteVersionHint')"
           @click="confirmingDelete = true"
         >
-          删除此版本
+          {{ translate('templates.detail.deleteVersion') }}
         </Button>
       </template>
       <span v-else-if="deleteVersionBlock" class="text-xs text-muted-foreground">{{
@@ -133,21 +139,28 @@
       }}</span>
     </div>
     <p v-if="blocked" class="text-xs text-muted-foreground">
-      共享、停用或目录信息里还有未完成的操作，处理完后才能操作此版本。
+      {{ translate('templates.detail.versionBlocked') }}
     </p>
     <p v-if="current.status === 'validating'" class="text-sm text-muted-foreground" role="status">
       {{
         awaitingServer
-          ? '验证进行中，完成后会自动显示结果。'
-          : '验证进行中，请稍后点击“刷新状态”查看结果。'
+          ? translate('templates.detail.validationLive')
+          : translate('templates.detail.validationPending')
       }}
     </p>
     <p v-else-if="validation" class="text-sm text-muted-foreground" role="status">
-      {{ validationLabels[validation.status] }}：{{ validation.blockingIssueCount }} 项阻断问题。
+      {{
+        translate('templates.detail.validationSummary', {
+          status: validationLabels[validation.status],
+          count: validation.blockingIssueCount,
+        })
+      }}
     </p>
   </article>
 </template>
 <script setup lang="ts">
+import { translate } from './messages'
+
 import { onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import type { TemplateVersion } from '@aippt/protocol/types'
 import Accordion from '@/components/ui/Accordion.vue'

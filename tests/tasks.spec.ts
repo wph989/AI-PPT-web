@@ -219,13 +219,14 @@ test('任务通知读取快照，控制响应丢失后查回执且不重复写�
   await page.getByRole('button', { name: '返回任务列表', exact: true }).click()
   // 宽屏不能通过拉长筛选控件补满整行，否则小字和空白会让信息更难扫描。
   await page.setViewportSize({ width: 1920, height: 1000 })
-  const filters = page.locator('.task-filters')
-  const search = filters.locator('.search-field input')
+  const search = page.getByLabel('搜索任务', { exact: true })
   expect((await search.boundingBox())!.width).toBeLessThanOrEqual(360)
   for (const element of [
-    filters.locator('label').first(),
+    page.locator('label').filter({ hasText: '搜索任务' }),
     search,
-    page.getByRole('navigation', { name: '主工作区' }).getByRole('menuitem').first(),
+    page
+      .getByRole('navigation', { name: '主工作区' })
+      .getByRole('button', { name: '工作台', exact: true }),
   ]) {
     expect(
       await element.evaluate((node) => Number.parseFloat(getComputedStyle(node).fontSize))
@@ -240,6 +241,7 @@ test('任务通知读取快照，控制响应丢失后查回执且不重复写�
   )
   await navigate(page, '创作工作台')
   await navigate(page, '我的任务')
+  await page.getByRole('button', { name: '刷新', exact: true }).click()
   await expect(page.getByText('暂无符合条件的任务。创作和内容检查任务会显示在这里。')).toBeVisible()
   await page.screenshot({ path: testInfo.outputPath('task-center-empty-wide.png'), fullPage: true })
 })

@@ -1,3 +1,4 @@
+import { translate } from './messages'
 import { computed, onBeforeUnmount, reactive, ref, shallowRef, watch } from 'vue'
 import type { Task, TaskAction, TaskCommand } from '@aippt/protocol/types'
 import { api, isOutcomeUnknown } from '../shared/api'
@@ -25,7 +26,7 @@ export function useTaskControlRecords(ownerId: string | undefined, canRead: () =
     } catch {
       // 读不到旧命令时不能另发新命令，否则可能重复执行已经成功但丢失回执的控制。
       items.value = []
-      error.value = '原任务控制记录无法读取，请恢复浏览器存储后重试；暂不能发送新控制。'
+      error.value = translate('task.message.controlStoreReadError')
     }
   }
   // 撤权只清内存里的记录；重新授权后先接回原命令，不用新的命令标识盖掉结果未知的控制。
@@ -78,10 +79,10 @@ export function useTaskControls(options: TaskControlsOptions) {
   const unsettled = computed(() => (sending.value ? null : record.value))
   /** 现在不能发控制的原因；可以发时为空。 */
   const blocked = computed(() => {
-    if (!options.canControl()) return '需要任务控制权限'
-    if (detail.error) return '请先刷新任务详情'
-    if (records.error) return '请先重新读取控制记录'
-    return sending.value || detail.loading ? '正在处理，请稍候' : ''
+    if (!options.canControl()) return translate('task.message.taskReadDenied')
+    if (detail.error) return translate('task.message.reloadTask')
+    if (records.error) return translate('task.message.reloadControlRecords')
+    return sending.value || detail.loading ? translate('task.scheduleForm.busy') : ''
   })
 
   /** 新快照里已有这条命令的回执：服务端确认收到了它，本机记录可以放下。 */
@@ -98,7 +99,7 @@ export function useTaskControls(options: TaskControlsOptions) {
     )
       return
     records.remove(command)
-    notice.value = '已确认上次控制回执。'
+    notice.value = translate('task.message.receiptConfirmed')
     error.value = ''
   }
 
@@ -123,7 +124,7 @@ export function useTaskControls(options: TaskControlsOptions) {
       try {
         records.save(command)
       } catch {
-        error.value = '控制命令无法写入浏览器存储，没有发出。请检查浏览器存储后重试。'
+        error.value = translate('task.message.controlStoreWriteError')
         return
       }
     }
@@ -144,12 +145,13 @@ export function useTaskControls(options: TaskControlsOptions) {
         result.data.id !== command.body.commandId ||
         result.data.action !== command.body.action
       )
-        throw new Error('控制回执与原命令不一致，请保留原请求核对。')
+        throw new Error(translate('task.message.receiptMismatch'))
       records.remove(command)
-      notice.value = '控制请求已受理，正在同步任务状态。'
+      notice.value = translate('task.message.controlAccepted')
     } catch (failure) {
       if (!alive) return
-      error.value = failure instanceof Error ? failure.message : '连接中断，控制结果待确认。'
+      error.value =
+        failure instanceof Error ? failure.message : translate('task.message.controlUnknown')
       // 只有第一次发送就被服务器明确拒绝，才能放下本机记录。
       // 重发遇到的拒绝不能证明上一次没有成功，仍按原命令核对。
       if (!replaying && !isOutcomeUnknown(failure)) records.remove(command)

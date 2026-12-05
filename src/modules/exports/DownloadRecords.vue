@@ -1,26 +1,23 @@
 <template>
   <section class="download-records space-y-5" aria-labelledby="download-records-title">
-    <PageHeader
-      v-if="!embedded"
-      id="download-records-title"
-      title="导出与下载记录"
-      description="查找已发布的 PPTX 文件。新建导出请进入对应文稿的工作室。"
-    >
+    <PageHeader v-if="!embedded" id="download-records-title" :title="translate('downloads.title')">
       <template #actions>
         <Button variant="outline" size="sm" @click="emit('back')">
           <AppIcon name="back" />
-          返回工作台
+          {{ translate('downloads.back') }}
         </Button>
       </template>
     </PageHeader>
-    <h2 v-else id="download-records-title" class="sr-only">导出与下载记录</h2>
+    <h2 v-else id="download-records-title" class="sr-only">{{ translate('downloads.title') }}</h2>
 
     <form
       class="download-toolbar flex flex-wrap items-center gap-2.5 rounded-xl border border-border bg-secondary p-3.5"
-      aria-label="搜索下载记录"
+      :aria-label="translate('downloads.searchRecords')"
       @submit.prevent="search"
     >
-      <label class="sr-only" for="download-search">搜索文件或文稿</label>
+      <label class="sr-only" for="download-search">{{
+        translate('downloads.searchFileOrDeck')
+      }}</label>
       <Input
         id="download-search"
         v-model="draft"
@@ -28,36 +25,40 @@
         class="w-72 sm:w-80"
         :disabled="locked"
         :maxlength="200"
-        placeholder="搜索文件或文稿名称"
+        :placeholder="translate('downloads.searchPlaceholder')"
       >
         <template #prefix><AppIcon name="search" /></template>
       </Input>
       <Button type="submit" variant="outline" size="sm" :disabled="locked">
         <AppIcon name="search" />
-        搜索
+        {{ translate('downloads.search') }}
       </Button>
-      <Button variant="outline" size="sm" :disabled="locked" @click="refresh">刷新记录</Button>
+      <Button variant="outline" size="sm" :disabled="locked" @click="refresh">{{
+        translate('downloads.refresh')
+      }}</Button>
       <Button v-if="draft || query" variant="ghost" size="sm" :disabled="locked" @click="clear">
-        清除搜索
+        {{ translate('downloads.clearSearch') }}
       </Button>
     </form>
 
     <Alert v-if="!canRead" tone="info" live-role="status">
-      当前账号没有文稿和导出历史读取权限。
+      {{ translate('downloads.readDenied') }}
     </Alert>
 
     <div v-else-if="list.busy" class="space-y-3 py-4">
       <Skeleton class="h-10 w-full" />
       <Skeleton class="h-14 w-full" />
       <Skeleton class="h-14 w-full" />
-      <p role="status" class="text-sm text-muted-foreground">正在读取下载记录…</p>
+      <p role="status" class="text-sm text-muted-foreground">
+        {{ translate('downloads.loading') }}
+      </p>
     </div>
 
     <Alert v-else-if="list.error" tone="error" live-role="alert">
       <span>{{ list.error }}</span>
       <template #actions>
         <Button variant="outline" size="sm" @click="expired ? refresh() : list.load()">
-          {{ expired ? '从第一页重新读取' : '重新读取记录' }}
+          {{ expired ? translate('downloads.reloadFirstPage') : translate('downloads.reload') }}
         </Button>
       </template>
     </Alert>
@@ -68,19 +69,21 @@
 
       <p class="text-xs text-muted-foreground tabular-nums">
         {{
-          list.total === null ? `本页 ${list.items.length} 份文件` : `共 ${list.total} 份文件`
-        }}，按发布时间从新到旧排列。
+          list.total === null
+            ? translate('exports.filesOnPage', { count: list.items.length })
+            : translate('exports.filesTotal', { count: list.total })
+        }}
       </p>
 
       <Table v-if="list.items.length" class="download-table">
         <TableHeader>
           <TableRow>
-            <TableHead class="min-w-[280px]">文件与文稿</TableHead>
-            <TableHead class="w-24">导出内容</TableHead>
-            <TableHead class="w-28">保存版本</TableHead>
-            <TableHead class="w-44">发布时间</TableHead>
-            <TableHead class="w-24">大小</TableHead>
-            <TableHead class="w-36 text-right">操作</TableHead>
+            <TableHead class="min-w-[280px]">{{ translate('downloads.fileAndDeck') }}</TableHead>
+            <TableHead class="w-24">{{ translate('downloads.contents') }}</TableHead>
+            <TableHead class="w-28">{{ translate('downloads.version') }}</TableHead>
+            <TableHead class="w-44">{{ translate('downloads.publishedAt') }}</TableHead>
+            <TableHead class="w-24">{{ translate('downloads.size') }}</TableHead>
+            <TableHead class="w-36 text-right">{{ translate('downloads.actions') }}</TableHead>
           </TableRow>
         </TableHeader>
         <TableBody>
@@ -100,11 +103,15 @@
               </small>
             </TableCell>
             <TableCell class="whitespace-nowrap tabular-nums text-muted-foreground">
-              共 {{ row.pageCount }} 页
+              {{ translate('downloads.pageCount', { count: row.pageCount }) }}
             </TableCell>
             <TableCell class="whitespace-nowrap">
               <Badge :tone="row.isHistorical ? 'warning' : 'success'" effect="soft">
-                {{ row.isHistorical ? '历史版本' : '当前版本' }}
+                {{
+                  row.isHistorical
+                    ? translate('downloads.historical')
+                    : translate('downloads.current')
+                }}
               </Badge>
             </TableCell>
             <TableCell class="whitespace-nowrap tabular-nums text-muted-foreground">
@@ -118,19 +125,25 @@
                 variant="outline"
                 size="sm"
                 :disabled="!row.downloadEligible || !!downloading"
-                :title="!row.downloadEligible ? '需要文件所在范围的下载权限' : undefined"
-                :aria-label="`下载 PPTX：${row.filename}`"
+                :title="
+                  !row.downloadEligible ? translate('downloads.needScopePermission') : undefined
+                "
+                :aria-label="translate('downloads.downloadFile', { filename: row.filename })"
                 :data-export-id="row.id"
                 @click="download(row)"
               >
                 <AppIcon name="download" />
-                {{ downloading === row.id ? '获取链接…' : '下载 PPTX' }}
+                {{
+                  downloading === row.id
+                    ? translate('downloads.gettingLink')
+                    : translate('downloads.downloadPptx')
+                }}
               </Button>
               <small
                 v-if="!row.downloadEligible"
-                class="mt-1 block text-[11px] text-muted-foreground"
+                class="mt-1 block text-supporting text-muted-foreground"
               >
-                需要下载权限
+                {{ translate('downloads.needPermission') }}
               </small>
             </TableCell>
           </TableRow>
@@ -140,16 +153,15 @@
       <EmptyState
         v-else
         title-tag="h2"
-        :title="query ? '没有匹配的文件' : '还没有已发布的文件'"
-        :description="
-          query
-            ? '调整文件或文稿名称后重新搜索。'
-            : '在文稿的导出历史中生成并发布 PPTX，完成后即可在这里下载。'
-        "
+        :title="query ? translate('downloads.noMatch') : translate('downloads.empty')"
       >
         <template #actions>
-          <Button v-if="query" variant="outline" @click="clear">清除搜索</Button>
-          <Button v-else variant="outline" @click="emit('back')">查看我的文稿</Button>
+          <Button v-if="query" variant="outline" @click="clear">{{
+            translate('downloads.clearSearch')
+          }}</Button>
+          <Button v-else variant="outline" @click="emit('back')">{{
+            translate('downloads.viewDecks')
+          }}</Button>
         </template>
       </EmptyState>
 
@@ -191,10 +203,12 @@ import AppIcon from '../ui/AppIcon.vue'
 import CursorPager from '../ui/CursorPager.vue'
 import PageHeader from '../ui/PageHeader.vue'
 import { downloadExport } from './export-download'
+import { useLocale } from './messages'
 
 /** 下载记录：跨文稿查找已发布的 PPTX 并下载。搜索词和每页条数记在地址里，刷新页面后还在。 */
 defineProps<{ embedded?: boolean }>()
 const emit = defineEmits<{ back: [] }>()
+const { translate } = useLocale()
 const session = useSession()
 const owner = session.me?.user.id
 const canRead = computed(
@@ -224,7 +238,9 @@ function dropDownload() {
 const list = reactive(
   useCursorList<ExportDownloadItem>({
     canRead: () => canRead.value,
-    failureText: '下载记录读取失败，请重试。',
+    get failureText() {
+      return translate('downloads.readFailed')
+    },
     async read(cursor, limit) {
       dropDownload()
       expired.value = false
@@ -281,10 +297,11 @@ async function download(item: ExportDownloadItem) {
       },
       current
     )
-    if (started) notice.value = `已发起下载：${item.filename}`
+    if (started) notice.value = translate('downloads.downloadStarted', { filename: item.filename })
   } catch (failure) {
     if (current())
-      downloadError.value = failure instanceof Error ? failure.message : '文件下载失败，请重试。'
+      downloadError.value =
+        failure instanceof Error ? failure.message : translate('downloads.downloadFailed')
   } finally {
     if (current()) downloading.value = ''
   }

@@ -3,19 +3,25 @@
     class="cursor-pager flex flex-wrap items-center justify-between gap-4 pt-5 text-sm text-muted-foreground"
   >
     <span class="cursor-pager-summary tabular-nums">
-      第 {{ page }} 页 ·
-      {{ total === null || total === undefined ? `本页 ${count} 项` : `共 ${total} 项` }}
+      {{ translate('pager.page', { page }) }} ·
+      {{
+        total === null || total === undefined
+          ? translate('pager.count', { count })
+          : translate('pager.total', { total })
+      }}
     </span>
     <div class="cursor-pager-actions flex items-center gap-2.5 whitespace-nowrap">
-      <label :for="id" class="text-xs font-medium text-muted-foreground">每页</label>
+      <label :for="id" class="text-supporting font-medium text-muted-foreground">{{
+        translate('pager.perPage')
+      }}</label>
       <Select
         :id="id"
         :model-value="String(size)"
         :disabled="disabled"
         :options="pageSizeOptions"
-        aria-label="每页条数"
+        :aria-label="translate('pager.pageSize')"
         size="sm"
-        class="w-24"
+        class="w-28"
         @update:model-value="changeSize"
       />
       <Button
@@ -26,7 +32,7 @@
         @click="move('previous')"
       >
         <ArrowLeft class="size-3.5" aria-hidden="true" />
-        上一页
+        {{ translate('pager.previous') }}
       </Button>
       <Button
         ref="nextButton"
@@ -35,14 +41,15 @@
         :disabled="disabled || !hasNext"
         @click="move('next')"
       >
-        下一页
+        {{ translate('pager.next') }}
         <ArrowRight class="size-3.5" aria-hidden="true" />
       </Button>
     </div>
   </footer>
 </template>
 <script setup lang="ts">
-import { nextTick, ref, watch } from 'vue'
+import { computed, nextTick, ref, watch } from 'vue'
+import { translate } from '../i18n'
 import { ArrowLeft, ArrowRight } from '@lucide/vue'
 import Button from '@/components/ui/Button.vue'
 import Select from '@/components/ui/Select.vue'
@@ -65,11 +72,14 @@ const emit = defineEmits<{
   'update:size': [value: number]
 }>()
 
-const pageSizeOptions = [
-  { label: '10 条', value: '10' },
-  { label: '20 条', value: '20' },
-  { label: '50 条', value: '50' },
-]
+const pageSizeOptions = computed(() =>
+  [10, 20, 50].map((size) => ({
+    get label() {
+      return translate('pager.size', { size })
+    },
+    value: String(size),
+  }))
+)
 
 type Direction = 'previous' | 'next'
 

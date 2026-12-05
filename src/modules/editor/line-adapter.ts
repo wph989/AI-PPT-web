@@ -1,3 +1,4 @@
+import { translate } from './messages'
 import type {
   DocWriteColor,
   DocWriteConnectorElement,
@@ -9,7 +10,7 @@ import tinycolor from 'tinycolor2'
 import type { LinePoint, PPTLineElement } from '../../types/slides'
 
 const fail = (message: string): never => {
-  throw new Error(`线条适配失败：${message}`)
+  throw new Error(translate('线条适配失败：{value1}', { value1: message }))
 }
 const same = (a: unknown, b: unknown) => canonicalJson(a ?? null) === canonicalJson(b ?? null)
 // 原生属性输入框直接展示数值，单位换算的浮点尾差（如 -1.9999999999999998）不应变成用户看到的长小数；
@@ -20,13 +21,13 @@ const markerToView = (marker: DocWriteConnectorElement['content']['startMarker']
   if (marker === 'none') return ''
   if (marker === 'triangle') return 'arrow'
   if (marker === 'oval') return 'dot'
-  return fail('此端点样式尚无对应的原生线条标记。')
+  return fail(translate('此端点样式尚无对应的原生线条标记。'))
 }
 const markerFromView = (marker: LinePoint): DocWriteConnectorElement['content']['startMarker'] => {
   if (marker === '') return 'none'
   if (marker === 'arrow') return 'triangle'
   if (marker === 'dot') return 'oval'
-  return fail('线条端点样式无效。')
+  return fail(translate('线条端点样式无效。'))
 }
 
 /** 新建线条沿用同一转换规则，避免新增与编辑生成不同的权威路径。 */
@@ -36,7 +37,7 @@ export function newLineElement(
   scale: number
 ): DocWriteConnectorElement {
   if (view.start[0] === view.end[0] && view.start[1] === view.end[1])
-    return fail('线条需要两个不同端点。')
+    return fail(translate('线条需要两个不同端点。'))
   const base: DocWriteConnectorElement = {
     ...common,
     kind: 'connector',
@@ -81,15 +82,15 @@ export function lineView(
   const { geometry, content, style } = element
   const path = content.path
   if (geometry.rotation || geometry.flipX || geometry.flipY || path.fillRule !== 'nonzero')
-    return fail('旋转、翻转或填充规则尚无原生线条映射。')
-  if (style.fill && style.fill.kind !== 'none') return fail('连接线填充尚无原生映射。')
+    return fail(translate('旋转、翻转或填充规则尚无原生线条映射。'))
+  if (style.fill && style.fill.kind !== 'none') return fail(translate('连接线填充尚无原生映射。'))
   if (style.opacity !== undefined && style.opacity !== null && style.opacity !== 1)
-    return fail('连接线整体透明度尚无原生映射。')
+    return fail(translate('连接线整体透明度尚无原生映射。'))
   if (
     style.line &&
     (style.line.dash === 'dashDot' || style.line.join !== 'miter' || style.line.cap !== 'butt')
   )
-    return fail('连接线描边样式尚无原生映射。')
+    return fail(translate('连接线描边样式尚无原生映射。'))
   const point = (value: DocWritePoint): [number, number] => [
     (((value.x - path.viewBox.x) * geometry.width) / path.viewBox.width) * scale,
     (((value.y - path.viewBox.y) * geometry.height) / path.viewBox.height) * scale,
@@ -97,7 +98,7 @@ export function lineView(
   const first = path.commands[0],
     last = path.commands[path.commands.length - 1]
   if (first?.kind !== 'move' || !last || !('point' in last) || path.commands.length < 2)
-    return fail('连接线需要一个起点和可编辑终点。')
+    return fail(translate('连接线需要一个起点和可编辑终点。'))
   const view: PPTLineElement = {
     type: 'line',
     id: element.elementId,
@@ -126,7 +127,7 @@ export function lineView(
   if (path.commands.length === 2) {
     if (last.kind === 'quadratic') view.curve = point(last.control)
     else if (last.kind === 'cubic') view.cubic = [point(last.control1), point(last.control2)]
-    else if (last.kind !== 'line') return fail('此连接线段尚无原生控制点映射。')
+    else if (last.kind !== 'line') return fail(translate('此连接线段尚无原生控制点映射。'))
   } else if (
     path.commands.length === 3 &&
     path.commands[1].kind === 'line' &&
@@ -139,7 +140,7 @@ export function lineView(
   ) {
     const a = path.commands[1],
       b = path.commands[2]
-    if (a.kind !== 'line' || b.kind !== 'line') return fail('折线命令无效。')
+    if (a.kind !== 'line' || b.kind !== 'line') return fail(translate('折线命令无效。'))
     const p = point(a.point),
       q = point(b.point)
     const near = (x: number, y: number) => Math.abs(x - y) < 1e-8
@@ -149,8 +150,8 @@ export function lineView(
     } else if (near(p[1], q[1]) && near(p[0], view.start[0]) && near(q[0], view.end[0])) {
       view.broken2 = [(p[0] + q[0]) / 2, p[1]]
       view.broken2Direction = 'vertical'
-    } else return fail('双折线控制点无法完整映射，未简化原路径。')
-  } else return fail('此多段路径尚无完整原生线条映射。')
+    } else return fail(translate('双折线控制点无法完整映射，未简化原路径。'))
+  } else return fail(translate('此多段路径尚无完整原生线条映射。'))
   return view
 }
 
@@ -179,7 +180,8 @@ export function lineFromView(
     'curve',
     'cubic',
   ])
-  if (Object.keys(current).some((key) => !known.has(key))) return fail('含尚未映射的线条字段。')
+  if (Object.keys(current).some((key) => !known.has(key)))
+    return fail(translate('含尚未映射的线条字段。'))
   if (
     ![
       current.left,
@@ -194,9 +196,9 @@ export function lineFromView(
     ].every(Number.isFinite) ||
     current.width < 0
   )
-    return fail('线条坐标或宽度无效。')
+    return fail(translate('线条坐标或宽度无效。'))
   if ([current.broken, current.broken2, current.curve, current.cubic].filter(Boolean).length > 1)
-    return fail('线条不能同时包含多种控制点。')
+    return fail(translate('线条不能同时包含多种控制点。'))
   const result = cloneJson(original)
   const pathState = (value: PPTLineElement) => [
     value.start,
@@ -215,7 +217,7 @@ export function lineFromView(
       (endpoint) => endpoint.kind === 'elementAnchor'
     )
   )
-    return fail('绑定对象的连接线端点必须保留，不能用自由拖动解除绑定。')
+    return fail(translate('绑定对象的连接线端点必须保留，不能用自由拖动解除绑定。'))
   if (moved) {
     result.geometry.x = current.left / scale
     result.geometry.y = current.top / scale
@@ -299,7 +301,7 @@ export function lineFromView(
   ) {
     const parsed = tinycolor(current.color)
     if (!parsed.isValid() || !['solid', 'dashed', 'dotted'].includes(current.style))
-      return fail('线条颜色或样式无效。')
+      return fail(translate('线条颜色或样式无效。'))
     result.style.line = {
       color: { kind: 'srgb', value: parsed.toHexString(), alpha: parsed.getAlpha() },
       width: current.width / scale,
@@ -317,7 +319,7 @@ export function lineFromView(
         ![shadow.h, shadow.v, shadow.blur].every(Number.isFinite) ||
         shadow.blur < 0
       )
-        return fail('线条阴影无效。')
+        return fail(translate('线条阴影无效。'))
       result.style.shadow = {
         color: { kind: 'srgb', value: parsed.toHexString(), alpha: parsed.getAlpha() },
         offset: { x: shadow.h / scale, y: shadow.v / scale },

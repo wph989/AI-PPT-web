@@ -3,42 +3,52 @@
     <div class="space-y-5">
       <header class="flex items-start justify-between gap-4 border-b border-border pb-4">
         <div>
-          <h2
+          <DialogTitle
+            as="h2"
             id="knowledge-editor-title"
             tabindex="-1"
             class="text-lg font-semibold text-foreground focus:outline-none"
           >
-            {{ knowledgeId ? '知识库详情' : '新建知识库' }}
-          </h2>
+            {{
+              knowledgeId
+                ? translate('knowledge.detail.knowledgeDetails')
+                : translate('knowledge.detail.newKnowledge')
+            }}
+          </DialogTitle>
           <p class="mt-0.5 text-xs text-muted-foreground">
-            {{ workspaceId ? '团队共享资源' : '个人资源' }}
+            {{
+              workspaceId
+                ? translate('knowledge.detail.teamResources')
+                : translate('knowledge.detail.personalResources')
+            }}
           </p>
         </div>
         <Button
           variant="outline"
           size="sm"
           :disabled="busy || unknown"
-          :title="unknown ? '请先核对知识库保存结果，再关闭' : undefined"
+          :title="unknown ? translate('knowledge.detail.verifyBeforeClose') : undefined"
           @click="close"
         >
-          关闭
+          {{ translate('knowledge.detail.close') }}
         </Button>
       </header>
       <Alert v-if="error" tone="error">{{ error }}</Alert>
       <p v-if="notice" class="text-sm text-muted-foreground" role="status">{{ notice }}</p>
       <Alert v-if="readonlyNote" tone="info">{{ readonlyNote }}</Alert>
       <Alert v-if="discarding" tone="warning" class="space-y-2.5">
-        <p>有未保存的修改，关闭将放弃这些草稿。</p>
+        <p>{{ translate('knowledge.detail.discardWarning') }}</p>
         <div class="flex flex-wrap items-center gap-2">
-          <Button size="sm" @click="discarding = false">继续编辑</Button>
+          <Button size="sm" @click="discarding = false">{{
+            translate('knowledge.detail.keepEditing')
+          }}</Button>
           <Button variant="outline" size="sm" :disabled="busy || unknown" @click="discardAndClose">
-            放弃草稿并关闭
+            {{ translate('knowledge.detail.discardClose') }}
           </Button>
         </div>
       </Alert>
       <form class="space-y-4" @submit.prevent="save">
-        <div class="space-y-1.5">
-          <label :for="nameId" class="block text-sm font-medium text-foreground">知识库名称</label>
+        <FormField :id="nameId" :label="translate('knowledge.detail.knowledgeName')">
           <Input
             :id="nameId"
             v-model="draft.name"
@@ -46,9 +56,8 @@
             required
             :disabled="busy || unknown || !canManage"
           />
-        </div>
-        <div class="space-y-1.5">
-          <label :for="descId" class="block text-sm font-medium text-foreground">知识库说明</label>
+        </FormField>
+        <FormField :id="descId" :label="translate('knowledge.detail.knowledgeDescription')">
           <Textarea
             :id="descId"
             v-model="draft.description"
@@ -56,42 +65,48 @@
             maxlength="2000"
             :disabled="busy || unknown || !canManage"
           />
-        </div>
+        </FormField>
         <div v-if="knowledgeId && canManage" class="space-y-1.5">
-          <label :for="scopeId" class="block text-sm font-medium text-foreground">共享范围</label>
-          <div class="flex flex-wrap items-center gap-2">
-            <Select
-              :id="scopeId"
-              v-model="draft.scope"
-              :options="scopeOptions"
-              :disabled="busy || unknown"
-              class="min-w-[200px] flex-1"
-            />
-            <LoadMoreButton
-              v-if="session.workspaceCursor"
-              :disabled="session.busy || busy || unknown"
-              @click="session.moreWorkspaces"
-            >
-              加载更多团队
-            </LoadMoreButton>
-          </div>
+          <FormField :id="scopeId" :label="translate('knowledge.detail.sharing')">
+            <div class="flex flex-wrap items-center gap-2">
+              <Select
+                :id="scopeId"
+                v-model="draft.scope"
+                :options="scopeOptions"
+                :disabled="busy || unknown"
+                class="min-w-[200px] flex-1"
+              />
+              <LoadMoreButton
+                v-if="session.workspaceCursor"
+                :disabled="session.busy || busy || unknown"
+                @click="session.moreWorkspaces"
+              >
+                {{ translate('knowledge.detail.moreTeams') }}
+              </LoadMoreButton>
+            </div>
+          </FormField>
           <p class="text-xs text-muted-foreground">
             {{
               canReturnToPersonal
-                ? '可把个人知识库共享给团队，或从团队收回为个人知识库（关联原件范围会同步更新）。'
-                : '团队成员仅可保留当前共享范围或迁移至有权限的团队；只有知识库创建者可收回为个人。'
+                ? translate('knowledge.detail.ownerSharingHint')
+                : translate('knowledge.detail.teamSharingHint')
             }}
           </p>
         </div>
         <p v-if="current" class="break-words text-xs text-muted-foreground">
-          资源身份 <span class="font-mono">{{ current.id }}</span> · 修订 {{ current.revision }} ·
-          {{ current.documentCount }} 份资料
+          {{
+            translate('knowledge.detail.editorResource', {
+              id: current.id,
+              revision: current.revision,
+              count: current.documentCount,
+            })
+          }}
         </p>
         <Alert v-if="conflict" tone="warning">
           {{
             needsRefresh
-              ? '知识库已被其他人更新，当前版本还没有读到。请点“读取当前知识库并保留草稿”，草稿不会丢。'
-              : `服务器名称：${current?.name ?? ''}。草稿已保留，请比较后再保存。`
+              ? translate('knowledge.detail.conflictNeedsRefresh')
+              : translate('knowledge.detail.serverName', { name: current?.name ?? '' })
           }}
         </Alert>
         <div class="flex flex-wrap items-center gap-2.5 pt-2">
@@ -101,10 +116,18 @@
             :title="saveBlock || undefined"
             type="submit"
           >
-            {{ knowledgeId ? '保存知识库' : '创建知识库' }}
+            {{
+              knowledgeId
+                ? translate('knowledge.detail.saveKnowledge')
+                : translate('knowledge.detail.createKnowledge')
+            }}
           </Button>
           <Button v-if="knowledgeId || unknown" variant="outline" :disabled="busy" @click="recover">
-            {{ unknown ? '核对知识库保存结果' : '读取当前知识库并保留草稿' }}
+            {{
+              unknown
+                ? translate('knowledge.detail.verifyKnowledgeSave')
+                : translate('knowledge.detail.reloadKeepDraft')
+            }}
           </Button>
         </div>
       </form>
@@ -112,10 +135,14 @@
   </Sheet>
 </template>
 <script setup lang="ts">
+import { DialogTitle } from 'reka-ui'
+import { translate } from './messages'
+
 import { computed, onMounted, onBeforeUnmount, reactive, ref, useId, watch } from 'vue'
 import type { KnowledgeBase, KnowledgeInput, KnowledgePatch } from '@aippt/protocol/types'
 import Alert from '@/components/ui/Alert.vue'
 import Button from '@/components/ui/Button.vue'
+import FormField from '@/components/ui/FormField.vue'
 import Input from '@/components/ui/Input.vue'
 import Select from '@/components/ui/Select.vue'
 import Sheet from '@/components/ui/Sheet.vue'
@@ -157,13 +184,27 @@ const canReturnToPersonal = computed(
     !current.value || current.value.ownerId === ownerId || current.value.visibility === 'private'
 )
 const scopeOptions = computed(() => [
-  ...(canReturnToPersonal.value ? [{ label: '个人资料', value: 'personal' }] : []),
-  ...session.workspaces.map((team) => ({ label: `团队：${team.name}`, value: team.id })),
+  ...(canReturnToPersonal.value
+    ? [
+        {
+          get label() {
+            return translate('knowledge.detail.personalDocuments')
+          },
+          value: 'personal',
+        },
+      ]
+    : []),
+  ...session.workspaces.map((team) => ({
+    label: translate('knowledge.detail.teamName', { name: team.name }),
+    value: team.id,
+  })),
   ...(current.value?.workspaceId &&
   !session.workspaces.some((team) => team.id === current.value?.workspaceId)
     ? [
         {
-          label: `团队（${current.value.workspaceId.slice(0, 8)}…）`,
+          label: translate('knowledge.detail.teamId', {
+            id: current.value.workspaceId.slice(0, 8),
+          }),
           value: current.value.workspaceId,
         },
       ]
@@ -197,13 +238,15 @@ const canManage = computed(
 // 表单只读时的原因；账号或权限中途变化另有错误提示。
 const readonlyNote = computed(() => {
   if (canManage.value || accessLost.value) return ''
-  if (!props.knowledgeId) return '当前账号没有创建知识库的权限。'
-  return current.value ? '当前账号只能查看这个知识库，修改名称和说明需要知识库管理权限。' : ''
+  if (!props.knowledgeId) return translate('knowledge.detail.createKnowledgeDenied')
+  return current.value ? translate('knowledge.detail.readonlyKnowledge') : ''
 })
 // 保存按钮置灰时的原因。
 const saveBlock = computed(() => {
-  if (unknown.value) return '请先核对上一次保存的结果'
-  return needsRefresh.value || (props.knowledgeId && !etag.value) ? '请先读取当前知识库' : ''
+  if (unknown.value) return translate('knowledge.detail.verifySaveFirst')
+  return needsRefresh.value || (props.knowledgeId && !etag.value)
+    ? translate('knowledge.detail.loadKnowledgeFirst')
+    : ''
 })
 const options = () => (props.workspaceId ? { workspaceId: props.workspaceId } : {})
 let sent:
@@ -232,7 +275,7 @@ watch(
       unknown.value = false
       discarding.value = false
       accessLost.value = true
-      error.value = '当前账号或知识库读取权限已变化，请关闭后重新进入。'
+      error.value = translate('knowledge.detail.knowledgeAccessChanged')
     }
   },
   { flush: 'sync' }
@@ -256,16 +299,17 @@ function handleFailure(failure: unknown) {
     if (!creation) sent = null
     unknown.value = !!creation
   }
-  error.value = failure instanceof Error ? failure.message : '知识库读取失败'
+  error.value =
+    failure instanceof Error ? failure.message : translate('knowledge.detail.readKnowledgeFailed')
 }
 async function read(scopeWorkspaceId: string | null | undefined = props.workspaceId) {
   const result = await api.request<KnowledgeBase>(`/knowledge-bases/${props.knowledgeId}`, {
     schema: 'KnowledgeBase',
     ...(scopeWorkspaceId ? { workspaceId: scopeWorkspaceId } : {}),
   })
-  if (!valid()) throw new Error('当前账号已变化。')
+  if (!valid()) throw new Error(translate('knowledge.detail.accountChanged'))
   if (result.data.id !== props.knowledgeId || result.data.workspaceId !== scopeWorkspaceId)
-    throw new Error('知识库回执身份与当前资源不一致。')
+    throw new Error(translate('knowledge.detail.knowledgeIdentityMismatch'))
   current.value = result.data
   accessLost.value = false
   etag.value = result.etag
@@ -318,7 +362,9 @@ async function perform() {
   needsRefresh.value = false
   discarding.value = false
   emit('changed')
-  notice.value = migrated ? '知识库共享范围已迁移。' : '知识库已保存。'
+  notice.value = migrated
+    ? translate('knowledge.detail.knowledgeScopeMoved')
+    : translate('knowledge.detail.knowledgeSaved')
   if (!props.knowledgeId || migrated) emit('close')
 }
 async function save() {
@@ -327,11 +373,11 @@ async function save() {
   notice.value = ''
   conflict.value = false
   if (!draft.name.trim()) {
-    error.value = '知识库名称不能为空。'
+    error.value = translate('knowledge.detail.knowledgeNameRequired')
     return
   }
   if (props.knowledgeId && current.value?.description && !draft.description.trim()) {
-    error.value = '当前接口不支持清空已有知识库说明，请填写说明后再保存。'
+    error.value = translate('knowledge.detail.descriptionRequired')
     return
   }
   // 协议中的说明可省略，但提供时不能为空；空白创建不能保存成无法恢复的非法请求。
@@ -381,10 +427,10 @@ async function save() {
       creation = null
     }
     error.value = unknown.value
-      ? '保存尚未确认，请先核对结果；草稿和原请求已保留。'
+      ? translate('knowledge.detail.knowledgeSaveUnknown')
       : failure instanceof Error
         ? failure.message
-        : '保存失败'
+        : translate('knowledge.detail.saveFailed')
     if (isAccessDenied(failure)) handleFailure(failure)
     // 版本冲突后直接读回当前版本，草稿保留；读到了就能比较后再保存，读不到再由用户手动读取。
     if (conflict.value && props.knowledgeId) {
@@ -423,25 +469,25 @@ async function recover() {
         sent = null
         baseline.value = draftSnapshot()
         emit('changed')
-        notice.value = '已核对知识库保存结果。'
+        notice.value = translate('knowledge.detail.knowledgeSaveVerified')
         if (value.workspaceId !== props.workspaceId) emit('close')
       } else if (etag.value === sent.etag) {
         unknown.value = false
         sent = null
-        notice.value = '当前修订未变化，原保存未生效，可重新保存。'
+        notice.value = translate('knowledge.detail.saveNotApplied')
       } else {
         unknown.value = false
         conflict.value = true
         sent = null
-        notice.value = '当前知识库已变化，请比较保留草稿后保存。'
+        notice.value = translate('knowledge.detail.knowledgeConflict')
       }
     } else {
-      notice.value = '已读取当前知识库，编辑草稿已保留。'
+      notice.value = translate('knowledge.detail.knowledgeLoadedDraftKept')
     }
   } catch (failure) {
     handleFailure(failure)
     if (current.value && isOutcomeUnknown(failure))
-      error.value += '；当前显示上次读取的快照，编辑草稿已保留。'
+      error.value += translate('knowledge.detail.staleKnowledge')
   } finally {
     busy.value = false
   }
@@ -463,7 +509,7 @@ onMounted(async () => {
         sent = { kind: 'create', body: creation.body, key: creation.key }
         Object.assign(draft, creation.body)
         unknown.value = true
-        notice.value = '已恢复原创建请求，请核对知识库保存结果。'
+        notice.value = translate('knowledge.detail.creationRestored')
       }
     } catch (failure) {
       unknown.value = true

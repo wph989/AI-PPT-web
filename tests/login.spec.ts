@@ -53,6 +53,22 @@ test('桌面登录页可键盘操作且没有水平溢出', async ({ page }, tes
     await page.evaluate(() => window.scrollTo(0, 0))
     await page.screenshot({ path: testInfo.outputPath(`login-${width}.png`), fullPage: true })
   }
+  const language = page.locator('#application-language')
+  await language.selectOption('en-US')
+  await expect(page.locator('html')).toHaveAttribute('lang', 'en-US')
+  await expect(
+    page.getByRole('heading', { name: 'Bring your best ideas into focus.' })
+  ).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Sign in with your organization' })).toBeVisible()
+  await expect(page.getByLabel('Account')).toBeVisible()
+  await expect(page.getByRole('textbox', { name: 'Password' })).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Sign in', exact: true })).toBeVisible()
+  await expect(page.getByPlaceholder('Enter your account name')).toBeVisible()
+  await expect(page.getByPlaceholder('Enter your local password')).toBeVisible()
+  expect(await page.evaluate(() => localStorage.getItem('pagecraft.locale'))).toBe('en-US')
+  await page.screenshot({ path: testInfo.outputPath('login-en-1440.png'), fullPage: true })
+  await language.selectOption('zh-CN')
+  await expect(page.locator('html')).toHaveAttribute('lang', 'zh-CN')
   await testInfo.attach('browser-version', {
     body: page.context().browser()!.version(),
     contentType: 'text/plain',

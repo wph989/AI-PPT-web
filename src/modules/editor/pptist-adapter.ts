@@ -1,3 +1,4 @@
+import { translate } from './messages'
 import type {
   DocWriteColor,
   DocWriteElement,
@@ -96,10 +97,10 @@ export const notesToHtml = (text: string) => `<p>${escapeHtml(text).replace(/\n/
 /** 在惰性HTML树上读取纯文本，不能把编辑器备注HTML保存为可执行文稿内容。 */
 export function notesFromHtml(html: string): string {
   if (/<\/?\s*(?:script|style|iframe|object|embed|img|svg|math|link|meta)\b/i.test(html))
-    fail('备注包含不支持的内容。')
+    fail(translate('备注包含不支持的内容。'))
   const document = new DOMParser().parseFromString(html, 'text/html')
   if (document.querySelector('script,style,iframe,object,embed,img,svg,math'))
-    fail('备注包含不支持的内容。')
+    fail(translate('备注包含不支持的内容。'))
   const walk = (node: Node): string => {
     if (node.nodeType === Node.TEXT_NODE) return node.textContent ?? ''
     if (node.nodeType !== Node.ELEMENT_NODE && node.nodeType !== Node.DOCUMENT_FRAGMENT_NODE)
@@ -113,25 +114,26 @@ export function notesFromHtml(html: string): string {
 function color(value: DocWriteColor, model: DocumentModel): string {
   if (value.kind === 'theme') {
     const binding = model.theme.colors.find((entry) => entry.token === value.token)
-    if (!binding || value.transforms.length) return fail('主题颜色变换尚未完成可逆映射。')
+    if (!binding || value.transforms.length)
+      return fail(translate('主题颜色变换尚未完成可逆映射。'))
     return color(binding.color, model)
   }
   return tinycolor(value.value).setAlpha(value.alpha).toRgbString()
 }
 function storedColor(value: string): DocWriteSrgbColor {
   const parsed = tinycolor(value)
-  if (!parsed.isValid()) return fail('编辑器颜色无效，未保存。')
+  if (!parsed.isValid()) return fail(translate('编辑器颜色无效，未保存。'))
   return { kind: 'srgb', value: parsed.toHexString(), alpha: parsed.getAlpha() }
 }
 function fill(value: DocWriteFill | null | undefined, model: DocumentModel): string {
   if (!value || value.kind === 'none') return 'transparent'
-  if (value.kind !== 'solid') return fail('此填充需要专用资产或渐变适配，未打开编辑器。')
+  if (value.kind !== 'solid') return fail(translate('此填充需要专用资产或渐变适配，未打开编辑器。'))
   return color(value.color, model)
 }
 function outline(value: DocWriteObjectStyle['line'], model: DocumentModel, scale: number) {
   if (!value) return { width: 0, color: 'transparent', style: 'solid' as const }
   if (value.dash === 'dashDot' || value.join !== 'miter' || value.cap !== 'butt')
-    return fail('此描边尚未完成可逆映射。')
+    return fail(translate('此描边尚未完成可逆映射。'))
   return {
     width: value.width * scale,
     color: color(value.color, model),
@@ -160,7 +162,7 @@ function pathText(path: DocWritePathGeometry): string {
         case 'close':
           return 'Z'
         default:
-          return fail('路径命令无效。')
+          return fail(translate('路径命令无效。'))
       }
     })
     .join('')
@@ -169,26 +171,26 @@ function shapePreset(
   shape: Pick<PPTShapeElement, 'pathFormula' | 'keypoints' | 'viewBox' | 'path'>
 ): DocWritePresetGeometry | undefined {
   if (!shape.pathFormula) {
-    if (shape.keypoints?.length) return fail('形状调节参数缺少预设名称。')
+    if (shape.keypoints?.length) return fail(translate('形状调节参数缺少预设名称。'))
     return undefined
   }
   // 名称来自持久化文稿，只接受本库自有登记项，排除原型链属性。
   if (!Object.prototype.hasOwnProperty.call(SHAPE_PATH_FORMULAS, shape.pathFormula))
-    return fail('形状预设未登记。')
+    return fail(translate('形状预设未登记。'))
   const formula = SHAPE_PATH_FORMULAS[shape.pathFormula]
   const values = shape.keypoints ?? formula.defaultValue ?? []
   if (values.length !== (formula.editable ? formula.defaultValue!.length : 0))
-    return fail('形状调节参数数量无效。')
+    return fail(translate('形状调节参数数量无效。'))
   for (const [index, value] of values.entries()) {
     const range = formula.range?.[index]
     if (!Number.isFinite(value) || !range || value < range[0] || value > range[1])
-      return fail('形状调节参数超出有效范围。')
+      return fail(translate('形状调节参数超出有效范围。'))
   }
   // 只保存已登记的名称和数值，实际路径保持权威；拒绝参数与路径不一致的视图。
   const canonicalPath = (value: string) => parseEditablePath(value).encode()
   const resolved = formula.formula(shape.viewBox[0], shape.viewBox[1], values)
   if (canonicalPath(resolved) !== canonicalPath(shape.path))
-    return fail('形状调节参数与实际路径不一致。')
+    return fail(translate('形状调节参数与实际路径不一致。'))
   return {
     kind: 'preset',
     name: shape.pathFormula,
@@ -202,12 +204,12 @@ function sourcePath(element: Extract<DocWriteElement, { kind: 'shape' }>): {
   const source = element.content.geometrySource
   if (source.kind === 'path') {
     if (source.viewBox.x || source.viewBox.y || source.fillRule !== 'nonzero')
-      return fail('此路径坐标原点或填充规则尚未接通。', element.elementId)
+      return fail(translate('此路径坐标原点或填充规则尚未接通。'), element.elementId)
     const path = pathText(source)
     const viewBox: [number, number] = [source.viewBox.width, source.viewBox.height]
     if (!source.preset) return { viewBox, path }
     if (source.preset.adjustments.some((entry, index) => entry.name !== `adj${index}`))
-      return fail('形状调节参数顺序无效。', element.elementId)
+      return fail(translate('形状调节参数顺序无效。'), element.elementId)
     const pathFormula = source.preset.name as ShapePathFormulasKeys
     const values = source.preset.adjustments.map((entry) => entry.value)
     shapePreset({ viewBox, path, pathFormula, keypoints: values })
@@ -219,15 +221,16 @@ function sourcePath(element: Extract<DocWriteElement, { kind: 'shape' }>): {
     }
   }
   if (source.adjustments.length)
-    return fail('带调节参数的预设形状尚未完成往返映射。', element.elementId)
+    return fail(translate('带调节参数的预设形状尚未完成往返映射。'), element.elementId)
   if (source.name === 'rect') return { viewBox: [100, 100], path: 'M0 0L100 0L100 100L0 100Z' }
   if (source.name === 'ellipse')
     return { viewBox: [100, 100], path: 'M0 50A50 50 0 1 0 100 50A50 50 0 1 0 0 50Z' }
-  return fail('此预设形状尚未完成往返映射。', element.elementId)
+  return fail(translate('此预设形状尚未完成往返映射。'), element.elementId)
 }
 function background(page: DocumentPage, model: DocumentModel) {
   if (!page.background) return undefined
-  if (page.background.kind !== 'solid') return fail('页面背景尚未完成可逆映射。', page.slideId)
+  if (page.background.kind !== 'solid')
+    return fail(translate('页面背景尚未完成可逆映射。'), page.slideId)
   return { type: 'solid' as const, color: color(page.background.color, model) }
 }
 function projectElement(
@@ -249,13 +252,13 @@ function projectElement(
       Object.values(element.protection).some((value) => value === true),
   }
   if (element.kind === 'group' || element.kind === 'preserved')
-    return fail('此文稿含尚未完成可逆映射的分组或保留对象。', element.elementId)
+    return fail(translate('此文稿含尚未完成可逆映射的分组或保留对象。'), element.elementId)
   if (element.kind === 'connector') return lineView(element, scale, (value) => color(value, model))
   if (element.kind === 'image') {
     const src = images.get(element.content.assetId)
-    if (!src) return fail('图片需要先按当前授权读取并核对摘要。', element.elementId)
+    if (!src) return fail(translate('图片需要先按当前授权读取并核对摘要。'), element.elementId)
     if (element.style.fill && element.style.fill.kind !== 'none')
-      return fail('图片填充尚未接通。', element.elementId)
+      return fail(translate('图片填充尚未接通。'), element.elementId)
     const { sourceWidth, sourceHeight, crop, fit } = element.content
     const visibleWidth = sourceWidth * (1 - crop.left - crop.right)
     const visibleHeight = sourceHeight * (1 - crop.top - crop.bottom)
@@ -267,7 +270,7 @@ function projectElement(
       bottom = crop.bottom
     if (Math.abs(sourceRatio - frameRatio) > 1e-8) {
       if (fit === 'contain')
-        return fail('留白式图片适配尚未接通，不能拉伸原图。', element.elementId)
+        return fail(translate('留白式图片适配尚未接通，不能拉伸原图。'), element.elementId)
       if (sourceRatio > frameRatio) {
         const trim = (visibleWidth - visibleHeight * frameRatio) / sourceWidth / 2
         left += trim
@@ -317,7 +320,7 @@ function projectElement(
         element.style.opacity !== null &&
         element.style.opacity !== 1)
     )
-      return fail('此图表变换或透明效果尚未完成映射。', element.elementId)
+      return fail(translate('此图表变换或透明效果尚未完成映射。'), element.elementId)
     return {
       ...common,
       type: 'chart',
@@ -356,7 +359,7 @@ function projectElement(
       geometry.flipX ||
       geometry.flipY
     )
-      return fail('此表格的行高、单元格样式或翻转尚未完成映射。', element.elementId)
+      return fail(translate('此表格的行高、单元格样式或翻转尚未完成映射。'), element.elementId)
     const total = content.columns.reduce((sum, column) => sum + column.width, 0)
     return {
       ...common,
@@ -370,9 +373,9 @@ function projectElement(
   if (element.kind === 'text') {
     const frame = element.content.textFrame
     if (geometry.flipX || geometry.flipY)
-      return fail('文本翻转尚未完成原生映射。', element.elementId)
+      return fail(translate('文本翻转尚未完成原生映射。'), element.elementId)
     if (frame.direction === 'vertical270')
-      return fail('此文字方向尚未完成可逆映射。', element.elementId)
+      return fail(translate('此文字方向尚未完成可逆映射。'), element.elementId)
     return {
       ...common,
       type: 'text',
@@ -428,7 +431,7 @@ function projectElement(
       frame = text.textFrame
     // 上游形状文字是横排独立文本层；不能把竖排或翻转内容误映射为普通横排。
     if (frame.direction !== 'horizontal' || geometry.flipX || geometry.flipY)
-      return fail('此形状内文字方向或翻转尚未完成可逆映射。', element.elementId)
+      return fail(translate('此形状内文字方向或翻转尚未完成可逆映射。'), element.elementId)
     shape.text = {
       content: textToHtml(text, textEnvironment(model, scale)),
       defaultFontName: model.theme.fonts.find((entry) => entry.token === 'minorEastAsian')!.font
@@ -465,7 +468,7 @@ export function toPptistDocument(
   viewportWidth = 1000
 ): PptistDocument {
   if (publicValidator.check('DocumentModel', model).length || documentIssues(model).length)
-    return fail('权威文稿模型无效，未打开编辑器。')
+    return fail(translate('权威文稿模型无效，未打开编辑器。'))
   // 权威页面已包含实例化后的可见对象，预览不再按母版重复绘制。
   // 绑定与originRef留在业务基线，保存差异仍禁止客户端自行改写模板环境。
   const scale = viewportWidth / model.pageSize.width
@@ -505,7 +508,7 @@ export function toPptistDocument(
             element.originRef ||
             element.sourceBindings.length
           )
-            return fail('此组合的整体变换或继承效果尚需专用映射。', element.elementId)
+            return fail(translate('此组合的整体变换或继承效果尚需专用映射。'), element.elementId)
           const children = new Map(
             element.content.children.map((child) => [child.elementId, child])
           )
@@ -576,7 +579,7 @@ function transparentColor(value: string | undefined): boolean {
 
 function fillStyleKey(value: string | undefined): string {
   const parsed = tinycolor(value || 'transparent')
-  if (!parsed.isValid()) return fail('编辑器填充颜色无效，未保存。')
+  if (!parsed.isValid()) return fail(translate('编辑器填充颜色无效，未保存。'))
   return parsed.getAlpha() === 0 ? 'transparent' : parsed.toRgbString()
 }
 
@@ -600,7 +603,7 @@ function normalizeShapeText(
   if (equal(current.text, expected.text)) return cloneJson(original.content.text)
   if (!current.text) return null
   if (current.flipH || current.flipV)
-    return fail('形状内文字翻转尚未完成可逆映射。', original.elementId)
+    return fail(translate('形状内文字翻转尚未完成可逆映射。'), original.elementId)
   for (const key of Object.keys(current.text))
     if (
       ![
@@ -614,7 +617,10 @@ function normalizeShapeText(
         'paragraphSpace',
       ].includes(key)
     )
-      return fail(`形状内文字字段尚未映射：${key}`, original.elementId)
+      return fail(
+        translate('形状内文字字段尚未映射：{value1}', { value1: key }),
+        original.elementId
+      )
   const base: Extract<DocWriteElement, { kind: 'text' }> = {
     ...original,
     kind: 'text',
@@ -662,7 +668,8 @@ function normalizeShapeText(
     ),
     scale
   )
-  if (result.kind !== 'text') return fail('形状内文字保存结果类型错误。', original.elementId)
+  if (result.kind !== 'text')
+    return fail(translate('形状内文字保存结果类型错误。'), original.elementId)
   // 原生blur清理空文字时props可能仍是前一帧；以已冲刷的逻辑run判断，避免清空后复开留下空文本层。
   return result.content.paragraphs.every((paragraph) => paragraph.runs.length === 0)
     ? null
@@ -705,7 +712,7 @@ function normalizeElementFromView(
       current.src !== expected.src ||
       current.lock !== expected.lock
     )
-      return fail('图片身份、保护或效果须经专用操作。', original.elementId)
+      return fail(translate('图片身份、保护或效果须经专用操作。'), original.elementId)
     const result = cloneJson(original)
     // 只换算实际修改的属性，替代文本或外观编辑不能顺带改写未编辑坐标的浮点尾数。
     for (const [key, viewKey] of [
@@ -720,7 +727,7 @@ function normalizeElementFromView(
     if (current.flipV !== expected.flipV) result.geometry.flipY = current.flipV ?? false
     if (current.name !== expected.name) {
       if (typeof current.name !== 'string' || current.name.length > 2000)
-        return fail('图片替代文本最长2000字。', original.elementId)
+        return fail(translate('图片替代文本最长2000字。'), original.elementId)
       result.content.altText = current.name
     }
     if (!equal(current.clip, expected.clip)) {
@@ -739,7 +746,7 @@ function normalizeElementFromView(
         start[0] >= end[0] ||
         start[1] >= end[1]
       )
-        return fail('图片裁剪范围无效或形状尚未接通。', original.elementId)
+        return fail(translate('图片裁剪范围无效或形状尚未接通。'), original.elementId)
       result.content.crop = {
         left: start[0] / 100,
         top: start[1] / 100,
@@ -757,14 +764,14 @@ function normalizeElementFromView(
       (original.content.sourceHeight * (range[1][1] - range[0][1]))
     if (Math.abs(visibleRatio - current.width / current.height) > 1e-6)
       return fail(
-        '图片框与裁剪比例不一致，请使用等比例缩放，避免复开改变画面。',
+        translate('图片框与裁剪比例不一致，请使用等比例缩放，避免复开改变画面。'),
         original.elementId
       )
     if (Object.keys(current.filters ?? {}).some((key) => key !== 'opacity'))
-      return fail('图片滤镜尚未完成可逆映射。', original.elementId)
+      return fail(translate('图片滤镜尚未完成可逆映射。'), original.elementId)
     const opacity = current.filters?.opacity ?? '100%'
     if (!/^\d+(?:\.\d+)?%$/.test(opacity) || parseFloat(opacity) > 100)
-      return fail('图片透明度无效。', original.elementId)
+      return fail(translate('图片透明度无效。'), original.elementId)
     const shapeView = (value: typeof current): PPTShapeElement => ({
       ...value,
       type: 'shape',
@@ -807,9 +814,9 @@ function normalizeElementFromView(
           'wordSpace',
         ].includes(key)
       )
-        return fail(`文本字段尚未映射：${key}`, original.elementId)
+        return fail(translate('文本字段尚未映射：{value1}', { value1: key }), original.elementId)
     if (current.lock !== expected.lock || current.fixedHeight !== expected.fixedHeight)
-      return fail('此文本框设置尚未完成往返映射。', original.elementId)
+      return fail(translate('此文本框设置尚未完成往返映射。'), original.elementId)
     // 只换算确实被编辑的视图字段，改内边距不能把252写成251.99999999999997。
     for (const [key, viewKey] of [
       ['x', 'left'],
@@ -885,7 +892,7 @@ function normalizeElementFromView(
     return result
   }
   if (original.kind !== 'shape' || current.type !== 'shape' || expected.type !== 'shape')
-    return fail('对象类型变化尚未接通，未保存。', original.elementId)
+    return fail(translate('对象类型变化尚未接通，未保存。'), original.elementId)
   const known = new Set([
     'id',
     'type',
@@ -910,9 +917,13 @@ function normalizeElementFromView(
     'keypoints',
   ])
   for (const key of Object.keys(current))
-    if (!known.has(key)) return fail(`对象含尚未映射的编辑字段：${key}`, original.elementId)
+    if (!known.has(key))
+      return fail(
+        translate('对象含尚未映射的编辑字段：{value1}', { value1: key }),
+        original.elementId
+      )
   if (current.lock !== expected.lock)
-    return fail('对象锁定须通过受控保护操作修改。', original.elementId)
+    return fail(translate('对象锁定须通过受控保护操作修改。'), original.elementId)
   const result = cloneJson(original)
   result.geometry = {
     x: current.left / scale,
@@ -937,16 +948,17 @@ function normalizeElementFromView(
   result.content.text = normalizeShapeText(original, current, expected, scale)
   const preset = shapePreset(current)
   if (result.content.text && (result.geometry.flipX || result.geometry.flipY))
-    return fail('形状内文字翻转尚未完成可逆映射。', original.elementId)
+    return fail(translate('形状内文字翻转尚未完成可逆映射。'), original.elementId)
   if (current.path !== expected.path || !equal(current.viewBox, expected.viewBox)) {
     let path: SVGPathData
     try {
       // 共线控制点仍属于可编辑曲线，不能优化为直线后丢掉用户选择的线段类型。
       path = parseEditablePath(current.path)
     } catch {
-      return fail('编辑器路径无效，未保存。', original.elementId)
+      return fail(translate('编辑器路径无效，未保存。'), original.elementId)
     }
-    if (path.commands.length > 10000) return fail('路径超出命令预算。', original.elementId)
+    if (path.commands.length > 10000)
+      return fail(translate('路径超出命令预算。'), original.elementId)
     const commands: DocWritePathGeometry['commands'] = path.commands.map((command) => {
       switch (command.type) {
         case SVGPathData.CLOSE_PATH:
@@ -979,7 +991,7 @@ function normalizeElementFromView(
             point: { x: command.x, y: command.y },
           }
         default:
-          return fail('路径命令尚未接通。', original.elementId)
+          return fail(translate('路径命令尚未接通。'), original.elementId)
       }
     })
     result.content.geometrySource = {
@@ -1047,17 +1059,18 @@ export function fromPptistDocument(
     view.height !== expected.height ||
     !equal(view.theme, expected.theme)
   )
-    return fail('页面尺寸或主题变化须通过专用环境操作保存。')
+    return fail(translate('页面尺寸或主题变化须通过专用环境操作保存。'))
   const oldSlides = new Map(expected.slides.map((slide) => [slide.id, slide]))
   const pages = new Map(result.pages.map((page) => [page.slideId, page]))
   // 归一化逐页替换结果对象；原对象查找须固定在转换前的副本，不能让前页修改影响后页基准。
   const originals = new Map([...indexElements(result)].map(([id, entry]) => [id, entry.element]))
   if (new Set(view.slides.map((slide) => slide.id)).size !== view.slides.length)
-    return fail('页面身份重复。')
+    return fail(translate('页面身份重复。'))
   result.slideOrder = view.slides.map((slide) => slide.id)
   result.pages = view.slides.map((slide) => {
     const existing = pages.get(slide.id)
-    if (!existing && !identities) return fail('新建页面尚需稳定身份适配，未保存。', slide.id)
+    if (!existing && !identities)
+      return fail(translate('新建页面尚需稳定身份适配，未保存。'), slide.id)
     const page: DocumentPage = existing ?? {
       slideId: slide.id,
       slideRevision: 1,
@@ -1071,7 +1084,7 @@ export function fromPptistDocument(
     const old = oldSlides.get(slide.id) ?? { id: slide.id, elements: [], remark: notesToHtml('') }
     for (const key of Object.keys(slide))
       if (!['id', 'elements', 'remark', 'background'].includes(key))
-        return fail(`页面字段尚未映射：${key}`, slide.id)
+        return fail(translate('页面字段尚未映射：{value1}', { value1: key }), slide.id)
     const expectedElements = new Map(old.elements.map((element) => [element.id, element]))
     const normalizedElements = slide.elements.map((element) => {
       // 分组身份在结构层处理，普通对象归一化仅接收既有字段。
@@ -1080,7 +1093,7 @@ export function fromPptistDocument(
       const original = originals.get(element.id),
         projected = expectedElements.get(element.id)
       if (!original || !projected) {
-        if (!identities) return fail('新建对象尚需稳定身份适配，未保存。', element.id)
+        if (!identities) return fail(translate('新建对象尚需稳定身份适配，未保存。'), element.id)
         const created = newElement(plain as PPTElement, scale, identity)
         for (const scope of ['content', 'style', 'geometry', 'structure'] as const)
           created.protection[scope] = !!element.lock
@@ -1100,7 +1113,7 @@ export function fromPptistDocument(
       )
       if (!!element.lock !== !!projected.lock) {
         if (original.protection.brandPolicyRef)
-          return fail('品牌保护须在模板规则中管理，不能直接解锁。', original.elementId)
+          return fail(translate('品牌保护须在模板规则中管理，不能直接解锁。'), original.elementId)
         for (const scope of ['content', 'style', 'geometry', 'structure'] as const)
           normalized.protection[scope] = !!element.lock
       }
@@ -1122,7 +1135,8 @@ export function fromPptistDocument(
       let group = groups.get(groupId)
       if (!group) {
         const original = originals.get(groupId)
-        if (original && original.kind !== 'group') return fail('组合身份与现有对象冲突。', groupId)
+        if (original && original.kind !== 'group')
+          return fail(translate('组合身份与现有对象冲突。'), groupId)
         const geometry = {
           x: 0,
           y: 0,
@@ -1165,13 +1179,13 @@ export function fromPptistDocument(
         page.elements.push(group)
         page.elementOrder.push(groupId)
       } else if (page.elementOrder[page.elementOrder.length - 1] !== groupId)
-        return fail('组合成员的层级须连续。', groupId)
+        return fail(translate('组合成员的层级须连续。'), groupId)
       element.parentId = groupId
       group.content.children.push(element)
       group.content.childOrder.push(element.elementId)
     }
     if ([...groups.values()].some((group) => group.content.children.length < 2))
-      return fail('普通组合至少需要两个成员。')
+      return fail(translate('普通组合至少需要两个成员。'))
     for (const group of groups.values()) {
       const members = slide.elements.filter((element) => element.groupId === group.elementId)
       // 原生“解锁组合”会同时解锁全部成员；父组保护也须通过专用保护补丁解除。
@@ -1180,14 +1194,15 @@ export function fromPptistDocument(
         members.every((element) => !element.lock)
       ) {
         if (group.protection.brandPolicyRef)
-          return fail('品牌保护须在模板规则中管理。', group.elementId)
+          return fail(translate('品牌保护须在模板规则中管理。'), group.elementId)
         for (const scope of ['content', 'style', 'geometry', 'structure'] as const)
           group.protection[scope] = false
       }
     }
     if (slide.remark !== old.remark) page.notes = notesFromHtml(slide.remark ?? '')
     if (!equal(slide.background, old.background)) {
-      if (slide.background?.type !== 'solid') return fail('此页面背景尚未接通。', slide.id)
+      if (slide.background?.type !== 'solid')
+        return fail(translate('此页面背景尚未接通。'), slide.id)
       page.background = {
         kind: 'solid',
         color: storedColor(slide.background.color ?? 'transparent'),
@@ -1198,7 +1213,11 @@ export function fromPptistDocument(
   canonicalJson(result)
   const issues = [...publicValidator.check('DocumentModel', result), ...documentIssues(result)]
   if (issues.length)
-    throw new PptistAdapterError('编辑结果未通过权威模型验证，已保留本地视图。', undefined, issues)
+    throw new PptistAdapterError(
+      translate('编辑结果未通过权威模型验证，已保留本地视图。'),
+      undefined,
+      issues
+    )
   return result
 }
 
@@ -1325,7 +1344,7 @@ function newElement(
       scale,
       identity
     )
-  return fail('此新增对象须先完成资产或原生数据登记，当前未保存。', view.id)
+  return fail(translate('此新增对象须先完成资产或原生数据登记，当前未保存。'), view.id)
 }
 
 /**
@@ -1340,14 +1359,16 @@ export function documentFromPptistImport(view: PptistDocument, deckId: string): 
     view.width <= 0 ||
     view.height <= 0
   )
-    return fail('PPTist导入视图尺寸无效。')
-  if (!view.slides.length) return fail('PPTist导入结果没有可保存页面。')
+    return fail(translate('PPTist导入视图尺寸无效。'))
+  if (!view.slides.length) return fail(translate('PPTist导入结果没有可保存页面。'))
   const unsupported = view.slides.flatMap((slide) =>
     slide.elements.filter((element) => !['text', 'shape'].includes(element.type))
   )
   if (unsupported.length)
     return fail(
-      `PPTist云端导入暂不支持${[...new Set(unsupported.map((element) => element.type))].join('、')}对象，未创建不完整文稿。`
+      translate('PPTist云端导入暂不支持{value1}对象，未创建不完整文稿。', {
+        value1: [...new Set(unsupported.map((element) => element.type))].join('、'),
+      })
     )
   const pageSize = {
     width: 960,
@@ -1410,9 +1431,9 @@ export function documentFromPptistImport(view: PptistDocument, deckId: string): 
   for (const slide of view.slides) {
     for (const key of Object.keys(slide))
       if (!['id', 'elements', 'remark', 'background'].includes(key))
-        return fail(`PPTist页面字段尚未映射：${key}`, slide.id)
+        return fail(translate('PPTist页面字段尚未映射：{value1}', { value1: key }), slide.id)
     if (slide.background && slide.background.type !== 'solid')
-      return fail('PPTist云端导入暂不支持渐变或图片页面背景。', slide.id)
+      return fail(translate('PPTist云端导入暂不支持渐变或图片页面背景。'), slide.id)
     const pageId = crypto.randomUUID()
     const elements = slide.elements.map((element) => {
       const view = {
@@ -1444,6 +1465,6 @@ export function documentFromPptistImport(view: PptistDocument, deckId: string): 
     })
   }
   if (publicValidator.check('DocumentModel', model).length || documentIssues(model).length)
-    return fail('PPTist导入结果未通过权威文稿模型校验，未保存。')
+    return fail(translate('PPTist导入结果未通过权威文稿模型校验，未保存。'))
   return model
 }

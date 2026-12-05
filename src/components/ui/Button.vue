@@ -26,19 +26,19 @@ const buttonVariants = cva(
         secondary:
           'bg-secondary text-foreground hover:not(:disabled):bg-accent disabled:bg-[var(--disabled-bg)] disabled:text-[var(--disabled-text)]',
         outline:
-          'border border-input bg-card text-foreground hover:not(:disabled):bg-accent hover:not(:disabled):border-[#C6C6CC] disabled:border-border disabled:bg-secondary/75 disabled:text-[var(--disabled-text)]',
+          'border border-input bg-card text-foreground hover:not(:disabled):bg-accent hover:not(:disabled):border-[var(--outline-hover-border)] disabled:border-border disabled:bg-secondary/75 disabled:text-[var(--disabled-text)]',
         ghost:
           'text-[var(--text-secondary)] hover:not(:disabled):bg-accent hover:not(:disabled):text-foreground disabled:text-[var(--disabled-text)] disabled:opacity-65',
         destructive:
           'bg-destructive text-destructive-foreground hover:not(:disabled):bg-[var(--destructive-hover)] disabled:bg-[var(--disabled-bg)] disabled:text-[var(--disabled-text)]',
         'destructive-outline':
-          'border border-[var(--status-danger-border)] bg-[var(--status-danger-bg)] text-[var(--status-danger-fg)] hover:not(:disabled):bg-[#FDE2E2] hover:not(:disabled):border-[#F2AAAA] disabled:border-border disabled:bg-[var(--disabled-bg)] disabled:text-[var(--disabled-text)]',
+          'border border-[var(--status-danger-border)] bg-[var(--status-danger-bg)] text-[var(--status-danger-fg)] hover:not(:disabled):bg-[var(--status-danger-hover-bg)] hover:not(:disabled):border-[var(--status-danger-border)] disabled:border-border disabled:bg-[var(--disabled-bg)] disabled:text-[var(--disabled-text)]',
         link: 'text-primary underline-offset-4 hover:not(:disabled):underline disabled:text-[var(--disabled-text)] !px-1',
       },
       size: {
-        sm: 'min-h-8 px-3 py-1 text-xs rounded-md',
-        default: 'min-h-9 px-3.5 py-1.5 text-sm rounded-md',
-        lg: 'min-h-10 px-5 py-2 text-sm rounded-md font-semibold',
+        sm: 'min-h-8 px-3 py-1 text-supporting rounded-md',
+        default: 'min-h-9 px-3.5 py-1.5 text-control rounded-md',
+        lg: 'min-h-10 px-5 py-2 text-control rounded-md font-semibold',
         icon: 'size-8 p-0 rounded-md',
         'icon-sm': 'size-7 p-0 rounded-sm',
       },

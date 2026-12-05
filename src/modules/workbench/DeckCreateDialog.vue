@@ -1,7 +1,7 @@
 <template>
   <DeckDialog
     title-id="deck-create-title"
-    title="新建演示文稿"
+    :title="translate('workbench.createDeckTitle')"
     :busy="busy"
     :trigger="trigger"
     @close="emit('close')"
@@ -9,32 +9,32 @@
     <p class="text-sm text-muted-foreground leading-relaxed">
       {{
         selectedTemplate
-          ? '已关联所选版式模板，正文将从空白画布开始编辑。'
-          : '创建一份空白演示文稿，随后可在工作室与 AI 对话或直接排版。'
+          ? translate('workbench.templateLinked')
+          : translate('workbench.blankDeckDescription')
       }}
       <span
         v-if="selectedTemplate"
         class="mt-1 block font-mono text-xs text-muted-foreground break-all"
       >
-        模板版本：{{ selectedTemplate }}
+        {{ translate('workbench.templateVersion') }}{{ selectedTemplate }}
       </span>
     </p>
     <form class="space-y-4" @submit.prevent="create">
-      <div class="grid gap-1.5">
-        <label for="deck-create-name" class="text-sm font-medium text-foreground">文稿名称</label>
+      <FormField id="deck-create-name" :label="translate('workbench.deckName')">
         <Input
           id="deck-create-name"
+          name="title"
           v-model="title"
           :maxlength="160"
           autofocus
           :disabled="busy || !!pending"
-          placeholder="输入演示文稿标题"
+          :placeholder="translate('workbench.deckNamePlaceholder')"
         />
-      </div>
+      </FormField>
 
       <Alert v-if="error" tone="error">{{ error }}</Alert>
       <Alert v-if="pending" tone="info" live-role="status">
-        上次创建结果尚未确认。核对时复用原请求，不会再创建一份文稿。
+        {{ translate('workbench.createPending') }}
       </Alert>
 
       <footer class="flex items-center justify-end gap-2.5 pt-2">
@@ -44,10 +44,16 @@
           :disabled="busy || !canCreate || unreadable"
           @click="reconcile"
         >
-          {{ busy ? '正在核对…' : '核对上次创建' }}
+          {{ busy ? translate('workbench.reconciling') : translate('workbench.reconcileCreate') }}
         </Button>
         <Button v-else type="submit" :loading="busy" :disabled="busy || !canCreate || unreadable">
-          {{ busy ? '正在创建…' : selectedTemplate ? '基于模板新建' : '创建并打开' }}
+          {{
+            busy
+              ? translate('workbench.creating')
+              : selectedTemplate
+                ? translate('workbench.createFromTemplate')
+                : translate('workbench.createAndOpen')
+          }}
         </Button>
       </footer>
     </form>
@@ -57,7 +63,9 @@
 import type { Deck } from '@aippt/protocol/types'
 import Alert from '@/components/ui/Alert.vue'
 import Button from '@/components/ui/Button.vue'
+import FormField from '@/components/ui/FormField.vue'
 import Input from '@/components/ui/Input.vue'
+import { useLocale } from './messages'
 import DeckDialog from './DeckDialog.vue'
 import { useDeckCreate } from './use-deck-create'
 
@@ -68,6 +76,7 @@ const props = defineProps<{
 }>()
 
 const emit = defineEmits<{ close: []; created: [deck: Deck] }>()
+const { translate } = useLocale()
 
 const { canCreate, title, busy, error, pending, unreadable, selectedTemplate, create, reconcile } =
   useDeckCreate(props, (deck) => {

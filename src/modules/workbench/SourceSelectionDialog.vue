@@ -2,8 +2,7 @@
   <Dialog
     open
     labelledby="source-selection-title"
-    title="添加资料或知识库"
-    description="选择整个知识库或已解析的原件版本，也可上传资料后等待解析。"
+    :title="translate('decks.addSources')"
     :trigger="trigger"
     :class="
       expanded ? 'w-[calc(100vw-100px)] max-w-none' : 'w-[min(1100px,calc(100vw-48px))] max-w-none'
@@ -13,10 +12,10 @@
     <template #header-actions>
       <Button
         :disabled="locked"
-        :title="locked ? '资料上传或知识库操作尚未结束，结束后才能完成选择' : undefined"
+        :title="locked ? translate('decks.sourcesBusy') : undefined"
         @click="close"
       >
-        完成选择
+        {{ translate('decks.finishSelection') }}
       </Button>
     </template>
 
@@ -32,11 +31,18 @@
     </div>
 
     <footer class="pt-3 border-t border-border/70 text-xs text-muted-foreground tabular-nums">
-      已选择 {{ libraries.length }} 个知识库、{{ attachments.length }} 个资料版本
+      {{
+        translate('decks.sourceCounts', {
+          libraries: libraries.length,
+          sources: attachments.length,
+        })
+      }}
     </footer>
   </Dialog>
 </template>
 <script setup lang="ts">
+import { translate } from './messages'
+
 import { ref } from 'vue'
 import Button from '@/components/ui/Button.vue'
 import Dialog from '@/components/ui/Dialog.vue'
@@ -54,7 +60,11 @@ const attachments = defineModel<ConversationAttachment[]>('attachments', { requi
 const libraries = defineModel<{ id: string; name: string }[]>('libraries', { required: true })
 const ConversationAttachments = asyncView(
   () => import('../authoring/ConversationAttachments.vue'),
-  { label: '资料选择' }
+  {
+    get label() {
+      return translate('decks.sourceSelection')
+    },
+  }
 )
 const locked = ref(false),
   expanded = ref(false)

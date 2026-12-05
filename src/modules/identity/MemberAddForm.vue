@@ -1,21 +1,23 @@
 <template>
   <form class="space-y-4 rounded-xl bg-secondary p-5" @submit.prevent="submit">
     <div>
-      <h3 class="text-sm font-semibold text-foreground">添加已有账号</h3>
+      <h3 class="text-sm font-semibold text-foreground">
+        {{ translate('identity.addExistingAccount') }}
+      </h3>
       <p class="mt-0.5 text-xs text-muted-foreground">
-        按姓名查找已有账号，再选择该团队允许分配的角色。
+        {{ translate('identity.addExistingAccountHint') }}
       </p>
     </div>
     <div class="space-y-1.5">
-      <label for="member-query" class="block text-xs font-medium text-muted-foreground"
-        >查找账号</label
-      >
+      <label for="member-query" class="block text-xs font-medium text-muted-foreground">{{
+        translate('identity.findAccount')
+      }}</label>
       <div class="flex flex-wrap items-center gap-2.5">
         <div class="min-w-[200px] max-w-xs flex-1">
           <Input
             id="member-query"
             v-model="query"
-            placeholder="至少输入 2 个字符"
+            :placeholder="translate('identity.searchAccountPlaceholder')"
             maxlength="120"
             :disabled="frozen"
             @keydown.enter.prevent="searchOnEnter"
@@ -28,7 +30,7 @@
           :title="searchReason || undefined"
           @click="search"
         >
-          查找
+          {{ translate('identity.search') }}
         </Button>
       </div>
     </div>
@@ -38,30 +40,33 @@
       class="text-xs text-muted-foreground"
       role="status"
     >
-      没有符合条件的可添加账号。
+      {{ translate('identity.noMatchingAccounts') }}
     </p>
-    <div class="max-w-sm space-y-1.5">
-      <label for="member-id" class="block text-xs font-medium text-muted-foreground"
-        >选择已有账号</label
-      >
+    <FormField
+      class="max-w-sm space-y-1.5"
+      id="member-id"
+      :label="translate('identity.selectExistingAccount')"
+    >
       <Select
         id="member-id"
         v-model="selected"
         :options="candidateOptions"
-        placeholder="请选择账号"
+        :placeholder="translate('identity.chooseAccount')"
         :disabled="frozen"
         class="w-full"
       />
-    </div>
+    </FormField>
     <LoadMoreButton
       v-if="candidates.nextCursor"
       :disabled="candidates.busy"
       @click="candidates.more"
     >
-      加载更多候选
+      {{ translate('identity.loadMoreCandidates') }}
     </LoadMoreButton>
     <fieldset class="space-y-2.5 rounded-xl border border-border bg-card p-4">
-      <legend class="px-1 text-xs font-semibold text-foreground">允许分配的角色</legend>
+      <legend class="px-1 text-xs font-semibold text-foreground">
+        {{ translate('identity.assignableRoles') }}
+      </legend>
       <CheckboxGroup
         v-model="roleIds"
         :options="assignableRoleOptions"
@@ -70,11 +75,12 @@
       />
     </fieldset>
     <Button size="sm" :disabled="!!submitReason" :title="submitReason || undefined" type="submit">
-      添加成员
+      {{ translate('identity.addMember') }}
     </Button>
   </form>
 </template>
 <script setup lang="ts">
+import FormField from '@/components/ui/FormField.vue'
 import { computed, reactive, ref, watch } from 'vue'
 import type { MemberCandidate, MemberCandidateList } from '@aippt/protocol/types'
 import Alert from '@/components/ui/Alert.vue'
@@ -87,6 +93,7 @@ import { useAppendList } from '../shared/cursor-list'
 import LoadMoreButton from '../ui/LoadMoreButton.vue'
 import type { IdentityPage } from './use-identity-page'
 import type { TeamMembers } from './use-team-members'
+import { translate } from './messages'
 
 /**
  * 把已有账号加入团队：按姓名查找候选账号，选中一个并勾选角色。
@@ -118,7 +125,9 @@ const candidates = reactive(
       ).data
     },
     key: (candidate) => candidate.userId,
-    failureText: '候选账号读取失败，请重试。',
+    get failureText() {
+      return translate('identity.candidateReadFailed')
+    },
     // 已经无权查找：不留着此前读到的候选。
     dropOnFailure: isAccessDenied,
   })
@@ -135,17 +144,17 @@ function searchOnEnter(event: KeyboardEvent | Event) {
   if (!('isComposing' in event) || !event.isComposing) void search()
 }
 const pendingReason = computed(() =>
-  props.page.pendingCreate ? '有一次创建的结果待确认，请先重试原创建请求' : ''
+  props.page.pendingCreate ? translate('identity.pendingCreateReason') : ''
 )
 const searchReason = computed(() => {
   if (pendingReason.value) return pendingReason.value
-  if (candidates.busy) return '正在查找，请稍候'
-  return query.value.trim().length < 2 ? '至少输入 2 个字符' : ''
+  if (candidates.busy) return translate('identity.searching')
+  return query.value.trim().length < 2 ? translate('identity.minSearchCharacters') : ''
 })
 const submitReason = computed(() => {
-  if (props.page.busy) return '正在处理，请稍候'
+  if (props.page.busy) return translate('identity.processing')
   if (pendingReason.value) return pendingReason.value
-  return props.team.ready ? '' : '团队成员尚未读取完成'
+  return props.team.ready ? '' : translate('identity.teamNotReady')
 })
 
 function reset() {

@@ -2031,14 +2031,16 @@ async function setup(
             csrfToken: 'test',
             platformActions: [],
             personalActions: [
-              'deck.read',
-              'deck.edit',
-              'deck.save',
-              'authoring.read',
-              'authoring.write',
-              'ai.use',
-              'task.read',
-              ...extraActions,
+              ...new Set([
+                'deck.read',
+                'deck.edit',
+                'deck.save',
+                'authoring.read',
+                'authoring.write',
+                'ai.use',
+                'task.read',
+                ...extraActions,
+              ]),
             ].filter((action) => !options.omitActions?.includes(action)),
             session: {
               createdAt: draftNow,
@@ -2065,6 +2067,7 @@ async function setup(
     )
   })
   await page.goto('/')
+  await page.getByLabel(/界面语言|Interface language/).selectOption('zh-CN')
   await navigate(page, '我的演示文稿')
   await page.getByRole('button', { name: /^打开文稿：/ }).click()
   if (options.openEditor !== false) {
@@ -2285,6 +2288,17 @@ test('P05同屏编辑保留会话草稿、来源组件和底部输入，退出�
   await expect(page.getByLabel('本次对话目标')).toHaveCount(0)
   await page.getByRole('button', { name: /创作简报与大纲/ }).click()
   await expect(page.getByRole('region', { name: '创作简报与大纲' })).toBeVisible()
+  await page.locator('#application-language').evaluate((element: HTMLSelectElement) => {
+    element.value = 'en-US'
+    element.dispatchEvent(new Event('change', { bubbles: true }))
+  })
+  await expect(page.locator('html')).toHaveAttribute('lang', 'en-US')
+  await expect(page.getByRole('region', { name: 'Brief and outline' })).toBeVisible()
+  await expect(page.getByText('Creative brief', { exact: true })).toBeVisible()
+  await page.locator('#application-language').evaluate((element: HTMLSelectElement) => {
+    element.value = 'zh-CN'
+    element.dispatchEvent(new Event('change', { bubbles: true }))
+  })
   await page.getByRole('tab', { name: '资料与引用', exact: true }).click()
   await expect(page.locator('.studio-sources-flat')).toBeVisible()
   await expect(page.locator('.app-topbar')).toHaveAttribute('inert', '')
@@ -2443,6 +2457,36 @@ test('已保存版本可从编辑器发起内容检查并读取结果', async ({
   await dialog.getByRole('button', { name: '展开全部问题（9）' }).click()
   await expect(dialog.locator('.finding-list li')).toHaveCount(9)
 })
+
+test('在线编辑器页头与内容检查弹窗随界面语言切换', async ({ page }, info) => {
+  await setup(page, false, false, ['deck.edit', 'deck.save', 'quality.run', 'quality.read'], true, {
+    openEditor: false,
+  })
+  await page.getByLabel('界面语言').selectOption('en-US')
+  await page.getByRole('button', { name: 'Online editor', exact: true }).click()
+
+  await expect(page.getByRole('button', { name: 'Save content', exact: true })).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Save version', exact: true })).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Present', exact: true })).toBeVisible()
+  const ribbon = page.getByRole('toolbar', { name: 'Canvas tools', exact: true })
+  await expect(ribbon.getByRole('group', { name: 'Undo and redo', exact: true })).toBeVisible()
+  await expect(ribbon.getByRole('button', { name: 'Undo', exact: true })).toBeVisible()
+  await expect(ribbon.getByRole('button', { name: 'Text style', exact: true })).toBeVisible()
+  await expect(ribbon.getByRole('button', { name: 'Arrange', exact: true })).toBeVisible()
+  const trigger = page.getByRole('button', { name: 'Content review', exact: true })
+  await trigger.click()
+
+  const dialog = page.getByRole('dialog', { name: 'Review saved version', exact: true })
+  await expect(dialog.getByRole('checkbox', { name: /Narrative structure/ })).toBeChecked()
+  await expect(dialog.getByRole('checkbox', { name: /Structural consistency/ })).toBeChecked()
+  await dialog.getByRole('button', { name: 'Start review', exact: true }).click()
+  await expect(dialog.getByRole('heading', { name: 'Review complete', exact: true })).toBeVisible()
+  await expect(dialog).toContainText('Total findings')
+  await checkDesktopDialog(page, dialog, info, 'quality-review-en')
+  await dialog.getByRole('button', { name: 'Close', exact: true }).click()
+  await expect(trigger).toBeFocused()
+})
+
 test('无编辑权限可检查已保存版本，响应丢失后重试复用原请求键', async ({ page }) => {
   const fixture = await setup(page, false, false, ['quality.run', 'quality.read'], true, {
     openEditor: false,
@@ -2454,7 +2498,7 @@ test('无编辑权限可检查已保存版本，响应丢失后重试复用原�
   await trigger.click()
   const dialog = page.getByRole('dialog', { name: '检查已保存版本' })
   await dialog.getByRole('button', { name: '开始检查', exact: true }).click()
-  await expect(dialog.getByRole('alert')).toBeVisible()
+  await expect(dialog.getByRole('alert').first()).toBeVisible()
   await dialog.getByRole('button', { name: '核对原检查请求', exact: true }).click()
   await expect(dialog.getByRole('heading', { name: '检查完成' })).toBeVisible()
   expect(fixture.qualityKeys).toHaveLength(2)

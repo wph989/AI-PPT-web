@@ -5,24 +5,26 @@
   >
     <header class="flex items-start justify-between gap-2">
       <div>
-        <h3 id="page-draft-title" class="text-sm font-semibold text-foreground">页面草稿</h3>
+        <h3 id="page-draft-title" class="text-sm font-semibold text-foreground">
+          {{ translate('页面草稿') }}
+        </h3>
         <p class="text-xs text-muted-foreground">{{ stateLabel }}</p>
       </div>
-      <Button variant="outline" size="sm" :disabled="loading || busy" @click="load"
-        >刷新草稿</Button
-      >
+      <Button variant="outline" size="sm" :disabled="loading || busy" @click="load">{{
+        translate('刷新草稿')
+      }}</Button>
     </header>
     <p v-if="error" class="text-xs text-destructive font-medium" role="alert">{{ error }}</p>
     <p v-if="notice" role="status" class="text-xs text-[var(--status-success-fg)]">{{ notice }}</p>
     <p v-if="loading && !envelope" role="status" class="text-xs text-muted-foreground">
-      正在读取后台页面草稿…
+      {{ translate('正在读取后台页面草稿…') }}
     </p>
     <p v-else-if="!envelope && !error" class="text-xs text-muted-foreground">
-      后台尚未交付完整页面草稿。
+      {{ translate('后台尚未交付完整页面草稿。') }}
     </p>
     <template v-if="envelope">
       <p class="text-xs text-muted-foreground tabular-nums">
-        {{ envelope.draft.mode === 'generate' ? '新页面' : '页面修改' }} ·
+        {{ envelope.draft.mode === 'generate' ? translate('新页面') : translate('页面修改') }} ·
         {{ envelope.draft.environment.pageSize.width }} ×
         {{ envelope.draft.environment.pageSize.height }} pt
       </p>
@@ -30,27 +32,35 @@
         v-if="converted && !previewUrl"
         ref="nativePreview"
         :page="converted"
-        label="页面草稿的原生对象预览"
+        :label="translate('页面草稿的原生对象预览')"
       />
       <p v-if="converted && busy" role="status" class="text-xs text-muted-foreground">
-        正在自动转换并写入页面…
+        {{ translate('正在自动转换并写入页面…') }}
       </p>
       <img
         v-if="previewUrl"
         class="rendered-preview rounded-lg border border-border"
         :src="previewUrl"
-        alt="页面草稿预览"
+        :alt="translate('页面草稿预览')"
       />
-      <ul v-if="issues.length" class="space-y-1.5 text-xs text-destructive" aria-label="转换问题">
+      <ul
+        v-if="issues.length"
+        class="space-y-1.5 text-xs text-destructive"
+        :aria-label="translate('转换问题')"
+      >
         <li v-for="(issue, index) in issues" :key="index">
-          <strong>{{ issue.localKey ? `对象 ${issue.localKey}` : '页面' }}</strong>
+          <strong>{{
+            issue.localKey
+              ? translate('对象 {value1}', { value1: issue.localKey })
+              : translate('页面')
+          }}</strong>
           <p>{{ issue.message }}</p>
         </li>
       </ul>
       <ul
         v-if="envelope.receipt.issues.length && !issues.length"
         class="space-y-1 text-xs text-destructive"
-        aria-label="检查问题"
+        :aria-label="translate('检查问题')"
       >
         <li v-for="(issue, index) in envelope.receipt.issues" :key="index">{{ issue.message }}</li>
       </ul>
@@ -65,7 +75,7 @@
           :disabled="busy || loading"
           @click="renderPreview"
         >
-          重试页面预览
+          {{ translate('重试页面预览') }}
         </Button>
         <Button
           v-if="issues.length || pending"
@@ -75,7 +85,7 @@
           :title="feedbackReason || undefined"
           @click="feedback"
         >
-          {{ pending ? '核对原反馈' : '反馈转换问题' }}
+          {{ pending ? translate('核对原反馈') : translate('反馈转换问题') }}
         </Button>
       </div>
       <div
@@ -87,11 +97,15 @@
         class="flex flex-wrap items-center gap-2"
       >
         <Button size="sm" :disabled="busy || !canSubmit" @click="submitCandidate">
-          {{ pendingCandidate || pendingPreview ? '核对并继续提交页面' : '重试提交页面' }}
+          {{
+            pendingCandidate || pendingPreview
+              ? translate('核对并继续提交页面')
+              : translate('重试提交页面')
+          }}
         </Button>
-        <span v-if="!canSubmit" class="text-xs text-muted-foreground"
-          >当前账号缺少页面候选上传或编辑权限。</span
-        >
+        <span v-if="!canSubmit" class="text-xs text-muted-foreground">{{
+          translate('当前账号缺少页面候选上传或编辑权限。')
+        }}</span>
       </div>
       <p
         v-if="envelope.receipt.state === 'repair_required'"
@@ -100,8 +114,8 @@
       >
         {{
           envelope.receipt.issues.some((issue) => issue.field === 'preview_merge')
-            ? '手改改变了完整画面，后台正在保留手改并重新生成页面。'
-            : '正在修复页面问题，新草稿到达后会自动写入文稿。'
+            ? translate('手改改变了完整画面，后台正在保留手改并重新生成页面。')
+            : translate('正在修复页面问题，新草稿到达后会自动写入文稿。')
         }}
       </p>
       <p
@@ -109,24 +123,26 @@
         class="text-xs font-medium text-[var(--status-success-fg)]"
         role="status"
       >
-        页面已自动保存到当前文稿。
+        {{ translate('页面已自动保存到当前文稿。') }}
       </p>
       <p
         v-if="!writable && !saved && envelope.receipt.state !== 'repair_required'"
         class="text-xs text-muted-foreground"
       >
-        任务当前只读，恢复后才能提交新的转换反馈。
+        {{ translate('任务当前只读，恢复后才能提交新的转换反馈。') }}
       </p>
       <p v-if="pending" class="text-xs text-[var(--status-warning-fg)]" role="status">
-        反馈结果待确认，已保留原请求。核对完成前不会提交新反馈。
+        {{ translate('反馈结果待确认，已保留原请求。核对完成前不会提交新反馈。') }}
       </p>
       <p v-if="pendingCandidate" class="text-xs text-[var(--status-warning-fg)]" role="status">
-        候选提交结果待确认，已保留原请求身份；核对完成前不会重复上传或提交。
+        {{ translate('候选提交结果待确认，已保留原请求身份；核对完成前不会重复上传或提交。') }}
       </p>
     </template>
   </section>
 </template>
 <script setup lang="ts">
+import { translate } from './messages'
+
 import { recoverySession } from '../shared/recovery-storage'
 
 import Button from '@/components/ui/Button.vue'
@@ -220,30 +236,44 @@ interface PendingCandidate {
 const pendingCandidate = shallowRef<PendingCandidate | null>(null)
 const pendingPreview = shallowRef<PendingPreview | null>(null)
 const stateNames: Record<PageCandidateReceipt['state'], string> = {
-  awaiting_conversion: '正在自动转换并保存…',
-  repair_required: '正在修复',
-  adopted: '页面已保存',
-  conflicted: '页面修改冲突',
-  conversion_failed: '转换失败，等待修复',
-  no_changes: '没有需要保存的变化',
-  invalidated: '候选已失效',
+  get awaiting_conversion() {
+    return translate('正在自动转换并保存…')
+  },
+  get repair_required() {
+    return translate('正在修复')
+  },
+  get adopted() {
+    return translate('页面已保存')
+  },
+  get conflicted() {
+    return translate('页面修改冲突')
+  },
+  get conversion_failed() {
+    return translate('转换失败，等待修复')
+  },
+  get no_changes() {
+    return translate('没有需要保存的变化')
+  },
+  get invalidated() {
+    return translate('候选已失效')
+  },
 }
 const stateLabel = computed(() =>
   envelope.value?.receipt.state === 'awaiting_conversion' && converted.value
     ? canSubmit.value
-      ? '已转换，正在写入文稿…'
-      : '已转换（当前账号只读）'
+      ? translate('已转换，正在写入文稿…')
+      : translate('已转换（当前账号只读）')
     : envelope.value
       ? stateNames[envelope.value.receipt.state]
-      : '后台草稿可在重开会话后继续处理'
+      : translate('后台草稿可在重开会话后继续处理')
 )
 const saved = computed(() =>
   ['adopted', 'no_changes'].includes(envelope.value?.receipt.state ?? '')
 )
 const feedbackReason = computed(() => {
-  if (busy.value) return '正在处理页面草稿，请稍候'
-  if (!canWrite.value) return '需要文稿编辑权限'
-  return !pending.value && !writable.value ? '任务当前只读，恢复后才能反馈' : ''
+  if (busy.value) return translate('正在处理页面草稿，请稍候')
+  if (!canWrite.value) return translate('需要文稿编辑权限')
+  return !pending.value && !writable.value ? translate('任务当前只读，恢复后才能反馈') : ''
 })
 let epoch = 0,
   active = true,
@@ -275,7 +305,7 @@ function clearPage() {
   clearPreview()
 }
 function failure(value: unknown) {
-  error.value = value instanceof Error ? value.message : '页面草稿读取失败，请刷新重试。'
+  error.value = value instanceof Error ? value.message : translate('页面草稿读取失败，请刷新重试。')
   if (isAccessDenied(value)) clearPage()
   if (value instanceof PageConversionError) clearPage()
 }
@@ -336,7 +366,7 @@ async function load() {
       draft.receipt.stepGeneration !== draft.draft.stepGeneration ||
       draft.receipt.draftHash !== draft.draft.draftHash
     )
-      throw new Error('页面草稿与当前文稿或执行代次不一致，请刷新任务。')
+      throw new Error(translate('页面草稿与当前文稿或执行代次不一致，请刷新任务。'))
     await validateDraftDigests(draft.draft)
     if (!valid()) return
     const changed = draft.draft.draftHash !== envelope.value?.draft.draftHash
@@ -527,7 +557,7 @@ async function submitCandidate() {
         writable.value &&
         envelope.value?.draft.draftHash === uploadCommand.candidate.draftHash
       const originalBlob = previewBlob.value
-      if (!originalBlob) throw new Error('原页面预览尚未恢复，请刷新草稿后继续。')
+      if (!originalBlob) throw new Error(translate('原页面预览尚未恢复，请刷新草稿后继续。'))
       const persistUpload = async () => {
         await savePreviewRecovery(ownerId, deckId, taskId, uploadCommand, originalBlob, valid)
         if (valid()) persistCandidate()
@@ -558,7 +588,7 @@ async function submitCandidate() {
       persistCandidate()
     }
     const command = pendingCandidate.value
-    if (!command) throw new Error('候选提交身份缺失，请重新生成页面预览。')
+    if (!command) throw new Error(translate('候选提交身份缺失，请重新生成页面预览。'))
     const result = (
       await api.request<PageCandidateReceipt>(
         `/tasks/${command.taskId}/steps/${command.stepId}/page-candidates`,
@@ -578,15 +608,15 @@ async function submitCandidate() {
       result.draftHash !== command.body.draftHash ||
       result.stepGeneration !== command.body.stepGeneration
     )
-      throw new Error('候选提交回执与当前任务不一致，请核对上次请求。')
+      throw new Error(translate('候选提交回执与当前任务不一致，请核对上次请求。'))
     pendingCandidate.value = null
     persistCandidate()
     notice.value =
       result.state === 'adopted'
-        ? '页面已转换并自动保存到当前文稿。'
+        ? translate('页面已转换并自动保存到当前文稿。')
         : result.state === 'no_changes'
-          ? '当前页面没有需要保存的变化。'
-          : '页面草稿已提交。'
+          ? translate('当前页面没有需要保存的变化。')
+          : translate('页面草稿已提交。')
     if (['adopted', 'no_changes'].includes(result.state)) await discardRecovery(ownerId)
     await load()
   } catch (value) {
@@ -648,10 +678,10 @@ async function feedback() {
       receipt.draftHash !== command.body.draftHash ||
       receipt.stepGeneration !== command.body.stepGeneration
     )
-      throw new Error('反馈回执与原请求不一致，请核对原反馈。')
+      throw new Error(translate('反馈回执与原请求不一致，请核对原反馈。'))
     pending.value = null
     persist()
-    notice.value = '转换问题已反馈，等待后台修复。'
+    notice.value = translate('转换问题已反馈，等待后台修复。')
     await load()
   } catch (value) {
     if (current !== epoch || !active) return
@@ -672,7 +702,7 @@ async function discardRecovery(ownerId: string) {
     await removePreviewRecovery(ownerId, key)
     if (recoveryKey.value === key) recoveryKey.value = null
   } catch {
-    notice.value += ' 本地预览缓存清理失败，将在退出登录时再次清理。'
+    notice.value += translate(' 本地预览缓存清理失败，将在退出登录时再次清理。')
   }
 }
 function start() {
@@ -719,7 +749,7 @@ function start() {
     pending.value = null
     pendingCandidate.value = null
     pendingPreview.value = null
-    error.value = '本地转换反馈记录无效，请重新读取草稿。'
+    error.value = translate('本地转换反馈记录无效，请重新读取草稿。')
   }
   void load()
 }

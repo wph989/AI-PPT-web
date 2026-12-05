@@ -1,3 +1,4 @@
+import { translate } from './messages'
 import type {
   Asset,
   DownloadTicket,
@@ -18,7 +19,7 @@ export async function readTemplatePreviewBundle(versionId: string, workspaceId?:
     { schema: 'TemplatePreviewBundle', workspaceId }
   )
   if (data.templateVersionId !== versionId)
-    throw new Error('模板预览与当前版本不一致，请重新读取。')
+    throw new Error(translate('templates.detail.previewMismatch'))
   return data
 }
 
@@ -33,7 +34,7 @@ export async function readTemplateVersion(template: Template, workspaceId?: stri
       }
     )
     if (data.id !== template.publishedVersionId || data.templateId !== template.id)
-      throw new Error('模板版本与当前模板不一致，请刷新列表。')
+      throw new Error(translate('templates.detail.versionMismatch'))
     return data
   }
   const { data } = await api.request<TemplateVersionList>(
@@ -44,8 +45,9 @@ export async function readTemplateVersion(template: Template, workspaceId?: stri
     }
   )
   const version = data.items[0]
-  if (!version) throw new Error('模板尚无可预览版本，请等待原件上传完成后重试。')
-  if (version.templateId !== template.id) throw new Error('模板版本归属不一致，请刷新列表。')
+  if (!version) throw new Error(translate('templates.detail.noPreviewVersion'))
+  if (version.templateId !== template.id)
+    throw new Error(translate('templates.detail.versionOwnerMismatch'))
   return version
 }
 
@@ -56,7 +58,7 @@ export async function readTemplateFile(
   valid: () => boolean
 ) {
   const check = () => {
-    if (!valid()) throw new Error('模板访问资格已变化。')
+    if (!valid()) throw new Error(translate('templates.detail.accessChanged'))
   }
   check()
   const { data: asset } = await api.request<Asset>(`/assets/${version.sourceAssetId}`, {
@@ -70,7 +72,7 @@ export async function readTemplateFile(
     asset.status !== 'available' ||
     asset.sizeBytes <= 0
   )
-    throw new Error('模板原件尚未就绪，请稍后重试。')
+    throw new Error(translate('templates.detail.fileNotReady'))
   const { data: ticket } = await api.request<DownloadTicket>(`/assets/${asset.id}/download`, {
     schema: 'DownloadTicket',
     workspaceId,
@@ -81,22 +83,25 @@ export async function readTemplateFile(
     ticket.sha256 !== asset.sha256 ||
     Date.parse(ticket.expiresAt) <= Date.now()
   )
-    throw new Error('模板下载回执已失效，请重新预览。')
-  const response = await fetch(ticketUrl(ticket, '模板下载地址无效。'), {
-    credentials: 'omit',
-    redirect: 'error',
-  })
+    throw new Error(translate('templates.detail.downloadExpired'))
+  const response = await fetch(
+    ticketUrl(ticket, translate('templates.detail.invalidDownloadUrl')),
+    {
+      credentials: 'omit',
+      redirect: 'error',
+    }
+  )
   check()
-  if (!response.ok) throw new Error('模板原件读取失败，请重试。')
+  if (!response.ok) throw new Error(translate('templates.detail.fileReadFailed'))
   const reader = response.body?.getReader()
-  if (!reader) throw new Error('模板原件没有文件内容。')
+  if (!reader) throw new Error(translate('templates.detail.emptyFile'))
   const chunks: Uint8Array<ArrayBuffer>[] = []
   let size = 0
   try {
     for (let part = await reader.read(); !part.done; part = await reader.read()) {
       check()
       size += part.value.byteLength
-      if (size > asset.sizeBytes) throw new Error('模板原件超出登记大小。')
+      if (size > asset.sizeBytes) throw new Error(translate('templates.detail.fileTooLarge'))
       // Blob不接受共享缓冲区，复制流块以得到独立的ArrayBuffer。
       chunks.push(part.value.slice())
     }
@@ -105,7 +110,7 @@ export async function readTemplateFile(
   }
   const file = new File(chunks, ticket.filename, { type: templateMime })
   if (file.size !== asset.sizeBytes || (await fileSha256(file)) !== asset.sha256)
-    throw new Error('模板原件摘要不一致，请重新读取。')
+    throw new Error(translate('templates.detail.fileDigestMismatch'))
   check()
   return file
 }

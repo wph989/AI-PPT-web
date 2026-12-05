@@ -2,8 +2,8 @@
   <div :role="liveRole" :class="cn(alertVariants({ tone }), props.class)">
     <component :is="icon" class="size-4 shrink-0 mt-0.5" aria-hidden="true" />
     <div class="flex-1 min-w-0 space-y-1">
-      <strong v-if="title" class="block font-semibold text-sm leading-5">{{ title }}</strong>
-      <div class="text-sm leading-relaxed [&_p]:m-0">
+      <strong v-if="title" class="block font-semibold text-control leading-5">{{ title }}</strong>
+      <div class="text-control leading-relaxed [&_p]:m-0">
         <slot />
       </div>
     </div>
@@ -20,7 +20,7 @@ import { cn } from '@/lib/utils'
 
 const attrs = useAttrs()
 
-const alertVariants = cva('flex items-start gap-3 rounded-xl border px-4 py-3 text-sm my-3', {
+const alertVariants = cva('flex items-start gap-3 rounded-xl border px-4 py-3 text-control my-3', {
   variants: {
     tone: {
       info: 'border-[var(--status-brand-border)] bg-[var(--status-brand-bg)] text-[var(--status-brand-fg)]',

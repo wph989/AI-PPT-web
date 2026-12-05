@@ -22,12 +22,18 @@
             class="max-w-full whitespace-normal text-left"
             :disabled="locked || !canEditDocument || taskRunning"
             :title="
-              taskRunning ? '本轮正在使用已选来源，完成后可更改知识库' : '选择生成PPT时使用的知识库'
+              taskRunning
+                ? translate('本轮正在使用已选来源，完成后可更改知识库')
+                : translate('选择生成PPT时使用的知识库')
             "
             @click="emit('openKnowledge')"
           >
             <AppIcon name="book" />
-            <span>{{ knowledgeCount ? `知识库 · 已选 ${knowledgeCount} 个` : '选择知识库' }}</span>
+            <span>{{
+              knowledgeCount
+                ? translate('知识库 · 已选 {value1} 个', { value1: knowledgeCount })
+                : translate('选择知识库')
+            }}</span>
           </Button>
           <span
             v-if="templateSelection"
@@ -35,10 +41,11 @@
             role="status"
           >
             <Badge tone="brand" effect="outline">
-              待应用模板 · {{ templateSelection.workspaceId ? '团队模板' : '个人模板' }}
+              {{ translate('待应用模板 ·') }}
+              {{ templateSelection.workspaceId ? translate('团队模板') : translate('个人模板') }}
             </Badge>
             <Button variant="link" size="sm" :disabled="locked" @click="emit('clearTemplate')">
-              清除
+              {{ translate('清除') }}
             </Button>
           </span>
         </div>
@@ -47,7 +54,10 @@
           <AccordionItem value="attachments">
             <template #title>
               <span class="text-xs font-medium text-foreground">
-                消息附件<span v-if="attachments.length"> · 已选 {{ attachments.length }} 个</span>
+                {{ translate('消息附件')
+                }}<span v-if="attachments.length">
+                  {{ translate('attachments.count', { count: attachments.length }) }}</span
+                >
               </span>
             </template>
             <ConversationAttachments
@@ -67,7 +77,7 @@
           )
         "
       >
-        <label for="conversation-input" class="sr-only">消息</label>
+        <label for="conversation-input" class="sr-only">{{ translate('消息') }}</label>
         <Textarea
           id="conversation-input"
           v-model="draftText"
@@ -75,16 +85,18 @@
           :rows="compact ? 3 : 3"
           :maxlength="20000"
           :disabled="locked"
-          placeholder="告诉我你想做什么，例如：用所选知识库生成一份产品介绍PPT"
+          :placeholder="translate('告诉我你想做什么，例如：用所选知识库生成一份产品介绍PPT')"
           @keydown="keydown"
         />
         <div
           class="flex flex-wrap items-center justify-between gap-2 px-1 pt-1.5 border-t border-border/75"
         >
-          <span class="text-[12px] text-muted-foreground">Enter 发送 · Shift+Enter 换行</span>
+          <span class="text-[12px] text-muted-foreground">{{
+            translate('Enter 发送 · Shift+Enter 换行')
+          }}</span>
           <div class="flex items-center gap-2">
             <span v-if="!canWrite" class="text-xs text-muted-foreground">
-              当前账号没有创作或模型使用权限。
+              {{ translate('当前账号没有创作或模型使用权限。') }}
             </span>
             <Button
               v-if="pending"
@@ -92,7 +104,7 @@
               :disabled="sending || !canWrite"
               @click="emit('retry')"
             >
-              核对上次消息
+              {{ translate('核对上次消息') }}
             </Button>
             <Button
               v-else
@@ -100,9 +112,15 @@
               size="sm"
               :loading="sending"
               :disabled="sending || loading || !canWrite || !draft.trim() || awaitingTask"
-              :title="awaitingTask ? '正在核对创作任务，完成后可以继续发送' : undefined"
+              :title="awaitingTask ? translate('正在核对创作任务，完成后可以继续发送') : undefined"
             >
-              {{ sending ? '正在发送…' : taskRunning ? '追加要求' : '发送消息' }}
+              {{
+                sending
+                  ? translate('正在发送…')
+                  : taskRunning
+                    ? translate('追加要求')
+                    : translate('发送消息')
+              }}
             </Button>
           </div>
         </div>
@@ -111,6 +129,8 @@
   </div>
 </template>
 <script setup lang="ts">
+import { translate } from './messages'
+
 import { computed, ref } from 'vue'
 import Accordion from '@/components/ui/Accordion.vue'
 import AccordionItem from '@/components/ui/AccordionItem.vue'

@@ -1,20 +1,14 @@
 <template>
   <section class="space-y-5" aria-labelledby="ai-management-title">
-    <PageHeader
-      id="ai-management-title"
-      tag="h2"
-      title="AI 引擎配置"
-      description="按三步接入模型服务并绑定创作分工；调用记录与平台策略位于右侧高阶区。"
-    >
+    <PageHeader id="ai-management-title" tag="h2" :title="translate('AI 引擎配置')">
       <template #actions>
         <div class="flex flex-wrap items-center gap-3">
-          <div v-if="scoped" class="flex items-center gap-2">
-            <label
-              :for="scopeId"
-              class="text-xs font-medium text-muted-foreground whitespace-nowrap"
-            >
-              管理范围
-            </label>
+          <FormField
+            v-if="scoped"
+            class="flex items-center gap-2"
+            :id="scopeId"
+            :label="translate('管理范围')"
+          >
             <Select
               :id="scopeId"
               v-model="scope"
@@ -24,7 +18,7 @@
               :disabled="navigationLocked"
               @change="changeScope"
             />
-          </div>
+          </FormField>
           <span v-else class="text-[13px] font-medium text-muted-foreground">
             {{ policyScopeName }}
           </span>
@@ -38,13 +32,13 @@
 
     <nav
       class="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-border bg-card p-3"
-      aria-label="AI 管理模块"
+      :aria-label="translate('AI 管理模块')"
       :aria-disabled="navigationLocked"
     >
       <div
         class="grid flex-1 min-w-[480px] gap-2 sm:grid-cols-3"
         role="tablist"
-        aria-label="AI 接入向导"
+        :aria-label="translate('AI 接入向导')"
       >
         <button
           v-for="step in wizardSteps"
@@ -85,11 +79,8 @@
       <div
         class="flex flex-wrap items-center gap-0.5 rounded-[10px] bg-black/[0.05] p-[3px]"
         role="tablist"
-        aria-label="高阶调控与审计"
+        :aria-label="translate('高阶调控与审计')"
       >
-        <span class="px-2 text-[11px] font-medium text-muted-foreground" aria-hidden="true">
-          高阶区
-        </span>
         <button
           v-for="item in advancedTabs"
           :key="item.key"
@@ -113,16 +104,18 @@
     <template v-if="scoped">
       <Alert v-if="scopeError" tone="error" class="my-0">{{ scopeError }}</Alert>
       <p v-if="checkingAuthorization" class="text-sm text-muted-foreground" role="status">
-        正在核对当前团队权限…
+        {{ translate('正在核对当前团队权限…') }}
       </p>
       <div v-if="authorizationFailed || !canReadScope" class="flex flex-wrap items-center gap-3">
-        <Button variant="outline" size="sm" @click="checkTeamAuthorization">重新核对权限</Button>
+        <Button variant="outline" size="sm" @click="checkTeamAuthorization">{{
+          translate('重新核对权限')
+        }}</Button>
         <p
           v-if="!checkingAuthorization && !authorizationFailed && !canReadScope"
           class="text-sm text-muted-foreground"
           role="status"
         >
-          当前团队没有 AI 配置读取权限。
+          {{ translate('当前团队没有 AI 配置读取权限。') }}
         </p>
       </div>
     </template>
@@ -132,7 +125,7 @@
       :disabled="editing || session.busy"
       @click="session.moreWorkspaces"
     >
-      读取更多团队
+      {{ translate('读取更多团队') }}
     </LoadMoreButton>
     <Alert v-if="session.error" tone="error" class="my-0">{{ session.error }}</Alert>
 
@@ -163,6 +156,9 @@
   </section>
 </template>
 <script setup lang="ts">
+import FormField from '@/components/ui/FormField.vue'
+import { translate } from './messages'
+
 import {
   computed,
   onActivated,
@@ -204,8 +200,18 @@ const tab = ref<Tab>(props.view),
   scopeError = ref('')
 const teamActions = ref<string[]>([])
 const scopeOptions = computed(() => [
-  { label: '个人空间', value: 'personal' },
-  ...session.workspaces.map((team) => ({ label: `团队 · ${team.name}`, value: team.id })),
+  {
+    get label() {
+      return translate('个人空间')
+    },
+    value: 'personal',
+  },
+  ...session.workspaces.map((team) => ({
+    get label() {
+      return translate('团队 · {value1}', { value1: team.name })
+    },
+    value: team.id,
+  })),
 ])
 const checkingAuthorization = ref(false),
   authorizationFailed = ref(false)
@@ -218,13 +224,13 @@ const scopeActions = computed(() =>
 )
 const scopeName = computed(() =>
   scope.value === 'personal'
-    ? '个人空间'
-    : (session.workspaces.find((team) => team.id === scope.value)?.name ?? '团队空间')
+    ? translate('个人空间')
+    : (session.workspaces.find((team) => team.id === scope.value)?.name ?? translate('团队空间'))
 )
 const policyScopeName = computed(() =>
   tab.value === 'budgets' || platformActions.value.includes('platform.ai.read')
-    ? '平台策略'
-    : '公共策略'
+    ? translate('平台策略')
+    : translate('公共策略')
 )
 const canReadScope = computed(
   () =>
@@ -247,25 +253,69 @@ const canManage = computed(() =>
 )
 const accessLabel = computed(() =>
   scoped.value && checkingAuthorization.value
-    ? '核对中'
+    ? translate('核对中')
     : scoped.value && authorizationFailed.value
-      ? '待核对'
+      ? translate('待核对')
       : canManage.value
-        ? '可管理'
-        : '只读'
+        ? translate('可管理')
+        : translate('只读')
 )
 
 const wizardSteps: { key: Tab; order: string; label: string; hint: string }[] = [
-  { key: 'providers', order: '1', label: '供应商', hint: '连接接口与密钥' },
-  { key: 'models', order: '2', label: '模型', hint: '筛选并启用可用模型' },
-  { key: 'features', order: '3', label: '功能绑定', hint: '指定对话与生成默认能力' },
+  {
+    key: 'providers',
+    order: '1',
+    get label() {
+      return translate('供应商')
+    },
+    get hint() {
+      return translate('连接接口与密钥')
+    },
+  },
+  {
+    key: 'models',
+    order: '2',
+    get label() {
+      return translate('模型')
+    },
+    get hint() {
+      return translate('筛选并启用可用模型')
+    },
+  },
+  {
+    key: 'features',
+    order: '3',
+    get label() {
+      return translate('功能绑定')
+    },
+    get hint() {
+      return translate('指定对话与生成默认能力')
+    },
+  },
 ]
 
 const advancedTabs = computed<{ key: Tab; label: string }[]>(() => [
-  { key: 'logs', label: '调用记录' },
-  { key: 'policies', label: '运行策略' },
+  {
+    key: 'logs',
+    get label() {
+      return translate('调用记录')
+    },
+  },
+  {
+    key: 'policies',
+    get label() {
+      return translate('运行策略')
+    },
+  },
   ...(platformActions.value.includes('platform.manage')
-    ? [{ key: 'budgets' as const, label: 'Agent 预算' }]
+    ? [
+        {
+          key: 'budgets' as const,
+          get label() {
+            return translate('Agent 预算')
+          },
+        },
+      ]
     : []),
 ])
 
@@ -273,14 +323,22 @@ const nextWizardStep = computed(() => {
   if (tab.value === 'providers')
     return {
       key: 'models' as Tab,
-      prompt: '服务商连接就绪后，启用需要的模型：',
-      cta: '下一步：启用模型 →',
+      get prompt() {
+        return translate('服务商连接就绪后，启用需要的模型：')
+      },
+      get cta() {
+        return translate('下一步：启用模型 →')
+      },
     }
   if (tab.value === 'models')
     return {
       key: 'features' as Tab,
-      prompt: '模型启用完毕后，为策划与生成绑定默认角色：',
-      cta: '下一步：指定创作分工 →',
+      get prompt() {
+        return translate('模型启用完毕后，为策划与生成绑定默认角色：')
+      },
+      get cta() {
+        return translate('下一步：指定创作分工 →')
+      },
     }
   return null
 })
@@ -334,7 +392,8 @@ async function checkTeamAuthorization() {
   } catch (failure) {
     if (!current()) return
     authorizationFailed.value = true
-    scopeError.value = failure instanceof Error ? failure.message : '团队权限核对失败，请重试。'
+    scopeError.value =
+      failure instanceof Error ? failure.message : translate('团队权限核对失败，请重试。')
   } finally {
     if (current()) {
       checkingAuthorization.value = false

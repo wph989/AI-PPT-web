@@ -6,7 +6,7 @@
     :aria-label="ariaLabel"
     :class="
       cn(
-        'peer inline-flex h-5 w-9 shrink-0 cursor-pointer items-center rounded-full border-2 border-transparent bg-[#C7C7CC] transition-colors duration-[180ms] ease-[var(--ease-apple)] focus-visible:outline-2 focus-visible:outline-ring disabled:cursor-not-allowed disabled:opacity-55 data-[state=checked]:bg-primary',
+        'peer inline-flex h-5 w-9 shrink-0 cursor-pointer items-center rounded-full border-2 border-transparent bg-[var(--control-off)] transition-colors duration-[180ms] ease-[var(--ease-apple)] focus-visible:outline-2 focus-visible:outline-ring disabled:cursor-not-allowed disabled:opacity-55 data-[state=checked]:bg-primary',
         props.class
       )
     "

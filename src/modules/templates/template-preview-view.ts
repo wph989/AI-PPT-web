@@ -1,3 +1,4 @@
+import { translate } from './messages'
 import type { DocumentModel, DocWriteElement } from '@aippt/protocol/types'
 import { cloneJson } from '@aippt/protocol/json'
 import { documentIssues } from '@aippt/protocol/model'
@@ -5,14 +6,15 @@ import { toPptistDocument } from '../editor/pptist-adapter'
 
 /** 原型已经含真实继承实例；只读视图展开来源关联，绝不把展开结果用于保存或模板发布正文。 */
 export function templatePreviewView(model: DocumentModel) {
-  if (documentIssues(model).length) throw new Error('模板原型或环境无效，不能预览。')
+  if (documentIssues(model).length) throw new Error(translate('templates.detail.invalidPreview'))
   const view = cloneJson(model)
   view.masterBindings = []
   view.layoutBindings = []
   for (const page of view.pages) {
     page.layoutRef = null
     const visit = (element: DocWriteElement) => {
-      if (element.kind === 'group') throw new Error('复杂模板组合暂未开放实际预览。')
+      if (element.kind === 'group')
+        throw new Error(translate('templates.detail.complexPreviewUnavailable'))
       element.originRef = null
       const text =
         element.kind === 'text'
@@ -25,7 +27,7 @@ export function templatePreviewView(model: DocumentModel) {
           if (run.kind === 'text' && run.runStyle.fontAxes?.length) {
             const weight = run.runStyle.bold || run.runStyle.fontWeight === 700 ? 700 : 400
             if (run.runStyle.fontAxes.some((a) => a.tag !== 'wght' || a.value !== weight))
-              throw new Error('模板字形变量轴尚未完成原生预览映射。')
+              throw new Error(translate('templates.detail.fontAxesUnavailable'))
             // 浏览器FontFace已加载同一wght实例；视图粗体属性表达该轴，永久原型仍保留完整轴信息。
             delete run.runStyle.fontAxes
           }
@@ -54,7 +56,7 @@ export function templateOverflow(
     const node = canvas.querySelector<HTMLElement>(
       `.base-element-${CSS.escape(element.elementId)} .ProseMirror-static`
     )
-    if (!node) throw new Error('模板文字尚未完成PPTist真实渲染。')
+    if (!node) throw new Error(translate('templates.detail.textPreviewUnavailable'))
     const { margins } = text.textFrame
     const height = (element.geometry.height - margins.top - margins.bottom) * scale
     const width = (element.geometry.width - margins.left - margins.right) * scale

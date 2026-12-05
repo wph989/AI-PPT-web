@@ -1,3 +1,4 @@
+import { translate } from './messages'
 import { ref, watch, type Ref } from 'vue'
 import type {
   AgentMissingDecision,
@@ -115,11 +116,11 @@ export function useMessageSending(options: MessageSendingOptions) {
     // 来源保存结果未知时沿原请求核对，不能用旧知识库范围开始新一轮创作。
     const ownerId = options.ownerId()
     if (ownerId && recoverySession.getItem(sourcePolicyRecoveryKey(ownerId, deckId))) {
-      error.value = '知识库来源保存结果待核对，请打开知识库选择并完成原保存请求。'
+      error.value = translate('知识库来源保存结果待核对，请打开知识库选择并完成原保存请求。')
       return
     }
     if (taskRunning() && taskWorkspaceId.value === undefined) {
-      error.value = '正在核对原任务的资源范围，请稍后刷新会话。'
+      error.value = translate('正在核对原任务的资源范围，请稍后刷新会话。')
       return
     }
     if (
@@ -127,7 +128,7 @@ export function useMessageSending(options: MessageSendingOptions) {
       templateSelection.value &&
       (templateSelection.value.workspaceId ?? null) !== taskWorkspaceId.value
     ) {
-      error.value = '所选模板与当前任务的资源范围不同，请先结束当前任务。'
+      error.value = translate('所选模板与当前任务的资源范围不同，请先结束当前任务。')
       return
     }
     // 任务以一个资源范围读取所有附件，个人范围也参与一致性判断。
@@ -135,7 +136,7 @@ export function useMessageSending(options: MessageSendingOptions) {
       ? []
       : [...new Set(attachments.value.map((item) => item.workspaceId ?? null))]
     if (attachmentScopes.length > 1) {
-      error.value = '单条消息的附件须来自同一个范围，请移除其他范围的附件。'
+      error.value = translate('单条消息的附件须来自同一个范围，请移除其他范围的附件。')
       return
     }
     const attachmentWorkspaceId = attachmentScopes[0]
@@ -144,7 +145,7 @@ export function useMessageSending(options: MessageSendingOptions) {
       attachmentWorkspaceId !== undefined &&
       attachmentWorkspaceId !== taskWorkspaceId.value
     ) {
-      error.value = '所选附件与当前运行任务的资源范围不一致，请先结束当前任务。'
+      error.value = translate('所选附件与当前运行任务的资源范围不一致，请先结束当前任务。')
       return
     }
     if (
@@ -152,7 +153,7 @@ export function useMessageSending(options: MessageSendingOptions) {
       attachmentWorkspaceId !== undefined &&
       (templateSelection.value.workspaceId ?? null) !== attachmentWorkspaceId
     ) {
-      error.value = '所选附件与待应用模板的资源范围不一致，请先调整其中一项。'
+      error.value = translate('所选附件与待应用模板的资源范围不一致，请先调整其中一项。')
       return
     }
     const model = snapshot.value.documentModel
@@ -205,7 +206,10 @@ export function useMessageSending(options: MessageSendingOptions) {
   /** 选定模板后把更换要求写进草稿，由用户确认发送；模板的资源范围随消息一起提交。 */
   function chooseTemplate(versionId: string, workspaceId: string | undefined) {
     templateSelection.value = { versionId, workspaceId }
-    draft.value = `请将整份文稿更换为模板版本 ${versionId}。保留原正文、来源、锁定对象和手工覆盖，先说明页面、固定元素、槽位及手调影响，生成提案供我预览确认。`
+    draft.value = translate(
+      '请将整份文稿更换为模板版本 {value1}。保留原正文、来源、锁定对象和手工覆盖，先说明页面、固定元素、槽位及手调影响，生成提案供我预览确认。',
+      { value1: versionId }
+    )
     options.persist()
   }
   watch([draft, attachments], () => options.persist())

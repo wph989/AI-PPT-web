@@ -1,12 +1,12 @@
 <template>
-  <section class="brief-outline-panel space-y-3" aria-label="创作简报与大纲">
+  <section class="brief-outline-panel space-y-3" :aria-label="translate('authoring.briefOutline')">
     <header class="flex items-center justify-between gap-2">
       <h3
         ref="heading"
         tabindex="-1"
         class="text-sm font-semibold text-foreground focus:outline-none"
       >
-        创作简报与大纲
+        {{ translate('authoring.briefOutline') }}
       </h3>
       <Button
         v-if="editing || pending || error || reloading"
@@ -15,16 +15,17 @@
         :disabled="busy"
         @click="reload"
       >
-        读取最新
+        {{ translate('authoring.reloadLatest') }}
       </Button>
     </header>
-    <p v-if="busy" role="status" class="text-xs text-muted-foreground">正在核对简报与大纲…</p>
+    <p v-if="busy" role="status" class="text-xs text-muted-foreground">
+      {{ translate('authoring.checkingBriefOutline') }}
+    </p>
     <Alert v-if="error" tone="error">{{ error }}</Alert>
     <p v-if="notice" role="status" class="text-xs text-[var(--status-success-fg)]">{{ notice }}</p>
-    <p v-if="readonly" class="text-xs text-muted-foreground">生成期间只读，可在对话中调整要求。</p>
 
     <Alert v-if="editing && !pending && !editEtag" tone="info" live-role="status">
-      编辑内容已保留。请比较最新状态，再决定是否按当前修订重新提交。
+      {{ translate('authoring.revisionConflict') }}
       <template #actions>
         <Button
           size="sm"
@@ -32,16 +33,16 @@
           :disabled="busy || !canEdit || readonly"
           @click="confirmRevision"
         >
-          使用当前修订继续编辑
+          {{ translate('authoring.continueWithRevision') }}
         </Button>
       </template>
     </Alert>
 
     <Alert v-if="pending" tone="warning" live-role="status">
-      原保存请求待核对，已保留原内容与修订，不会自动覆盖新内容。
+      {{ translate('authoring.pendingSave') }}
       <template #actions>
         <Button size="sm" variant="outline" :disabled="busy || !canEdit" @click="reconcile">
-          核对原保存请求
+          {{ translate('authoring.reconcileSave') }}
         </Button>
       </template>
     </Alert>
@@ -49,7 +50,7 @@
     <Accordion v-model="openPanels" class="bg-card">
       <AccordionItem ref="briefItemRef" value="brief">
         <template #title>
-          创作简报{{ brief && pending ? ` · 修订 ${brief.revision}` : '' }}
+          {{ translate('authoring.brief') }}{{ brief && pending ? ` · ${brief.revision}` : '' }}
         </template>
         <template v-if="brief">
           <form v-if="editing === 'brief' && briefDraft" @submit.prevent="save('brief')">
@@ -58,7 +59,7 @@
               :disabled="busy || !!pending || !canEdit || readonly"
             >
               <label class="grid gap-1 text-xs font-medium text-foreground">
-                主题
+                {{ translate('authoring.topic') }}
                 <Input
                   v-model="briefDraft.topic"
                   size="sm"
@@ -68,7 +69,7 @@
                 />
               </label>
               <label class="grid gap-1 text-xs font-medium text-foreground">
-                受众
+                {{ translate('authoring.audience') }}
                 <Input
                   v-model="briefDraft.audience"
                   size="sm"
@@ -78,7 +79,7 @@
                 />
               </label>
               <label class="grid gap-1 text-xs font-medium text-foreground">
-                表达目标
+                {{ translate('authoring.goal') }}
                 <Textarea
                   v-model="briefDraft.goal"
                   :disabled="busy || !!pending || !canEdit || readonly"
@@ -89,7 +90,7 @@
               </label>
               <div class="grid grid-cols-2 gap-3">
                 <label class="grid gap-1 text-xs font-medium text-foreground">
-                  语言
+                  {{ translate('authoring.language') }}
                   <Input
                     v-model="briefDraft.language"
                     size="sm"
@@ -99,7 +100,7 @@
                   />
                 </label>
                 <label class="grid gap-1 text-xs font-medium text-foreground">
-                  期望页数
+                  {{ translate('authoring.pageCount') }}
                   <Input
                     v-model="briefDraft.pageCount"
                     size="sm"
@@ -113,7 +114,7 @@
                 </label>
               </div>
               <label class="grid gap-1 text-xs font-medium text-foreground">
-                语气
+                {{ translate('authoring.tone') }}
                 <Input
                   v-model="briefDraft.tone"
                   size="sm"
@@ -123,7 +124,7 @@
                 />
               </label>
               <label class="grid gap-1 text-xs font-medium text-foreground">
-                附加约束（每行一项）
+                {{ translate('authoring.constraints') }}
                 <Textarea
                   v-model="constraints"
                   :disabled="busy || !!pending || !canEdit || readonly"
@@ -131,21 +132,23 @@
                 />
               </label>
               <div class="flex flex-wrap items-center gap-2 pt-1">
-                <Button type="submit" size="sm">保存简报</Button>
-                <Button variant="outline" size="sm" @click="cancelEdit">取消编辑</Button>
+                <Button type="submit" size="sm">{{ translate('authoring.saveBrief') }}</Button>
+                <Button variant="outline" size="sm" @click="cancelEdit">{{
+                  translate('authoring.cancelEdit')
+                }}</Button>
               </div>
             </fieldset>
           </form>
           <div v-else class="space-y-3 text-xs">
             <p class="text-sm font-medium text-foreground">{{ brief.content.topic }}</p>
             <dl class="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1.5 m-0">
-              <dt class="text-muted-foreground">受众</dt>
+              <dt class="text-muted-foreground">{{ translate('authoring.audience') }}</dt>
               <dd class="m-0 text-foreground">{{ brief.content.audience }}</dd>
-              <dt class="text-muted-foreground">目标</dt>
+              <dt class="text-muted-foreground">{{ translate('authoring.goal') }}</dt>
               <dd class="m-0 text-foreground">{{ brief.content.goal }}</dd>
-              <dt class="text-muted-foreground">语言 / 页数 / 语气</dt>
+              <dt class="text-muted-foreground">{{ translate('authoring.briefSummary') }}</dt>
               <dd class="m-0 text-foreground">
-                {{ brief.content.language }} · {{ brief.content.pageCount }} 页 ·
+                {{ brief.content.language }} · {{ brief.content.pageCount }} ·
                 {{ brief.content.tone }}
               </dd>
             </dl>
@@ -161,16 +164,19 @@
               :disabled="!canEdit || readonly || busy || !!pending || !!editing"
               @click="edit('brief')"
             >
-              编辑简报
+              {{ translate('authoring.editBrief') }}
             </Button>
           </div>
         </template>
-        <p v-else class="text-xs text-muted-foreground">暂未读取到创作简报。</p>
+        <p v-else class="text-xs text-muted-foreground">
+          {{ translate('authoring.briefUnavailable') }}
+        </p>
       </AccordionItem>
 
       <AccordionItem ref="outlineItemRef" value="outline">
         <template #title>
-          当前大纲{{ outline ? ` · ${outline.content.pages.length} 页` : '' }}
+          {{ translate('authoring.outline')
+          }}{{ outline ? ` · ${outline.content.pages.length}` : '' }}
         </template>
         <template v-if="outline">
           <form v-if="editing === 'outline' && outlineDraft" @submit.prevent="save('outline')">
@@ -183,11 +189,11 @@
                 :key="item.clientItemId"
                 class="rounded-xl border border-border bg-secondary p-3 space-y-2.5"
               >
-                <strong class="block text-xs font-semibold text-foreground"
-                  >第 {{ index + 1 }} 页</strong
-                >
+                <strong class="block text-xs font-semibold text-foreground">{{
+                  translate('authoring.pageNumber').replace('{number}', String(index + 1))
+                }}</strong>
                 <label class="grid gap-1 text-xs font-medium text-foreground">
-                  标题
+                  {{ translate('authoring.pageTitle') }}
                   <Input
                     v-model="item.title"
                     size="sm"
@@ -197,7 +203,7 @@
                   />
                 </label>
                 <label class="grid gap-1 text-xs font-medium text-foreground">
-                  本页目的
+                  {{ translate('authoring.pagePurpose') }}
                   <Input
                     v-model="item.purpose"
                     size="sm"
@@ -207,7 +213,7 @@
                   />
                 </label>
                 <label class="grid gap-1 text-xs font-medium text-foreground">
-                  要点（每行一项）
+                  {{ translate('authoring.keyPoints') }}
                   <Textarea
                     :model-value="item.points.join('\n')"
                     :disabled="busy || !!pending || !canEdit || readonly"
@@ -222,7 +228,7 @@
                     :disabled="index === 0"
                     @click="move(index, -1)"
                   >
-                    上移
+                    {{ translate('authoring.moveUp') }}
                   </Button>
                   <Button
                     variant="outline"
@@ -230,21 +236,25 @@
                     :disabled="index === outlineDraft.pages.length - 1"
                     @click="move(index, 1)"
                   >
-                    下移
+                    {{ translate('authoring.moveDown') }}
                   </Button>
                   <Button
                     variant="destructive-outline"
                     size="sm"
                     @click="outlineDraft.pages.splice(index, 1)"
                   >
-                    移除此大纲项
+                    {{ translate('authoring.removeOutlineItem') }}
                   </Button>
                 </div>
               </article>
               <div class="flex flex-wrap items-center gap-2 pt-1">
-                <Button variant="outline" size="sm" @click="addPage">添加大纲项</Button>
-                <Button type="submit" size="sm">保存大纲</Button>
-                <Button variant="outline" size="sm" @click="cancelEdit">取消编辑</Button>
+                <Button variant="outline" size="sm" @click="addPage">{{
+                  translate('authoring.addOutlineItem')
+                }}</Button>
+                <Button type="submit" size="sm">{{ translate('authoring.saveOutline') }}</Button>
+                <Button variant="outline" size="sm" @click="cancelEdit">{{
+                  translate('authoring.cancelEdit')
+                }}</Button>
               </div>
             </fieldset>
           </form>
@@ -262,18 +272,20 @@
                 </ul>
               </li>
             </ol>
-            <p v-else class="text-muted-foreground">尚无大纲，可以先在对话中生成。</p>
+            <p v-else class="text-muted-foreground">{{ translate('authoring.outlineEmpty') }}</p>
             <Button
               variant="outline"
               size="sm"
               :disabled="!canEdit || readonly || busy || !!pending || !!editing"
               @click="edit('outline')"
             >
-              编辑大纲
+              {{ translate('authoring.editOutline') }}
             </Button>
           </div>
         </template>
-        <p v-else class="text-xs text-muted-foreground">暂未读取到当前大纲。</p>
+        <p v-else class="text-xs text-muted-foreground">
+          {{ translate('authoring.outlineUnavailable') }}
+        </p>
       </AccordionItem>
     </Accordion>
   </section>
@@ -287,8 +299,17 @@ import Alert from '@/components/ui/Alert.vue'
 import Button from '@/components/ui/Button.vue'
 import Input from '@/components/ui/Input.vue'
 import Textarea from '@/components/ui/Textarea.vue'
+import { useLocale } from '../i18n'
 
-import { computed, nextTick, onBeforeUnmount, ref, watch, type ComponentPublicInstance } from 'vue'
+import {
+  computed,
+  nextTick,
+  onBeforeUnmount,
+  ref,
+  toRaw,
+  watch,
+  type ComponentPublicInstance,
+} from 'vue'
 import type {
   Accepted,
   Brief,
@@ -311,6 +332,7 @@ const props = defineProps<{ deckId: string; readonly: boolean; revision: number 
 const emit = defineEmits<{ changed: [] }>()
 const session = useSession(),
   owner = session.me?.user.id ?? ''
+const { translate } = useLocale()
 const canEdit = computed(() => !!session.me?.personalActions.includes('deck.edit'))
 const canReadTask = computed(() => !!session.me?.personalActions.includes('task.read'))
 const brief = ref<BriefRevision | null>(null),
@@ -336,7 +358,7 @@ let active = true,
 const valid = () =>
   active && session.me?.user.id === owner && !!session.me?.personalActions.includes('deck.read')
 function clone<T>(value: T): T {
-  return JSON.parse(JSON.stringify(value)) as T
+  return structuredClone(toRaw(value))
 }
 const lines = (value: string) =>
   value
@@ -354,7 +376,7 @@ function clearPending() {
   pending.value = null
 }
 function fail(value: unknown) {
-  error.value = value instanceof Error ? value.message : '简报或大纲请求失败。'
+  error.value = value instanceof Error ? value.message : translate('authoring.requestFailed')
   if (isAccessDenied(value)) {
     brief.value = null
     outline.value = null
@@ -369,7 +391,7 @@ async function read() {
   ])
   if (!valid()) return
   if (b.data.deckId !== props.deckId || o.data.deckId !== props.deckId)
-    throw new Error('简报或大纲不属于当前文稿。')
+    throw new Error(translate('authoring.resourceMismatch'))
   brief.value = b.data
   outline.value = o.data
   etags.brief = b.etag
@@ -381,8 +403,7 @@ async function load() {
   error.value = ''
   try {
     await read()
-    if (valid() && editing.value)
-      notice.value = '已读取最新状态，保留当前编辑内容；保存仍按开始编辑时的修订校验。'
+    if (valid() && editing.value) notice.value = translate('authoring.loadedKeepingDraft')
   } catch (value) {
     if (valid()) fail(value)
   } finally {
@@ -417,7 +438,7 @@ function edit(kind: 'brief' | 'outline') {
   if (blocked || pending.value || !canEdit.value || props.readonly) return
   editEtag.value = etags[kind]
   if (!editEtag.value) {
-    error.value = '缺少资源修订，请先读取最新状态。'
+    error.value = translate('authoring.missingRevision')
     return
   }
   editing.value = kind
@@ -438,7 +459,7 @@ function addPage() {
 function confirmRevision() {
   if (!editing.value || pending.value || !valid() || !canEdit.value || props.readonly) return
   editEtag.value = etags[editing.value]
-  notice.value = '已选择当前修订，请确认编辑内容后再次点击保存。'
+  notice.value = translate('authoring.revisionSelected')
 }
 function move(index: number, delta: number) {
   const pages = outlineDraft.value?.pages
@@ -462,7 +483,7 @@ async function save(kind: 'brief' | 'outline') {
       ? { ...briefDraft.value!, constraints: lines(constraints.value) }
       : outlineDraft.value!
   if (publicValidator.check(kind === 'brief' ? 'Brief' : 'OutlineInput', body).length) {
-    error.value = '请检查必填字段、页数和各项长度。'
+    error.value = translate('authoring.validationFailed')
     return
   }
   pending.value = {
@@ -519,13 +540,14 @@ async function reconcile() {
         schema: 'Accepted',
       })
       if (!valid()) return
-      if (result.data.resourceId !== props.deckId) throw new Error('保存回执不属于当前文稿。')
+      if (result.data.resourceId !== props.deckId)
+        throw new Error(translate('authoring.receiptMismatch'))
       request.taskId = result.data.taskId
       pending.value = request
       persist()
     }
     if (!canReadTask.value) {
-      notice.value = '保存已受理，当前无任务读取权限；保留原请求，待权限恢复后核对。'
+      notice.value = translate('authoring.acceptedNoTaskAccess')
       return
     }
     const { data: task } = await api.request<Task>(`/tasks/${request.taskId}`, { schema: 'Task' })
@@ -535,9 +557,9 @@ async function reconcile() {
       task.deckId !== props.deckId ||
       task.capability !== 'authoring.revise'
     )
-      throw new Error('保存任务身份不一致。')
+      throw new Error(translate('authoring.taskMismatch'))
     if (!settledStates.includes(task.state)) {
-      notice.value = '保存已受理，正在等待后台结果。'
+      notice.value = translate('authoring.waitingTask')
       return
     }
     await read()
@@ -549,13 +571,11 @@ async function reconcile() {
         request.body,
         request.kind === 'brief' ? brief.value?.content : outline.value?.content
       )
-        ? '已保存并读取当前内容。'
-        : '原请求已完成，当前内容之后又有变更，请查看最新状态。'
+        ? translate('authoring.saved')
+        : translate('authoring.savedThenChanged')
       emit('changed')
     } else {
-      error.value =
-        task.error?.message ??
-        '原保存未完成，已保留编辑内容。请先比较最新状态，再明确开始新的编辑。'
+      error.value = task.error?.message ?? translate('authoring.saveFailed')
       // 原任务已终态才解除未知屏障，用户重新进入编辑后才会取得新的ETag。
       editEtag.value = null
     }
@@ -575,11 +595,11 @@ async function reconcile() {
       ) {
         clearPending()
         editing.value = null
-        notice.value = '原修订已过期，当前内容符合原请求，请以当前状态为准。'
+        notice.value = translate('authoring.revisionExpiredSame')
       } else {
         clearPending()
         editEtag.value = null
-        error.value = '原修订已过期，当前内容与原请求不同。未自动覆盖，请比较后重新确认。'
+        error.value = translate('authoring.revisionExpiredChanged')
       }
     } else fail(value)
   } finally {

@@ -12,10 +12,10 @@
         <strong class="block text-sm font-semibold text-foreground">{{ binding.modelName }}</strong>
         <p class="text-xs text-muted-foreground">
           {{ binding.providerName }} ·
-          {{ binding.source === 'platform' ? '平台共享' : '当前空间' }}
+          {{ binding.source === 'platform' ? translate('平台共享') : translate('当前空间') }}
         </p>
         <p class="text-xs text-muted-foreground">
-          首次 1 次 + 额外重试 {{ binding.extraRetries }} 次
+          {{ translate('首次 1 次 + 额外重试') }} {{ binding.extraRetries }} {{ translate('次') }}
         </p>
       </div>
       <Badge
@@ -34,10 +34,10 @@
           type="button"
           data-action="up"
           :disabled="index === 0"
-          :aria-label="`上移 ${binding.modelName}`"
+          :aria-label="translate('上移 {value1}', { value1: binding.modelName })"
           @click="move(index, -1)"
         >
-          上移
+          {{ translate('上移') }}
         </Button>
         <Button
           variant="outline"
@@ -45,20 +45,20 @@
           type="button"
           data-action="down"
           :disabled="index === bindings.length - 1"
-          :aria-label="`下移 ${binding.modelName}`"
+          :aria-label="translate('下移 {value1}', { value1: binding.modelName })"
           @click="move(index, 1)"
         >
-          下移
+          {{ translate('下移') }}
         </Button>
         <Button
           variant="outline"
           size="sm"
           type="button"
           data-action="remove"
-          :aria-label="`移除 ${binding.modelName}`"
+          :aria-label="translate('移除 {value1}', { value1: binding.modelName })"
           @click="remove(index)"
         >
-          移除
+          {{ translate('移除') }}
         </Button>
       </div>
     </li>
@@ -69,10 +69,12 @@
     class="rounded-lg border border-dashed border-border px-4 py-4 text-center text-[13px] text-muted-foreground focus:outline-none"
     tabindex="-1"
   >
-    当前草稿没有候选模型。
+    {{ translate('当前草稿没有候选模型。') }}
   </p>
 </template>
 <script setup lang="ts">
+import { translate } from './messages'
+
 import { nextTick, ref } from 'vue'
 import type { AiBinding } from '@aippt/protocol/types'
 import Badge from '@/components/ui/Badge.vue'

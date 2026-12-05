@@ -8,7 +8,7 @@
       @update:model-value="toggle(item.value, $event)"
     >
       <span class="font-medium text-foreground">{{ item.label }}</span>
-      <span v-if="item.description" class="ml-1.5 text-xs text-muted-foreground">
+      <span v-if="item.description" class="ml-1.5 text-supporting text-muted-foreground">
         {{ item.description }}
       </span>
     </Checkbox>

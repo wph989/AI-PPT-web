@@ -2,18 +2,24 @@
   <Card as="article" class="space-y-4 p-6" :aria-labelledby="headingId">
     <PanelHeading :id="headingId" :title="title" :description="description">
       <Badge v-if="setting.data" tone="neutral">
-        <slot name="revision" :data="setting.data">版本 {{ setting.data.revision }}</slot>
+        <slot name="revision" :data="setting.data"
+          >{{ translate('版本') }} {{ setting.data.revision }}</slot
+        >
       </Badge>
     </PanelHeading>
-    <p v-if="!setting.readable" class="text-sm text-muted-foreground" role="status">
-      当前账号没有读取{{ setting.noun }}的权限。
+    <p v-if="!setting.readable" class="text-control text-muted-foreground" role="status">
+      {{ translate('当前账号没有读取') }}{{ setting.noun }}{{ translate('的权限。') }}
     </p>
     <template v-else>
       <slot name="intro" :data="setting.data" />
       <Alert v-if="setting.error" tone="error">{{ setting.error }}</Alert>
       <Alert v-if="setting.notice" tone="info" role="status">{{ setting.notice }}</Alert>
-      <p v-if="setting.busy && !setting.data" class="text-sm text-muted-foreground" role="status">
-        正在读取{{ setting.noun }}…
+      <p
+        v-if="setting.busy && !setting.data"
+        class="text-control text-muted-foreground"
+        role="status"
+      >
+        {{ translate('正在读取') }}{{ setting.noun }}…
       </p>
       <!-- 读到当前值之前不摆出一张空表单。 -->
       <form v-if="setting.data && setting.draft" class="space-y-5" @submit.prevent="setting.save()">
@@ -35,25 +41,33 @@
             :disabled="!setting.editable"
             :title="blocked"
           >
-            {{ setting.saving ? '正在保存…' : (saveLabel ?? `保存${setting.noun}`) }}
+            {{
+              setting.saving
+                ? translate('正在保存…')
+                : (saveLabel ?? translate('保存{value1}', { value1: setting.noun }))
+            }}
           </Button>
           <Button variant="outline" size="sm" :disabled="setting.busy" @click="setting.reload()">
-            {{ setting.unknown ? '核对保存结果' : `读取当前${setting.noun}` }}
+            {{
+              setting.unknown
+                ? translate('核对保存结果')
+                : translate('读取当前{value1}', { value1: setting.noun })
+            }}
           </Button>
-          <span v-if="!setting.manageable" class="text-xs text-muted-foreground">
-            当前账号可以查看，修改需要管理权限。
+          <span v-if="!setting.manageable" class="text-supporting text-muted-foreground">
+            {{ translate('当前账号可以查看，修改需要管理权限。') }}
           </span>
           <span
             v-else-if="setting.dirty"
-            class="text-xs text-[var(--status-warning-fg)]"
+            class="text-supporting text-[var(--status-warning-fg)]"
             role="status"
           >
-            有未保存的修改
+            {{ translate('有未保存的修改') }}
           </span>
         </div>
       </form>
       <Button v-else-if="!setting.busy" variant="outline" size="sm" @click="setting.reload()">
-        重试读取{{ setting.noun }}
+        {{ translate('重试读取') }}{{ setting.noun }}
       </Button>
     </template>
   </Card>
@@ -63,6 +77,7 @@
   lang="ts"
   generic="Data extends { revision: number }, Draft extends Record<string, unknown>"
 >
+import { translate } from './messages'
 import { computed } from 'vue'
 import Alert from '@/components/ui/Alert.vue'
 import Badge from '@/components/ui/Badge.vue'
@@ -100,9 +115,9 @@ defineSlots<{
 // 保存按钮置灰时说明是哪一种情况：等核对、等重新读取，还是只是请求在途。
 const blocked = computed(() =>
   props.setting.unknown
-    ? '上次保存的结果还没有核对，请先点“核对保存结果”'
+    ? translate('上次保存的结果还没有核对，请先点“核对保存结果”')
     : !props.setting.etag
-      ? `保存版本已失效，请先读取当前${props.setting.noun}`
+      ? translate('保存版本已失效，请先读取当前{value1}', { value1: props.setting.noun })
       : undefined
 )
 </script>

@@ -1,3 +1,4 @@
+import { translate } from './messages'
 import type {
   DocWriteColor,
   DocWriteFontReference,
@@ -10,7 +11,7 @@ import tinycolor from 'tinycolor2'
 import type { TableCell } from '../../types/slides'
 
 const fail = (message: string): never => {
-  throw new Error(`原生数据适配失败：${message}`)
+  throw new Error(translate('原生数据适配失败：{value1}', { value1: message }))
 }
 const logicalText = (text: DocWriteTextContent): string =>
   text.paragraphs
@@ -28,7 +29,7 @@ type TableViewOptions = {
 }
 
 const cellColor = (value: DocWriteColor): string => {
-  if (value.kind !== 'srgb') return fail('主题颜色需要文稿环境。')
+  if (value.kind !== 'srgb') return fail(translate('主题颜色需要文稿环境。'))
   return tinycolor(value.value).setAlpha(value.alpha).toRgbString()
 }
 
@@ -42,19 +43,19 @@ export function tableDataView(
       const cell = content.cells.find(
         (item) => item.rowId === row.rowId && item.columnId === column.columnId
       )
-      if (!cell) return fail('表格缺少单元格。')
+      if (!cell) return fail(translate('表格缺少单元格。'))
       const paragraphs = cell.text.paragraphs
       const firstParagraph = paragraphs[0]
       if (cell.style.margins && Object.values(cell.style.margins).some((value) => value !== 0))
-        return fail('单元格内边距尚未完成原生映射。')
+        return fail(translate('单元格内边距尚未完成原生映射。'))
       if (
         cell.style.borderTop ||
         cell.style.borderRight ||
         cell.style.borderBottom ||
         cell.style.borderLeft
       )
-        return fail('单元格独立边框尚未完成原生映射。')
-      if (cell.style.numberFormat) return fail('单元格自定义数字格式尚未完成原生映射。')
+        return fail(translate('单元格独立边框尚未完成原生映射。'))
+      if (cell.style.numberFormat) return fail(translate('单元格自定义数字格式尚未完成原生映射。'))
       const textRuns = paragraphs.flatMap((paragraph) =>
         paragraph.runs.filter((run): run is DocWriteTextRun => run.kind === 'text')
       )
@@ -62,22 +63,22 @@ export function tableDataView(
       if (
         textRuns.some((run) => JSON.stringify(run.runStyle) !== JSON.stringify(firstRun?.runStyle))
       )
-        return fail('单元格多种文字样式须使用完整文本适配。')
+        return fail(translate('单元格多种文字样式须使用完整文本适配。'))
       if (
         paragraphs.some(
           (paragraph) =>
             paragraph.paragraphStyle.alignment !== firstParagraph?.paragraphStyle.alignment
         )
       )
-        return fail('单元格多种段落对齐方式尚未完成原生映射。')
+        return fail(translate('单元格多种段落对齐方式尚未完成原生映射。'))
       const runStyle = firstRun?.runStyle
       if (cell.style.fill && !['none', 'solid'].includes(cell.style.fill.kind))
-        return fail('单元格填充尚未完成原生映射。')
+        return fail(translate('单元格填充尚未完成原生映射。'))
       if (
         cell.text.textFrame.direction !== 'horizontal' ||
         Object.values(cell.text.textFrame.margins).some((value) => value !== 0)
       )
-        return fail('单元格文字方向或边距尚未完成原生映射。')
+        return fail(translate('单元格文字方向或边距尚未完成原生映射。'))
       if (
         paragraphs.some((paragraph) =>
           Object.entries(paragraph.paragraphStyle).some(
@@ -85,7 +86,7 @@ export function tableDataView(
           )
         )
       )
-        return fail('单元格段落排版尚未完成原生映射。')
+        return fail(translate('单元格段落排版尚未完成原生映射。'))
       if (
         runStyle &&
         (runStyle.underline === 'double' ||
@@ -94,7 +95,7 @@ export function tableDataView(
           runStyle.fontAxes?.length ||
           (runStyle.fontWeight && ![400, 700].includes(runStyle.fontWeight)))
       )
-        return fail('单元格特殊文字样式尚未完成原生映射。')
+        return fail(translate('单元格特殊文字样式尚未完成原生映射。'))
       const fontName = runStyle?.font && options.font ? options.font(runStyle.font) : undefined
       const style: TableCell['style'] = {
         ...(cell.style.fill?.kind === 'solid'
@@ -160,11 +161,11 @@ export function tableDataFromView(
   const expected = projected ?? tableDataView(original, options),
     result = cloneJson(original)
   if (data.length !== expected.length || data.some((row) => row.length !== original.columns.length))
-    return fail('表格行列增删尚需稳定身份适配。')
+    return fail(translate('表格行列增删尚需稳定身份适配。'))
   for (const [rowIndex, row] of data.entries())
     for (const [columnIndex, value] of row.entries()) {
       const prior = expected[rowIndex][columnIndex]
-      if (value.id !== prior.id) return fail('单元格身份或位置变化。')
+      if (value.id !== prior.id) return fail(translate('单元格身份或位置变化。'))
       if (
         Object.keys(value).some(
           (key) => !['id', 'colspan', 'rowspan', 'text', 'style'].includes(key)
@@ -185,12 +186,13 @@ export function tableDataFromView(
             ].includes(key)
         )
       )
-        return fail('单元格包含未映射字段。')
+        return fail(translate('单元格包含未映射字段。'))
       if (value.style && value.style.fontname) {
-        if (!/^[\p{L}\p{N}\s,_-]+$/u.test(value.style.fontname)) return fail('单元格字体名称无效。')
+        if (!/^[\p{L}\p{N}\s,_-]+$/u.test(value.style.fontname))
+          return fail(translate('单元格字体名称无效。'))
       }
       if (value.colspan !== prior.colspan || value.rowspan !== prior.rowspan)
-        return fail('合并结构变化须经专用适配。')
+        return fail(translate('合并结构变化须经专用适配。'))
       if (value.text === prior.text) continue
       const cell = result.cells.find((item) => item.cellId === value.id)!
       // 依据原类型更新数值；不能用parseFloat把“12万元”或空字符串悄悄改成12或0。
@@ -199,10 +201,11 @@ export function tableDataFromView(
           !/^[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:e[+-]?\d+)?$/i.test(value.text.trim()) ||
           !Number.isFinite(Number(value.text))
         )
-          return fail('数值单元格必须保留明确的有限数值。')
+          return fail(translate('数值单元格必须保留明确的有限数值。'))
         cell.value.value = Number(value.text)
       } else if (cell.value.kind === 'boolean') {
-        if (!['true', 'false'].includes(value.text)) return fail('布尔单元格只能保存true或false。')
+        if (!['true', 'false'].includes(value.text))
+          return fail(translate('布尔单元格只能保存true或false。'))
         cell.value.value = value.text === 'true'
       } else cell.value = value.text ? { kind: 'text', value: value.text } : { kind: 'blank' }
       cell.text = replaceCellText(cell.text, value.text)
@@ -216,14 +219,14 @@ export function tableDataFromView(
       const style = value.style ?? {}
       const parseColor = (value: string): DocWriteColor => {
         const parsed = tinycolor(value)
-        if (!parsed.isValid()) return fail('单元格颜色无效。')
+        if (!parsed.isValid()) return fail(translate('单元格颜色无效。'))
         return { kind: 'srgb', value: parsed.toHexString(), alpha: parsed.getAlpha() }
       }
       if (
         style.fontsize &&
         (!/^\d+(?:\.\d+)?px$/.test(style.fontsize) || parseFloat(style.fontsize) <= 0)
       )
-        return fail('单元格字号无效。')
+        return fail(translate('单元格字号无效。'))
       cell.style = {
         ...cell.style,
         fill:

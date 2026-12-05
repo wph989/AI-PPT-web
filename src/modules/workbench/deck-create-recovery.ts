@@ -1,3 +1,4 @@
+import { translate } from './messages'
 import type { CreateDeck } from '@aippt/protocol/types'
 import { publicValidator } from '@aippt/protocol/validate'
 import { isUuid } from '../shared/identity'
@@ -32,7 +33,7 @@ export function readDeckCreateRequest(ownerId: string): DeckCreateRequest | null
     publicValidator.check('CreateDeck', value.body).length ||
     !['blank', 'template'].includes(value.body.origin)
   )
-    throw new Error('创建请求记录无效')
+    throw new Error(translate('decks.invalidCreateRecord'))
   return value
 }
 export function saveDeckCreateRequest(request: DeckCreateRequest) {

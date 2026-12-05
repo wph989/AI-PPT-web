@@ -103,6 +103,21 @@ export default defineConfig(({ mode }) => {
         },
       },
     },
+    build: {
+      rolldownOptions: {
+        output: {
+          codeSplitting: {
+            groups: [
+              {
+                name: 'vue-runtime',
+                test: /node_modules[\\/](?:\.pnpm[\\/])?(?:vue|@vue)[\\/]/,
+                priority: 10,
+              },
+            ],
+          },
+        },
+      },
+    },
     resolve: {
       dedupe: editorDependencies,
       alias: [

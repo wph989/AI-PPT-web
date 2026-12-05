@@ -3,10 +3,10 @@
     <Button
       variant="outline"
       size="sm"
-      :aria-label="`${taskCapabilityLabel(task.capability)} ${taskStateLabels[task.state]} 详情`"
+      :aria-label="`${taskCapabilityLabel(task.capability)} ${taskStateLabels[task.state]} ${translate('task.schedule.entryDetails')}`"
       @click="emit('open', $event)"
     >
-      详情
+      {{ translate('task.schedule.entryDetails') }}
     </Button>
     <Button
       v-for="action in task.allowedActions"
@@ -23,6 +23,7 @@
 </template>
 <script setup lang="ts">
 import type { Task, TaskAction } from '@aippt/protocol/types'
+import { translate } from './messages'
 import Button from '@/components/ui/Button.vue'
 import { taskActionLabels, taskCapabilityLabel, taskStateLabels } from './task-labels'
 

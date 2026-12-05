@@ -1,3 +1,4 @@
+import { translate } from './messages'
 import {
   computed,
   onBeforeUnmount,
@@ -25,7 +26,6 @@ import {
 } from './export-recovery'
 import { exportCreateActions, exportStateNames } from './export-state'
 
-const published = '正式历史文件已发布，可在下方记录中下载。'
 /** 后台还在固定所选的保存版本：这期间没有可用的导出输入，不能生成文件。 */
 const freezing = (run: ExportRun) => run.state === 'waiting_browser' && run.phase === 'freeze'
 
@@ -77,7 +77,9 @@ export function useBrowserExport(options: BrowserExportOptions) {
     canRead: valid,
     read: (cursor) => readDeckVersions(deckId(), cursor),
     key: (version) => version.id,
-    failureText: '保存版本读取失败，请刷新重试。',
+    get failureText() {
+      return translate('exports.versionsReadFailed')
+    },
     // 失败统一交给 failed 呈现：失去访问时它还要清掉列表和本地记录。
     onFailure: (failure) => void failed(failure),
   })
@@ -85,7 +87,11 @@ export function useBrowserExport(options: BrowserExportOptions) {
   const versionOptions = computed(() =>
     versions.items.value.map((version) => ({
       id: version.id,
-      label: `${formatDateTime(version.createdAt)} · 修订 ${version.contentRevision} · ${version.snapshot.model.slideOrder.length} 页`,
+      label: translate('exports.versionOption', {
+        date: formatDateTime(version.createdAt),
+        revision: version.contentRevision,
+        count: version.snapshot.model.slideOrder.length,
+      }),
     }))
   )
   // 选中的版本不在读到的列表里了：回到未选择，不能拿一个看不见的版本去导出。
@@ -101,9 +107,11 @@ export function useBrowserExport(options: BrowserExportOptions) {
   const status = computed(() => {
     const record = state.value
     if (!record) return ''
-    let name = record.terminal ? '导出请求未被受理' : '原导出请求待核对'
+    let name = record.terminal
+      ? translate('exports.exportNotAccepted')
+      : translate('exports.exportNeedsVerification')
     if (run.value) name = exportStateNames[run.value.state]
-    return name + (record.blob ? ' · 本地文件已保留' : '')
+    return name + (record.blob ? translate('exports.localFileRetained') : '')
   })
   // 服务器已给出最终结果，或原请求按原身份已无法继续时，才允许结束并清除本地记录。
   const finished = computed(
@@ -112,15 +120,15 @@ export function useBrowserExport(options: BrowserExportOptions) {
   )
   /** “上传并发布历史”现在不能用的原因；可用时为空。 */
   const publishReason = computed(() => {
-    if (busy.value) return '正在处理原导出请求，请稍候'
-    if (run.value?.state === 'verifying') return '文件已提交，后台正在发布'
+    if (busy.value) return translate('exports.waitForOriginal')
+    if (run.value?.state === 'verifying') return translate('exports.filePublishing')
     return run.value?.state === 'failed' || run.value?.state === 'canceled'
-      ? '本次导出已失败或取消，请结束后重新选择保存版本'
+      ? translate('exports.endFailedExport')
       : ''
   })
 
   async function persist() {
-    if (!state.value || !valid()) throw new Error('导出资格已变化。')
+    if (!state.value || !valid()) throw new Error(translate('exports.exportAccessChanged'))
     await saveExportRecovery(state.value, valid)
     if (valid()) triggerRef(state)
   }
@@ -136,7 +144,7 @@ export function useBrowserExport(options: BrowserExportOptions) {
     // PptxGenJS 只能内嵌图片字节，不能引用当前页面里的临时地址。
     const resources = await loadDocumentResources(model, valid, { images: 'data-url' })
     try {
-      if (!valid()) throw new Error('导出资格已变化。')
+      if (!valid()) throw new Error(translate('exports.exportAccessChanged'))
       const document = toPptistDocument(model, resources.images)
       const exporter = useExport({
         kind: 'document',
@@ -149,7 +157,7 @@ export function useBrowserExport(options: BrowserExportOptions) {
         sourceSha256: version.sha256,
       })
       const blob = await exporter.exportPPTX(document.slides, false, true)
-      if (!(blob instanceof Blob)) throw new Error('PPTist没有返回实际PPTX文件。')
+      if (!(blob instanceof Blob)) throw new Error(translate('exports.missingPptx'))
       return blob
     } finally {
       resources.release()
@@ -167,7 +175,7 @@ export function useBrowserExport(options: BrowserExportOptions) {
       selected.value = ''
       versions.clear()
       await removeExportRecovery(ownerId, deckId()).catch(() => {
-        cleanup = '；本地文件清理失败，请清除本站浏览器存储。'
+        cleanup = translate('exports.cleanupFailed')
       })
     }
     if (!active) return
@@ -177,7 +185,7 @@ export function useBrowserExport(options: BrowserExportOptions) {
       return
     }
     error.value =
-      (failure instanceof Error ? failure.message : '导出尚未确认，请核对原请求。') + cleanup
+      (failure instanceof Error ? failure.message : translate('exports.exportUnknown')) + cleanup
   }
   /** 清除本地的原请求和文件，回到选择版本。发布完成后服务器已持有同一文件，不必再手动结束。 */
   async function end(message = '') {
@@ -208,12 +216,12 @@ export function useBrowserExport(options: BrowserExportOptions) {
   async function saveLocal(record: ExportRecovery) {
     const { blob, upload } = record
     if (!blob || !upload || upload.input.sha256 !== (await fileSha256(blob)))
-      throw new Error('本地PPTX与原摘要不一致。')
+      throw new Error(translate('exports.localDigestMismatch'))
     if (!valid()) return
     const { saveAs } = await import('file-saver')
     if (!valid()) return
     saveAs(blob, upload.input.filename)
-    notice.value = '已下载本地PPTX；上传并发布成功后才有服务器历史文件。'
+    notice.value = translate('exports.localDownloaded')
   }
   /** 接着原请求往下走：publish 为真时上传并发布，否则准备本地文件并存到本地。 */
   const resume = (publish: boolean) =>
@@ -228,19 +236,19 @@ export function useBrowserExport(options: BrowserExportOptions) {
       let current = await read()
       if (freezing(current)) {
         // 固定版本是正常的后台阶段：只查询已受理的同一请求，等它结束再生成文件。
-        notice.value = '正在准备所选历史版本…'
+        notice.value = translate('exports.preparingVersion')
         current = await pollWhile(current, read, freezing, exportWaitLimit)
         if (freezing(current)) {
-          notice.value = '所选历史版本仍在准备中，请稍后核对并准备原 PPTX。'
+          notice.value = translate('exports.versionPreparing')
           return
         }
       }
-      if (publish) notice.value = '正在上传并发布所选历史版本…'
+      if (publish) notice.value = translate('exports.uploadingVersion')
       current = publish ? await request.publish(current) : await request.prepare(current)
       if (!valid()) return
       if (publish && current.state === 'verifying') {
         run.value = current
-        notice.value = '正在发布所选历史版本…'
+        notice.value = translate('exports.publishingVersion')
         // 完成登记已受理，后续只读取同一导出：短暂的后台发布直接交接到可下载的历史。
         current = await pollWhile(
           current,
@@ -249,18 +257,18 @@ export function useBrowserExport(options: BrowserExportOptions) {
           exportWaitLimit
         )
         if (current.state === 'failed' || current.state === 'canceled')
-          throw new Error(current.error?.message ?? '导出已失败或取消，请核对任务。')
+          throw new Error(current.error?.message ?? translate('exports.terminated'))
       }
       run.value = current
       triggerRef(state)
       if (current.state === 'completed') {
         options.onChanged()
-        await end(published)
+        await end(translate('exports.historyPublished'))
       } else if (publish) {
-        notice.value = '文件已交后台发布，请核对发布状态。'
+        notice.value = translate('exports.fileSubmitted')
         options.onChanged()
       } else if (record.blob) await saveLocal(record)
-      else notice.value = '文件正在后台验证，请稍后核对发布状态。'
+      else notice.value = translate('exports.fileValidating')
     })
   /** 读取原请求的最新状态；已经发布完成就结束本次导出。 */
   const refresh = () =>
@@ -270,7 +278,7 @@ export function useBrowserExport(options: BrowserExportOptions) {
       run.value = current
       // 原请求的最新状态也刷新外面的历史，避免面板与旧列表给出矛盾的提示。
       options.onChanged()
-      if (current.state === 'completed') await end(published)
+      if (current.state === 'completed') await end(translate('exports.historyPublished'))
     })
   const canControlTask = computed(
     () =>
@@ -291,7 +299,7 @@ export function useBrowserExport(options: BrowserExportOptions) {
         schema: 'Task',
       })
       if (!valid()) return
-      if (!currentTask.etag) throw new Error('任务版本回执缺失，请刷新后重试。')
+      if (!currentTask.etag) throw new Error(translate('exports.missingTaskRevision'))
       await api.request(`/tasks/${run.value.taskId}/controls`, {
         method: 'POST',
         etag: currentTask.etag,
@@ -303,7 +311,7 @@ export function useBrowserExport(options: BrowserExportOptions) {
       if (!valid()) return
       run.value = snapshot
       options.onChanged()
-      notice.value = '已取消导出任务，可结束本次导出后重新选择版本。'
+      notice.value = translate('exports.exportCanceled')
     })
   /** 结束一次已经无法继续的导出：清除本地记录，回到选择版本。 */
   const reset = () =>

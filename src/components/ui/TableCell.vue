@@ -1,5 +1,5 @@
 <template>
-  <td :class="cn('px-4 py-3.5 align-middle text-sm text-foreground', props.class)">
+  <td :class="cn('px-4 py-3.5 align-middle text-control text-foreground', props.class)">
     <slot />
   </td>
 </template>

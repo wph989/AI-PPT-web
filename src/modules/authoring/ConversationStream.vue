@@ -5,7 +5,7 @@
     id="side-panel-AI助手"
     :role="editing ? 'tabpanel' : 'region'"
     :aria-labelledby="editing ? 'side-tab-AI助手' : undefined"
-    aria-label="消息记录"
+    :aria-label="translate('消息记录')"
     tabindex="0"
     :class="
       cn(
@@ -20,24 +20,26 @@
         v-if="!visibleMessages.length && !loading && !messagesLoading"
         class="rounded-xl border border-dashed border-border bg-secondary/60 px-5 py-6 text-center space-y-1.5"
       >
-        <h2 class="text-[15px] font-semibold text-foreground">AI 创作助手</h2>
+        <h2 class="text-[15px] font-semibold text-foreground">{{ translate('AI 创作助手') }}</h2>
         <p v-if="messagesLoaded && !outgoing" class="text-[13px] text-muted-foreground">
-          还没有对话。可以先说明这份文稿的目标、受众或想修改的具体页面。
+          {{ translate('还没有对话。可以先说明这份文稿的目标、受众或想修改的具体页面。') }}
         </p>
       </div>
 
       <p v-if="messagesLoading" role="status" class="text-[13px] text-muted-foreground">
-        正在读取对话记录…
+        {{ translate('正在读取对话记录…') }}
       </p>
 
       <Alert v-else-if="!messagesLoaded && !loading" tone="info" live-role="status" class="my-2">
         {{
           visibleMessages.length
-            ? '对话记录没有更新成功，下面是上一次读到的内容。'
-            : '对话记录没有读取成功。'
+            ? translate('对话记录没有更新成功，下面是上一次读到的内容。')
+            : translate('对话记录没有读取成功。')
         }}
         <template #actions>
-          <Button variant="outline" size="sm" @click="emit('refresh')">重新读取对话记录</Button>
+          <Button variant="outline" size="sm" @click="emit('refresh')">{{
+            translate('重新读取对话记录')
+          }}</Button>
         </template>
       </Alert>
 
@@ -74,7 +76,7 @@
                 v-if="message.proposal"
                 class="rounded-sm bg-secondary px-1.5 py-0.5 font-medium text-[var(--text-secondary)]"
               >
-                提案状态：{{ proposalStatusNames[message.proposal.status] }}
+                {{ translate('提案状态：') }}{{ proposalStatusNames[message.proposal.status] }}
               </span>
               <time
                 :datetime="message.createdAt"
@@ -115,11 +117,15 @@
       @click="jumpToLatest"
     >
       <ArrowDown class="size-3.5" aria-hidden="true" />
-      <span>{{ hasNewMessages ? '有新消息 · 查看最新' : '回到最新消息' }}</span>
+      <span>{{
+        hasNewMessages ? translate('有新消息 · 查看最新') : translate('回到最新消息')
+      }}</span>
     </Button>
   </div>
 </template>
 <script setup lang="ts">
+import { translate } from './messages'
+
 import { computed } from 'vue'
 import { ArrowDown } from '@lucide/vue'
 import type { Message, Task } from '@aippt/protocol/types'
@@ -147,7 +153,17 @@ const props = defineProps<{
   interrupted: boolean
 }>()
 const emit = defineEmits<{ refresh: [] }>()
-const roles = { user: '你', assistant: '创作助手', system: '系统' }
+const roles = {
+  get user() {
+    return translate('你')
+  },
+  get assistant() {
+    return translate('创作助手')
+  },
+  get system() {
+    return translate('系统')
+  },
+}
 const visibleMessages = computed(() => props.messages.filter(hasMessageContent))
 const { history, content, atLatest, hasNewMessages, trackScroll, scrollToLatest, jumpToLatest } =
   useConversationHistory(

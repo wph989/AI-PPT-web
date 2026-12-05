@@ -2,10 +2,10 @@
   <div
     :class="
       cn(
-        'relative flex items-center w-full rounded-md border border-input bg-card text-sm text-foreground transition-[border-color,box-shadow] duration-[140ms] ease-[var(--ease-apple)] hover:border-[#B8B8C0] focus-within:border-ring focus-within:ring-[3px] focus-within:ring-ring/15',
+        'relative flex min-h-10 items-center w-full rounded-md border border-input bg-card text-control text-foreground transition-[border-color,box-shadow] duration-[140ms] ease-[var(--ease-apple)] hover:border-[var(--field-border-hover)] focus-within:border-ring focus-within:ring-[3px] focus-within:ring-ring/15',
         disabled &&
           'bg-[var(--disabled-bg)] text-[var(--disabled-text)] hover:border-input cursor-not-allowed',
-        size === 'sm' ? 'min-h-8' : 'min-h-9',
+        size === 'sm' && 'min-h-8',
         props.class
       )
     "
@@ -29,6 +29,8 @@
       :step="step"
       :pattern="pattern"
       :spellcheck="spellcheck"
+      :autocapitalize="autocapitalize"
+      :autocorrect="autocorrect"
       :autocomplete="autocomplete"
       :placeholder="placeholder"
       :aria-label="ariaLabel"
@@ -37,7 +39,7 @@
       :autofocus="autofocus"
       :class="
         cn(
-          'w-full min-w-0 bg-transparent px-3 py-1.5 text-sm placeholder:text-muted-foreground/75 focus:outline-none disabled:cursor-not-allowed',
+          'w-full min-w-0 bg-transparent px-3 py-1.5 text-control placeholder:text-muted-foreground/75 focus:outline-none disabled:cursor-not-allowed',
           $slots.prefix && 'pl-2',
           (clearable && value) || (showPassword && type === 'password') || $slots.suffix
             ? 'pr-8'
@@ -51,7 +53,10 @@
     <button
       v-if="showPassword && type === 'password' && !disabled"
       type="button"
-      :aria-label="passwordVisible ? '隐藏密码' : '显示密码'"
+      :aria-label="
+        passwordVisible ? translate('input.hidePassword') : translate('input.showPassword')
+      "
+      :aria-pressed="passwordVisible"
       class="absolute right-1.5 inline-flex size-6 items-center justify-center rounded-md text-muted-foreground hover:bg-accent hover:text-foreground cursor-pointer"
       @click="passwordVisible = !passwordVisible"
     >
@@ -61,7 +66,7 @@
     <button
       v-else-if="clearable && value && !disabled && !readonly"
       type="button"
-      aria-label="清空输入"
+      :aria-label="translate('input.clear')"
       class="absolute right-1.5 inline-flex size-6 items-center justify-center rounded-md text-muted-foreground hover:bg-accent hover:text-foreground cursor-pointer"
       @click="clear"
     >
@@ -76,6 +81,7 @@
 import { computed, ref, type HTMLAttributes } from 'vue'
 import { Eye, EyeOff, X } from '@lucide/vue'
 import { cn } from '@/lib/utils'
+import { useLocale } from '@/modules/i18n'
 
 const props = withDefaults(
   defineProps<{
@@ -97,6 +103,8 @@ const props = withDefaults(
     step?: number | string
     pattern?: string
     spellcheck?: boolean
+    autocapitalize?: string
+    autocorrect?: string
     autocomplete?: string
     ariaLabel?: string
     ariaDescribedby?: string
@@ -128,6 +136,7 @@ const emit = defineEmits<{
 
 const inputEl = ref<HTMLInputElement | null>(null)
 const passwordVisible = ref(false)
+const { translate } = useLocale()
 const effectiveType = computed(() =>
   props.type === 'password' && props.showPassword && passwordVisible.value ? 'text' : props.type
 )

@@ -1,3 +1,4 @@
+import { translate } from './messages'
 import type { Accepted, TemplateInput } from '@aippt/protocol/types'
 import { api, ApiError, isOutcomeUnknown } from '../shared/api'
 import { advanceUpload, type AssetUpload } from '../shared/asset-upload'
@@ -29,28 +30,31 @@ export async function resumeTemplateUpload(
   valid: () => boolean,
   progress: (text: string) => void
 ): Promise<string | null> {
-  progress('正在核对原上传…')
+  progress(translate('templates.detail.checkingUpload'))
   const upload = await advanceUpload(state, state.blob, {
     persist,
     check() {
-      if (!valid()) throw new Error('模板导入资格已变化，请重新打开页面。')
+      if (!valid()) throw new Error(translate('templates.detail.importAccessChanged'))
     },
     workspaceId: state.input.workspaceId ?? undefined,
     purpose: 'template',
-    changedText: '本地原件与原上传摘要不同，不能替换文件重试。',
-    onPart: (partNumber, _, partCount) => progress(`正在上传原件 ${partNumber}/${partCount}…`),
-    onCompleting: () => progress('正在提交原件验证…'),
+    get changedText() {
+      return translate('templates.detail.replacementMismatch')
+    },
+    onPart: (partNumber, _, partCount) =>
+      progress(
+        translate('templates.detail.uploadProgress', { part: partNumber, count: partCount })
+      ),
+    onCompleting: () => progress(translate('templates.detail.submittingValidation')),
     errorMessage: (status) =>
-      status === 404
-        ? '原件上传失败（HTTP 404），请联系管理员检查上传空间是否已初始化，再核对原上传重试。'
-        : undefined,
+      status === 404 ? translate('templates.detail.uploadMissing') : undefined,
   })
   if (upload.status === 'failed' || upload.status === 'expired')
     throw new TemplateUploadTerminatedError(
-      upload.failure?.message ?? '原模板上传已失败或到期，请结束本次操作后重试。'
+      upload.failure?.message ?? translate('templates.detail.uploadExpired')
     )
   if (upload.status !== 'ready') {
-    progress('原件正在后台隔离验证，请稍后核对。')
+    progress(translate('templates.detail.quarantinePending'))
     return null
   }
   return upload.assetId
@@ -64,7 +68,7 @@ export async function resumeTemplateImport(
   progress: (text: string) => void
 ): Promise<Accepted | null> {
   const check = () => {
-    if (!valid()) throw new Error('模板导入资格已变化，请重新打开页面。')
+    if (!valid()) throw new Error(translate('templates.detail.importAccessChanged'))
   }
   const save = async () => {
     check()
@@ -74,11 +78,11 @@ export async function resumeTemplateImport(
   check()
   await save()
   if (state.accepted) return state.accepted
-  if (state.templateRejected) throw new Error('模板创建已被明确拒绝，请结束本次导入后重新准备。')
+  if (state.templateRejected) throw new Error(translate('templates.detail.creationRejected'))
   const assetId = await resumeTemplateUpload(state, persist, valid, progress)
   if (!assetId) return null
   if (state.template && state.template.assetId !== assetId)
-    throw new Error('模板请求与原上传资产不一致。')
+    throw new Error(translate('templates.detail.assetMismatch'))
   // 模板写入前冻结正文并落盘，响应丢失后同键重放，不能产生第二个模板。
   state.template ??= {
     name: state.name,
@@ -90,7 +94,7 @@ export async function resumeTemplateImport(
   const previouslyAttempted = state.templateAttempted === true
   state.templateAttempted = true
   await save()
-  progress('正在核对模板受理结果…')
+  progress(translate('templates.detail.checkingAcceptance'))
   try {
     const { data } = await api.request<Accepted>('/templates', {
       method: 'POST',

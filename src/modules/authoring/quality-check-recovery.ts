@@ -1,3 +1,4 @@
+import { translate } from './messages'
 import { recoverySession } from '../shared/recovery-storage'
 import type { QualityInput } from '@aippt/protocol/types'
 import { publicValidator } from '@aippt/protocol/validate'
@@ -38,12 +39,12 @@ export function readQualityCheckRequest(
     saved.body?.deckVersionId !== deckVersionId ||
     publicValidator.check('QualityInput', saved.body).length
   )
-    throw new Error('本地内容检查恢复记录无效，请先清除本站浏览器存储。')
+    throw new Error(translate('本地内容检查恢复记录无效，请先清除本站浏览器存储。'))
   return saved
 }
 
 export function saveQualityCheckRequest(request: QualityCheckRequest, valid: () => boolean) {
-  if (!valid()) throw new Error('检查资格已失效。')
+  if (!valid()) throw new Error(translate('检查资格已失效。'))
   recoverySession.setItem(
     storageKey(request.ownerId, request.deckId, request.deckVersionId),
     JSON.stringify(request)
@@ -51,7 +52,7 @@ export function saveQualityCheckRequest(request: QualityCheckRequest, valid: () 
   // 与登出清理串行，避免迟到保存把已失去身份的原请求重新写回本标签页。
   if (!valid()) {
     removeQualityCheckRequest(request)
-    throw new Error('检查资格已失效。')
+    throw new Error(translate('检查资格已失效。'))
   }
 }
 

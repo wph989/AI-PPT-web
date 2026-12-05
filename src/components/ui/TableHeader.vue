@@ -2,7 +2,7 @@
   <thead
     :class="
       cn(
-        'border-b border-border bg-secondary/50 text-xs font-medium text-muted-foreground',
+        'border-b border-border bg-secondary/50 text-supporting font-medium text-muted-foreground',
         props.class
       )
     "

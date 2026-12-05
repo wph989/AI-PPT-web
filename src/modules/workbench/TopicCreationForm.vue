@@ -1,8 +1,9 @@
 <template>
   <div class="p-4 sm:p-5 space-y-3">
-    <label class="sr-only" for="creation-topic">演示主题</label>
+    <label class="sr-only" for="creation-topic">{{ translate('workbench.topicLabel') }}</label>
     <Textarea
       id="creation-topic"
+      name="topic"
       ref="topicInput"
       v-model="topic"
       :rows="3"
@@ -10,16 +11,23 @@
       :disabled="topicLocked"
       :maxlength="20000"
       class="border-0 bg-transparent px-1 py-1 text-[16px] leading-relaxed shadow-none hover:border-0 focus-visible:ring-0 focus-visible:border-0 disabled:bg-transparent"
-      placeholder="输入演讲主题、目标受众与核心要点，或直接粘贴已有大纲（例如：2026 智能知识引擎商业化落地汇报）…"
+      :placeholder="translate('workbench.topicPlaceholder')"
     />
 
     <Alert v-if="pending?.sourceConflict" tone="warning" live-role="status" class="my-2">
-      <p>当前文稿已有不同的来源设置，请核对后确认是否使用本次选择。</p>
+      <p>{{ translate('workbench.sourceConflict') }}</p>
       <p v-if="conflictPolicy" class="mt-1">
-        当前范围：{{ conflictPolicy.knowledgeBaseIds.length }} 个知识库、{{
-          conflictPolicy.sourceVersionIds.length
+        {{
+          translate('decks.scopeSummary', {
+            libraries: conflictPolicy.knowledgeBaseIds.length,
+            sources: conflictPolicy.sourceVersionIds.length,
+            mode: translate(
+              conflictPolicy.mode === 'mixed'
+                ? 'workbench.allowWebSources'
+                : 'workbench.selectedSourcesOnly'
+            ),
+          })
         }}
-        个资料版本；{{ conflictPolicy.mode === 'mixed' ? '允许联网来源' : '仅使用所选资料' }}。
       </p>
     </Alert>
 
@@ -28,39 +36,47 @@
     </Alert>
 
     <Alert v-if="pending" tone="info" live-role="status" class="my-2">
-      上次创作请求结果尚未确认，点击右侧按钮将复用原身份核对。
+      {{ translate('workbench.pendingCreation') }}
     </Alert>
 
     <p v-if="pending?.sourceRejected" class="text-xs text-muted-foreground" role="status">
-      所选资料未被接受，可重新选择或移除；已创建的文稿会继续复用。
+      {{ translate('workbench.sourceRejected') }}
     </p>
 
     <div class="flex flex-wrap items-center justify-between gap-3 pt-3 border-t border-border/70">
       <div
         class="flex flex-wrap items-center gap-1.5 min-w-0"
         role="group"
-        aria-label="创作资料与起步方式"
+        :aria-label="translate('workbench.creationSourceGroup')"
       >
         <Button
           variant="outline"
           size="sm"
           class="source-picker-button"
-          :aria-label="'＋ 添加资料或知识库' + (sourceCount ? '（已选 ' + sourceCount + '）' : '')"
+          :aria-label="
+            sourceCount
+              ? translate('decks.addSourcesSelected', { count: sourceCount })
+              : translate('workbench.attachSources')
+          "
           :disabled="sourcesLocked || !canChooseSources"
           aria-haspopup="dialog"
           @click="openSources"
         >
           <AppIcon name="plus" />
-          挂接资料
+          {{ translate('workbench.attachSources') }}
         </Button>
 
         <div v-if="sourceCount" class="flex flex-wrap items-center gap-1.5">
           <span role="status" class="inline-flex items-center gap-1 tabular-nums">
-            <Badge tone="brand" effect="outline">{{ libraries.length }} 个知识库</Badge>
-            <Badge tone="brand" effect="outline">{{ attachments.length }} 份资料</Badge>
+            <Badge tone="brand" effect="outline">{{
+              translate('decks.libraryCount', { count: libraries.length })
+            }}</Badge>
+            <Badge tone="brand" effect="outline">{{
+              translate('decks.sourceCount', { count: attachments.length })
+            }}</Badge>
           </span>
           <Button variant="link" size="sm" :disabled="sourcesLocked" @click="creation.clearSources">
-            清空
+            {{ translate('workbench.clear') }}
           </Button>
         </div>
 
@@ -69,7 +85,9 @@
       </div>
 
       <div class="flex items-center gap-3 shrink-0">
-        <span v-if="!canCreate" class="text-xs text-muted-foreground">需要创建文稿权限</span>
+        <span v-if="!canCreate" class="text-xs text-muted-foreground">{{
+          translate('workbench.needCreatePermission')
+        }}</span>
         <Button
           size="default"
           :loading="busy"
@@ -79,12 +97,12 @@
         >
           {{
             busy
-              ? '正在进入工作室…'
+              ? translate('workbench.openingStudio')
               : pending?.sourceConflict
-                ? '确认资料并继续'
+                ? translate('workbench.confirmSources')
                 : pending
-                  ? '核对上次创作'
-                  : '开始创作'
+                  ? translate('workbench.reconcileCreation')
+                  : translate('workbench.startCreation')
           }}
           <AppIcon name="arrow" />
         </Button>
@@ -92,10 +110,14 @@
     </div>
 
     <p v-if="!canChooseSources" class="text-xs text-muted-foreground">
-      选择资料需要知识库与文档读取权限。
+      {{ translate('workbench.needSourcePermission') }}
     </p>
     <p id="creation-availability" class="sr-only">
-      {{ canCreate ? '输入主题后直接进入一体化的画布创作工作室。' : '当前账号没有创建文稿权限。' }}
+      {{
+        canCreate
+          ? translate('workbench.creationHelpAllowed')
+          : translate('workbench.creationHelpDenied')
+      }}
     </p>
 
     <SourceSelectionDialog
@@ -114,6 +136,7 @@ import Alert from '@/components/ui/Alert.vue'
 import Badge from '@/components/ui/Badge.vue'
 import Button from '@/components/ui/Button.vue'
 import Textarea from '@/components/ui/Textarea.vue'
+import { useLocale } from './messages'
 import AppIcon from '../ui/AppIcon.vue'
 import SourceSelectionDialog from './SourceSelectionDialog.vue'
 import TemplateEntry from './TemplateEntry.vue'
@@ -123,6 +146,7 @@ import { useTopicCreation } from './use-topic-creation'
  * 极简焦点创作条：输入主题/粘贴大纲 + 一行顺手挂接资料与选模板，一键进入工作室。
  */
 const emit = defineEmits<{ open: [deckId: string]; browseTemplates: [] }>()
+const { translate } = useLocale()
 const creation = useTopicCreation((deckId) => emit('open', deckId))
 const {
   topic,

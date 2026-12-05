@@ -1,3 +1,4 @@
+import { translate } from './messages'
 import type {
   Accepted,
   CopyDeck,
@@ -50,7 +51,7 @@ export function readLifecycleRequest(
     publicValidator.check(lifecycleBodySchemas[action], value.body).length ||
     (value.accepted && publicValidator.check('Accepted', value.accepted).length)
   )
-    throw new Error('原请求记录无效')
+    throw new Error(translate('decks.invalidRequestRecord'))
   return value
 }
 export function saveLifecycleRequest(request: LifecycleRequest) {

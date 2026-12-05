@@ -52,6 +52,88 @@ const list = (items: unknown[], nextCursor: string | null = null) => ({
   snapshotAt: now,
 })
 
+test('定时列表与编辑表单随界面语言切换', async ({ page }, info) => {
+  await fixture(
+    page,
+    async (route, path) => {
+      if (path === `/schedules/${rule.id}/occurrences`) {
+        await route.fulfill(
+          protocolResponse({
+            json: list([
+              {
+                id: id(10),
+                taskId: id(10),
+                scheduleId: rule.id,
+                scheduleRevision: 1,
+                plannedAt: null,
+                dispatchedAt: null,
+                startedAt: null,
+                status: 'skipped',
+                reason: 'dst_missing',
+                localPlannedAt: '2026-03-08T02:30:00',
+                utcOffsetMinutes: null,
+                timezoneDataVersion: '2025b',
+                decision: 'dst_missing',
+                coveredFrom: null,
+                coveredTo: null,
+                mergedIntoId: null,
+                triggerKey: 'local:America/New_York:2026-03-08T02:30:00',
+                timezone: 'America/New_York',
+              },
+            ]),
+          })
+        )
+        return true
+      }
+      if (path === `/tasks/${id(10)}`) {
+        const { task } = draftFixture()
+        await route.fulfill(protocolResponse({ json: { ...task, id: id(10) } }))
+        return true
+      }
+      return false
+    },
+    true,
+    ['task.read']
+  )
+  await page.getByRole('button', { name: /工作日内容检查.*详情/ }).click()
+  await page.getByLabel('任务名称', { exact: true }).fill('保留的双语草稿')
+  await page.getByRole('dialog').getByRole('button', { name: '关闭', exact: true }).click()
+  await page.getByLabel('界面语言').selectOption('en-US')
+  await expect(page.getByRole('heading', { name: 'Scheduled tasks' })).toBeVisible()
+  await expect(page.getByRole('columnheader', { name: 'Rule / time zone' })).toBeVisible()
+  await page.getByRole('button', { name: 'Continue editing draft', exact: true }).click()
+  await expect(page.getByRole('dialog', { name: 'Edit scheduled task' })).toBeVisible()
+  await expect(page.getByLabel('Task name', { exact: true })).toHaveValue('保留的双语草稿')
+  await expect(page.getByRole('combobox', { name: 'Task capability', exact: true })).toContainText(
+    'Content check'
+  )
+  await expect(page.getByRole('combobox', { name: 'Repeat', exact: true })).toContainText(
+    'Every weekday'
+  )
+  await expect(page.getByLabel('Task instructions', { exact: true })).toBeVisible()
+  const history = page.getByRole('region', { name: 'Trigger history' })
+  await expect(history.getByRole('columnheader', { name: 'Occurrence / task' })).toBeVisible()
+  await expect(history).toContainText('Skipped because local time was missing')
+  await checkDesktopDialog(
+    page,
+    page.getByRole('dialog', { name: 'Edit scheduled task' }),
+    info,
+    'schedule-english'
+  )
+  await page.setViewportSize({ width: 1440, height: 800 })
+  const save = page.getByRole('button', { name: 'Save schedule rule', exact: true })
+  await expect(save).toHaveCSS('color', 'rgb(255, 255, 255)')
+  await save.focus()
+  await expect(save).toBeFocused()
+  await expect(save).toBeInViewport()
+  await expect(page.getByRole('button', { name: 'Close', exact: true })).toBeInViewport()
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
+  await page.screenshot({ path: info.outputPath('schedule-english-1440x800.png') })
+  await history.getByRole('button', { name: 'View triggered task' }).click()
+  await expect(page.getByRole('dialog', { name: 'Linked task details' })).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Close task details' })).toBeVisible()
+})
+
 test('定时草稿跨创作与管理页面往返仍可继续编辑', async ({ page }, info) => {
   await fixture(page, async () => false)
   await page.getByRole('button', { name: /工作日内容检查/ }).click()
@@ -181,10 +263,7 @@ test('定时创建429和未知重放422保留原请求，浏览器刷新仍能�
   await navigate(page, '定时任务')
   await expect(page.getByLabel('任务名称', { exact: true })).toHaveValue('不能重复安排的检查')
   await expect(page.getByLabel('任务名称', { exact: true })).toBeDisabled()
-  await page
-    .getByRole('dialog', { name: '新建定时任务' })
-    .getByRole('button', { name: '关闭', exact: true })
-    .click()
+  await page.getByRole('dialog').getByRole('button', { name: '关闭', exact: true }).click()
   await page.getByRole('button', { name: '刷新列表', exact: true }).click()
   const resume = page.getByRole('button', { name: '继续核对结果', exact: true })
   await expect(resume).toBeEnabled()
@@ -420,10 +499,7 @@ test('定时创建响应丢失重放原命令，桌面历史表格分页与DST�
   await page.getByRole('button', { name: '刷新', exact: true }).click()
   await expect(page.getByLabel('任务名称', { exact: true })).toBeDisabled()
   // 页面切换不能丢失未知创建的原命令，否则返回后会换键重复受理。
-  await page
-    .getByRole('dialog', { name: '新建定时任务' })
-    .getByRole('button', { name: '关闭', exact: true })
-    .click()
+  await page.getByRole('dialog').getByRole('button', { name: '关闭', exact: true }).click()
   await navigate(page, '管理设置')
   await expect(page.getByRole('heading', { name: '团队成员', exact: true })).toBeVisible()
   await navigate(page, '定时任务')
@@ -508,13 +584,13 @@ test('定时规则冲突保留草稿，未知结果须读取当前规则且刷�
   await expect(page.getByRole('alert')).toContainText('规则已更新')
   await expect(page.getByLabel('任务名称', { exact: true })).toHaveValue('我的草稿')
   await page.getByRole('button', { name: '读取当前规则并保留草稿' }).click()
-  await expect(page.getByText(/当前规则：其他窗口的新名称/)).toBeVisible()
+  await expect(page.getByText(/当前规则：\s*其他窗口的新名称/)).toBeVisible()
   await page.getByRole('button', { name: '保存定时规则' }).click()
   await expect(page.getByRole('button', { name: '保存定时规则' })).toBeDisabled()
   await page.getByRole('button', { name: '刷新', exact: true }).click()
   await expect(page.getByRole('button', { name: '保存定时规则' })).toBeDisabled()
   await page.getByRole('button', { name: '核对当前规则' }).click()
-  await expect(page.getByText(/当前规则：我的草稿/)).toBeVisible()
+  await expect(page.getByText(/当前规则：\s*我的草稿/)).toBeVisible()
   await expect(page.getByRole('button', { name: '保存定时规则' })).toBeEnabled()
   expect(writes).toBe(2)
 })

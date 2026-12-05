@@ -1,3 +1,4 @@
+import { translate } from './messages'
 import {
   computed,
   nextTick,
@@ -95,19 +96,21 @@ export function useTemplateWorkspace(
   /** 保存被明确拒绝或上传已终止：可以结束这次保存，带着调整继续编辑。 */
   const canReset = computed(() => canResetTemplateEdit(state.value))
   const editReason = computed(() => {
-    if (props.template.ownerId !== ownerId) return '需要模板所有者保存新的原件版本'
-    return canSave.value ? '在线调整模板并保存为新版本' : '需要模板管理、原件读取与上传权限'
+    if (props.template.ownerId !== ownerId) return translate('templates.detail.ownerSavePermission')
+    return canSave.value
+      ? translate('templates.detail.editAndSave')
+      : translate('templates.detail.editorPermission')
   })
   /** “保存为新版本”置灰的原因；可点时为空。 */
   const saveReason = computed(() => {
     if (!canSave.value) return editReason.value
-    if (busy.value || loading.value) return '正在处理，请稍候'
-    return !state.value && !dirty.value ? '还没有调整，无需保存' : ''
+    if (busy.value || loading.value) return translate('templates.detail.busy')
+    return !state.value && !dirty.value ? translate('templates.detail.noEdits') : ''
   })
   /** “查看版本与发布”置灰的原因；可点时为空。 */
   const leaveReason = computed(() => {
-    if (busy.value) return '正在处理，完成后才能查看版本'
-    return dirty.value ? '有未保存的调整，请先保存为新版本，再查看版本与发布' : ''
+    if (busy.value) return translate('templates.detail.busyViewVersions')
+    return dirty.value ? translate('templates.detail.saveBeforeVersions') : ''
   })
   const valid = () => active && canRead.value
   const writable = () => valid() && canSave.value
@@ -132,7 +135,9 @@ export function useTemplateWorkspace(
       await removeTemplateEdit(ownerId, props.template.id).catch(() => undefined)
       on.denied()
     }
-    if (active) error.value = value instanceof Error ? value.message : '模板操作失败，请重试。'
+    if (active)
+      error.value =
+        value instanceof Error ? value.message : translate('templates.detail.retryOperation')
   }
 
   /** 读取要显示的内容：有原件读取权限时解析原件（可编辑），否则用预览样本拼出只读画面。 */
@@ -147,7 +152,7 @@ export function useTemplateWorkspace(
       if (!fresh()) return
       const saved = state.value
       if (saved && (saved.input.workspaceId ?? undefined) !== props.workspaceId)
-        throw new Error('上次保存的模板范围已变化，请在原范围核对。')
+        throw new Error(translate('templates.detail.saveScopeChanged'))
       const selected = saved
         ? (
             await api.request<TemplateVersion>(`/template-versions/${saved.sourceVersionId}`, {
@@ -157,7 +162,8 @@ export function useTemplateWorkspace(
           ).data
         : await readTemplateVersion(props.template, props.workspaceId)
       if (!fresh()) return
-      if (selected.templateId !== props.template.id) throw new Error('模板版本归属不一致。')
+      if (selected.templateId !== props.template.id)
+        throw new Error(translate('templates.detail.versionOwnershipMismatch'))
       let content: PptistDocument
       if (props.actions.includes('asset.read')) {
         // 有未结束的保存时显示本机保留的新原件，否则读取所选版本的原件。
@@ -170,7 +176,7 @@ export function useTemplateWorkspace(
         // 模板读取权限已经允许浏览实际样本；原件下载权限单独控制，不能因此取消只读预览。
         const bundle = await readTemplatePreviewBundle(selected.id, props.workspaceId)
         const originals = bundle.samples.filter((sample) => sample.kind === 'original')
-        if (!originals.length) throw new Error('模板尚无实际预览，请等待解析完成。')
+        if (!originals.length) throw new Error(translate('templates.detail.previewNotParsed'))
         const pages: PptistDocument[] = []
         for (const sample of originals) {
           await loadDocumentFonts(
@@ -202,7 +208,7 @@ export function useTemplateWorkspace(
   }
 
   async function persist() {
-    if (!state.value) throw new Error('缺少模板保存请求。')
+    if (!state.value) throw new Error(translate('templates.detail.missingSaveRequest'))
     await saveTemplateEdit(state.value, writable)
     triggerRef(state)
   }
@@ -213,8 +219,8 @@ export function useTemplateWorkspace(
     ;(document.activeElement as HTMLElement | null)?.blur()
     await nextTick()
     const captured = on.capture()
-    if (!captured) throw new Error('模板编辑器尚未就绪，请稍后重试。')
-    notice.value = '正在生成新的模板文件…'
+    if (!captured) throw new Error(translate('templates.detail.editorNotReady'))
+    notice.value = translate('templates.detail.generatingFile')
     // 导出库只在保存时加载；打开、预览和编辑模板都不需要它。
     const { default: useExport } = await import('@/hooks/useExport')
     const exporter = useExport({
@@ -226,7 +232,7 @@ export function useTemplateWorkspace(
       sourceSha256,
     })
     const blob = await exporter.exportPPTX(captured.slides, false, false)
-    if (!(blob instanceof Blob)) throw new Error('PPTist 未返回实际模板文件。')
+    if (!(blob instanceof Blob)) throw new Error(translate('templates.detail.missingGeneratedFile'))
     if (!writable()) return
     state.value = {
       ownerId,
@@ -348,7 +354,9 @@ export function useTemplateWorkspace(
   })
   watch(canRead, (value) => {
     if (!value && !denied.value)
-      void failure(new ApiError(403, 'PERMISSION_DENIED', '模板访问资格已变化。', null))
+      void failure(
+        new ApiError(403, 'PERMISSION_DENIED', translate('templates.detail.accessChanged'), null)
+      )
   })
   onMounted(load)
   onBeforeUnmount(() => {

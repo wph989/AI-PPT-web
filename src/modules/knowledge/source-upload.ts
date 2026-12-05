@@ -1,3 +1,4 @@
+import { translate } from './messages'
 import type { Accepted, SourceDocument, SourceInput } from '@aippt/protocol/types'
 import { api, isDefinitiveRejection } from '../shared/api'
 import { advanceUpload, type AssetUpload } from '../shared/asset-upload'
@@ -27,7 +28,7 @@ export async function resumeSourceUpload(
   progress: (message: string, uploaded?: number) => void
 ): Promise<Accepted | null> {
   const check = () => {
-    if (!valid()) throw new Error('资料上传资格已变化，请重新打开知识库。')
+    if (!valid()) throw new Error(translate('knowledge.detail.uploadAccessChanged'))
   }
   const save = async () => {
     check()
@@ -37,24 +38,26 @@ export async function resumeSourceUpload(
   const scope = state.workspaceId ? { workspaceId: state.workspaceId } : {}
   await save()
   if (state.accepted) return state.accepted
-  if (state.sourceRejected) throw new Error('资料登记已被明确拒绝，请结束本次上传后重新准备。')
-  progress('正在核对原上传…')
+  if (state.sourceRejected) throw new Error(translate('knowledge.detail.registrationRejected'))
+  progress(translate('knowledge.detail.checkingUpload'))
   const upload = await advanceUpload(state, state.blob, {
     persist,
     check,
     workspaceId: state.workspaceId ?? undefined,
     purpose: 'source',
-    changedText: '本地原件与原上传摘要不一致。',
-    onPart: (_, uploaded) => progress('上传原件分片…', uploaded),
+    get changedText() {
+      return translate('knowledge.detail.originalDigestMismatch')
+    },
+    onPart: (_, uploaded) => progress(translate('knowledge.detail.uploadingParts'), uploaded),
   })
   if (upload.status === 'failed' || upload.status === 'expired')
-    throw new Error(upload.failure?.message ?? '原上传已失败或到期，请结束本次上传。')
+    throw new Error(upload.failure?.message ?? translate('knowledge.detail.originalUploadExpired'))
   if (upload.status !== 'ready') {
-    progress('原件正在后台验证，请稍后核对。')
+    progress(translate('knowledge.detail.validatingFile'))
     return null
   }
   if (state.source && state.source.assetId !== upload.assetId)
-    throw new Error('已验证原件的摘要或资产身份不一致，不能登记资料。')
+    throw new Error(translate('knowledge.detail.validatedAssetMismatch'))
   if (!state.source) {
     if (state.replacing) {
       const current = await api.request<SourceDocument>(`/source-documents/${state.replacing.id}`, {
@@ -63,13 +66,13 @@ export async function resumeSourceUpload(
       })
       check()
       if (current.data.revision !== state.replacing.revision || !current.etag)
-        throw new Error('资料在上传期间已更新或缺少修订回执，请先核对当前版本。')
+        throw new Error(translate('knowledge.detail.sourceChangedDuringUpload'))
       state.etag = current.etag
     }
     state.source = { assetId: upload.assetId, title: state.title }
     await save()
   }
-  progress('正在核对资料受理结果…')
+  progress(translate('knowledge.detail.checkingRegistration'))
   const replaying = state.sourceAttempted === true
   state.sourceAttempted = true
   await save()

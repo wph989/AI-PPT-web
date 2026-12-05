@@ -2,17 +2,18 @@
   <Sheet labelledby="bindings-title" :aria-busy="busy" @dismiss="dismiss">
     <div class="space-y-5">
       <header class="flex items-center justify-between gap-4 border-b border-border pb-4">
-        <h3
+        <DialogTitle
+          as="h3"
           id="bindings-title"
           tabindex="-1"
           class="text-lg font-semibold text-foreground focus:outline-none"
         >
-          分配角色
-        </h3>
+          {{ translate('identity.bindingTitle') }}
+        </DialogTitle>
         <Button
           variant="ghost"
           size="icon-sm"
-          aria-label="关闭角色分配"
+          :aria-label="translate('identity.closeRoleBindings')"
           :disabled="!!closeReason"
           :title="closeReason || undefined"
           @click="emit('close')"
@@ -21,7 +22,8 @@
         </Button>
       </header>
       <p class="text-xs text-muted-foreground">
-        用户 ID <span class="font-mono text-foreground">{{ userId }}</span>
+        {{ translate('identity.userId') }}
+        <span class="font-mono text-foreground">{{ userId }}</span>
       </p>
       <Alert v-if="error" tone="error">{{ error }}</Alert>
       <Alert v-if="notice" tone="info" role="status">{{ notice }}</Alert>
@@ -29,12 +31,15 @@
         <div class="flex flex-wrap items-center justify-between gap-2">
           <span>{{ catalogError }}</span>
           <Button variant="outline" size="sm" :disabled="catalogBusy" @click="loadCatalog">
-            重试读取角色目录
+            {{ translate('identity.retryRoleDirectory') }}
           </Button>
         </div>
       </Alert>
-      <div class="max-w-xs space-y-1.5">
-        <label :for="scopeId" class="block text-sm font-medium text-foreground">绑定范围</label>
+      <FormField
+        class="max-w-xs space-y-1.5"
+        :id="scopeId"
+        :label="translate('identity.bindingScope')"
+      >
         <Select
           :id="scopeId"
           v-model="scope"
@@ -43,13 +48,15 @@
           class="w-full"
           @change="draft.load(true)"
         />
-      </div>
+      </FormField>
       <form class="space-y-4" @submit.prevent="save">
         <fieldset
           :disabled="busy || unknown || !etag"
           class="space-y-3 rounded-xl border border-border bg-secondary p-4"
         >
-          <legend class="px-1 text-xs font-semibold text-foreground">当前范围的角色集合</legend>
+          <legend class="px-1 text-xs font-semibold text-foreground">
+            {{ translate('identity.roleSetForScope') }}
+          </legend>
           <CheckboxGroup
             v-model="selected"
             :options="scopedRoleOptions"
@@ -57,14 +64,20 @@
           />
         </fieldset>
         <p class="text-xs text-muted-foreground">
-          保存会完整替换当前范围的绑定。个人与平台范围分别保存。
+          {{ translate('identity.replaceRoleBindings') }}
         </p>
         <div class="flex flex-wrap items-center gap-2.5">
           <Button :disabled="!!saveReason" :title="saveReason || undefined" type="submit" size="sm">
-            保存角色绑定
+            {{ translate('identity.saveRoleBindings') }}
           </Button>
           <Button variant="outline" size="sm" :disabled="busy" @click="draft.load(staleDraft)">
-            {{ unknown ? '核对绑定结果' : staleDraft ? '重新读取绑定' : '读取当前绑定并保留草稿' }}
+            {{
+              unknown
+                ? translate('identity.verifyBindings')
+                : staleDraft
+                  ? translate('identity.reloadBindings')
+                  : translate('identity.reloadBindingsKeepDraft')
+            }}
           </Button>
         </div>
       </form>
@@ -72,6 +85,9 @@
   </Sheet>
 </template>
 <script setup lang="ts">
+import { DialogTitle } from 'reka-ui'
+import FormField from '@/components/ui/FormField.vue'
+import { translate } from './messages'
 import { computed, onMounted, ref, useId } from 'vue'
 import type { Role, RoleList, UserRoleList } from '@aippt/protocol/types'
 import { X } from '@lucide/vue'
@@ -98,8 +114,18 @@ const emit = defineEmits<{ close: []; changed: [] }>()
 type Scope = 'personal' | 'platform'
 const scopeId = useId()
 const scopeOptions = [
-  { label: '个人业务', value: 'personal' as const },
-  { label: '平台管理', value: 'platform' as const },
+  {
+    get label() {
+      return translate('identity.businessScope')
+    },
+    value: 'personal' as const,
+  },
+  {
+    get label() {
+      return translate('identity.platformScope')
+    },
+    value: 'platform' as const,
+  },
 ]
 const scope = ref<Scope>('personal'),
   selected = ref<string[]>([]),
@@ -137,27 +163,39 @@ const draft = useVersionedDraft<string[], string[]>({
   },
   matches: sameIds,
   describe: (current) =>
-    `当前角色：${current.map(roleName).join('、') || '无'}。草稿已保留，请比较后保存。`,
+    translate('identity.currentBindingsDraft', {
+      roles: current.map(roleName).join(', ') || translate('identity.none'),
+    }),
   texts: {
-    readFailed: '绑定读取失败',
-    writeFailed: '绑定保存失败',
-    confirmed: '已核对：当前绑定与发送内容一致。',
-    conflict: '绑定已更新。草稿已保留，请读取当前绑定后比较。',
-    unknown: '尚未确认绑定结果，请先核对当前绑定。',
+    get readFailed() {
+      return translate('identity.bindingsReadFailed')
+    },
+    get writeFailed() {
+      return translate('identity.bindingsSaveFailed')
+    },
+    get confirmed() {
+      return translate('identity.bindingsConfirmed')
+    },
+    get conflict() {
+      return translate('identity.bindingsUpdatedDraftKept')
+    },
+    get unknown() {
+      return translate('identity.bindingsUnknown')
+    },
   },
 })
 const { etag, busy, saving, unknown, error, notice } = draft
 const staleDraft = computed(() => draftScope.value !== scope.value)
 
 const saveReason = computed(() => {
-  if (busy.value) return '正在处理，请稍候'
-  if (unknown.value) return '上次保存的结果待核对，请先核对'
-  if (!etag.value || staleDraft.value) return '请先读取当前范围的绑定'
-  return catalog.value ? '' : '角色目录尚未读取完成'
+  if (busy.value) return translate('identity.busy')
+  if (unknown.value) return translate('identity.verifyPreviousSave')
+  if (!etag.value || staleDraft.value) return translate('identity.readCurrentScopeBindings')
+  return catalog.value ? '' : translate('identity.roleDirectoryUnavailable')
 })
 const closeReason = computed(() => {
-  if (saving.value) return '正在保存，完成后才能关闭'
-  return unknown.value ? '上次保存的结果待核对，核对后才能关闭' : ''
+  if (saving.value) return translate('identity.savingCloseReason')
+  return unknown.value ? translate('identity.unknownSaveCloseReason') : ''
 })
 function dismiss() {
   if (!closeReason.value) emit('close')
@@ -177,7 +215,7 @@ async function save() {
   )
   if (!saved) return
   selected.value = saved.data.bindings.map((binding) => binding.roleId)
-  notice.value = '角色绑定已保存。'
+  notice.value = translate('identity.bindingsSaved')
   emit('changed')
 }
 async function loadCatalog() {
@@ -191,7 +229,8 @@ async function loadCatalog() {
     )
   } catch (failure) {
     // 目录读不到单独说明，不盖住绑定读取失败的提示。
-    catalogError.value = failure instanceof Error ? failure.message : '角色目录读取失败'
+    catalogError.value =
+      failure instanceof Error ? failure.message : translate('identity.roleDirectoryReadFailed')
   } finally {
     catalogBusy.value = false
   }

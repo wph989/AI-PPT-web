@@ -185,7 +185,7 @@ test('模板六项筛选、跨页与布局切换保持条件，失败显示真�
   await expect(metadata.getByRole('status')).toHaveText('目录信息已保存。')
   await page.getByRole('button', { name: '返回模板列表', exact: true }).click()
   await expect(page.getByText('找到 0 套模板')).toBeVisible()
-  await expect(page.getByText('没有匹配的模板，请调整查询。')).toBeVisible()
+  await expect(page.getByText('没有匹配的模板。')).toBeVisible()
 })
 
 test('目录保存响应丢失后刷新，核对原结果且不重复PUT', async ({ page }, info) => {

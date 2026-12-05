@@ -1,3 +1,4 @@
+import { translate } from './messages'
 import type { Deck, Me } from '@aippt/protocol/types'
 
 /** 文稿生命周期操作。菜单、操作窗口、权限判定和恢复存储都以这里为准。 */
@@ -12,19 +13,39 @@ export const lifecycleActions: readonly LifecycleAction[] = [
 
 /** 操作名称：菜单项与窗口标题共用。 */
 export const lifecycleLabels: Record<LifecycleAction, string> = {
-  copy: '复制',
-  trash: '移入回收站',
-  restore: '恢复',
-  version: '历史版本',
-  purge: '永久删除',
+  get copy() {
+    return translate('decks.copy')
+  },
+  get trash() {
+    return translate('decks.trash')
+  },
+  get restore() {
+    return translate('decks.restore')
+  },
+  get version() {
+    return translate('decks.versions')
+  },
+  get purge() {
+    return translate('decks.purge')
+  },
 }
 /** 原请求结果待核对时的入口名称。 */
 export const lifecycleReconcileLabels: Record<LifecycleAction, string> = {
-  copy: '核对复制',
-  trash: '核对移入回收站',
-  restore: '核对恢复',
-  version: '核对历史恢复',
-  purge: '核对永久删除',
+  get copy() {
+    return translate('decks.verifyCopy')
+  },
+  get trash() {
+    return translate('decks.verifyTrash')
+  },
+  get restore() {
+    return translate('decks.verifyRestore')
+  },
+  get version() {
+    return translate('decks.verifyVersion')
+  },
+  get purge() {
+    return translate('decks.verifyPurge')
+  },
 }
 /** 请求正文对应的协议结构；发出前和从本地记录恢复时都按它校验。 */
 export const lifecycleBodySchemas: Record<LifecycleAction, string> = {

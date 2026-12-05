@@ -2,12 +2,12 @@
   <div
     :class="
       cn(
-        'resource-table w-full overflow-x-auto rounded-xl border border-border bg-card text-sm',
+        'resource-table w-full overflow-x-auto rounded-xl border border-border bg-card text-control',
         props.class
       )
     "
   >
-    <table class="w-full caption-bottom text-sm text-left border-collapse">
+    <table class="w-full caption-bottom text-control text-left border-collapse">
       <slot />
     </table>
   </div>

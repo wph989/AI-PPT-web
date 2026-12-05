@@ -2,87 +2,115 @@
   <section class="mt-6 space-y-4 border-t border-border pt-6" aria-labelledby="index-title">
     <header class="flex items-start justify-between gap-4">
       <div>
-        <h3 id="index-title" class="text-base font-semibold text-foreground">向量索引</h3>
-        <p class="mt-1 text-sm text-muted-foreground">
-          完整重建成功后切换有效代次；失败时保留当前索引。
-        </p>
+        <h3 id="index-title" class="text-base font-semibold text-foreground">
+          {{ translate('knowledge.detail.vectorIndexes') }}
+        </h3>
       </div>
-      <Button variant="outline" size="sm" :disabled="reading || busy" @click="load"
-        >刷新索引</Button
-      >
+      <Button variant="outline" size="sm" :disabled="reading || busy" @click="load">{{
+        translate('knowledge.detail.refreshIndexes')
+      }}</Button>
     </header>
     <Alert v-if="error || list.error" tone="error">{{ error || list.error }}</Alert>
     <p v-if="notice" class="text-sm text-muted-foreground" role="status">{{ notice }}</p>
     <p v-if="reading" class="text-sm text-muted-foreground" role="status">
-      正在读取索引与可用模型…
+      {{ translate('knowledge.detail.loadingIndexes') }}
     </p>
     <p v-else-if="followFailed" class="text-sm text-muted-foreground" role="status">
-      构建进度暂时没有读到，稍后会自动再读；也可以点“刷新索引”。
+      {{ translate('knowledge.detail.indexProgressUnavailable') }}
     </p>
     <form v-if="canManage" class="flex flex-wrap items-end gap-4" @submit.prevent="rebuild">
-      <div class="min-w-[300px] flex-1 space-y-1.5">
-        <label :for="modelSelectId" class="block text-sm font-medium text-foreground">
-          Embedding 功能绑定模型
-        </label>
+      <FormField
+        class="min-w-[300px] flex-1 space-y-1.5"
+        :id="modelSelectId"
+        :label="translate('knowledge.detail.embeddingBinding')"
+      >
         <Select
           :id="modelSelectId"
           :model-value="modelId || undefined"
           :options="modelOptions"
-          placeholder="选择固定向量模型"
+          :placeholder="translate('knowledge.detail.selectEmbedding')"
           :disabled="busy || !!pending"
           class="w-full"
           @update:model-value="modelId = String($event ?? '')"
         />
-      </div>
+      </FormField>
       <Button :disabled="busy || !!rebuildBlock" :title="rebuildBlock || undefined" type="submit">
-        {{ busy ? '正在核对…' : pending ? '核对原重建请求' : '完整重建索引' }}
+        {{
+          busy
+            ? translate('knowledge.detail.verifying')
+            : pending
+              ? translate('knowledge.detail.verifyRebuild')
+              : translate('knowledge.detail.rebuild')
+        }}
       </Button>
     </form>
     <p
       v-if="canManage && !reading && !error && !list.error && !models.length"
       class="text-sm text-muted-foreground"
     >
-      尚无固定维度的可用 Embedding 功能绑定。可在模型与功能设置中配置。
+      {{ translate('knowledge.detail.noEmbeddingBinding') }}
     </p>
     <Table v-if="list.items.length">
       <TableHeader>
         <TableRow>
-          <TableHead class="min-w-[160px]">代次</TableHead>
-          <TableHead class="min-w-[120px]">状态</TableHead>
-          <TableHead class="min-w-[160px]">空间与维度</TableHead>
-          <TableHead class="min-w-[120px]">片段</TableHead>
-          <TableHead class="min-w-[220px]">说明</TableHead>
+          <TableHead class="min-w-[160px]">{{
+            translate('knowledge.detail.generation')
+          }}</TableHead>
+          <TableHead class="min-w-[120px]">{{ translate('knowledge.detail.status') }}</TableHead>
+          <TableHead class="min-w-[160px]">{{
+            translate('knowledge.detail.spaceDimensions')
+          }}</TableHead>
+          <TableHead class="min-w-[120px]">{{ translate('knowledge.detail.chunks') }}</TableHead>
+          <TableHead class="min-w-[220px]">{{
+            translate('knowledge.detail.description')
+          }}</TableHead>
         </TableRow>
       </TableHeader>
       <TableBody>
         <TableRow v-for="index in list.items" :key="index.id">
           <TableCell class="whitespace-nowrap font-medium">
-            {{ index.generation }}{{ index.generation === activeGeneration ? '（当前有效）' : '' }}
+            {{ index.generation
+            }}{{
+              index.generation === activeGeneration
+                ? translate('knowledge.detail.currentlyActive')
+                : ''
+            }}
           </TableCell>
           <TableCell class="whitespace-nowrap">
             <Badge :tone="indexStateTones[index.state]">{{ states[index.state] }}</Badge>
           </TableCell>
           <TableCell class="whitespace-nowrap text-muted-foreground">
-            {{ index.dimensions }} 维 · 模型修订 {{ index.modelRevision }}
+            {{
+              translate('knowledge.detail.embeddingRevision', {
+                dimensions: index.dimensions,
+                revision: index.modelRevision,
+              })
+            }}
           </TableCell>
           <TableCell class="whitespace-nowrap tabular-nums">
             {{ index.completedChunkCount }} / {{ index.chunkCount }}
           </TableCell>
           <TableCell class="text-muted-foreground">
-            {{ index.failure?.message ?? formatDateTime(index.activatedAt, '等待完整构建') }}
+            {{
+              index.failure?.message ??
+              formatDateTime(index.activatedAt, translate('knowledge.detail.awaitingBuild'))
+            }}
           </TableCell>
         </TableRow>
       </TableBody>
     </Table>
     <p v-else-if="!reading && !error && !list.error" class="text-sm text-muted-foreground">
-      暂无索引，检索会明确降级为中文词法召回。
+      {{ translate('knowledge.detail.noIndexes') }}
     </p>
     <LoadMoreButton v-if="list.nextCursor" :disabled="reading" @click="more">
-      加载更多索引
+      {{ translate('knowledge.detail.moreIndexes') }}
     </LoadMoreButton>
   </section>
 </template>
 <script setup lang="ts">
+import FormField from '@/components/ui/FormField.vue'
+import { translate } from './messages'
+
 import { computed, onBeforeUnmount, onMounted, reactive, ref, useId, watch } from 'vue'
 import type {
   Accepted,
@@ -125,11 +153,21 @@ const session = useSession(),
   busy = ref(false),
   followFailed = ref(false)
 const states: Record<KnowledgeIndex['state'], string> = {
-  building: '构建中',
-  ready: '就绪',
-  active: '有效',
-  failed: '失败',
-  retired: '已退役',
+  get building() {
+    return translate('knowledge.detail.indexBuilding')
+  },
+  get ready() {
+    return translate('knowledge.detail.ready')
+  },
+  get active() {
+    return translate('knowledge.detail.active')
+  },
+  get failed() {
+    return translate('knowledge.detail.failed')
+  },
+  get retired() {
+    return translate('knowledge.detail.retired')
+  },
 }
 const indexStateTones: Record<KnowledgeIndex['state'], BadgeTone> = {
   building: 'brand',
@@ -141,7 +179,10 @@ const indexStateTones: Record<KnowledgeIndex['state'], BadgeTone> = {
 const modelSelectId = useId()
 const modelOptions = computed(() =>
   models.value.map((model) => ({
-    label: `${model.displayName} · ${model.parameters.dimensions} 维 · 修订 ${model.revision}`,
+    label: translate('knowledge.detail.indexDimensions', {
+      dimensions: model.parameters.dimensions ?? '—',
+      revision: model.revision,
+    }),
     value: model.id,
   }))
 )
@@ -176,7 +217,9 @@ const list = reactive(
   useAppendList<KnowledgeIndex>({
     canRead: () => active,
     key: (index) => index.id,
-    failureText: '索引读取失败',
+    get failureText() {
+      return translate('knowledge.detail.indexReadFailed')
+    },
     async read(cursor) {
       const page = await readPage(cursor)
       if (active) {
@@ -193,10 +236,10 @@ const list = reactive(
 const reading = computed(() => loading.value || list.busy)
 // 重建按钮置灰时的原因；核对进行中由按钮文字说明。
 const rebuildBlock = computed(() => {
-  if (reading.value) return '正在读取索引与可用模型'
+  if (reading.value) return translate('knowledge.detail.loadingIndexesModels')
   if (pending.value) return ''
-  if (!models.value.length) return '还没有可用的向量模型'
-  return modelId.value ? '' : '请先选择向量模型'
+  if (!models.value.length) return translate('knowledge.detail.noEmbeddingModels')
+  return modelId.value ? '' : translate('knowledge.detail.chooseEmbeddingFirst')
 })
 // 网络故障可保留上次快照，但权限拒绝后不能继续展示旧索引或模型操作。
 function revoke() {
@@ -258,7 +301,9 @@ async function load() {
       )
     if (models.value.some((model) => model.id === selected)) modelId.value = selected
   } catch (value) {
-    if (active) error.value = value instanceof Error ? value.message : '索引读取失败'
+    if (active)
+      error.value =
+        value instanceof Error ? value.message : translate('knowledge.detail.indexReadFailed')
   } finally {
     loading.value = false
     polling.schedule()
@@ -288,7 +333,8 @@ async function follow() {
     if (!active || current !== follows) return
     if (denied(failure)) {
       revoke()
-      error.value = failure instanceof Error ? failure.message : '没有读取索引的权限。'
+      error.value =
+        failure instanceof Error ? failure.message : translate('knowledge.detail.indexDenied')
     } else followFailed.value = true
   }
 }
@@ -310,7 +356,7 @@ async function rebuild() {
         ...options(),
         schema: 'KnowledgeBase',
       })
-      if (!current.etag) throw new Error('知识库缺少修订回执')
+      if (!current.etag) throw new Error(translate('knowledge.detail.knowledgeRevisionMissing'))
       command = {
         version: 1,
         kind: 'rebuild',
@@ -337,7 +383,7 @@ async function rebuild() {
       schema: 'Accepted',
     })
     original.release()
-    notice.value = '索引重建已受理，可在任务与队列查看进度。'
+    notice.value = translate('knowledge.detail.rebuildAccepted')
     // 受理后清掉所选模型，避免连点再发起一次。
     modelId.value = ''
     followUntil = Date.now() + 30_000
@@ -345,7 +391,8 @@ async function rebuild() {
   } catch (value) {
     // 服务器没有执行时放开原请求；结果未知时保留，等用户核对。
     if (!isOutcomeUnknown(value)) original.release()
-    error.value = value instanceof Error ? value.message : '索引重建未确认'
+    error.value =
+      value instanceof Error ? value.message : translate('knowledge.detail.rebuildUnknown')
   } finally {
     busy.value = false
   }
@@ -357,8 +404,7 @@ onMounted(() => {
   } catch {
     // 损坏的记录无法再用来核对原请求，留着只会每次打开都失败。
     original.discard(ownerId)
-    notice.value =
-      '上一次重建请求的本地记录已损坏，无法核对它是否已受理；请先查看下方索引状态，再决定是否重新重建。'
+    notice.value = translate('knowledge.detail.rebuildRecordDamaged')
   }
   if (props.shown) void load()
 })

@@ -1,4 +1,4 @@
-import { publicValidator } from '@aippt/protocol/validate'
+import { translate } from './messages'
 import { RequestBudgetError, serializeRequestBody } from '@aippt/protocol/request-budget'
 import { clientRuntime, type ClientRuntime } from './runtime-protocol'
 
@@ -71,13 +71,14 @@ export class ApiClient {
     path: string,
     options: ApiOptions = {}
   ): Promise<{ data: T; etag: string | null }> {
-    if (!path.startsWith('/') || path.startsWith('//')) throw new Error('API必须使用本站相对路径')
+    if (!path.startsWith('/') || path.startsWith('//'))
+      throw new Error(translate('API必须使用本站相对路径'))
     const method = options.method ?? 'GET'
     if (this.runtime.state.blocked)
       throw new ApiError(
         409,
         'PROTOCOL_VERSION_MISMATCH',
-        '页面版本或数据环境已变化，请保存本地编辑后刷新。',
+        translate('页面版本或数据环境已变化，请保存本地编辑后刷新。'),
         null,
         true
       )
@@ -117,7 +118,7 @@ export class ApiClient {
       throw new ApiError(
         409,
         'PROTOCOL_VERSION_MISMATCH',
-        '页面版本或数据环境已变化，请保存本地编辑后刷新。',
+        translate('页面版本或数据环境已变化，请保存本地编辑后刷新。'),
         response.headers.get('x-request-id'),
         error?.code === 'PROTOCOL_VERSION_MISMATCH'
       )
@@ -126,17 +127,21 @@ export class ApiClient {
       throw new ApiError(
         response.status,
         error?.code ?? 'HTTP_ERROR',
-        error?.message ?? '服务暂时无法处理请求',
+        error?.message ?? translate('服务暂时无法处理请求'),
         error?.requestId ?? response.headers.get('x-request-id'),
         error?.code === 'PROTOCOL_VERSION_MISMATCH'
       )
     }
     const data = response.status === 204 ? undefined : await response.json()
-    if (options.schema && publicValidator.check(options.schema, data).length)
+    // 未登录的401和无响应体请求不需要整套业务校验器；成功响应仍须完成校验才能交给页面。
+    const validator = options.schema
+      ? (await import('@aippt/protocol/validate')).publicValidator
+      : null
+    if (options.schema && validator?.check(options.schema, data).length)
       throw new ApiError(
         502,
         'RESPONSE_INVALID',
-        '服务器响应不符合协议，请保留当前内容后重试',
+        translate('服务器响应不符合协议，请保留当前内容后重试'),
         response.headers.get('x-request-id')
       )
     return { data: data as T, etag: response.headers.get('etag') }

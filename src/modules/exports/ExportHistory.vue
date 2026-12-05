@@ -1,30 +1,29 @@
 <template>
   <Dialog
     open
-    class="export-history max-w-3xl"
+    class="export-history w-[min(880px,calc(100vw-96px))] max-w-none"
     labelledby="export-history-title"
     :trigger="trigger"
     @dismiss="emit('close')"
   >
-    <header class="flex items-start justify-between gap-4 pb-4 border-b border-border">
+    <header class="flex shrink-0 items-start justify-between gap-4 pb-4 border-b border-border">
       <div class="min-w-0">
-        <h2
+        <DialogTitle
+          as="h2"
           id="export-history-title"
           tabindex="-1"
           class="text-lg font-semibold text-foreground focus:outline-none"
         >
-          导出历史
-        </h2>
+          {{ translate('exports.history') }}
+        </DialogTitle>
         <p class="mt-0.5 truncate text-xs text-muted-foreground">{{ deck.title }}</p>
       </div>
-      <Button variant="outline" size="sm" @click="emit('close')">关闭</Button>
+      <Button variant="outline" size="sm" @click="emit('close')">{{
+        translate('exports.close')
+      }}</Button>
     </header>
 
     <div class="flex-1 min-h-0 overflow-y-auto py-4 space-y-4">
-      <p class="text-xs text-muted-foreground">
-        每份文件对应导出时的保存版本。只有已完成存储的文件可以下载。
-      </p>
-
       <BrowserExportPanel
         v-if="canCreate"
         :deck="deck"
@@ -32,20 +31,20 @@
         @save-version="emit('saveVersion')"
       />
       <p v-else class="text-xs text-muted-foreground">
-        当前账号没有导出权限，仍可查看并下载已发布的文件。
+        {{ translate('exports.historyReadonly') }}
       </p>
 
       <div class="flex items-center justify-between gap-2">
-        <Button variant="outline" size="sm" :disabled="records.busy" @click="refresh"
-          >刷新历史</Button
-        >
-        <span class="text-xs text-muted-foreground tabular-nums"
-          >已显示 {{ records.items.length }} 条授权记录</span
-        >
+        <Button variant="outline" size="sm" :disabled="records.busy" @click="refresh">{{
+          translate('exports.refreshHistory')
+        }}</Button>
+        <span class="text-xs text-muted-foreground tabular-nums">{{
+          translate('exports.recordCount', { count: records.items.length })
+        }}</span>
       </div>
 
       <p v-if="records.busy" role="status" class="text-xs text-muted-foreground">
-        正在读取导出记录…
+        {{ translate('exports.loadingHistory') }}
       </p>
       <Alert v-if="records.error || cancelError" tone="error">
         {{ records.error || cancelError }}
@@ -57,7 +56,7 @@
       <EmptyState
         v-if="!records.busy && !records.error && !records.items.length"
         role="status"
-        title="此文稿还没有导出记录。"
+        :title="translate('exports.noHistory')"
       />
 
       <ol v-if="records.items.length" class="space-y-3">
@@ -72,30 +71,44 @@
               exportStateNames[item.state]
             }}</strong>
             <Badge :tone="item.isHistorical ? 'warning' : 'success'" effect="soft">
-              {{ item.isHistorical ? '历史保存版本' : '当前保存版本' }}
+              {{
+                item.isHistorical
+                  ? translate('exports.historicalVersion')
+                  : translate('exports.currentSavedVersion')
+              }}
             </Badge>
           </div>
           <dl class="grid grid-cols-2 sm:grid-cols-3 gap-3 text-xs">
             <div>
-              <dt class="text-muted-foreground">版本范围</dt>
+              <dt class="text-muted-foreground">{{ translate('exports.versionScope') }}</dt>
               <dd class="mt-0.5 text-foreground">
-                {{ item.isHistorical ? '历史快照' : '当前已保存版本' }}
+                {{
+                  item.isHistorical
+                    ? translate('exports.historicalSnapshot')
+                    : translate('exports.currentVersion')
+                }}
               </dd>
             </div>
             <div>
-              <dt class="text-muted-foreground">导出内容</dt>
+              <dt class="text-muted-foreground">{{ translate('exports.contents') }}</dt>
               <dd class="mt-0.5 tabular-nums text-foreground">
-                共 {{ inputOf(item)?.pageIds.length ?? '待确认' }} 页
+                {{
+                  translate('exports.pageCount', {
+                    count: inputOf(item)?.pageIds.length ?? translate('exports.unconfirmed'),
+                  })
+                }}
               </dd>
             </div>
             <div v-if="item.manifest">
-              <dt class="text-muted-foreground">文件校验</dt>
-              <dd class="mt-0.5 text-[var(--status-success-fg)]">已完成存储与校验，可直接下载</dd>
+              <dt class="text-muted-foreground">{{ translate('exports.fileVerification') }}</dt>
+              <dd class="mt-0.5 text-[var(--status-success-fg)]">
+                {{ translate('exports.verified') }}
+              </dd>
             </div>
           </dl>
           <p v-if="item.error" class="text-xs text-destructive">{{ item.error.message }}</p>
           <p v-if="item.state === 'waiting_browser'" class="text-xs text-muted-foreground">
-            服务器尚未收到完成登记；本地已生成的文件可从上方面板继续上传，后台不会代替浏览器生成文件。
+            {{ translate('exports.waitingFileHint') }}
           </p>
           <div class="flex flex-wrap items-center gap-2">
             <Button
@@ -105,7 +118,11 @@
               :title="downloadReason(item) || undefined"
               @click="save(item)"
             >
-              {{ attemptOf(item)?.state === 'pending' ? '获取下载链接…' : '下载 PPTX' }}
+              {{
+                attemptOf(item)?.state === 'pending'
+                  ? translate('exports.gettingLink')
+                  : translate('exports.downloadPptx')
+              }}
             </Button>
             <Button
               v-if="['waiting_browser', 'verifying'].includes(item.state) && canControlTask"
@@ -115,14 +132,18 @@
               :disabled="cancellingId === item.id"
               @click="cancelExport(item)"
             >
-              {{ cancellingId === item.id ? '正在取消…' : '取消导出' }}
+              {{
+                cancellingId === item.id
+                  ? translate('exports.canceling')
+                  : translate('exports.cancelExport')
+              }}
             </Button>
             <span
               v-if="attemptOf(item)?.state === 'done'"
               role="status"
               class="text-xs text-[var(--status-success-fg)]"
             >
-              已发起文件下载。
+              {{ translate('exports.downloadStarted') }}
             </span>
           </div>
           <p
@@ -137,16 +158,19 @@
     </div>
 
     <footer class="flex items-center justify-between gap-3 pt-3 border-t border-border">
-      <span class="text-xs text-muted-foreground tabular-nums"
-        >已显示 {{ records.items.length }} 条授权记录</span
-      >
+      <span class="text-xs text-muted-foreground tabular-nums">{{
+        translate('exports.recordCount', { count: records.items.length })
+      }}</span>
       <LoadMoreButton v-if="records.nextCursor" :disabled="records.busy" @click="records.more()">
-        加载更多
+        {{ translate('exports.loadMore') }}
       </LoadMoreButton>
     </footer>
   </Dialog>
 </template>
 <script setup lang="ts">
+import { DialogTitle } from 'reka-ui'
+import { translate } from './messages'
+
 import { computed, defineAsyncComponent, onBeforeUnmount, reactive, ref } from 'vue'
 import type { Deck, ExportList, ExportRun, Task } from '@aippt/protocol/types'
 import Alert from '@/components/ui/Alert.vue'
@@ -207,7 +231,9 @@ const records = reactive(
       return data
     },
     key: (item) => item.id,
-    failureText: '导出历史读取失败，请刷新重试。',
+    get failureText() {
+      return translate('exports.historyReadFailed')
+    },
   })
 )
 /** 最近一次下载是哪条记录、结果如何。 */
@@ -216,8 +242,8 @@ const attemptOf = (item: ExportRun) => (download.value?.id === item.id ? downloa
 /** 发布完成后记录里才有固定的导出输入；之前先用受理时的那份。 */
 const inputOf = (item: ExportRun) => item.manifest?.input ?? item.inputSnapshot
 function downloadReason(item: ExportRun) {
-  if (item.state !== 'completed') return '文件发布完成后才能下载'
-  return item.downloadEligible ? '' : '当前账号不能下载此文件'
+  if (item.state !== 'completed') return translate('exports.waitUntilPublished')
+  return item.downloadEligible ? '' : translate('exports.downloadDenied')
 }
 
 /** 跟进记录的变化：已经展开的后续页留着，上一次下载的结果不再显示。 */
@@ -234,7 +260,7 @@ async function cancelExport(item: ExportRun) {
   try {
     const current = await api.request<Task>(`/tasks/${item.taskId}`, { schema: 'Task' })
     if (!active) return
-    if (!current.etag) throw new Error('任务版本回执缺失，请刷新后重试。')
+    if (!current.etag) throw new Error(translate('exports.missingTaskRevision'))
     await api.request(`/tasks/${item.taskId}/controls`, {
       method: 'POST',
       etag: current.etag,
@@ -242,11 +268,12 @@ async function cancelExport(item: ExportRun) {
       schema: 'TaskCommand',
     })
     if (!active) return
-    cancelNotice.value = '已提交取消导出请求。'
+    cancelNotice.value = translate('exports.cancelRequested')
     await records.refresh()
   } catch (failure) {
     if (active)
-      cancelError.value = failure instanceof Error ? failure.message : '取消导出失败，请重试。'
+      cancelError.value =
+        failure instanceof Error ? failure.message : translate('exports.cancelFailed')
   } finally {
     if (active) cancellingId.value = ''
   }
@@ -270,7 +297,8 @@ async function save(item: ExportRun) {
   } catch (failure) {
     if (!current()) return
     attempt.state = 'failed'
-    attempt.message = failure instanceof Error ? failure.message : '文件下载失败，请重试。'
+    attempt.message =
+      failure instanceof Error ? failure.message : translate('exports.downloadFailed')
   }
 }
 
@@ -279,63 +307,3 @@ onBeforeUnmount(() => {
   active = false
 })
 </script>
-<style scoped>
-.export-history {
-  width: min(880px, calc(100vw - 96px));
-}
-header,
-footer,
-.record-heading {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 20px;
-}
-header {
-  align-items: flex-start;
-}
-header > div {
-  min-width: 0;
-  overflow-wrap: anywhere;
-}
-header > button {
-  flex-shrink: 0;
-}
-.export-records {
-  list-style: none;
-  padding: 0;
-  margin: 20px 0;
-}
-.export-records li {
-  padding: 20px 0;
-  border-top: 1px solid var(--border);
-}
-.record-heading span {
-  color: var(--muted-foreground);
-  font-size: 13px;
-}
-dl {
-  margin: 12px 0;
-}
-dl > div {
-  display: grid;
-  grid-template-columns: 90px minmax(0, 1fr);
-  align-items: center;
-  gap: 12px;
-  margin: 6px 0;
-  font-size: 13px;
-}
-dt {
-  color: var(--muted-foreground);
-}
-dd {
-  margin: 0;
-  overflow-wrap: anywhere;
-}
-footer {
-  border-top: 1px solid var(--border);
-  padding-top: 16px;
-  font-size: 13px;
-  color: var(--muted-foreground);
-}
-</style>

@@ -1,4 +1,5 @@
 import { protocolResponse } from './protocol-fixture'
+import { setLanguage, captureLanguageLayouts } from './language'
 import { navigate } from './navigation'
 import { expect, test } from '@playwright/test'
 import { publicValidator } from '@aippt/protocol/validate'
@@ -128,6 +129,11 @@ test('运行设置保存未知先核对，修订冲突保留草稿，桌面可�
   await warning.focus()
   await expect(warning).toBeFocused()
   await warning.fill('120')
+  await setLanguage(page, 'en-US')
+  await expect(page.getByLabel('Wait warning threshold seconds')).toHaveValue('120')
+  await captureLanguageLayouts(page, testInfo, 'runtime-waiting-en')
+  await setLanguage(page, 'zh-CN')
+  await expect(warning).toHaveValue('120')
   await waitingPanel.getByRole('button', { name: '保存等待期限' }).click()
   await expect(waitingPanel.getByRole('alert')).toContainText('保存结果尚未确认')
   await expect(waitingPanel.getByRole('button', { name: '保存等待期限' })).toBeDisabled()

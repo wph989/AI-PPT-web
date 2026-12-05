@@ -1,10 +1,11 @@
 <template>
   <form class="min-w-0 space-y-4" @submit.prevent="emit('save')">
     <div class="mt-4 space-y-2">
-      <div class="space-y-1.5 min-w-0">
-        <label :for="layoutSelectId" class="block text-sm font-medium text-foreground"
-          >当前布局</label
-        >
+      <FormField
+        :id="layoutSelectId"
+        :label="translate('templates.detail.currentLayout')"
+        class="min-w-0"
+      >
         <Select
           :id="layoutSelectId"
           v-model="layoutIndex"
@@ -12,31 +13,31 @@
           :disabled="!mapping.layouts.length"
           class="w-full"
         />
-      </div>
+      </FormField>
       <p class="text-xs text-muted-foreground">
-        共 {{ mapping.layouts.length }} 个布局，可按需调整槽位用途或字数容量后直接保存生效。
+        {{ translate('templates.detail.layoutCount', { count: mapping.layouts.length }) }}
       </p>
     </div>
     <p v-if="readonly" class="text-sm text-muted-foreground">
-      当前以只读方式查看布局、槽位用途及容量规则。
+      {{ translate('templates.detail.readonlyLayout') }}
     </p>
-    <Alert v-if="dirty" tone="warning"
-      >有未保存的布局修改，请先保存或放弃，再切换版本或范围。</Alert
-    >
+    <Alert v-if="dirty" tone="warning">{{ translate('templates.detail.layoutDirty') }}</Alert>
     <Alert v-if="conflict" tone="error">
-      服务端版本已变化。当前修改已保留，请放弃修改后核对最新布局。
+      {{ translate('templates.detail.layoutConflict') }}
     </Alert>
     <fieldset
       :disabled="formDisabled"
       class="space-y-4 rounded-xl border border-border bg-card p-5"
     >
-      <legend class="px-1 text-sm font-semibold text-foreground">布局与文字容量</legend>
+      <legend class="px-1 text-sm font-semibold text-foreground">
+        {{ translate('templates.detail.layoutCapacity') }}
+      </legend>
       <p v-if="!layout" class="text-sm text-muted-foreground">
-        原件未包含可编辑槽位布局，当前无法用于生成。
+        {{ translate('templates.detail.noEditableLayouts') }}
       </p>
       <div v-else :key="layout.layoutId" class="space-y-4">
         <Accordion>
-          <AccordionItem value="layout" title="布局身份">
+          <AccordionItem value="layout" :title="translate('templates.detail.layoutId')">
             <span class="break-all font-mono text-xs text-muted-foreground">{{
               layout.layoutId
             }}</span>
@@ -59,16 +60,14 @@
               :aria-pressed="selectedSlot === slot.objectId"
               @click="selectedSlot = slot.objectId"
             >
-              在画面中查看槽位 {{ slotIndex + 1 }}
+              {{ translate('templates.detail.viewSlot', { number: slotIndex + 1 }) }}
             </Button>
           </div>
-          <div class="space-y-1.5 min-w-0">
-            <label
-              :for="slotFieldId(slotIndex, 'semantic')"
-              class="block text-xs font-medium text-muted-foreground"
-            >
-              槽位 {{ slotIndex + 1 }} 用途
-            </label>
+          <FormField
+            :id="slotFieldId(slotIndex, 'semantic')"
+            :label="translate('templates.detail.slotUsage', { number: slotIndex + 1 })"
+            class="min-w-0"
+          >
             <Select
               :id="slotFieldId(slotIndex, 'semantic')"
               v-model="slot.semantic"
@@ -76,14 +75,12 @@
               :disabled="formDisabled"
               class="w-full"
             />
-          </div>
-          <div class="space-y-1.5 min-w-0">
-            <label
-              :for="slotFieldId(slotIndex, 'max')"
-              class="block text-xs font-medium text-muted-foreground"
-            >
-              最大字数
-            </label>
+          </FormField>
+          <FormField
+            :id="slotFieldId(slotIndex, 'max')"
+            :label="translate('templates.detail.maxCharacters')"
+            class="min-w-0"
+          >
             <Input
               :id="slotFieldId(slotIndex, 'max')"
               :model-value="slot.maxCharacters ?? ''"
@@ -94,14 +91,12 @@
               :disabled="formDisabled"
               @update:model-value="updateSlotNumber(slot, 'maxCharacters', $event)"
             />
-          </div>
-          <div class="space-y-1.5 min-w-0">
-            <label
-              :for="slotFieldId(slotIndex, 'min')"
-              class="block text-xs font-medium text-muted-foreground"
-            >
-              最小字号（pt）
-            </label>
+          </FormField>
+          <FormField
+            :id="slotFieldId(slotIndex, 'min')"
+            :label="translate('templates.detail.minFontSize')"
+            class="min-w-0"
+          >
             <Input
               :id="slotFieldId(slotIndex, 'min')"
               :model-value="slot.minFontSizePt ?? ''"
@@ -113,18 +108,23 @@
               :disabled="formDisabled"
               @update:model-value="updateSlotNumber(slot, 'minFontSizePt', $event)"
             />
-          </div>
+          </FormField>
           <div class="flex items-end pb-1.5">
-            <Checkbox v-model="slot.fixed" :disabled="formDisabled"> 固定内容 </Checkbox>
+            <Checkbox v-model="slot.fixed" :disabled="formDisabled">
+              {{ translate('templates.detail.fixedContent') }}
+            </Checkbox>
           </div>
           <p class="sm:col-span-2 text-xs text-muted-foreground">
-            溢出策略：{{
-              slot.overflowActions?.map((action) => overflowActionLabels[action]).join('、') ||
-              '未配置'
+            {{ translate('templates.detail.overflowLabel')
+            }}{{
+              slot.overflowActions
+                ?.map((action) => overflowActionLabels[action])
+                .join(translate('templates.detail.overflowSeparator')) ||
+              translate('templates.detail.notConfigured')
             }}
           </p>
           <Accordion class="sm:col-span-2">
-            <AccordionItem value="object" title="槽位对象身份">
+            <AccordionItem value="object" :title="translate('templates.detail.slotId')">
               <span class="break-all font-mono text-xs text-muted-foreground">{{
                 slot.objectId
               }}</span>
@@ -134,7 +134,7 @@
             v-if="!readonly"
             class="sm:col-span-2 flex flex-wrap gap-4"
             role="group"
-            :aria-label="`槽位 ${slotIndex + 1} 溢出策略`"
+            :aria-label="translate('templates.detail.slotOverflow', { number: slotIndex + 1 })"
           >
             <Checkbox
               v-for="(label, action) in overflowActionLabels"
@@ -156,7 +156,7 @@
         :title="saveBlocked || undefined"
         type="submit"
       >
-        保存布局配置
+        {{ translate('templates.detail.saveLayout') }}
       </Button>
       <Button
         v-if="dirty"
@@ -165,12 +165,15 @@
         :title="lock || undefined"
         @click="emit('discard')"
       >
-        放弃未保存修改
+        {{ translate('templates.detail.discardLayout') }}
       </Button>
     </div>
   </form>
 </template>
 <script setup lang="ts">
+import FormField from '@/components/ui/FormField.vue'
+import { translate } from './messages'
+
 import { computed, useId, watch } from 'vue'
 import type { LayoutMapping, TemplateMapping, TemplateSlot } from '@aippt/protocol/types'
 import Accordion from '@/components/ui/Accordion.vue'
@@ -207,14 +210,19 @@ const layoutSelectId = useId(),
 const slotFieldId = (index: number, kind: string) => `${fieldIdPrefix}-${index}-${kind}`
 const layoutOptions = computed(() =>
   mapping.value.layouts.map((item, index) => ({
-    label: `布局 ${index + 1} · ${item.slots.length} 个槽位`,
+    label: translate('templates.detail.layoutOption', {
+      number: index + 1,
+      count: item.slots.length,
+    }),
     value: index,
   }))
 )
-const slotSemanticOptions = Object.entries(slotSemanticLabels).map(([value, label]) => ({
-  label,
-  value: value as TemplateSlot['semantic'],
-}))
+const slotSemanticOptions = computed(() =>
+  Object.entries(slotSemanticLabels).map(([value, label]) => ({
+    label,
+    value: value as TemplateSlot['semantic'],
+  }))
+)
 const layout = computed<LayoutMapping | undefined>(() => mapping.value.layouts[layoutIndex.value])
 watch(
   () => mapping.value.layouts.length,
@@ -224,9 +232,9 @@ watch(
 )
 const saveBlocked = computed(() => {
   if (props.lock) return props.lock
-  if (props.conflict) return '服务端版本已变化，请先放弃修改'
-  if (!mapping.value.layouts.length) return '原件没有可用的布局'
-  return props.dirty ? '' : '没有需要保存的修改'
+  if (props.conflict) return translate('templates.detail.discardConflict')
+  if (!mapping.value.layouts.length) return translate('templates.detail.noLayouts')
+  return props.dirty ? '' : translate('templates.detail.noChanges')
 })
 function updateSlotNumber(
   slot: TemplateSlot,

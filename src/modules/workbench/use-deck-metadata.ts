@@ -1,3 +1,4 @@
+import { translate } from './messages'
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import type { Deck, DeckPatch } from '@aippt/protocol/types'
 import { api, ApiError, isOutcomeUnknown } from '../shared/api'
@@ -33,14 +34,14 @@ export function useDeckMetadata(
   )
   const label = computed(() =>
     props.action === 'rename'
-      ? '重命名'
+      ? translate('decks.rename')
       : props.action === 'favorite'
         ? props.deck.favorite
-          ? '取消收藏'
-          : '收藏'
+          ? translate('decks.unfavorite')
+          : translate('decks.favorite')
         : props.deck.status === 'archived'
-          ? '取消归档'
-          : '归档'
+          ? translate('decks.unarchive')
+          : translate('decks.archive')
   )
   const current = ref<Deck | null>(null),
     title = ref(props.deck.title),
@@ -94,13 +95,14 @@ export function useDeckMetadata(
       current.value = data
       if (intent && matches(data, intent)) {
         // GET只能证明当前目标状态，不能声称已经找回原PATCH的执行回执。
-        completed(data, '已核对，当前文稿已处于所选状态。')
+        completed(data, translate('decks.stateVerified'))
         return
       }
       unknown.value = false
       review.value = !!intent
     } catch (failure) {
-      if (active) error.value = failure instanceof Error ? failure.message : '读取失败，请重试。'
+      if (active)
+        error.value = failure instanceof Error ? failure.message : translate('decks.reloadFailed')
     } finally {
       finishRequest()
     }
@@ -115,7 +117,7 @@ export function useDeckMetadata(
           : { archived: props.deck.status !== 'archived' }
     intent = patch
     if (patch.title !== undefined && !patch.title) {
-      error.value = '请输入文稿名称。'
+      error.value = translate('decks.nameRequired')
       return
     }
     busy.value = true
@@ -128,15 +130,15 @@ export function useDeckMetadata(
         etag: `"${current.value.revision}"`,
       })
       if (data.id !== props.deck.id || data.ownerId !== ownerId || !matches(data, patch))
-        throw new Error('保存响应与请求不一致，请核对当前状态。')
-      completed(data, `已${label.value}。`)
+        throw new Error(translate('decks.saveMismatch'))
+      completed(data, translate('decks.actionDone', { action: label.value }))
     } catch (failure) {
       if (!eligible()) return
       // 412与409说明另一处已改过这份文稿：同样先读当前状态，由用户确认后再保存。
       unknown.value =
         isOutcomeUnknown(failure) ||
         (failure instanceof ApiError && [409, 412].includes(failure.status))
-      error.value = failure instanceof Error ? failure.message : '保存结果未确认。'
+      error.value = failure instanceof Error ? failure.message : translate('decks.saveUnknown')
     } finally {
       finishRequest()
     }

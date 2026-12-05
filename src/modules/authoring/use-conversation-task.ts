@@ -1,3 +1,4 @@
+import { translate } from './messages'
 import { ref, type Ref } from 'vue'
 import type { AgentMissingDecision, AgentPlanSummary, Task } from '@aippt/protocol/types'
 import { api, ApiError, isAccessDenied } from '../shared/api'
@@ -86,7 +87,7 @@ export function useConversationTask(options: ConversationTaskOptions) {
           throw value
         // 任务读不到时只解除绑定并核对文稿本身：继续占着绑定会让输入区一直不可用，也不该因此清空对话。
         release()
-        options.notice.value = '创作任务已无法读取，进度不再更新；可以直接发送新的要求。'
+        options.notice.value = translate('创作任务已无法读取，进度不再更新；可以直接发送新的要求。')
         await options.refreshQuietly()
         return
       }
@@ -133,7 +134,7 @@ export function useConversationTask(options: ConversationTaskOptions) {
                   }
             if (stale()) return
             const plan = planResult.data
-            if (plan.taskId !== id) throw new Error('会话目标已变化，请刷新会话。')
+            if (plan.taskId !== id) throw new Error(translate('会话目标已变化，请刷新会话。'))
             taskWorkspaceId.value = planResult.workspaceId
             decisions.value = isTaskFinished(result)
               ? []
@@ -145,7 +146,7 @@ export function useConversationTask(options: ConversationTaskOptions) {
             syncedTask = ''
             if (isAccessDenied(value)) decisions.value = []
             decisionError.value =
-              value instanceof Error ? value.message : '待确认问题读取失败，请刷新会话。'
+              value instanceof Error ? value.message : translate('待确认问题读取失败，请刷新会话。')
           }
         } else {
           decisions.value = []

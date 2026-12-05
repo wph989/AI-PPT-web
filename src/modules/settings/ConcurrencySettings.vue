@@ -1,35 +1,33 @@
 <template>
   <Card as="article" class="space-y-4 p-6" aria-labelledby="concurrency-heading">
-    <PanelHeading
-      id="concurrency-heading"
-      title="平台队列与并发"
-      description="调整立即约束新的任务执行。调低限额会等待当前任务释放占用，已运行任务继续执行。"
-    >
+    <PanelHeading id="concurrency-heading" :title="translate('平台队列与并发')">
       <Button
         variant="outline"
         size="sm"
         :disabled="loading || rows.some((row) => row.busy)"
         @click="load()"
       >
-        刷新占用
+        {{ translate('刷新占用') }}
       </Button>
     </PanelHeading>
     <Alert v-if="error" tone="error">{{ error }}</Alert>
-    <p v-if="loading" class="text-sm text-muted-foreground" role="status">正在读取并发配置…</p>
+    <p v-if="loading" class="text-sm text-muted-foreground" role="status">
+      {{ translate('正在读取并发配置…') }}
+    </p>
     <p v-else-if="!rows.length && !error" class="text-sm text-muted-foreground" role="status">
-      当前没有可用的任务并发配置。
+      {{ translate('当前没有可用的任务并发配置。') }}
     </p>
     <p v-if="error && rows.length" class="text-xs text-muted-foreground" role="status">
-      当前为上次读取的配置与占用，请刷新后核对。
+      {{ translate('当前为上次读取的配置与占用，请刷新后核对。') }}
     </p>
     <Table v-if="rows.length">
       <TableHeader>
         <TableRow>
-          <TableHead class="min-w-[200px]">作用域</TableHead>
-          <TableHead class="min-w-[110px]">保存上限</TableHead>
-          <TableHead class="min-w-[110px]">当前占用</TableHead>
-          <TableHead class="min-w-[110px]">配置版本</TableHead>
-          <TableHead class="min-w-[140px]">操作</TableHead>
+          <TableHead class="min-w-[200px]">{{ translate('作用域') }}</TableHead>
+          <TableHead class="min-w-[110px]">{{ translate('保存上限') }}</TableHead>
+          <TableHead class="min-w-[110px]">{{ translate('当前占用') }}</TableHead>
+          <TableHead class="min-w-[110px]">{{ translate('配置版本') }}</TableHead>
+          <TableHead class="min-w-[140px]">{{ translate('操作') }}</TableHead>
         </TableRow>
       </TableHeader>
       <TableBody>
@@ -47,15 +45,19 @@
             >v{{ row.config.revision }}</TableCell
           >
           <TableCell class="whitespace-nowrap">
-            <Button variant="outline" size="sm" @click="selectRow(row.config.id)"
-              >查看与调整</Button
-            >
+            <Button variant="outline" size="sm" @click="selectRow(row.config.id)">{{
+              translate('查看与调整')
+            }}</Button>
           </TableCell>
         </TableRow>
       </TableBody>
     </Table>
     <p class="text-xs text-muted-foreground">
-      此处显示已保存的执行限额与有效执行占用。队列取件状态另需队列读取权限，与并发配置分别核对。
+      {{
+        translate(
+          '此处显示已保存的执行限额与有效执行占用。队列取件状态另需队列读取权限，与并发配置分别核对。'
+        )
+      }}
     </p>
     <section
       v-for="row in rows"
@@ -72,17 +74,16 @@
         {{ name(row.config) }}
       </h3>
       <p class="text-xs text-muted-foreground">
-        当前占用 {{ row.config.occupancy }} · 保存上限 {{ row.config.value.maxConcurrency }} · 版本
+        {{ translate('当前占用') }} {{ row.config.occupancy }} {{ translate('· 保存上限') }}
+        {{ row.config.value.maxConcurrency }} {{ translate('· 版本') }}
         {{ row.config.revision }}
       </p>
       <form class="flex flex-wrap items-end gap-3" @submit.prevent="save(row)">
-        <div class="min-w-[200px] max-w-xs flex-1 space-y-1.5">
-          <label
-            :for="`concurrency-max-${row.config.id}`"
-            class="block text-xs font-medium text-muted-foreground"
-          >
-            最大并发
-          </label>
+        <FormField
+          class="min-w-[200px] max-w-xs flex-1 space-y-1.5"
+          :id="`concurrency-max-${row.config.id}`"
+          :label="translate('最大并发')"
+        >
           <Input
             :id="`concurrency-max-${row.config.id}`"
             :model-value="row.draft ?? ''"
@@ -94,14 +95,13 @@
             :disabled="!canManage || row.busy || row.unknown"
             @update:model-value="updateDraft(row, $event)"
           />
-        </div>
-        <div v-if="canManage" class="min-w-[240px] max-w-md flex-1 space-y-1.5">
-          <label
-            :for="`concurrency-reason-${row.config.id}`"
-            class="block text-xs font-medium text-muted-foreground"
-          >
-            修改原因
-          </label>
+        </FormField>
+        <FormField
+          v-if="canManage"
+          class="min-w-[240px] max-w-md flex-1 space-y-1.5"
+          :id="`concurrency-reason-${row.config.id}`"
+          :label="translate('修改原因')"
+        >
           <Input
             :id="`concurrency-reason-${row.config.id}`"
             v-model="row.reason"
@@ -109,7 +109,7 @@
             maxlength="2000"
             :disabled="row.busy || row.unknown"
           />
-        </div>
+        </FormField>
         <div class="flex flex-wrap items-center gap-2">
           <Button
             v-if="canManage"
@@ -118,16 +118,16 @@
             :disabled="row.busy || row.unknown || row.stale"
             :title="
               row.unknown
-                ? '上次保存的结果还没有核对，请先点“核对保存结果”'
+                ? translate('上次保存的结果还没有核对，请先点“核对保存结果”')
                 : row.stale
-                  ? '保存的配置已变化，请先读取当前值'
+                  ? translate('保存的配置已变化，请先读取当前值')
                   : undefined
             "
           >
-            保存并发
+            {{ translate('保存并发') }}
           </Button>
           <Button variant="outline" size="sm" :disabled="row.busy" @click="read(row)">
-            {{ row.unknown ? '核对保存结果' : '读取当前值' }}
+            {{ row.unknown ? translate('核对保存结果') : translate('读取当前值') }}
           </Button>
         </div>
       </form>
@@ -135,11 +135,14 @@
       <Alert v-if="row.error" tone="error">{{ row.error }}</Alert>
     </section>
     <LoadMoreButton v-if="cursor" :disabled="loading" @click="load(true)">
-      加载更多配置
+      {{ translate('加载更多配置') }}
     </LoadMoreButton>
   </Card>
 </template>
 <script setup lang="ts">
+import FormField from '@/components/ui/FormField.vue'
+import { translate } from './messages'
+
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import type { ConfigList, RuntimeConfig, RuntimeSetting } from '@aippt/protocol/types'
 import Alert from '@/components/ui/Alert.vue'
@@ -185,7 +188,9 @@ const rows = ref<Row[]>([]),
 /** 正在查看的配置；没有选过时是第一项。 */
 const shownId = computed(() => selectedConfig.value ?? rows.value[0]?.config.id)
 const name = (config: RuntimeConfig) =>
-  config.scope === 'platform' ? '平台任务' : `队列 · ${config.resourceKey}`
+  config.scope === 'platform'
+    ? translate('平台任务')
+    : translate('队列 · {value1}', { value1: config.resourceKey ?? '—' })
 function updateDraft(row: Row, raw: string) {
   const parsed = Number(raw)
   row.draft = (raw === '' || Number.isNaN(parsed) ? '' : parsed) as unknown as number
@@ -232,7 +237,7 @@ async function load(more = false) {
           row.busy || row.unknown || row.stale || row.draft !== row.config.value.maxConcurrency
         if (config.revision !== row.config.revision && preserveDraft) {
           row.stale = true
-          row.message = '保存配置已变化，草稿已保留，请读取当前值后比较。'
+          row.message = translate('保存配置已变化，草稿已保留，请读取当前值后比较。')
         }
         // 未编辑的输入随保存值一起更新，不能把旧上限与刷新后的新修订拼接提交。
         if (!preserveDraft) row.draft = config.value.maxConcurrency
@@ -267,7 +272,7 @@ async function load(more = false) {
   } catch (failure) {
     if (!valid(generation)) return
     if (revoked(failure)) clearRows()
-    error.value = failure instanceof Error ? failure.message : '并发配置读取失败'
+    error.value = failure instanceof Error ? failure.message : translate('并发配置读取失败')
   } finally {
     loading.value = false
   }
@@ -282,19 +287,21 @@ async function read(row: Row) {
       schema: 'RuntimeSetting',
     })
     if (!valid(generation)) return
-    if (result.data.id !== row.config.id) throw new Error('并发回执与所选配置不一致。')
+    if (result.data.id !== row.config.id) throw new Error(translate('并发回执与所选配置不一致。'))
     row.config = { ...row.config, ...result.data }
     row.message =
       row.unknown && row.sent === result.data.value.maxConcurrency
-        ? '已核对：当前并发与发送值一致。'
-        : `当前保存上限为 ${result.data.value.maxConcurrency}。草稿已保留，请比较后保存。`
+        ? translate('已核对：当前并发与发送值一致。')
+        : translate('当前保存上限为 {value1}。草稿已保留，请比较后保存。', {
+            value1: result.data.value.maxConcurrency,
+          })
     row.unknown = false
     row.stale = false
     row.sent = null
   } catch (failure) {
     if (!valid(generation)) return
     if (revoked(failure)) clearRows()
-    row.error = failure instanceof Error ? failure.message : '当前值读取失败'
+    row.error = failure instanceof Error ? failure.message : translate('当前值读取失败')
   } finally {
     row.busy = false
   }
@@ -315,15 +322,15 @@ async function save(row: Row) {
       schema: 'RuntimeSetting',
     })
     if (!valid(generation) || !canManage.value) return
-    if (current.data.id !== row.config.id) throw new Error('并发回执与所选配置不一致。')
+    if (current.data.id !== row.config.id) throw new Error(translate('并发回执与所选配置不一致。'))
     if (current.data.revision !== expected) {
       row.config = { ...row.config, ...current.data }
       row.stale = true
-      row.error = '配置已更新。草稿已保留，请读取当前值后比较。'
+      row.error = translate('配置已更新。草稿已保留，请读取当前值后比较。')
       return
     }
     if (!current.etag) {
-      row.error = '当前配置缺少保存版本凭据，请读取当前值后重试。'
+      row.error = translate('当前配置缺少保存版本凭据，请读取当前值后重试。')
       return
     }
     row.sent = sent
@@ -338,26 +345,26 @@ async function save(row: Row) {
     row.config = { ...row.config, ...result.data }
     row.draft = result.data.value.maxConcurrency
     row.sent = null
-    row.message = '并发已保存，新任务执行使用当前上限。'
+    row.message = translate('并发已保存，新任务执行使用当前上限。')
   } catch (failure) {
     if (!valid(generation)) return
     if (revoked(failure)) {
       clearRows()
-      error.value = failure instanceof Error ? failure.message : '并发配置已不可用'
+      error.value = failure instanceof Error ? failure.message : translate('并发配置已不可用')
     } else if (!submitted) {
-      row.error = `保存前没有读到当前配置，修改还没有提交：${
-        failure instanceof Error ? failure.message : '请稍后重试'
-      }`
+      row.error = translate('保存前没有读到当前配置，修改还没有提交：{value1}', {
+        value1: failure instanceof Error ? failure.message : translate('请稍后重试'),
+      })
     } else if (isOutcomeUnknown(failure)) {
       row.unknown = true
-      row.error = '尚未确认保存结果，请先核对当前并发。'
+      row.error = translate('尚未确认保存结果，请先核对当前并发。')
     } else {
       row.stale = failure instanceof ApiError && failure.status === 412
       row.error = row.stale
-        ? '配置已更新。草稿已保留，请读取当前值后比较。'
+        ? translate('配置已更新。草稿已保留，请读取当前值后比较。')
         : failure instanceof Error
           ? failure.message
-          : '并发保存失败'
+          : translate('并发保存失败')
     }
   } finally {
     row.busy = false

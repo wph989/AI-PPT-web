@@ -9,14 +9,15 @@
   >
     <header class="flex items-start justify-between gap-4 pb-3 border-b border-border shrink-0">
       <div class="min-w-0">
-        <h2
+        <DialogTitle
+          as="h2"
           id="pptx-import-title"
           ref="heading"
           tabindex="-1"
           class="text-base font-semibold text-foreground truncate focus:outline-none"
         >
           {{ file.name }}
-        </h2>
+        </DialogTitle>
         <p role="status" class="mt-0.5 text-xs text-muted-foreground">{{ status }}</p>
       </div>
       <div class="flex shrink-0 items-center gap-2">
@@ -26,7 +27,7 @@
           :title="exportReason || undefined"
           @click="exportPptx"
         >
-          导出 PPTX
+          {{ translate('exports.exportPptx') }}
         </Button>
         <Button
           variant="outline"
@@ -35,19 +36,17 @@
           :title="closeReason || undefined"
           @click="close"
         >
-          关闭本地文稿
+          {{ translate('exports.closeLocal') }}
         </Button>
       </div>
     </header>
 
     <div class="flex-1 min-h-0 overflow-y-auto py-3 space-y-3">
-      <p class="text-xs text-muted-foreground">
-        外部文件默认在浏览器中独立打开，不覆盖原稿。编辑及本地导出由 PPTist
-        完成；如需创建云端独立文稿，请在下方显式提交。
-      </p>
       <div v-if="error" class="space-y-2">
         <Alert tone="error">{{ error }}</Alert>
-        <Button variant="outline" size="sm" @click="reload">重新读取文件</Button>
+        <Button variant="outline" size="sm" @click="reload">{{
+          translate('exports.reloadFile')
+        }}</Button>
       </div>
       <Alert v-if="exportError" tone="error">{{ exportError }}</Alert>
       <div class="h-[520px] min-h-[420px] rounded-xl border border-border overflow-hidden">
@@ -71,6 +70,9 @@
   </Dialog>
 </template>
 <script setup lang="ts">
+import { DialogTitle } from 'reka-ui'
+import { translate } from './messages'
+
 import { computed, nextTick, onBeforeUnmount, ref, shallowRef } from 'vue'
 import type { DocumentModel } from '@aippt/protocol/types'
 import Alert from '@/components/ui/Alert.vue'
@@ -120,20 +122,18 @@ const initial: PptistDocument = {
 let active = true
 
 const status = computed(() => {
-  if (busy.value) return 'PPTist 正在读取 PPTX…'
-  return escapeHint.value
-    ? '未导出的修改只保存在这个窗口里；确认不需要后请点“关闭本地文稿”。'
-    : 'PPTist 本地文稿 · 关闭前请导出文件'
+  if (busy.value) return translate('exports.loadingPptx')
+  return escapeHint.value ? translate('exports.localUnsaved') : translate('exports.localTitle')
 })
 const exportReason = computed(() => {
-  if (busy.value) return 'PPTist 正在读取 PPTX，请稍候'
-  if (error.value) return '文件没有读取成功'
-  return exporting.value ? '正在导出，请稍候' : ''
+  if (busy.value) return translate('exports.waitForPptx')
+  if (error.value) return translate('exports.fileNotLoaded')
+  return exporting.value ? translate('exports.waitForExport') : ''
 })
 const closeReason = computed(() => {
-  if (busy.value) return 'PPTist 正在读取 PPTX，请稍候'
-  if (exporting.value) return '正在导出，请稍候'
-  return cloudLocked.value ? '云端导入正在处理，请稍候' : ''
+  if (busy.value) return translate('exports.waitForPptx')
+  if (exporting.value) return translate('exports.waitForExport')
+  return cloudLocked.value ? translate('exports.waitForCloud') : ''
 })
 
 async function load() {
@@ -142,11 +142,12 @@ async function load() {
   try {
     const result = await workbench.value!.importPptx(props.file)
     if (!active) return
-    if (!result || !slides.slides.length)
-      throw new Error('PPTist 无法读取此 PPTX，请检查文件后重试。')
+    if (!result || !slides.slides.length) throw new Error(translate('exports.invalidLocalPptx'))
     slides.setTitle(props.file.name.replace(/\.pptx$/i, ''))
   } catch (failure) {
-    if (active) error.value = failure instanceof Error ? failure.message : '导入失败，请检查文件。'
+    if (active)
+      error.value =
+        failure instanceof Error ? failure.message : translate('exports.checkImportFile')
   } finally {
     if (active) busy.value = false
   }
@@ -166,14 +167,14 @@ async function exportPptx() {
     exporter.value ??= await loadExporter()
     if (active) exporter.value.exportPPTX(slides.slides, false, false)
   } catch {
-    if (active) exportError.value = '导出组件加载失败，请检查网络后再次导出。'
+    if (active) exportError.value = translate('exports.exportLoadFailed')
   } finally {
     preparingExport.value = false
   }
 }
 function captureNormalizedModel(): DocumentModel {
   if (busy.value || error.value || !workbench.value)
-    throw new Error('PPTist 尚未完成读取，暂不能提交云端文稿。')
+    throw new Error(translate('exports.cloudNotReady'))
   // 在用户主动提交时抓取当前画布，生成后立即随导入状态持久化，避免刷新后重算出另一份模型。
   return documentFromPptistImport(workbench.value.capture(), crypto.randomUUID())
 }

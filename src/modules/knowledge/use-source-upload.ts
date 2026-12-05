@@ -1,3 +1,4 @@
+import { translate } from './messages'
 import { onBeforeUnmount, reactive } from 'vue'
 import type { KnowledgeBase, SourceDocument } from '@aippt/protocol/types'
 import { isDefinitiveRejection } from '../shared/api'
@@ -85,7 +86,10 @@ export function useSourceUpload(options: SourceUploadOptions) {
 
   function fail(failure: unknown) {
     options.failed(failure)
-    state.error = failure instanceof Error ? failure.message : '资料操作失败'
+    state.error =
+      failure instanceof Error
+        ? failure.message
+        : translate('knowledge.detail.sourceOperationFailed')
   }
   function reset() {
     state.file = null
@@ -106,7 +110,7 @@ export function useSourceUpload(options: SourceUploadOptions) {
       state.open = true
       state.title = saved.title
       state.canDiscard = !saved.source || !!saved.sourceRejected
-      state.phase = '已恢复原件与原请求，请核对上次请求继续。'
+      state.phase = translate('knowledge.detail.uploadRecovered')
     }
   }
   async function handleFailure(failure: unknown) {
@@ -118,8 +122,8 @@ export function useSourceUpload(options: SourceUploadOptions) {
         // 冲突后只展示最新请求，不自动接续其他页面的上传，也不再次覆盖它。
         restore(saved)
         state.notice = saved
-          ? '其他页面已有上传或更新了进度。已恢复该请求，请先核对，再重新选择本次原件。'
-          : '原上传记录已结束，请刷新资料核对结果。'
+          ? translate('knowledge.detail.otherUploadRecovered')
+          : translate('knowledge.detail.uploadEndedElsewhere')
       } catch (readFailure) {
         if (active) fail(readFailure)
       }
@@ -146,13 +150,13 @@ export function useSourceUpload(options: SourceUploadOptions) {
       if (!result) {
         if (queueEntry) {
           queueEntry.status = 'unknown'
-          queueEntry.message = '后台验证中，请核对原请求'
+          queueEntry.message = translate('knowledge.detail.verifyFileValidation')
         }
         return
       }
       if (queueEntry) {
         queueEntry.status = 'accepted'
-        queueEntry.message = '解析已受理'
+        queueEntry.message = translate('knowledge.detail.parsingAccepted')
         queueEntry.taskId = result.taskId
       }
       await removeSourceUpload(current, valid)
@@ -164,7 +168,7 @@ export function useSourceUpload(options: SourceUploadOptions) {
         state.open = false
         state.queue = []
       }
-      state.notice = '资料解析已受理，刷新列表查看处理结果。'
+      state.notice = translate('knowledge.detail.parsingAcceptedHint')
       if (queueRunning) listStale = true
       else await options.accepted()
     } finally {
@@ -189,10 +193,10 @@ export function useSourceUpload(options: SourceUploadOptions) {
       const original = state.file,
         knowledge = options.knowledge()
       if (!original.size || original.size > 268435456)
-        throw new Error('请选择非空且不超过256MiB的原件。')
+        throw new Error(translate('knowledge.detail.invalidFileSize'))
       const mimeType = mimeTypes[original.name.split('.').pop()?.toLowerCase() ?? '']
-      if (!mimeType) throw new Error('不支持的原件格式。')
-      state.phase = '计算原件摘要…'
+      if (!mimeType) throw new Error(translate('knowledge.detail.unsupportedFile'))
+      state.phase = translate('knowledge.detail.calculatingDigest')
       const digest = await fileSha256(original)
       if (!valid()) return
       record = {
@@ -228,7 +232,9 @@ export function useSourceUpload(options: SourceUploadOptions) {
       }
       if (queueEntry) {
         queueEntry.status = state.unknown ? 'unknown' : 'failed'
-        queueEntry.message = state.unknown ? '结果待核对，保留原请求' : state.error
+        queueEntry.message = state.unknown
+          ? translate('knowledge.detail.resultPending')
+          : state.error
       }
     } finally {
       state.busy = false
@@ -237,7 +243,7 @@ export function useSourceUpload(options: SourceUploadOptions) {
   /** 选定待上传的原件。超过上限时不接受并返回 false，由文件框自己清空。 */
   function select(selected: File[]) {
     if (selected.length > 100) {
-      state.error = '一次最多选择100份资料，请减少文件数量。'
+      state.error = translate('knowledge.detail.fileCountLimit')
       state.file = null
       state.queue = []
       return false
@@ -247,7 +253,7 @@ export function useSourceUpload(options: SourceUploadOptions) {
       file: original,
       title: baseName(original.name),
       status: 'pending',
-      message: '等待上传',
+      message: translate('knowledge.detail.awaitingUpload'),
     }))
     state.file = selected[0] ?? null
     const name = state.file ? baseName(state.file.name) : ''
@@ -277,7 +283,7 @@ export function useSourceUpload(options: SourceUploadOptions) {
         state.file = entry.file
         state.title = entry.title
         entry.status = 'uploading'
-        entry.message = '正在上传'
+        entry.message = translate('knowledge.detail.uploading')
         await uploadFile()
         if (state.unknown || !valid()) break
       }
@@ -329,7 +335,7 @@ export function useSourceUpload(options: SourceUploadOptions) {
       const entry = state.queue.find((value) => value.status === 'unknown')
       if (entry) {
         entry.status = 'failed'
-        entry.message = '本次上传已结束，可重新准备'
+        entry.message = translate('knowledge.detail.uploadEnded')
       }
       reset()
       state.error = ''
@@ -342,9 +348,9 @@ export function useSourceUpload(options: SourceUploadOptions) {
   }
   /** 不能开始新的上传时的原因；空串表示可以。 */
   function startBlock() {
-    if (state.recoveryError) return '本地上传记录读取成功后才能添加或替换原件'
-    if (state.recovering) return '正在读取本地保留的上传记录'
-    return state.busy ? '当前上传处理完成后才能开始新的上传' : ''
+    if (state.recoveryError) return translate('knowledge.detail.readUploadRecordFirst')
+    if (state.recovering) return translate('knowledge.detail.loadingUploadRecord')
+    return state.busy ? translate('knowledge.detail.waitForUpload') : ''
   }
   function show() {
     if (!options.canManage() || (startBlock() && !state.unknown)) return
@@ -386,7 +392,7 @@ export function useSourceUpload(options: SourceUploadOptions) {
     } catch (failure) {
       if (active) {
         const reason = failure instanceof Error ? `（${failure.message}）` : ''
-        state.recoveryError = `本地上传记录没有读取成功${reason}。为避免重复登记，暂时不能在这个知识库上传或替换原件；资料列表和其他操作不受影响。`
+        state.recoveryError = translate('knowledge.detail.uploadRecoveryFailed', { reason })
       }
     } finally {
       state.recovering = false

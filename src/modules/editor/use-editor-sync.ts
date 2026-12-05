@@ -1,3 +1,4 @@
+import { translate } from './messages'
 import { onBeforeUnmount, watch } from 'vue'
 import { useBackgroundPolling } from '../shared/background-polling'
 import { eventSourceUrl } from '../shared/runtime-protocol'
@@ -35,7 +36,7 @@ export function useEditorSync(doc: EditorDocument, deckId: string) {
       const snapshot = await doc.readWorkspace()
       if (!doc.eligible()) return
       if (snapshot.deck.ownerId !== doc.ownerId || snapshot.deck.id !== deckId)
-        throw new Error('文稿归属发生变化')
+        throw new Error(translate('文稿归属发生变化'))
       // 读取途中可能完成了一次本地保存，旧快照不能把已确认的新修订退回去。
       if (snapshot.documentModel.contentRevision < (doc.revision ?? 0)) return
       const writable = snapshot.writeControl.mode === 'editable'
@@ -43,7 +44,7 @@ export function useEditorSync(doc: EditorDocument, deckId: string) {
       if (!writable && doc.editable) {
         await doc.settleInput()
         doc.editable = false
-        doc.notice = '服务器已将正文设为只读，本地未确认编辑保留为草稿。'
+        doc.notice = translate('服务器已将正文设为只读，本地未确认编辑保留为草稿。')
       }
       await doc.capture()
       await doc.settled()
@@ -62,7 +63,9 @@ export function useEditorSync(doc: EditorDocument, deckId: string) {
     } catch (failure) {
       if (!(await doc.revoke(failure)) && doc.eligible())
         doc.error =
-          failure instanceof Error ? failure.message : '正文状态核对失败，本地草稿已保留。'
+          failure instanceof Error
+            ? failure.message
+            : translate('正文状态核对失败，本地草稿已保留。')
     } finally {
       checking = false
       polling.schedule()

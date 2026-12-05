@@ -4,7 +4,7 @@
       <h2 :id="id" tabindex="-1" class="text-base font-semibold text-foreground focus:outline-none">
         {{ title }}
       </h2>
-      <p v-if="description" class="mt-1.5 text-sm text-muted-foreground">{{ description }}</p>
+      <p v-if="description" class="mt-1.5 text-control text-muted-foreground">{{ description }}</p>
     </div>
     <slot />
   </header>

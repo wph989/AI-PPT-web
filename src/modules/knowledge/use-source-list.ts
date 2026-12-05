@@ -1,3 +1,4 @@
+import { translate } from './messages'
 import { computed, ref, watch } from 'vue'
 import type { KnowledgeBase, SourceDocument, SourceList } from '@aippt/protocol/types'
 import { api } from '../shared/api'
@@ -25,7 +26,9 @@ export function useSourceList(options: SourceListOptions) {
   let accessEpoch = 0
   const list = useCursorList<SourceDocument>({
     canRead: options.canRead,
-    failureText: '资料读取失败',
+    get failureText() {
+      return translate('knowledge.detail.sourceReadFailed')
+    },
     async read(cursor, limit) {
       const epoch = accessEpoch
       const knowledge = options.knowledge()
@@ -41,7 +44,8 @@ export function useSourceList(options: SourceListOptions) {
             schema: 'SourceList',
           }
         )
-        if (epoch !== accessEpoch) throw new Error('资料访问资格已变化，请重新读取。')
+        if (epoch !== accessEpoch)
+          throw new Error(translate('knowledge.detail.sourceAccessChanged'))
         if (options.canRead()) {
           total.value = data.totalCount
           options.loaded()

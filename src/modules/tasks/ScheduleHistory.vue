@@ -1,27 +1,39 @@
 <template>
   <section class="mt-8 space-y-4" aria-labelledby="schedule-history-title" :aria-busy="busy">
     <header class="flex items-center justify-between gap-4">
-      <h3 id="schedule-history-title" class="text-base font-semibold text-foreground">触发记录</h3>
-      <Button variant="outline" size="sm" :disabled="busy" @click="refresh">刷新触发记录</Button>
+      <h3 id="schedule-history-title" class="text-base font-semibold text-foreground">
+        {{ translate('task.scheduleForm.occurrenceHistory') }}
+      </h3>
+      <Button variant="outline" size="sm" :disabled="busy" @click="refresh">
+        {{ translate('task.scheduleForm.refreshOccurrences') }}
+      </Button>
     </header>
     <Alert v-if="error" tone="error">
-      {{ error }}{{ occurrences.length ? '；当前为上次成功读取的记录。' : '' }}
+      {{ error }}{{ occurrences.length ? translate('task.scheduleForm.historyStale') : '' }}
     </Alert>
     <!-- 读取状态只在第一次读取时占位；之后的刷新和“加载更多”不让表格上下跳动。 -->
     <p v-if="!occurrences.length && busy" class="text-sm text-muted-foreground">
-      正在读取触发记录…
+      {{ translate('task.scheduleForm.historyLoading') }}
     </p>
     <p v-else-if="!occurrences.length && !error" class="text-sm text-muted-foreground">
-      尚无触发记录。
+      {{ translate('task.scheduleForm.noOccurrences') }}
     </p>
     <Table v-if="occurrences.length">
       <TableHeader>
         <TableRow>
-          <TableHead class="min-w-[200px]">实例 / 任务</TableHead>
-          <TableHead class="min-w-[160px]">计划触发</TableHead>
-          <TableHead class="min-w-[150px]">实际投递</TableHead>
-          <TableHead class="min-w-[150px]">开始执行</TableHead>
-          <TableHead class="min-w-[180px]">状态</TableHead>
+          <TableHead class="min-w-[200px]">{{
+            translate('task.scheduleForm.instanceTask')
+          }}</TableHead>
+          <TableHead class="min-w-[160px]">{{
+            translate('task.scheduleForm.plannedRun')
+          }}</TableHead>
+          <TableHead class="min-w-[150px]">{{
+            translate('task.scheduleForm.dispatchedAt')
+          }}</TableHead>
+          <TableHead class="min-w-[150px]">{{
+            translate('task.scheduleForm.startedAt')
+          }}</TableHead>
+          <TableHead class="min-w-[180px]">{{ translate('task.scheduleForm.status') }}</TableHead>
         </TableRow>
       </TableHeader>
       <TableBody>
@@ -31,8 +43,14 @@
               <strong class="block break-words text-sm font-semibold text-foreground">{{
                 item.id
               }}</strong>
-              <small class="block text-xs text-muted-foreground">任务：{{ item.taskId }}</small>
-              <TaskLink :task-id="item.taskId" :can-read="canReadTasks" label="查看触发任务" />
+              <small class="block text-xs text-muted-foreground">
+                {{ translate('task.scheduleForm.taskId', { id: item.taskId }) }}
+              </small>
+              <TaskLink
+                :task-id="item.taskId"
+                :can-read="canReadTasks"
+                :label="translate('task.scheduleForm.viewTriggeredTask')"
+              />
             </div>
           </TableCell>
           <TableCell>
@@ -41,14 +59,15 @@
             </span>
             <small class="block text-xs text-muted-foreground">{{ item.timezone }}</small>
             <small v-if="item.coveredFrom" class="block text-xs text-muted-foreground tabular-nums">
-              覆盖：{{ formatDateTime(item.coveredFrom) }} — {{ formatDateTime(item.coveredTo) }}
+              {{ translate('task.scheduleForm.coveredRange') }}
+              {{ formatDateTime(item.coveredFrom) }} — {{ formatDateTime(item.coveredTo) }}
             </small>
           </TableCell>
           <TableCell class="whitespace-nowrap text-muted-foreground tabular-nums">
-            {{ formatDateTime(item.dispatchedAt, '尚未投递') }}
+            {{ formatDateTime(item.dispatchedAt, translate('task.scheduleForm.notDispatched')) }}
           </TableCell>
           <TableCell class="whitespace-nowrap text-muted-foreground tabular-nums">
-            {{ formatDateTime(item.startedAt, '尚未执行') }}
+            {{ formatDateTime(item.startedAt, translate('task.scheduleForm.notStarted')) }}
           </TableCell>
           <TableCell>
             <div class="space-y-1">
@@ -57,7 +76,7 @@
                 {{ occurrenceDecisionLabels[item.decision] }}
               </small>
               <small v-if="item.mergedIntoId" class="block text-xs text-muted-foreground">
-                合并至：{{ item.mergedIntoId }}
+                {{ translate('task.scheduleForm.mergedInto', { id: item.mergedIntoId }) }}
               </small>
             </div>
           </TableCell>
@@ -65,12 +84,13 @@
       </TableBody>
     </Table>
     <LoadMoreButton v-if="nextCursor" :disabled="busy" @click="more">
-      加载更多触发记录
+      {{ translate('task.scheduleForm.moreOccurrences') }}
     </LoadMoreButton>
   </section>
 </template>
 <script setup lang="ts">
 import { onMounted } from 'vue'
+import { useLocale } from './messages'
 import type { OccurrenceList, ScheduleOccurrence } from '@aippt/protocol/types'
 import Alert from '@/components/ui/Alert.vue'
 import Badge from '@/components/ui/Badge.vue'
@@ -92,6 +112,7 @@ import TaskLink from './TaskLink.vue'
 
 /** 一条定时规则的触发记录。随规则的编辑抽屉出现，每条规则各是一个实例。 */
 const props = defineProps<{ scheduleId: string; canReadTasks: boolean }>()
+const { translate } = useLocale()
 
 const {
   items: occurrences,
@@ -105,13 +126,15 @@ const {
   // 抽屉只在有读取权限时存在。
   canRead: () => true,
   key: (item) => item.id,
-  failureText: '触发记录读取失败，请重试。',
+  get failureText() {
+    return translate('task.scheduleForm.historyReadFailed')
+  },
   dropOnFailure: isAccessDenied,
   async read(cursor) {
     const path = `/schedules/${props.scheduleId}/occurrences${cursor ? `?cursor=${encodeURIComponent(cursor)}` : ''}`
     const page = (await api.request<OccurrenceList>(path, { schema: 'OccurrenceList' })).data
     if (page.items.some((item) => item.scheduleId !== props.scheduleId))
-      throw new Error('触发记录与当前定时定义不一致。')
+      throw new Error(translate('task.scheduleForm.historyMismatch'))
     return page
   },
 })

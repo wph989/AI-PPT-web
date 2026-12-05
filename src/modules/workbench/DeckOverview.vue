@@ -3,16 +3,22 @@
     <div class="flex flex-wrap items-center justify-between gap-4">
       <div class="flex items-baseline gap-2.5 min-w-0">
         <slot name="heading"
-          ><h2 id="library-title" class="text-lg font-semibold">全部文稿</h2></slot
+          ><h2 id="library-title" class="text-lg font-semibold">
+            {{ translate('decks.all') }}
+          </h2></slot
         >
         <span v-if="!busy && !error && canRead" class="text-xs text-muted-foreground tabular-nums">
-          {{ total === null ? `${items.length} 份` : `共 ${total} 份` }}
+          {{
+            translate(total === null ? 'decks.count' : 'decks.total', {
+              count: total ?? items.length,
+            })
+          }}
         </span>
       </div>
 
       <div class="flex flex-wrap items-center gap-2">
         <form class="deck-search flex items-center gap-1.5" @submit.prevent="list.search">
-          <label class="sr-only" for="deck-search">搜索文稿</label>
+          <label class="sr-only" for="deck-search">{{ translate('decks.search') }}</label>
           <Input
             id="deck-search"
             v-model="draft"
@@ -21,24 +27,28 @@
             :disabled="!canRead"
             clearable
             :maxlength="200"
-            placeholder="搜索文稿标题"
+            :placeholder="translate('decks.searchPlaceholder')"
             @clear="list.search"
           >
             <template #prefix><AppIcon name="search" /></template>
           </Input>
-          <Button type="submit" variant="outline" size="sm" :disabled="!canRead">搜索</Button>
+          <Button type="submit" variant="outline" size="sm" :disabled="!canRead">{{
+            translate('decks.searchAction')
+          }}</Button>
         </form>
 
         <div class="flex flex-wrap items-center gap-1.5">
-          <label class="sr-only" for="deck-status-filter">按状态筛选文稿</label>
+          <label class="sr-only" for="deck-status-filter">{{
+            translate('decks.filterStatus')
+          }}</label>
           <Select
             id="deck-status-filter"
             :model-value="status"
             size="sm"
-            class="deck-status-select w-28"
+            class="deck-status-select w-40"
             :options="statusFilterOptions"
             :disabled="!canRead"
-            placeholder="全部状态"
+            :placeholder="translate('decks.allStatuses')"
             @change="list.selectStatus(String($event ?? ''))"
           />
           <Button
@@ -48,14 +58,14 @@
             :disabled="!canRead"
             @click="list.clearFilters"
           >
-            清空筛选
+            {{ translate('decks.clearFilters') }}
           </Button>
           <Button
             variant="outline"
             size="icon"
             :disabled="busy || !canRead"
-            aria-label="刷新文稿"
-            title="同步最新文稿"
+            :aria-label="translate('decks.refresh')"
+            :title="translate('decks.syncLatest')"
             @click="list.refresh"
           >
             <AppIcon name="refresh" />
@@ -67,20 +77,22 @@
             class="text-destructive border-destructive/40 hover:bg-destructive/10 hover:text-destructive"
             @click="openBatch('purge_all', $event)"
           >
-            清空回收站
+            {{ translate('decks.emptyTrash') }}
           </Button>
           <Button
             variant="outline"
             size="sm"
             :disabled="!canExportRead"
-            :title="canExportRead ? '查看导出与下载记录' : '需要文稿和导出历史读取权限'"
+            :title="
+              canExportRead ? translate('decks.downloadsHint') : translate('decks.exportPermission')
+            "
             data-downloads-trigger
             @click="emit('downloads')"
           >
             <AppIcon name="download" />
-            下载记录
+            {{ translate('decks.downloads') }}
           </Button>
-          <ToggleGroup v-model="layout" label="文稿显示方式" :items="layoutOptions">
+          <ToggleGroup v-model="layout" :label="translate('decks.layout')" :items="layoutOptions">
             <template #item="{ item }">
               <AppIcon :name="item.icon === 'list' ? 'list' : 'grid'" />
               <span>{{ item.label }}</span>
@@ -96,7 +108,7 @@
       role="status"
       class="rounded-xl border border-border bg-secondary px-4 py-3 text-sm text-muted-foreground"
     >
-      当前账号没有个人文稿读取权限。
+      {{ translate('decks.readDenied') }}
     </p>
 
     <div v-else-if="busy && !items.length" class="space-y-4">
@@ -113,18 +125,24 @@
           <Skeleton class="h-3 w-1/3" />
         </div>
       </div>
-      <span role="status" class="block text-sm text-muted-foreground">正在读取文稿…</span>
+      <span role="status" class="block text-sm text-muted-foreground">{{
+        translate('decks.loading')
+      }}</span>
     </div>
 
     <Alert v-else-if="error" tone="error" live-role="alert">
       {{ error }}
       <template #actions>
-        <Button variant="outline" size="sm" @click="list.load">重新读取文稿</Button>
+        <Button variant="outline" size="sm" @click="list.load">{{
+          translate('decks.reload')
+        }}</Button>
       </template>
     </Alert>
 
     <template v-else>
-      <p v-if="busy" class="text-xs text-muted-foreground" role="status">正在读取文稿…</p>
+      <p v-if="busy" class="text-xs text-muted-foreground" role="status">
+        {{ translate('decks.loading') }}
+      </p>
 
       <div
         v-if="rows.length"
@@ -137,10 +155,14 @@
             :disabled="!rows.length || busy"
             @update:model-value="toggleAllPage"
           >
-            {{ selectedIds.length ? `已选 ${selectedIds.length} 份文稿` : '全选本页' }}
+            {{
+              selectedIds.length
+                ? translate('decks.selectionCount', { count: selectedIds.length })
+                : translate('decks.selectPage')
+            }}
           </Checkbox>
           <Button v-if="selectedIds.length" variant="ghost" size="sm" @click="selectedIds = []">
-            取消选择
+            {{ translate('decks.deselect') }}
           </Button>
         </div>
         <div v-if="selectedIds.length" class="flex flex-wrap items-center gap-2">
@@ -150,7 +172,7 @@
             size="sm"
             @click="openBatch('trash', $event)"
           >
-            批量移入回收站
+            {{ translate('decks.batchTrash') }}
           </Button>
           <Button
             v-if="selectedRestoreEligible"
@@ -158,7 +180,7 @@
             size="sm"
             @click="openBatch('restore', $event)"
           >
-            批量恢复
+            {{ translate('decks.batchRestore') }}
           </Button>
           <Button
             v-if="selectedPurgeEligible"
@@ -166,7 +188,7 @@
             size="sm"
             @click="openBatch('purge_selected', $event)"
           >
-            批量永久删除
+            {{ translate('decks.batchPurge') }}
           </Button>
         </div>
       </div>
@@ -175,9 +197,9 @@
         v-if="pendingPurges.length"
         tone="warning"
         live-role="status"
-        aria-label="待核对永久删除请求"
+        :aria-label="translate('decks.pendingPurges')"
       >
-        <p class="mb-2">以下文稿已不在服务器列表中，原删除请求的结果仍待核对。</p>
+        <p class="mb-2">{{ translate('decks.pendingPurgesHint') }}</p>
         <div class="flex flex-wrap gap-2">
           <Button
             v-for="pendingDeck in pendingPurges"
@@ -186,11 +208,13 @@
             size="sm"
             :disabled="!actions.canLifecycle(pendingDeck, 'purge')"
             :title="
-              actions.canLifecycle(pendingDeck, 'purge') ? undefined : '需要文稿删除和任务读取权限'
+              actions.canLifecycle(pendingDeck, 'purge')
+                ? undefined
+                : translate('decks.purgePermission')
             "
             @click="actions.openLifecycle(pendingDeck, 'purge', target($event))"
           >
-            核对永久删除 · {{ pendingDeck.title }}
+            {{ translate('decks.verifyPurge') }} · {{ pendingDeck.title }}
           </Button>
         </div>
       </Alert>
@@ -224,14 +248,16 @@
                 :model-value="selectedIds.includes(row.deck.id)"
                 @update:model-value="toggleDeckSelection(row.deck.id, $event)"
               >
-                <span class="sr-only">选择文稿：{{ row.deck.title }}</span>
+                <span class="sr-only">{{
+                  translate('decks.selectName', { title: row.deck.title })
+                }}</span>
               </Checkbox>
             </div>
             <button
               v-if="row.deck.status !== 'trashed'"
               type="button"
               class="cover-open absolute inset-0 w-full h-full bg-transparent border-0 cursor-pointer disabled:cursor-not-allowed focus-visible:outline-2 focus-visible:outline-inset focus-visible:outline-ring"
-              :aria-label="'打开文稿：' + row.deck.title"
+              :aria-label="translate('decks.openName', { title: row.deck.title })"
               :title="row.openBlocked || undefined"
               :disabled="!!row.openBlocked"
               @click="emit('open', row.deck.id)"
@@ -245,7 +271,7 @@
               </h3>
               <DropdownMenu
                 :data-deck-id="row.deck.id"
-                :label="`文稿操作：${row.deck.title}`"
+                :label="translate('decks.actionsName', { title: row.deck.title })"
                 :items="row.menu"
                 @select="(key, trigger) => actions.selectMenu(row.deck, key, trigger)"
               />
@@ -265,7 +291,9 @@
                 {{ deckStatusLabels[row.deck.status] }}
               </Badge>
               <span class="tabular-nums">{{ formatDate(row.deck.updatedAt) }}</span>
-              <Badge v-if="row.deck.favorite" tone="warning" effect="soft">已收藏</Badge>
+              <Badge v-if="row.deck.favorite" tone="warning" effect="soft">{{
+                translate('decks.favorited')
+              }}</Badge>
             </div>
 
             <div class="mt-auto pt-3 flex flex-wrap items-center gap-2">
@@ -280,20 +308,20 @@
 
             <template v-if="row.deck.status === 'trashed'">
               <p v-if="!row.canRestore" class="mt-2 text-xs text-muted-foreground">
-                当前账号没有恢复此文稿的权限，请联系管理员恢复访问权限。
+                {{ translate('decks.restoreDenied') }}
               </p>
               <p
                 v-if="row.deck.purgeAfter"
                 class="mt-1.5 text-xs text-muted-foreground tabular-nums"
               >
-                预计清理：{{ formatDateTime(row.deck.purgeAfter) }}
+                {{ translate('decks.purgeAt', { date: formatDateTime(row.deck.purgeAfter) }) }}
               </p>
             </template>
             <p
               v-else-if="row.deck.status === 'needs_attention'"
               class="mt-2 text-xs text-[var(--status-warning-fg)]"
             >
-              存在恢复或冲突待核对，请从文稿操作继续。
+              {{ translate('decks.attentionHint') }}
             </p>
           </div>
         </Card>
@@ -313,13 +341,13 @@
                 :indeterminate="selectedIds.length > 0 && !allPageSelected"
                 @update:model-value="toggleAllPage"
               >
-                <span class="sr-only">全选本页文稿</span>
+                <span class="sr-only">{{ translate('decks.selectAllPage') }}</span>
               </Checkbox>
             </TableHead>
-            <TableHead class="min-w-[260px]">演示文稿</TableHead>
-            <TableHead class="w-28">状态</TableHead>
-            <TableHead class="w-44">更新时间</TableHead>
-            <TableHead class="w-64 text-right">操作</TableHead>
+            <TableHead class="min-w-[260px]">{{ translate('decks.presentation') }}</TableHead>
+            <TableHead class="w-28">{{ translate('decks.status') }}</TableHead>
+            <TableHead class="w-44">{{ translate('decks.updatedAt') }}</TableHead>
+            <TableHead class="w-64 text-right">{{ translate('decks.actions') }}</TableHead>
           </TableRow>
         </TableHeader>
         <TableBody>
@@ -334,25 +362,29 @@
                 :model-value="selectedIds.includes(row.deck.id)"
                 @update:model-value="toggleDeckSelection(row.deck.id, $event)"
               >
-                <span class="sr-only">选择文稿：{{ row.deck.title }}</span>
+                <span class="sr-only">{{
+                  translate('decks.selectName', { title: row.deck.title })
+                }}</span>
               </Checkbox>
             </TableCell>
             <TableCell>
               <div class="flex items-center gap-2.5 min-w-0">
                 <DeckTitle :row="row" @open="emit('open', row.deck.id)" />
-                <Badge v-if="row.deck.favorite" tone="warning" effect="soft">已收藏</Badge>
+                <Badge v-if="row.deck.favorite" tone="warning" effect="soft">{{
+                  translate('decks.favorited')
+                }}</Badge>
               </div>
               <p
                 v-if="row.deck.status === 'trashed' && row.deck.purgeAfter"
                 class="mt-1 text-xs text-muted-foreground tabular-nums"
               >
-                预计清理：{{ formatDateTime(row.deck.purgeAfter) }}
+                {{ translate('decks.purgeAt', { date: formatDateTime(row.deck.purgeAfter) }) }}
               </p>
               <p
                 v-else-if="row.deck.status === 'needs_attention'"
                 class="mt-1 text-xs text-[var(--status-warning-fg)]"
               >
-                存在恢复或冲突待核对，请从文稿操作继续。
+                {{ translate('decks.attentionHint') }}
               </p>
             </TableCell>
             <TableCell class="whitespace-nowrap">
@@ -375,7 +407,7 @@
                 />
                 <DropdownMenu
                   :data-deck-id="row.deck.id"
-                  :label="`文稿操作：${row.deck.title}`"
+                  :label="translate('decks.actionsName', { title: row.deck.title })"
                   :items="row.menu"
                   @select="(key, trigger) => actions.selectMenu(row.deck, key, trigger)"
                 />
@@ -383,7 +415,7 @@
                   v-if="row.deck.status === 'trashed' && !row.canRestore"
                   class="text-xs text-muted-foreground"
                 >
-                  无恢复权限
+                  {{ translate('decks.noRestorePermission') }}
                 </span>
               </div>
             </TableCell>
@@ -395,17 +427,10 @@
         v-else
         :title="
           query
-            ? '没有匹配的演示文稿'
+            ? translate('decks.noMatch')
             : status
-              ? '暂无' + deckStatusLabels[status] + '文稿'
-              : '还没有演示文稿'
-        "
-        :description="
-          query
-            ? '试试其他名称，或清空搜索。'
-            : status
-              ? '切换筛选状态查看其他文稿。'
-              : '在上方输入主题，或导入已有 .pptx 文件开始。'
+              ? translate('decks.emptyStatus', { status: deckStatusLabels[status] })
+              : translate('decks.empty')
         "
       >
         <template v-if="!query && !status" #actions>
@@ -414,10 +439,10 @@
             variant="outline"
             size="sm"
             :disabled="!canRead"
-            :title="canRead ? undefined : '当前账号没有个人文稿读取权限'"
+            :title="canRead ? undefined : translate('decks.readPermission')"
             @click="emit('chooseImport', $event)"
           >
-            导入已修改的 PPTX
+            {{ translate('decks.importEdited') }}
           </Button>
         </template>
       </EmptyState>
@@ -474,6 +499,8 @@
   </div>
 </template>
 <script setup lang="ts">
+import { translate } from './messages'
+
 import { computed, defineAsyncComponent, nextTick, onMounted, ref, shallowRef, watch } from 'vue'
 import type { Deck } from '@aippt/protocol/types'
 import Alert from '@/components/ui/Alert.vue'
@@ -515,7 +542,12 @@ const emit = defineEmits<{
 const DeckCover = defineAsyncComponent(() => import('./DeckCover.vue'))
 
 const statusFilterOptions = computed(() => [
-  { label: '全部状态', value: '' },
+  {
+    get label() {
+      return translate('decks.allStatuses')
+    },
+    value: '',
+  },
   ...(Object.entries(deckStatusLabels) as [Deck['status'], string][]).map(([value, label]) => ({
     label,
     value,
@@ -523,8 +555,20 @@ const statusFilterOptions = computed(() => [
 ])
 
 const layoutOptions = [
-  { value: 'cards', label: '卡片', icon: 'grid' },
-  { value: 'list', label: '列表', icon: 'list' },
+  {
+    value: 'cards',
+    get label() {
+      return translate('decks.cards')
+    },
+    icon: 'grid',
+  },
+  {
+    value: 'list',
+    get label() {
+      return translate('decks.list')
+    },
+    icon: 'list',
+  },
 ]
 
 const list = useDeckList()

@@ -1,3 +1,4 @@
+import { translate } from './messages'
 import { computed, nextTick, onBeforeUnmount, provide, reactive, ref, shallowRef, watch } from 'vue'
 import type { DocumentModel } from '@aippt/protocol/types'
 import { useSnapshotStore } from '@/store'
@@ -55,7 +56,7 @@ export function useEditorSaving(doc: EditorDocument, sync: EditorSync, onChanged
     try {
       await doc.capture()
       if (doc.unsavedView)
-        throw new Error(doc.error || '当前编辑尚未完成安全映射，请保留本地视图。')
+        throw new Error(doc.error || translate('当前编辑尚未完成安全映射，请保留本地视图。'))
       if (!queue.pendingEdits) return
       await queue.flush()
       if (!doc.eligible()) return
@@ -69,7 +70,8 @@ export function useEditorSaving(doc: EditorDocument, sync: EditorSync, onChanged
         doc.syncState()
         saveFailed.value = true
         conflict.value = queue.conflict
-        doc.error = failure instanceof Error ? failure.message : '自动保存失败，请核对原保存请求。'
+        doc.error =
+          failure instanceof Error ? failure.message : translate('自动保存失败，请核对原保存请求。')
       }
     } finally {
       doc.autoSaving = false
@@ -96,7 +98,7 @@ export function useEditorSaving(doc: EditorDocument, sync: EditorSync, onChanged
     try {
       // 结束富文本动作后捕获完整视图；手工保存与自动落盘只共用一个队列，不重复提交。
       await doc.settleInput()
-      if (doc.unsavedView) throw new Error('当前编辑尚未完成安全映射，请保留本地视图。')
+      if (doc.unsavedView) throw new Error(translate('当前编辑尚未完成安全映射，请保留本地视图。'))
       const queue = doc.queue
       if (!queue) return
       const recoveringHistory = doc.historyPending
@@ -105,11 +107,11 @@ export function useEditorSaving(doc: EditorDocument, sync: EditorSync, onChanged
         const version = await queue.saveVersion()
         if (!doc.eligible()) return
         confirmed = version.snapshot.model
-        doc.notice = '已保存完整历史版本，可用于正式导出与恢复。'
+        doc.notice = translate('已保存完整历史版本，可用于正式导出与恢复。')
       } else {
         confirmed = await queue.flush()
         if (!doc.eligible()) return
-        doc.notice = '正文已由服务器确认。'
+        doc.notice = translate('正文已由服务器确认。')
       }
       doc.syncState()
       if (recoveringHistory) {
@@ -125,7 +127,8 @@ export function useEditorSaving(doc: EditorDocument, sync: EditorSync, onChanged
         doc.syncState()
         saveFailed.value = true
         conflict.value = doc.queue?.conflict ?? null
-        doc.error = failure instanceof Error ? failure.message : '保存结果尚未确认，请核对原请求。'
+        doc.error =
+          failure instanceof Error ? failure.message : translate('保存结果尚未确认，请核对原请求。')
       }
     } finally {
       doc.busy = false
@@ -182,13 +185,16 @@ export function useEditorSaving(doc: EditorDocument, sync: EditorSync, onChanged
       // 历史回执会改变对象修订，必须在重新显示权威画布后才允许下一次编辑。
       doc.historyViewPending = true
       await doc.replaceCleanView(model, undisturbed)
-      doc.notice = kind === 'undo' ? '已撤销原操作，范围外内容保持。' : '已重做原操作。'
+      doc.notice =
+        kind === 'undo' ? translate('已撤销原操作，范围外内容保持。') : translate('已重做原操作。')
       onChanged()
     } catch (failure) {
       if (!(await doc.revoke(failure)) && doc.eligible()) {
         doc.syncState()
         doc.error =
-          failure instanceof Error ? failure.message : '操作结果尚未确认，请核对原保存请求。'
+          failure instanceof Error
+            ? failure.message
+            : translate('操作结果尚未确认，请核对原保存请求。')
       }
     } finally {
       doc.busy = false
@@ -212,17 +218,18 @@ export function useEditorSaving(doc: EditorDocument, sync: EditorSync, onChanged
     try {
       await doc.settled()
       // 比较后又发生的输入须重新比较；队列只允许放弃明确未发送或已拒绝的操作。
-      if (doc.unsavedView) throw new Error('草稿已变化，请重新保存并比较冲突内容。')
+      if (doc.unsavedView) throw new Error(translate('草稿已变化，请重新保存并比较冲突内容。'))
       await queue.discardConflict(comparedLocal)
       if (!doc.eligible()) return
       conflict.value = null
       saveFailed.value = false
       doc.dropView()
       doc.syncState()
-      doc.notice = '本地未保存修改已放弃，正在读取服务器内容。'
+      doc.notice = translate('本地未保存修改已放弃，正在读取服务器内容。')
     } catch (failure) {
       if (!(await doc.revoke(failure)) && doc.eligible())
-        doc.error = failure instanceof Error ? failure.message : '冲突恢复失败，原草稿已保留。'
+        doc.error =
+          failure instanceof Error ? failure.message : translate('冲突恢复失败，原草稿已保留。')
     } finally {
       doc.busy = false
     }

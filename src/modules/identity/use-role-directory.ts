@@ -1,3 +1,4 @@
+import { translate } from './messages'
 import { computed, reactive, ref } from 'vue'
 import type { Permission, PermissionList, Role, RoleInput, RoleList } from '@aippt/protocol/types'
 import { api } from '../shared/api'
@@ -75,7 +76,7 @@ export function useRoleDirectory(page: IdentityPage) {
     const body: RoleInput = { ...input, permissionIds: [...input.permissionIds] },
       key = crypto.randomUUID()
     await page.create({
-      blocked: () => (canManage.value ? '' : '当前账号已没有角色管理权限，无法重试这次创建'),
+      blocked: () => (canManage.value ? '' : translate('identity.roleCreateDenied')),
       send: () =>
         api.request<Role>('/roles', {
           method: 'POST',
@@ -85,7 +86,7 @@ export function useRoleDirectory(page: IdentityPage) {
         }),
       async done() {
         created()
-        page.notice = '自定义角色已创建'
+        page.setNotice(() => translate('identity.roleCreated'))
         showFirstPage(await readRoles())
       },
     })

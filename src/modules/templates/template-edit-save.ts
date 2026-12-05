@@ -1,3 +1,4 @@
+import { translate } from './messages'
 import type { Dexie, Table } from 'dexie'
 import { recoveryDatabase } from '../shared/recovery-storage'
 import type { Accepted, NewTemplateVersion, Template } from '@aippt/protocol/types'
@@ -29,7 +30,6 @@ const getDatabase = recoveryDatabase<
   database.version(1).stores({ saves: '[ownerId+templateId], ownerId' })
 })
 
-const mismatch = '本地模板保存记录与当前账号、模板或原件不一致。'
 /** 记录的归属、请求身份和原件登记是否自洽。不读原件内容：摘要只在从本机读回时核对。 */
 function inspect(state: TemplateEditSave, ownerId: string, templateId: string) {
   if (
@@ -45,7 +45,7 @@ function inspect(state: TemplateEditSave, ownerId: string, templateId: string) {
     state.input.purpose !== 'template' ||
     state.input.mimeType !== templateMime
   )
-    throw new Error(mismatch)
+    throw new Error(translate('templates.detail.saveRecordMismatch'))
   if (
     state.command &&
     (publicValidator.check('NewTemplateVersion', state.command.body).length ||
@@ -53,28 +53,29 @@ function inspect(state: TemplateEditSave, ownerId: string, templateId: string) {
       !state.command.body.replacementAssetId ||
       !/^"[1-9]\d*"$/.test(state.command.etag))
   )
-    throw new Error('本地模板版本请求与原操作不一致。')
+    throw new Error(translate('templates.detail.versionRequestMismatch'))
   if (
     state.accepted &&
     (!state.command || publicValidator.check('Accepted', state.accepted).length)
   )
-    throw new Error('本地模板保存回执无效。')
+    throw new Error(translate('templates.detail.invalidSaveReceipt'))
 }
 export async function saveTemplateEdit(state: TemplateEditSave, valid: () => boolean) {
   // 保存流程每走一步都要落盘。内存里的原件在生成时已经算过摘要，这里不再重读整份文件。
   inspect(state, state.ownerId, state.templateId)
   await getDatabase().transaction('rw', getDatabase().saves, async () => {
-    if (!valid()) throw new Error('模板保存资格已变化。')
+    if (!valid()) throw new Error(translate('templates.detail.saveAccessChanged'))
     await getDatabase().saves.put(structuredClone(state))
     // 与登出清理串行，迟到的文件生成或上传响应不能重新留下私有模板。
-    if (!valid()) throw new Error('模板保存资格已变化。')
+    if (!valid()) throw new Error(translate('templates.detail.saveAccessChanged'))
   })
 }
 export async function readTemplateEdit(ownerId: string, templateId: string) {
   const state = await getDatabase().saves.get([ownerId, templateId])
   if (!state) return null
   inspect(state, ownerId, templateId)
-  if ((await fileSha256(state.blob)) !== state.input.sha256) throw new Error(mismatch)
+  if ((await fileSha256(state.blob)) !== state.input.sha256)
+    throw new Error(translate('templates.detail.saveRecordMismatch'))
   return state
 }
 export const removeTemplateEdit = (ownerId: string, templateId: string) =>
@@ -94,7 +95,7 @@ export async function resumeTemplateEdit(
   progress: (message: string) => void
 ): Promise<Accepted | null> {
   const check = () => {
-    if (!valid()) throw new Error('模板保存资格已变化。')
+    if (!valid()) throw new Error(translate('templates.detail.saveAccessChanged'))
   }
   const save = async () => {
     check()
@@ -103,7 +104,7 @@ export async function resumeTemplateEdit(
   }
   check()
   if (state.accepted) return state.accepted
-  if (state.rejected) throw new Error('模板版本保存已被拒绝，请结束本次请求后重试。')
+  if (state.rejected) throw new Error(translate('templates.detail.saveRejected'))
   const workspaceId = state.input.workspaceId ?? undefined
   let assetId: string | null
   try {
@@ -133,7 +134,7 @@ export async function resumeTemplateEdit(
       data.visibility !== state.input.visibility ||
       !etag
     )
-      throw new Error('模板归属或修订已变化，请重新打开模板核对。')
+      throw new Error(translate('templates.detail.saveConflict'))
     state.command = {
       body: { sourceVersionId: state.sourceVersionId, replacementAssetId: assetId },
       etag,
@@ -141,11 +142,11 @@ export async function resumeTemplateEdit(
     await save()
   }
   if (state.command.body.replacementAssetId !== assetId)
-    throw new Error('新版本原件与原上传不一致。')
+    throw new Error(translate('templates.detail.newFileMismatch'))
   const previouslyAttempted = state.attempted === true
   state.attempted = true
   await save()
-  progress('正在保存新的模板版本…')
+  progress(translate('templates.detail.savingVersion'))
   try {
     const { data } = await api.request<Accepted>(`/templates/${state.templateId}/versions`, {
       method: 'POST',

@@ -16,7 +16,10 @@
     <component :is="titleTag" class="text-base font-semibold text-foreground">
       {{ title }}
     </component>
-    <p v-if="description" class="mt-1.5 max-w-md text-sm leading-relaxed text-muted-foreground">
+    <p
+      v-if="description"
+      class="mt-1.5 max-w-md text-control leading-relaxed text-muted-foreground"
+    >
       {{ description }}
     </p>
     <div v-if="$slots.actions" class="mt-5 flex flex-wrap items-center justify-center gap-2.5">

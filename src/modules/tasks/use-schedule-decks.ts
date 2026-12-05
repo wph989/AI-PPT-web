@@ -1,18 +1,19 @@
+import { translate, type MessageKey } from './messages'
 import { computed, reactive, ref, shallowRef, watch } from 'vue'
 import type { Deck, DeckList, DocumentModel, WorkspaceSnapshot } from '@aippt/protocol/types'
 import { api, isAccessDenied } from '../shared/api'
 import { useAppendList } from '../shared/cursor-list'
 
 type ElementKind = DocumentModel['pages'][number]['elements'][number]['kind']
-const elementKindLabels: Record<ElementKind, string> = {
-  text: '文本',
-  shape: '形状',
-  connector: '连接线',
-  image: '图片',
-  table: '表格',
-  chart: '图表',
-  group: '组合',
-  preserved: '保留对象',
+const elementKindLabels: Record<ElementKind, MessageKey> = {
+  text: 'task.scheduleForm.element.text',
+  shape: 'task.scheduleForm.element.shape',
+  connector: 'task.scheduleForm.element.connector',
+  image: 'task.scheduleForm.element.image',
+  table: 'task.scheduleForm.element.table',
+  chart: 'task.scheduleForm.element.chart',
+  group: 'task.scheduleForm.element.group',
+  preserved: 'task.scheduleForm.element.preserved',
 }
 
 /** 一份文稿里可以选作定时任务目标的页面和对象，按放映顺序排列。 */
@@ -24,10 +25,19 @@ function toOutline(model: DocumentModel): DeckOutline {
   return {
     pages: model.slideOrder.map((id, index) => ({
       id,
-      label: `第 ${index + 1} 页`,
+      // 清单会被缓存，标签在读取时翻译，切换语言无需重新请求文稿。
+      get label() {
+        return translate('task.scheduleForm.pageLabel', { page: index + 1 })
+      },
       objects: (pages.get(id)?.elements ?? []).map((element, position) => ({
         id: element.elementId,
-        label: `第 ${index + 1} 页 · 第 ${position + 1} 个对象（${elementKindLabels[element.kind]}）`,
+        get label() {
+          return translate('task.scheduleForm.objectLabel', {
+            page: index + 1,
+            object: position + 1,
+            kind: translate(elementKindLabels[element.kind]),
+          })
+        },
       })),
     })),
   }
@@ -41,7 +51,9 @@ export function useScheduleDecks(canRead: () => boolean) {
   const list = useAppendList<Deck>({
     canRead,
     key: (deck) => deck.id,
-    failureText: '文稿列表读取失败',
+    get failureText() {
+      return translate('task.scheduleForm.deckListReadFailed')
+    },
     dropOnFailure: isAccessDenied,
     async read(cursor) {
       const path = `/decks${cursor ? `?cursor=${encodeURIComponent(cursor)}` : ''}`

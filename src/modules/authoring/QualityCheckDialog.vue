@@ -9,21 +9,24 @@
   >
     <header class="flex items-start justify-between gap-4 pb-4 border-b border-border">
       <div>
-        <h2
+        <DialogTitle
+          as="h2"
           id="quality-check-title"
           tabindex="-1"
           class="text-lg font-semibold text-foreground focus:outline-none"
         >
-          检查已保存版本
-        </h2>
-        <p class="mt-0.5 text-xs text-muted-foreground">当前已保存版本 · 整份文稿</p>
+          {{ translate('quality.title') }}
+        </DialogTitle>
+        <p class="mt-0.5 text-xs text-muted-foreground">{{ translate('quality.savedDeck') }}</p>
       </div>
-      <Button variant="outline" size="sm" :disabled="busy" @click="close">关闭</Button>
+      <Button variant="outline" size="sm" :disabled="busy" @click="close">{{
+        translate('quality.close')
+      }}</Button>
     </header>
 
     <div class="flex-1 min-h-0 overflow-y-auto py-4 space-y-4">
       <p class="text-xs text-muted-foreground leading-relaxed">
-        检查结果只针对当前已保存版本，后续编辑不会覆盖这次结果。检查期间不会修改正文。
+        {{ translate('quality.description') }}
       </p>
       <Alert v-if="error" tone="error">{{ error }}</Alert>
       <p v-if="notice" role="status" class="text-xs text-[var(--status-success-fg)]">
@@ -32,7 +35,9 @@
 
       <form v-if="!accepted" class="space-y-4" @submit.prevent="submit">
         <fieldset class="space-y-3 border-0 p-0 m-0" :disabled="busy || !!pending || !canSubmit">
-          <legend class="text-sm font-medium text-foreground mb-2">检查项目</legend>
+          <legend class="text-sm font-medium text-foreground mb-2">
+            {{ translate('quality.categories') }}
+          </legend>
           <div class="grid gap-2.5">
             <Checkbox
               v-for="item in checkOptions"
@@ -50,23 +55,31 @@
           </div>
         </fieldset>
         <footer class="flex items-center justify-between gap-3 pt-2 border-t border-border/70">
-          <span class="text-xs text-muted-foreground">至少选择一项检查。</span>
+          <span class="text-xs text-muted-foreground">{{ translate('quality.selectOne') }}</span>
           <Button
             type="submit"
             :loading="busy"
             :disabled="busy || !checks.length || !canSubmit"
             :title="submitReason || undefined"
           >
-            {{ busy ? '正在提交…' : pending ? '核对原检查请求' : '开始检查' }}
+            {{
+              busy
+                ? translate('quality.submitting')
+                : pending
+                  ? translate('quality.reconcile')
+                  : translate('quality.start')
+            }}
           </Button>
         </footer>
         <section
           v-if="canAccess && (history.items.length || history.busy || history.error)"
           class="space-y-2.5 border-t border-border pt-4"
-          aria-label="过往内容检查记录"
+          :aria-label="translate('quality.history')"
         >
           <div class="flex items-center justify-between gap-2">
-            <h3 class="text-sm font-semibold text-foreground">过往检查记录</h3>
+            <h3 class="text-sm font-semibold text-foreground">
+              {{ translate('quality.historyHeading') }}
+            </h3>
             <Button
               type="button"
               variant="ghost"
@@ -74,7 +87,7 @@
               :disabled="history.busy || !canAccess"
               @click="history.reload()"
             >
-              刷新历史
+              {{ translate('quality.refreshHistory') }}
             </Button>
           </div>
           <Alert v-if="history.error" tone="error">{{ history.error }}</Alert>
@@ -82,7 +95,7 @@
             v-else-if="history.busy && !history.items.length"
             class="text-xs text-muted-foreground"
           >
-            正在加载检查历史…
+            {{ translate('quality.loadingHistory') }}
           </p>
           <ul v-if="history.items.length" class="space-y-2 text-xs">
             <li
@@ -92,8 +105,9 @@
             >
               <div class="space-y-0.5">
                 <span class="font-medium text-foreground">
-                  {{ statusName(entry.status) }} · {{ entry.findingCount }} 项问题
-                  <template v-if="entry.stale">（已过期）</template>
+                  {{ statusName(entry.status) }} ·
+                  {{ translate('quality.findingCount', { count: entry.findingCount }) }}
+                  <template v-if="entry.stale">{{ translate('quality.stale') }}</template>
                 </span>
                 <p v-if="entry.createdAt" class="text-muted-foreground tabular-nums">
                   {{ formatDateTime(entry.createdAt) }}
@@ -106,7 +120,7 @@
                 :disabled="busy || !!pending"
                 @click="openHistoryCheck(entry)"
               >
-                查看结果
+                {{ translate('quality.viewResult') }}
               </Button>
             </li>
           </ul>
@@ -115,7 +129,7 @@
             :disabled="history.busy"
             @click="history.more()"
           >
-            加载更多检查记录
+            {{ translate('quality.loadMoreHistory') }}
           </LoadMoreButton>
         </section>
       </form>
@@ -124,22 +138,24 @@
         <div class="flex items-center justify-between gap-3">
           <div>
             <h3 class="text-base font-semibold text-foreground">
-              {{ result ? statusName(result.status) : '检查任务已受理' }}
+              {{ result ? statusName(result.status) : translate('quality.accepted') }}
             </h3>
-            <p class="text-xs text-muted-foreground font-mono">任务 {{ accepted.taskId }}</p>
+            <p class="text-xs text-muted-foreground font-mono">
+              {{ translate('quality.task', { id: accepted.taskId }) }}
+            </p>
           </div>
           <div class="flex flex-wrap items-center gap-2">
             <Button variant="ghost" size="sm" :disabled="busy || !!pending" @click="returnToSetup">
-              发起新的检查
+              {{ translate('quality.newCheck') }}
             </Button>
             <Button variant="outline" size="sm" :disabled="busy || !canRead" @click="readResult()">
-              {{ busy ? '正在读取…' : '刷新结果' }}
+              {{ busy ? translate('quality.reading') : translate('quality.refreshResult') }}
             </Button>
           </div>
         </div>
 
         <Alert v-if="result?.stale" tone="info" live-role="status">
-          这次结果对应旧版本，当前正文已有新保存内容，请重新发起检查。
+          {{ translate('quality.oldVersion') }}
         </Alert>
 
         <dl
@@ -147,25 +163,29 @@
           class="grid grid-cols-2 sm:grid-cols-4 gap-3 rounded-xl border border-border bg-secondary p-3.5 text-center"
         >
           <div>
-            <dt class="text-xs text-muted-foreground">问题总数</dt>
+            <dt class="text-xs text-muted-foreground">{{ translate('quality.totalFindings') }}</dt>
             <dd class="mt-0.5 text-lg font-semibold tabular-nums text-foreground">
               {{ result.findingCount }}
             </dd>
           </div>
           <div>
-            <dt class="text-xs text-muted-foreground">阻断问题</dt>
+            <dt class="text-xs text-muted-foreground">
+              {{ translate('quality.blockingFindings') }}
+            </dt>
             <dd class="mt-0.5 text-lg font-semibold tabular-nums text-destructive">
               {{ result.blockingCount }}
             </dd>
           </div>
           <div>
-            <dt class="text-xs text-muted-foreground">已完成项目</dt>
+            <dt class="text-xs text-muted-foreground">
+              {{ translate('quality.completedChecks') }}
+            </dt>
             <dd class="mt-0.5 text-lg font-semibold tabular-nums text-foreground">
               {{ result.completedChecks.length }}
             </dd>
           </div>
           <div>
-            <dt class="text-xs text-muted-foreground">失败项目</dt>
+            <dt class="text-xs text-muted-foreground">{{ translate('quality.failedChecks') }}</dt>
             <dd class="mt-0.5 text-lg font-semibold tabular-nums text-foreground">
               {{ result.failedChecks.length }}
             </dd>
@@ -185,7 +205,7 @@
               <span class="text-foreground">{{ finding.message }}</span>
             </div>
             <p v-if="finding.suggestion" class="text-xs text-muted-foreground">
-              建议：{{ finding.suggestion }}
+              {{ translate('quality.suggestion', { suggestion: finding.suggestion }) }}
             </p>
             <div class="flex items-center justify-between gap-2 pt-1">
               <span class="text-xs text-muted-foreground">{{
@@ -198,7 +218,7 @@
                 :disabled="busy || !canAccess || !canLocate"
                 @click="locate(finding)"
               >
-                查看位置
+                {{ translate('quality.viewLocation') }}
               </Button>
             </div>
           </li>
@@ -212,22 +232,22 @@
           :disabled="busy"
           @click="showAllFindings = true"
         >
-          展开全部问题（{{ result.findings.length }}）
+          {{ translate('quality.expandFindings', { count: result.findings.length }) }}
         </Button>
         <p
           v-else-if="result?.status === 'completed' && result.findingCount === 0"
           class="text-xs text-muted-foreground"
         >
-          当前版本没有返回内容问题。
+          {{ translate('quality.noFindings') }}
         </p>
         <p
           v-else-if="result?.status === 'completed' && !result.findings?.length"
           class="text-xs text-muted-foreground"
         >
-          已发现 {{ result.findingCount }} 条问题，但详情暂未随摘要返回，请刷新结果。
+          {{ translate('quality.missingDetails', { count: result.findingCount }) }}
         </p>
         <Alert v-if="result?.error" tone="error">{{ result.error.message }}</Alert>
-        <p class="text-xs text-muted-foreground">检查结果可在任务中心继续查看任务状态。</p>
+        <p class="text-xs text-muted-foreground">{{ translate('quality.taskCenterHint') }}</p>
       </section>
     </div>
   </Dialog>
@@ -238,11 +258,13 @@
     class="quality-return fixed bottom-12 right-6 z-40 border-[var(--status-brand-border)] shadow-[0_8px_24px_rgba(0,0,0,0.08)]"
     @click="reopen"
   >
-    返回检查结果（{{ result?.findingCount ?? 0 }}）
+    {{ translate('quality.returnResults', { count: result?.findingCount ?? 0 }) }}
   </Button>
 </template>
 
 <script setup lang="ts">
+import { DialogTitle } from 'reka-ui'
+import { translate } from './quality-messages'
 import Alert from '@/components/ui/Alert.vue'
 import Button from '@/components/ui/Button.vue'
 import Checkbox from '@/components/ui/Checkbox.vue'
@@ -306,14 +328,42 @@ const ownerId = session.me?.user.id ?? ''
 
 type Check = QualityInput['checks'][number]
 const checkOptions: Array<{ value: Check; label: string; description: string }> = [
-  { value: 'narrative', label: '叙事结构', description: '检查标题、层次和重复表达。' },
-  { value: 'terminology', label: '术语与单位', description: '检查术语、数字和单位是否一致。' },
-  { value: 'evidence', label: '证据支持', description: '检查关键结论是否有可追溯来源。' },
+  {
+    value: 'narrative',
+    get label() {
+      return translate('quality.narrative')
+    },
+    get description() {
+      return translate('quality.narrativeDescription')
+    },
+  },
+  {
+    value: 'terminology',
+    get label() {
+      return translate('quality.terminology')
+    },
+    get description() {
+      return translate('quality.terminologyDescription')
+    },
+  },
+  {
+    value: 'evidence',
+    get label() {
+      return translate('quality.evidence')
+    },
+    get description() {
+      return translate('quality.evidenceDescription')
+    },
+  },
   // 该项执行原生文稿结构校验，说明必须与服务端能力一致，避免承诺语义冲突检查。
   {
     value: 'consistency',
-    label: '结构一致性',
-    description: '检查页面、对象及表格和图表的数据关系。',
+    get label() {
+      return translate('quality.consistency')
+    },
+    get description() {
+      return translate('quality.consistencyDescription')
+    },
   },
 ]
 const allChecks = checkOptions.map((item) => item.value)
@@ -356,7 +406,9 @@ const history = reactive(
   useAppendList<QualityCheck>({
     canRead: () => canAccess.value,
     key: (item) => item.id,
-    failureText: '历史检查记录读取失败。',
+    get failureText() {
+      return translate('quality.historyReadFailed')
+    },
     dropOnFailure: isAccessDenied,
     async read(cursor) {
       const { data } = await api.request<QualityCheckList>(
@@ -398,8 +450,8 @@ function returnToSetup() {
   if (canAccess.value) void history.reload()
 }
 const submitReason = computed(() => {
-  if (!canSubmit.value) return '需要内容检查权限'
-  return checks.value.length ? '' : '至少选择一项检查'
+  if (!canSubmit.value) return translate('quality.permission')
+  return checks.value.length ? '' : translate('quality.selectRequired')
 })
 const visibleFindings = computed(() => {
   const findings = result.value?.findings ?? []
@@ -408,17 +460,39 @@ const visibleFindings = computed(() => {
 
 function statusName(status: QualityCheck['status']) {
   return {
-    queued: '排队等待检查',
-    running: '正在检查',
-    completed: '检查完成',
-    partial: '部分完成',
-    failed: '检查失败',
-    canceled: '检查已取消',
+    get queued() {
+      return translate('quality.status.queued')
+    },
+    get running() {
+      return translate('quality.status.running')
+    },
+    get completed() {
+      return translate('quality.status.completed')
+    },
+    get partial() {
+      return translate('quality.status.partial')
+    },
+    get failed() {
+      return translate('quality.status.failed')
+    },
+    get canceled() {
+      return translate('quality.status.canceled')
+    },
   }[status]
 }
 
 function severityName(severity: 'info' | 'warning' | 'blocking') {
-  return { info: '提示', warning: '建议', blocking: '阻断' }[severity]
+  return {
+    get info() {
+      return translate('quality.severity.info')
+    },
+    get warning() {
+      return translate('quality.severity.warning')
+    },
+    get blocking() {
+      return translate('quality.severity.blocking')
+    },
+  }[severity]
 }
 
 watch(canAccess, (allowed) => {
@@ -432,7 +506,7 @@ watch(canAccess, (allowed) => {
   showAllFindings.value = false
   busy.value = false
   notice.value = ''
-  error.value = '当前账号没有读取检查结果的权限，请恢复权限后刷新原检查。'
+  error.value = translate('quality.readDenied')
 })
 
 async function readResult(quiet = false) {
@@ -466,10 +540,10 @@ async function readResult(quiet = false) {
       } else delay = 5000
       error.value =
         failure instanceof ApiError && failure.status === 403
-          ? '当前账号没有读取检查结果的权限。'
+          ? translate('quality.resultReadDenied')
           : failure instanceof Error
             ? failure.message
-            : '检查结果读取失败，请稍后重试。'
+            : translate('quality.resultReadFailed')
     }
   } finally {
     if (current === generation && active.value) {
@@ -483,7 +557,7 @@ async function readResult(quiet = false) {
 async function submit() {
   if (busy.value || !checks.value.length || !canSubmit.value) return
   if (!ownerId) {
-    error.value = '当前账号身份已变化，请关闭弹窗后重新进入。'
+    error.value = translate('quality.identityChanged')
     return
   }
   let request = pending.value
@@ -505,7 +579,8 @@ async function submit() {
       saveQualityCheckRequest(request, () => active.value)
       pending.value = request
     } catch (failure) {
-      error.value = failure instanceof Error ? failure.message : '检查请求未能保存，已停止提交。'
+      error.value =
+        failure instanceof Error ? failure.message : translate('quality.requestNotSaved')
       return
     }
   }
@@ -525,12 +600,12 @@ async function submit() {
     pending.value = null
     showAllFindings.value = false
     // 受理说明会持续保留；进度由实时结果标题表达，避免终态仍显示正在读取。
-    notice.value = '检查已受理。'
+    notice.value = translate('quality.acceptedNotice')
     try {
       removeQualityCheckRequest(request)
     } catch {
       // 已受理回执优先保留在界面；清理失败只会让同键重放再次取得同一任务。
-      notice.value += ' 本地恢复记录暂未清理，请检查浏览器存储。'
+      notice.value += ` ${translate('quality.recoveryCleanupFailed')}`
     }
   } catch (failure) {
     if (current !== generation || !canAccess.value) return
@@ -539,14 +614,13 @@ async function submit() {
       try {
         removeQualityCheckRequest(request)
         pending.value = null
-        notice.value = '原检查请求已被明确拒绝，可修改检查项后重新提交。'
+        notice.value = translate('quality.rejectedNotice')
       } catch {
-        notice.value = '原检查请求已被明确拒绝，但本地恢复记录清理失败。'
+        notice.value = translate('quality.rejectedCleanupFailed')
       }
     }
     if (active.value)
-      error.value =
-        failure instanceof Error ? failure.message : '检查未受理，请保留当前版本后重试。'
+      error.value = failure instanceof Error ? failure.message : translate('quality.notAccepted')
   } finally {
     if (current === generation && active.value) busy.value = false
   }
@@ -570,9 +644,10 @@ onMounted(() => {
     if (!saved) return
     checks.value = [...saved.body.checks]
     pending.value = saved
-    notice.value = '上次检查请求的结果尚未确认，将使用原请求身份继续核对。'
+    notice.value = translate('quality.pendingNotice')
   } catch (failure) {
-    error.value = failure instanceof Error ? failure.message : '本地内容检查恢复记录读取失败。'
+    error.value =
+      failure instanceof Error ? failure.message : translate('quality.recoveryReadFailed')
   }
 })
 

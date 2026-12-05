@@ -7,13 +7,17 @@
       :aria-label="ariaLabel"
       :class="
         cn(
-          'inline-flex items-center justify-between gap-2 rounded-md border border-input bg-card px-3 text-sm text-foreground transition-[border-color,box-shadow] duration-[140ms] ease-[var(--ease-apple)] hover:border-[#B8B8C0] focus:not(:focus-visible):outline-none focus-visible:outline-2 focus-visible:outline-ring focus-visible:outline-offset-2 focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/15 disabled:cursor-not-allowed disabled:border-border disabled:bg-[var(--disabled-bg)] disabled:text-[var(--disabled-text)] cursor-pointer data-[placeholder]:text-muted-foreground',
-          size === 'sm' ? 'min-h-8 text-xs px-2.5' : 'min-h-9',
+          'inline-flex min-h-10 items-center justify-between gap-2 rounded-md border border-input bg-card px-3 text-control text-foreground transition-[border-color,box-shadow] duration-[140ms] ease-[var(--ease-apple)] hover:border-[var(--field-border-hover)] focus:not(:focus-visible):outline-none focus-visible:outline-2 focus-visible:outline-ring focus-visible:outline-offset-2 focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/15 disabled:cursor-not-allowed disabled:border-border disabled:bg-[var(--disabled-bg)] disabled:text-[var(--disabled-text)] cursor-pointer data-[placeholder]:text-muted-foreground',
+          size === 'sm' && 'min-h-8 text-supporting px-2.5',
           props.class
         )
       "
     >
-      <SelectValue :placeholder="placeholder" class="truncate text-left" />
+      <SelectValue
+        :placeholder="placeholder ?? translate('select.placeholder')"
+        class="truncate text-left"
+        >{{ selectedLabel ?? placeholder ?? translate('select.placeholder') }}</SelectValue
+      >
       <ChevronDown class="size-3.5 shrink-0 text-muted-foreground" aria-hidden="true" />
     </SelectTrigger>
 
@@ -29,7 +33,7 @@
             :key="item.internalValue"
             :value="item.internalValue"
             :disabled="item.disabled"
-            class="relative flex w-full cursor-pointer select-none items-center justify-between gap-2 rounded-md py-1.5 pl-2.5 pr-8 text-sm outline-none data-[highlighted]:bg-accent data-[highlighted]:text-foreground data-[state=checked]:font-medium data-[disabled]:pointer-events-none data-[disabled]:opacity-45"
+            class="relative flex w-full cursor-pointer select-none items-center justify-between gap-2 rounded-md py-1.5 pl-2.5 pr-8 text-control outline-none data-[highlighted]:bg-accent data-[highlighted]:text-foreground data-[state=checked]:font-medium data-[disabled]:pointer-events-none data-[disabled]:opacity-45"
           >
             <SelectItemText>{{ item.label }}</SelectItemText>
             <SelectItemIndicator class="absolute right-2 flex items-center text-primary">
@@ -64,6 +68,7 @@ import {
 } from 'reka-ui'
 import { Check, ChevronDown } from '@lucide/vue'
 import { cn } from '@/lib/utils'
+import { useLocale } from '@/modules/i18n'
 
 const EMPTY_SENTINEL = '__aippt_select_empty__'
 
@@ -81,7 +86,7 @@ const props = withDefaults(
   }>(),
   {
     modelValue: undefined,
-    placeholder: '请选择',
+    placeholder: undefined,
     disabled: false,
     size: 'default',
     class: '',
@@ -94,6 +99,7 @@ const emit = defineEmits<{
 }>()
 
 const triggerRef = ref<ComponentPublicInstance | null>(null)
+const { translate } = useLocale()
 
 const normalizedOptions = computed(() =>
   props.options.map((opt) => ({
@@ -108,6 +114,12 @@ const internalValue = computed(() => {
   const raw = String(props.modelValue)
   return raw === '' ? EMPTY_SENTINEL : raw
 })
+
+// 下拉关闭时 Reka 保存的是挂载时的文本快照；直接读取选项可同步语言和服务端名称变化。
+const selectedLabel = computed(
+  () =>
+    normalizedOptions.value.find((option) => option.internalValue === internalValue.value)?.label
+)
 
 function handleChange(next: AcceptableValue) {
   const str = String(next ?? '')

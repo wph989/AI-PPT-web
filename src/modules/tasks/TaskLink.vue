@@ -6,10 +6,10 @@
     :disabled="checking"
     @click="open($event.currentTarget)"
   >
-    {{ label ?? '查看解析任务' }}
+    {{ label ?? translate('task.link.openParseTask') }}
   </Button>
   <span v-else-if="missing" class="text-xs text-muted-foreground" role="status">
-    关联任务已清理或不可访问
+    {{ translate('task.link.inaccessible') }}
   </span>
   <Alert v-if="error" tone="error">{{ error }}</Alert>
   <Dialog
@@ -21,14 +21,17 @@
   >
     <div class="flex min-h-0 flex-1 flex-col gap-4">
       <header class="flex items-center justify-between gap-4 border-b border-border pb-4 shrink-0">
-        <h2
+        <DialogTitle
+          as="h2"
           id="linked-task-title"
           tabindex="-1"
           class="text-lg font-semibold text-foreground focus:outline-none"
         >
-          关联任务详情
-        </h2>
-        <Button variant="outline" size="sm" @click="close">关闭任务详情</Button>
+          {{ translate('task.link.details') }}
+        </DialogTitle>
+        <Button variant="outline" size="sm" @click="close">
+          {{ translate('task.link.closeDetails') }}
+        </Button>
       </header>
       <div class="min-h-0 flex-1 overflow-y-auto pr-1">
         <TaskDetailPanel
@@ -46,6 +49,7 @@
 <script setup lang="ts">
 import { onBeforeUnmount, ref, shallowRef, watch } from 'vue'
 import type { Task } from '@aippt/protocol/types'
+import { DialogTitle } from 'reka-ui'
 import Alert from '@/components/ui/Alert.vue'
 import Button from '@/components/ui/Button.vue'
 import Dialog from '@/components/ui/Dialog.vue'
@@ -53,12 +57,14 @@ import { useSession } from '../identity/session'
 import { api, isForbidden } from '../shared/api'
 import { writeLocation } from '../shared/page-location'
 import TaskDetailPanel from './TaskDetailPanel.vue'
+import { useLocale } from './messages'
 
 /**
  * 资料、模板、定时记录等处的“查看关联任务”入口：先核对任务仍然可读，再在模态窗口里打开它的详情。
  * 入口嵌在表单和抽屉里，用顶层模态窗口避免操作穿透到背后的内容。
  */
 const props = defineProps<{ taskId: string; canRead: boolean; label?: string }>()
+const { translate } = useLocale()
 const session = useSession(),
   ownerId = session.me?.user.id
 const checking = ref(false),
@@ -97,7 +103,8 @@ async function open(origin: EventTarget | null) {
   } catch (failure) {
     if (!active || request !== epoch || !props.canRead) return
     if (isForbidden(failure)) missing.value = true
-    else error.value = failure instanceof Error ? failure.message : '任务读取失败'
+    else
+      error.value = failure instanceof Error ? failure.message : translate('task.link.readFailed')
   } finally {
     checking.value = false
   }

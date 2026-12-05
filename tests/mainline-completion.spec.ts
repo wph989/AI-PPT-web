@@ -136,7 +136,7 @@ test('真实正文封面经PPTist显示，页数及已完成筛选可用，三�
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
   }
   await navigate(page, '我的演示文稿')
-  await page.getByRole('tab', { name: '已完成', exact: true }).click()
+  await chooseSelectOption(page, page, '按状态筛选文稿', '已完成')
   await expect(page.locator('.deck-card .proposal-canvas')).toBeVisible()
   expect(f.reads).toContain('completed')
   expect(f.errors).toEqual([])
@@ -213,7 +213,7 @@ test('封面读取期间撤权，迟到正文不能重新显示', async ({ page 
     await route.fulfill(protocolResponse({ json: f.workspace.documentModel }))
   })
   // 重新进入列表会重新挂载惰性封面；在响应未返回时撤权，覆盖实际浏览器迟到竞态。
-  await navigate(page, '创作工作台')
+  await navigate(page, '模板库')
   await navigate(page, '我的演示文稿')
   await started
   await page.evaluate(async () => {

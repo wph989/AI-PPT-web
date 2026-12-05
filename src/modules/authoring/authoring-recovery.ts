@@ -1,3 +1,4 @@
+import { translate } from './messages'
 import { isUuid } from '../shared/identity'
 import { recoverySession } from '../shared/recovery-storage'
 import type { Brief, OutlineInput } from '@aippt/protocol/types'
@@ -31,7 +32,7 @@ export function readAuthoringRequest(ownerId: string, deckId: string): Authoring
     (saved.taskId !== null && !isUuid(saved.taskId)) ||
     publicValidator.check(saved.kind === 'brief' ? 'Brief' : 'OutlineInput', saved.body).length
   )
-    throw new Error('本地简报或大纲保存记录无效，请先检查浏览器存储。')
+    throw new Error(translate('本地简报或大纲保存记录无效，请先检查浏览器存储。'))
   return saved
 }
 

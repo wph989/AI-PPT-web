@@ -1,3 +1,4 @@
+import { translate } from './messages'
 import { computed, shallowRef, watch, type Ref } from 'vue'
 import type { Deck } from '@aippt/protocol/types'
 import type { MenuAction } from '@/components/ui/DropdownMenu.vue'
@@ -71,18 +72,35 @@ export function useDeckActions(options: {
   function menuFor(deck: Deck): MenuAction[] {
     const trashed = deck.status === 'trashed'
     const items: MenuAction[] = []
-    items.push({ key: 'export', label: '导出历史', disabled: !canExportRead.value || trashed })
+    items.push({
+      key: 'export',
+      get label() {
+        return translate('decks.exports')
+      },
+      disabled: !canExportRead.value || trashed,
+    })
     if (!trashed) {
       const disabled =
         !canManage.value ||
         deck.status === 'needs_attention' ||
         deck.ownerId !== session.me?.user.id
       items.push(
-        { key: 'metadata:rename', label: '重命名', disabled },
-        { key: 'metadata:favorite', label: deck.favorite ? '取消收藏' : '收藏', disabled },
+        {
+          key: 'metadata:rename',
+          get label() {
+            return translate('decks.rename')
+          },
+          disabled,
+        },
+        {
+          key: 'metadata:favorite',
+          label: deck.favorite ? translate('decks.unfavorite') : translate('decks.favorite'),
+          disabled,
+        },
         {
           key: 'metadata:archive',
-          label: deck.status === 'archived' ? '取消归档' : '归档',
+          label:
+            deck.status === 'archived' ? translate('decks.unarchive') : translate('decks.archive'),
           disabled,
         }
       )
@@ -120,9 +138,9 @@ export function useDeckActions(options: {
     options.items.value.map((deck) => ({
       deck,
       openBlocked: !canAuthoring.value
-        ? '当前账号没有会话读取权限'
+        ? translate('decks.conversationDenied')
         : deck.status === 'needs_attention'
-          ? '文稿正在恢复或回收，暂时不能打开'
+          ? translate('decks.transitionBlocked')
           : '',
       canRestore: canLifecycle(deck, 'restore'),
       menu: menuFor(deck),

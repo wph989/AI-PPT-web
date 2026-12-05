@@ -1,13 +1,22 @@
 <template>
-  <Dialog v-if="dismissible" open class="max-w-md" :aria-busy="!failed" @dismiss="emit('dismiss')">
+  <Dialog
+    v-if="dismissible"
+    open
+    class="max-w-md"
+    :title="translate(failed ? 'async.failed' : 'async.loading', { label })"
+    :aria-busy="!failed"
+    @dismiss="emit('dismiss')"
+  >
     <div class="space-y-4">
       <template v-if="failed">
-        <Alert tone="error" :title="`${label}加载失败`">
-          可能是网络中断，或页面刚发布了新版本。重试仍然失败时，请刷新页面。
+        <Alert tone="error">
+          {{ translate('async.retryHint') }}
         </Alert>
         <div class="flex items-center justify-end gap-2">
-          <Button variant="outline" @click="emit('dismiss')">关闭</Button>
-          <Button @click="emit('retry')">重试</Button>
+          <Button variant="outline" @click="emit('dismiss')">{{
+            translate('dialog.close')
+          }}</Button>
+          <Button @click="emit('retry')">{{ translate('async.retry') }}</Button>
         </div>
       </template>
       <template v-else>
@@ -16,9 +25,10 @@
           <Skeleton class="h-4 w-full" />
           <Skeleton class="h-4 w-2/3" />
         </div>
-        <p role="status" class="text-sm text-muted-foreground">正在加载{{ label }}…</p>
         <div class="flex justify-end">
-          <Button variant="outline" size="sm" @click="emit('dismiss')">取消</Button>
+          <Button variant="outline" size="sm" @click="emit('dismiss')">{{
+            translate('async.cancel')
+          }}</Button>
         </div>
       </template>
     </div>
@@ -29,13 +39,13 @@
     class="async-view-state mx-auto w-full max-w-[1680px] px-[var(--workspace-gutter)] py-10"
     :aria-busy="!failed"
   >
-    <div class="max-w-2xl space-y-4 text-sm text-muted-foreground">
+    <div class="max-w-2xl space-y-4 text-control text-muted-foreground">
       <template v-if="failed">
-        <Alert tone="error" :title="`${label}加载失败`">
-          可能是网络中断，或页面刚发布了新版本。重试仍然失败时，请刷新页面。
+        <Alert tone="error" :title="translate('async.failed', { label })">
+          {{ translate('async.retryHint') }}
         </Alert>
         <div class="flex items-center gap-2">
-          <Button @click="emit('retry')">重试</Button>
+          <Button @click="emit('retry')">{{ translate('async.retry') }}</Button>
         </div>
       </template>
       <template v-else>
@@ -45,12 +55,13 @@
           <Skeleton class="h-4 w-5/6" />
           <Skeleton class="h-4 w-2/3" />
         </div>
-        <p role="status">正在加载{{ label }}…</p>
+        <p role="status">{{ translate('async.loading', { label }) }}</p>
       </template>
     </div>
   </section>
 </template>
 <script setup lang="ts">
+import { translate } from '../i18n'
 import Alert from '@/components/ui/Alert.vue'
 import Button from '@/components/ui/Button.vue'
 import Dialog from '@/components/ui/Dialog.vue'

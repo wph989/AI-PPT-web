@@ -3,7 +3,7 @@
     scope="col"
     :class="
       cn(
-        'px-4 py-3 text-left text-xs font-medium text-muted-foreground whitespace-nowrap',
+        'px-4 py-3 text-left text-supporting font-medium text-muted-foreground whitespace-nowrap',
         props.class
       )
     "

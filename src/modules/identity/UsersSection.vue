@@ -2,10 +2,9 @@
   <Card as="section" class="space-y-5 p-6" aria-labelledby="users-title">
     <div class="flex flex-wrap items-start justify-between gap-4">
       <div>
-        <h2 id="users-title" class="text-base font-semibold text-foreground">账号列表</h2>
-        <p class="mt-1 text-sm text-muted-foreground">
-          组织与本地账号共用用户身份、启停状态和角色。
-        </p>
+        <h2 id="users-title" class="text-base font-semibold text-foreground">
+          {{ translate('identity.accountsTitle') }}
+        </h2>
       </div>
       <Button
         v-if="users.canManage"
@@ -15,43 +14,58 @@
         :title="page.busy ? busyReason : undefined"
         @click="openCredential(undefined, $event)"
       >
-        创建本地账号
+        {{ translate('identity.createLocalAccountTitle') }}
       </Button>
-      <Badge v-else tone="neutral">只读</Badge>
+      <Badge v-else tone="neutral">{{ translate('identity.readOnly') }}</Badge>
     </div>
     <div class="flex flex-wrap items-end justify-between gap-4">
-      <div class="min-w-[240px] max-w-sm flex-1 space-y-1.5">
-        <label :for="filterId" class="block text-xs font-medium text-muted-foreground">
-          筛选已加载账号
-        </label>
-        <Input :id="filterId" v-model="filter" clearable placeholder="按姓名或用户 ID 筛选" />
-      </div>
+      <FormField
+        class="min-w-[240px] max-w-sm flex-1 space-y-1.5"
+        :id="filterId"
+        :label="translate('identity.filterAccounts')"
+      >
+        <Input
+          :id="filterId"
+          v-model="filter"
+          clearable
+          :placeholder="translate('identity.filterAccountsPlaceholder')"
+        />
+      </FormField>
       <span class="whitespace-nowrap text-xs text-muted-foreground">
-        已加载 {{ users.items.length }} 个账号
+        {{ translate('identity.loadedAccounts', { count: users.items.length }) }}
       </span>
     </div>
-    <div v-if="users.canManage" class="space-y-1.5 rounded-xl bg-secondary p-4">
-      <label :for="reasonId" class="block text-xs font-medium text-muted-foreground">
-        账号状态变更原因
-      </label>
+    <FormField
+      v-if="users.canManage"
+      class="space-y-1.5 rounded-xl bg-secondary p-4"
+      :id="reasonId"
+      :label="translate('identity.accountStatusReason')"
+    >
       <Input
         :id="reasonId"
         v-model="reason"
         maxlength="200"
         :disabled="page.busy || !!page.uncertain"
-        placeholder="说明启用或停用账号的原因"
+        :placeholder="translate('identity.accountStatusReasonPlaceholder')"
       />
-    </div>
-    <div class="overflow-x-auto" tabindex="0" role="region" aria-label="系统账号，可横向滚动查看">
+    </FormField>
+    <div
+      class="overflow-x-auto"
+      tabindex="0"
+      role="region"
+      :aria-label="translate('identity.accountsTable')"
+    >
       <Table v-if="visibleUsers.length">
         <TableHeader>
           <TableRow>
-            <TableHead class="min-w-[180px]">账号</TableHead>
-            <TableHead class="min-w-[150px]">用户 ID</TableHead>
-            <TableHead class="min-w-[120px]">状态</TableHead>
-            <TableHead class="min-w-[180px]">平台权限</TableHead>
+            <TableHead class="min-w-[180px]">{{ translate('identity.account') }}</TableHead>
+            <TableHead class="min-w-[150px]">{{ translate('identity.userId') }}</TableHead>
+            <TableHead class="min-w-[120px]">{{ translate('identity.status') }}</TableHead>
+            <TableHead class="min-w-[180px]">{{
+              translate('identity.platformPermissions')
+            }}</TableHead>
             <TableHead v-if="users.canManage || users.canAssignRoles" class="min-w-[220px]">
-              操作
+              {{ translate('identity.actions') }}
             </TableHead>
           </TableRow>
         </TableHeader>
@@ -66,12 +80,21 @@
             <TableCell class="font-mono text-xs text-muted-foreground">{{ user.id }}</TableCell>
             <TableCell class="whitespace-nowrap">
               <Badge :tone="user.status === 'active' ? 'success' : 'neutral'">
-                {{ user.status === 'active' ? '已启用' : '已停用' }}
+                {{
+                  user.status === 'active'
+                    ? translate('identity.enabled')
+                    : translate('identity.disabled')
+                }}
               </Badge>
             </TableCell>
             <TableCell>
               <Accordion v-if="user.platformActions.length">
-                <AccordionItem value="perms" :title="`${user.platformActions.length} 项平台权限`">
+                <AccordionItem
+                  value="perms"
+                  :title="
+                    translate('identity.permissionsCount', { count: user.platformActions.length })
+                  "
+                >
                   <ul class="space-y-1 pl-4 text-xs text-muted-foreground list-disc">
                     <li v-for="action in user.platformActions" :key="action">
                       {{ directory.actionLabel(action) }}
@@ -79,7 +102,9 @@
                   </ul>
                 </AccordionItem>
               </Accordion>
-              <span v-else class="text-xs text-muted-foreground">未授予平台权限</span>
+              <span v-else class="text-xs text-muted-foreground">{{
+                translate('identity.noPlatformPermissions')
+              }}</span>
             </TableCell>
             <TableCell v-if="users.canManage || users.canAssignRoles" class="whitespace-nowrap">
               <div class="flex flex-wrap items-center gap-1.5">
@@ -91,7 +116,11 @@
                   :title="toggleReason || undefined"
                   @click="users.toggle(user, reason.trim(), clearReason)"
                 >
-                  {{ user.status === 'active' ? '停用' : '启用' }}
+                  {{
+                    user.status === 'active'
+                      ? translate('identity.disable')
+                      : translate('identity.enable')
+                  }}
                 </Button>
                 <Button
                   v-if="users.canAssignRoles"
@@ -102,7 +131,7 @@
                   :title="page.busy ? busyReason : undefined"
                   @click="openRoles(user.id, $event)"
                 >
-                  分配角色
+                  {{ translate('identity.bindingTitle') }}
                 </Button>
                 <Button
                   v-if="users.canManage"
@@ -111,7 +140,7 @@
                   :disabled="page.busy || !!page.uncertain"
                   @click="openRename(user, $event)"
                 >
-                  编辑姓名
+                  {{ translate('identity.editName') }}
                 </Button>
                 <Button
                   v-if="users.canManage"
@@ -122,17 +151,20 @@
                   :title="page.busy ? busyReason : undefined"
                   @click="openCredential(user.id, $event)"
                 >
-                  本地登录
+                  {{ translate('identity.localLogin') }}
                 </Button>
               </div>
             </TableCell>
           </TableRow>
         </TableBody>
       </Table>
-      <EmptyState v-if="!visibleUsers.length && !page.busy" title="暂无符合条件的已加载账号。" />
+      <EmptyState
+        v-if="!visibleUsers.length && !page.busy"
+        :title="translate('identity.noMatchingAccountsLoaded')"
+      />
     </div>
     <LoadMoreButton v-if="users.cursor" :disabled="page.busy" @click="users.more">
-      加载更多账号
+      {{ translate('identity.loadMoreAccounts') }}
     </LoadMoreButton>
     <UserRoleEditor
       v-if="assigning && users.canAssignRoles"
@@ -157,14 +189,20 @@
       @dismiss="closeRename"
     >
       <header class="flex items-start justify-between gap-4 border-b border-border pb-3">
-        <h3 id="user-rename-title" class="text-base font-semibold text-foreground">编辑账号姓名</h3>
-        <Button variant="outline" size="sm" :disabled="page.busy" @click="closeRename">关闭</Button>
+        <DialogTitle as="h3" id="user-rename-title" class="text-base font-semibold text-foreground">
+          {{ translate('identity.editAccountName') }}
+        </DialogTitle>
+        <Button variant="outline" size="sm" :disabled="page.busy" @click="closeRename">{{
+          translate('identity.close')
+        }}</Button>
       </header>
       <form class="space-y-4 pt-4" @submit.prevent="submitRename">
-        <div class="space-y-1.5">
-          <label for="user-rename-input" class="block text-xs font-medium text-muted-foreground">
-            显示姓名
-          </label>
+        <FormField
+          class="space-y-1.5"
+          id="user-rename-input"
+          :label="translate('identity.displayNameLabel')"
+          required
+        >
           <Input
             id="user-rename-input"
             v-model="renameDraft"
@@ -172,10 +210,10 @@
             required
             :disabled="page.busy"
           />
-        </div>
+        </FormField>
         <div class="flex items-center justify-end gap-2">
           <Button variant="outline" size="sm" :disabled="page.busy" @click="closeRename">
-            取消
+            {{ translate('identity.cancel') }}
           </Button>
           <Button
             type="submit"
@@ -184,7 +222,7 @@
               page.busy || !renameDraft.trim() || renameDraft.trim() === renamingUser.displayName
             "
           >
-            保存姓名
+            {{ translate('identity.saveName') }}
           </Button>
         </div>
       </form>
@@ -192,6 +230,8 @@
   </Card>
 </template>
 <script setup lang="ts">
+import { DialogTitle } from 'reka-ui'
+import { translate } from './messages'
 import { computed, ref, useId } from 'vue'
 import type { PlatformUserStatus } from '@aippt/protocol/types'
 import Accordion from '@/components/ui/Accordion.vue'
@@ -203,6 +243,7 @@ import Card from '@/components/ui/Card.vue'
 import Dialog from '@/components/ui/Dialog.vue'
 import EmptyState from '@/components/ui/EmptyState.vue'
 import Input from '@/components/ui/Input.vue'
+import FormField from '@/components/ui/FormField.vue'
 import Table from '@/components/ui/Table.vue'
 import TableBody from '@/components/ui/TableBody.vue'
 import TableCell from '@/components/ui/TableCell.vue'
@@ -219,7 +260,7 @@ import type { RoleDirectory } from './use-role-directory'
 
 /** “系统账号”分区：账号列表、启用与停用、角色分配和本地登录设置。 */
 const props = defineProps<{ page: IdentityPage; users: PlatformUsers; directory: RoleDirectory }>()
-const busyReason = '正在处理，请稍候'
+const busyReason = computed(() => translate('identity.busy'))
 
 const filter = ref(''),
   filterId = useId(),
@@ -242,9 +283,10 @@ const visibleUsers = computed(() => {
   )
 })
 const toggleReason = computed(() => {
-  if (props.page.busy) return busyReason
-  if (props.page.uncertain) return `${props.page.uncertain.label}的结果待核对，请先核对当前状态`
-  return reason.value.trim() ? '' : '请先在上方填写账号状态变更原因'
+  if (props.page.busy) return busyReason.value
+  if (props.page.uncertain)
+    return translate('identity.verifyChangeReason', { label: props.page.uncertain.label })
+  return reason.value.trim() ? '' : translate('identity.fillAccountReason')
 })
 function clearReason() {
   reason.value = ''

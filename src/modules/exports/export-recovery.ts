@@ -1,3 +1,4 @@
+import { translate } from './messages'
 import type { Dexie, Table } from 'dexie'
 import { recoveryDatabase } from '../shared/recovery-storage'
 import type { CompleteBrowserExport, ExportAccepted } from '@aippt/protocol/types'
@@ -35,10 +36,10 @@ async function validate(state: ExportRecovery, ownerId: string, deckId: string) 
     !state.completionKey ||
     !/^[a-f0-9]{64}$/.test(state.versionSha256)
   )
-    throw new Error('本地导出记录不属于当前文稿或身份无效。')
+    throw new Error(translate('exports.exportOwnerMismatch'))
   if (state.accepted && publicValidator.check('ExportAccepted', state.accepted).length)
-    throw new Error('本地导出受理回执无效。')
-  if (state.blob && !state.upload) throw new Error('本地文件缺少原上传绑定。')
+    throw new Error(translate('exports.invalidExportReceipt'))
+  if (state.blob && !state.upload) throw new Error(translate('exports.missingUploadBinding'))
   if (state.upload) {
     const input = state.upload.input
     if (
@@ -49,7 +50,7 @@ async function validate(state: ExportRecovery, ownerId: string, deckId: string) 
       input.sizeBytes !== state.blob.size ||
       input.sha256 !== (await fileSha256(state.blob))
     )
-      throw new Error('本地导出文件与原上传身份不一致。')
+      throw new Error(translate('exports.exportUploadMismatch'))
   }
   if (
     state.completion &&
@@ -58,20 +59,20 @@ async function validate(state: ExportRecovery, ownerId: string, deckId: string) 
       state.completion.fileSha256 !== state.upload?.input.sha256 ||
       state.completion.uploadId !== state.upload?.uploadId)
   )
-    throw new Error('本地文件完成请求不一致。')
+    throw new Error(translate('exports.completionRequestMismatch'))
   if (
     state.terminal &&
     (!['create', 'upload', 'completion'].includes(state.terminal.stage) || !state.terminal.message)
   )
-    throw new Error('本地导出终止记录无效。')
+    throw new Error(translate('exports.invalidExportTerminal'))
 }
 export async function saveExportRecovery(state: ExportRecovery, valid: () => boolean) {
   await validate(state, state.ownerId, state.deckId)
   await getDatabase().transaction('rw', getDatabase().exports, async () => {
-    if (!valid()) throw new Error('导出资格已失效。')
+    if (!valid()) throw new Error(translate('exports.exportExpired'))
     await getDatabase().exports.put(structuredClone(state))
     // 与登出清理串行，禁止迟到生成或上传重新留下私密文件。
-    if (!valid()) throw new Error('导出资格已失效。')
+    if (!valid()) throw new Error(translate('exports.exportExpired'))
   })
 }
 export async function readExportRecovery(ownerId: string, deckId: string) {

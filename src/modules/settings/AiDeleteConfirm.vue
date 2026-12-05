@@ -1,16 +1,24 @@
 <template>
   <div class="mt-5 border-t border-border pt-5 space-y-2.5">
-    <h3 class="text-sm font-semibold text-foreground">删除{{ noun }}</h3>
+    <h3 class="text-sm font-semibold text-foreground">
+      {{ translate('delete.heading', { noun }) }}
+    </h3>
     <p class="text-[13px] text-muted-foreground"><slot /></p>
     <p v-if="impact" class="text-[13px] text-muted-foreground">
-      可见引用：{{ impact.bindingCount }} 个功能绑定、{{ impact.indexCount }} 个索引。
+      {{
+        translate('delete.references', {
+          bindings: impact.bindingCount,
+          indexes: impact.indexCount,
+        })
+      }}
     </p>
     <ul
       v-if="impact?.references.length"
       class="list-disc pl-5 text-[13px] text-muted-foreground space-y-1"
     >
       <li v-for="(reference, index) in impact.references" :key="index">
-        {{ reference.kind === 'index' ? '索引' : '功能绑定' }} · {{ reference.label }}
+        {{ reference.kind === 'index' ? translate('索引') : translate('功能绑定') }} ·
+        {{ reference.label }}
       </li>
     </ul>
     <!-- 行内“删除”已经表明意图，这里给出影响并只确认一次。 -->
@@ -19,18 +27,24 @@
       role="group"
       :aria-labelledby="titleId"
     >
-      <h3 :id="titleId" class="text-sm font-semibold">确认删除 {{ name }}？</h3>
-      <p class="text-[13px] opacity-90">未展示的其他授权范围引用也可能阻止删除。</p>
+      <h3 :id="titleId" class="text-sm font-semibold">
+        {{ translate('delete.confirm', { name }) }}
+      </h3>
+      <p class="text-[13px] opacity-90">
+        {{ translate('未展示的其他授权范围引用也可能阻止删除。') }}
+      </p>
       <div class="flex flex-wrap items-center gap-2 pt-1">
         <Button
           variant="destructive"
           size="sm"
           :disabled="disabled || !ready"
-          :title="ready ? undefined : `请先读取当前${noun}，再确认删除`"
+          :title="
+            ready ? undefined : translate('请先读取当前{value1}，再确认删除', { value1: noun })
+          "
           type="button"
           @click="emit('confirm')"
         >
-          确认删除{{ noun }}
+          {{ translate('确认删除') }}{{ noun }}
         </Button>
         <Button
           variant="outline"
@@ -39,13 +53,15 @@
           type="button"
           @click="emit('cancel')"
         >
-          取消
+          {{ translate('取消') }}
         </Button>
       </div>
     </div>
   </div>
 </template>
 <script setup lang="ts">
+import { translate } from './messages'
+
 import type { AiResourceImpact } from '@aippt/protocol/types'
 import Button from '@/components/ui/Button.vue'
 

@@ -1,3 +1,4 @@
+import { translate } from './messages'
 import type { DocumentModel } from '@aippt/protocol/types'
 import { completeDocumentSlide } from './export-slide'
 
@@ -12,7 +13,7 @@ export type ChartExportColors = {
 /** 补齐固定导出器丢失的逐对象颜色及alpha，保留原生图表数据、轴配置与工作簿。 */
 function completeChartColors(value: string, colors: ChartExportColors): string {
   const doc = new DOMParser().parseFromString(value, 'application/xml')
-  if (doc.querySelector('parsererror')) throw new Error('导出图表XML无效')
+  if (doc.querySelector('parsererror')) throw new Error(translate('导出图表XML无效'))
   const chart = 'http://schemas.openxmlformats.org/drawingml/2006/chart',
     drawing = 'http://schemas.openxmlformats.org/drawingml/2006/main'
   const child = (node: Element, name: string) =>
@@ -21,7 +22,7 @@ function completeChartColors(value: string, colors: ChartExportColors): string {
     const fill = node && child(node, 'solidFill')
     if (!fill) return
     const rgb = child(fill, 'srgbClr')
-    if (!rgb) throw new Error('导出图表缺少RGB颜色')
+    if (!rgb) throw new Error(translate('导出图表缺少RGB颜色'))
     rgb.setAttribute('val', color.rgb)
     child(rgb, 'alpha')?.remove()
     const alpha = doc.createElementNS(drawing, 'a:alpha')
@@ -35,7 +36,7 @@ function completeChartColors(value: string, colors: ChartExportColors): string {
   for (const [index, series] of Array.from(doc.getElementsByTagNameNS(chart, 'ser')).entries()) {
     const color = colors.series[index]
     if (!colors.circular) {
-      if (!color) throw new Error('导出图表系列颜色缺失')
+      if (!color) throw new Error(translate('导出图表系列颜色缺失'))
       const props = child(series, 'spPr')
       paint(props, color)
       if (props) paint(child(props, 'ln'), color)
@@ -47,7 +48,7 @@ function completeChartColors(value: string, colors: ChartExportColors): string {
     for (const point of Array.from(series.children).filter((entry) => entry.localName === 'dPt')) {
       const pointIndex = Number(child(point, 'idx')?.getAttribute('val')),
         pointColor = colors.circular ? colors.series[pointIndex] : color
-      if (!pointColor) throw new Error('导出图表数据点颜色缺失')
+      if (!pointColor) throw new Error(translate('导出图表数据点颜色缺失'))
       paint(child(point, 'spPr'), pointColor)
     }
     if (colors.circular) {
@@ -88,7 +89,7 @@ export async function completeExportPackage(
     view = new DataView(data.buffer)
   let end = data.length - 22
   while (end >= 0 && view.getUint32(end, true) !== 0x06054b50) end--
-  if (end < 0) throw new Error('图表导出包的目录不存在')
+  if (end < 0) throw new Error(translate('图表导出包的目录不存在'))
   const encoder = new TextEncoder(),
     decoder = new TextDecoder('utf-8', { fatal: true })
   const locals: Uint8Array[] = [],
@@ -107,7 +108,8 @@ export async function completeExportPackage(
     return (value ^ 0xffffffff) >>> 0
   }
   for (let index = 0; index < view.getUint16(end + 10, true); index++) {
-    if (view.getUint32(cursor, true) !== 0x02014b50) throw new Error('图表导出包的目录无效')
+    if (view.getUint32(cursor, true) !== 0x02014b50)
+      throw new Error(translate('图表导出包的目录无效'))
     const nameLength = view.getUint16(cursor + 28, true),
       extra = view.getUint16(cursor + 30, true),
       comment = view.getUint16(cursor + 32, true)
@@ -139,11 +141,12 @@ export async function completeExportPackage(
               .pipeThrough(new DecompressionStream('deflate-raw' as CompressionFormat))
           ).arrayBuffer()
         )
-      } else if (method !== 0) throw new Error('图表导出包使用了不支持的压缩格式')
+      } else if (method !== 0) throw new Error(translate('图表导出包使用了不支持的压缩格式'))
       let xml = decoder.decode(body)
       if (chart) {
         if (chartIndices.has(Number(chart[1]))) {
-          if (!xml.includes('<c:lineChart>')) throw new Error('堆叠折线图的导出类型不一致')
+          if (!xml.includes('<c:lineChart>'))
+            throw new Error(translate('堆叠折线图的导出类型不一致'))
           xml = xml.replace('<c:lineChart>', '<c:lineChart><c:grouping val="stacked"/>')
         }
         const colors = chartColors.get(Number(chart[1]))
@@ -151,7 +154,7 @@ export async function completeExportPackage(
       } else if (slide && model) {
         const pageId = model.slideOrder[Number(slide[1]) - 1],
           page = model.pages.find((page) => page.slideId === pageId)
-        if (!page) throw new Error('导出页面不属于冻结版本')
+        if (!page) throw new Error(translate('导出页面不属于冻结版本'))
         xml = completeDocumentSlide(xml, page, model)
       }
       body = encoder.encode(xml)

@@ -1,8 +1,8 @@
 <template>
   <AiResourceDrawer
     title-id="call-detail-title"
-    title="调用详情"
-    close-label="关闭调用详情"
+    :title="translate('调用详情')"
+    :close-label="translate('关闭调用详情')"
     :busy="busy"
     :error="error"
     @close="emit('close')"
@@ -10,9 +10,11 @@
     <div class="space-y-4">
       <div class="flex flex-wrap items-center gap-3">
         <Button variant="outline" size="sm" :disabled="busy" type="button" @click="read">
-          刷新调用链
+          {{ translate('刷新调用链') }}
         </Button>
-        <p v-if="busy" class="text-sm text-muted-foreground" role="status">正在核对当前调用链…</p>
+        <p v-if="busy" class="text-sm text-muted-foreground" role="status">
+          {{ translate('正在核对当前调用链…') }}
+        </p>
         <p v-else-if="call && chain" class="text-[13px] text-muted-foreground">
           {{ call.providerName }} · {{ purposeNames[call.purpose] }}
         </p>
@@ -23,47 +25,50 @@
           class="grid gap-3 rounded-xl border border-border bg-secondary p-4 sm:grid-cols-2 lg:grid-cols-3 text-sm"
         >
           <div class="space-y-0.5 min-w-0">
-            <dt class="text-xs text-muted-foreground">调用身份</dt>
+            <dt class="text-xs text-muted-foreground">{{ translate('调用身份') }}</dt>
             <dd class="font-mono text-xs break-all text-foreground">{{ chain.id }}</dd>
           </div>
           <div class="space-y-0.5 min-w-0">
-            <dt class="text-xs text-muted-foreground">调用状态</dt>
+            <dt class="text-xs text-muted-foreground">{{ translate('调用状态') }}</dt>
             <dd class="font-medium text-foreground">{{ chainNames[chain.status] }}</dd>
           </div>
           <div class="space-y-0.5 min-w-0">
-            <dt class="text-xs text-muted-foreground">请求计数</dt>
+            <dt class="text-xs text-muted-foreground">{{ translate('请求计数') }}</dt>
             <dd class="text-xs text-foreground tabular-nums">
-              {{ chain.requestCount }} / {{ chain.maxTotalRequests }}；已请求候选
+              {{ chain.requestCount }} / {{ chain.maxTotalRequests }}{{ translate('；已请求候选') }}
               {{ chain.candidateCount }} / {{ chain.failoverLimit }}
             </dd>
           </div>
           <div class="space-y-0.5 min-w-0">
-            <dt class="text-xs text-muted-foreground">停止原因</dt>
+            <dt class="text-xs text-muted-foreground">{{ translate('停止原因') }}</dt>
             <dd class="text-xs text-foreground">
-              {{ chain.stopReason ? stopNames[chain.stopReason] : '尚未确认结束' }}
+              {{ chain.stopReason ? stopNames[chain.stopReason] : translate('尚未确认结束') }}
             </dd>
           </div>
           <div class="space-y-0.5 min-w-0">
-            <dt class="text-xs text-muted-foreground">请求截止</dt>
+            <dt class="text-xs text-muted-foreground">{{ translate('请求截止') }}</dt>
             <dd class="text-xs text-foreground tabular-nums">
               {{ formatDateTime(chain.deadlineAt) }}
             </dd>
           </div>
           <div class="space-y-0.5 min-w-0">
-            <dt class="text-xs text-muted-foreground">采用模型</dt>
+            <dt class="text-xs text-muted-foreground">{{ translate('采用模型') }}</dt>
             <dd class="text-xs font-medium text-foreground">
-              {{ chain.selectedModelName ?? '尚未采用模型结果' }}
+              {{ chain.selectedModelName ?? translate('尚未采用模型结果') }}
             </dd>
           </div>
         </dl>
 
         <Alert v-if="chain.status === 'waiting'" tone="info" class="my-0">
-          请求结果尚未确认，物理工作可能仍在进行。刷新仅查询已有记录，不重发请求。
-          本地容量租约到期只释放本机并发槽，不代表供应商已结束或结果成功。
+          {{
+            translate(
+              '请求结果尚未确认，物理工作可能仍在进行。刷新仅查询已有记录，不重发请求。 本地容量租约到期只释放本机并发槽，不代表供应商已结束或结果成功。'
+            )
+          }}
         </Alert>
 
         <div class="space-y-3 pt-2">
-          <h3 class="text-sm font-semibold text-foreground">实际请求链</h3>
+          <h3 class="text-sm font-semibold text-foreground">{{ translate('实际请求链') }}</h3>
           <ol class="space-y-4 list-none p-0 m-0">
             <li
               v-for="request in chain.requests"
@@ -86,42 +91,47 @@
               >
                 <div class="space-y-0.5">
                   <h4 class="text-sm font-semibold text-foreground">
-                    请求 {{ request.requestOrdinal }} · {{ statusNames[request.status] }}
+                    {{ translate('请求') }} {{ request.requestOrdinal }} ·
+                    {{ statusNames[request.status] }}
                   </h4>
                   <p class="text-xs text-muted-foreground">
-                    {{ request.providerName }} / {{ request.modelName ?? '目录' }}
+                    {{ request.providerName }} / {{ request.modelName ?? translate('目录') }}
                   </p>
                 </div>
                 <dl class="grid gap-x-4 gap-y-2 text-xs sm:grid-cols-[136px_minmax(0,1fr)]">
-                  <dt class="text-muted-foreground">实际请求身份</dt>
+                  <dt class="text-muted-foreground">{{ translate('实际请求身份') }}</dt>
                   <dd class="font-mono break-all text-foreground m-0">{{ request.id }}</dd>
-                  <dt class="text-muted-foreground">供应商请求身份</dt>
+                  <dt class="text-muted-foreground">{{ translate('供应商请求身份') }}</dt>
                   <dd class="font-mono break-all text-foreground m-0">
-                    {{ request.providerRequestId ?? '未返回' }}
+                    {{ request.providerRequestId ?? translate('未返回') }}
                   </dd>
-                  <dt class="text-muted-foreground">重试序号</dt>
-                  <dd class="text-foreground m-0">{{ request.retryOrdinal }}（首次为 0）</dd>
-                  <dt class="text-muted-foreground">物理状态 / 结果用途</dt>
+                  <dt class="text-muted-foreground">{{ translate('重试序号') }}</dt>
+                  <dd class="text-foreground m-0">
+                    {{ request.retryOrdinal }}{{ translate('（首次为 0）') }}
+                  </dd>
+                  <dt class="text-muted-foreground">{{ translate('物理状态 / 结果用途') }}</dt>
                   <dd class="text-foreground m-0">
                     {{ physicalNames[request.physicalState] }} ·
                     {{ dispositionNames[request.resultDisposition] }}
                   </dd>
                   <template v-if="request.capacityReleaseAt">
-                    <dt class="text-muted-foreground">本地容量租约</dt>
+                    <dt class="text-muted-foreground">{{ translate('本地容量租约') }}</dt>
                     <dd class="text-foreground m-0">{{ capacityLeaseText(request) }}</dd>
                   </template>
-                  <dt class="text-muted-foreground">HTTP 状态 / 耗时</dt>
+                  <dt class="text-muted-foreground">{{ translate('HTTP 状态 / 耗时') }}</dt>
                   <dd class="text-foreground m-0 tabular-nums">
-                    {{ request.httpStatus ?? '未收到' }} ·
-                    {{ request.latencyMs === null ? '尚未确认' : `${request.latencyMs} ms` }}
+                    {{ request.httpStatus ?? translate('未收到') }} ·
+                    {{
+                      request.latencyMs === null ? translate('尚未确认') : `${request.latencyMs} ms`
+                    }}
                   </dd>
-                  <dt class="text-muted-foreground">实际用量</dt>
+                  <dt class="text-muted-foreground">{{ translate('实际用量') }}</dt>
                   <dd class="text-foreground m-0">{{ usageText(request) }}</dd>
-                  <dt class="text-muted-foreground">配置 / 凭证修订</dt>
+                  <dt class="text-muted-foreground">{{ translate('配置 / 凭证修订') }}</dt>
                   <dd class="text-foreground m-0 tabular-nums">
                     {{ request.providerRevision }} / {{ request.credentialRevision }}
                   </dd>
-                  <dt class="text-muted-foreground">适配器</dt>
+                  <dt class="text-muted-foreground">{{ translate('适配器') }}</dt>
                   <dd class="font-mono break-all text-foreground m-0">
                     {{ request.adapterVersion }}
                   </dd>
@@ -135,7 +145,10 @@
         </div>
 
         <Accordion v-if="chain.skippedCandidates.length" type="multiple">
-          <AccordionItem value="skipped" :title="`跳过的候选（${chain.skippedCandidates.length}）`">
+          <AccordionItem
+            value="skipped"
+            :title="translate('跳过的候选（{value1}）', { value1: chain.skippedCandidates.length })"
+          >
             <ul class="list-disc pl-5 space-y-1 text-xs text-muted-foreground">
               <li v-for="(candidate, index) in chain.skippedCandidates" :key="index">
                 {{ candidate.modelId }} · {{ candidate.reason }}
@@ -148,6 +161,8 @@
   </AiResourceDrawer>
 </template>
 <script setup lang="ts">
+import { translate } from './messages'
+
 import { onBeforeUnmount, onMounted, ref, shallowRef } from 'vue'
 import type { AiCallLog, AiInvocation } from '@aippt/protocol/types'
 import Accordion from '@/components/ui/Accordion.vue'
@@ -221,7 +236,7 @@ async function read() {
         call.value = null
         chain.value = null
       }
-      error.value = failure instanceof Error ? failure.message : '调用链读取失败'
+      error.value = failure instanceof Error ? failure.message : translate('调用链读取失败')
     }
   } finally {
     busy.value = false

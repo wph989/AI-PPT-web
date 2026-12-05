@@ -1,3 +1,4 @@
+import { translate } from './messages'
 import type { Dexie, Table } from 'dexie'
 import { recoveryDatabase } from '../shared/recovery-storage'
 import { publicValidator } from '@aippt/protocol/validate'
@@ -42,37 +43,37 @@ export async function validateDeckImportState(state: DeckImportState, ownerId: s
     !state.normalizedModel.pages.length ||
     [state.createKey, state.completeKey, state.importKey].some((key) => !key)
   )
-    throw new Error('本地 Office 导入记录不属于当前账号、原件或规范化文稿信息无效。')
+    throw new Error(translate('exports.importOwnerMismatch'))
   if ((await fileSha256(state.blob)) !== state.input.sha256)
-    throw new Error('本地 Office 原件摘要不一致，请清除本站恢复记录后重新导入。')
+    throw new Error(translate('exports.importDigestMismatch'))
   if (
     state.parts &&
     (!state.uploadId ||
       !state.parts.length ||
       state.parts.some((part, index) => part.partNumber !== index + 1 || !part.etag))
   )
-    throw new Error('本地 Office 上传分片回执不完整。')
+    throw new Error(translate('exports.importPartsMissing'))
   if (state.run && publicValidator.check('DeckImportRun', state.run).length)
-    throw new Error('本地 Office 导入状态回执无效。')
+    throw new Error(translate('exports.invalidImportStatus'))
   if (
     state.terminal &&
     (!['upload', 'import'].includes(state.terminal.stage) ||
       !state.terminal.code ||
       !state.terminal.message)
   )
-    throw new Error('本地 Office 导入终止状态无效。')
+    throw new Error(translate('exports.invalidImportTerminal'))
 }
 
 export async function saveDeckImport(state: DeckImportState, valid: () => boolean) {
   await validateDeckImportState(state, state.ownerId)
   await getDatabase().transaction('rw', getDatabase().imports, async () => {
-    if (!valid()) throw new Error('导入资格已失效。')
+    if (!valid()) throw new Error(translate('exports.importExpired'))
     const stored = await getDatabase().imports.get(state.ownerId)
     if (stored && stored.importKey !== state.importKey)
-      throw new Error('另一份导入正在使用恢复记录，请重新打开文件核对。')
+      throw new Error(translate('exports.importInUse'))
     await getDatabase().imports.put(structuredClone(state))
     // 与登出清理串行，防止迟到响应重新留下私密 Office 原件。
-    if (!valid()) throw new Error('导入资格已失效。')
+    if (!valid()) throw new Error(translate('exports.importExpired'))
   })
 }
 

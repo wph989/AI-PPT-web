@@ -1,3 +1,4 @@
+import { translate } from './messages'
 import {
   computed,
   onBeforeUnmount,
@@ -86,12 +87,26 @@ export function useVersionedSetting<Data extends { revision: number }, Draft ext
   options: VersionedSettingOptions<Data, Draft>
 ): VersionedSetting<Data, Draft> {
   const session = useSession()
-  const { noun } = options
+  const noun = computed(() => options.noun)
   const texts: SettingTexts = {
-    conflict: `${noun}已被更新，草稿已保留。请读取当前值后比较。`,
-    unknown: `${noun}保存结果尚未确认，请先核对，草稿已保留。`,
-    unverified: `已读取当前${noun}，但无法据此确认上次保存是否成功。`,
-    ...options.texts,
+    get conflict() {
+      return (
+        options.texts?.conflict ??
+        translate('{value1}已被更新，草稿已保留。请读取当前值后比较。', { value1: noun.value })
+      )
+    },
+    get unknown() {
+      return (
+        options.texts?.unknown ??
+        translate('{value1}保存结果尚未确认，请先核对，草稿已保留。', { value1: noun.value })
+      )
+    },
+    get unverified() {
+      return (
+        options.texts?.unverified ??
+        translate('已读取当前{value1}，但无法据此确认上次保存是否成功。', { value1: noun.value })
+      )
+    },
   }
   const data = shallowRef<Data | null>(null),
     draft = ref(null) as Ref<Draft | null>,
@@ -151,24 +166,35 @@ export function useVersionedSetting<Data extends { revision: number }, Draft ext
       if (!kept) draft.value = values
       comparing.value = kept
       notice.value = confirmed
-        ? `已核对：当前${noun}与发送内容一致。`
+        ? translate('已核对：当前{value1}与发送内容一致。', { value1: noun.value })
         : reconciling && !sent
           ? texts.unverified
           : reconciling
-            ? `当前${noun}与上次发送的内容不一致，草稿已保留。请比较当前保存值后再保存。`
+            ? translate(
+                '当前{value1}与上次发送的内容不一致，草稿已保留。请比较当前保存值后再保存。',
+                { value1: noun.value }
+              )
             : kept
-              ? `已读取当前${noun}，草稿已保留。请比较当前保存值后再保存。`
+              ? translate('已读取当前{value1}，草稿已保留。请比较当前保存值后再保存。', {
+                  value1: noun.value,
+                })
               : manual
-                ? `已读取当前${noun}。`
+                ? translate('已读取当前{value1}。', { value1: noun.value })
                 : ''
       unknown.value = false
       sent = null
-      if (!result.etag) error.value = `${noun}缺少保存版本，请重新读取后再修改。`
+      if (!result.etag)
+        error.value = translate('{value1}缺少保存版本，请重新读取后再修改。', {
+          value1: noun.value,
+        })
     } catch (failure) {
       if (request !== generation) return
       // 权限被收回或设置已不存在：不能继续展示先前读到的内容。
       if (isAccessDenied(failure)) reset()
-      error.value = failure instanceof Error ? failure.message : `${noun}读取失败，请重试。`
+      error.value =
+        failure instanceof Error
+          ? failure.message
+          : translate('{value1}读取失败，请重试。', { value1: noun.value })
     } finally {
       if (request === generation) busy.value = false
     }
@@ -217,7 +243,11 @@ export function useVersionedSetting<Data extends { revision: number }, Draft ext
           etag.value = null
           comparing.value = true
           error.value = texts.conflict
-        } else error.value = failure instanceof Error ? failure.message : `${noun}保存失败`
+        } else
+          error.value =
+            failure instanceof Error
+              ? failure.message
+              : translate('{value1}保存失败', { value1: noun.value })
       }
     } finally {
       if (request === generation) {

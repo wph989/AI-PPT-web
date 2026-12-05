@@ -26,6 +26,8 @@
   --destructive-foreground: #ffffff;
   --border: #e5e5ea;
   --input: #d2d2d7;
+  --field-border-hover: #b8b8c0;
+  --outline-hover-border: #c6c6cc;
   --ring: #0066cc;
   --radius: 0.75rem;
 
@@ -34,6 +36,10 @@
   --disabled-bg: #eaeaee;
   --disabled-text: #48484a;
   --editor-stage: #efeff2;
+  --row-hover: #f9f9fb;
+  --control-off: #c7c7cc;
+  --status-danger-hover-bg: #fde2e2;
+  --overlay: rgb(29 29 31 / 24%);
   --ease-apple: cubic-bezier(0.32, 0.72, 0, 1);
 
   /* 状态与反馈语义变量（全量校对 WCAG 2.2 AA >= 4.9:1） */
@@ -81,6 +87,12 @@
   --radius-lg: 10px;
   --radius-xl: 12px;
   --radius-2xl: 16px;
+  --text-body: 16px;
+  --text-control: 15px;
+  --text-supporting: 13px;
+  --text-headline: 30px;
+  --text-title: 21px;
+  --text-subtitle: 17px;
 }
 
 @layer base {
@@ -164,7 +176,7 @@
   border-radius: 8px;
   background: var(--primary);
   color: var(--primary-foreground);
-  font-size: 14px;
+  font-size: var(--text-supporting);
   font-weight: 500;
   clip-path: inset(50%);
   transition: top 160ms var(--ease-apple);

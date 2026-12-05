@@ -1,25 +1,26 @@
 <template>
   <Card as="article" class="space-y-4 p-6" aria-labelledby="basic-status-heading">
-    <PanelHeading
-      id="basic-status-heading"
-      title="基本运行状态"
-      description="查看当前服务可用性，不包含私有文稿或模型内容。"
-    >
-      <Button variant="outline" size="sm" :disabled="busy" @click="load">刷新运行状态</Button>
+    <PanelHeading id="basic-status-heading" :title="translate('基本运行状态')">
+      <Button variant="outline" size="sm" :disabled="busy" @click="load">{{
+        translate('刷新运行状态')
+      }}</Button>
     </PanelHeading>
-    <p v-if="busy" class="text-sm text-muted-foreground" role="status">正在核对各项服务…</p>
+    <p v-if="busy" class="text-sm text-muted-foreground" role="status">
+      {{ translate('正在核对各项服务…') }}
+    </p>
     <Alert v-if="error" tone="error">{{ error }}</Alert>
     <template v-if="status">
       <p class="text-xs text-muted-foreground" role="status">
-        {{ error ? '以下为上次结果，当前状态尚未确认。' : '已核对服务状态。' }} 读取时间：{{
-          observedAt
+        {{
+          error ? translate('以下为上次结果，当前状态尚未确认。') : translate('已核对服务状态。')
         }}
+        {{ translate('读取时间：') }}{{ observedAt }}
       </p>
       <Table>
         <TableHeader>
           <TableRow>
-            <TableHead>服务</TableHead>
-            <TableHead>状态</TableHead>
+            <TableHead>{{ translate('服务') }}</TableHead>
+            <TableHead>{{ translate('状态') }}</TableHead>
           </TableRow>
         </TableHeader>
         <TableBody>
@@ -33,6 +34,8 @@
   </Card>
 </template>
 <script setup lang="ts">
+import { translate } from './messages'
+
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import type { BasicStatus } from '@aippt/protocol/types'
 import Alert from '@/components/ui/Alert.vue'
@@ -60,11 +63,27 @@ const status = ref<BasicStatus | null>(null),
 const labels = {
   api: 'API',
   worker: 'Worker',
-  database: '数据库',
-  queue: '队列',
-  minio: '对象存储',
+  get database() {
+    return translate('数据库')
+  },
+  get queue() {
+    return translate('队列')
+  },
+  get minio() {
+    return translate('对象存储')
+  },
 }
-const states = { healthy: '可用', degraded: '部分异常', unavailable: '不可用' }
+const states = {
+  get healthy() {
+    return translate('可用')
+  },
+  get degraded() {
+    return translate('部分异常')
+  },
+  get unavailable() {
+    return translate('不可用')
+  },
+}
 const tableRows = computed(() =>
   Object.entries(labels).map(([key, label]) => ({
     label,
@@ -92,7 +111,7 @@ async function load() {
   } catch (failure) {
     if (!allowed()) return
     if (failure instanceof ApiError && [401, 403].includes(failure.status)) status.value = null
-    error.value = failure instanceof Error ? failure.message : '运行状态读取失败。'
+    error.value = failure instanceof Error ? failure.message : translate('运行状态读取失败。')
   } finally {
     if (active) busy.value = false
   }

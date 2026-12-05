@@ -1,3 +1,4 @@
+import { translate } from './messages'
 import type { WorkspaceList } from '@aippt/protocol/types'
 import { api, ApiError } from './api'
 
@@ -6,7 +7,7 @@ export function createScopedReader(valid: () => boolean, preferredWorkspaceId?: 
   // 记的是读取本身而不是结果：几项资源同时回落到团队范围时共用同一次读取。
   let workspaces: Promise<WorkspaceList['items']> | undefined
   const check = () => {
-    if (!valid()) throw new Error('资源读取资格已变化。')
+    if (!valid()) throw new Error(translate('资源读取资格已变化。'))
   }
   async function listWorkspaces() {
     const items: WorkspaceList['items'] = []
@@ -41,7 +42,7 @@ export function createScopedReader(valid: () => boolean, preferredWorkspaceId?: 
         const result = await api.request<T>(path, { schema, workspaceId })
         check()
         if (!matches(result.data))
-          throw new ApiError(404, 'RESOURCE_NOT_FOUND', '当前范围没有匹配的资源。', null)
+          throw new ApiError(404, 'RESOURCE_NOT_FOUND', translate('当前范围没有匹配的资源。'), null)
         return { ...result, workspaceId: workspaceId ?? null }
       } catch (error) {
         check()

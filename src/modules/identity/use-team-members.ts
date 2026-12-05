@@ -1,3 +1,4 @@
+import { translate } from './messages'
 import { computed, nextTick, onDeactivated, onUnmounted, reactive, ref, shallowRef } from 'vue'
 import type {
   Membership,
@@ -52,8 +53,8 @@ export function useTeamMembers(page: IdentityPage, directory: RoleDirectory) {
   /** 现在不能换团队的原因；可以换时为空。 */
   const switchReason = computed(() => {
     if (lock.value) return lock.value
-    if (page.pendingCreate) return '有一次创建的结果待确认，请先重试原创建请求'
-    return page.busy ? '正在处理，请稍候' : ''
+    if (page.pendingCreate) return translate('identity.pendingCreateReason')
+    return page.busy ? translate('identity.busy') : ''
   })
 
   const readWorkspace = (id: string) =>
@@ -146,7 +147,8 @@ export function useTeamMembers(page: IdentityPage, directory: RoleDirectory) {
     try {
       return await readSnapshot(team, keep)
     } catch (failure) {
-      loadError.value = failure instanceof Error ? failure.message : '团队成员读取失败'
+      loadError.value =
+        failure instanceof Error ? failure.message : translate('identity.teamMembersReadFailed')
       return false
     }
   }
@@ -201,7 +203,7 @@ export function useTeamMembers(page: IdentityPage, directory: RoleDirectory) {
     const body = { name },
       key = crypto.randomUUID()
     await page.create({
-      blocked: () => (canCreate.value ? '' : '当前账号已没有创建团队的权限，无法重试这次创建'),
+      blocked: () => (canCreate.value ? '' : translate('identity.teamCreateDenied')),
       send: () =>
         api.request<Workspace>('/workspaces', {
           method: 'POST',
@@ -211,7 +213,7 @@ export function useTeamMembers(page: IdentityPage, directory: RoleDirectory) {
         }),
       async done(result) {
         created()
-        page.notice = '团队已创建'
+        page.setNotice(() => translate('identity.teamCreated'))
         await session.restore()
         workspaces.value = appendPage(workspaces.value, [result.data], (item) => item.id)
         opening.value++
@@ -248,7 +250,7 @@ export function useTeamMembers(page: IdentityPage, directory: RoleDirectory) {
         item.id === updated.id ? updated : item
       )
       if (current.value?.id === updated.id) current.value = updated
-      page.notice = '团队名称已保存'
+      page.setNotice(() => translate('identity.teamNameSaved'))
     })
   }
   function toggleStatus(targetStatus: 'disabled' | 'active') {
@@ -271,10 +273,11 @@ export function useTeamMembers(page: IdentityPage, directory: RoleDirectory) {
         await readSnapshot(updated, false)
       }
       await session.restore()
-      page.notice =
+      page.setNotice(() =>
         targetStatus === 'disabled'
-          ? '团队已停用，停用期间不可新建或管理成员。'
-          : '团队已重新启用。'
+          ? translate('identity.teamDisabled')
+          : translate('identity.teamEnabled')
+      )
     })
   }
   function removeTeam() {
@@ -289,7 +292,7 @@ export function useTeamMembers(page: IdentityPage, directory: RoleDirectory) {
       })
       close()
       forget(team.id)
-      page.notice = '空团队已删除。'
+      page.setNotice(() => translate('identity.emptyTeamDeleted'))
     })
   }
   async function more() {
@@ -317,8 +320,8 @@ export function useTeamMembers(page: IdentityPage, directory: RoleDirectory) {
       key = crypto.randomUUID()
     const command: CreateCommand<unknown> = {
       blocked() {
-        if (current.value?.id !== team.id) return '发起添加的团队已不可访问，无法重试这次添加'
-        return canManageMembers.value ? '' : '当前账号已没有该团队的成员管理权限，无法重试这次添加'
+        if (current.value?.id !== team.id) return translate('identity.addTeamUnavailable')
+        return canManageMembers.value ? '' : translate('identity.memberAddDenied')
       },
       send: () =>
         api.request<Membership>(`/workspaces/${team.id}/members`, {
@@ -330,7 +333,7 @@ export function useTeamMembers(page: IdentityPage, directory: RoleDirectory) {
         }),
       async done() {
         added()
-        page.notice = '成员已添加'
+        page.setNotice(() => translate('identity.memberAdded'))
         if (current.value?.id === team.id) await load(current.value, true)
       },
     }
@@ -351,34 +354,36 @@ export function useTeamMembers(page: IdentityPage, directory: RoleDirectory) {
         workspaceId: team.id,
         schema: 'Membership',
       })
-      if (!latest.etag) throw new Error('成员缺少修订回执，请刷新后重试。')
+      if (!latest.etag) throw new Error(translate('identity.memberRevisionMissing'))
       try {
         await api.request(path, { method: 'DELETE', workspaceId: team.id, etag: latest.etag })
       } catch (failure) {
         if (isOutcomeUnknown(failure))
           page.uncertain = {
-            label: '成员移除',
+            get label() {
+              return translate('identity.memberRemoval')
+            },
             blocked() {
-              if (current.value?.id !== team.id) return '请先回到发起移除的团队，再核对'
-              return canManageMembers.value ? '' : '当前账号已没有该团队的成员管理权限，无法核对'
+              if (current.value?.id !== team.id) return translate('identity.returnToTeam')
+              return canManageMembers.value ? '' : translate('identity.memberReadDenied')
             },
             async verify() {
               try {
                 await api.request<Membership>(path, { workspaceId: team.id, schema: 'Membership' })
-                return '当前成员仍存在，请重新选择操作。'
+                return translate('identity.memberStillExists')
               } catch (inner) {
                 if (!(inner instanceof ApiError) || inner.status !== 404) throw inner
                 members.value = members.value.filter((item) => item.userId !== member.userId)
-                return '已核对：成员已不存在或不可访问。'
+                return translate('identity.memberRemovalConfirmed')
               }
             },
           }
         throw failure
       }
       if (member.userId === session.me?.user.id)
-        await selfChanged(team.id, '成员已移除，团队资源继续保留。')
+        await selfChanged(team.id, translate('identity.memberRemovedPeriod'))
       else {
-        page.notice = '成员已移除，团队资源继续保留'
+        page.setNotice(() => translate('identity.memberRemoved'))
         await load(current.value ?? team, true)
       }
     })
@@ -391,7 +396,7 @@ export function useTeamMembers(page: IdentityPage, directory: RoleDirectory) {
   async function selfChanged(workspaceId: string, message: string) {
     const ownerId = session.me?.user.id
     close()
-    page.notice = message
+    page.setNotice(() => message)
     await nextTick()
     // 面板连同刚才操作的控件一起收起了：让键盘用户落在页标题上。
     if (document.activeElement === document.body) document.getElementById('identity-title')?.focus()
@@ -404,10 +409,10 @@ export function useTeamMembers(page: IdentityPage, directory: RoleDirectory) {
       // 写入已经确认；之后的权限读取失败不能改报成变更结果未知，也不恢复旧的管理入口。
       if (isForbidden(failure)) {
         forget(workspaceId)
-        page.notice = `${message}当前账号已无此团队访问权限。`
+        page.setNotice(() => translate('{value1}当前账号已无此团队访问权限。', { value1: message }))
       } else
         page.error =
-          failure instanceof Error ? failure.message : '当前团队权限核对失败，请刷新后继续。'
+          failure instanceof Error ? failure.message : translate('identity.teamPermissionsFailed')
       return
     }
     opening.value++

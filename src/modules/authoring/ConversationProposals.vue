@@ -2,14 +2,13 @@
   <section class="space-y-3 pt-2" aria-labelledby="proposal-title">
     <header class="flex items-start justify-between gap-3">
       <div>
-        <h3 id="proposal-title" class="text-sm font-semibold text-foreground">文稿修改提案</h3>
-        <p class="mt-0.5 text-xs text-muted-foreground">
-          局部内容修改会自动应用；涉及删页、重排或换模板的操作可在此一键确认应用。
-        </p>
+        <h3 id="proposal-title" class="text-sm font-semibold text-foreground">
+          {{ translate('文稿修改提案') }}
+        </h3>
       </div>
-      <Button variant="outline" size="sm" :disabled="loading" @click="emit('refresh')"
-        >刷新提案</Button
-      >
+      <Button variant="outline" size="sm" :disabled="loading" @click="emit('refresh')">{{
+        translate('刷新提案')
+      }}</Button>
     </header>
 
     <Card
@@ -26,26 +25,29 @@
       <p class="text-xs text-muted-foreground">
         {{
           proposal.status === 'applied'
-            ? '已应用到当前文稿。'
+            ? translate('已应用到当前文稿。')
             : proposal.impact === 'high'
-              ? '结构或模板修改，可一键确认应用。'
-              : '局部修改（非破坏性操作）。'
+              ? translate('结构或模板修改，可一键确认应用。')
+              : translate('局部修改（非破坏性操作）。')
         }}
       </p>
 
       <Accordion class="bg-secondary">
         <AccordionItem
           value="patches"
-          :title="`查看修改范围与内容（${proposal.patches.length} 项）`"
+          :title="
+            translate('查看修改范围与内容（{value1} 项）', { value1: proposal.patches.length })
+          "
         >
           <div class="space-y-2">
             <p class="text-xs text-muted-foreground">
-              目标：{{
+              {{ translate('目标：')
+              }}{{
                 proposal.target.scope === 'deck'
-                  ? '整份文稿'
+                  ? translate('整份文稿')
                   : proposal.target.scope === 'page'
-                    ? '指定页面'
-                    : '指定对象'
+                    ? translate('指定页面')
+                    : translate('指定对象')
               }}
             </p>
             <pre
@@ -78,10 +80,10 @@
         >
           {{
             busyId === proposal.id
-              ? '正在应用…'
+              ? translate('正在应用…')
               : pendingMessageId === proposal.messageId
-                ? '核对并完成原操作'
-                : '确认应用'
+                ? translate('核对并完成原操作')
+                : translate('确认应用')
           }}
         </Button>
         <Button
@@ -91,13 +93,15 @@
           :title="busyId || !canApply || pendingMessageId ? sharedReason() : undefined"
           @click="emit('dismiss', proposal)"
         >
-          放弃提案
+          {{ translate('放弃提案') }}
         </Button>
       </div>
     </Card>
   </section>
 </template>
 <script setup lang="ts">
+import { translate } from './messages'
+
 import { computed, defineAsyncComponent } from 'vue'
 import type { Proposal } from '@aippt/protocol/types'
 import Accordion from '@/components/ui/Accordion.vue'
@@ -139,9 +143,9 @@ const proposalStatusTone = (status: Proposal['status']): BadgeTone =>
   proposalStatusTones[status] ?? 'neutral'
 
 function sharedReason() {
-  if (props.busyId) return '正在处理另一项提案，请稍候'
-  if (!props.canApply) return '需要文稿编辑权限，并先保存画布上未确认的编辑'
-  return props.pendingMessageId ? '请先核对并完成原提案操作' : ''
+  if (props.busyId) return translate('正在处理另一项提案，请稍候')
+  if (!props.canApply) return translate('需要文稿编辑权限，并先保存画布上未确认的编辑')
+  return props.pendingMessageId ? translate('请先核对并完成原提案操作') : ''
 }
 function applyReason(proposal: Proposal) {
   if (props.busyId || !props.canApply) return sharedReason()

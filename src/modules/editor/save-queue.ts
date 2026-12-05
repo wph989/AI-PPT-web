@@ -1,3 +1,4 @@
+import { translate } from './messages'
 import { isUuid } from '../shared/identity'
 import type {
   DocumentModel,
@@ -110,7 +111,7 @@ export function validateEditorRecovery(
     publicValidator.check('DocumentModel', value.projected).length ||
     !Array.isArray(value.edits)
   )
-    throw new Error('本地编辑草稿身份或模型无效，不能自动提交。')
+    throw new Error(translate('本地编辑草稿身份或模型无效，不能自动提交。'))
   const operations = new Set<string>()
   for (const [index, edit] of value.edits.entries()) {
     const command = edit.command
@@ -122,7 +123,7 @@ export function validateEditorRecovery(
       typeof edit.sent !== 'boolean' ||
       (index > 0 && (edit.sent || edit.receipt))
     )
-      throw new Error('本地编辑操作序列无效，不能更换身份后重发。')
+      throw new Error(translate('本地编辑操作序列无效，不能更换身份后重发。'))
     operations.add(command.operationId)
     if (edit.receipt) checkReceipt(edit.receipt, command, deckId)
   }
@@ -132,7 +133,7 @@ export function validateEditorRecovery(
     (!isUuid(value.saveRequest.key) ||
       publicValidator.check('SaveInput', value.saveRequest.body).length)
   )
-    throw new Error('原历史版本保存身份无效，不能自动换键。')
+    throw new Error(translate('原历史版本保存身份无效，不能自动换键。'))
 }
 
 function checkReceipt(
@@ -152,7 +153,7 @@ function checkReceipt(
         canonicalJson(receipt.undoRelation ?? null) !==
           canonicalJson(command.undoRelation ?? null)))
   )
-    throw new Error('保存回执与原操作不一致，已保留草稿。')
+    throw new Error(translate('保存回执与原操作不一致，已保留草稿。'))
 }
 
 /** PPTist动作和整稿比较共用一个串行出口；任何外发前先保存原身份，未知结果先查回执。 */
@@ -209,12 +210,13 @@ export class DocumentSaveQueue {
       !this.versionFlight &&
       !this.state.saveRequest &&
       this.state.edits.every((edit) => !edit.sent || edit.receipt?.status === 'rejected')
-    if (!canDiscard()) throw new Error('请先核对原保存结果，不能放弃受理结果未知的请求。')
+    if (!canDiscard())
+      throw new Error(translate('请先核对原保存结果，不能放弃受理结果未知的请求。'))
     const current = await this.current()
     await this.mutate((state) => {
-      if (!canDiscard()) throw new Error('原保存状态已变化，请先重新核对。')
+      if (!canDiscard()) throw new Error(translate('原保存状态已变化，请先重新核对。'))
       if (canonicalJson(state.projected) !== canonicalJson(comparedLocal))
-        throw new Error('本地草稿已变化，请重新保存并比较冲突内容。')
+        throw new Error(translate('本地草稿已变化，请重新保存并比较冲突内容。'))
       // 明确放弃后使用新客户端序列；旧拒绝回执可能已消耗序号，不能复用其身份。
       Object.assign(state, createEditorRecovery(state.ownerId, current.documentModel))
     })
@@ -222,7 +224,7 @@ export class DocumentSaveQueue {
     return cloneJson(current.documentModel)
   }
   private requireAccess() {
-    if (!this.eligible()) throw new Error('编辑资格已变化，请重新读取权限与文稿状态。')
+    if (!this.eligible()) throw new Error(translate('编辑资格已变化，请重新读取权限与文稿状态。'))
   }
   private mutate<T>(work: (state: EditorRecovery) => T): Promise<T> {
     const task = this.mutations.then(async () => {
@@ -242,7 +244,7 @@ export class DocumentSaveQueue {
     const frozen = cloneJson(delta)
     await this.mutate((state) => {
       if (state.edits.some((edit) => edit.receipt?.status === 'rejected'))
-        throw new Error('前一保存操作已被拒绝，请保留草稿并比较服务器内容。')
+        throw new Error(translate('前一保存操作已被拒绝，请保留草稿并比较服务器内容。'))
       if (frozen.changes.length) this.append(state, frozen)
     })
   }
@@ -273,14 +275,15 @@ export class DocumentSaveQueue {
   async enqueueHistory(kind: 'undo' | 'redo', operationId: string): Promise<void> {
     await this.mutations
     if (this.flight || this.versionFlight || this.state.edits.length || this.state.saveRequest)
-      throw new Error('请先核对原保存结果，再撤销或重做。')
+      throw new Error(translate('请先核对原保存结果，再撤销或重做。'))
     const current = await this.current()
-    if (current.writeControl.mode !== 'editable') throw new Error('生成或恢复期间正文只读。')
+    if (current.writeControl.mode !== 'editable')
+      throw new Error(translate('生成或恢复期间正文只读。'))
     if (current.operationHistory?.[kind] !== operationId)
-      throw new Error('编辑历史已变化，请重新读取当前撤销或重做操作。')
+      throw new Error(translate('编辑历史已变化，请重新读取当前撤销或重做操作。'))
     await this.mutate((state) => {
       if (state.edits.length || state.saveRequest)
-        throw new Error('编辑状态已变化，请先保存当前草稿。')
+        throw new Error(translate('编辑状态已变化，请先保存当前草稿。'))
       state.baseline = cloneJson(current.documentModel)
       state.projected = cloneJson(current.documentModel)
       // 只持久化原身份和撤销意图；可信逆操作由服务器核对后执行，不在客户端回放旧整稿。
@@ -351,7 +354,7 @@ export class DocumentSaveQueue {
       result.snapshot.model.contentRevision !== result.contentRevision ||
       result.reason !== request.body.reason
     )
-      throw new Error('历史版本回执与原保存请求不一致，请核对原请求。')
+      throw new Error(translate('历史版本回执与原保存请求不一致，请核对原请求。'))
     await this.mutate((state) => {
       delete state.saveRequest
     })
@@ -368,7 +371,7 @@ export class DocumentSaveQueue {
       current.documentModel.deckId !== this.state.deckId ||
       current.documentModel.contentRevision < this.state.baseline.contentRevision
     )
-      throw new Error('服务器文稿快照身份或修订不一致，请保留草稿。')
+      throw new Error(translate('服务器文稿快照身份或修订不一致，请保留草稿。'))
     this.currentHistory = cloneJson(current.operationHistory ?? { undo: null, redo: null })
     return current
   }
@@ -398,7 +401,7 @@ export class DocumentSaveQueue {
       }
       if (!receipt) {
         if (current.writeControl.mode !== 'editable')
-          throw new Error('生成或恢复期间正文只读，本地草稿已保留。')
+          throw new Error(translate('生成或恢复期间正文只读，本地草稿已保留。'))
         // 重连先用最新权威稿检查对象基准，冲突时不把离线整稿覆盖到服务器。
         try {
           if (!edit.command.undoRelation)
@@ -439,7 +442,7 @@ export class DocumentSaveQueue {
       }
       current = await this.current()
       if (current.documentModel.contentRevision < confirmed.resultRevision)
-        throw new Error('服务器快照尚未包含已确认操作，请核对原回执。')
+        throw new Error(translate('服务器快照尚未包含已确认操作，请核对原回执。'))
       await this.mutate((state) => {
         state.baseline = cloneJson(current.documentModel)
         state.edits.shift()
@@ -454,7 +457,7 @@ export class DocumentSaveQueue {
   private async settleHistoryRejection(current: WorkspaceSnapshot) {
     await this.mutate((state) => {
       if (state.edits.length !== 1 || !state.edits[0].command.undoRelation)
-        throw new Error('原撤销请求仍需核对。')
+        throw new Error(translate('原撤销请求仍需核对。'))
       state.edits.shift()
       state.nextSequence++
       state.baseline = cloneJson(current.documentModel)

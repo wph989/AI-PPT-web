@@ -2,17 +2,18 @@
   <Sheet labelledby="role-editor-title" :aria-busy="busy" @dismiss="dismiss">
     <div class="space-y-5">
       <header class="flex items-center justify-between gap-4 border-b border-border pb-4">
-        <h3
+        <DialogTitle
+          as="h3"
           id="role-editor-title"
           tabindex="-1"
           class="text-lg font-semibold text-foreground focus:outline-none"
         >
-          编辑角色 · {{ role?.name ?? roleId }}
-        </h3>
+          {{ translate('identity.editRoleTitle', { name: role?.name ?? roleId }) }}
+        </DialogTitle>
         <Button
           variant="ghost"
           size="icon-sm"
-          aria-label="关闭角色编辑"
+          :aria-label="translate('identity.closeRoleEditor')"
           :disabled="!!closeReason"
           :title="closeReason || undefined"
           @click="emit('close')"
@@ -24,8 +25,7 @@
       <Alert v-if="notice" tone="info" role="status">{{ notice }}</Alert>
       <template v-if="role">
         <form class="space-y-3" @submit.prevent="save('name')">
-          <div class="space-y-1.5">
-            <label :for="nameId" class="block text-sm font-medium text-foreground">角色名称</label>
+          <FormField class="space-y-1.5" :id="nameId" :label="translate('identity.roleName')">
             <Input
               :id="nameId"
               v-model="name"
@@ -33,9 +33,9 @@
               maxlength="120"
               :disabled="busy || unknown"
             />
-          </div>
+          </FormField>
           <Button :disabled="!!nameReason" :title="nameReason || undefined" type="submit" size="sm">
-            保存名称
+            {{ translate('identity.saveRoleName') }}
           </Button>
         </form>
         <form class="space-y-3 border-t border-border pt-4" @submit.prevent="save('permissions')">
@@ -51,11 +51,11 @@
             type="submit"
             size="sm"
           >
-            保存权限
+            {{ translate('identity.saveRolePermissions') }}
           </Button>
         </form>
         <p v-if="role.system" class="text-xs text-muted-foreground">
-          系统角色不可删除，内置管理员的最小权限由服务器保护。
+          {{ translate('identity.systemRoleProtected') }}
         </p>
         <div v-else class="space-y-3 border-t border-border pt-4">
           <Button
@@ -66,7 +66,7 @@
             :title="writeReason || undefined"
             @click="confirmDelete = true"
           >
-            删除角色
+            {{ translate('identity.deleteRole') }}
           </Button>
           <Alert
             v-if="confirmDelete"
@@ -75,8 +75,10 @@
             aria-labelledby="delete-role-title"
             class="space-y-2.5"
           >
-            <h4 id="delete-role-title" class="text-sm font-semibold">删除 {{ role.name }}？</h4>
-            <p class="text-xs">已有绑定的角色须先重新分配，服务器会拒绝删除。</p>
+            <h4 id="delete-role-title" class="text-sm font-semibold">
+              {{ translate('identity.deleteRoleConfirm', { name: role.name }) }}
+            </h4>
+            <p class="text-xs">{{ translate('identity.reassignBeforeDelete') }}</p>
             <div class="flex flex-wrap items-center gap-2">
               <Button
                 variant="destructive"
@@ -85,10 +87,10 @@
                 :title="writeReason || undefined"
                 @click="remove"
               >
-                确认删除
+                {{ translate('identity.confirmDelete') }}
               </Button>
               <Button variant="outline" size="sm" :disabled="busy" @click="confirmDelete = false">
-                返回
+                {{ translate('identity.back') }}
               </Button>
             </div>
           </Alert>
@@ -96,13 +98,22 @@
       </template>
       <div class="border-t border-border pt-4">
         <Button variant="outline" size="sm" :disabled="busy" @click="draft.load()">
-          {{ unknown ? '核对变更结果' : role ? '读取当前角色并保留草稿' : '重新读取角色' }}
+          {{
+            unknown
+              ? translate('identity.verifyRoleChange')
+              : role
+                ? translate('identity.reloadRoleKeepDraft')
+                : translate('identity.reloadRole')
+          }}
         </Button>
       </div>
     </div>
   </Sheet>
 </template>
 <script setup lang="ts">
+import { DialogTitle } from 'reka-ui'
+import FormField from '@/components/ui/FormField.vue'
+import { translate } from './messages'
 import { computed, onMounted, ref, useId } from 'vue'
 import type { Permission, Role } from '@aippt/protocol/types'
 import { X } from '@lucide/vue'
@@ -150,8 +161,12 @@ const draft = useVersionedDraft<Role, Sent>({
       : sent.kind === 'permissions' && sameIds(sent.permissionIds, current.permissionIds),
   describe: (current, sent) =>
     sent?.kind === 'delete'
-      ? '角色仍然存在：删除没有生效，可以重新删除。'
-      : `当前名称：${current.name}；当前权限：${current.permissionIds.map(permissionName).join('、') || '无'}。草稿已保留，请比较后保存。`,
+      ? translate('identity.roleStillExists')
+      : translate('identity.currentRoleDraft', {
+          name: current.name,
+          permissions:
+            current.permissionIds.map(permissionName).join(', ') || translate('identity.none'),
+        }),
   onReadFailure(failure, sent) {
     // 删除的结果未知，核对时角色已经读不到：删除已经生效。
     if (!(failure instanceof ApiError) || failure.status !== 404 || sent?.kind !== 'delete')
@@ -161,11 +176,21 @@ const draft = useVersionedDraft<Role, Sent>({
     return true
   },
   texts: {
-    readFailed: '角色读取失败',
-    writeFailed: '角色保存失败',
-    confirmed: '已核对：当前角色与发送内容一致。',
-    conflict: '角色已更新，草稿已保留。请读取当前角色后比较。',
-    unknown: '尚未确认变更结果，请核对当前角色。',
+    get readFailed() {
+      return translate('identity.roleReadFailed')
+    },
+    get writeFailed() {
+      return translate('identity.roleSaveFailed')
+    },
+    get confirmed() {
+      return translate('identity.roleChangeConfirmed')
+    },
+    get conflict() {
+      return translate('identity.roleChangedDraftKept')
+    },
+    get unknown() {
+      return translate('identity.roleChangeUnknown')
+    },
   },
 })
 const { current: role, etag, busy, saving, unknown, error, notice } = draft
@@ -175,17 +200,21 @@ const scopedPermissions = computed(() =>
 
 /** 三项写入共同的置灰原因；可以提交时为空。 */
 const writeReason = computed(() => {
-  if (busy.value) return '正在处理，请稍候'
-  if (unknown.value) return '上次变更的结果待核对，请先核对'
-  return etag.value ? '' : '手里的版本已失效，请先读取当前角色'
+  if (busy.value) return translate('identity.busy')
+  if (unknown.value) return translate('identity.verifyPreviousChange')
+  return etag.value ? '' : translate('identity.roleVersionExpired')
 })
-const nameReason = computed(() => writeReason.value || (name.value.trim() ? '' : '请填写角色名称'))
+const nameReason = computed(
+  () => writeReason.value || (name.value.trim() ? '' : translate('identity.saveRoleNameRequired'))
+)
 const permissionsReason = computed(
-  () => writeReason.value || (props.permissionsReady ? '' : '权限目录尚未读取完成')
+  () =>
+    writeReason.value ||
+    (props.permissionsReady ? '' : translate('identity.permissionDirectoryLoading'))
 )
 const closeReason = computed(() => {
-  if (saving.value) return '正在保存，完成后才能关闭'
-  return unknown.value ? '上次变更的结果待核对，核对后才能关闭' : ''
+  if (saving.value) return translate('identity.savingCloseReason')
+  return unknown.value ? translate('identity.unknownCloseReason') : ''
 })
 function dismiss() {
   if (closeReason.value) return
@@ -217,7 +246,10 @@ async function save(kind: 'name' | 'permissions') {
       ))
   if (!saved) return
   role.value = saved.data
-  notice.value = kind === 'name' ? '角色名称已保存。' : '角色权限已保存。'
+  notice.value =
+    kind === 'name'
+      ? translate('identity.roleNameSaved')
+      : translate('identity.rolePermissionsSaved')
   emit('changed')
 }
 async function remove() {

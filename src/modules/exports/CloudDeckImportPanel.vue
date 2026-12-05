@@ -5,63 +5,60 @@
   >
     <div>
       <h3 id="cloud-import-title" class="text-base font-semibold text-foreground">
-        创建云端独立文稿
+        {{ translate('exports.createCloud') }}
       </h3>
-      <p class="mt-1 text-xs text-muted-foreground leading-relaxed">
-        将当前 PPTist
-        画布中的文字、形状、纯色页面背景和备注提交为新的云端文稿，不覆盖已有文稿。服务端会复核 PPTX
-        包图和规范化模型；图片、表格、图表、组合等未映射对象会阻止导入。
-      </p>
+      <p class="text-supporting text-muted-foreground">{{ translate('exports.cloudScope') }}</p>
     </div>
 
     <p v-if="!model.canImport" role="status" class="text-xs text-muted-foreground">
-      需要文稿创建和文件上传权限，当前只能在本地 PPTist 中查看与导出。
+      {{ translate('exports.cloudPermission') }}
     </p>
     <template v-else>
       <p v-if="!modelReady" class="text-xs text-muted-foreground" role="status">
-        PPTist 尚未完成读取，暂不能提交云端文稿。
+        {{ translate('exports.cloudNotReady') }}
       </p>
       <form
         v-if="!model.state"
         class="flex flex-wrap items-end gap-3"
         @submit.prevent="model.start"
       >
-        <div class="grid gap-1.5 min-w-[260px] flex-1">
-          <label for="cloud-import-deck-title" class="text-xs font-medium text-foreground"
-            >新文稿名称</label
-          >
+        <FormField
+          id="cloud-import-deck-title"
+          :label="translate('exports.newDeckName')"
+          class="grid gap-1.5 min-w-[260px] flex-1"
+        >
           <Input
             id="cloud-import-deck-title"
             v-model="model.title"
             :maxlength="200"
             :disabled="model.busy || !!model.conflictState || model.invalidRecovery"
           />
-        </div>
+        </FormField>
         <Button
           type="submit"
           :disabled="!!model.startReason || !model.title.trim()"
           :title="model.startReason || undefined"
         >
-          上传并创建云端文稿
+          {{ translate('exports.uploadCreate') }}
         </Button>
       </form>
 
       <Alert v-if="model.conflictState" tone="warning" live-role="status">
-        当前账号已有另一份 Office 导入记录：{{ model.conflictState.title }}（{{
+        {{ translate('exports.otherImport') }}{{ model.conflictState.title }}（{{
           model.conflictState.input.filename
-        }}）。请先选择原文件继续；本次不会覆盖那份恢复记录。
+        }}{{ translate('exports.otherImportHint') }}
         <template #actions>
           <Button variant="outline" size="sm" :disabled="model.busy" @click="model.discard">
-            清除另一份本地导入记录
+            {{ translate('exports.clearOther') }}
           </Button>
         </template>
       </Alert>
 
       <Alert v-if="model.invalidRecovery" tone="warning">
-        本地 Office 导入恢复记录已损坏，无法继续核对原请求。
+        {{ translate('exports.invalidImportRecord') }}
         <template #actions>
           <Button variant="outline" size="sm" :disabled="model.busy" @click="model.discard">
-            清除无效的本地恢复记录
+            {{ translate('exports.clearInvalid') }}
           </Button>
         </template>
       </Alert>
@@ -72,14 +69,10 @@
       <Alert v-if="model.error" tone="error">{{ model.error }}</Alert>
 
       <template v-if="model.state">
-        <p class="text-xs text-muted-foreground">
-          本次只保存浏览器规范化后的文字、形状、纯色背景和备注，不宣称 Office/WPS
-          原始文件逐对象无损。
-        </p>
         <p class="text-xs font-medium text-foreground" role="status">{{ model.status }}</p>
         <Alert v-if="model.state.terminal" tone="error">
-          本次导入无法继续：{{ model.state.terminal.message }}
-          清除本地导入记录后，可以修正原件重新导入。
+          {{ translate('exports.importStopped') }}{{ model.state.terminal.message }}
+          {{ translate('exports.restartImportHint') }}
         </Alert>
 
         <div class="flex flex-wrap items-center gap-2">
@@ -90,7 +83,11 @@
             :disabled="model.busy"
             @click="model.resume"
           >
-            {{ model.state.importId ? '刷新导入状态' : '核对并继续导入' }}
+            {{
+              model.state.importId
+                ? translate('exports.refreshImport')
+                : translate('exports.verifyImport')
+            }}
           </Button>
           <Button
             v-if="model.state.run?.state === 'completed' && model.state.run.resultDeckId"
@@ -98,7 +95,7 @@
             :disabled="model.busy"
             @click="model.openDeck"
           >
-            打开云端文稿
+            {{ translate('exports.openCloud') }}
           </Button>
           <Button
             v-if="model.clearable"
@@ -107,13 +104,13 @@
             :disabled="model.busy"
             @click="model.discard"
           >
-            清除本地导入记录
+            {{ translate('exports.clearImport') }}
           </Button>
         </div>
 
         <p v-if="model.phase" class="text-xs text-muted-foreground">{{ model.phase }}</p>
         <p v-else-if="model.following" class="text-xs text-muted-foreground">
-          后台正在处理，进度会自动更新。
+          {{ translate('exports.processingImport') }}
         </p>
         <Alert v-if="model.state.run?.failure" tone="error">
           {{ model.state.run.failure.message }}
@@ -127,19 +124,23 @@
           class="space-y-2 rounded-xl border border-border bg-secondary p-3.5"
         >
           <h4 id="import-problems-title" class="text-xs font-semibold text-foreground">
-            {{ model.state.run?.state === 'failed' ? '导入问题' : '导入兼容性提示' }}
+            {{
+              model.state.run?.state === 'failed'
+                ? translate('exports.importIssues')
+                : translate('exports.compatibility')
+            }}
           </h4>
           <ul
             class="space-y-1 text-xs"
             :class="
               model.state.run?.state === 'failed' ? 'text-destructive' : 'text-muted-foreground'
             "
-            aria-label="导入能力报告"
+            :aria-label="translate('exports.capabilityReport')"
           >
             <li v-for="(issue, index) in model.issues" :key="index">{{ issue.message }}</li>
           </ul>
           <p v-if="model.state.run?.state === 'failed'" class="text-xs text-muted-foreground">
-            本次未创建云端文稿。请根据报告修正原件后重新导入。
+            {{ translate('exports.importRejected') }}
           </p>
         </section>
       </template>
@@ -147,6 +148,9 @@
   </section>
 </template>
 <script setup lang="ts">
+import FormField from '@/components/ui/FormField.vue'
+import { translate } from './messages'
+
 import Alert from '@/components/ui/Alert.vue'
 import Button from '@/components/ui/Button.vue'
 import Input from '@/components/ui/Input.vue'

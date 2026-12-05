@@ -4,7 +4,7 @@
     :heading-id="definition.headingId"
     :title="definition.title"
     :description="definition.description"
-    :legend="`${definition.title}数值`"
+    :legend="translate('{value1}数值', { value1: definition.title })"
     :save-label="definition.saveLabel"
   >
     <template v-if="definition.revisionText" #revision="{ data }">
@@ -52,6 +52,8 @@
   </SettingPanel>
 </template>
 <script setup lang="ts" generic="Data extends { revision: number }">
+import { translate } from './messages'
+
 import { reactive } from 'vue'
 import Accordion from '@/components/ui/Accordion.vue'
 import AccordionItem from '@/components/ui/AccordionItem.vue'
@@ -81,7 +83,9 @@ const stored = (draft: Record<string, number>) =>
 const setting = useVersionedSetting<Data, Record<string, number>>({
   path: definition.path,
   schema: definition.schema,
-  noun: definition.noun,
+  get noun() {
+    return definition.noun
+  },
   canRead: definition.canRead,
   canManage: definition.canManage,
   values(data) {
@@ -100,12 +104,17 @@ const setting = useVersionedSetting<Data, Record<string, number>>({
         rounded < field.min ||
         rounded > field.max
       )
-        return `${field.label}超出允许范围，或不是 1 ${field.unit}的整数倍。`
+        return translate('{value1}超出允许范围，或不是 1 {value2}的整数倍。', {
+          value1: field.label,
+          value2: field.unit,
+        })
     }
     return definition.rule?.(stored(draft)) ?? ''
   },
   // 只提交面板上有的字段：其余契约值不由这里改动。
   body: stored,
-  savedText: definition.savedText,
+  get savedText() {
+    return definition.savedText
+  },
 })
 </script>

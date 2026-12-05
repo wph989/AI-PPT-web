@@ -1,7 +1,7 @@
 <template>
   <section
     class="mt-6 space-y-4 border-t border-border pt-5"
-    aria-label="解析片段预览"
+    :aria-label="translate('knowledge.detail.chunkPreview')"
     :aria-busy="chunks.busy"
   >
     <header class="flex items-center justify-between gap-4">
@@ -10,9 +10,11 @@
         tabindex="-1"
         class="text-base font-semibold text-foreground focus:outline-none"
       >
-        第 {{ version.version }} 版 · 解析片段
+        {{ translate('knowledge.detail.chunkVersion', { version: version.version }) }}
       </h3>
-      <Button variant="outline" size="sm" @click="emit('close')">关闭片段预览</Button>
+      <Button variant="outline" size="sm" @click="emit('close')">{{
+        translate('knowledge.detail.closeChunks')
+      }}</Button>
     </header>
     <Alert v-if="chunks.error" tone="error">{{ chunks.error }}</Alert>
     <Button
@@ -22,17 +24,17 @@
       :disabled="chunks.busy"
       @click="chunks.reload()"
     >
-      重新读取片段
+      {{ translate('knowledge.detail.reloadChunks') }}
     </Button>
     <p v-if="chunks.busy" class="text-sm text-muted-foreground" role="status">
-      正在读取当前版本的解析片段…
+      {{ translate('knowledge.detail.loadingChunks') }}
     </p>
     <p
       v-if="!chunks.busy && !chunks.error && !chunks.items.length"
       class="text-sm text-muted-foreground"
       role="status"
     >
-      此版本暂无可读片段。
+      {{ translate('knowledge.detail.noChunks') }}
     </p>
     <article
       v-for="chunk in chunks.items"
@@ -40,12 +42,21 @@
       class="space-y-2 rounded-xl border border-border bg-secondary p-4"
     >
       <h4 class="text-sm font-semibold text-foreground">
-        {{ chunk.page ? `第 ${chunk.page} 页` : '无页码' }} · {{ chunk.section || '无章节' }}
+        {{
+          chunk.page
+            ? translate('knowledge.detail.documentPage', { page: chunk.page })
+            : translate('knowledge.detail.noPageNumber')
+        }}
+        ·
+        {{ chunk.section || translate('knowledge.detail.noSection') }}
       </h4>
       <Alert v-if="chunk.needsReview" tone="warning">
-        需要复核{{
+        {{ translate('knowledge.detail.reviewRequired')
+        }}{{
           chunk.ocrConfidence !== null
-            ? ` · OCR置信度 ${Math.round(chunk.ocrConfidence * 100)}%`
+            ? translate('knowledge.detail.ocrConfidence', {
+                percent: Math.round(chunk.ocrConfidence * 100),
+              })
             : ''
         }}
       </Alert>
@@ -55,15 +66,18 @@
         {{ chunk.text }}
       </p>
       <small class="block break-words text-xs text-muted-foreground">
-        版本 {{ chunk.versionId }} · 片段 {{ chunk.id }}
+        {{ translate('knowledge.detail.version') }} {{ chunk.versionId }} {{ translate('· 片段') }}
+        {{ chunk.id }}
       </small>
     </article>
     <LoadMoreButton :disabled="chunks.busy || !chunks.nextCursor" @click="chunks.more()">
-      加载更多解析片段
+      {{ translate('knowledge.detail.moreChunks') }}
     </LoadMoreButton>
   </section>
 </template>
 <script setup lang="ts">
+import { translate } from './messages'
+
 import { nextTick, onMounted, reactive, ref, watch } from 'vue'
 import type { SourceVersion, SourceChunk, SourceChunkList } from '@aippt/protocol/types'
 import Alert from '@/components/ui/Alert.vue'
@@ -88,7 +102,9 @@ const chunks = reactive(
   useAppendList<SourceChunk>({
     canRead: () => true,
     key: (chunk) => chunk.id,
-    failureText: '片段读取失败',
+    get failureText() {
+      return translate('knowledge.detail.chunksReadFailed')
+    },
     async read(cursor) {
       const versionId = props.version.id
       const params = new URLSearchParams({ limit: '20' })
@@ -101,7 +117,7 @@ const chunks = reactive(
         }
       )
       if (data.items.some((chunk) => chunk.versionId !== versionId))
-        throw new Error('片段回执与当前版本不一致。')
+        throw new Error(translate('knowledge.detail.chunkReceiptMismatch'))
       return data
     },
     onFailure(failure) {

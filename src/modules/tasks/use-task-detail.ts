@@ -1,3 +1,4 @@
+import { translate } from './messages'
 import { onActivated, onBeforeUnmount, onDeactivated, reactive, ref, shallowRef, watch } from 'vue'
 import type { Task, TaskStep, TaskStepList } from '@aippt/protocol/types'
 import { api, isAccessDenied, isForbidden } from '../shared/api'
@@ -42,7 +43,9 @@ export function useTaskDetail(options: TaskDetailOptions) {
   const steps = useAppendList<TaskStep>({
     canRead: valid,
     key: (step) => step.id,
-    failureText: '执行记录读取失败，请重试。',
+    get failureText() {
+      return translate('task.message.stepsReadFailed')
+    },
     dropOnFailure: isAccessDenied,
     async read(cursor) {
       const page = (
@@ -51,7 +54,8 @@ export function useTaskDetail(options: TaskDetailOptions) {
           { schema: 'TaskStepList' }
         )
       ).data
-      if (page.items.some((step) => step.taskId !== id)) throw new Error('执行记录不属于当前任务。')
+      if (page.items.some((step) => step.taskId !== id))
+        throw new Error(translate('task.message.stepTaskMismatch'))
       return page
     },
   })
@@ -107,7 +111,7 @@ export function useTaskDetail(options: TaskDetailOptions) {
     try {
       const result = known ?? (await api.request<Task>(`/tasks/${id}`, { schema: 'Task' })).data
       if (!latest()) return false
-      if (result.id !== id) throw new Error('任务回执身份不一致。')
+      if (result.id !== id) throw new Error(translate('task.message.taskReceiptMismatch'))
       // 迟到的旧快照不覆盖已经显示的新状态。
       if (task.value && result.revision < task.value.revision) return false
       task.value = result
@@ -117,7 +121,8 @@ export function useTaskDetail(options: TaskDetailOptions) {
       return true
     } catch (failure) {
       if (!latest()) return false
-      error.value = failure instanceof Error ? failure.message : '任务状态读取失败，请刷新重试。'
+      error.value =
+        failure instanceof Error ? failure.message : translate('task.message.taskReadFailed')
       if (isAccessDenied(failure)) {
         // 已经读不到的任务不留在屏幕上，也不再跟进。
         stop()

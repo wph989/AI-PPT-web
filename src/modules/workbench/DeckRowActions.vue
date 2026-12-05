@@ -5,7 +5,7 @@
     :disabled="!row.canRestore"
     @click="emit('restore', target($event))"
   >
-    恢复
+    {{ translate('decks.restore') }}
   </Button>
   <template v-else>
     <Button
@@ -15,20 +15,22 @@
       :title="row.openBlocked || undefined"
       @click="emit('open')"
     >
-      打开文稿
+      {{ translate('decks.open') }}
     </Button>
     <Button
       :variant="link ? 'link' : 'outline'"
       size="sm"
       :disabled="!canExport"
-      :title="canExport ? undefined : '需要文稿和导出历史读取权限'"
+      :title="canExport ? undefined : translate('decks.exportPermission')"
       @click="emit('exports', target($event))"
     >
-      导出历史
+      {{ translate('decks.exports') }}
     </Button>
   </template>
 </template>
 <script setup lang="ts">
+import { translate } from './messages'
+
 import Button from '@/components/ui/Button.vue'
 import type { DeckRow } from './use-deck-actions'
 

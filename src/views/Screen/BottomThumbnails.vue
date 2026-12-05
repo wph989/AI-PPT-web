@@ -81,6 +81,7 @@ watch(slideIndex, () => {
   white-space: nowrap;
   overflow-x: auto;
   overflow-y: hidden;
+  scrollbar-width: none;
   background-color: rgba($color: #000, $alpha: .75);
   position: relative;
 }
@@ -102,8 +103,4 @@ watch(slideIndex, () => {
   }
 }
 
-::-webkit-scrollbar {
-  width: 0;
-  height: 0;
-}
 </style>

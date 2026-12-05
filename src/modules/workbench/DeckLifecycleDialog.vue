@@ -10,33 +10,31 @@
     <form class="space-y-4" @submit.prevent="submit">
       <template v-if="action === 'version'">
         <Alert v-if="!canRestoreVersion" tone="info" live-role="status">
-          当前仅可查看历史；恢复需要文稿编辑、保存及任务读取权限。
+          {{ translate('decks.restorePermission') }}
         </Alert>
         <p v-if="versionsBusy" role="status" class="text-sm text-muted-foreground">
-          正在读取完整历史版本…
+          {{ translate('decks.loadingVersions') }}
         </p>
         <Alert v-if="versionsError" tone="error">{{ versionsError }}</Alert>
-        <div class="grid gap-1.5">
-          <label for="lifecycle-version-select" class="text-sm font-medium text-foreground">
-            选择保存版本
-          </label>
+        <FormField id="lifecycle-version-select" :label="translate('decks.savedVersion')">
           <Select
             id="lifecycle-version-select"
             v-model="selectedVersion"
             :options="versionOptions"
             :disabled="busy || !!pending || versionsBusy"
-            placeholder="请选择历史版本"
+            :placeholder="translate('decks.chooseVersion')"
           />
-        </div>
+        </FormField>
         <div v-if="selected" class="text-xs text-muted-foreground tabular-nums">
-          {{ selected.snapshot.brief.topic }} · 共 {{ selected.snapshot.model.pages.length }} 页
+          {{ selected.snapshot.brief.topic }} ·
+          {{ translate('decks.pages', { count: selected.snapshot.model.pages.length }) }}
         </div>
         <p
           v-if="!versionsBusy && !versionsError && !versions.length"
           role="status"
           class="text-sm text-muted-foreground"
         >
-          此文稿还没有保存版本。
+          {{ translate('decks.noSavedVersions') }}
         </p>
         <div class="flex flex-wrap items-center gap-2">
           <Button
@@ -45,59 +43,64 @@
             :disabled="busy || versionsBusy || !!pending"
             @click="reloadVersions"
           >
-            刷新历史版本
+            {{ translate('decks.refreshVersions') }}
           </Button>
           <LoadMoreButton
             v-if="versionsCursor"
             :disabled="busy || versionsBusy || !!pending"
             @click="moreVersions"
           >
-            加载更多版本
+            {{ translate('decks.moreVersions') }}
           </LoadMoreButton>
         </div>
         <Checkbox v-if="!pending" v-model="confirmRestore" :disabled="busy">
-          已确认编辑已保存，允许取消旧任务并恢复所选版本
+          {{ translate('decks.confirmVersionReady') }}
         </Checkbox>
       </template>
 
-      <div v-if="action === 'purge'" class="grid gap-1.5">
-        <label for="lifecycle-purge-confirm" class="text-sm font-medium text-foreground">
-          输入当前完整标题以确认永久删除
-        </label>
+      <FormField
+        v-if="action === 'purge'"
+        id="lifecycle-purge-confirm"
+        :label="translate('decks.confirmTitle')"
+      >
         <Input id="lifecycle-purge-confirm" v-model="confirmTitle" :disabled="busy || !!pending" />
-      </div>
+      </FormField>
 
-      <div v-if="action === 'copy'" class="grid gap-1.5">
-        <label for="lifecycle-copy-title" class="text-sm font-medium text-foreground"
-          >副本名称</label
-        >
+      <FormField
+        v-if="action === 'copy'"
+        id="lifecycle-copy-title"
+        :label="translate('decks.copyName')"
+      >
         <Input
           id="lifecycle-copy-title"
           v-model="title"
           :maxlength="200"
           :disabled="busy || !!pending"
         />
-      </div>
+      </FormField>
 
-      <div v-if="action === 'trash'" class="grid gap-1.5">
-        <label for="lifecycle-trash-policy" class="text-sm font-medium text-foreground">
-          运行中任务处置
-        </label>
+      <FormField
+        v-if="action === 'trash'"
+        id="lifecycle-trash-policy"
+        :label="translate('decks.runningPolicy')"
+      >
         <Select
           id="lifecycle-trash-policy"
           v-model="policy"
           :options="policyOptions"
           :disabled="busy || !!pending"
         />
-      </div>
+      </FormField>
 
       <template v-if="action === 'copy' && current">
         <Alert v-if="!current.currentVersionId && !pending" tone="info" live-role="status">
-          此文稿还没有保存版本，请先在工作室中保存一次。
+          {{ translate('decks.saveBeforeCopy') }}
         </Alert>
       </template>
 
-      <p v-if="busy" role="status" class="text-sm text-muted-foreground">正在核对文稿…</p>
+      <p v-if="busy" role="status" class="text-sm text-muted-foreground">
+        {{ translate('decks.checking') }}
+      </p>
       <Alert v-if="error" tone="error">{{ error }}</Alert>
       <Alert v-if="pending" tone="info" live-role="status">{{ pendingNotice }}</Alert>
 
@@ -108,7 +111,7 @@
           :disabled="busy || !allowed || unreadable"
           @click="reload"
         >
-          重新读取文稿
+          {{ translate('decks.reload') }}
         </Button>
         <Button
           v-if="pending"
@@ -116,7 +119,9 @@
           :disabled="busy || !allowed || unreadable"
           @click="reconcile"
         >
-          {{ pending.accepted ? '核对处理状态' : '核对原请求' }}
+          {{
+            pending.accepted ? translate('decks.verifyProgress') : translate('decks.verifyRequest')
+          }}
         </Button>
         <Button
           v-else
@@ -125,18 +130,25 @@
           :loading="busy"
           :disabled="busy || !ready"
         >
-          {{ action === 'version' ? '确认恢复所选版本' : '确认' + lifecycleLabels[action] }}
+          {{
+            action === 'version'
+              ? translate('decks.confirmVersion')
+              : translate('decks.confirmAction', { action: lifecycleLabels[action] })
+          }}
         </Button>
       </footer>
     </form>
   </DeckDialog>
 </template>
 <script setup lang="ts">
+import { translate } from './messages'
+
 import { computed } from 'vue'
 import type { Deck, DeckVersion } from '@aippt/protocol/types'
 import Alert from '@/components/ui/Alert.vue'
 import Button from '@/components/ui/Button.vue'
 import Checkbox from '@/components/ui/Checkbox.vue'
+import FormField from '@/components/ui/FormField.vue'
 import Input from '@/components/ui/Input.vue'
 import Select from '@/components/ui/Select.vue'
 import { formatDateTime } from '../shared/format'
@@ -154,26 +166,57 @@ const props = defineProps<{
 const emit = defineEmits<{ close: []; changed: [notice: string] }>()
 
 const descriptions: Record<LifecycleAction, string> = {
-  copy: '复制已保存的完整版本，当前未保存的编辑不会进入副本。',
-  trash: '正文、历史版本和正式导出将保留在回收站；恢复不会重启旧任务。',
-  restore: '恢复文稿和历史版本的可见性，不恢复旧任务。',
-  version:
-    '恢复前会完整保存当前内容，取消本稿任务并等待安全终结；历史内容恢复为新版本，旧任务不会重启。请先确认其他窗口的编辑已保存。',
-  purge: '永久删除正文、完整历史版本和导出历史，无法恢复。共享资产仍按引用和保留期限清理。',
+  get copy() {
+    return translate('decks.copyHint')
+  },
+  get trash() {
+    return translate('decks.trashHint')
+  },
+  get restore() {
+    return translate('decks.restoreHint')
+  },
+  get version() {
+    return translate('decks.versionHint')
+  },
+  get purge() {
+    return translate('decks.purgeHint')
+  },
 }
 
 const versionReasons: Record<DeckVersion['reason'], string> = {
-  auto: '自动保存',
-  manual: '手动保存',
-  ai_applied: 'AI采用',
-  generation_stage: '生成阶段',
-  restore: '历史恢复',
-  export_before: '导出前保存',
+  get auto() {
+    return translate('decks.reasonAuto')
+  },
+  get manual() {
+    return translate('decks.reasonManual')
+  },
+  get ai_applied() {
+    return translate('decks.reasonAi')
+  },
+  get generation_stage() {
+    return translate('decks.reasonGeneration')
+  },
+  get restore() {
+    return translate('decks.reasonRestore')
+  },
+  get export_before() {
+    return translate('decks.reasonExport')
+  },
 }
 
 const policyOptions = [
-  { label: '有未完成任务时暂不回收', value: 'reject_if_running' as const },
-  { label: '取消任务并等待安全终结', value: 'cancel_and_wait' as const },
+  {
+    get label() {
+      return translate('decks.rejectRunning')
+    },
+    value: 'reject_if_running' as const,
+  },
+  {
+    get label() {
+      return translate('decks.cancelRunning')
+    },
+    value: 'cancel_and_wait' as const,
+  },
 ]
 
 const {
@@ -207,9 +250,14 @@ const {
 })
 
 const versionOptions = computed(() => [
-  { label: '请选择历史版本', value: '' },
+  {
+    get label() {
+      return translate('decks.chooseVersion')
+    },
+    value: '',
+  },
   ...versions.value.map((version) => ({
-    label: `${formatDateTime(version.createdAt)} · ${versionReasons[version.reason]} · 修订 ${version.contentRevision}`,
+    label: `${formatDateTime(version.createdAt)} · ${versionReasons[version.reason]} · ${translate('decks.revision', { revision: version.contentRevision })}`,
     value: version.id,
   })),
 ])

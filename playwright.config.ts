@@ -18,11 +18,15 @@ export default defineConfig({
   projects: [
     {
       name: 'desktop',
-      use: { ...devices['Desktop Chrome'], viewport: { width: 1440, height: 1000 } },
+      use: {
+        ...devices['Desktop Chrome'],
+        locale: 'zh-CN',
+        viewport: { width: 1440, height: 1000 },
+      },
     },
   ],
   webServer: {
-    command: `pnpm dev --port ${port}`,
+    command: `pnpm dev --port ${port} --bypass-lock`,
     env: { VITE_APP_ORIGIN: baseURL },
     url: baseURL,
     reuseExistingServer: !process.env.CI,

@@ -1,10 +1,17 @@
+import { translate } from './messages'
 import type { SearchHit } from '@aippt/protocol/types'
 
 /** 检索结果的许可状态：资料检索与配图检索用同一套说法，前面统一写“许可：”。 */
 export const licenseNames: Record<SearchHit['licenseStatus'], string> = {
-  unknown: '未知',
-  declared: '来源声明',
-  verified: '已核验',
+  get unknown() {
+    return translate('knowledge.detail.unknown')
+  },
+  get declared() {
+    return translate('knowledge.detail.sourceDeclared')
+  },
+  get verified() {
+    return translate('knowledge.detail.verified')
+  },
 }
 
 /**

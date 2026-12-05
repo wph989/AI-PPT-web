@@ -5,6 +5,36 @@ import { checkDesktopDialog } from './desktop-dialog'
 const owner = '00000000-0000-4000-8000-000000000001',
   resource = '00000000-0000-4000-8000-000000000002',
   now = '2026-10-11T00:00:00Z'
+
+test('知识库目录可随界面语言切换中英文', async ({ page }) => {
+  await page.route('**/api/v1/**', async (route) => {
+    const path = new URL(route.request().url()).pathname
+    const json = path.endsWith('/me')
+      ? {
+          user: { id: owner, displayName: '知识库用户' },
+          csrfToken: 'csrf',
+          personalActions: ['knowledge.read'],
+          platformActions: [],
+          session: {
+            createdAt: now,
+            idleExpiresAt: now,
+            absoluteExpiresAt: now,
+            authorizationRevision: 1,
+            identityCheckedAt: now,
+          },
+        }
+      : { items: [], nextCursor: null, totalCount: 0, snapshotAt: now }
+    await route.fulfill(protocolResponse({ json }))
+  })
+  await page.goto('/')
+  await navigate(page, '知识库')
+  await page.getByLabel('界面语言').selectOption('en-US')
+  await expect(page.getByRole('heading', { name: 'Knowledge bases', exact: true })).toBeVisible()
+  await expect(page.getByLabel('Search knowledge bases')).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Refresh list' })).toBeVisible()
+  await expect(page.getByText('No knowledge bases in this scope.', { exact: true })).toBeVisible()
+})
+
 test('知识库创建丢响应原键核对、CAS草稿、焦点和三档桌面布局', async ({ page }, info) => {
   let current = {
       id: resource,
@@ -97,6 +127,14 @@ test('知识库创建丢响应原键核对、CAS草稿、焦点和三档桌面�
   await editor.getByRole('button', { name: '核对知识库保存结果' }).click()
   await expect(page.getByRole('cell', { name: /年度经营资料/ })).toBeVisible()
   expect(creates).toBe(2)
+  await page.getByLabel('界面语言').selectOption('en-US')
+  await page.getByRole('button', { name: 'Edit knowledge base', exact: true }).click()
+  const englishDetail = page.getByRole('dialog', { name: 'Knowledge base details' })
+  await expect(englishDetail).toBeVisible()
+  await expect(page.getByLabel('Knowledge base name')).toHaveValue('年度经营资料')
+  await checkDesktopDialog(page, englishDetail, info, 'knowledge-details-en')
+  await englishDetail.getByRole('button', { name: 'Close', exact: true }).click()
+  await page.getByLabel('Interface language').selectOption('zh-CN')
   const edit = page.getByRole('button', { name: '编辑知识库', exact: true })
   await edit.click()
   const detail = page.getByRole('dialog', { name: '知识库详情' })

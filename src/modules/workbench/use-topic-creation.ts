@@ -1,3 +1,4 @@
+import { translate } from './messages'
 import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import type { DeckCreated, SourcePolicy, SourcePolicyRevision } from '@aippt/protocol/types'
 import type { ConversationAttachment } from '../authoring/conversation-attachments'
@@ -107,7 +108,7 @@ export function useTopicCreation(open: (deckId: string) => void) {
     }
   } catch (failure) {
     unreadable.value = true
-    error.value = failure instanceof Error ? failure.message : '无法读取原主题创作请求。'
+    error.value = failure instanceof Error ? failure.message : translate('decks.topicReadFailed')
   }
   watch(
     [topic, attachments, libraries],
@@ -128,7 +129,7 @@ export function useTopicCreation(open: (deckId: string) => void) {
           saveTopicCreation(request)
         }
       } catch {
-        error.value = '无法保存工作台草稿，请检查浏览器存储后再继续。'
+        error.value = translate('decks.draftWriteFailed')
       }
     },
     { deep: true }
@@ -148,21 +149,21 @@ export function useTopicCreation(open: (deckId: string) => void) {
       data.deck.workspaceId !== null ||
       data.initializationTaskId !== null
     )
-      throw new Error('创建回执与个人空白文稿不一致。')
+      throw new Error(translate('decks.blankReceiptMismatch'))
     request.deckId = data.deck.id
     saveTopicCreation(request)
     return data.deck.id
   }
   /** 把所选资料存为文稿的来源设置；期间账号或权限已变化时返回 false。 */
   async function saveSources(request: TopicCreation, deckId: string) {
-    if (!allows(['deck.edit'])) throw new Error('保存资料范围需要文稿编辑权限。')
+    if (!allows(['deck.edit'])) throw new Error(translate('decks.sourceEditPermission'))
     const current = (
       await api.request<SourcePolicyRevision>(`/decks/${deckId}/source-policy`, {
         schema: 'SourcePolicyRevision',
       })
     ).data
     if (!eligible()) return false
-    if (current.deckId !== deckId) throw new Error('来源设置与当前文稿不一致。')
+    if (current.deckId !== deckId) throw new Error(translate('decks.sourceDeckMismatch'))
     const policy = selectedPolicy(request)
     if (matches(current.policy, policy)) return true
     // 已创建文稿可能在另一窗口被改过；只有用户看过冲突后再次点击，才使用新修订。
@@ -174,7 +175,7 @@ export function useTopicCreation(open: (deckId: string) => void) {
       conflictPolicy.value = current.policy
       conflictRevision = current.revision
       saveTopicCreation(request)
-      throw new Error('资料范围已变化，请核对当前设置后确认。')
+      throw new Error(translate('decks.sourceConflict'))
     }
     const replaying = !!request.sourceRequest && !request.sourceConflict
     if (!request.sourceRequest || request.sourceConflict) {
@@ -202,7 +203,7 @@ export function useTopicCreation(open: (deckId: string) => void) {
       ).data
       if (!eligible()) return false
       if (result.deckId !== deckId || !matches(result.policy, policy))
-        throw new Error('资料范围保存回执与选择不一致，请核对原请求。')
+        throw new Error(translate('decks.sourceReceiptMismatch'))
     } catch (failure) {
       if (failure instanceof ApiError && failure.status === 412) {
         request.sourceConflict = true
@@ -269,7 +270,7 @@ export function useTopicCreation(open: (deckId: string) => void) {
       // 明确拒绝也保留已创建文稿的身份；不得为同一主题悄悄再建一份空稿。
       if (eligible())
         error.value =
-          failure instanceof Error ? failure.message : '创作结果尚未确认，请核对原请求。'
+          failure instanceof Error ? failure.message : translate('decks.creationUnknown')
     } finally {
       if (active) busy.value = false
     }

@@ -1,3 +1,4 @@
+import { translate } from './messages'
 import type { DeckVersion, ExportAccepted, ExportRun } from '@aippt/protocol/types'
 import { EXPORTER_VERSION as exporterVersion } from '@aippt/protocol/export-normalization'
 import { canonicalJson } from '@aippt/protocol/json'
@@ -23,7 +24,7 @@ async function verifyExportVersion(version: DeckVersion, state: ExportRecovery) 
     sha256 !== version.sha256 ||
     version.snapshot.model.contentRevision !== version.contentRevision
   )
-    throw new Error('保存版本或正文摘要不一致，已停止导出。')
+    throw new Error(translate('exports.snapshotMismatch'))
 }
 
 /** 导出恢复只重用确切保存版本和同一文件；原请求未知时不得生成另一任务或另一个PPTX。 */
@@ -35,7 +36,7 @@ export class BrowserExport {
     private readonly generate: (version: DeckVersion) => Promise<Blob>
   ) {}
   private check() {
-    if (!this.valid()) throw new Error('页面或导出权限已变化。')
+    if (!this.valid()) throw new Error(translate('exports.permissionChanged'))
   }
   /**
    * 明确拒绝的不可变请求按原键重发也不会成功，留下可结束的终止状态；
@@ -69,7 +70,7 @@ export class BrowserExport {
       )
       this.check()
       if (data.exportId !== data.taskId || data.resourceId !== data.exportId)
-        throw new Error('导出受理回执身份不一致。')
+        throw new Error(translate('exports.receiptMismatch'))
       this.state.accepted = data
       await this.persist()
     }
@@ -82,7 +83,7 @@ export class BrowserExport {
       data.taskId !== this.state.accepted.taskId ||
       data.source.deckVersionId !== this.state.versionId
     )
-      throw new Error('导出状态与原请求不一致。')
+      throw new Error(translate('exports.stateMismatch'))
     return data
   }
   /**
@@ -92,19 +93,18 @@ export class BrowserExport {
   async prepare(known?: ExportRun): Promise<ExportRun> {
     const run = known ?? (await this.snapshot())
     if (run.state === 'failed' || run.state === 'canceled')
-      throw new Error(run.error?.message ?? '导出已失败或取消，请核对任务。')
+      throw new Error(run.error?.message ?? translate('exports.terminated'))
     if (run.state === 'completed') return run
     if (run.state === 'verifying' && !this.state.blob) return run
     const input = run.inputSnapshot
-    if (!input || run.phase === 'freeze')
-      throw new Error('后台正在固定保存版本，请稍后核对原请求。')
+    if (!input || run.phase === 'freeze') throw new Error(translate('exports.fixingVersion'))
     if (
       input.deckVersionId !== this.state.versionId ||
       input.sourceSha256 !== this.state.versionSha256 ||
       input.exporterVersion !== exporterVersion ||
       input.editorBuild !== editorBuild
     )
-      throw new Error('服务器导出输入与当前固定导出器不一致。')
+      throw new Error(translate('exports.exporterMismatch'))
     const { data: version } = await api.request<DeckVersion>(
       `/deck-versions/${this.state.versionId}`,
       { schema: 'DeckVersion' }
@@ -115,12 +115,12 @@ export class BrowserExport {
       canonicalJson(input.pageIds) !== canonicalJson(version.snapshot.model.slideOrder) ||
       input.contentRevision !== version.contentRevision
     )
-      throw new Error('导出页序或内容修订不一致。')
+      throw new Error(translate('exports.contentMismatch'))
     if (!this.state.blob) {
       const blob = await this.generate(version)
       this.check()
       if (!blob.size || ![mime, 'application/zip', 'application/octet-stream'].includes(blob.type))
-        throw new Error('PPTist未返回有效PPTX文件。')
+        throw new Error(translate('exports.invalidPptx'))
       const file = new Blob([blob], { type: mime })
       const sha256 = await fileSha256(file)
       this.check()
@@ -129,7 +129,7 @@ export class BrowserExport {
         input: {
           purpose: 'deck_export',
           exportId: run.id,
-          filename: `演示文稿-${this.state.versionId.slice(0, 8)}.pptx`,
+          filename: translate('exports.filename', { id: this.state.versionId.slice(0, 8) }),
           mimeType: mime,
           sizeBytes: blob.size,
           sha256,
@@ -157,8 +157,10 @@ export class BrowserExport {
           persist: this.persist,
           check: () => this.check(),
           purpose: 'deck_export',
-          changedText: '本地PPTX与原摘要不一致。',
-          errorMessage: () => '文件上传失败，已保留同一PPTX，请核对后重试。',
+          get changedText() {
+            return translate('exports.localDigestMismatch')
+          },
+          errorMessage: () => translate('exports.uploadFailed'),
         })
       )
     // 上传核验由Worker异步完成；等待期间只读取原上传，不重发文件，也不重复提交完成。
@@ -171,13 +173,12 @@ export class BrowserExport {
     if (upload.status === 'failed' || upload.status === 'expired') {
       this.state.terminal = {
         stage: 'upload',
-        message: upload.failure?.message ?? '导出上传已失败或过期。',
+        message: upload.failure?.message ?? translate('exports.uploadExpired'),
       }
       await this.persist()
       throw new Error(this.state.terminal.message)
     }
-    if (upload.status !== 'ready')
-      throw new Error('文件仍在后台验证，请稍后核对；无需重新生成或上传。')
+    if (upload.status !== 'ready') throw new Error(translate('exports.validationPending'))
     this.state.completion ??= {
       uploadId: upload.id,
       sourceSha256: this.state.versionSha256,
@@ -197,7 +198,7 @@ export class BrowserExport {
     )
     this.check()
     if (accepted.exportId !== run.id || accepted.taskId !== run.taskId)
-      throw new Error('文件完成回执与原导出不一致。')
+      throw new Error(translate('exports.completionMismatch'))
     return this.snapshot()
   }
 }

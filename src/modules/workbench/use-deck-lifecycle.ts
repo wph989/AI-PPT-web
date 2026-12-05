@@ -1,3 +1,4 @@
+import { translate } from './messages'
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import type { Accepted, Deck, DeckVersion, Task, TrashDeck } from '@aippt/protocol/types'
 import { publicValidator } from '@aippt/protocol/validate'
@@ -28,18 +29,36 @@ interface LifecycleEvents {
 
 /** 后台任务尚未结束时的进度说明。 */
 const taskProgress: Partial<Record<Task['state'], string>> = {
-  queued: '请求已受理，等待后台处理。',
-  running: '后台正在处理。',
-  waiting: '正在等待旧任务安全终结。',
-  paused: '任务已暂停，可在任务中心继续。',
-  pausing: '任务正在暂停。',
-  cancelling: '任务正在取消。',
+  get queued() {
+    return translate('decks.progressQueued')
+  },
+  get running() {
+    return translate('decks.progressRunning')
+  },
+  get waiting() {
+    return translate('decks.progressWaiting')
+  },
+  get paused() {
+    return translate('decks.progressPaused')
+  },
+  get pausing() {
+    return translate('decks.progressPausing')
+  },
+  get cancelling() {
+    return translate('decks.progressCancelling')
+  },
 }
 /** 后台任务成功后的说明；回收要先核对文稿当前状态，不在此列。 */
 const taskDone: Partial<Record<LifecycleAction, string>> = {
-  copy: '副本已创建，可在文稿列表中打开。',
-  version: '历史已恢复为新版本，恢复前内容已保留。',
-  purge: '文稿已永久删除。',
+  get copy() {
+    return translate('decks.copyDone')
+  },
+  get version() {
+    return translate('decks.versionDone')
+  },
+  get purge() {
+    return translate('decks.purgeDone')
+  },
 }
 const failedStates: Task['state'][] = ['failed', 'cancelled', 'skipped']
 const followInterval = 2000
@@ -68,7 +87,7 @@ export function useDeckLifecycle(
   })
   const current = ref<Deck | null>(null),
     confirmTitle = ref(''),
-    title = ref(`${props.deck.title} 副本`),
+    title = ref(translate('decks.copyTitle', { title: props.deck.title })),
     policy = ref<TrashDeck['runningTaskPolicy']>('reject_if_running'),
     selectedVersion = ref(''),
     confirmRestore = ref(false)
@@ -89,7 +108,9 @@ export function useDeckLifecycle(
     canRead: eligible,
     read: (cursor) => readDeckVersions(props.deck.id, cursor),
     key: (version) => version.id,
-    failureText: '历史版本读取失败。',
+    get failureText() {
+      return translate('decks.versionsReadFailed')
+    },
   })
   const selected = computed(() =>
     versions.items.value.find((version) => version.id === selectedVersion.value)
@@ -102,7 +123,7 @@ export function useDeckLifecycle(
     versions.clear()
     // 只清内存，本地记录保留：重新打开后仍按原请求核对。
     pending.value = null
-    error.value = '当前账号或权限已变化，请关闭后重新打开。'
+    error.value = translate('decks.accessChanged')
   })
 
   /** 确认按钮可用的条件；提交时按同一条件再把一次关。 */
@@ -134,7 +155,8 @@ export function useDeckLifecycle(
     try {
       await readCurrent()
     } catch (failure) {
-      if (eligible()) error.value = failure instanceof Error ? failure.message : '文稿读取失败。'
+      if (eligible())
+        error.value = failure instanceof Error ? failure.message : translate('decks.readFailed')
     } finally {
       if (active) busy.value = false
     }
@@ -150,7 +172,7 @@ export function useDeckLifecycle(
       data.capability !== `deck.${props.action === 'version' ? 'restore_version' : props.action}` ||
       data.deckId !== (props.action === 'copy' ? props.deck.id : null)
     )
-      throw new Error('任务身份与当前文稿请求不一致。')
+      throw new Error(translate('decks.taskMismatch'))
     return data
   }
   const finished = (task: Task) => task.state === 'succeeded' || failedStates.includes(task.state)
@@ -158,17 +180,17 @@ export function useDeckLifecycle(
   async function applyTask(task: Task) {
     if (task.state === 'succeeded') {
       if (props.action !== 'trash') {
-        complete(taskDone[props.action] ?? '文稿已移入回收站。')
+        complete(taskDone[props.action] ?? translate('decks.trashDone'))
         return
       }
       // 成功任务证明原回收已完成；另一窗口随后恢复时，旧回执不能冒充当前状态。
       const latest = await readCurrent()
       complete(
         latest.status === 'trashed'
-          ? '文稿已移入回收站。'
+          ? translate('decks.trashDone')
           : latest.status === 'needs_attention'
-            ? '原回收任务已完成；文稿当前正在回收或恢复，请刷新列表核对。'
-            : '原回收任务已完成；文稿随后已恢复。'
+            ? translate('decks.trashDonePending')
+            : translate('decks.trashDoneRestored')
       )
     } else if (failedStates.includes(task.state)) {
       // 仅明确终态才解除本地原请求；重新尝试由用户重新确认，不能把读取失败当未受理。
@@ -176,10 +198,10 @@ export function useDeckLifecycle(
       taskMessage.value = ''
       error.value =
         task.state === 'cancelled'
-          ? '处理已取消，请核对文稿后重新操作。'
-          : '处理未完成，请核对文稿和任务错误后重试。'
+          ? translate('decks.operationCancelled')
+          : translate('decks.operationIncomplete')
       await readCurrent()
-    } else taskMessage.value = taskProgress[task.state] ?? '请求已受理，请核对任务状态。'
+    } else taskMessage.value = taskProgress[task.state] ?? translate('decks.acceptedVerify')
   }
   async function inspectTask(receipt: Accepted) {
     const task = await readTask(receipt)
@@ -212,18 +234,18 @@ export function useDeckLifecycle(
           restored.ownerId !== ownerId ||
           restored.status === 'trashed'
         )
-          throw new Error('恢复响应与原请求不一致。')
+          throw new Error(translate('decks.restoreMismatch'))
         // 后续读取失败不改变已成功的原恢复事实，保留原身份继续核对。
         mayHaveRun = true
         const latest = await readCurrent()
         complete(
           latest.status === 'trashed'
-            ? '原恢复请求已完成；文稿随后已重新移入回收站。'
+            ? translate('decks.restoreDoneTrashed')
             : latest.status === 'needs_attention'
-              ? '原恢复请求已完成；文稿当前正在回收或恢复，请刷新列表核对。'
+              ? translate('decks.restoreDonePending')
               : latest.revision !== restored.revision
-                ? '原恢复请求已完成；文稿随后已更新，当前状态以列表为准。'
-                : '文稿已恢复，旧任务保持终结。'
+                ? translate('decks.restoreDoneUpdated')
+                : translate('decks.restoreDone')
         )
         return
       }
@@ -233,7 +255,7 @@ export function useDeckLifecycle(
         (['trash', 'version', 'purge'].includes(props.action) &&
           receipt.resourceId !== props.deck.id)
       )
-        throw new Error('受理回执与文稿不一致。')
+        throw new Error(translate('decks.receiptMismatch'))
       mayHaveRun = true
       stored.update({ ...request, accepted: receipt })
       await inspectTask(receipt)
@@ -247,7 +269,7 @@ export function useDeckLifecycle(
           current.value = null
         })
       }
-      error.value = failure instanceof Error ? failure.message : '请求结果未确认。'
+      error.value = failure instanceof Error ? failure.message : translate('decks.requestUnknown')
     }
   }
   async function reconcile() {
@@ -260,7 +282,7 @@ export function useDeckLifecycle(
       else await send(true)
     } catch (failure) {
       if (eligible())
-        error.value = failure instanceof Error ? failure.message : '核对失败，请重试。'
+        error.value = failure instanceof Error ? failure.message : translate('decks.verifyFailed')
     } finally {
       if (active) busy.value = false
     }
@@ -282,7 +304,7 @@ export function useDeckLifecycle(
       publicValidator.check(lifecycleBodySchemas[props.action], body).length ||
       (props.action === 'copy' && !title.value.trim())
     ) {
-      error.value = '请填写有效的文稿名称和保存版本。'
+      error.value = translate('decks.invalidVersionName')
       return
     }
     // 发包前持久化原键、正文与修订；刷新后的核对不能换新身份造成重复复制或回收。
@@ -297,7 +319,7 @@ export function useDeckLifecycle(
         ...(props.action === 'purge' ? { deckSnapshot: deck } : {}),
       })
     ) {
-      error.value = '无法保存原请求，请检查浏览器存储后重试。'
+      error.value = translate('decks.requestWriteFailed')
       return
     }
     busy.value = true
@@ -334,7 +356,7 @@ export function useDeckLifecycle(
       if (!eligible()) return
       // 读不到进度不等于任务失败：停下自动跟进并保留原请求，由用户决定何时再核对。
       followFailed.value = true
-      error.value = failure instanceof Error ? failure.message : '核对失败，请重试。'
+      error.value = failure instanceof Error ? failure.message : translate('decks.verifyFailed')
     }
   }
   const polling = useBackgroundPolling({
@@ -344,16 +366,14 @@ export function useDeckLifecycle(
   watch([following, busy], () => polling.schedule())
   /** 原请求待核对时的说明。 */
   const pendingNotice = computed(() => {
-    if (!pending.value?.accepted) return '请求结果尚未确认。核对时将复用原请求，不重复执行。'
-    if (!following.value) return taskMessage.value || '请求已受理，处理结果尚未确认。'
-    return taskMessage.value
-      ? `${taskMessage.value}进度会自动更新。`
-      : '请求已受理，正在读取处理进度…'
+    if (!pending.value?.accepted) return translate('decks.requestPending')
+    if (!following.value) return taskMessage.value || translate('decks.acceptedPending')
+    return taskMessage.value ? taskMessage.value : translate('decks.progressLoading')
   })
 
   // 本地记录同步可读：首帧就按“待核对”或“可提交”呈现。
   const restored = stored.restore()
-  if (unreadable.value) error.value = '无法读取原请求，请先核对文稿列表和任务记录。'
+  if (unreadable.value) error.value = translate('decks.requestReadFailed')
   else if (restored) {
     const { body } = restored
     if ('confirmTitle' in body) confirmTitle.value = body.confirmTitle

@@ -45,7 +45,7 @@ import { checkDesktopDialog } from './desktop-dialog'
             .getByRole('row')
             .filter({ hasText: view === '我的演示文稿' ? deck.title : '年度经营知识库' })
         ).toBeVisible()
-        expect(await table.evaluate((element) => getComputedStyle(element).fontSize)).toBe('14px')
+        expect(await table.evaluate((element) => getComputedStyle(element).fontSize)).toBe('15px')
         await expect(page.locator('.cursor-pager')).toBeVisible()
         expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(
           true
@@ -297,7 +297,7 @@ test('首页资料模态窗口内可用鼠标和键盘切换每页条数', async
     queries.push(new URL(route.request().url()).searchParams)
     await route.fallback()
   })
-  await page.getByRole('button', { name: '＋ 添加资料或知识库', exact: true }).click()
+  await page.getByRole('button', { name: '挂接资料', exact: true }).click()
   const dialog = page.getByRole('dialog', { name: '添加资料或知识库', exact: true })
   await chooseSelectOption(page, dialog, '知识库', '年度经营知识库')
   await dialog.getByRole('button', { name: '上传与管理资料', exact: true }).click()
@@ -335,7 +335,7 @@ test('首页资料模态窗口内可用鼠标和键盘切换每页条数', async
   await expect(select).toContainText('20 条')
   await dialog.getByRole('button', { name: '完成选择', exact: true }).click()
   await expect(dialog).toBeHidden()
-  await expect(page.getByRole('button', { name: '＋ 添加资料或知识库', exact: true })).toBeFocused()
+  await expect(page.getByRole('button', { name: '挂接资料', exact: true })).toBeFocused()
 })
 
 test('资料管理弹窗按桌面宽度展开并完整呈现操作列', async ({ page }, info) => {
@@ -347,7 +347,7 @@ test('资料管理弹窗按桌面宽度展开并完整呈现操作列', async ({
     'asset.create',
     'asset.owner',
   ])
-  await page.getByRole('button', { name: '＋ 添加资料或知识库', exact: true }).click()
+  await page.getByRole('button', { name: '挂接资料', exact: true }).click()
   const dialog = page.getByRole('dialog', { name: '添加资料或知识库', exact: true })
   await chooseSelectOption(page, dialog, '知识库', '年度经营知识库')
   await dialog.getByRole('button', { name: '上传与管理资料', exact: true }).click()
@@ -407,7 +407,7 @@ test('资料管理弹窗滚动时固定标题不被页签覆盖', async ({ page 
       })
     )
   )
-  await page.getByRole('button', { name: '＋ 添加资料或知识库', exact: true }).click()
+  await page.getByRole('button', { name: '挂接资料', exact: true }).click()
   const dialog = page.getByRole('dialog', { name: '添加资料或知识库', exact: true })
   await chooseSelectOption(page, dialog, '知识库', '年度经营知识库')
   await dialog.getByRole('button', { name: '上传与管理资料', exact: true }).click()
@@ -448,7 +448,28 @@ test('资料管理弹窗滚动时固定标题不被页签覆盖', async ({ page 
     })
   }
   await dialog.getByRole('button', { name: '完成选择', exact: true }).click()
-  await expect(page.getByRole('button', { name: '＋ 添加资料或知识库', exact: true })).toBeFocused()
+  await expect(page.getByRole('button', { name: '挂接资料', exact: true })).toBeFocused()
+})
+
+test('创作工作台与新建文稿表单随界面语言切换', async ({ page }) => {
+  await fixture(page, 'empty', ['deck.create'])
+  const language = page.locator('#application-language')
+
+  await language.selectOption('en-US')
+  await expect(page.getByRole('heading', { name: 'Create a new presentation' })).toBeVisible()
+  await expect(page.getByLabel('Presentation topic')).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Blank presentation' })).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Import PPTX' })).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'Recent presentations' })).toBeVisible()
+  await page.getByRole('button', { name: 'Blank presentation' }).click()
+  const dialog = page.getByRole('dialog', { name: 'New presentation' })
+  await expect(dialog.getByLabel('Presentation name')).toBeVisible()
+  await expect(dialog.getByPlaceholder('Enter a presentation title')).toBeVisible()
+  await expect(dialog.getByRole('button', { name: 'Create and open' })).toBeVisible()
+
+  await language.selectOption('zh-CN')
+  await expect(page.getByRole('heading', { name: '新建演示文稿' })).toBeVisible()
+  await expect(page.locator('html')).toHaveAttribute('lang', 'zh-CN')
 })
 
 test('工作台切换页面与新建窗口返回主题输入并保留草稿', async ({ page }, info) => {
@@ -456,7 +477,9 @@ test('工作台切换页面与新建窗口返回主题输入并保留草稿', as
   const topic = page.getByLabel('演示主题', { exact: true })
   await topic.fill('全局入口应保留的主题')
   await page.getByRole('button', { name: '空白文稿', exact: true }).click()
+  await expect(page.getByRole('dialog').getByLabel('文稿名称')).toBeFocused()
   await page.keyboard.press('Escape')
+  await expect(page.getByRole('dialog')).toHaveCount(0)
   for (const target of ['模板库', '知识库']) {
     await navigate(page, target)
     await navigate(page, '工作台')
@@ -507,7 +530,7 @@ for (const mode of ['unknown', 'committed', 'conflict', 'rejected'] as const) {
       ],
       mode
     )
-    await page.getByRole('button', { name: /^＋ 添加资料或知识库/ }).click()
+    await page.getByRole('button', { name: /^挂接资料/ }).click()
     const dialog = page.getByRole('dialog', { name: '添加资料或知识库', exact: true })
     await chooseSelectOption(page, dialog, '知识库', '年度经营知识库')
     await dialog.getByLabel('使用整个知识库：年度经营知识库').check()
@@ -528,7 +551,7 @@ for (const mode of ['unknown', 'committed', 'conflict', 'rejected'] as const) {
       expect(f.policies[1].etag).toBe('"2"')
       expect(f.policies[1].key).not.toBe(f.policies[0].key)
     } else if (mode === 'rejected') {
-      await page.getByRole('button', { name: /^＋ 添加资料或知识库/ }).click()
+      await page.getByRole('button', { name: /^挂接资料/ }).click()
       await dialog.getByRole('button', { name: '移除知识库', exact: true }).click()
       await dialog.getByRole('button', { name: '完成选择', exact: true }).click()
       await page.getByRole('button', { name: '核对上次创作', exact: true }).click()
@@ -571,7 +594,7 @@ test('首页资料读取失败可重试，没有编辑权限时不创建带资�
       )
     await route.fallback()
   })
-  await page.getByRole('button', { name: /^＋ 添加资料或知识库/ }).click()
+  await page.getByRole('button', { name: /^挂接资料/ }).click()
   const dialog = page.getByRole('dialog', { name: '添加资料或知识库', exact: true })
   await expect(dialog.getByRole('alert')).toContainText('知识库暂不可用')
   await dialog.getByRole('button', { name: '刷新知识库', exact: true }).click()
@@ -581,7 +604,7 @@ test('首页资料读取失败可重试，没有编辑权限时不创建带资�
   await page.getByLabel('演示主题').fill('无编辑权限的主题')
   await expect(page.getByRole('button', { name: '开始创作', exact: true })).toBeDisabled()
   expect(f.creates).toHaveLength(0)
-  await page.getByRole('button', { name: /^＋ 添加资料或知识库/ }).click()
+  await page.getByRole('button', { name: /^挂接资料/ }).click()
   await dialog.getByRole('button', { name: '移除知识库', exact: true }).click()
   await dialog.getByRole('button', { name: '完成选择', exact: true }).click()
   await expect(page.getByRole('button', { name: '开始创作', exact: true })).toBeEnabled()
@@ -599,7 +622,7 @@ test('首页资料及整库范围随主题保存，刷新保留选择，发送�
     'ai.use',
     'task.read',
   ])
-  const add = page.getByRole('button', { name: /^＋ 添加资料或知识库/ })
+  const add = page.getByRole('button', { name: /^挂接资料/ })
   await expect(add).toBeEnabled()
   await add.click()
   const dialog = page.getByRole('dialog', { name: '添加资料或知识库', exact: true })
@@ -645,7 +668,7 @@ test('首页资料及整库范围随主题保存，刷新保留选择，发送�
 test('退出清理工作台主题与资料选择，重新进入不恢复上个账号草稿', async ({ page }) => {
   await fixture(page, 'items', ['knowledge.read', 'source.read', 'asset.read'])
   await page.getByLabel('演示主题').fill('退出前的私有主题')
-  await page.getByRole('button', { name: /^＋ 添加资料或知识库/ }).click()
+  await page.getByRole('button', { name: /^挂接资料/ }).click()
   const picker = page.getByRole('dialog', { name: '添加资料或知识库', exact: true })
   await chooseSelectOption(page, picker, '知识库', '年度经营知识库')
   await picker.getByLabel('使用整个知识库：年度经营知识库').check()
@@ -673,7 +696,7 @@ test('退出清理工作台主题与资料选择，重新进入不恢复上个�
     .toBeNull()
   await page.reload()
   await expect(page.getByLabel('演示主题')).toHaveValue('')
-  await expect(page.getByRole('button', { name: /^＋ 添加资料或知识库/ })).not.toContainText('已选')
+  await expect(page.getByRole('button', { name: /^挂接资料/ })).not.toContainText('已选')
 })
 
 test('首页空库新建、上传未知后刷新恢复、解析后选择版本可完整交接', async ({
@@ -815,7 +838,7 @@ test('首页空库新建、上传未知后刷新恢复、解析后选择版本�
     }
     await route.fallback()
   })
-  const add = page.getByRole('button', { name: /^＋ 添加资料或知识库/ })
+  const add = page.getByRole('button', { name: /^挂接资料/ })
   await add.click()
   const picker = page.getByRole('dialog', { name: '添加资料或知识库', exact: true })
   await expect(picker.getByText('还没有可选择的个人知识库', { exact: false })).toBeVisible()
@@ -956,15 +979,13 @@ test('工作台加载状态、主题输入及模板入口清楚可达', async ({
   await expect(page.getByText('还没有演示文稿', { exact: true })).toBeVisible()
   await page.getByLabel('演示主题').fill('季度经营复盘与下阶段计划')
   await expect(page.getByLabel('演示主题')).toHaveValue('季度经营复盘与下阶段计划')
-  await expect(
-    page.getByRole('button', { name: '＋ 添加资料或知识库', exact: true })
-  ).toBeDisabled()
+  await expect(page.getByRole('button', { name: '挂接资料', exact: true })).toBeDisabled()
   await expect(page.getByText('选择资料需要知识库与文档读取权限。', { exact: false })).toBeVisible()
   await expect(page.getByRole('button', { name: /导入品牌模板/ })).toHaveCount(0)
   await page.getByRole('button', { name: /浏览模板/ }).click()
   await expect(page.getByRole('heading', { name: '模板与布局', exact: true })).toBeVisible()
   await navigate(page, '工作台')
-  await expect(page.getByRole('button', { name: /^＋ 添加资料或知识库/ })).toBeDisabled()
+  await expect(page.getByRole('button', { name: /^挂接资料/ })).toBeDisabled()
 })
 test('P01桌面工作台默认入口、真实摘要与P10状态筛选', async ({ page }, info) => {
   await fixture(page, 'items')

@@ -2,21 +2,27 @@
   <div class="inline-flex flex-wrap items-center gap-1.5">
     <Button variant="ghost" size="sm" @click="emit('browse')">
       <AppIcon name="layout" />
-      浏览模板
+      {{ translate('decks.browseTemplates') }}
       <AppIcon name="arrow" />
     </Button>
     <Button v-if="canImport" variant="ghost" size="sm" @click="open">
       <AppIcon name="upload" />
-      导入品牌模板
+      {{ translate('decks.importBrandTemplate') }}
     </Button>
     <div v-if="receipt" class="inline-flex items-center gap-2 text-xs text-muted-foreground">
-      <span role="status">模板已受理验证。</span>
-      <TaskLink :task-id="receipt.taskId" :can-read="canReadTask" label="查看验证任务" />
+      <span role="status">{{ translate('decks.templateAccepted') }}</span>
+      <TaskLink
+        :task-id="receipt.taskId"
+        :can-read="canReadTask"
+        :label="translate('decks.validationTask')"
+      />
     </div>
     <TemplateImportPanel v-if="importing" @close="close" @accepted="receipt = $event" />
   </div>
 </template>
 <script setup lang="ts">
+import { translate } from './messages'
+
 import { computed, defineAsyncComponent, nextTick, ref, shallowRef } from 'vue'
 import type { Accepted } from '@aippt/protocol/types'
 import Button from '@/components/ui/Button.vue'
@@ -50,7 +56,9 @@ function close() {
 }
 
 const TemplateImportPanel = asyncView(() => import('../templates/TemplateImportPanel.vue'), {
-  label: '模板导入',
+  get label() {
+    return translate('decks.templateImport')
+  },
   onDismiss: close,
 })
 const TaskLink = defineAsyncComponent(() => import('../tasks/TaskLink.vue'))

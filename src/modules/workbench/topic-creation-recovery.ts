@@ -1,3 +1,4 @@
+import { translate } from './messages'
 import { isUuid } from '../shared/identity'
 import { recoverySession } from '../shared/recovery-storage'
 import type { CreateDeck } from '@aippt/protocol/types'
@@ -61,7 +62,7 @@ export function readWorkbenchDraft(ownerId: string): WorkbenchDraft | null {
     !validAttachments(value.attachments) ||
     !validLibraries(value.libraries)
   )
-    throw new Error('工作台草稿无法恢复，请检查浏览器存储后核对原选择。')
+    throw new Error(translate('decks.draftReadFailed'))
   return value
 }
 export function readTopicCreation(ownerId: string): TopicCreation | null {
@@ -92,7 +93,7 @@ export function readTopicCreation(ownerId: string): TopicCreation | null {
         publicValidator.check('SourcePolicy', value.sourceRequest.body).length)) ||
     (value.deckId !== undefined && !isUuid(value.deckId))
   )
-    throw new Error('原主题创作记录无效，请先核对文稿与任务记录。')
+    throw new Error(translate('decks.invalidTopicRecord'))
   if (value.sourceRequest && !value.sourceRejected) {
     const policy = value.sourceRequest.body
     // 未知请求恢复后仍须锁定原选择，不能显示一组资料却重放另一份正文。
@@ -107,7 +108,7 @@ export function readTopicCreation(ownerId: string): TopicCreation | null {
       JSON.stringify(policy.sourceVersionIds) !==
         JSON.stringify((value.attachments ?? []).map((item) => item.sourceVersionId))
     )
-      throw new Error('原资料请求与恢复选择不一致，请先核对文稿来源范围。')
+      throw new Error(translate('decks.sourceRecordMismatch'))
   }
   return value
 }

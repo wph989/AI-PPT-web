@@ -1,3 +1,4 @@
+import { translate } from './messages'
 import type { DocWriteElement, DocumentModel, DocumentPage } from '@aippt/protocol/types'
 import {
   exportColor,
@@ -15,7 +16,7 @@ export function completeDocumentSlide(
   model: DocumentModel
 ): string {
   const doc = new DOMParser().parseFromString(value, 'application/xml')
-  if (doc.querySelector('parsererror')) throw new Error('导出页面XML无效')
+  if (doc.querySelector('parsererror')) throw new Error(translate('导出页面XML无效'))
   const find = (node: Element, name: string) =>
     Array.from(node.children).find((child) => child.localName === name)
   const make = (
@@ -29,7 +30,7 @@ export function completeDocumentSlide(
     return element
   }
   const tree = doc.getElementsByTagNameNS(presentation, 'spTree')[0]
-  if (!tree) throw new Error('导出页面缺少对象树')
+  if (!tree) throw new Error(translate('导出页面缺少对象树'))
   const all = Array.from(tree.children).filter((node) =>
     ['sp', 'pic', 'graphicFrame', 'cxnSp'].includes(node.localName)
   )
@@ -39,7 +40,7 @@ export function completeDocumentSlide(
       node,
     ])
   )
-  if (nodes.size !== all.length) throw new Error('导出对象身份重复')
+  if (nodes.size !== all.length) throw new Error(translate('导出对象身份重复'))
   let nextId =
     Math.max(
       ...Array.from(doc.getElementsByTagNameNS(presentation, 'cNvPr')).map((node) =>
@@ -54,7 +55,7 @@ export function completeDocumentSlide(
   const used = new Set<Element>()
   const take = (id: string, role = 'object') => {
     const node = nodes.get(exportObjectName(id, role))
-    if (!node || used.has(node)) throw new Error('固定导出器缺少对象或重复消费对象')
+    if (!node || used.has(node)) throw new Error(translate('固定导出器缺少对象或重复消费对象'))
     used.add(node)
     return node
   }
@@ -118,7 +119,7 @@ export function completeDocumentSlide(
           if (endpoint.kind !== 'elementAnchor') continue
           const target = nodes.get(exportObjectName(endpoint.elementId)),
             identity = target?.getElementsByTagNameNS(presentation, 'cNvPr')[0]
-          if (!identity) throw new Error('连接线目标未导出')
+          if (!identity) throw new Error(translate('连接线目标未导出'))
           links.append(make(tag, { id: identity.getAttribute('id')!, idx: 0 }))
         }
         connector.append(
@@ -161,7 +162,7 @@ export function completeDocumentSlide(
   // 先脱离平铺树，后续组装会把成员移动到grpSp；不能在组装后再次移除成员。
   for (const node of all) node.remove()
   const result = visit(page.elementOrder, page.elements)
-  if (used.size !== all.length) throw new Error('固定导出器产生了冻结版本以外的对象')
+  if (used.size !== all.length) throw new Error(translate('固定导出器产生了冻结版本以外的对象'))
   tree.append(...result)
   return new XMLSerializer().serializeToString(doc)
 }

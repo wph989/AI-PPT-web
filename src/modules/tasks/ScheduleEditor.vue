@@ -7,61 +7,65 @@
     @dismiss="close"
     @closed="emit('settled')"
   >
-    <div class="space-y-5">
-      <header class="flex flex-wrap items-start justify-between gap-4 border-b border-border pb-4">
+    <template #header>
+      <header
+        class="flex shrink-0 flex-wrap items-start justify-between gap-4 border-b border-border px-6 py-4"
+      >
         <div class="flex flex-wrap items-center gap-2.5 min-w-0">
-          <h2
+          <DialogTitle
+            as="h2"
             id="schedule-editor-title"
             tabindex="-1"
             class="text-lg font-semibold text-foreground focus:outline-none"
           >
             {{ title }}
-          </h2>
+          </DialogTitle>
           <!-- 状态放在固定的标题栏里：表单滚到哪里都看得到，出现和消失也不会把正在填写的表单顶来顶去。 -->
-          <Badge v-if="editor.unknown" tone="danger" role="status">保存结果待确认</Badge>
-          <Badge v-else-if="editor.dirty && canManage" tone="brand" role="status">
-            有未保存的修改
-          </Badge>
+          <Badge v-if="editor.unknown" tone="danger" role="status">{{
+            translate('task.scheduleForm.unknownSave')
+          }}</Badge>
+          <Badge v-else-if="editor.dirty && canManage" tone="brand" role="status">{{
+            translate('task.scheduleForm.unsavedChanges')
+          }}</Badge>
         </div>
         <div class="flex shrink-0 items-center gap-2">
           <Button
             variant="outline"
             size="sm"
             :disabled="refreshing || editor.busy"
-            title="重新核对权限，并刷新定时任务列表和可选文稿"
+            :title="translate('task.scheduleForm.refreshAllHint')"
             @click="emit('refresh')"
+            >{{ translate('task.scheduleForm.refresh') }}</Button
           >
-            刷新
-          </Button>
           <Button
             variant="outline"
             size="sm"
             :disabled="!!closeReason"
             :title="closeReason || undefined"
             @click="close"
+            >{{ translate('task.scheduleForm.close') }}</Button
           >
-            关闭
-          </Button>
         </div>
       </header>
+    </template>
+    <div class="space-y-5">
       <template v-if="!editor.ready">
         <Alert v-if="editor.error" tone="error">{{ editor.error }}</Alert>
-        <p v-if="editor.busy" class="text-sm text-muted-foreground">正在读取定时规则…</p>
-        <Button v-else variant="outline" size="sm" @click="run(editor.open)">
-          重新读取定时规则
-        </Button>
+        <p v-if="editor.busy" class="text-sm text-muted-foreground">
+          {{ translate('task.scheduleForm.loadingRule') }}
+        </p>
+        <Button v-else variant="outline" size="sm" @click="run(editor.open)">{{
+          translate('task.scheduleForm.reloadRule')
+        }}</Button>
       </template>
       <template v-else>
-        <Alert v-if="!canManage" tone="info" role="status">
-          当前账号可查看定时任务，修改需要定时任务管理权限。
-        </Alert>
+        <Alert v-if="!canManage" tone="info" role="status">{{
+          translate('task.scheduleForm.scheduleManageDenied')
+        }}</Alert>
         <form class="space-y-4" @submit.prevent="submitSchedule">
           <fieldset class="grid grid-cols-1 gap-4 sm:grid-cols-2" :disabled="editor.frozen">
-            <legend class="sr-only">定时规则</legend>
-            <div class="min-w-0 space-y-1.5">
-              <label :for="ids.name" class="block text-xs font-medium text-muted-foreground">
-                任务名称
-              </label>
+            <legend class="sr-only">{{ translate('task.scheduleForm.scheduleRule') }}</legend>
+            <FormField :id="ids.name" :label="translate('task.scheduleForm.taskName')">
               <Input
                 :id="ids.name"
                 v-model="editor.draft.name"
@@ -69,40 +73,38 @@
                 maxlength="120"
                 required
               />
-            </div>
+            </FormField>
             <div class="min-w-0 space-y-2">
-              <div class="space-y-1.5">
-                <label :for="ids.deck" class="block text-xs font-medium text-muted-foreground">
-                  目标文稿
-                </label>
+              <FormField :id="ids.deck" :label="translate('task.scheduleForm.targetDeck')">
                 <Select
                   :id="ids.deck"
                   v-model="editor.draft.deckId"
                   :disabled="editor.frozen"
                   :options="deckOptions"
-                  placeholder="选择我的文稿"
+                  :placeholder="translate('task.scheduleForm.selectMyDeck')"
                   class="w-full"
                 />
-              </div>
-              <LoadMoreButton v-if="decks.nextCursor" :disabled="decks.busy" @click="decks.more">
-                加载更多文稿
-              </LoadMoreButton>
+              </FormField>
+              <LoadMoreButton v-if="decks.nextCursor" :disabled="decks.busy" @click="decks.more">{{
+                translate('task.scheduleForm.moreDecks')
+              }}</LoadMoreButton>
               <p v-if="!canReadDecks" class="text-xs text-muted-foreground">
-                没有读取文稿的权限，无法选择目标文稿。
+                {{ translate('task.scheduleForm.cannotSelectDeck') }}
               </p>
               <Alert v-else-if="decks.error" tone="error">
                 <div class="flex flex-wrap items-center justify-between gap-2">
                   <span>{{ decks.error }}</span>
-                  <Button variant="outline" size="sm" :disabled="decks.busy" @click="decks.reload">
-                    重新读取文稿
-                  </Button>
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    :disabled="decks.busy"
+                    @click="decks.reload"
+                    >{{ translate('task.scheduleForm.reloadDecks') }}</Button
+                  >
                 </div>
               </Alert>
             </div>
-            <div class="min-w-0 space-y-1.5">
-              <label :for="ids.capability" class="block text-xs font-medium text-muted-foreground">
-                任务功能
-              </label>
+            <FormField :id="ids.capability" :label="translate('task.scheduleForm.capability')">
               <Select
                 :id="ids.capability"
                 v-model="editor.draft.capability"
@@ -110,11 +112,8 @@
                 :options="capabilityOptions"
                 class="w-full"
               />
-            </div>
-            <div class="min-w-0 space-y-1.5">
-              <label :for="ids.kind" class="block text-xs font-medium text-muted-foreground">
-                执行类型
-              </label>
+            </FormField>
+            <FormField :id="ids.kind" :label="translate('task.scheduleForm.executionType')">
               <Select
                 :id="ids.kind"
                 v-model="editor.draft.kind"
@@ -122,12 +121,9 @@
                 :options="kindOptions"
                 class="w-full"
               />
-            </div>
+            </FormField>
             <template v-if="editor.draft.kind === 'cron'">
-              <div class="min-w-0 space-y-1.5">
-                <label :for="ids.repeat" class="block text-xs font-medium text-muted-foreground">
-                  重复规则
-                </label>
+              <FormField :id="ids.repeat" :label="translate('task.scheduleForm.repeatRule')">
                 <Select
                   :id="ids.repeat"
                   v-model="editor.repeat"
@@ -135,14 +131,12 @@
                   :options="repeatOptions"
                   class="w-full"
                 />
-              </div>
-              <div v-if="editor.repeat !== 'custom'" class="min-w-0 space-y-1.5">
-                <label
-                  :for="ids.repeatTime"
-                  class="block text-xs font-medium text-muted-foreground"
-                >
-                  执行时刻
-                </label>
+              </FormField>
+              <FormField
+                v-if="editor.repeat !== 'custom'"
+                :id="ids.repeatTime"
+                :label="translate('task.scheduleForm.executionTime')"
+              >
                 <Input
                   :id="ids.repeatTime"
                   v-model="editor.repeatTime"
@@ -150,11 +144,8 @@
                   type="time"
                   required
                 />
-              </div>
-              <div v-else class="min-w-0 space-y-1.5">
-                <label :for="ids.cron" class="block text-xs font-medium text-muted-foreground">
-                  Cron 规则
-                </label>
+              </FormField>
+              <FormField v-else :id="ids.cron" :label="translate('task.scheduleForm.cronRule')">
                 <Input
                   :id="ids.cron"
                   v-model="editor.draft.cron"
@@ -162,15 +153,12 @@
                   placeholder="0 9 * * 1-5"
                   required
                 />
-                <small class="block text-xs leading-relaxed text-muted-foreground">
-                  依次为分钟、小时、日、月、星期；示例为工作日 09:00。
-                </small>
-              </div>
+                <small class="block text-xs leading-relaxed text-muted-foreground">{{
+                  translate('task.scheduleForm.cronHint')
+                }}</small>
+              </FormField>
             </template>
-            <div v-else class="min-w-0 space-y-1.5">
-              <label :for="ids.runAt" class="block text-xs font-medium text-muted-foreground">
-                执行时间（本机时区）
-              </label>
+            <FormField v-else :id="ids.runAt" :label="translate('task.scheduleForm.localRunTime')">
               <Input
                 :id="ids.runAt"
                 v-model="editor.localRunAt"
@@ -180,13 +168,10 @@
                 required
               />
               <small class="block text-xs leading-relaxed text-muted-foreground">
-                {{ browserTimezone }}；保存时转换为带时区的时间。
+                {{ browserTimezone }}{{ translate('task.scheduleForm.timezoneConversion') }}
               </small>
-            </div>
-            <div class="min-w-0 space-y-1.5">
-              <label :for="ids.timezone" class="block text-xs font-medium text-muted-foreground">
-                周期规则时区
-              </label>
+            </FormField>
+            <FormField :id="ids.timezone" :label="translate('task.scheduleForm.ruleTimezoneLabel')">
               <Input
                 :id="ids.timezone"
                 v-model="editor.draft.timezone"
@@ -195,40 +180,41 @@
                 placeholder="Asia/Shanghai"
                 required
               />
-              <small class="block text-xs leading-relaxed text-muted-foreground">
-                周期规则按此时区计算；夏令时重复时刻执行一次，缺失时刻记录跳过。
-              </small>
-            </div>
+              <small class="block text-xs leading-relaxed text-muted-foreground">{{
+                translate('task.scheduleForm.dstHint')
+              }}</small>
+            </FormField>
             <datalist id="schedule-timezones">
-              <option value="Asia/Shanghai">中国标准时间</option>
-              <option value="Asia/Singapore">新加坡时间</option>
-              <option value="Asia/Tokyo">日本时间</option>
-              <option value="Europe/London">伦敦时间</option>
-              <option value="America/New_York">纽约时间</option>
-              <option value="UTC">协调世界时</option>
+              <option value="Asia/Shanghai">{{ translate('task.scheduleForm.chinaTime') }}</option>
+              <option value="Asia/Singapore">
+                {{ translate('task.scheduleForm.singaporeTime') }}
+              </option>
+              <option value="Asia/Tokyo">{{ translate('task.scheduleForm.japanTime') }}</option>
+              <option value="Europe/London">{{ translate('task.scheduleForm.londonTime') }}</option>
+              <option value="America/New_York">
+                {{ translate('task.scheduleForm.newYorkTime') }}
+              </option>
+              <option value="UTC">{{ translate('task.scheduleForm.utc') }}</option>
             </datalist>
             <Accordion v-model="advancedRuleOpen" class="sm:col-span-2">
-              <AccordionItem value="advanced" title="高级规则：生效边界与冲突处理">
+              <AccordionItem value="advanced" :title="translate('task.scheduleForm.advancedRules')">
                 <div class="space-y-3">
                   <div class="grid grid-cols-1 gap-4 sm:grid-cols-2">
                     <div class="min-w-0 space-y-1.5">
-                      <div class="flex items-center justify-between gap-2">
-                        <label
-                          :for="ids.startsAt"
-                          class="block text-xs font-medium text-muted-foreground"
-                        >
-                          开始边界（可选）
-                        </label>
+                      <FormField
+                        class="flex items-center justify-between gap-2"
+                        :id="ids.startsAt"
+                        :label="translate('task.scheduleForm.startsAt')"
+                      >
                         <Button
                           v-if="editor.localStartsAt && canManage"
                           variant="ghost"
                           size="sm"
                           :disabled="editor.frozen"
                           @click="editor.localStartsAt = ''"
+                          >{{ translate('task.scheduleForm.clearStart') }}</Button
                         >
-                          清空开始时间
-                        </Button>
-                      </div>
+                      </FormField>
                       <Input
                         :id="ids.startsAt"
                         v-model="editor.localStartsAt"
@@ -238,23 +224,20 @@
                       />
                     </div>
                     <div class="min-w-0 space-y-1.5">
-                      <div class="flex items-center justify-between gap-2">
-                        <label
-                          :for="ids.endsAt"
-                          class="block text-xs font-medium text-muted-foreground"
-                        >
-                          结束边界（可选）
-                        </label>
+                      <FormField
+                        class="flex items-center justify-between gap-2"
+                        :id="ids.endsAt"
+                        :label="translate('task.scheduleForm.endsAt')"
+                      >
                         <Button
                           v-if="editor.localEndsAt && canManage"
                           variant="ghost"
                           size="sm"
                           :disabled="editor.frozen"
                           @click="editor.localEndsAt = ''"
+                          >{{ translate('task.scheduleForm.clearEnd') }}</Button
                         >
-                          清空结束时间
-                        </Button>
-                      </div>
+                      </FormField>
                       <Input
                         :id="ids.endsAt"
                         v-model="editor.localEndsAt"
@@ -263,13 +246,7 @@
                         step="1"
                       />
                     </div>
-                    <div class="min-w-0 space-y-1.5">
-                      <label
-                        :for="ids.misfire"
-                        class="block text-xs font-medium text-muted-foreground"
-                      >
-                        漏跑处理
-                      </label>
+                    <FormField :id="ids.misfire" :label="translate('task.scheduleForm.misfire')">
                       <Select
                         :id="ids.misfire"
                         v-model="editor.draft.misfirePolicy"
@@ -277,14 +254,8 @@
                         :options="misfireOptions"
                         class="w-full"
                       />
-                    </div>
-                    <div class="min-w-0 space-y-1.5">
-                      <label
-                        :for="ids.overlap"
-                        class="block text-xs font-medium text-muted-foreground"
-                      >
-                        前次未结束时
-                      </label>
+                    </FormField>
+                    <FormField :id="ids.overlap" :label="translate('task.scheduleForm.overlap')">
                       <Select
                         :id="ids.overlap"
                         v-model="editor.draft.overlapPolicy"
@@ -292,20 +263,15 @@
                         :options="overlapOptions"
                         class="w-full"
                       />
-                    </div>
+                    </FormField>
                   </div>
                   <p class="text-xs text-muted-foreground">
-                    边界按本机时区（{{
-                      browserTimezone
-                    }}）填写；可随时点击清空开始时间或清空结束时间移除限制。
+                    {{ translate('task.scheduleForm.boundaryHint', { timezone: browserTimezone }) }}
                   </p>
                 </div>
               </AccordionItem>
             </Accordion>
-            <div class="min-w-0 space-y-1.5">
-              <label :for="ids.scope" class="block text-xs font-medium text-muted-foreground">
-                作用范围
-              </label>
+            <FormField :id="ids.scope" :label="translate('task.scheduleForm.scope')">
               <Select
                 :id="ids.scope"
                 v-model="editor.draft.scope"
@@ -313,44 +279,45 @@
                 :options="scopeOptions"
                 class="w-full"
               />
-            </div>
+            </FormField>
             <template v-if="editor.draft.scope !== 'deck'">
-              <div v-if="editor.target" class="min-w-0 space-y-1.5">
-                <label :for="ids.pages" class="block text-xs font-medium text-muted-foreground">
-                  选择页面
-                </label>
+              <FormField
+                v-if="editor.target"
+                :id="ids.pages"
+                :label="translate('task.scheduleForm.selectPages')"
+              >
                 <MultiSelect
                   :id="ids.pages"
                   v-model="editor.pageSelection"
                   :disabled="editor.frozen"
                   :options="pageOptions"
-                  placeholder="选择页面"
+                  :placeholder="translate('task.scheduleForm.selectPages')"
                 />
-                <small class="block text-xs text-muted-foreground">可从下拉列表多选页面。</small>
-              </div>
-              <div
+                <small class="block text-xs text-muted-foreground">{{
+                  translate('task.scheduleForm.multiSelectPages')
+                }}</small>
+              </FormField>
+              <FormField
                 v-if="editor.target && editor.draft.scope === 'object'"
-                class="sm:col-span-2 min-w-0 space-y-1.5"
+                class="sm:col-span-2 min-w-0"
+                :id="ids.objects"
+                :label="translate('task.scheduleForm.selectObjects')"
               >
-                <label :for="ids.objects" class="block text-xs font-medium text-muted-foreground">
-                  选择对象
-                </label>
                 <MultiSelect
                   :id="ids.objects"
                   v-model="editor.objectSelection"
                   :disabled="editor.frozen"
                   :options="objectOptions"
-                  placeholder="选择对象"
+                  :placeholder="translate('task.scheduleForm.selectObjects')"
                 />
                 <small
                   v-if="!editor.targetObjects.length"
                   class="block text-xs text-muted-foreground"
+                  >{{ translate('task.scheduleForm.selectPagesFirst') }}</small
                 >
-                  先选择页面，这里会列出所选页面里的对象。
-                </small>
-              </div>
+              </FormField>
               <p v-if="editor.targetBusy" class="sm:col-span-2 text-xs text-muted-foreground">
-                正在读取页面列表…
+                {{ translate('task.scheduleForm.loadingPages') }}
               </p>
               <div
                 v-if="editor.targetError"
@@ -358,69 +325,73 @@
                 role="status"
               >
                 <p class="text-xs text-muted-foreground">{{ editor.targetError }}</p>
-                <Button variant="outline" size="sm" @click="editor.readTarget">
-                  重新读取页面
-                </Button>
+                <Button variant="outline" size="sm" @click="editor.readTarget">{{
+                  translate('task.scheduleForm.reloadPages')
+                }}</Button>
               </div>
               <Accordion v-model="advancedTargetOpen" class="sm:col-span-2">
-                <AccordionItem value="target" title="高级目标身份">
+                <AccordionItem
+                  value="target"
+                  :title="translate('task.scheduleForm.advancedTargets')"
+                >
                   <div class="space-y-3">
-                    <div class="min-w-0 space-y-1.5">
-                      <label
-                        :for="ids.pageIds"
-                        class="block text-xs font-medium text-muted-foreground"
-                      >
-                        页面 ID（用逗号分隔）
-                      </label>
+                    <FormField :id="ids.pageIds" :label="translate('task.scheduleForm.pageIds')">
                       <Input
                         :id="ids.pageIds"
                         v-model="editor.draft.pageIds"
                         :disabled="editor.frozen"
                       />
-                    </div>
-                    <div v-if="editor.draft.scope === 'object'" class="min-w-0 space-y-1.5">
-                      <label
-                        :for="ids.objectIds"
-                        class="block text-xs font-medium text-muted-foreground"
-                      >
-                        对象 ID（用逗号分隔）
-                      </label>
+                    </FormField>
+                    <FormField
+                      v-if="editor.draft.scope === 'object'"
+                      :id="ids.objectIds"
+                      :label="translate('task.scheduleForm.objectIds')"
+                    >
                       <Input
                         :id="ids.objectIds"
                         v-model="editor.draft.objectIds"
                         :disabled="editor.frozen"
                       />
-                    </div>
+                    </FormField>
                   </div>
                 </AccordionItem>
               </Accordion>
             </template>
-            <div class="sm:col-span-2 min-w-0 space-y-1.5">
-              <label :for="ids.prompt" class="block text-xs font-medium text-muted-foreground">
-                任务指令
-              </label>
+            <FormField
+              class="sm:col-span-2 min-w-0"
+              :id="ids.prompt"
+              :label="translate('task.scheduleForm.prompt')"
+            >
               <Textarea
                 :id="ids.prompt"
                 v-model="editor.draft.prompt"
                 :disabled="editor.frozen"
                 :rows="3"
-                placeholder="例如：核对数据单位与图表说明"
+                :placeholder="translate('task.scheduleForm.promptPlaceholder')"
               />
-            </div>
+            </FormField>
             <div class="sm:col-span-2">
-              <Checkbox v-model="editor.draft.enabled" :disabled="editor.frozen">
-                启用未来触发
-              </Checkbox>
+              <Checkbox v-model="editor.draft.enabled" :disabled="editor.frozen">{{
+                translate('task.scheduleForm.enableFuture')
+              }}</Checkbox>
             </div>
             <p class="sm:col-span-2 text-xs text-muted-foreground">
-              停用不取消已经受理的任务。每次触发读取当前资料范围并重新检查权限。
+              {{ translate('task.scheduleForm.futureHint') }}
             </p>
           </fieldset>
           <!-- 操作的结果紧挨着操作按钮：点完保存，原因和下一步就在眼前，不必滚回抽屉顶部找。 -->
           <Alert v-if="editor.error" tone="error">{{ editor.error }}</Alert>
           <Alert v-if="editor.notice" tone="info" role="status">{{ editor.notice }}</Alert>
           <Alert v-if="editor.unknown" tone="error">
-            保存结果尚未确认。请{{ editor.scheduleId ? '核对当前规则' : '重试原创建请求' }}后继续。
+            {{
+              translate('task.scheduleForm.unknownHint', {
+                action: translate(
+                  editor.scheduleId
+                    ? 'task.scheduleForm.verifyRule'
+                    : 'task.scheduleForm.retryCreation'
+                ),
+              })
+            }}
           </Alert>
           <div class="flex flex-wrap items-center gap-2.5">
             <Button
@@ -429,23 +400,34 @@
               :title="editor.saveReason || undefined"
               type="submit"
             >
-              {{ editor.scheduleId ? '保存定时规则' : '创建定时任务' }}
+              {{
+                translate(
+                  editor.scheduleId
+                    ? 'task.scheduleForm.saveRule'
+                    : 'task.scheduleForm.createSchedule'
+                )
+              }}
             </Button>
             <Button
               v-if="editor.unknown && !editor.scheduleId"
               variant="secondary"
               :disabled="editor.busy"
               @click="run(editor.retryCreate)"
+              >{{ translate('task.scheduleForm.retryCreation') }}</Button
             >
-              重试原创建请求
-            </Button>
             <Button
               v-if="editor.scheduleId"
               variant="outline"
               :disabled="editor.busy"
               @click="run(editor.readCurrent)"
             >
-              {{ editor.unknown ? '核对当前规则' : '读取当前规则并保留草稿' }}
+              {{
+                translate(
+                  editor.unknown
+                    ? 'task.scheduleForm.verifyRule'
+                    : 'task.scheduleForm.readKeepingDraft'
+                )
+              }}
             </Button>
             <template v-if="canManage && editor.scheduleId">
               <template v-if="confirmingDelete">
@@ -454,16 +436,15 @@
                   size="sm"
                   :disabled="editor.busy || editor.unknown"
                   @click="run(confirmRemove)"
+                  >{{ translate('task.scheduleForm.confirmDeleteSchedule') }}</Button
                 >
-                  确认删除此定时任务
-                </Button>
                 <Button
                   variant="outline"
                   size="sm"
                   :disabled="editor.busy"
                   @click="confirmingDelete = false"
                 >
-                  取消删除
+                  {{ translate('task.scheduleForm.cancelDelete') }}
                 </Button>
               </template>
               <Button
@@ -473,9 +454,8 @@
                 class="text-destructive hover:bg-destructive/10 hover:text-destructive"
                 :disabled="editor.busy || editor.unknown"
                 @click="confirmingDelete = true"
+                >{{ translate('task.scheduleForm.deleteSchedule') }}</Button
               >
-                删除定时任务
-              </Button>
             </template>
           </div>
         </form>
@@ -484,13 +464,20 @@
           class="space-y-1 rounded-xl border border-[var(--status-brand-border)] bg-[var(--status-brand-bg)] p-4 text-sm leading-relaxed text-foreground"
         >
           <p>
-            当前规则：{{ editor.current.name }} ·
-            {{ editor.current.enabled ? '已启用' : '已停用' }} ·
+            {{ translate('task.scheduleForm.currentRule') }} {{ editor.current.name }} ·
+            {{
+              translate(
+                editor.current.enabled ? 'task.scheduleForm.enabled' : 'task.scheduleForm.disabled'
+              )
+            }}
+            ·
             {{ describeRule(editor.current) }}
           </p>
           <p>
-            下次本地时间：{{
-              editor.current.calculation.nextLocalTime?.replace('T', ' ') ?? '无未来触发'
+            {{ translate('task.scheduleForm.nextLocalTime') }}
+            {{
+              editor.current.calculation.nextLocalTime?.replace('T', ' ') ??
+              translate('task.schedule.noFuture')
             }}（{{ editor.current.timezone }}）
           </p>
         </div>
@@ -504,7 +491,9 @@
   </Sheet>
 </template>
 <script setup lang="ts">
+import FormField from '@/components/ui/FormField.vue'
 import { computed, ref, useId, watch } from 'vue'
+import { DialogTitle } from 'reka-ui'
 import Accordion from '@/components/ui/Accordion.vue'
 import AccordionItem from '@/components/ui/AccordionItem.vue'
 import Alert from '@/components/ui/Alert.vue'
@@ -517,6 +506,7 @@ import Select from '@/components/ui/Select.vue'
 import Sheet from '@/components/ui/Sheet.vue'
 import Textarea from '@/components/ui/Textarea.vue'
 import { holdFocus } from '../shared/focus'
+import { useLocale } from './messages'
 import LoadMoreButton from '../ui/LoadMoreButton.vue'
 import type { ScheduleCreation } from './schedule-create-recovery'
 import { browserTimezone, describeRule, repeatLabels, scheduleCapabilities } from './schedule-rule'
@@ -575,6 +565,8 @@ async function confirmRemove() {
   await editor.remove()
 }
 
+const { translate } = useLocale()
+
 const ids = {
   name: useId(),
   deck: useId(),
@@ -600,46 +592,50 @@ const deckOptions = computed(() => {
   const items = props.decks.options.map((deck) => ({ label: deck.title, value: deck.id }))
   if (editor.deckUnlisted && editor.draft.deckId) {
     items.unshift({
-      label: props.decks.busy ? '正在读取文稿…' : '当前目标文稿（名称未读到）',
+      label: props.decks.busy
+        ? translate('task.scheduleForm.loadingDecks')
+        : translate('task.scheduleForm.unlistedDeck'),
       value: editor.draft.deckId,
     })
   }
   return items
 })
-const capabilityOptions = scheduleCapabilities.map((capability) => ({
-  label: taskCapabilityLabel(capability),
-  value: capability,
-}))
+const capabilityOptions = computed(() =>
+  scheduleCapabilities.map((capability) => ({
+    label: taskCapabilityLabel(capability),
+    value: capability,
+  }))
+)
 const pageOptions = computed(() =>
   (editor.target?.pages ?? []).map((page) => ({ label: page.label, value: page.id }))
 )
 const objectOptions = computed(() =>
   editor.targetObjects.map((item) => ({ label: item.label, value: item.id }))
 )
-const kindOptions = [
-  { label: '周期执行', value: 'cron' as const },
-  { label: '执行一次', value: 'once' as const },
-]
-const repeatOptions = [
+const kindOptions = computed(() => [
+  { label: translate('task.scheduleForm.recurring'), value: 'cron' as const },
+  { label: translate('task.scheduleForm.once'), value: 'once' as const },
+])
+const repeatOptions = computed(() => [
   ...Object.entries(repeatLabels).map(([value, label]) => ({
     label,
     value: value as keyof typeof repeatLabels,
   })),
-  { label: '高级 Cron 规则', value: 'custom' as const },
-]
-const misfireOptions = [
-  { label: '跳过已错过的触发', value: 'skip' as const },
-  { label: '恢复时补最近一次', value: 'run_once' as const },
-]
-const overlapOptions = [
-  { label: '跳过本次', value: 'skip' as const },
-  { label: '保留一个待执行任务', value: 'queue_one' as const },
-]
-const scopeOptions = [
-  { label: '整份文稿', value: 'deck' as const },
-  { label: '指定页面', value: 'page' as const },
-  { label: '指定对象', value: 'object' as const },
-]
+  { label: translate('task.scheduleForm.advancedCron'), value: 'custom' as const },
+])
+const misfireOptions = computed(() => [
+  { label: translate('task.scheduleForm.skipMissed'), value: 'skip' as const },
+  { label: translate('task.scheduleForm.catchUpLatest'), value: 'run_once' as const },
+])
+const overlapOptions = computed(() => [
+  { label: translate('task.scheduleForm.skipOccurrence'), value: 'skip' as const },
+  { label: translate('task.scheduleForm.queueOne'), value: 'queue_one' as const },
+])
+const scopeOptions = computed(() => [
+  { label: translate('task.scheduleForm.wholeDeck'), value: 'deck' as const },
+  { label: translate('task.scheduleForm.specificPages'), value: 'page' as const },
+  { label: translate('task.scheduleForm.specificObjects'), value: 'object' as const },
+])
 const advancedRuleOpen = ref<string[]>(editor.advancedOpen ? ['advanced'] : [])
 const advancedTargetOpen = ref<string[]>([])
 watch(
@@ -652,11 +648,15 @@ watch(
 )
 
 const title = computed(() => {
-  if (!editor.scheduleId) return '新建定时任务'
-  return canManage.value ? '编辑定时任务' : '定时任务详情'
+  if (!editor.scheduleId) return translate('task.scheduleForm.createSchedule')
+  return translate(
+    canManage.value ? 'task.scheduleForm.editSchedule' : 'task.scheduleForm.scheduleDetails'
+  )
 })
 /** 现在不能关闭的原因：写入途中离开，回来就不知道它有没有发出。 */
-const closeReason = computed(() => (editor.saving ? '正在保存，完成后才能关闭' : ''))
+const closeReason = computed(() =>
+  editor.saving ? translate('task.scheduleForm.savingBeforeClose') : ''
+)
 function close() {
   if (!closeReason.value) emit('close')
 }

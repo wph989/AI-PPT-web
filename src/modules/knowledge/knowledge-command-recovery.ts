@@ -1,3 +1,4 @@
+import { translate } from './messages'
 import { isUuid } from '../shared/identity'
 import { recoverySession } from '../shared/recovery-storage'
 import type {
@@ -82,7 +83,7 @@ export function readKnowledgeCommand(
             (publicValidator.check('SourceDeletionAccepted', value.receipt).length ||
               value.receipt.resourceId !== knowledgeId)))
   )
-    throw new Error('本地知识库操作记录无效，请先检查浏览器存储。')
+    throw new Error(translate('knowledge.detail.invalidKnowledgeRecord'))
   if (legacy) {
     try {
       saveKnowledgeCommand(value)

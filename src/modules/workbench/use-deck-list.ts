@@ -1,3 +1,4 @@
+import { translate } from './messages'
 import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import type { Deck, DeckList } from '@aippt/protocol/types'
 import { api } from '../shared/api'
@@ -6,12 +7,24 @@ import { pendingPurgeSnapshots } from './deck-lifecycle-recovery'
 
 /** 文稿状态的名称；也是状态筛选的可选值和顺序。 */
 export const deckStatusLabels: Record<Deck['status'], string> = {
-  draft: '草稿',
-  generating: '生成中',
-  archived: '已归档',
-  trashed: '回收站',
-  needs_attention: '待处理',
-  completed: '已完成',
+  get draft() {
+    return translate('decks.draft')
+  },
+  get generating() {
+    return translate('decks.generating')
+  },
+  get archived() {
+    return translate('decks.archived')
+  },
+  get trashed() {
+    return translate('decks.trashed')
+  },
+  get needs_attention() {
+    return translate('decks.needsAttention')
+  },
+  get completed() {
+    return translate('decks.completed')
+  },
 }
 const isDeckStatus = (value: string): value is Deck['status'] =>
   Object.prototype.hasOwnProperty.call(deckStatusLabels, value)
@@ -111,7 +124,7 @@ export function useDeckList() {
         pendingPurges.value = []
         nextCursor.value = null
         total.value = null
-        error.value = failure instanceof Error ? failure.message : '文稿读取失败'
+        error.value = failure instanceof Error ? failure.message : translate('decks.listReadFailed')
       }
     } finally {
       if (epoch === loadEpoch) busy.value = false

@@ -1,7 +1,10 @@
 import { computed, ref, watch, type Ref } from 'vue'
+import { translate, type MessageKey } from '../i18n'
 import { useSession } from '../identity/session'
 import { primaryWorkspaceOf, type View } from '../shared/page-location'
-import type { NavItem } from './ApplicationShell.vue'
+import type { AppIconName } from './AppIcon.vue'
+
+export type NavItem = { key: View; label: string; icon: AppIconName }
 
 /** AI 管理的地址与页签一一对应。 */
 const aiTabs = {
@@ -37,28 +40,28 @@ function viewOfTab<T extends Record<string, string>>(tabs: T, tab: string, fallb
 export const aiViewOf = (tab: string) => viewOfTab(aiTabs, tab, 'ai')
 export const identityViewOf = (tab: string) => viewOfTab(identityTabs, tab, 'settings')
 
-const titles: Record<View, string> = {
-  home: '工作台',
-  library: '工作台',
-  authoring: '创作工作室',
-  templates: '模板库',
-  knowledge: '知识库',
-  assets: '知识库',
-  downloads: '导出与下载记录',
-  console: '设置与后台',
-  tasks: '任务与定时',
-  schedules: '定时规则',
-  ai: 'AI 引擎向导',
-  'ai-models': 'AI 模型清单',
-  'ai-features': 'AI 能力分配',
-  'ai-logs': 'AI 调用记录',
-  'ai-policies': 'AI 运行策略',
-  'ai-budgets': 'Agent 预算',
-  settings: '团队与账号',
-  'settings-users': '平台账号',
-  'settings-roles': '角色权限',
-  'settings-security': '安全策略',
-  runtime: '运行状态',
+const titles: Record<View, MessageKey> = {
+  home: 'navigation.home',
+  library: 'navigation.home',
+  authoring: 'view.authoring',
+  templates: 'navigation.templates',
+  knowledge: 'navigation.knowledge',
+  assets: 'navigation.knowledge',
+  downloads: 'view.downloads',
+  console: 'navigation.settingsAndAdmin',
+  tasks: 'view.tasks',
+  schedules: 'view.schedules',
+  ai: 'view.ai',
+  'ai-models': 'view.aiModels',
+  'ai-features': 'view.aiFeatures',
+  'ai-logs': 'view.aiLogs',
+  'ai-policies': 'view.aiPolicies',
+  'ai-budgets': 'view.aiBudgets',
+  settings: 'view.identity',
+  'settings-users': 'view.users',
+  'settings-roles': 'view.roles',
+  'settings-security': 'view.security',
+  runtime: 'view.runtime',
 }
 
 /**
@@ -131,9 +134,27 @@ export function useAppNavigation(view: Ref<View>) {
   })
 
   const navItems = computed<NavItem[]>(() => [
-    { key: 'home', label: '工作台', icon: 'home' },
-    { key: 'templates', label: '模板库', icon: 'layout' },
-    { key: 'knowledge', label: '知识库', icon: 'book' },
+    {
+      key: 'home',
+      get label() {
+        return translate('navigation.home')
+      },
+      icon: 'home',
+    },
+    {
+      key: 'templates',
+      get label() {
+        return translate('navigation.templates')
+      },
+      icon: 'layout',
+    },
+    {
+      key: 'knowledge',
+      get label() {
+        return translate('navigation.knowledge')
+      },
+      icon: 'book',
+    },
   ])
 
   const activeGroup = computed<View>(() => {
@@ -145,7 +166,7 @@ export function useAppNavigation(view: Ref<View>) {
   })
 
   const managementMode = computed(() => primaryWorkspaceOf(view.value) === 'console')
-  const currentTitle = computed(() => titles[view.value])
+  const currentTitle = computed(() => translate(titles[view.value]))
   const aiTab = computed(() => aiTabs[isAiView(view.value) ? view.value : lastAiView.value])
   const identityTab = computed(() =>
     isIdentityView(view.value) ? identityTabs[view.value] : 'teams'

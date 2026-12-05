@@ -23,7 +23,7 @@
       <p v-if="doc.notice" class="editor-message" role="status">{{ doc.notice }}</p>
     </div>
     <div v-if="doc.loading" class="editor-loading" role="status" aria-busy="true">
-      正在读取正文与本地草稿…
+      {{ translate('editor.loadingDocument') }}
     </div>
     <EditorConflictPanel
       v-if="saving.conflict && doc.canEdit"
@@ -52,15 +52,22 @@
     />
     <div v-else-if="doc.loadError" class="editor-empty">
       <div class="space-y-3">
-        <p role="alert" class="text-sm text-destructive">文稿没有读取成功：{{ doc.loadError }}</p>
-        <Button variant="outline" size="sm" @click="reload">重新读取</Button>
+        <p role="alert" class="text-sm text-destructive">
+          {{ translate('editor.documentReadFailed', { reason: doc.loadError }) }}
+        </p>
+        <Button variant="outline" size="sm" @click="reload">{{ translate('editor.retry') }}</Button>
       </div>
     </div>
     <div v-else-if="!doc.loading" class="editor-empty">
       <p role="status">{{ emptyText }}</p>
     </div>
     <footer class="editor-statusbar">
-      <span>幻灯片 {{ slideCount ? shownIndex + 1 : 0 }} / {{ slideCount }}</span>
+      <span>{{
+        translate('editor.slideCount', {
+          current: slideCount ? shownIndex + 1 : 0,
+          total: slideCount,
+        })
+      }}</span>
       <span>{{ canvasNote }}</span>
       <div id="editor-zoom-tools"></div>
     </footer>
@@ -68,6 +75,7 @@
 </template>
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, onMounted, provide, reactive, ref, watch } from 'vue'
+import { translate } from './messages'
 import { storeToRefs } from 'pinia'
 import type { WorkspaceSnapshot } from '@aippt/protocol/types'
 import { indexElements } from '@aippt/protocol/model'
@@ -137,30 +145,30 @@ const saving = useEditorSaving(doc, sync, () => emit('changed'))
 const canvasLocked = computed(() => doc.busy || doc.historyPending || doc.historyViewPending)
 /** 画布眼下不能编辑的原因：权限、读取、业务只读分别说明；可以编辑时为空。 */
 const unavailable = computed(() => {
-  if (!doc.canEdit) return '当前账号没有文稿编辑权限'
-  if (doc.loadError) return '正文没有读取成功'
-  if (!doc.view) return '正文尚未读取完成'
-  return doc.editable ? '' : '生成、暂停或恢复期间正文只读'
+  if (!doc.canEdit) return translate('editor.editPermission')
+  if (doc.loadError) return translate('editor.contentUnavailable')
+  if (!doc.view) return translate('editor.contentLoading')
+  return doc.editable ? '' : translate('editor.businessReadonly')
 })
 const unsettled = computed(
   () => doc.busy || doc.autoSaving || doc.unsavedView || !!doc.pending || doc.versionPending
 )
 const status = computed(() => {
-  if (doc.loading) return '正在恢复…'
-  if (doc.denied) return '已失去访问权限'
-  if (doc.loadError) return '正文没有读取成功'
-  if (doc.historyViewPending) return '正在同步历史操作后的画布…'
-  if (doc.autoSaving) return '保存中…'
-  if (saving.saveFailed) return '保存失败 · 本地草稿已保留'
+  if (doc.loading) return translate('editor.restoring')
+  if (doc.denied) return translate('editor.accessRevoked')
+  if (doc.loadError) return translate('editor.contentUnavailable')
+  if (doc.historyViewPending) return translate('editor.syncingHistory')
+  if (doc.autoSaving) return translate('editor.saving')
+  if (saving.saveFailed) return translate('editor.saveFailed')
   if (doc.unsavedView || doc.pending)
-    return `尚有未保存编辑${doc.pending ? ` · ${doc.pending} 笔待确认` : ''}`
-  return '已保存'
+    return `${translate('editor.pendingChanges')}${doc.pending ? translate('editor.pendingCount', { count: doc.pending }) : ''}`
+  return translate('editor.saved')
 })
 const saveReason = computed(() => {
   if (unavailable.value) return unavailable.value
-  if (doc.busy) return '正在处理，请稍候'
-  if (doc.autoSaving) return '正在自动保存，请稍候'
-  return doc.historyViewPending ? '正在同步画布，请稍候' : ''
+  if (doc.busy) return translate('editor.processing')
+  if (doc.autoSaving) return translate('editor.autoSaving')
+  return doc.historyViewPending ? translate('editor.syncingCanvas') : ''
 })
 // 页头只呈现：显示什么、各入口为什么不能用，都在这里算好交给它。
 const heading = reactive({
@@ -168,37 +176,38 @@ const heading = reactive({
   status,
   pending: computed(() => doc.pending > 0),
   versionPending: computed(() => doc.versionPending),
-  backReason: computed(() => (doc.busy || doc.autoSaving ? '正在保存，完成后可以返回' : '')),
+  backReason: computed(() => (doc.busy || doc.autoSaving ? translate('editor.savingBack') : '')),
   saveReason,
   versionReason: computed(
-    () => saveReason.value || (doc.canSave ? '' : '当前账号没有保存历史版本的权限')
+    () => saveReason.value || (doc.canSave ? '' : translate('editor.savedVersionPermission'))
   ),
   playReason: computed(() => {
-    if (unavailable.value) return `${unavailable.value}，暂不能播放`
-    if (doc.busy) return '正在处理，请稍候'
-    return doc.historyPending || doc.historyViewPending ? '撤销或重做尚未完成，请稍候' : ''
+    if (unavailable.value) return translate('editor.cannotPlay', { reason: unavailable.value })
+    if (doc.busy) return translate('editor.processing')
+    return doc.historyPending || doc.historyViewPending ? translate('editor.historyPending') : ''
   }),
   exportReason: computed(() => {
-    if (!props.canExport) return '需要文稿与导出历史读取权限'
-    return doc.busy ? '正在处理，请稍候' : ''
+    if (!props.canExport) return translate('editor.exportPermission')
+    return doc.busy ? translate('editor.processing') : ''
   }),
   quality: computed(() => {
     if (!props.canQuality) return null
-    if (!props.deckVersionId) return { reason: '请先保存历史版本' }
-    return { reason: unsettled.value ? '正文尚有未确认编辑，保存完成后可以检查' : '' }
+    if (!props.deckVersionId) return { reason: translate('editor.saveVersionFirst') }
+    return { reason: unsettled.value ? translate('editor.pendingQualityReview') : '' }
   }),
 })
 const emptyText = computed(() => {
-  if (doc.denied) return '当前已无此文稿的访问权限，请返回会话重新核对。'
-  return doc.canEdit ? '正在读取服务器正文…' : '当前没有文稿编辑权限，正文未改动。'
+  if (doc.denied) return translate('editor.accessChanged')
+  return doc.canEdit ? translate('editor.readingServer') : translate('editor.noEditPermission')
 })
 
 const previewIndex = ref(0)
 const slideCount = computed(() => doc.view?.slides.length ?? 0)
 const shownIndex = computed(() => (doc.editable ? slideIndex.value : previewIndex.value))
 const canvasNote = computed(() => {
-  if (doc.view) return `备注在画布下方 · ${doc.view.width} × ${doc.view.height}`
-  return doc.loading ? '正在读取' : ''
+  if (doc.view)
+    return `${translate('editor.notesPosition')} · ${doc.view.width} × ${doc.view.height}`
+  return doc.loading ? translate('editor.reading') : ''
 })
 // 只读预览的页数会随任务进度变化：正在看的页不在了，就停在最后一页。
 watch(slideCount, (count) => {
@@ -275,7 +284,7 @@ const stopPreserving = clientRuntime.preserve(async () => {
   sync.stop()
   await doc.settleInput()
   await doc.settled()
-  if (doc.unsavedView) throw new Error('当前编辑尚未保存为本地草稿')
+  if (doc.unsavedView) throw new Error(translate('editor.unsavedLocalDraft'))
 })
 onMounted(async () => {
   await nextTick()

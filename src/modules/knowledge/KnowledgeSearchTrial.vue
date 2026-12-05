@@ -1,57 +1,61 @@
 <template>
-  <section class="mt-6 space-y-4 border-t border-border pt-5" aria-label="来源检索试用">
+  <section
+    class="mt-6 space-y-4 border-t border-border pt-5"
+    :aria-label="translate('knowledge.detail.sourceSearchTrial')"
+  >
     <div>
-      <h3 class="text-base font-semibold text-foreground">检索试用</h3>
-      <p class="mt-1 text-sm text-muted-foreground">
-        选择文稿后按当前来源策略检索。网页事实检索只在文稿允许联网来源时开放，结果需要人工核对后才能引用。
-      </p>
+      <h3 class="text-base font-semibold text-foreground">
+        {{ translate('knowledge.detail.searchTrial') }}
+      </h3>
     </div>
     <p v-if="!allowed" class="text-sm text-muted-foreground" role="status">
-      需要资料检索及文稿读取权限。
+      {{ translate('knowledge.detail.searchPermission') }}
     </p>
     <template v-else>
       <Button
         variant="outline"
         size="sm"
         :disabled="busy || decks.busy || !!command"
-        :title="command ? '当前这次检索结束后才能刷新文稿' : undefined"
+        :title="command ? translate('knowledge.detail.waitToRefreshDecks') : undefined"
         @click="decks.reload()"
       >
-        刷新可用文稿
+        {{ translate('knowledge.detail.refreshDecks') }}
       </Button>
       <p
         v-if="decksLoaded && !decks.items.length"
         class="text-sm text-muted-foreground"
         role="status"
       >
-        还没有可以用来检索的文稿。检索按某一份文稿的来源设置执行，请先创建文稿。
+        {{ translate('knowledge.detail.noSearchDecks') }}
       </p>
       <form class="flex flex-wrap items-end gap-4" @submit.prevent="search">
-        <div class="min-w-[200px] flex-1 space-y-1.5">
-          <label :for="deckSelectId" class="block text-sm font-medium text-foreground"
-            >检索文稿</label
-          >
+        <FormField
+          class="min-w-[200px] flex-1 space-y-1.5"
+          :id="deckSelectId"
+          :label="translate('knowledge.detail.searchDeck')"
+        >
           <Select
             :id="deckSelectId"
             :model-value="deckId || undefined"
             :options="deckOptions"
-            placeholder="请选择文稿"
+            :placeholder="translate('knowledge.detail.selectDeck')"
             :disabled="busy || !!command"
             class="w-full"
             @update:model-value="deckId = String($event ?? '')"
           />
-        </div>
+        </FormField>
         <LoadMoreButton
           v-if="decks.nextCursor"
           :disabled="busy || decks.busy || !!command"
           @click="decks.more()"
         >
-          加载更多文稿
+          {{ translate('knowledge.detail.moreDecks') }}
         </LoadMoreButton>
-        <div class="min-w-[180px] flex-1 space-y-1.5">
-          <label :for="kindSelectId" class="block text-sm font-medium text-foreground"
-            >检索渠道</label
-          >
+        <FormField
+          class="min-w-[180px] flex-1 space-y-1.5"
+          :id="kindSelectId"
+          :label="translate('knowledge.detail.searchChannel')"
+        >
           <Select
             :id="kindSelectId"
             v-model="kind"
@@ -59,25 +63,30 @@
             :disabled="busy || !!command"
             class="w-full"
           />
-        </div>
-        <div class="min-w-[260px] flex-[2] space-y-1.5">
-          <label :for="queryInputId" class="block text-sm font-medium text-foreground"
-            >检索关键词</label
-          >
+        </FormField>
+        <FormField
+          class="min-w-[260px] flex-[2] space-y-1.5"
+          :id="queryInputId"
+          :label="translate('knowledge.detail.searchQuery')"
+        >
           <Input
             :id="queryInputId"
             v-model="query"
             maxlength="2000"
             :disabled="busy || !!command"
           />
-        </div>
+        </FormField>
         <Button :disabled="busy || !!searchBlock" :title="searchBlock || undefined" type="submit">
-          试用检索
+          {{ translate('knowledge.detail.trySearch') }}
         </Button>
       </form>
       <div class="flex flex-wrap items-center gap-2">
         <Button v-if="command" variant="secondary" size="sm" :disabled="busy" @click="reconcile">
-          {{ command.taskId ? '刷新检索结果' : '核对原检索请求' }}
+          {{
+            command.taskId
+              ? translate('knowledge.detail.refreshSearch')
+              : translate('knowledge.detail.verifySearch')
+          }}
         </Button>
         <Button
           v-if="result && !['queued', 'running'].includes(result.status)"
@@ -86,23 +95,23 @@
           :disabled="busy"
           @click="reset"
         >
-          重新检索
+          {{ translate('knowledge.detail.newSearch') }}
         </Button>
       </div>
       <p v-if="busy || decks.busy" class="text-sm text-muted-foreground" role="status">
-        {{ busy ? busyText : '正在读取可用文稿…' }}
+        {{ busy ? busyText : translate('knowledge.detail.loadingDecks') }}
       </p>
       <Alert v-if="error || decks.error" tone="error">{{ error || decks.error }}</Alert>
       <template v-if="result">
         <p v-if="result.outcome === 'empty'" class="text-sm text-muted-foreground" role="status">
-          当前来源没有匹配内容。
+          {{ translate('knowledge.detail.noSearchResults') }}
         </p>
         <p v-if="result.outcome === 'pending'" class="text-sm text-muted-foreground" role="status">
-          检索任务正在处理，请刷新结果。
+          {{ translate('knowledge.detail.searchPending') }}
         </p>
         <Alert v-if="result.failure" tone="error">{{ result.failure.message }}</Alert>
         <Alert v-if="result.degradedStages.length" tone="warning">
-          部分检索阶段降级：{{ result.degradedStages.join('、') }}
+          {{ translate('knowledge.detail.degradedSearch') }}{{ result.degradedStages.join('、') }}
         </Alert>
         <Alert v-for="warning in result.warnings" :key="warning" tone="warning">
           {{ warning }}
@@ -121,16 +130,20 @@
               target="_blank"
               rel="noopener noreferrer"
               class="font-medium text-primary hover:underline"
-              >打开网页来源</a
+              >{{ translate('knowledge.detail.openWebSource') }}</a
             >
-            <span v-else>未提供网页地址</span>
-            · 许可{{ licenseNames[hit.licenseStatus] }} · 抓取于{{
-              formatDateTime(hit.fetchedAt, '时间未知')
+            <span v-else>{{ translate('knowledge.detail.missingWebUrl') }}</span>
+            {{
+              translate('knowledge.detail.crawlMetadata', {
+                license: licenseNames[hit.licenseStatus],
+                date: formatDateTime(hit.fetchedAt, translate('knowledge.detail.unknownTime')),
+              })
             }}
           </small>
           <small v-else class="block text-xs text-muted-foreground"
-            >{{ hit.location || '未提供来源位置' }} · 版本
-            {{ hit.sourceVersionId || '外部来源' }}</small
+            >{{ hit.location || translate('knowledge.detail.missingLocation') }}
+            {{ translate('knowledge.detail.externalVersion') }}
+            {{ hit.sourceVersionId || translate('knowledge.detail.externalSource') }}</small
           >
         </article>
       </template>
@@ -138,6 +151,9 @@
   </section>
 </template>
 <script setup lang="ts">
+import FormField from '@/components/ui/FormField.vue'
+import { translate } from './messages'
+
 import { computed, onBeforeUnmount, reactive, ref, useId, watch } from 'vue'
 import Alert from '@/components/ui/Alert.vue'
 import Button from '@/components/ui/Button.vue'
@@ -170,8 +186,18 @@ const deckSelectId = useId(),
   kindSelectId = useId(),
   queryInputId = useId()
 const kindOptions: { label: string; value: SearchInput['kind'] }[] = [
-  { label: '当前知识库', value: 'knowledge' },
-  { label: '网页事实资料', value: 'web' },
+  {
+    get label() {
+      return translate('knowledge.detail.currentKnowledge')
+    },
+    value: 'knowledge',
+  },
+  {
+    get label() {
+      return translate('knowledge.detail.webFacts')
+    },
+    value: 'web',
+  },
 ]
 // 可用文稿是否已经读到；没读到时回到页签或点“重新检索”会再读一次。
 const decksLoaded = ref(false),
@@ -195,10 +221,10 @@ const command = ref<{
 const searchBlock = computed(() => {
   if (command.value)
     return command.value.taskId
-      ? '当前这次检索结束后，点“重新检索”再开始下一次'
-      : '请先核对原检索请求'
-  if (!deckId.value) return '请先选择检索文稿'
-  return query.value.trim() ? '' : '请输入检索关键词'
+      ? translate('knowledge.detail.finishSearchFirst')
+      : translate('knowledge.detail.verifySearchFirst')
+  if (!deckId.value) return translate('knowledge.detail.chooseSearchDeck')
+  return query.value.trim() ? '' : translate('knowledge.detail.enterSearchQuery')
 })
 let epoch = 0
 const ownerId = session.me?.user.id ?? ''
@@ -208,7 +234,9 @@ const decks = reactive(
   useAppendList<Deck>({
     canRead: () => allowed.value,
     key: (deck) => deck.id,
-    failureText: '可用文稿读取失败',
+    get failureText() {
+      return translate('knowledge.detail.searchDecksFailed')
+    },
     async read(cursor) {
       const params = new URLSearchParams({ limit: '20' })
       if (cursor) params.set('cursor', cursor)
@@ -254,7 +282,10 @@ watch(
 let active = true
 const scope = () =>
   props.knowledge.workspaceId ? { workspaceId: props.knowledge.workspaceId } : {}
-async function run(action: () => Promise<void>, text = '正在读取检索状态…') {
+async function run(
+  action: () => Promise<void>,
+  text = translate('knowledge.detail.loadingSearchStatus')
+) {
   if (busy.value) return
   busy.value = true
   busyText.value = text
@@ -267,7 +298,8 @@ async function run(action: () => Promise<void>, text = '正在读取检索状态
       result.value = null
       forgetDecks()
     }
-    error.value = failure instanceof Error ? failure.message : '检索失败'
+    error.value =
+      failure instanceof Error ? failure.message : translate('knowledge.detail.searchFailed')
   } finally {
     if (active) busy.value = false
   }
@@ -318,9 +350,9 @@ async function search() {
       })
     ).data
     if (kind.value === 'knowledge' && !policy.policy.knowledgeBaseIds.includes(props.knowledge.id))
-      throw new Error('此文稿尚未启用本知识库，请先在文稿资料设置中选择。')
+      throw new Error(translate('knowledge.detail.knowledgeNotEnabled'))
     if (kind.value === 'web' && (policy.policy.mode !== 'mixed' || !policy.policy.webSearch))
-      throw new Error('此文稿尚未允许联网检索，请先在来源策略中开启联网检索事实资料。')
+      throw new Error(translate('knowledge.detail.webNotEnabled'))
     if (!active || generation !== epoch || actor !== session.me?.user.id || !allowed.value) return
     command.value = {
       key: crypto.randomUUID(),
@@ -333,7 +365,7 @@ async function search() {
       },
     }
     await perform()
-  }, '正在检索…')
+  }, translate('knowledge.detail.searching'))
 }
 const reconcile = () => run(perform)
 function reset() {

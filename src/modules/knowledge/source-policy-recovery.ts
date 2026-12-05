@@ -1,3 +1,4 @@
+import { translate } from './messages'
 import { isUuid } from '../shared/identity'
 import { recoverySession } from '../shared/recovery-storage'
 import type { SourcePolicy } from '@aippt/protocol/types'
@@ -35,7 +36,7 @@ export function readSourcePolicyRequest(
     (saved.workspaceId !== undefined && saved.workspaceId !== null && !isUuid(saved.workspaceId)) ||
     publicValidator.check('SourcePolicy', saved.body).length
   )
-    throw new Error('本地来源保存记录无效，请先检查浏览器存储。')
+    throw new Error(translate('knowledge.detail.invalidSourcePolicyRecord'))
   return saved
 }
 

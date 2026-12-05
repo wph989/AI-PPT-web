@@ -2,7 +2,7 @@
   <!-- 单实例挂载简报、大纲与资料面板；在工作室模式（折叠抽屉 / 资料页签）与展开模式之间仅通过 Teleport 移动节点，保留草稿与读取/错误状态。 -->
   <div
     :role="!editorOpen ? 'complementary' : undefined"
-    :aria-label="!editorOpen ? '当前文稿' : undefined"
+    :aria-label="!editorOpen ? translate('当前文稿') : undefined"
     :class="
       !editorOpen
         ? 'document-summary flex flex-col min-h-0 overflow-y-auto overscroll-contain border-t lg:border-t-0 lg:border-l border-border bg-secondary px-6 py-5 space-y-4 text-foreground'
@@ -11,9 +11,12 @@
   >
     <div v-if="!editorOpen" class="flex items-center justify-between gap-2">
       <div>
-        <h2 class="text-[17px] font-semibold tracking-[-0.01em] text-foreground">当前文稿</h2>
+        <h2 class="text-[17px] font-semibold tracking-[-0.01em] text-foreground">
+          {{ translate('当前文稿') }}
+        </h2>
         <p class="mt-0.5 text-[13px] text-muted-foreground tabular-nums">
-          共 {{ model.slideOrder.length }} 页 · {{ editable ? '可编辑' : '生成期间只读' }}
+          {{ translate('summary.pages', { count: model.slideOrder.length }) }} ·
+          {{ editable ? translate('可编辑') : translate('生成期间只读') }}
         </p>
       </div>
       <div class="flex items-center gap-1.5">
@@ -24,14 +27,14 @@
           :disabled="sendingLocked || !editable"
           @click="emit('changeTemplate', $event.currentTarget as HTMLElement)"
         >
-          更换模板
+          {{ translate('更换模板') }}
         </Button>
         <Button
           variant="ghost"
           size="icon-sm"
           :disabled="loading"
-          aria-label="刷新会话"
-          title="同步最新会话"
+          :aria-label="translate('刷新会话')"
+          :title="translate('同步最新会话')"
           @click="emit('refresh')"
         >
           <AppIcon name="refresh" />
@@ -43,11 +46,11 @@
       v-if="!editorOpen"
       v-model="activeTab"
       variant="pill"
-      aria-label="文稿资料定位"
+      :aria-label="translate('文稿资料定位')"
       :items="[
-        { value: 'brief', label: '简报与大纲' },
-        { value: 'sources', label: '资料来源' },
-        { value: 'pages', label: '页面概览' },
+        { value: 'brief', label: translate('简报与大纲') },
+        { value: 'sources', label: translate('资料来源') },
+        { value: 'pages', label: translate('页面概览') },
       ]"
     />
 
@@ -83,11 +86,12 @@
               class="size-3.5 shrink-0 text-muted-foreground"
               aria-hidden="true"
             />
-            <span class="truncate">创作简报与大纲</span>
+            <span class="truncate">{{ translate('创作简报与大纲') }}</span>
             <small
               class="ml-auto shrink-0 text-[11px] font-normal text-muted-foreground tabular-nums"
             >
-              {{ model.slideOrder.length }} 页 · {{ editable ? '可编辑' : '生成只读' }}
+              {{ translate('summary.pages', { count: model.slideOrder.length }) }} ·
+              {{ editable ? translate('可编辑') : translate('生成只读') }}
             </small>
           </button>
 
@@ -100,14 +104,14 @@
               :disabled="sendingLocked || !editable"
               @click="emit('changeTemplate', $event.currentTarget as HTMLElement)"
             >
-              更换模板
+              {{ translate('更换模板') }}
             </Button>
             <Button
               variant="ghost"
               size="icon-sm"
               :disabled="loading"
-              aria-label="刷新会话"
-              title="同步最新会话"
+              :aria-label="translate('刷新会话')"
+              :title="translate('同步最新会话')"
               @click="emit('refresh')"
             >
               <AppIcon name="refresh" />
@@ -137,13 +141,17 @@
     <div v-if="!editorOpen" v-show="activeTab === 'pages'" class="pt-1 space-y-2">
       <ol class="divide-y divide-border/70">
         <li v-for="(id, index) in model.slideOrder" :key="id" class="py-3 space-y-1">
-          <strong class="text-xs font-semibold text-foreground">第 {{ index + 1 }} 页</strong>
+          <strong class="text-xs font-semibold text-foreground">{{
+            translate('summary.slide', { page: index + 1 })
+          }}</strong>
           <p class="text-xs text-muted-foreground whitespace-pre-wrap break-words">
-            {{ pageSummaries.get(id) || '当前页没有文本内容' }}
+            {{ pageSummaries.get(id) || translate('当前页没有文本内容') }}
           </p>
         </li>
       </ol>
-      <p v-if="!model.slideOrder.length" class="text-sm text-muted-foreground">正文尚无页面。</p>
+      <p v-if="!model.slideOrder.length" class="text-sm text-muted-foreground">
+        {{ translate('正文尚无页面。') }}
+      </p>
     </div>
 
     <div
@@ -151,13 +159,13 @@
       :class="editorOpen ? 'studio-sources-flat flex flex-col gap-3' : 'pt-1 space-y-4'"
     >
       <div v-if="editorOpen" class="flex items-center justify-between gap-2">
-        <h2 class="text-sm font-semibold text-foreground">资料与引用</h2>
+        <h2 class="text-sm font-semibold text-foreground">{{ translate('资料与引用') }}</h2>
         <Button
           variant="ghost"
           size="icon-sm"
           :disabled="loading"
-          aria-label="刷新资料"
-          title="同步最新资料"
+          :aria-label="translate('刷新资料')"
+          :title="translate('同步最新资料')"
           @click="emit('refresh')"
         >
           <AppIcon name="refresh" />
@@ -179,6 +187,8 @@
   </div>
 </template>
 <script setup lang="ts">
+import { translate } from './messages'
+
 import { computed, defineAsyncComponent, ref } from 'vue'
 import { ChevronDown, ChevronRight } from '@lucide/vue'
 import type { Task, WorkspaceSnapshot } from '@aippt/protocol/types'

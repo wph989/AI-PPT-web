@@ -1,3 +1,4 @@
+import { translate } from './messages'
 import { computed, nextTick, ref, shallowRef, watch, type Ref } from 'vue'
 import type { Finding, WorkspaceSnapshot } from '@aippt/protocol/types'
 import { waitUntil } from '../shared/wait-until'
@@ -119,8 +120,8 @@ export function useEditorPanel(options: EditorPanelOptions) {
     const { pageId, objectIds } = firstFindingTarget(finding, current.documentModel)
     const found = await options.editor()?.locate(pageId, objectIds)
     notice.value = found
-      ? '已定位首个检查位置，可通过右下角返回检查结果。'
-      : '目标已变化，请刷新正文后重新检查。'
+      ? translate('已定位首个检查位置，可通过右下角返回检查结果。')
+      : translate('目标已变化，请刷新正文后重新检查。')
   }
   return {
     editorOpen,

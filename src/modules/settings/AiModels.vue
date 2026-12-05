@@ -2,13 +2,12 @@
   <AiResourceCatalog
     v-model:query="catalog.draftQuery"
     :catalog="catalog"
-    noun="模型"
+    :noun="translate('模型')"
     heading-id="models-title"
-    description="管理允许能力、请求策略和最近测试。模型使用范围继承供应商。"
     create-id="models-create"
-    search-label="搜索模型名称或标识"
-    search-placeholder="输入名称或模型标识"
-    empty-hint="当前范围暂无模型，请先配置供应商，再登记模型。"
+    :search-label="translate('搜索模型名称或标识')"
+    :search-placeholder="translate('输入名称或模型标识')"
+    :empty-hint="translate('当前范围暂无模型，请先配置供应商，再登记模型。')"
     pager-id="aimodels-page-size"
     :can-read="canRead"
     :can-manage="canManage"
@@ -17,67 +16,74 @@
       <div
         class="space-y-3 rounded-xl border border-border bg-secondary p-3.5"
         role="group"
-        aria-label="模型筛选"
+        :aria-label="translate('模型筛选')"
       >
         <div class="flex flex-wrap items-end gap-3">
-          <div class="grid min-w-[170px] flex-1 gap-1.5">
-            <label :for="kindId" class="text-xs font-medium text-muted-foreground">模型种类</label>
+          <FormField
+            class="grid min-w-[170px] flex-1 gap-1.5"
+            :id="kindId"
+            :label="translate('模型种类')"
+          >
             <Select
               :id="kindId"
               v-model="filters.kind"
               size="sm"
               class="w-full"
               :options="kindFilterOptions"
-              placeholder="全部类型"
+              :placeholder="translate('全部类型')"
               :disabled="catalog.busy"
               @change="changeKind"
             />
-          </div>
-          <div v-if="filters.kind === 'embedding'" class="grid min-w-[170px] flex-1 gap-1.5">
-            <label :for="embeddingId" class="text-xs font-medium text-muted-foreground">
-              Embedding 输入类型
-            </label>
+          </FormField>
+          <FormField
+            v-if="filters.kind === 'embedding'"
+            class="grid min-w-[170px] flex-1 gap-1.5"
+            :id="embeddingId"
+            :label="translate('Embedding 输入类型')"
+          >
             <Select
               :id="embeddingId"
               v-model="filters.embeddingInputType"
               size="sm"
               class="w-full"
               :options="embeddingOptions"
-              placeholder="全部输入类型"
+              :placeholder="translate('全部输入类型')"
               :disabled="catalog.busy"
               @change="catalog.resetPage()"
             />
-          </div>
-          <div class="grid min-w-[170px] flex-1 gap-1.5">
-            <label :for="enabledId" class="text-xs font-medium text-muted-foreground"
-              >启用状态</label
-            >
+          </FormField>
+          <FormField
+            class="grid min-w-[170px] flex-1 gap-1.5"
+            :id="enabledId"
+            :label="translate('启用状态')"
+          >
             <Select
               :id="enabledId"
               v-model="filters.enabled"
               size="sm"
               class="w-full"
               :options="enabledOptions"
-              placeholder="全部启用状态"
+              :placeholder="translate('全部启用状态')"
               :disabled="catalog.busy"
               @change="catalog.resetPage()"
             />
-          </div>
-          <div class="grid min-w-[170px] flex-1 gap-1.5">
-            <label :for="availabilityId" class="text-xs font-medium text-muted-foreground"
-              >可用状态</label
-            >
+          </FormField>
+          <FormField
+            class="grid min-w-[170px] flex-1 gap-1.5"
+            :id="availabilityId"
+            :label="translate('可用状态')"
+          >
             <Select
               :id="availabilityId"
               v-model="filters.availability"
               size="sm"
               class="w-full"
               :options="availabilityOptions"
-              placeholder="全部可用状态"
+              :placeholder="translate('全部可用状态')"
               :disabled="catalog.busy"
               @change="catalog.resetPage()"
             />
-          </div>
+          </FormField>
           <Button
             variant="outline"
             size="sm"
@@ -85,39 +91,40 @@
             :aria-expanded="moreFilters"
             @click="moreFilters = !moreFilters"
           >
-            更多筛选{{ filters.access ? ' · 已应用' : '' }}
+            {{ translate('更多筛选') }}{{ filters.access ? translate(' · 已应用') : '' }}
           </Button>
         </div>
         <div
           v-show="moreFilters"
           class="flex flex-wrap items-end gap-3 border-t border-border pt-3"
         >
-          <div class="grid min-w-[180px] max-w-[260px] flex-1 gap-1.5">
-            <label :for="accessId" class="text-xs font-medium text-muted-foreground"
-              >创建者关系</label
-            >
+          <FormField
+            class="grid min-w-[180px] max-w-[260px] flex-1 gap-1.5"
+            :id="accessId"
+            :label="translate('创建者关系')"
+          >
             <Select
               :id="accessId"
               v-model="filters.access"
               size="sm"
               class="w-full"
               :options="accessOptions"
-              placeholder="全部创建者"
+              :placeholder="translate('全部创建者')"
               :disabled="catalog.busy"
               @change="catalog.resetPage()"
             />
-          </div>
+          </FormField>
         </div>
       </div>
     </template>
 
     <TableHeader>
       <TableRow>
-        <TableHead class="w-[26%]">模型 / 来源</TableHead>
-        <TableHead class="w-[26%]">种类与允许能力</TableHead>
-        <TableHead class="w-[18%]">状态与请求策略</TableHead>
-        <TableHead class="w-[13%]">最近能力测试</TableHead>
-        <TableHead class="w-[190px]">操作</TableHead>
+        <TableHead class="w-[26%]">{{ translate('模型 / 来源') }}</TableHead>
+        <TableHead class="w-[26%]">{{ translate('种类与允许能力') }}</TableHead>
+        <TableHead class="w-[18%]">{{ translate('状态与请求策略') }}</TableHead>
+        <TableHead class="w-[13%]">{{ translate('最近能力测试') }}</TableHead>
+        <TableHead class="w-[190px]">{{ translate('操作') }}</TableHead>
       </TableRow>
     </TableHeader>
     <TableBody>
@@ -136,7 +143,8 @@
             {{ model.modelKey }}
           </span>
           <span class="block text-xs text-muted-foreground [overflow-wrap:anywhere]">
-            {{ model.providerName }} · {{ model.scope === 'personal' ? '个人' : '团队共享' }}
+            {{ model.providerName }} ·
+            {{ model.scope === 'personal' ? translate('个人') : translate('团队共享') }}
           </span>
         </TableCell>
         <TableCell class="space-y-1.5">
@@ -147,7 +155,11 @@
             </Badge>
           </div>
           <span v-if="model.kind === 'embedding'" class="block text-xs text-muted-foreground">
-            {{ model.embeddingInputType === 'multimodal' ? '文本与图片' : '纯文本' }}
+            {{
+              model.embeddingInputType === 'multimodal'
+                ? translate('文本与图片')
+                : translate('纯文本')
+            }}
           </span>
         </TableCell>
         <TableCell class="space-y-1">
@@ -157,13 +169,14 @@
             </Badge>
           </div>
           <span class="block text-xs text-muted-foreground">
-            额外重试 {{ model.extraRetries }} 次 · 超时 {{ model.timeoutSeconds }} 秒
+            {{ translate('额外重试') }} {{ model.extraRetries }} {{ translate('次 · 超时') }}
+            {{ model.timeoutSeconds }} {{ translate('秒') }}
           </span>
           <span class="block font-mono text-xs text-muted-foreground">{{ model.apiMode }}</span>
         </TableCell>
         <TableCell class="space-y-1">
           <span class="block text-sm text-foreground">
-            {{ lastTestText(model.lastTest, '不支持所选测试') }}
+            {{ lastTestText(model.lastTest, translate('不支持所选测试')) }}
           </span>
           <span v-if="model.lastTest" class="block text-xs text-muted-foreground whitespace-nowrap">
             {{ formatDateTime(model.lastTest.startedAt) }}
@@ -198,7 +211,11 @@
       <p
         class="rounded-xl border border-border bg-secondary px-4 py-2.5 text-xs leading-relaxed text-muted-foreground"
       >
-        保存配置不会发起收费请求。能力声明与测试结论分别记录；目录导入的模型默认停用，测试不会自动启用或调整顺序。
+        {{
+          translate(
+            '保存配置不会发起收费请求。能力声明与测试结论分别记录；目录导入的模型默认停用，测试不会自动启用或调整顺序。'
+          )
+        }}
       </p>
       <AiModelEditor
         v-if="catalog.editorOpen"
@@ -214,7 +231,10 @@
   </AiResourceCatalog>
 </template>
 <script setup lang="ts">
-import { reactive, ref, useId } from 'vue'
+import FormField from '@/components/ui/FormField.vue'
+import { translate } from './messages'
+
+import { computed, reactive, ref, useId } from 'vue'
 import type { AiModel } from '@aippt/protocol/types'
 import Badge from '@/components/ui/Badge.vue'
 import Button from '@/components/ui/Button.vue'
@@ -255,33 +275,90 @@ const moreFilters = ref(false),
   enabledId = useId(),
   availabilityId = useId(),
   accessId = useId()
-const kindFilterOptions = [
-  { label: '全部类型', value: '' },
+const kindFilterOptions = computed(() => [
+  {
+    get label() {
+      return translate('全部类型')
+    },
+    value: '',
+  },
   ...Object.entries(kindLabels).map(([value, label]) => ({ label, value })),
-]
+])
 const embeddingOptions = [
-  { label: '全部输入类型', value: '' },
-  { label: '纯文本', value: 'text' },
-  { label: '文本与图片', value: 'multimodal' },
+  {
+    get label() {
+      return translate('全部输入类型')
+    },
+    value: '',
+  },
+  {
+    get label() {
+      return translate('纯文本')
+    },
+    value: 'text',
+  },
+  {
+    get label() {
+      return translate('文本与图片')
+    },
+    value: 'multimodal',
+  },
 ]
 const enabledOptions = [
-  { label: '全部启用状态', value: '' },
-  { label: '已启用', value: 'true' },
-  { label: '已停用', value: 'false' },
+  {
+    get label() {
+      return translate('全部启用状态')
+    },
+    value: '',
+  },
+  {
+    get label() {
+      return translate('已启用')
+    },
+    value: 'true',
+  },
+  {
+    get label() {
+      return translate('已停用')
+    },
+    value: 'false',
+  },
 ]
-const availabilityOptions = [
-  { label: '全部可用状态', value: '' },
+const availabilityOptions = computed(() => [
+  {
+    get label() {
+      return translate('全部可用状态')
+    },
+    value: '',
+  },
   ...Object.entries(availabilityLabels).map(([value, label]) => ({ label, value })),
-]
+])
 const accessOptions = [
-  { label: '全部创建者', value: '' },
-  { label: '本人创建', value: 'owned' },
-  { label: '他人共享', value: 'shared' },
+  {
+    get label() {
+      return translate('全部创建者')
+    },
+    value: '',
+  },
+  {
+    get label() {
+      return translate('本人创建')
+    },
+    value: 'owned',
+  },
+  {
+    get label() {
+      return translate('他人共享')
+    },
+    value: 'shared',
+  },
 ]
 const catalog = useResourceCatalog<AiModel, Mode>({
   path: '/ai/models',
   schema: 'AiModelList',
-  failureText: '模型读取失败',
+  get failureText() {
+    return translate('模型读取失败')
+  },
   defaultMode: 'config',
   workspaceId: () => props.workspaceId,
   canRead: () => canRead.value,
@@ -307,31 +384,36 @@ interface RowAction {
 // 置灰的按钮没法用键盘聚焦，悬停说明要覆盖三种原因：编辑器占用、没有测试权限、资源不归自己管。
 function rowActions(model: AiModel): RowAction[] {
   const own = manages(model)
-  const occupied = catalog.editorOpen ? '请先关闭当前模型编辑器' : ''
+  const occupied = catalog.editorOpen ? translate('请先关闭当前模型编辑器') : ''
   return [
     {
       mode: 'config',
-      text: own ? '配置' : '查看',
-      label: own ? '编辑配置' : '查看配置',
-      title: occupied || (own ? '编辑模型配置' : '查看模型配置'),
+      text: own ? translate('配置') : translate('查看'),
+      label: own ? translate('编辑配置') : translate('查看配置'),
+      title: occupied || (own ? translate('编辑模型配置') : translate('查看模型配置')),
       disabled: catalog.editorOpen,
     },
     {
       mode: 'test',
-      text: '测试',
-      title: occupied || (canTest.value ? '测试模型能力' : '需要模型测试权限'),
+      get text() {
+        return translate('测试')
+      },
+      title:
+        occupied || (canTest.value ? translate('测试模型能力') : translate('需要模型测试权限')),
       disabled: catalog.editorOpen || !canTest.value,
     },
     {
       mode: 'delete',
-      text: '删除',
+      get text() {
+        return translate('删除')
+      },
       title:
         occupied ||
         (!canManage.value
-          ? '需要模型管理权限才能删除'
+          ? translate('需要模型管理权限才能删除')
           : own
-            ? '删除模型'
-            : '只能管理本人创建的模型，团队共享模型需团队管理员操作'),
+            ? translate('删除模型')
+            : translate('只能管理本人创建的模型，团队共享模型需团队管理员操作')),
       disabled: catalog.editorOpen || !own,
     },
   ]

@@ -78,7 +78,7 @@ export interface VersionedDraft<Current, Sent> {
 
 /** 两组标识是否相同，不计顺序。 */
 export const sameIds = (left: string[], right: string[]) =>
-  [...left].sort().join(',') === [...right].sort().join(',')
+  left.toSorted().join(',') === right.toSorted().join(',')
 
 const reasonOf = (failure: unknown, fallback: string) =>
   failure instanceof Error ? failure.message : fallback

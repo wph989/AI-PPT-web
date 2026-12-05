@@ -1,3 +1,4 @@
+import { translate } from './messages'
 import type {
   DocWriteChartContent,
   DocWriteColor,
@@ -12,18 +13,18 @@ import type { ChartData, ChartType, PPTChartElement, PPTShapeElement } from '../
 import type { DataIdentity } from './table-adapter'
 
 const fail = (message: string): never => {
-  throw new Error(`原生数据适配失败：${message}`)
+  throw new Error(translate('原生数据适配失败：{value1}', { value1: message }))
 }
 
 /** PPTX解析器提供逐系列坐标，原生散点图只支持共享X轴，不能静默改变数据。 */
 export function readPptxChartData(chart: PptxChart): ChartData {
   if (chart.chartType === 'bubbleChart' || chart.chartType === 'comboChart')
-    return fail('当前编辑器不能完整表示气泡图或组合图表')
+    return fail(translate('当前编辑器不能完整表示气泡图或组合图表'))
   const first = chart.data[0]
-  if (!first) return fail('图表缺少数据系列')
+  if (!first) return fail(translate('图表缺少数据系列'))
   if (chart.chartType === 'scatterChart') {
     const points = chart.data[0].values
-    if (!points.length) return fail('散点图缺少坐标')
+    if (!points.length) return fail(translate('散点图缺少坐标'))
     if (
       chart.data.some(
         (series) =>
@@ -31,9 +32,9 @@ export function readPptxChartData(chart: PptxChart): ChartData {
           series.values.some((point, index) => point.x !== points[index].x)
       )
     )
-      return fail('散点图各系列必须共享同一X轴')
+      return fail(translate('散点图各系列必须共享同一X轴'))
     return {
-      labels: points.map((_, index) => `坐标${index + 1}`),
+      labels: points.map((_, index) => translate('坐标{value1}', { value1: index + 1 })),
       legends: ['X', ...chart.data.map((series, index) => series.key || `Y${index + 1}`)],
       series: [
         points.map((point) => point.x),
@@ -78,26 +79,27 @@ export function validateChartData(type: ChartType, data: ChartData): void {
         series.length !== data.labels.length || series.some((value) => !Number.isFinite(value))
     )
   )
-    fail('图表行列必须完整，数据需要明确的有限数值。')
+    fail(translate('图表行列必须完整，数据需要明确的有限数值。'))
   if (
     pieType(type) &&
     (data.series.length !== 1 ||
       data.series[0].some((value) => value < 0) ||
       !data.series[0].some((value) => value > 0))
   )
-    fail('饼图和环形图需要一个非负系列，且至少有一个正值；请先调整数据列。')
-  if (type === 'scatter' && data.series.length < 2) fail('散点图需要X列和至少一个Y列，请补充数据。')
+    fail(translate('饼图和环形图需要一个非负系列，且至少有一个正值；请先调整数据列。'))
+  if (type === 'scatter' && data.series.length < 2)
+    fail(translate('散点图需要X列和至少一个Y列，请补充数据。'))
   if (
     type === 'radar' &&
     (data.labels.length < 3 || data.series.some((series) => series.some((value) => value < 0)))
   )
-    fail('雷达图需要至少三个项目，数值须非负。')
+    fail(translate('雷达图需要至少三个项目，数值须非负。'))
   for (const [ids, count] of [
     [data.rowIds, data.labels.length],
     [data.seriesIds, data.series.length],
   ] as const)
     if (ids && (ids.length !== count || new Set(ids).size !== ids.length))
-      fail('图表行列身份重复或不完整。')
+      fail(translate('图表行列身份重复或不完整。'))
 }
 
 /** 数据角色在适配层明确；散点图的共享X列必须一致，不能把不同X序列悄悄拼成同一列。 */
@@ -105,14 +107,14 @@ export function categoryChartView(content: DocWriteChartContent): {
   chartType: ChartType
   data: ChartData
 } {
-  if (content.chartType === 'bubble') return fail('气泡图尚无原生数据视图。')
+  if (content.chartType === 'bubble') return fail(translate('气泡图尚无原生数据视图。'))
   const chartType = types[content.chartType]
   if (
     content.legend.position !== 'bottom' ||
     content.legend.visible !== (pieType(chartType) || content.series.length > 1) ||
     canonicalJson(content.labels) !== canonicalJson(standardLabels(chartType))
   )
-    return fail('此图例、标签尚未完成原生往返映射。')
+    return fail(translate('此图例、标签尚未完成原生往返映射。'))
   if (
     content.unit ||
     !['', 'General'].includes(content.numberFormat) ||
@@ -126,7 +128,7 @@ export function categoryChartView(content: DocWriteChartContent): {
         !['', 'General'].includes(axis.numberFormat)
     )
   )
-    return fail('自定义单位、坐标轴和数值格式尚未完成视觉映射。')
+    return fail(translate('自定义单位、坐标轴和数值格式尚未完成视觉映射。'))
   if ('categories' in content)
     return {
       chartType,
@@ -138,7 +140,8 @@ export function categoryChartView(content: DocWriteChartContent): {
         series: content.series.map((series) =>
           content.categories.map((category) => {
             const point = series.points.find((value) => value.categoryId === category.categoryId)
-            if (!point || point.value === null) return fail('缺失数值不能在编辑器中伪装为零。')
+            if (!point || point.value === null)
+              return fail(translate('缺失数值不能在编辑器中伪装为零。'))
             return point.value
           })
         ),
@@ -155,17 +158,19 @@ export function categoryChartView(content: DocWriteChartContent): {
         )
     )
   )
-    return fail('散点图各系列须共享相同X列及项目名。')
+    return fail(translate('散点图各系列须共享相同X列及项目名。'))
   if (
     content.series.some((series) =>
       series.points.some((point) => point.x === null || point.y === null)
     )
   )
-    return fail('缺失数值不能在编辑器中伪装为零。')
+    return fail(translate('缺失数值不能在编辑器中伪装为零。'))
   return {
     chartType,
     data: {
-      labels: first.points.map((point, index) => point.label ?? `项目${index + 1}`),
+      labels: first.points.map(
+        (point, index) => point.label ?? translate('项目{value1}', { value1: index + 1 })
+      ),
       rowIds: first.points.map((point) => point.pointId),
       legends: [content.xName ?? 'X', ...content.series.map((series) => series.name)],
       seriesIds: ['x', ...content.series.map((series) => series.seriesId)],
@@ -280,7 +285,7 @@ export function categoryChartFromView(
 
 const storedColor = (value: string): DocWriteColor => {
   const parsed = tinycolor(value)
-  if (!parsed.isValid()) return fail('图表颜色无效。')
+  if (!parsed.isValid()) return fail(translate('图表颜色无效。'))
   return { kind: 'srgb', value: parsed.toHexString(), alpha: parsed.getAlpha() }
 }
 
@@ -293,7 +298,7 @@ export function chartAppearanceFromView(
     !expected || canonicalJson(current[key] ?? null) !== canonicalJson(expected[key] ?? null)
   const appearance = cloneJson(content.appearance ?? {})
   if (changed('themeColors')) {
-    if (!current.themeColors.length) return fail('图表配色至少需要一个颜色。')
+    if (!current.themeColors.length) return fail(translate('图表配色至少需要一个颜色。'))
     appearance.palette = current.themeColors.map(storedColor)
     // 选择整套配色替代原显式系列色；未编辑时保持主题引用及系列覆盖不变。
     content.series.forEach((series) => {
@@ -306,7 +311,7 @@ export function chartAppearanceFromView(
     appearance.gridColor = storedColor(current.lineColor)
   if (changed('options')) {
     if (Object.keys(current.options ?? {}).some((key) => !['stack', 'lineSmooth'].includes(key)))
-      return fail('图表扩展样式尚未映射。')
+      return fail(translate('图表扩展样式尚未映射。'))
     appearance.stacked =
       !!current.options?.stack && ['bar', 'column', 'line', 'area'].includes(current.chartType)
     appearance.smooth = !!current.options?.lineSmooth && current.chartType === 'line'
@@ -346,8 +351,9 @@ export function chartElementFromView(
     'seriesColors',
   ]
   for (const key of Object.keys(current))
-    if (!editableKeys.includes(key)) return fail(`此数据对象字段尚未映射：${key}`)
-  if (current.lock !== expected.lock) return fail('对象锁定须经受控操作。')
+    if (!editableKeys.includes(key))
+      return fail(translate('此数据对象字段尚未映射：{value1}', { value1: key }))
+  if (current.lock !== expected.lock) return fail(translate('对象锁定须经受控操作。'))
   // 未编辑的几何保留权威精度，避免只改配色也产生浮点尾差位移。
   for (const [viewKey, modelKey] of [
     ['left', 'x'],
@@ -369,7 +375,7 @@ export function chartElementFromView(
       !equal(current.seriesColors, expected.seriesColors) &&
       !(current.seriesColors?.length === 0 && !equal(current.themeColors, expected.themeColors))
     )
-      return fail('系列颜色须通过图表配色操作更新。')
+      return fail(translate('系列颜色须通过图表配色操作更新。'))
     chartAppearanceFromView(result.content, current, expected)
     const shapeView = (value: typeof current): PPTShapeElement => ({
       ...value,
