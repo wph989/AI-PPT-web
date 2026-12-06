@@ -1,5 +1,6 @@
 import type { DownloadTicket } from '@aippt/protocol/types'
 import { ticketUrl } from '../shared/ticket-download'
+import { sha256Hex } from '../shared/digest'
 
 /** 同时读取的资源文件数上限：图片和字体共用，既不逐个排队，也不一次占满浏览器的连接。 */
 export const resourceConcurrency = 4
@@ -26,12 +27,6 @@ export interface DownloadMessages {
   overflow: string
   /** 实际大小或摘要与登记不符。 */
   digest: string
-}
-
-async function sha256Hex(bytes: Uint8Array<ArrayBuffer>): Promise<string> {
-  return Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256', bytes)), (byte) =>
-    byte.toString(16).padStart(2, '0')
-  ).join('')
 }
 
 /** 分块编码：一次展开整份字节会栈溢出；块长是3的倍数，拼接处不会出现padding。 */

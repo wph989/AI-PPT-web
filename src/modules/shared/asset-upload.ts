@@ -1,6 +1,7 @@
 import { translate } from './messages'
 import type { UploadInput, UploadPart, UploadSession } from '@aippt/protocol/types'
 import { api } from './api'
+import { sha256Hex } from './digest'
 
 export interface AssetUpload {
   input: UploadInput
@@ -15,12 +16,7 @@ const digests = new WeakMap<Blob, Promise<string>>()
 export function fileSha256(file: Blob): Promise<string> {
   let digest = digests.get(file)
   if (!digest) {
-    digest = file
-      .arrayBuffer()
-      .then((buffer) => crypto.subtle.digest('SHA-256', buffer))
-      .then((bytes) =>
-        Array.from(new Uint8Array(bytes), (byte) => byte.toString(16).padStart(2, '0')).join('')
-      )
+    digest = file.arrayBuffer().then((buffer) => sha256Hex(buffer))
     digests.set(file, digest)
     // 读取失败不缓存，下次核对重新读取。
     digest.catch(() => digests.delete(file))

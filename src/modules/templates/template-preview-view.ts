@@ -36,32 +36,3 @@ export function templatePreviewView(model: DocumentModel) {
   }
   return toPptistDocument(view)
 }
-
-/** 度量固定PPTist真实文字DOM，不用字符数估计或将关闭溢出提示当作容量通过。 */
-export function templateOverflow(
-  canvas: HTMLElement,
-  model: DocumentModel,
-  viewportWidth: number
-): string[] {
-  const scale = viewportWidth / model.pageSize.width
-  const overflow: string[] = []
-  for (const element of model.pages[0].elements) {
-    const text =
-      element.kind === 'text'
-        ? element.content
-        : element.kind === 'shape'
-          ? element.content.text
-          : null
-    if (!text) continue
-    const node = canvas.querySelector<HTMLElement>(
-      `.base-element-${CSS.escape(element.elementId)} .ProseMirror-static`
-    )
-    if (!node) throw new Error(translate('templates.detail.textPreviewUnavailable'))
-    const { margins } = text.textFrame
-    const height = (element.geometry.height - margins.top - margins.bottom) * scale
-    const width = (element.geometry.width - margins.left - margins.right) * scale
-    if (node.scrollHeight > height + 1 || node.scrollWidth > width + 1)
-      overflow.push(element.elementId)
-  }
-  return overflow
-}

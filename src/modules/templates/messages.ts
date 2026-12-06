@@ -69,7 +69,6 @@ export const translate = createTranslator({
     'templates.detail.invalidPreview': '模板原型或环境无效，不能预览。',
     'templates.detail.complexPreviewUnavailable': '复杂模板组合暂未开放实际预览。',
     'templates.detail.fontAxesUnavailable': '模板字形变量轴尚未完成原生预览映射。',
-    'templates.detail.textPreviewUnavailable': '模板文字尚未完成PPTist真实渲染。',
     'templates.detail.delete': '删除模板',
     'templates.detail.preview': '模板预览',
     'templates.detail.catalogSaved': '目录信息已保存。',
@@ -427,8 +426,6 @@ export const translate = createTranslator({
       'Preview is unavailable for this template composition.',
     'templates.detail.fontAxesUnavailable':
       "Preview does not yet support this template's variable font axes.",
-    'templates.detail.textPreviewUnavailable':
-      'Template text cannot yet be rendered in the preview.',
     'templates.detail.delete': 'Delete template',
     'templates.detail.preview': 'Template preview',
     'templates.detail.catalogSaved': 'Catalog details saved.',

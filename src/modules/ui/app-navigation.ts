@@ -31,7 +31,6 @@ export type ConsoleSection = 'tasks' | 'schedules' | 'ai' | 'identity' | 'downlo
 
 export const isAiView = (view: View): view is AiView => view in aiTabs
 export const isIdentityView = (view: View): view is IdentityView => view in identityTabs
-export const isTaskView = (view: View) => view === 'tasks' || view === 'schedules'
 
 function viewOfTab<T extends Record<string, string>>(tabs: T, tab: string, fallback: keyof T) {
   return (Object.keys(tabs).find((view) => tabs[view] === tab) ?? fallback) as View

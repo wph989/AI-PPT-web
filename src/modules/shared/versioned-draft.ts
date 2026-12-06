@@ -39,10 +39,17 @@ export interface VersionedDraftOptions<Current, Sent> {
    * sent 是结果未知、且与当前内容对不上的那次发送；没有待核对的发送时为 null。
    */
   describe?(current: Current, sent: Sent | null): string
+  /**
+   * 非首次读取时的对照处理：调用方可在此按自己的策略更新草稿（如保留未保存编辑或采纳服务器值），
+   * 并返回要显示的说明。提供时取代默认的 matches/describe 分支。
+   */
+  reconcile?(current: Current, context: { sent: Sent | null; unknown: boolean }): string | void
   /** 共享判定之外，还须按“结果未知”冻结并核对的失败。 */
   alsoUnknown?(failure: unknown): boolean
   /** 读取失败的额外处理；返回 true 表示已经处理，不再显示错误。sent 是上一次发出、尚未确认的内容。 */
   onReadFailure?(failure: unknown, sent: Sent | null): boolean
+  /** 写入被服务器明确拒绝（非结果未知）时回调；调用方可据此做版本作废或重置。 */
+  onRejected?(status: number): void
   texts: DraftTexts
   /** 不提供时使用自己的闸门。 */
   gate?: OperationGate
@@ -70,10 +77,14 @@ export interface VersionedDraft<Current, Sent> {
    * 成功返回写入结果，否则返回 undefined，原因在 error 里。
    */
   submit<Result extends { etag: string | null }>(
-    content: Sent,
+    content: Sent | null,
     send: () => Promise<Result>,
-    settle?: (result: Result) => void | Promise<void>
+    settle?: (result: Result) => void | Promise<void>,
+    /** 无论成功、失败还是结果未知都会执行；用于清理只在本次请求里有效的内容。 */
+    finish?: () => void
   ): Promise<Result | undefined>
+  /** 作废在途读取与写入的回执、清空手里的内容，用于账号或权限变化后重新开始。 */
+  reset(): void
 }
 
 /** 两组标识是否相同，不计顺序。 */
@@ -100,7 +111,8 @@ function ownGate(): OperationGate {
 
 /**
  * 带版本的编辑草稿：读取当前内容和版本，在草稿上修改，带着版本保存。草稿本身由调用方持有。
- * - 草稿只在首次读到或明确重置时取自服务器；此后的读取用于对照，不覆盖已改的内容。
+ * - 草稿只在首次读到或明确重置时取自服务器；此后的读取用于对照，不覆盖已改的内容，
+ *   需要“读取即采纳”行为的调用方通过 reconcile 自行更新草稿。
  * - 版本冲突或权限变化（412/403）后手里的版本作废，读到当前内容之前不能再保存。
  * - 保存结果未知时不自动重发：标记 unknown，由调用方冻结表单；读取当前内容核对，与发出的内容一致即确认已保存。
  */
@@ -118,18 +130,43 @@ export function useVersionedDraft<Current, Sent>(
     error = ref(''),
     notice = ref('')
   let sent: Sent | null = null
+  // 每次 reset 递增：在途的读取或写入回来时代次不符就丢弃，避免旧身份的内容覆盖新状态。
+  let generation = 0
 
-  async function load(reset = false) {
-    if (!gate.enter()) return false
+  function reset() {
+    generation++
+    current.value = null
+    etag.value = null
+    ready.value = false
+    saving.value = false
+    unknown.value = false
     error.value = ''
-    if (reset) etag.value = null
+    notice.value = ''
+    sent = null
+  }
+
+  async function load(resetEtag = false) {
+    if (!gate.enter()) return false
+    const gen = generation
+    error.value = ''
+    if (resetEtag) etag.value = null
     try {
       const result = await options.read()
-      current.value = result.data
-      if (reset || !ready.value) {
+      if (gen !== generation) return false
+      if (resetEtag || !ready.value) {
+        current.value = result.data
         notice.value = options.adopt(result.data) ?? ''
         ready.value = true
+      } else if (options.reconcile) {
+        // 先交给调用方对照（此时 current 仍是上一次读到的内容），再换成新的服务器内容。
+        notice.value =
+          options.reconcile(result.data, {
+            sent: unknown.value ? sent : null,
+            unknown: unknown.value,
+          }) ?? ''
+        current.value = result.data
       } else {
+        current.value = result.data
         const pending = unknown.value ? sent : null
         notice.value =
           pending !== null && options.matches?.(pending, result.data)
@@ -141,6 +178,7 @@ export function useVersionedDraft<Current, Sent>(
       sent = null
       return true
     } catch (failure) {
+      if (gen !== generation) return false
       if (!options.onReadFailure?.(failure, sent)) error.value = reasonOf(failure, texts.readFailed)
       return false
     } finally {
@@ -149,11 +187,13 @@ export function useVersionedDraft<Current, Sent>(
   }
 
   async function submit<Result extends { etag: string | null }>(
-    content: Sent,
+    content: Sent | null,
     send: () => Promise<Result>,
-    settle?: (result: Result) => void | Promise<void>
+    settle?: (result: Result) => void | Promise<void>,
+    finish?: () => void
   ) {
     if (!gate.enter()) return undefined
+    const gen = generation
     saving.value = true
     error.value = ''
     notice.value = ''
@@ -163,17 +203,20 @@ export function useVersionedDraft<Current, Sent>(
       try {
         result = await send()
       } catch (failure) {
+        if (gen !== generation) return undefined
         if (isOutcomeUnknown(failure) || options.alsoUnknown?.(failure)) {
           unknown.value = true
           error.value = texts.unknown ?? reasonOf(failure, texts.writeFailed)
         } else {
           const status = failure instanceof ApiError ? failure.status : 0
+          options.onRejected?.(status)
           error.value =
             status === 412 && texts.conflict ? texts.conflict : reasonOf(failure, texts.writeFailed)
           if (status === 412 || status === 403) etag.value = null
         }
         return undefined
       }
+      if (gen !== generation) return undefined
       sent = null
       unknown.value = false
       etag.value = result.etag
@@ -188,8 +231,21 @@ export function useVersionedDraft<Current, Sent>(
     } finally {
       saving.value = false
       gate.leave()
+      finish?.()
     }
   }
 
-  return { current, etag, ready, busy: gate.busy, saving, unknown, error, notice, load, submit }
+  return {
+    current,
+    etag,
+    ready,
+    busy: gate.busy,
+    saving,
+    unknown,
+    error,
+    notice,
+    load,
+    submit,
+    reset,
+  }
 }

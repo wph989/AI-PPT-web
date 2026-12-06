@@ -1,5 +1,6 @@
 import { translate } from './messages'
 import { toBlob } from 'html-to-image'
+import { sha256Hex } from '../shared/digest'
 import { fontPreviewCss } from '../editor/font-resources'
 import type { GeneratedPageDraft, PageRenderManifest } from '@aippt/protocol/types'
 import {
@@ -25,9 +26,7 @@ export function canonicalPageJson(value: unknown): string {
   throw new TypeError(translate('页面摘要只能包含有限JSON值'))
 }
 export async function previewSha256(bytes: BufferSource): Promise<string> {
-  return Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256', bytes)), (n) =>
-    n.toString(16).padStart(2, '0')
-  ).join('')
+  return sha256Hex(bytes)
 }
 export async function validateDraftDigests(draft: GeneratedPageDraft): Promise<void> {
   const encoder = new TextEncoder()

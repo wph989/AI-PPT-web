@@ -1,16 +1,8 @@
 import { translate } from './messages'
-import {
-  computed,
-  onBeforeUnmount,
-  onMounted,
-  reactive,
-  ref,
-  shallowRef,
-  watch,
-  type Ref,
-} from 'vue'
+import { computed, onBeforeUnmount, onMounted, reactive, ref, watch, type Ref } from 'vue'
 import { useSession } from '../identity/session'
-import { api, ApiError, isOutcomeUnknown, isAccessDenied } from '../shared/api'
+import { api, isAccessDenied } from '../shared/api'
+import { useVersionedDraft, type VersionedDraft } from '../shared/versioned-draft'
 
 /** 可编辑的值：只有一层的普通对象，逐项比较即可判断是否相同。 */
 type Values = Record<string, unknown>
@@ -28,7 +20,7 @@ export interface VersionedSettingOptions<Data extends { revision: number }, Draf
   path: string
   schema: string
   /** 提示里对这项设置的称呼，例如“保留期限”。 */
-  noun: string
+  noun: string | (() => string)
   canRead(): boolean
   canManage(): boolean
   /** 服务器数据里可编辑的那部分；每次调用都返回新对象。 */
@@ -82,12 +74,15 @@ const same = (left: Values, right: Values) =>
  * - 重新读取不覆盖没保存的草稿。
  * - 账号或权限变化、组件卸载：作废在途请求，丢掉上一个身份读到的内容和草稿。
  * 须在组件 setup 中调用；挂载时自动读取一次。
+ *
+ * 读—改—存的状态机统一由 useVersionedDraft 承担，本函数把它适配成“持有可编辑草稿”的形态：
+ * 在 reconcile 里按设置语义更新草稿，在 submit 里带上版本号、处理 412/403 与密钥清理。
  */
 export function useVersionedSetting<Data extends { revision: number }, Draft extends Values>(
   options: VersionedSettingOptions<Data, Draft>
 ): VersionedSetting<Data, Draft> {
   const session = useSession()
-  const noun = computed(() => options.noun)
+  const noun = computed(() => (typeof options.noun === 'function' ? options.noun() : options.noun))
   const texts: SettingTexts = {
     get conflict() {
       return (
@@ -108,179 +103,153 @@ export function useVersionedSetting<Data extends { revision: number }, Draft ext
       )
     },
   }
-  const data = shallowRef<Data | null>(null),
-    draft = ref(null) as Ref<Draft | null>,
-    etag = ref<string | null>(null),
-    busy = ref(false),
-    saving = ref(false),
-    unknown = ref(false),
-    comparing = ref(false),
-    notice = ref(''),
-    error = ref('')
-  let generation = 0
-  let sent: Draft | null = null
+
+  const draft = ref(null) as Ref<Draft | null>,
+    comparing = ref(false)
 
   const readable = computed(() => options.canRead())
   const manageable = computed(() => options.canRead() && options.canManage())
-  const current = computed(() => (data.value ? options.values(data.value) : null))
-  const dirty = computed(
-    () => !!draft.value && !!current.value && !same(draft.value, current.value)
-  )
-  const editable = computed(() => manageable.value && !busy.value && !!etag.value && !unknown.value)
-
-  function reset() {
-    generation++
-    data.value = null
+  // 权限被收回或资源不可见：丢掉草稿与已读内容，等下一次读取从头开始。
+  function clearContent() {
+    core.reset()
     draft.value = null
-    etag.value = null
-    busy.value = false
-    saving.value = false
-    unknown.value = false
     comparing.value = false
-    notice.value = ''
-    error.value = ''
-    sent = null
   }
-  /** manual：用户主动点的读取，没有别的可说时也给一句“已读取”。 */
-  async function load(manual = false) {
-    if (!readable.value || busy.value) return
-    const request = generation
-    // 读到新值之后“有没有改过”的含义就变了，须在发请求前记下。
-    const edited = dirty.value
-    busy.value = true
-    error.value = ''
-    try {
-      const result = await api.request<Data>(options.path, { schema: options.schema })
-      if (request !== generation || !readable.value) return
-      const values = options.values(result.data)
-      const reconciling = unknown.value
-      const confirmed = reconciling && !!sent && same(values, sent)
+  // 内核读—改—存状态机；显式类型标注避免 current/dirty/reconcile 之间的循环推断。
+  let core: VersionedDraft<Data, Draft>
+  core = useVersionedDraft<Data, Draft>({
+    read: () => api.request<Data>(options.path, { schema: options.schema }),
+    adopt(data) {
+      // 首次读到：草稿直接取自服务器。
+      draft.value = options.values(data)
+      comparing.value = false
+    },
+    reconcile(data, context) {
+      const values = options.values(data)
+      const edited = dirty.value
+      const confirmed = context.unknown && !!context.sent && same(values, context.sent)
       // 草稿与读到的值不同、且这份草稿是用户改出来的或刚被拒绝过：保留草稿，让用户对照后再存。
       const kept =
-        !!draft.value &&
-        !confirmed &&
-        !same(draft.value, values) &&
-        (reconciling || comparing.value || edited)
-      data.value = result.data
-      etag.value = result.etag
+        !!draft.value && !confirmed && !same(draft.value, values) && (context.unknown || edited)
       if (!kept) draft.value = values
       comparing.value = kept
-      notice.value = confirmed
+      return confirmed
         ? translate('已核对：当前{value1}与发送内容一致。', { value1: noun.value })
-        : reconciling && !sent
+        : context.unknown && !context.sent
           ? texts.unverified
-          : reconciling
+          : context.unknown
             ? translate(
                 '当前{value1}与上次发送的内容不一致，草稿已保留。请比较当前保存值后再保存。',
-                { value1: noun.value }
+                {
+                  value1: noun.value,
+                }
               )
             : kept
               ? translate('已读取当前{value1}，草稿已保留。请比较当前保存值后再保存。', {
                   value1: noun.value,
                 })
-              : manual
-                ? translate('已读取当前{value1}。', { value1: noun.value })
-                : ''
-      unknown.value = false
-      sent = null
-      if (!result.etag)
-        error.value = translate('{value1}缺少保存版本，请重新读取后再修改。', {
-          value1: noun.value,
-        })
-    } catch (failure) {
-      if (request !== generation) return
-      // 权限被收回或设置已不存在：不能继续展示先前读到的内容。
-      if (isAccessDenied(failure)) reset()
-      error.value =
-        failure instanceof Error
-          ? failure.message
-          : translate('{value1}读取失败，请重试。', { value1: noun.value })
-    } finally {
-      if (request === generation) busy.value = false
-    }
+              : ''
+    },
+    onRejected(status) {
+      if (status === 401 || status === 403 || status === 404) clearContent()
+      else if (status === 412) comparing.value = true
+    },
+    onReadFailure(failure, _sent) {
+      if (isAccessDenied(failure)) clearContent()
+      return false
+    },
+    texts: {
+      get readFailed() {
+        return translate('{value1}读取失败，请重试。', { value1: noun.value })
+      },
+      get writeFailed() {
+        return translate('{value1}保存失败', { value1: noun.value })
+      },
+      get conflict() {
+        return texts.conflict
+      },
+      get unknown() {
+        return texts.unknown
+      },
+    },
+  })
+
+  const current = computed(() => (core.current.value ? options.values(core.current.value) : null))
+  const dirty = computed(
+    () => !!draft.value && !!current.value && !same(draft.value, current.value)
+  )
+
+  const editable = computed(
+    () => manageable.value && !core.busy.value && !!core.etag.value && !core.unknown.value
+  )
+
+  async function load(manual = false) {
+    if (!readable.value || core.busy.value) return
+    // 手动读取即使草稿没有改动，也给出“已读取”的说明。
+    await core.load()
+    if (manual && !core.notice.value)
+      core.notice.value = translate('已读取当前{value1}。', { value1: noun.value })
+    if (core.current.value && !core.etag.value)
+      core.error.value = translate('{value1}缺少保存版本，请重新读取后再修改。', {
+        value1: noun.value,
+      })
   }
+
   async function save() {
     const editing = draft.value
-    if (!editable.value || !etag.value || !editing) return
-    error.value = ''
-    notice.value = ''
+    if (!editable.value || !core.etag.value || !editing) return
+    core.error.value = ''
+    core.notice.value = ''
     const problem = options.check?.(editing) ?? ''
     if (problem) {
-      error.value = problem
+      core.error.value = problem
       return
     }
-    const request = generation
-    busy.value = true
-    saving.value = true
-    sent = options.remember ? options.remember(editing) : { ...editing }
-    try {
-      const result = await api.request<Data>(options.path, {
-        method: 'PATCH',
-        body: options.body ? options.body(editing) : { ...editing },
-        etag: etag.value,
-        schema: options.schema,
-      })
-      if (request !== generation || !manageable.value) return
-      data.value = result.data
-      draft.value = options.values(result.data)
-      etag.value = result.etag
-      comparing.value = false
-      sent = null
-      notice.value = options.savedText
-    } catch (failure) {
-      if (request !== generation) return
-      if (isAccessDenied(failure)) {
-        reset()
-        error.value = failure.message
-      } else if (isOutcomeUnknown(failure)) {
-        // 写入可能已经执行而响应丢失：只读取当前值核对，不自动重发，也不用旧版本盲目覆盖别人的修改。
-        unknown.value = true
-        error.value = texts.unknown
-      } else {
-        sent = null
-        if (failure instanceof ApiError && failure.status === 412) {
-          // 手里的版本已经过期：读到当前值之前不能再保存。
-          etag.value = null
-          comparing.value = true
-          error.value = texts.conflict
-        } else
-          error.value =
-            failure instanceof Error
-              ? failure.message
-              : translate('{value1}保存失败', { value1: noun.value })
-      }
-    } finally {
-      if (request === generation) {
+    await core.submit(
+      options.remember ? (options.remember(editing) ?? editing) : { ...editing },
+      () =>
+        api.request<Data>(options.path, {
+          method: 'PATCH',
+          body: options.body ? options.body(editing) : { ...editing },
+          etag: core.etag.value!,
+          schema: options.schema,
+        }),
+      (result) => {
+        core.current.value = result.data
+        draft.value = options.values(result.data)
+        comparing.value = false
+        core.notice.value = options.savedText
+      },
+      () => {
         if (draft.value) options.settled?.(draft.value)
-        busy.value = false
-        saving.value = false
       }
-    }
+    )
   }
+
   // 逐项比较：会话只是被重新读取、账号和权限没变时，不能清掉正在编辑的草稿。
   watch(
     [() => session.me?.user.id, readable, manageable],
     () => {
-      reset()
+      clearContent()
       if (readable.value) void load()
     },
     { flush: 'sync' }
   )
   onMounted(() => void load())
-  onBeforeUnmount(reset)
+  onBeforeUnmount(clearContent)
 
   return reactive({
     noun,
-    data,
+    data: core.current,
     draft,
     current,
-    etag,
-    busy,
-    saving,
-    unknown,
+    etag: core.etag,
+    busy: core.busy,
+    saving: core.saving,
+    unknown: core.unknown,
     comparing,
-    notice,
-    error,
+    notice: core.notice,
+    error: core.error,
     readable,
     manageable,
     dirty,
