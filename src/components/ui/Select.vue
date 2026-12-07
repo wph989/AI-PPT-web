@@ -1,6 +1,7 @@
 <template>
   <SelectRoot :model-value="internalValue" :disabled="disabled" @update:model-value="handleChange">
     <SelectTrigger
+      v-bind="$attrs"
       :id="id"
       ref="triggerRef"
       :title="title"
@@ -71,6 +72,9 @@ import { cn } from '@/lib/utils'
 import { useLocale } from '@/modules/i18n'
 
 const EMPTY_SENTINEL = '__aippt_select_empty__'
+
+// Reka 根组件同时渲染触发器和浮层，字段说明与焦点属性只交给实际接收焦点的触发器。
+defineOptions({ inheritAttrs: false })
 
 const props = withDefaults(
   defineProps<{

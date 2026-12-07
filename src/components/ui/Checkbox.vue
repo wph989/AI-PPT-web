@@ -1,5 +1,6 @@
 <template>
   <label
+    :style="props.style"
     :class="
       cn(
         'inline-flex items-center gap-2 text-control text-foreground select-none cursor-pointer',
@@ -9,6 +10,7 @@
     "
   >
     <CheckboxRoot
+      v-bind="$attrs"
       :id="id"
       :model-value="indeterminate ? 'indeterminate' : modelValue"
       :disabled="disabled"
@@ -31,6 +33,9 @@ import { CheckboxIndicator, CheckboxRoot } from 'reka-ui'
 import { Check, Minus } from '@lucide/vue'
 import { cn } from '@/lib/utils'
 
+// 标签负责扩大点击区域，字段名称、说明和原生表单属性仍须绑定复选控件。
+defineOptions({ inheritAttrs: false })
+
 const props = withDefaults(
   defineProps<{
     id?: string
@@ -39,6 +44,7 @@ const props = withDefaults(
     disabled?: boolean
     label?: string
     class?: HTMLAttributes['class']
+    style?: HTMLAttributes['style']
   }>(),
   {
     modelValue: false,

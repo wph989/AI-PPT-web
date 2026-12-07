@@ -334,6 +334,8 @@ components:
 - **Inputs / Selects**：纯白底、`1px` `field-border`、`8px` 圆角、最小高度 `36px`（筛选/紧凑）/ `40px`（标准表单），聚焦时边框过渡为 `primary` 叠加 `3px` 柔和聚焦环（`rgba(0, 102, 204, 0.14)`）。
 - **Dialogs & Sheets**：Dialog 采用 `16px` 圆角与固定粘性标题区（含 `#header-actions` 与 `aria-label="关闭"`），Sheet 从视窗右侧零圆角滑出并维持 `1px` 左发丝线分隔。
 
+共享字段的名称、辅助说明与原生事件绑定实际交互控件，外层仅承载布局；多选项由复选框自身提供唯一标签。P01主题输入区固定宽度并按内容自动增高，上限内随换行重排，长内容在内部滚动。Dialog与Sheet在关闭锁生效时统一阻止按钮、Escape及背景点击；抽屉标题接收初始焦点，Tab继续进入可用操作。
+
 ## Do's and Don'ts
 
 ### Do:

@@ -25,7 +25,7 @@ export function canonicalPageJson(value: unknown): string {
   }
   throw new TypeError(translate('页面摘要只能包含有限JSON值'))
 }
-export async function previewSha256(bytes: BufferSource): Promise<string> {
+export function previewSha256(bytes: BufferSource): Promise<string> {
   return sha256Hex(bytes)
 }
 export async function validateDraftDigests(draft: GeneratedPageDraft): Promise<void> {

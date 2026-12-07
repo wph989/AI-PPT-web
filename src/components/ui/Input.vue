@@ -1,5 +1,6 @@
 <template>
   <div
+    :style="props.style"
     :class="
       cn(
         'relative flex min-h-10 items-center w-full rounded-md border border-input bg-card text-control text-foreground transition-[border-color,box-shadow] duration-[140ms] ease-[var(--ease-apple)] hover:border-[var(--field-border-hover)] focus-within:border-ring focus-within:ring-[3px] focus-within:ring-ring/15',
@@ -14,6 +15,7 @@
       <slot name="prefix" />
     </span>
     <input
+      v-bind="$attrs"
       :id="id"
       ref="inputEl"
       v-model="value"
@@ -83,6 +85,9 @@ import { Eye, EyeOff, X } from '@lucide/vue'
 import { cn } from '@/lib/utils'
 import { useLocale } from '@/modules/i18n'
 
+// 原生属性和事件必须落到输入元素，避免表单关联、辅助说明或输入监听误绑外层容器。
+defineOptions({ inheritAttrs: false })
+
 const props = withDefaults(
   defineProps<{
     modelValue?: string | number
@@ -111,6 +116,7 @@ const props = withDefaults(
     ariaInvalid?: boolean | 'true' | 'false'
     autofocus?: boolean
     class?: HTMLAttributes['class']
+    style?: HTMLAttributes['style']
   }>(),
   {
     modelValue: '',

@@ -2,6 +2,7 @@
   <PopoverRoot v-model:open="open">
     <PopoverTrigger as-child>
       <button
+        v-bind="$attrs"
         :id="id"
         type="button"
         role="combobox"
@@ -40,19 +41,16 @@
           {{ translate('select.empty') }}
         </p>
         <div v-else class="space-y-0.5">
-          <label
+          <Checkbox
             v-for="opt in options"
             :key="opt.value"
-            class="flex items-center gap-2 rounded-md px-2.5 py-1.5 text-control hover:bg-accent cursor-pointer"
+            :model-value="modelValue.includes(opt.value)"
+            :disabled="disabled || opt.disabled"
+            class="flex w-full items-center gap-2 rounded-md px-2.5 py-1.5 text-control hover:bg-accent cursor-pointer"
+            @update:model-value="toggle(opt.value, $event)"
           >
-            <Checkbox
-              :model-value="modelValue.includes(opt.value)"
-              :disabled="disabled || opt.disabled"
-              @update:model-value="toggle(opt.value, $event)"
-            >
-              <span>{{ opt.label }}</span>
-            </Checkbox>
-          </label>
+            <span>{{ opt.label }}</span>
+          </Checkbox>
         </div>
       </PopoverContent>
     </PopoverPortal>
@@ -72,6 +70,9 @@ import { ChevronDown } from '@lucide/vue'
 import { cn } from '@/lib/utils'
 import { useLocale } from '@/modules/i18n'
 import Checkbox from './Checkbox.vue'
+
+// 浮层和触发器共用组件根，辅助属性只属于接收焦点的按钮；选项标签由 Checkbox 提供。
+defineOptions({ inheritAttrs: false })
 
 const props = withDefaults(
   defineProps<{

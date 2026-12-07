@@ -116,8 +116,7 @@ export function useVersionedSetting<Data extends { revision: number }, Draft ext
     comparing.value = false
   }
   // 内核读—改—存状态机；显式类型标注避免 current/dirty/reconcile 之间的循环推断。
-  let core: VersionedDraft<Data, Draft>
-  core = useVersionedDraft<Data, Draft>({
+  const core: VersionedDraft<Data, Draft> = useVersionedDraft<Data, Draft>({
     read: () => api.request<Data>(options.path, { schema: options.schema }),
     adopt(data) {
       // 首次读到：草稿直接取自服务器。
@@ -154,7 +153,7 @@ export function useVersionedSetting<Data extends { revision: number }, Draft ext
       if (status === 401 || status === 403 || status === 404) clearContent()
       else if (status === 412) comparing.value = true
     },
-    onReadFailure(failure, _sent) {
+    onReadFailure(failure) {
       if (isAccessDenied(failure)) clearContent()
       return false
     },
@@ -206,7 +205,8 @@ export function useVersionedSetting<Data extends { revision: number }, Draft ext
       return
     }
     await core.submit(
-      options.remember ? (options.remember(editing) ?? editing) : { ...editing },
+      // null 明确表示不能从读取结果确认（如脱敏密钥），不能回退成随后会被清空的草稿。
+      options.remember ? options.remember(editing) : { ...editing },
       () =>
         api.request<Data>(options.path, {
           method: 'PATCH',

@@ -13,10 +13,11 @@
     :aria-describedby="ariaDescribedby"
     :aria-invalid="ariaInvalid"
     :autofocus="autofocus"
+    :style="autosizeStyle"
     :class="
       cn(
         'flex w-full rounded-md border border-input bg-card px-3.5 py-2.5 text-control leading-relaxed text-foreground transition-[border-color,box-shadow] duration-[140ms] ease-[var(--ease-apple)] placeholder:text-muted-foreground/85 hover:border-[var(--field-border-hover)] focus:outline-none focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/15 disabled:cursor-not-allowed disabled:border-border disabled:bg-[var(--disabled-bg)] disabled:text-[var(--disabled-text)] resize-y',
-        autosize && 'resize-none overflow-hidden',
+        autosize && 'textarea-autosize resize-none overflow-y-auto',
         props.class
       )
     "
@@ -26,7 +27,7 @@
   />
 </template>
 <script setup lang="ts">
-import { computed, nextTick, onMounted, ref, watch, type HTMLAttributes } from 'vue'
+import { computed, ref, type HTMLAttributes } from 'vue'
 import { cn } from '@/lib/utils'
 
 const props = withDefaults(
@@ -72,22 +73,15 @@ const value = computed({
   set: (next: string) => emit('update:modelValue', next),
 })
 
-function resize() {
-  const el = textareaEl.value
-  if (!el || !props.autosize) return
+const autosizeStyle = computed(() => {
+  if (!props.autosize) return undefined
   const opts = typeof props.autosize === 'object' ? props.autosize : {}
-  const minRows = opts.minRows ?? props.rows ?? 3
-  const maxRows = opts.maxRows ?? 10
-  const style = getComputedStyle(el)
-  const lineHeight = parseFloat(style.lineHeight) || 21
-  const padY = (parseFloat(style.paddingTop) || 0) + (parseFloat(style.paddingBottom) || 0)
-  const minH = minRows * lineHeight + padY
-  const maxH = maxRows * lineHeight + padY
-  el.style.height = 'auto'
-  const nextH = Math.min(maxH, Math.max(minH, el.scrollHeight))
-  el.style.height = `${nextH}px`
-  el.style.overflowY = el.scrollHeight > maxH ? 'auto' : 'hidden'
-}
+  const minRows = Math.max(1, opts.minRows ?? props.rows)
+  return {
+    '--textarea-min-rows': minRows,
+    '--textarea-max-rows': Math.max(minRows, opts.maxRows ?? 10),
+  }
+})
 
 /** 遵循现代 IME 输入法规范：组词阶段按 Enter 不触发误提交。 */
 function onKeydown(event: KeyboardEvent) {
@@ -99,14 +93,20 @@ function onKeydown(event: KeyboardEvent) {
   }
 }
 
-watch(
-  () => props.modelValue,
-  () => nextTick(resize)
-)
-onMounted(() => nextTick(resize))
-
 defineExpose({
   focus: (options?: FocusOptions) => textareaEl.value?.focus(options),
   el: textareaEl,
 })
 </script>
+
+<style scoped>
+/* 固定宽度让浏览器随换行、字体和容器变化计算高度；旧 Chrome 保留 rows 与滚动。 */
+@supports (field-sizing: content) {
+  .textarea-autosize {
+    field-sizing: content;
+    height: auto;
+    min-block-size: calc(var(--textarea-min-rows) * 1lh);
+    max-block-size: calc(var(--textarea-max-rows) * 1lh);
+  }
+}
+</style>

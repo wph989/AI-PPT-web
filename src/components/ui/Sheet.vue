@@ -26,7 +26,11 @@
             v-if="title"
             class="flex items-center justify-between gap-4 border-b border-border px-6 py-4 shrink-0"
           >
-            <DialogTitle :id="resolvedTitleId" class="text-base font-semibold text-foreground">
+            <DialogTitle
+              :id="resolvedTitleId"
+              tabindex="-1"
+              class="text-base font-semibold text-foreground"
+            >
               {{ title }}
             </DialogTitle>
             <Button
@@ -115,6 +119,8 @@ onActivated(() => {
 })
 
 function requestDismiss() {
+  // 关闭锁同时约束按钮、Escape 和外部点击，保留未确认写入的核对入口。
+  if (props.closeDisabled) return
   emit('dismiss')
   emit('update:open', false)
 }

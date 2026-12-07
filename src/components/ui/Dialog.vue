@@ -17,8 +17,8 @@
             props.class
           )
         "
-        @escape-key-down.prevent="emit('dismiss')"
-        @pointer-down-outside.prevent="closeOnOutside ? emit('dismiss') : undefined"
+        @escape-key-down.prevent="requestDismiss"
+        @pointer-down-outside.prevent="closeOnOutside ? requestDismiss() : undefined"
         @open-auto-focus="onOpenAutoFocus"
         @close-auto-focus="onCloseAutoFocus"
       >
@@ -46,7 +46,7 @@
               size="icon-sm"
               :aria-label="translate('dialog.close')"
               :disabled="closeDisabled"
-              @click="emit('dismiss')"
+              @click="requestDismiss"
             >
               <X class="size-4" aria-hidden="true" />
             </Button>
@@ -134,11 +134,17 @@ onUnmounted(() => {
 
 function handleOpenChange(next: boolean) {
   if (!next) {
-    emit('dismiss')
+    if (props.closeDisabled) return
+    requestDismiss()
     emit('update:open', false)
   } else {
     emit('update:open', true)
   }
+}
+
+function requestDismiss() {
+  // 写入或核对期间所有用户关闭入口共用同一锁，不能通过 Escape 绕过禁用按钮。
+  if (!props.closeDisabled) emit('dismiss')
 }
 
 function onOpenAutoFocus(event: Event) {

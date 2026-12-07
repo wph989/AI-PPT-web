@@ -3,12 +3,11 @@
 ## 设计 Token 与基础样式入口
 
 - `src/styles/app.css`：全应用唯一设计 Token 真源（Tailwind CSS v4 `@theme inline`、`--background`、`--primary`、`--status-*` 与 `--workspace-gutter`）及 `@layer base` / `.skip-link` / `prefers-reduced-motion` 全局基础规则。
-- `src/components/ui/`：基于 Reka UI + Tailwind CSS v4 + `@lucide/vue` 构建的标准界面原语（`Button`、`Input`、`Textarea`、`Select`、`MultiSelect`、`Checkbox`、`CheckboxGroup`、`FormField`、`Dialog`、`Sheet`、`DropdownMenu`、`Tabs`、`Accordion`、`Table*`、`Alert`、`Badge`、`Card`、`Tooltip` 等）。
+- `src/components/ui/`：基于 Reka UI + Tailwind CSS v4 + `@lucide/vue` 构建的标准界面原语（`Button`、`Input`、`Textarea`、`Select`、`MultiSelect`、`Checkbox`、`CheckboxGroup`、`FormField`、`Dialog`、`Sheet`、`DropdownMenu`、`Tabs`、`Accordion`、`Table*`、`Alert`、`Badge`、`Card` 等）。
 
 ## 核心基础设施（`src/modules/core/`）
 
 - `router.ts`：在 `shared/page-location.ts` 之上补充页面离开守卫（`registerBeforeLeave` / `canLeaveRoute`）与滚动记忆。
-- `use-clipboard.ts`：统一带自动超时清理和无障碍反馈的剪贴板复制。
 
 ## 业务模块边界
 
@@ -26,6 +25,9 @@
 - 新增或重构的标准按钮、输入框、下拉、复选框、弹层、状态提示和空状态使用 `src/components/ui/` 对应控件；浏览器专属输入与语义确有差异的导航控件保留原生标签。
 - `Button` 统一承载动作语义与尺寸；`Input`、`Textarea`、`Select`、`MultiSelect` 统一承载字段控件；表单字段使用 `FormField` 组织标签、说明、校验错误和辅助技术关联。
 - 基础控件使用显式 props / emits 与具名插槽，保持无领域状态；复合业务流程通过领域组合函数承载。
+- 复合字段将未声明的原生属性和事件透传至实际输入框、复选框或下拉触发器，不能留在装饰容器；`Input`、`Checkbox` 的 `class` / `style` 继续控制外层布局。`Checkbox` 自带标签，调用方不再包裹第二层 `label`。
+- `Textarea` 的自动高度使用 `field-sizing: content`，固定横向宽度、以当前行高约束最小和最大块尺寸，超长内容在控件内滚动；不支持该属性的旧版 Chrome 保留 `rows` 和原生滚动。普通文本域仍可手动调整高度。
+- 弹层的 `closeDisabled` 同时约束关闭按钮、Escape 与外部点击，业务层继续维护未知请求核对规则；抽屉标题可程序化聚焦但不占用 Tab 顺序。
 - 异步页面分别呈现加载、空结果、无权限、失败和未开放状态。共享模式只统一呈现结构，业务模块决定状态内容和可执行动作。
 - 面向用户的静态文案、可访问名称、文档标题及日期数字格式都随当前语言变化；API 枚举、协议字段、URL 和持久化值保持稳定，不参与界面翻译。
 - 动态句子使用带插值的完整词条，不拼接数量词；配置选项使用 `computed` 或 getter，避免在初始化时固定语言。切换语言不得重建编辑草稿。词典测试检查每种语言内部的重复键、中英键集和插值一致性。
