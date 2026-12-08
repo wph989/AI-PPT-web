@@ -152,11 +152,14 @@ const onClickMask = () => {
 .modal-fade-leave-active {
   animation: modal-fade-leave .25s both ease-out;
 }
-.modal-zoom-enter-active {
-  animation: modal-zoom-enter .25s both cubic-bezier(.4, 0, 0, 1.5);
-}
-.modal-zoom-leave-active {
-  animation: modal-zoom-leave .25s both;
+// 缩放仅在系统允许时启用，关闭后的内容清理由 Vue 在静态路径中照常完成。
+@media (prefers-reduced-motion: no-preference) {
+  .modal-zoom-enter-active {
+    animation: modal-zoom-enter .25s both cubic-bezier(.4, 0, 0, 1.5);
+  }
+  .modal-zoom-leave-active {
+    animation: modal-zoom-leave .25s both;
+  }
 }
 
 @keyframes modal-fade-enter {

@@ -33,7 +33,11 @@ import { checkDesktopDialog } from './desktop-dialog'
             gap: grid.gap,
           }
         })
-        expect(appearance).toEqual({ border: '1px', radius: '12px', padding: '16px', gap: '20px' })
+        expect(appearance).toEqual(
+          view === '我的演示文稿'
+            ? { border: '0px', radius: '12px', padding: '4px', gap: '20px' }
+            : { border: '1px', radius: '12px', padding: '16px', gap: '20px' }
+        )
         const list = toggle.getByRole('button', { name: '列表', exact: true })
         await list.focus()
         await list.press('Space')

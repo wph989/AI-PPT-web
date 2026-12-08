@@ -1,6 +1,6 @@
 import { protocolResponse } from './protocol-fixture'
 import { expect, test } from '@playwright/test'
-import { navigate } from './navigation'
+import { navigate, openDeckExports } from './navigation'
 const id = '00000000-0000-4000-8000-000000000001',
   versionId = '00000000-0000-4000-8000-000000000002',
   assetId = '00000000-0000-4000-8000-000000000003',
@@ -134,9 +134,7 @@ test('P10/P31导出历史的加载、下载失败保留记录、焦点与桌面�
   })
   await page.goto('/')
   await navigate(page, '我的演示文稿')
-  const trigger = page.getByRole('button', { name: '导出历史', exact: true })
-  const exportItem = page.getByRole('button', { name: '导出历史', exact: true })
-  await exportItem.click()
+  const trigger = await openDeckExports(page)
   const dialog = page.getByRole('dialog', { name: '导出历史' })
   await expect(dialog).toBeVisible()
   await expect(dialog.getByText('正在读取导出记录…')).toBeVisible()

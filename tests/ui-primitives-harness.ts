@@ -3,6 +3,8 @@ import Dialog from '../src/components/ui/Dialog.vue'
 import Sheet from '../src/components/ui/Sheet.vue'
 import Textarea from '../src/components/ui/Textarea.vue'
 import MultiSelect from '../src/components/ui/MultiSelect.vue'
+import NativeModal from '../src/components/Modal.vue'
+import NativePopover from '../src/components/Popover.vue'
 
 /** 浏览器夹具只挂载真实共享组件，用于核验布局和 Reka 的原生焦点事件。 */
 export function mountPrimitives() {
@@ -19,6 +21,7 @@ export function mountPrimitives() {
       const locked = ref(false)
       const trigger = ref<HTMLElement | null>(null)
       const selected = ref<string[]>([])
+      const nativeOpen = ref(false)
       return () => [
         h('label', { for: 'proof-text' }, '输入内容'),
         h('div', { style: { width: narrow.value ? '220px' : '640px' } }, [
@@ -42,6 +45,25 @@ export function mountPrimitives() {
           'onUpdate:modelValue': (value: string[]) => (selected.value = value),
         }),
         h('p', { id: 'selection-help' }, '可选择多个页面'),
+        h('button', { onClick: () => (nativeOpen.value = true) }, '原生弹窗'),
+        h(
+          NativeModal,
+          {
+            visible: nativeOpen.value,
+            title: '原生弹窗核验',
+            closeButton: true,
+            'onUpdate:visible': (value: boolean) => (nativeOpen.value = value),
+          },
+          () => h('input', { 'aria-label': '原生弹窗输入' })
+        ),
+        h(
+          NativePopover,
+          { trigger: 'click', focusContent: true },
+          {
+            default: () => h('button', '原生属性弹层'),
+            content: () => h('input', { 'aria-label': '原生属性输入' }),
+          }
+        ),
         ...(['dialog', 'sheet'] as const).map((value) =>
           h(
             'button',

@@ -41,6 +41,15 @@
   --status-danger-hover-bg: #fde2e2;
   --overlay: rgb(29 29 31 / 24%);
   --ease-apple: cubic-bezier(0.32, 0.72, 0, 1);
+  --motion-fast: 140ms;
+  --motion-standard: 180ms;
+  --motion-panel: 220ms;
+  --motion-view: 260ms;
+  --font-ui:
+    -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'PingFang SC', 'Segoe UI', 'Microsoft YaHei',
+    sans-serif;
+  --shadow-floating: 0 4px 20px rgb(0 0 0 / 6%), 0 1px 3px rgb(0 0 0 / 4%);
+  --shadow-paper: 0 1px 3px rgb(0 0 0 / 6%), 0 12px 32px -8px rgb(0 0 0 / 10%);
 
   /* 状态与反馈语义变量（全量校对 WCAG 2.2 AA >= 4.9:1） */
   --status-brand-fg: #005bbf;
@@ -58,9 +67,11 @@
 
   /* 工作区留白标尺：适配 1440 / 1920 / 2560 桌面视口 */
   --workspace-gutter: clamp(24px, 3vw, 48px);
+  --app-topbar-height: 54px;
 }
 
 @theme inline {
+  --font-sans: var(--font-ui);
   --color-background: var(--background);
   --color-foreground: var(--foreground);
   --color-card: var(--card);
@@ -109,9 +120,7 @@
   body {
     background-color: var(--background);
     color: var(--foreground);
-    font-family:
-      -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'PingFang SC', 'Segoe UI',
-      'Microsoft YaHei', sans-serif;
+    font-family: var(--font-ui);
     line-height: 1.55;
     -webkit-font-smoothing: antialiased;
     overflow-x: clip;
@@ -199,13 +208,242 @@
   }
 }
 
-/* 尊重系统减弱动效偏好 */
+/* 默认只做短促的状态确认，空间移动由系统动效偏好显式启用。 */
+.studio-overlay[data-state='open'],
+.studio-dialog[data-state='open'],
+.studio-sheet[data-state='open'],
+.studio-menu[data-state='open'],
+.studio-status-text {
+  animation: studio-fade-in var(--motion-fast) ease-out;
+}
+
+.studio-overlay[data-state='closed'],
+.studio-dialog[data-state='closed'],
+.studio-sheet[data-state='closed'],
+.studio-menu[data-state='closed'] {
+  animation: studio-fade-out 120ms ease-in;
+}
+
+.studio-menu {
+  transform-origin: var(--reka-dropdown-menu-content-transform-origin, top right);
+}
+
+.studio-tabs-indicator,
+.studio-segment-indicator {
+  position: absolute;
+  pointer-events: none;
+  border-radius: var(--radius-sm);
+}
+
+.studio-tabs-indicator {
+  left: 0;
+  width: var(--reka-tabs-indicator-size);
+  translate: var(--reka-tabs-indicator-position) 0;
+}
+
+.studio-tabs-pill {
+  top: 3px;
+  height: var(--reka-tabs-indicator-thickness);
+  background: var(--card);
+  box-shadow: 0 1px 3px rgb(0 0 0 / 8%);
+}
+
+.studio-tabs-line {
+  bottom: 0;
+  height: 2px;
+  background: var(--primary);
+}
+
+.studio-segment-indicator {
+  inset-block: 3px;
+  left: 3px;
+  width: calc((100% - 6px) / var(--segment-count));
+  translate: calc(var(--segment-index) * 100%) 0;
+  background: var(--card);
+  box-shadow: 0 1px 3px rgb(0 0 0 / 8%);
+}
+
+.studio-disclosure {
+  overflow: clip;
+}
+
+.studio-disclosure[data-state='closed'] {
+  display: none;
+  block-size: 0;
+  opacity: 0;
+}
+
+@keyframes studio-fade-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes studio-fade-out {
+  from {
+    opacity: 1;
+  }
+  to {
+    opacity: 0;
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .studio-dialog[data-state='open'] {
+    animation: studio-dialog-in var(--motion-standard) var(--ease-apple);
+  }
+  .studio-dialog[data-state='closed'] {
+    animation: studio-dialog-out var(--motion-fast) ease-in;
+  }
+  .studio-sheet[data-state='open'] {
+    animation: studio-sheet-in var(--motion-panel) var(--ease-apple);
+  }
+  .studio-side-surface[data-state='open'] {
+    animation: studio-sheet-in var(--motion-standard) var(--ease-apple);
+  }
+  .studio-sheet[data-state='closed'] {
+    animation: studio-sheet-out var(--motion-fast) ease-in;
+  }
+  .studio-menu[data-state='open'] {
+    animation: studio-menu-in var(--motion-fast) var(--ease-apple);
+  }
+  .studio-tabs-indicator,
+  .studio-segment-indicator {
+    transition:
+      translate var(--motion-standard) var(--ease-apple),
+      width var(--motion-standard) var(--ease-apple);
+  }
+  .studio-disclosure {
+    interpolate-size: allow-keywords;
+    block-size: auto;
+    transition:
+      block-size var(--motion-standard) var(--ease-apple),
+      opacity var(--motion-fast) ease-out,
+      display var(--motion-standard);
+    transition-behavior: allow-discrete;
+  }
+  .studio-disclosure[data-state='closed'] {
+    block-size: 0;
+  }
+  @starting-style {
+    .studio-disclosure[data-state='open'] {
+      block-size: 0;
+      opacity: 0;
+    }
+  }
+  .studio-message-enter-active {
+    transition:
+      opacity var(--motion-fast) ease-out,
+      translate var(--motion-fast) var(--ease-apple);
+  }
+  .studio-message-enter-from {
+    opacity: 0;
+    translate: 0 4px;
+  }
+  .studio-list-move {
+    transition: transform var(--motion-standard) var(--ease-apple);
+  }
+}
+
+/* 列表只拍摄有稳定身份的资源，不把整屏输入区冻结成快照。 */
+:root {
+  view-transition-name: none;
+}
+::view-transition {
+  pointer-events: none;
+}
+::view-transition-group(.studio-item) {
+  animation-duration: var(--motion-panel);
+  animation-timing-function: var(--ease-apple);
+}
+::view-transition-old(.studio-item),
+::view-transition-new(.studio-item) {
+  height: 100%;
+  object-fit: contain;
+}
 @media (prefers-reduced-motion: reduce) {
-  *,
-  *::before,
-  *::after {
-    animation-duration: 0.01ms !important;
-    animation-iteration-count: 1 !important;
-    transition-duration: 0.01ms !important;
+  ::view-transition-group(*),
+  ::view-transition-old(*),
+  ::view-transition-new(*) {
+    animation: none !important;
+  }
+}
+
+@keyframes studio-dialog-in {
+  from {
+    opacity: 0;
+    scale: 0.98;
+    transform: translateY(6px);
+  }
+  to {
+    opacity: 1;
+    scale: 1;
+    transform: translateY(0);
+  }
+}
+@keyframes studio-dialog-out {
+  from {
+    opacity: 1;
+    scale: 1;
+  }
+  to {
+    opacity: 0;
+    scale: 0.99;
+  }
+}
+@keyframes studio-sheet-in {
+  from {
+    opacity: 0;
+    translate: 24px 0;
+  }
+  to {
+    opacity: 1;
+    translate: 0 0;
+  }
+}
+@keyframes studio-sheet-out {
+  from {
+    opacity: 1;
+    translate: 0 0;
+  }
+  to {
+    opacity: 0;
+    translate: 16px 0;
+  }
+}
+@keyframes studio-menu-in {
+  from {
+    opacity: 0;
+    scale: 0.98;
+  }
+  to {
+    opacity: 1;
+    scale: 1;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  /* 原生编辑器的提示与属性弹层保留淡入，覆盖延迟加载的 Tippy 缩放样式。 */
+  .tippy-box[data-animation='scale'][data-state] {
+    transform: none;
+    transition-property: opacity;
+  }
+  /* 等待控件保留图形与文字，避免旋转和脉冲变成瞬时闪烁。 */
+  .animate-spin,
+  .animate-pulse {
+    animation: none;
+  }
+  .studio-button:active:not(:disabled) {
+    transform: none;
+  }
+  .studio-button {
+    transition-property: color, background-color, border-color, box-shadow;
+  }
+  .studio-chevron,
+  .studio-progress {
+    transition: none;
   }
 }

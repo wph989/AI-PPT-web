@@ -26,21 +26,26 @@
         ]"
         aria-hidden="true"
       />
-      <strong class="font-medium text-foreground">{{ activity }}</strong>
+      <strong :key="activity" class="studio-status-text font-medium text-foreground">{{
+        activity
+      }}</strong>
     </div>
-    <p v-if="interrupted && task && !terminal" class="pl-4 text-xs text-muted-foreground">
+    <p v-if="interrupted && task && !terminal" class="pl-4 text-supporting text-muted-foreground">
       {{ translate('正在重新连接，已收到的回复会保留。') }}
     </p>
-    <p v-if="task?.error" class="pl-4 text-xs font-medium text-[var(--status-danger-fg)]">
+    <p v-if="task?.error" class="pl-4 text-supporting font-medium text-[var(--status-danger-fg)]">
       {{ task.error.message }}
     </p>
     <p
       v-if="task?.waitReason === 'external_reconciliation'"
-      class="pl-4 text-xs text-[var(--status-warning-fg)]"
+      class="pl-4 text-supporting text-[var(--status-warning-fg)]"
     >
       {{ translate('模型请求结果待核对，系统不会重复发送该请求。') }}
     </p>
-    <p v-if="task?.progress.pageProgress" class="pl-4 text-xs text-muted-foreground tabular-nums">
+    <p
+      v-if="task?.progress.pageProgress"
+      class="pl-4 text-supporting text-muted-foreground tabular-nums"
+    >
       {{
         translate('progress.pages', {
           saved: task.progress.pageProgress.adoptedPages,
@@ -52,13 +57,13 @@
     </p>
     <p
       v-if="task?.waitReason === 'frontend_conversion'"
-      class="pl-4 text-xs text-[var(--status-brand-fg)]"
+      class="pl-4 text-supporting text-[var(--status-brand-fg)]"
     >
       {{ translate('已生成页面草稿，正在转换为可编辑页面。') }}
     </p>
     <p
       v-else-if="task?.waitReason === 'user_decision'"
-      class="pl-4 text-xs text-[var(--status-brand-fg)]"
+      class="pl-4 text-supporting text-[var(--status-brand-fg)]"
     >
       {{ translate('请回答下方问题，助手将继续创作。') }}
     </p>

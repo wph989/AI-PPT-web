@@ -49,6 +49,15 @@ export async function clearEditorRecovery(ownerId: string): Promise<void> {
   await getDatabase().drafts.where('ownerId').equals(ownerId).delete()
 }
 
+/** 登出会清理整个账号的草稿，必须同时核对已离开文稿的未确认编辑。 */
+export async function findPendingEditorRecovery(ownerId: string): Promise<string | undefined> {
+  const drafts = await getDatabase().drafts.where('ownerId').equals(ownerId).toArray()
+  for (const draft of drafts) {
+    validateEditorRecovery(draft, ownerId, draft.deckId)
+    if (draft.edits.length || draft.saveRequest) return draft.deckId
+  }
+}
+
 export async function removeEditorRecovery(ownerId: string, deckId: string): Promise<void> {
   await getDatabase().drafts.delete([ownerId, deckId])
 }

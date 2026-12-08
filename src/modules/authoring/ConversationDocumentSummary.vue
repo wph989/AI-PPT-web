@@ -71,7 +71,7 @@
         <div v-if="editorOpen" class="flex items-center justify-between gap-2 px-3 py-1.5">
           <button
             type="button"
-            class="flex flex-1 min-w-0 items-center gap-1.5 rounded-md px-1.5 py-1 text-left text-xs font-medium text-foreground hover:bg-card transition-colors cursor-pointer"
+            class="flex flex-1 min-w-0 flex-wrap items-center gap-x-1.5 gap-y-1 rounded-md px-1.5 py-1 text-left text-control font-medium text-foreground hover:bg-card transition-colors cursor-pointer"
             :aria-expanded="briefExpanded"
             aria-controls="studio-brief-drawer"
             @click="briefExpanded = !briefExpanded"
@@ -87,9 +87,7 @@
               aria-hidden="true"
             />
             <span class="truncate">{{ translate('创作简报与大纲') }}</span>
-            <small
-              class="ml-auto shrink-0 text-[11px] font-normal text-muted-foreground tabular-nums"
-            >
+            <small class="shrink-0 text-supporting font-normal text-muted-foreground tabular-nums">
               {{ translate('summary.pages', { count: model.slideOrder.length }) }} ·
               {{ editable ? translate('可编辑') : translate('生成只读') }}
             </small>
@@ -100,7 +98,7 @@
               v-if="canEditDocument"
               variant="link"
               size="sm"
-              class="h-7 text-xs"
+              class="h-8"
               :disabled="sendingLocked || !editable"
               @click="emit('changeTemplate', $event.currentTarget as HTMLElement)"
             >

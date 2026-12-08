@@ -1,17 +1,11 @@
 <template>
   <div class="application-shell min-h-dvh flex flex-col bg-background text-foreground">
-    <a
-      class="skip-link"
-      href="#workspace-content"
-      :inert="editing || undefined"
-      @click.prevent="content?.focus()"
-      >{{ translate('navigation.skip') }}</a
-    >
+    <a class="skip-link" href="#workspace-content" @click.prevent="content?.focus()">{{
+      translate('navigation.skip')
+    }}</a>
 
     <header
-      v-show="!editing"
-      class="app-topbar sticky top-0 z-20 flex h-[54px] items-center justify-between gap-4 border-b border-border bg-white/82 px-[var(--workspace-gutter)] backdrop-blur-xl backdrop-saturate-180"
-      :inert="editing || undefined"
+      class="app-topbar sticky top-0 z-30 flex h-[var(--app-topbar-height)] shrink-0 items-center justify-between gap-4 border-b border-border bg-white/82 px-[var(--workspace-gutter)] backdrop-blur-xl backdrop-saturate-180"
     >
       <div class="flex items-center gap-5 min-w-0">
         <button
@@ -98,6 +92,7 @@
         <DropdownMenuRoot :modal="false">
           <DropdownMenuTrigger as-child>
             <button
+              ref="accountTrigger"
               type="button"
               :aria-label="translate('navigation.accountMenu')"
               :title="userName"
@@ -114,7 +109,7 @@
             <DropdownMenuContent
               align="end"
               :side-offset="8"
-              class="z-[65] min-w-44 rounded-xl border border-border bg-popover p-1 text-popover-foreground shadow-[0_4px_20px_rgba(0,0,0,0.06),0_1px_3px_rgba(0,0,0,0.04)]"
+              class="studio-menu z-[65] min-w-44 rounded-xl border border-border bg-popover p-1 text-popover-foreground shadow-[0_4px_20px_rgba(0,0,0,0.06),0_1px_3px_rgba(0,0,0,0.04)]"
             >
               <DropdownMenuItem
                 class="flex cursor-pointer items-center gap-2 rounded-md px-2.5 py-2 text-sm outline-none data-[highlighted]:bg-accent"
@@ -142,7 +137,7 @@
               <DropdownMenuItem
                 :disabled="busy"
                 class="flex cursor-pointer items-center gap-2 rounded-md px-2.5 py-2 text-sm text-[var(--status-danger-fg)] outline-none data-[highlighted]:bg-[var(--status-danger-bg)] data-[disabled]:opacity-50"
-                @select="emit('logout')"
+                @select="emit('logout', accountTrigger)"
               >
                 <LogOut class="size-4" aria-hidden="true" />
                 <span>{{ translate('navigation.logout') }}</span>
@@ -197,10 +192,11 @@ const emit = defineEmits<{
   navigate: [view: View]
   intent: [view: View]
   accountSecurity: []
-  logout: []
+  logout: [trigger: HTMLElement | null]
 }>()
 
 const content = ref<HTMLElement>()
+const accountTrigger = ref<HTMLElement | null>(null)
 const { translate } = useLocale()
 
 watch(

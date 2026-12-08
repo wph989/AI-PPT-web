@@ -43,7 +43,13 @@
         </template>
       </Alert>
 
-      <ol v-if="visibleMessages.length" class="message-list space-y-5 list-none p-0 m-0">
+      <TransitionGroup
+        v-show="visibleMessages.length"
+        tag="ol"
+        name="studio-message"
+        :css="animateMessages && shown"
+        class="message-list space-y-5 list-none p-0 m-0"
+      >
         <li
           v-for="message in visibleMessages"
           :key="message.id"
@@ -59,19 +65,21 @@
                   ? cn(
                       'rounded-2xl bg-secondary px-4 py-2.5 text-foreground',
                       editing
-                        ? 'max-w-[90%] text-[14px] leading-[1.55]'
-                        : 'max-w-[78%] text-[15px] leading-[1.6]'
+                        ? 'max-w-[90%] text-body leading-[1.6]'
+                        : 'max-w-[78%] text-body leading-[1.6]'
                     )
                   : cn(
                       'w-full text-foreground',
-                      editing ? 'text-[14px] leading-[1.6]' : 'text-[16px] leading-[1.65]'
+                      editing ? 'text-body leading-[1.6]' : 'text-body leading-[1.65]'
                     )
               )
             "
           >
             <span class="sr-only">{{ roles[message.role] }}</span>
             <p class="m-0 whitespace-pre-wrap break-words">{{ message.text }}</p>
-            <div class="mt-1.5 flex flex-wrap items-center gap-2 text-[11px] text-muted-foreground">
+            <div
+              class="mt-1.5 flex flex-wrap items-center gap-2 text-supporting text-muted-foreground"
+            >
               <span
                 v-if="message.proposal"
                 class="rounded-sm bg-secondary px-1.5 py-0.5 font-medium text-[var(--text-secondary)]"
@@ -81,14 +89,14 @@
               <time
                 :datetime="message.createdAt"
                 :title="formatDateTime(message.createdAt)"
-                class="opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 transition-opacity duration-[160ms] tabular-nums"
+                class="tabular-nums"
               >
-                {{ formatDateTime(message.createdAt) }}
+                {{ formatClock(message.createdAt) }}
               </time>
             </div>
           </div>
         </li>
-      </ol>
+      </TransitionGroup>
 
       <ConversationOutgoingMessage
         v-if="outgoing && !messages.some((message) => message.id === outgoing?.id)"
@@ -126,13 +134,13 @@
 <script setup lang="ts">
 import { translate } from './messages'
 
-import { computed } from 'vue'
+import { computed, nextTick, ref, watch } from 'vue'
 import { ArrowDown } from '@lucide/vue'
 import type { Message, Task } from '@aippt/protocol/types'
 import Alert from '@/components/ui/Alert.vue'
 import Button from '@/components/ui/Button.vue'
 import { cn } from '@/lib/utils'
-import { formatDateTime } from '../shared/format'
+import { formatClock, formatDateTime } from '../shared/format'
 import ConversationOutgoingMessage from './ConversationOutgoingMessage.vue'
 import ConversationProgress from './ConversationProgress.vue'
 import { hasMessageContent, useConversationHistory } from './use-conversation-history'
@@ -165,6 +173,18 @@ const roles = {
   },
 }
 const visibleMessages = computed(() => props.messages.filter(hasMessageContent))
+const animateMessages = ref(false)
+// 首次历史读取先直接呈现，后续新增消息才反馈到达；流式文字沿原消息身份更新。
+watch(
+  () => props.messagesLoaded,
+  async (loaded) => {
+    if (loaded) {
+      await nextTick()
+      animateMessages.value = true
+    }
+  },
+  { immediate: true }
+)
 const { history, content, atLatest, hasNewMessages, trackScroll, scrollToLatest, jumpToLatest } =
   useConversationHistory(
     computed(() => visibleMessages.value[visibleMessages.value.length - 1]?.id),

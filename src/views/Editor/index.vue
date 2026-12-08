@@ -109,8 +109,8 @@ usePasteEvent()
   width: 178px;
   display: flex;
   flex-direction: column;
-  background: #fbfbfa;
-  border-right: 1px solid #eae7e1;
+  background: var(--card);
+  border-right: 1px solid var(--border);
 }
 .thumbnail-pane { height: 100%; }
 .office-layout .thumbnail-pane { flex: 1; min-height: 0; height: auto; }
@@ -120,38 +120,38 @@ usePasteEvent()
   padding: 6px;
   height: 44px;
   flex-shrink: 0;
-  border-bottom: 1px solid #eae7e1;
-  background: #fbfbfa;
+  border-bottom: 1px solid var(--border);
+  background: var(--secondary);
 }
 .page-navigation-tabs button {
   flex: 1;
   border: 0;
   border-radius: 8px;
   background: transparent;
-  color: #666159;
-  font-size: 12px;
+  color: var(--text-secondary);
+  font-size: var(--text-control);
   font-weight: 500;
   cursor: pointer;
   transition: background-color 0.15s ease, color 0.15s ease;
 }
 .page-navigation-tabs button:hover {
-  color: #1a1917;
-  background: #f3f1ec;
+  color: var(--foreground);
+  background: var(--accent);
 }
 .page-navigation-tabs button[aria-pressed='true'] {
-  color: #4338ca;
-  background: #eef2ff;
+  color: var(--status-brand-fg);
+  background: var(--status-brand-bg);
   font-weight: 600;
 }
 .page-outline { list-style: none; padding: 10px; overflow: auto; }
 .page-outline button {
   width: 100%;
   padding: 10px 12px;
-  border: 1px solid #eae7e1;
+  border: 1px solid var(--border);
   border-radius: 10px;
-  background: #ffffff;
-  color: #1a1917;
-  font-size: 12px;
+  background: var(--card);
+  color: var(--foreground);
+  font-size: var(--text-control);
   line-height: 1.5;
   text-align: left;
   margin-bottom: 8px;
@@ -159,20 +159,20 @@ usePasteEvent()
   transition: border-color 0.15s ease, box-shadow 0.15s ease;
 }
 .page-outline button[aria-current='page'] {
-  border-color: #4f46e5;
-  box-shadow: 0 0 0 2px rgba(79, 70, 229, 0.12);
+  border-color: var(--primary);
+  box-shadow: 0 0 0 2px var(--status-brand-bg);
 }
-.page-outline small { display: block; margin-bottom: 4px; color: #78716c; }
+.page-outline small { display: block; margin-bottom: 4px; color: var(--muted-foreground); }
 .office-layout .layout-content-center {
   flex: 1;
   min-width: 0;
 }
 .office-layout :deep(.canvas), .office-layout :deep(.remark) {
-  background-color: #f3f1ec;
+  background-color: var(--editor-stage);
 }
 .office-layout :deep(.remark) {
-  background-color: #faf9f6;
-  border-top-color: #eae7e1;
+  background-color: var(--card);
+  border-top-color: var(--border);
 }
 /* 属性面板迁入产品右侧标签页，不能再常驻一列挤占画布。 */
 .office-properties {

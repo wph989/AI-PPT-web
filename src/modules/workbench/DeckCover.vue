@@ -3,6 +3,7 @@
     ref="host"
     class="deck-cover-preview relative w-full h-full grid place-items-center overflow-hidden bg-secondary text-muted-foreground text-xs"
     :aria-busy="loading"
+    :data-cover-slide-id="view?.slides[0]?.id"
     :aria-label="`${title} ${translate('workbench.deckCover')}`"
   >
     <ProposalPreviewSlide

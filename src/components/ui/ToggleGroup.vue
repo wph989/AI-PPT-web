@@ -5,18 +5,27 @@
     :aria-label="label"
     :class="
       cn(
-        'inline-flex items-center gap-0.5 rounded-lg border border-black/[0.04] bg-black/[0.05] p-[3px]',
+        'relative isolate inline-grid grid-flow-col auto-cols-fr items-center rounded-lg border border-border bg-secondary p-[3px]',
         props.class
       )
     "
+    :style="{
+      '--segment-count': items.length,
+      '--segment-index': items.findIndex((item) => item.value === modelValue),
+    }"
     @update:model-value="handleUpdate"
   >
+    <span
+      v-if="items.some((item) => item.value === modelValue)"
+      class="studio-segment-indicator"
+      aria-hidden="true"
+    />
     <ToggleGroupItem
       v-for="item in items"
       :key="item.value"
       :value="item.value"
       :disabled="item.disabled"
-      class="inline-flex items-center gap-1.5 rounded-sm px-2.5 py-1 text-control font-medium text-[var(--text-secondary)] transition-[background-color,color,box-shadow] duration-[180ms] ease-[var(--ease-apple)] cursor-pointer hover:not(:disabled):text-foreground data-[state=on]:bg-card data-[state=on]:text-foreground data-[state=on]:shadow-[0_1px_3px_rgba(0,0,0,0.08)] disabled:pointer-events-none disabled:text-[var(--disabled-text)]"
+      class="relative z-10 inline-flex items-center justify-center gap-1.5 rounded-sm px-2.5 py-1 text-control font-medium text-[var(--text-secondary)] transition-colors duration-[var(--motion-fast)] cursor-pointer hover:not(:disabled):text-foreground data-[state=on]:text-foreground disabled:pointer-events-none disabled:text-[var(--disabled-text)]"
     >
       <slot name="item" :item="item">
         {{ item.label }}

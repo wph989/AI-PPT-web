@@ -4,7 +4,7 @@
     :type="type"
     :disabled="disabled || loading"
     :aria-busy="loading || undefined"
-    :class="cn(buttonVariants({ variant, size }), props.class)"
+    :class="cn('studio-button', buttonVariants({ variant, size }), props.class)"
   >
     <Loader2 v-if="loading" class="size-4 shrink-0 animate-spin" aria-hidden="true" />
     <slot />
@@ -28,7 +28,7 @@ const buttonVariants = cva(
         outline:
           'border border-input bg-card text-foreground hover:not(:disabled):bg-accent hover:not(:disabled):border-[var(--outline-hover-border)] disabled:border-border disabled:bg-secondary/75 disabled:text-[var(--disabled-text)]',
         ghost:
-          'text-[var(--text-secondary)] hover:not(:disabled):bg-accent hover:not(:disabled):text-foreground disabled:text-[var(--disabled-text)] disabled:opacity-65',
+          'text-[var(--text-secondary)] hover:not(:disabled):bg-accent hover:not(:disabled):text-foreground disabled:text-[var(--disabled-text)]',
         destructive:
           'bg-destructive text-destructive-foreground hover:not(:disabled):bg-[var(--destructive-hover)] disabled:bg-[var(--disabled-bg)] disabled:text-[var(--disabled-text)]',
         'destructive-outline':
@@ -36,7 +36,7 @@ const buttonVariants = cva(
         link: 'text-primary underline-offset-4 hover:not(:disabled):underline disabled:text-[var(--disabled-text)] !px-1',
       },
       size: {
-        sm: 'min-h-8 px-3 py-1 text-supporting rounded-md',
+        sm: 'min-h-8 px-3 py-1 text-control rounded-md',
         default: 'min-h-9 px-3.5 py-1.5 text-control rounded-md',
         lg: 'min-h-10 px-5 py-2 text-control rounded-md font-semibold',
         icon: 'size-8 p-0 rounded-md',

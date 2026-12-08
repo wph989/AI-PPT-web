@@ -144,12 +144,13 @@
       :user-name="session.me.user.displayName"
       :management="managementMode"
       :can-downloads="canDownloads"
-      :busy="session.busy"
+      :busy="session.busy || preparingLogout"
+      :inert="preparingLogout || undefined"
       :editing="authoringEditing"
       @navigate="navigate"
       @intent="prefetchView"
       @account-security="accountSecurityOpen = true"
-      @logout="session.logout"
+      @logout="logout"
     >
       <WorkbenchHome
         v-if="workspace === 'home'"
@@ -230,6 +231,46 @@
         @imported="cloudImportCompleted"
       />
       <AccountSecurityDialog v-if="accountSecurityOpen" @close="accountSecurityOpen = false" />
+      <Dialog
+        v-if="logoutBlocked"
+        :title="translate('session.logoutBlockedTitle')"
+        :trigger="logoutBlocked.trigger"
+        show-close
+        :close-disabled="preparingLogout"
+        :aria-busy="preparingLogout"
+        @dismiss="logoutBlocked = null"
+      >
+        <p class="text-body">{{ logoutBlocked.message }}</p>
+        <p class="mt-3 text-supporting text-muted-foreground">
+          {{ translate('session.discardDraftsHint') }}
+        </p>
+        <Alert v-if="logoutBlocked.error" tone="error" class="mt-3">{{
+          logoutBlocked.error
+        }}</Alert>
+        <div class="mt-4 flex flex-wrap justify-end gap-2">
+          <Button
+            variant="destructive-outline"
+            :loading="preparingLogout"
+            @click="discardDraftsAndLogout"
+            >{{ translate('session.discardDraftsAndLogout') }}</Button
+          >
+          <Button
+            v-if="logoutBlocked.deckId"
+            autofocus
+            :disabled="preparingLogout"
+            @click="openPendingLogoutDraft"
+            >{{ translate('session.openPendingDraft') }}</Button
+          >
+          <Button
+            v-else
+            autofocus
+            variant="outline"
+            :disabled="preparingLogout"
+            @click="logoutBlocked = null"
+            >{{ translate('dialog.close') }}</Button
+          >
+        </div>
+      </Dialog>
     </ApplicationShell>
   </div>
 </template>
@@ -247,10 +288,12 @@ import ProtocolNotice from './modules/shared/ProtocolNotice.vue'
 import { primaryWorkspaceOf, type View } from './modules/shared/page-location'
 import LocalLoginForm from './modules/identity/LocalLoginForm.vue'
 import type { Deck } from '@aippt/protocol/types'
+import { rememberDeckCover } from './modules/ui/deck-entry-motion'
 import { loadEditorWorkspace } from './modules/editor/load-editor-workspace'
 import { asyncView } from './modules/ui/async-view'
 import Alert from '@/components/ui/Alert.vue'
 import Button from '@/components/ui/Button.vue'
+import Dialog from '@/components/ui/Dialog.vue'
 import Skeleton from '@/components/ui/Skeleton.vue'
 import LanguageSelect from './modules/ui/LanguageSelect.vue'
 import { useLocale } from './modules/i18n'
@@ -433,6 +476,63 @@ const {
 
 const navigateAi = (tab: string) => void navigate(aiViewOf(tab))
 const navigateIdentity = (tab: string) => void navigate(identityViewOf(tab))
+const preparingLogout = ref(false)
+const logoutBlocked = shallowRef<{
+  deckId?: string
+  message: string
+  trigger: HTMLElement | null
+  error?: string
+} | null>(null)
+async function logout(trigger: HTMLElement | null) {
+  const ownerId = session.me?.user.id
+  if (!ownerId || preparingLogout.value || session.busy) return
+  preparingLogout.value = true
+  try {
+    if (
+      view.value === 'authoring' &&
+      (await conversationWorkspace.value?.requestLogout()) === false
+    )
+      return
+    const { findPendingEditorRecovery } = await import('./modules/editor/editor-recovery')
+    const deckId = await findPendingEditorRecovery(ownerId)
+    if (session.me?.user.id !== ownerId) return
+    if (deckId) {
+      logoutBlocked.value = { deckId, message: translate('session.pendingDraftLogout'), trigger }
+      return
+    }
+    // 核对和登出期间应用壳保持 inert，避免保存确认后又接收一次输入而被清理。
+    await session.logout()
+  } catch {
+    logoutBlocked.value = { message: translate('session.draftCheckFailed'), trigger }
+  } finally {
+    preparingLogout.value = false
+  }
+}
+async function discardDraftsAndLogout() {
+  const blocked = logoutBlocked.value
+  const ownerId = session.me?.user.id
+  if (!blocked || !ownerId || preparingLogout.value || session.busy) return
+  preparingLogout.value = true
+  try {
+    // 用户明确放弃后只绕过草稿检查；沿用登出成功后的账号清理，失败时保留全部恢复记录。
+    await session.logout()
+    if (session.me?.user.id === ownerId)
+      logoutBlocked.value = {
+        ...blocked,
+        error: session.error || translate('session.logoutFailed'),
+      }
+  } finally {
+    preparingLogout.value = false
+  }
+}
+function openPendingLogoutDraft() {
+  const deckId = logoutBlocked.value?.deckId
+  logoutBlocked.value = null
+  if (!deckId) return
+  if (view.value === 'authoring' && conversationDeckId.value === deckId)
+    conversationWorkspace.value?.openEditor()
+  else openConversation(deckId)
+}
 
 async function navigate(target: View) {
   if (
@@ -488,6 +588,7 @@ async function navigate(target: View) {
 }
 
 function openConversation(deckId: string, saveVersion = false) {
+  rememberDeckCover(deckId)
   conversationDeckId.value = deckId
   saveVersionRequest.value = saveVersion ? Date.now() : 0
   void navigate('authoring')
@@ -496,6 +597,7 @@ function openConversation(deckId: string, saveVersion = false) {
 watch(
   () => session.me?.user.id,
   (id, previous) => {
+    logoutBlocked.value = null
     libraryReturn = null
     const restored = id && !previous ? readLocation() : { view: 'home' as View, deckId: null }
     view.value = restored.view

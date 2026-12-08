@@ -3,10 +3,15 @@
     class="editor-side-header flex h-11 shrink-0 items-center justify-between border-b border-border bg-secondary px-2"
   >
     <div
-      class="flex flex-1 min-w-0 items-center gap-0.5 rounded-lg border border-black/[0.04] bg-black/[0.05] p-[3px]"
+      class="relative isolate grid grid-flow-col auto-cols-fr flex-1 min-w-0 items-center rounded-lg border border-border bg-accent p-[3px]"
       role="tablist"
       :aria-label="translate('工作室侧面板')"
+      :style="{
+        '--segment-count': sideTabs.length,
+        '--segment-index': sideTabs.indexOf(modelValue),
+      }"
     >
+      <span class="studio-segment-indicator" aria-hidden="true" />
       <button
         v-for="tab in sideTabs"
         :key="tab"
@@ -18,10 +23,8 @@
         :aria-selected="modelValue === tab"
         :class="
           cn(
-            'flex-1 min-w-0 truncate rounded-sm px-2 py-1 text-xs font-medium transition-all duration-[180ms] ease-[var(--ease-apple)] cursor-pointer',
-            modelValue === tab
-              ? 'bg-card text-foreground shadow-[0_1px_3px_rgba(0,0,0,0.08)]'
-              : 'text-muted-foreground hover:text-foreground'
+            'relative z-10 min-w-0 truncate rounded-sm px-1 py-1 text-control font-medium transition-colors duration-[var(--motion-fast)] cursor-pointer',
+            modelValue === tab ? 'text-foreground' : 'text-muted-foreground hover:text-foreground'
           )
         "
         @keydown="tabKeydown($event, (index) => emit('update:modelValue', sideTabs[index]))"

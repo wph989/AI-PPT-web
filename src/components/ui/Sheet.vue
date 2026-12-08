@@ -2,7 +2,7 @@
   <DialogRoot :open="visible" @update:open="handleOpenChange">
     <DialogPortal force-mount>
       <DialogOverlay
-        class="fixed inset-0 z-50 bg-[var(--overlay)] backdrop-blur-[4px] data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0"
+        class="studio-overlay fixed inset-0 z-50 bg-[var(--overlay)] backdrop-blur-[4px]"
       />
       <DialogContent
         v-bind="id ? { id } : {}"
@@ -13,7 +13,7 @@
         :aria-busy="ariaBusy"
         :class="
           cn(
-            'fixed inset-y-0 right-0 z-50 flex flex-col w-full max-w-[min(740px,calc(100vw-64px))] rounded-none border-l border-border bg-card text-card-foreground shadow-[0_16px_48px_rgba(0,0,0,0.10)] focus:outline-none data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0',
+            'studio-sheet fixed inset-y-0 right-0 z-50 flex flex-col w-full max-w-[min(740px,calc(100vw-64px))] rounded-none border-l border-border bg-card text-card-foreground shadow-[0_16px_48px_rgba(0,0,0,0.10)] focus:outline-none',
             props.class
           )
         "

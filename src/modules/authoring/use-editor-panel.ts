@@ -10,6 +10,7 @@ export type SideTab = (typeof sideTabs)[number]
 /** 编辑器对外提供的操作；异步模块加载完成前取不到。 */
 export interface EditorHandle {
   requestClose?: () => Promise<unknown>
+  requestLogout?: () => Promise<boolean>
   locate(pageId: string, objectIds: string[]): Promise<unknown>
   focusSaveVersion(): Promise<unknown>
 }
@@ -68,9 +69,9 @@ export function useEditorPanel(options: EditorPanelOptions) {
     },
     { immediate: true }
   )
-  function openEditor(event: Event) {
+  function openEditor(event?: Event) {
     if (!options.canEdit()) return
-    editorTrigger.value = event.currentTarget as HTMLElement
+    if (event) editorTrigger.value = event.currentTarget as HTMLElement
     sideTab.value = 'AI助手'
     sidePanelOpen.value = true
     editorOpen.value = true
@@ -82,6 +83,10 @@ export function useEditorPanel(options: EditorPanelOptions) {
     editorOpen.value = false
     await nextTick()
     return true
+  }
+  async function requestLogout() {
+    // 保存失败时继续保留当前画布，不能先卸载再尝试登出。
+    return !editorOpen.value || (await options.editor()?.requestLogout?.()) !== false
   }
   function closeWorkspace() {
     // 先卸载原生画布再离开缓存工作区，避免隐藏编辑器继续保留快捷键和状态轮询。
@@ -135,6 +140,7 @@ export function useEditorPanel(options: EditorPanelOptions) {
     closeSidePanel,
     openEditor,
     requestLeave,
+    requestLogout,
     closeWorkspace,
     returnToLibrary,
     focusSaveVersion,

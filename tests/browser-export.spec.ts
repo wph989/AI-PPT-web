@@ -5,7 +5,7 @@ import { readFile } from 'node:fs/promises'
 import { publicValidator } from '@aippt/protocol/validate'
 import { browserExportFixture } from './browser-export-fixture'
 import { draftNow } from './page-draft-fixture'
-import { chooseSelectOption, navigate } from './navigation'
+import { chooseSelectOption, navigate, openDeckExports } from './navigation'
 
 async function setup(page: Page, loseCreate = false) {
   const f = browserExportFixture()
@@ -175,7 +175,7 @@ async function setup(page: Page, loseCreate = false) {
   })
   await page.goto('/')
   await navigate(page, '我的演示文稿')
-  await page.getByRole('button', { name: '导出历史', exact: true }).click()
+  await openDeckExports(page)
   const panel = page.getByRole('region', { name: '导出保存版本' })
   await expect(panel.getByLabel('保存版本')).toBeEnabled()
   await chooseSelectOption(page, panel, '保存版本', /修订|手动保存/)
@@ -265,7 +265,7 @@ test('关闭准备中的导出停止查询和下载，重开继续同一受理�
   await page.waitForTimeout(700)
   expect(reads).toBe(closedReads)
   expect(downloads).toHaveLength(0)
-  await page.getByRole('button', { name: '导出历史', exact: true }).click()
+  await openDeckExports(page)
   const downloading = page.waitForEvent('download')
   await f.panel.getByRole('button', { name: '核对并准备原 PPTX', exact: true }).click()
   await downloading
@@ -327,7 +327,7 @@ test('PPTist生成真实中文文件，上传失败/重开保持同一文件，�
     .getByRole('dialog', { name: '导出历史' })
     .getByRole('button', { name: '关闭', exact: true })
     .click()
-  await page.getByRole('button', { name: '导出历史', exact: true }).click()
+  await openDeckExports(page)
   await expect(f.panel.getByRole('button', { name: '下载同一 PPTX' })).toBeVisible()
   const restored = page.waitForEvent('download')
   await f.panel.getByRole('button', { name: '下载同一 PPTX' }).click()
@@ -385,7 +385,7 @@ test('受理被明确拒绝后说明原因且不再重发，可结束本次导�
     .getByRole('dialog', { name: '导出历史' })
     .getByRole('button', { name: '关闭', exact: true })
     .click()
-  await page.getByRole('button', { name: '导出历史', exact: true }).click()
+  await openDeckExports(page)
   // 重开后仍是可结束的终止状态，原请求不会按同一请求键再次发送。
   await expect(f.panel.getByRole('alert')).toContainText('所选保存版本不能导出')
   expect(f.creates).toHaveLength(1)
@@ -400,7 +400,7 @@ test('受理未知跨页面恢复只能同键同正文，撤权清理原文件�
   await expect(f.panel.getByRole('alert')).toHaveText('原导出受理结果未知')
   await page.reload()
   await navigate(page, '我的演示文稿')
-  await page.getByRole('button', { name: '导出历史', exact: true }).click()
+  await openDeckExports(page)
   await expect(f.panel.getByRole('button', { name: '核对并准备原 PPTX' })).toBeVisible()
   const downloading = page.waitForEvent('download')
   await f.panel.getByRole('button', { name: '核对并准备原 PPTX' }).click()

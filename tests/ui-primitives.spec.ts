@@ -71,3 +71,74 @@ test('多选项文字与空白区域共用一个标签，鼠标和键盘各切�
   await page.keyboard.press('Escape')
   await expect(trigger).toBeFocused()
 })
+
+test('共享弹窗入场过程保持视口居中，短窗口没有横向跳动', async ({ page }, info) => {
+  await page.emulateMedia({ reducedMotion: 'no-preference' })
+  for (const [width, height] of [
+    [1440, 1000],
+    [1920, 1000],
+    [2560, 1000],
+    [1440, 800],
+  ]) {
+    await page.setViewportSize({ width, height })
+    await page.evaluate(() => {
+      document.addEventListener('animationstart', function pause(event) {
+        if (event.animationName !== 'studio-dialog-in') return
+        const node = event.target as HTMLElement
+        const animation = node
+          .getAnimations()
+          .find((item) => (item as CSSAnimation).animationName === 'studio-dialog-in')
+        animation?.pause()
+        document.removeEventListener('animationstart', pause)
+      })
+    })
+    await page.getByRole('button', { name: 'dialog', exact: true }).click()
+    const modal = page.getByRole('dialog', { name: '共享组件核验' })
+    await expect(modal).toBeVisible()
+    const offsets = await modal.evaluate((node) => {
+      const animation = node
+        .getAnimations()
+        .find((item) => (item as CSSAnimation).animationName === 'studio-dialog-in')!
+      return [0, 90, 180].map((time) => {
+        animation.currentTime = time
+        const rect = node.getBoundingClientRect()
+        return {
+          x: rect.x + rect.width / 2 - innerWidth / 2,
+          y: rect.y + rect.height / 2 - innerHeight / 2,
+        }
+      })
+    })
+    for (const offset of offsets) {
+      expect(Math.abs(offset.x)).toBeLessThan(1)
+      expect(offset.y).toBeGreaterThanOrEqual(-1)
+      expect(offset.y).toBeLessThanOrEqual(7)
+    }
+    await modal.evaluate((node) => node.getAnimations().forEach((animation) => animation.finish()))
+    await page.screenshot({ path: info.outputPath(`dialog-centered-${width}x${height}.png`) })
+    await page.keyboard.press('Escape')
+    await expect(modal).toHaveCount(0)
+  }
+})
+
+test('减少动效移除原生弹窗和属性弹层的缩放，关闭清理与焦点返回仍完成', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  const trigger = page.getByRole('button', { name: '原生弹窗', exact: true })
+  await trigger.click()
+  const modal = page.getByRole('dialog', { name: '原生弹窗核验' })
+  const content = modal.locator('.modal-content')
+  await expect(content).toBeVisible()
+  await expect(content).toHaveCSS('animation-name', 'none')
+  await expect(content).toHaveCSS('transform', 'none')
+  await modal.getByRole('button', { name: '关闭', exact: true }).click()
+  await expect(modal).toBeHidden()
+  await expect(trigger).toBeFocused()
+  await expect(page.getByLabel('原生弹窗输入')).toHaveCount(0)
+  const popoverTrigger = page.getByRole('button', { name: '原生属性弹层', exact: true })
+  await popoverTrigger.click()
+  const popover = page.locator('.tippy-box[data-theme="popover"]')
+  await expect(popover).toHaveCSS('transform', 'none')
+  await expect(popover).toHaveCSS('transition-property', 'opacity')
+  await page.getByLabel('原生属性输入').press('Escape')
+  await expect(page.getByLabel('原生属性输入')).toHaveCount(0)
+  await expect(popoverTrigger).toBeFocused()
+})

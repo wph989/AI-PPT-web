@@ -1,11 +1,12 @@
 @use 'sass:color';
 
-$themeColor: #4f46e5;
+// PPTist 的 Sass 颜色运算需要编译期值，与应用 UI 令牌对齐，正文主题仍由文稿决定。
+$themeColor: #0066cc;
 // 固定亮度增量保持原悬停色，使用现代模块函数消除全局函数弃用告警。
 $themeHoverColor: color.adjust($themeColor, $lightness: 7%);
-$textColor: #1a1917;
-$borderColor: #eae7e1;
-$lightGray: #f8f7f4;
+$textColor: #1d1d1f;
+$borderColor: #e5e5ea;
+$lightGray: #f5f5f7;
 
 $boxShadow: 0 4px 14px -2px rgba(26, 25, 23, 0.08), 0 2px 6px -2px rgba(26, 25, 23, 0.05);
 

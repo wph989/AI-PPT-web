@@ -1,5 +1,15 @@
 import { expect, type Locator, type Page } from '@playwright/test'
 
+/** 文稿卡片把历史动作收进菜单，返回稳定菜单入口用于核对焦点恢复。 */
+export async function openDeckExports(page: Page) {
+  const trigger = page
+    .locator('.deck-card .row-menu-trigger, .deck-table .row-menu-trigger')
+    .first()
+  await trigger.click()
+  await page.getByRole('menuitem', { name: '导出历史', exact: true }).click()
+  return trigger
+}
+
 /** 会话专项先走真实直达入口，再显式展开，以覆盖原会话的草稿和资料交互。 */
 export async function openConversation(page: Page) {
   await expect(page.locator('.deck-overview')).toBeVisible()

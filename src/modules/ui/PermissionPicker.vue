@@ -61,7 +61,7 @@
             <span class="text-foreground">{{ item.value.label }}</span>
             <code
               v-if="item.value.code"
-              class="rounded bg-secondary px-1.5 py-0.5 font-mono text-[11px] text-muted-foreground"
+              class="rounded bg-secondary px-1.5 py-0.5 font-mono text-supporting text-muted-foreground"
             >
               {{ item.value.code }}
             </code>

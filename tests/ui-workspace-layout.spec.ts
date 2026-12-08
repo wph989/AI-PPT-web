@@ -1,117 +1,11 @@
+import { installWorkspace } from './workspace-fixture'
 import { protocolResponse } from './protocol-fixture'
 import { expect, test, type Page } from '@playwright/test'
-import { draftFixture, draftIds, draftNow } from './page-draft-fixture'
+import { draftIds, draftNow } from './page-draft-fixture'
 import { chooseSelectOption, expandConversation, navigate, openConversation } from './navigation'
 import { publicValidator } from '@aippt/protocol/validate'
 import { writeFile } from 'node:fs/promises'
 import { setLanguage } from './language'
-
-async function installWorkspace(page: Page, omitActions: string[] = []) {
-  const { workspace, envelope } = draftFixture()
-  workspace.deck.title = '季度经营汇报 · 布局核验'
-  workspace.activeTaskIds = []
-  workspace.writeControl.mode = 'editable'
-  workspace.writeControl.generationTaskId = null
-  workspace.documentModel.pages = [envelope.draft.semanticPage]
-  workspace.documentModel.slideOrder = [draftIds.slide]
-  const list = (items: unknown[]) => ({
-    items,
-    nextCursor: null,
-    totalCount: items.length,
-    snapshotAt: draftNow,
-  })
-  const messages = Array.from({ length: 24 }, (_, index) => ({
-    id: `00000000-0000-4000-8000-${String(index + 100).padStart(12, '0')}`,
-    deckId: draftIds.deck,
-    role: index % 2 ? 'assistant' : 'user',
-    text:
-      index % 2
-        ? '可以围绕经营进展、关键问题与下一步计划组织这份汇报。'
-        : '请帮助梳理这一页的表达重点。',
-    createdAt: draftNow,
-    proposal: null,
-  }))
-  await page.route('**/api/v1/**', async (route) => {
-    const path = new URL(route.request().url()).pathname.replace('/api/v1', '')
-    if (path.endsWith('/events'))
-      return route.fulfill(protocolResponse({ contentType: 'text/event-stream', body: '' }))
-    if (path.endsWith('/cover'))
-      return route.fulfill(protocolResponse({ json: workspace.documentModel }))
-    const body =
-      path === '/me'
-        ? {
-            user: { id: draftIds.deck, displayName: '布局核验员' },
-            csrfToken: 'layout-fixture',
-            personalActions: [
-              'deck.read',
-              'deck.create',
-              'deck.edit',
-              'deck.save',
-              'authoring.read',
-              'authoring.write',
-              'ai.use',
-              'task.read',
-              'source.read',
-              'knowledge.read',
-              'asset.read',
-              'export.read',
-            ].filter((action) => !omitActions.includes(action)),
-            platformActions: [],
-            session: {
-              createdAt: draftNow,
-              idleExpiresAt: draftNow,
-              absoluteExpiresAt: draftNow,
-              authorizationRevision: 1,
-              identityCheckedAt: draftNow,
-            },
-          }
-        : path === '/decks'
-          ? list([workspace.deck])
-          : path.endsWith('/workspace')
-            ? workspace
-            : path.endsWith('/source-policy')
-              ? workspace.sourcePolicy
-              : path.endsWith('/brief')
-                ? {
-                    deckId: draftIds.deck,
-                    revision: 1,
-                    planVersion: 1,
-                    content: {
-                      topic: '季度经营汇报',
-                      audience: '管理团队',
-                      goal: '梳理下一季度重点',
-                      language: 'zh-CN',
-                      pageCount: 1,
-                      tone: '专业',
-                      constraints: [],
-                    },
-                  }
-                : path.endsWith('/outline')
-                  ? {
-                      deckId: draftIds.deck,
-                      revision: 1,
-                      planVersion: 1,
-                      content: {
-                        pages: [
-                          {
-                            clientItemId: draftIds.slide,
-                            title: '经营进展',
-                            purpose: '梳理经营重点',
-                            points: [],
-                          },
-                        ],
-                      },
-                    }
-                  : path.endsWith('/messages')
-                    ? list(messages)
-                    : list([])
-    if (path.endsWith('/brief')) expect(publicValidator.check('BriefRevision', body)).toEqual([])
-    if (path.endsWith('/outline'))
-      expect(publicValidator.check('OutlineRevision', body)).toEqual([])
-    await route.fulfill(protocolResponse({ json: body, headers: { ETag: '"r1"' } }))
-  })
-  return { workspace, messages }
-}
 
 test('点击文稿直接进入PPTist，返回列表后再次打开仍进入编辑器', async ({ page }, info) => {
   const { workspace } = await installWorkspace(page)
@@ -158,7 +52,7 @@ test('点击文稿直接进入PPTist，返回列表后再次打开仍进入编�
   await expect(open).toBeVisible()
   await page.goForward()
   await expect(page.locator('.pptist-editor')).toBeVisible()
-  await expect(page.locator('.app-topbar')).toHaveAttribute('inert', '')
+  await expect(page.locator('.app-topbar')).toBeVisible()
   await page.getByRole('button', { name: '全屏展开对话', exact: true }).focus()
   await page.screenshot({ path: info.outputPath('editor-reactivated-focus-2560.png') })
 })
@@ -372,7 +266,7 @@ for (const editable of [true, false]) {
       await expect(page.locator('#editor-title')).toHaveText(workspace.deck.title, {
         timeout: 20000,
       })
-      await expect(page.locator('.app-topbar')).toHaveAttribute('inert', '')
+      await expect(page.locator('.app-topbar')).toBeVisible()
       await page.screenshot({ path: info.outputPath('editor-permission-restored-1440.png') })
     } else {
       await expect(

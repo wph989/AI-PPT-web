@@ -1,5 +1,6 @@
 <template>
   <section
+    ref="catalogRoot"
     class="mx-auto w-full max-w-[1680px] px-[var(--workspace-gutter)] py-7 pb-12"
     :aria-labelledby="sourceKnowledge ? 'sources-title' : 'knowledge-title'"
     :aria-busy="busy || checkingAuthorization"
@@ -22,23 +23,16 @@
       </template>
     </PageHeader>
     <div v-show="!sourceKnowledge" class="space-y-5">
-      <div
-        class="flex flex-wrap items-center gap-4 rounded-xl border border-border bg-secondary px-4 py-3"
-      >
-        <FormField
-          class="flex items-center gap-3"
+      <form class="flex flex-wrap items-center gap-3" @submit.prevent="search">
+        <label :for="scopeId" class="sr-only">{{ translate('knowledge.scope') }}</label>
+        <Select
           :id="scopeId"
-          :label="translate('knowledge.scope')"
-        >
-          <Select
-            :id="scopeId"
-            v-model="scope"
-            :options="scopeOptions"
-            :disabled="busy || editorOpen || !!sourceKnowledge"
-            class="w-56"
-            @change="changeScope"
-          />
-        </FormField>
+          v-model="scope"
+          :options="scopeOptions"
+          :disabled="busy || editorOpen || !!sourceKnowledge"
+          class="w-56"
+          @change="changeScope"
+        />
         <LoadMoreButton
           v-if="session.workspaceCursor"
           :disabled="session.busy || editorOpen || !!sourceKnowledge"
@@ -49,33 +43,17 @@
         <Button v-if="authorizationFailed" variant="outline" size="sm" @click="refreshCurrentScope">
           {{ translate('knowledge.recheckAccess') }}
         </Button>
-      </div>
-      <Alert
-        v-if="canRead && (!canCreate || !actions.includes('source.read'))"
-        tone="info"
-        role="status"
-      >
-        <span v-if="!canCreate">{{ translate('knowledge.createAccess') }}</span>
-        <span v-if="!actions.includes('source.read')">{{
-          translate('knowledge.readSourceAccess')
-        }}</span>
-      </Alert>
-      <form class="flex flex-wrap items-end gap-3" @submit.prevent="search">
-        <FormField
-          class="min-w-[240px] max-w-sm flex-1 space-y-1.5"
+        <label :for="searchId" class="sr-only">{{ translate('knowledge.search') }}</label>
+        <Input
           :id="searchId"
-          :label="translate('knowledge.search')"
-        >
-          <Input
-            :id="searchId"
-            v-model="queryDraft"
-            clearable
-            :disabled="busy || editorOpen || !!sourceKnowledge"
-            maxlength="200"
-            :placeholder="translate('knowledge.searchPlaceholder')"
-            @clear="clearSearch"
-          />
-        </FormField>
+          v-model="queryDraft"
+          clearable
+          :disabled="busy || editorOpen || !!sourceKnowledge"
+          maxlength="200"
+          :placeholder="translate('knowledge.searchPlaceholder')"
+          class="w-80"
+          @clear="clearSearch"
+        />
         <Button :disabled="busy || !canRead || editorOpen" type="submit" variant="secondary">
           {{ translate('knowledge.searchAction') }}
         </Button>
@@ -90,7 +68,24 @@
         <Button variant="outline" :disabled="busy || !canRead || editorOpen" @click="load()">
           {{ translate('knowledge.refresh') }}
         </Button>
+        <ToggleGroup
+          :model-value="layout"
+          :items="layoutOptions"
+          :label="translate('knowledge.displayMode')"
+          class="ml-auto"
+          @update:model-value="changeLayout"
+        />
       </form>
+      <p
+        v-if="canRead && (!canCreate || !actions.includes('source.read'))"
+        class="text-supporting text-muted-foreground"
+        role="status"
+      >
+        <span v-if="!canCreate">{{ translate('knowledge.createAccess') }}</span>
+        <span v-if="!actions.includes('source.read')">{{
+          translate('knowledge.readSourceAccess')
+        }}</span>
+      </p>
       <Alert v-if="listError" tone="error">
         {{ listError }}{{ items.length ? translate('knowledge.snapshot') : '' }}
       </Alert>
@@ -105,19 +100,15 @@
               : translate('knowledge.totalCount').replace('{count}', String(total))
           }}
         </p>
-        <ToggleGroup
-          v-model="layout"
-          :items="layoutOptions"
-          :label="translate('knowledge.displayMode')"
-        />
       </div>
       <div
-        v-if="layout === 'cards' && items.length"
+        v-if="renderedLayout === 'cards' && items.length"
         class="catalog-cards grid grid-cols-1 gap-5 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 2xl:grid-cols-5"
       >
         <Card
           v-for="item in items"
           :key="item.id"
+          :data-motion-id="item.id"
           class="resource-card flex flex-col overflow-hidden rounded-xl transition-colors duration-[180ms] ease-[var(--ease-apple)] hover:border-[#C6C6CC]"
         >
           <div class="resource-card-body flex flex-1 flex-col p-4">
@@ -143,11 +134,11 @@
               </button>
             </h2>
             <p
-              class="mt-2 line-clamp-3 whitespace-pre-wrap break-words text-sm text-muted-foreground"
+              class="mt-2 line-clamp-3 whitespace-pre-wrap break-words text-body text-[var(--text-secondary)]"
             >
               {{ item.description || translate('knowledge.noDescription') }}
             </p>
-            <p class="mt-auto pt-4 text-xs text-muted-foreground tabular-nums">
+            <p class="mt-auto pt-4 text-supporting text-muted-foreground tabular-nums">
               {{
                 translate('knowledge.documentsEnabled')
                   .replace('{count}', String(item.documentCount))
@@ -196,8 +187,8 @@
           </div>
         </Card>
       </div>
-      <div v-if="layout === 'list' || !items.length">
-        <Table v-if="layout === 'list' && items.length" class="resource-table">
+      <div v-if="renderedLayout === 'list' || !items.length">
+        <Table v-if="renderedLayout === 'list' && items.length" class="resource-table">
           <TableHeader>
             <TableRow>
               <TableHead class="min-w-[200px]">{{ translate('knowledge.nameColumn') }}</TableHead>
@@ -215,6 +206,7 @@
             <TableRow
               v-for="item in items"
               :key="item.id"
+              :data-motion-id="item.id"
               :data-selected="(editorOpen && editingId === item.id) || undefined"
             >
               <TableCell>
@@ -376,7 +368,6 @@
   </section>
 </template>
 <script setup lang="ts">
-import FormField from '@/components/ui/FormField.vue'
 import { BookOpen } from '@lucide/vue'
 import Alert from '@/components/ui/Alert.vue'
 import Badge from '@/components/ui/Badge.vue'
@@ -394,6 +385,7 @@ import TableRow from '@/components/ui/TableRow.vue'
 import ToggleGroup from '@/components/ui/ToggleGroup.vue'
 import PageHeader from '../ui/PageHeader.vue'
 import LoadMoreButton from '../ui/LoadMoreButton.vue'
+import { useResourceLayout } from '../ui/view-transition'
 
 import {
   computed,
@@ -425,7 +417,8 @@ const scopeOptions = computed(() => [
   ...session.workspaces.map((team) => ({ label: team.name, value: team.id })),
 ])
 const sourceLocked = ref(false)
-const layout = ref<'cards' | 'list'>('list')
+const catalogRoot = ref<HTMLElement>()
+const { layout, renderedLayout, changeLayout } = useResourceLayout('list', catalogRoot)
 const layoutOptions = computed(() => [
   { value: 'cards', label: translate('knowledge.cards') },
   { value: 'list', label: translate('knowledge.list') },

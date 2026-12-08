@@ -14,7 +14,7 @@
         :aria-pressed="index === position"
         :class="
           cn(
-            'rounded-md px-3 py-2 text-left text-xs font-medium transition-colors cursor-pointer',
+            'rounded-md px-3 py-2 text-left text-control font-medium transition-colors cursor-pointer',
             index === position
               ? 'bg-[var(--status-brand-bg)] text-[var(--status-brand-fg)] ring-1 ring-[var(--status-brand-border)]'
               : 'text-muted-foreground hover:bg-accent hover:text-foreground'

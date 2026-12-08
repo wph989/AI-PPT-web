@@ -3,7 +3,7 @@ import { setLanguage, captureLanguageLayouts } from './language'
 import { expect, test, type Page, type TestInfo } from '@playwright/test'
 import { publicValidator } from '@aippt/protocol/validate'
 import type { ActiveSourceVersionInput } from '@aippt/protocol/types'
-import { chooseSelectOption, navigate, openConversation } from './navigation'
+import { chooseSelectOption, navigate, openConversation, openDeckExports } from './navigation'
 import { draftFixture, draftIds, draftNow } from './page-draft-fixture'
 import { checkDesktopDialog } from './desktop-dialog'
 
@@ -835,7 +835,7 @@ test('工作台批量回收恢复清理与清空回收站、定时清边界删�
 
   // 切回活跃文稿，测试导出取消
   await chooseSelectOption(page, page, '按状态筛选文稿', '全部状态')
-  await page.getByRole('button', { name: '导出历史', exact: true }).first().click()
+  await openDeckExports(page)
   const exportDialog = page.getByRole('dialog', { name: '导出历史' })
   await exportDialog.getByRole('button', { name: '取消导出', exact: true }).click()
   await expect(exportDialog.getByText('已取消', { exact: true })).toBeVisible()

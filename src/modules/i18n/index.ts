@@ -72,6 +72,14 @@ const messages = defineMessages({
     'login.promise': '从资料到演示，在一块画布从容完成。',
     'login.brand': 'PAGECRAFT · 页序创作工作室',
     'session.loading': '正在读取安全会话…',
+    'session.logoutBlockedTitle': '退出前请保存文稿',
+    'session.pendingDraftLogout': '此浏览器还有未确认的文稿编辑。请保存正文或核对原请求后再退出。',
+    'session.draftCheckFailed': '无法核对本地文稿草稿，请保留当前页面并重试退出。',
+    'session.openPendingDraft': '打开待保存文稿',
+    'session.discardDraftsHint':
+      '退出成功后会清除此账号的本地草稿，未保存的修改将无法恢复；已提交的请求不会被撤销。',
+    'session.discardDraftsAndLogout': '放弃草稿并退出',
+    'session.logoutFailed': '退出失败，草稿已保留，请重试。',
     'session.loadWorkspace': '正在打开创作空间…',
     'import.choosePptx': '选择导入的 PPTX',
     'workbench.createTitle': '开始创建新的演示文稿',
@@ -419,6 +427,16 @@ const messages = defineMessages({
     'login.promise': 'Move from source material to a polished presentation on one canvas.',
     'login.brand': 'PAGECRAFT · PRESENTATION STUDIO',
     'session.loading': 'Loading your secure session…',
+    'session.logoutBlockedTitle': 'Save your presentation before signing out',
+    'session.pendingDraftLogout':
+      'This browser has unconfirmed edits. Save the content or verify the original request before signing out.',
+    'session.draftCheckFailed':
+      'Could not verify local presentation drafts. Keep this page open and try signing out again.',
+    'session.openPendingDraft': 'Open presentation with pending edits',
+    'session.discardDraftsHint':
+      'Signing out successfully clears local drafts for this account. Unsaved changes cannot be recovered; submitted requests will not be undone.',
+    'session.discardDraftsAndLogout': 'Discard drafts and sign out',
+    'session.logoutFailed': 'Sign-out failed. Your drafts are preserved. Try again.',
     'session.loadWorkspace': 'Opening your workspace…',
     'import.choosePptx': 'Choose a PPTX file to import',
     'workbench.createTitle': 'Create a new presentation',

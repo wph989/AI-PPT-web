@@ -23,7 +23,7 @@
         id="editor-title"
         :title="model.title"
         tabindex="-1"
-        class="m-0 min-w-0 truncate text-sm font-semibold text-foreground focus:outline-none"
+        class="m-0 min-w-0 truncate text-control font-semibold text-foreground focus:outline-none"
         @keydown.esc.prevent="emit('back')"
       >
         {{ model.title || translate('editor.unnamed') }}
@@ -32,10 +32,10 @@
       <Badge
         tone="neutral"
         effect="soft"
-        class="editor-status-pill shrink-0 px-2 py-0.5 text-[11px] tabular-nums"
+        class="editor-status-pill shrink-0 px-2 py-0.5 text-supporting tabular-nums"
         role="status"
       >
-        {{ model.status }}
+        <span :key="model.status" class="studio-status-text">{{ model.status }}</span>
       </Badge>
     </div>
 
@@ -48,7 +48,7 @@
         <Button
           size="sm"
           :disabled="!!model.saveReason"
-          :title="model.saveReason || undefined"
+          :title="model.saveReason || translate('editor.saveContentHint')"
           @click="emit('save', false)"
         >
           {{ model.pending ? translate('editor.reconcileSave') : translate('editor.saveContent') }}
@@ -58,7 +58,7 @@
           variant="outline"
           size="sm"
           :disabled="!!model.versionReason"
-          :title="model.versionReason || undefined"
+          :title="model.versionReason || translate('editor.saveVersionHint')"
           @click="emit('save', true)"
         >
           {{
@@ -87,41 +87,21 @@
           {{ translate('editor.play') }}
         </Button>
 
-        <div class="inline-flex items-center gap-0.5 rounded-[10px] bg-black/[0.05] p-[3px]">
-          <button
-            id="editor-assistant-trigger"
-            type="button"
-            :aria-label="translate('editor.aiCollaboration')"
-            :aria-pressed="panelOpen && activePanel === 'AI助手'"
-            :class="
-              cn(
-                'inline-flex h-[26px] items-center gap-1.5 rounded-[8px] px-2.5 text-xs font-medium transition-all duration-[180ms] ease-[var(--ease-apple)] cursor-pointer whitespace-nowrap',
-                panelOpen && activePanel === 'AI助手'
-                  ? 'bg-card text-foreground shadow-[0_1px_3px_rgba(0,0,0,0.08)]'
-                  : 'text-muted-foreground hover:text-foreground'
-              )
-            "
-            @click="emit('panel', 'AI助手')"
-          >
-            <Sparkles class="size-3.5" aria-hidden="true" />
-            <span>{{ translate('editor.aiCollaboration') }}</span>
-          </button>
-          <button
-            type="button"
-            :aria-pressed="panelOpen && activePanel === '资料'"
-            :class="
-              cn(
-                'inline-flex h-[26px] items-center gap-1.5 rounded-[8px] px-2.5 text-xs font-medium transition-all duration-[180ms] ease-[var(--ease-apple)] cursor-pointer whitespace-nowrap',
-                panelOpen && activePanel === '资料'
-                  ? 'bg-card text-foreground shadow-[0_1px_3px_rgba(0,0,0,0.08)]'
-                  : 'text-muted-foreground hover:text-foreground'
-              )
-            "
-            @click="emit('panel', '资料')"
-          >
-            <span>{{ translate('editor.references') }}</span>
-          </button>
-        </div>
+        <Button
+          id="editor-assistant-trigger"
+          variant="ghost"
+          size="sm"
+          :aria-label="
+            panelOpen ? translate('editor.sidePanel') : translate('editor.aiCollaboration')
+          "
+          :title="panelOpen ? translate('editor.hidePanel') : translate('editor.aiCollaboration')"
+          :aria-expanded="!!panelOpen"
+          aria-controls="studio-side-panel"
+          @click="emit('togglePanel')"
+        >
+          <PanelRight class="size-4" aria-hidden="true" />
+          {{ panelOpen ? translate('editor.sidePanel') : translate('editor.aiCollaboration') }}
+        </Button>
 
         <!-- 有检查权限时始终占位：正文有未确认编辑只置灰并说明，页头按钮不随每次输入增减。 -->
         <Button
@@ -152,13 +132,10 @@
 <script setup lang="ts">
 import { ref } from 'vue'
 import { translate } from './messages'
-import { ArrowLeft, Download, Play, Sparkles } from '@lucide/vue'
+import { ArrowLeft, Download, PanelRight, Play } from '@lucide/vue'
 import Badge from '@/components/ui/Badge.vue'
 import Button from '@/components/ui/Button.vue'
 import Separator from '@/components/ui/Separator.vue'
-import { cn } from '@/lib/utils'
-
-type SidePanel = 'AI助手' | '对象' | '资料'
 
 /** 工作室单行顶栏：返回、内联标题与保存状态、单一主操作与协调侧面板开关。 */
 defineProps<{
@@ -175,13 +152,12 @@ defineProps<{
     quality: { reason: string } | null
   }
   panelOpen?: boolean
-  activePanel?: SidePanel
 }>()
 const emit = defineEmits<{
   back: []
   save: [history: boolean]
   play: []
-  panel: [name: SidePanel]
+  togglePanel: []
   export: [trigger: HTMLElement]
   qualityCheck: [trigger: HTMLElement]
 }>()

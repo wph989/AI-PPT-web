@@ -16,7 +16,7 @@ import type {
 import { applyDocumentChanges } from '@aippt/protocol/operations'
 import { publicValidator } from '@aippt/protocol/validate'
 import { draftFixture, draftIds, draftNow } from './page-draft-fixture'
-import { navigate, expandConversation } from './navigation'
+import { navigate, expandConversation, openDeckExports } from './navigation'
 import { checkDesktopDialog } from './desktop-dialog'
 import { createHash } from 'node:crypto'
 
@@ -655,7 +655,7 @@ test('P05表格属性可达，单元格样式、整表主题和边框保存刷�
     .click()
   const save = async () => {
     await page.getByRole('button', { name: '保存正文', exact: true }).click()
-    await expect(page.getByText('正文已由服务器确认。')).toBeVisible()
+    await expect(page.locator('.editor-status-pill').filter({ hasText: '已保存' })).toBeVisible()
   }
   const table = () => {
     const element = f.workspace.documentModel.pages[0].elements.find(
@@ -1126,7 +1126,7 @@ test('P05组合保存丢响应沿原请求恢复，稳定组合身份只应用�
   const command = structuredClone(f.operations[0])
   expect(command.changes[0].kind).toBe('groupElements')
   await page.getByRole('button', { name: '核对并继续保存', exact: true }).click()
-  await expect(page.getByText('正文已由服务器确认。')).toBeVisible()
+  await expect(page.locator('.editor-status-pill').filter({ hasText: '已保存' })).toBeVisible()
   expect(f.operations).toEqual([command])
   expect(f.workspace.documentModel.contentRevision).toBe(command.basis.contentRevision + 1)
   expect(f.workspace.documentModel.pages[0].elements.length).toBe(1)
@@ -1232,7 +1232,7 @@ test('P05形状创建丢响应后沿原请求恢复并保持稳定身份', async
   await expect(page.getByRole('alert')).toBeVisible()
   const request = structuredClone(f.operations[0])
   await page.getByRole('button', { name: '核对并继续保存', exact: true }).click()
-  await expect(page.getByText('正文已由服务器确认。')).toBeVisible()
+  await expect(page.locator('.editor-status-pill').filter({ hasText: '已保存' })).toBeVisible()
   expect(f.operations).toEqual([request])
   expect(f.workspace.documentModel.pages[0].elements).toHaveLength(2)
   expect(f.receiptReads()).toBeGreaterThan(0)
@@ -1287,7 +1287,7 @@ test('审查修复：目录导出空版本直接交接到同一文稿的历史�
       route.fulfill(protocolResponse({ json: list }))
     )
   await navigate(page, '我的演示文稿')
-  await page.getByRole('button', { name: '导出历史', exact: true }).click()
+  await openDeckExports(page)
   await page.getByRole('button', { name: '前往保存历史版本', exact: true }).click()
   await expect(page.getByRole('button', { name: '保存历史版本', exact: true })).toBeFocused()
   expect(f.operations).toHaveLength(0)
@@ -1304,7 +1304,7 @@ test('P05自动云端保存保留文字焦点，失败停止重发并沿原回�
   await page.waitForTimeout(3600)
   expect(f.operations).toHaveLength(1)
   await page.getByRole('button', { name: '核对并继续保存', exact: true }).click()
-  await expect(page.getByText('正文已由服务器确认。')).toBeVisible()
+  await expect(page.locator('.editor-status-pill').filter({ hasText: '已保存' })).toBeVisible()
   expect(f.operations).toHaveLength(2)
   expect(f.receiptReads()).toBeGreaterThan(0)
   await text.fill('恢复后自动保存')
@@ -1360,7 +1360,7 @@ test('P05对象排列按钮保存，丢响应后同一原请求恢复', async ({
   await expect(page.getByRole('alert')).toBeVisible()
   const request = structuredClone(f.operations[0])
   await page.getByRole('button', { name: '核对并继续保存', exact: true }).click()
-  await expect(page.getByText('正文已由服务器确认。')).toBeVisible()
+  await expect(page.locator('.editor-status-pill').filter({ hasText: '已保存' })).toBeVisible()
   expect(f.operations).toEqual([request])
   expect(f.workspace.documentModel.pages[0].elementOrder).toEqual([
     original[1],
@@ -2301,7 +2301,7 @@ test('P05同屏编辑保留会话草稿、来源组件和底部输入，退出�
   })
   await page.getByRole('tab', { name: '资料与引用', exact: true }).click()
   await expect(page.locator('.studio-sources-flat')).toBeVisible()
-  await expect(page.locator('.app-topbar')).toHaveAttribute('inert', '')
+  await expect(page.locator('.app-topbar')).toBeVisible()
   await page.getByRole('tab', { name: 'AI 协作', exact: true }).click()
   const canvas = (await page.locator('.cloud-pptist').boundingBox())!
   const agent = (await page.getByRole('region', { name: '对话记录' }).boundingBox())!
@@ -2680,7 +2680,7 @@ test('新建PPTist文本框连续保存保留永久身份，结束输入和重�
   const text = page.locator('.center-body .ProseMirror[contenteditable="true"]')
   await text.fill('新建中文文本')
   await page.getByRole('button', { name: /保存正文|核对并继续保存/ }).click()
-  await expect(page.getByText('正文已由服务器确认。')).toBeVisible()
+  await expect(page.locator('.editor-status-pill').filter({ hasText: '已保存' })).toBeVisible()
   const created = f.workspace.documentModel.pages[0].elements.find(
     (element) => element.kind === 'text'
   )!
@@ -2688,7 +2688,7 @@ test('新建PPTist文本框连续保存保留永久身份，结束输入和重�
   const id = created.elementId
   await text.fill('第二次中文编辑')
   await page.getByRole('button', { name: /保存正文|核对并继续保存/ }).click()
-  await expect(page.getByText('正文已由服务器确认。')).toBeVisible()
+  await expect(page.locator('.editor-status-pill').filter({ hasText: '已保存' })).toBeVisible()
   const updated = f.workspace.documentModel.pages[0].elements.find(
     (element) => element.elementId === id
   )!
@@ -2712,7 +2712,7 @@ test('PPTist原生表格即时保存数值，复开保持单元格身份', async
   await expect(cell).toBeVisible()
   await cell.fill('350')
   await page.getByRole('button', { name: /保存正文|核对并继续保存/ }).click()
-  await expect(page.getByText('正文已由服务器确认。')).toBeVisible()
+  await expect(page.locator('.editor-status-pill').filter({ hasText: '已保存' })).toBeVisible()
   const element = f.workspace.documentModel.pages[0].elements[0]
   expect(element.kind === 'table' && element.content.cells[0].value).toEqual({
     kind: 'number',
@@ -2733,7 +2733,7 @@ test('业务模型带样式的表格交给PPTist原生渲染和文字编辑，�
   await page.locator('.center-body .editable-table .cell-text').dblclick()
   await page.locator('.center-body .custom-textarea').fill('350')
   await page.getByRole('button', { name: /保存正文|核对并继续保存/ }).click()
-  await expect(page.getByText('正文已由服务器确认。')).toBeVisible()
+  await expect(page.locator('.editor-status-pill').filter({ hasText: '已保存' })).toBeVisible()
   const updated = f.workspace.documentModel.pages[0].elements[0]
   if (original.kind !== 'table' || updated.kind !== 'table') throw new Error('表格身份丢失')
   expect(updated.content.cells[0].style).toEqual(original.content.cells[0].style)
@@ -2766,13 +2766,13 @@ test('现有正式图片由PPTist显示和移动，保存复开保持资产、�
   await expect(image).toBeVisible()
   await expect.poll(() => image.evaluate((node) => (node as HTMLImageElement).naturalWidth)).toBe(1)
   await page.getByRole('button', { name: /保存正文|核对并继续保存/ }).click()
-  await expect(page.getByText('正文已由服务器确认。')).toBeVisible()
+  await expect(page.locator('.editor-status-pill').filter({ hasText: '已保存' })).toBeVisible()
   expect(f.operations).toHaveLength(0)
   await expect(image).toHaveAttribute('alt', '已登记图片')
   await page.locator('.center-body .editable-element-image').click({ position: { x: 20, y: 20 } })
   await page.keyboard.press('ArrowRight')
   await page.getByRole('button', { name: /保存正文|核对并继续保存/ }).click()
-  await expect(page.getByText('正文已由服务器确认。')).toBeVisible()
+  await expect(page.locator('.editor-status-pill').filter({ hasText: '已保存' })).toBeVisible()
   expect(f.operations).toHaveLength(1)
   expect(f.operations[0].changes.map((change) => change.kind)).toEqual(['transformElements'])
   expect(f.workspace.documentModel.pages[0].elements[0].content).toEqual(original)
@@ -2797,7 +2797,7 @@ test('图表原生弹层可交互，非法文字不能变零，修改保持point
   await editor.getByText('确认', { exact: true }).click()
   await expect(editor).toHaveCount(0)
   await page.getByRole('button', { name: /保存正文|核对并继续保存/ }).click()
-  await expect(page.getByText('正文已由服务器确认。')).toBeVisible()
+  await expect(page.locator('.editor-status-pill').filter({ hasText: '已保存' })).toBeVisible()
   const element = f.workspace.documentModel.pages[0].elements[0]
   expect(element.kind === 'chart' && element.content.series[0].points[0]).toMatchObject({
     pointId: '00000000-0000-4000-8000-000000000043',
@@ -2818,7 +2818,7 @@ test('表格编辑态将HTML当作文字，保存复开保留中文和普通空�
   await expect(cell.locator('img')).toHaveCount(0)
   await cell.fill('<img src=x onerror="window.tableExecuted=true"> 改后 中文 空格')
   await page.getByRole('button', { name: /保存正文|核对并继续保存/ }).click()
-  await expect(page.getByText('正文已由服务器确认。')).toBeVisible()
+  await expect(page.locator('.editor-status-pill').filter({ hasText: '已保存' })).toBeVisible()
   const element = f.workspace.documentModel.pages[0].elements[0]
   expect(element.kind === 'table' && element.content.cells[0].value).toEqual({
     kind: 'text',
@@ -2897,7 +2897,7 @@ test('PPTist原生中文富文本和演讲备注往返保存，不保存备注HT
   await expect(text).toBeVisible()
   await text.fill('手动修改中文标题')
   await page.getByRole('button', { name: /保存正文|核对并继续保存/ }).click()
-  await expect(page.getByText('正文已由服务器确认。')).toBeVisible()
+  await expect(page.locator('.editor-status-pill').filter({ hasText: '已保存' })).toBeVisible()
   const element = f.workspace.documentModel.pages[0].elements[0]
   expect(element.kind === 'text' && element.content.paragraphs[0].runs[0]).toMatchObject({
     kind: 'text',
@@ -2906,14 +2906,14 @@ test('PPTist原生中文富文本和演讲备注往返保存，不保存备注HT
   const remark = page.locator('.center-bottom .ProseMirror[contenteditable="true"]')
   await remark.fill('来源待复核\n用户自写备注')
   await page.getByRole('button', { name: /保存正文|核对并继续保存/ }).click()
-  await expect(page.getByText('正文已由服务器确认。')).toBeVisible()
+  await expect(page.locator('.editor-status-pill').filter({ hasText: '已保存' })).toBeVisible()
   expect(f.workspace.documentModel.pages[0].notes).toBe('来源待复核\n用户自写备注')
 })
 
 test('仅打开和保存PPTist中文文本不产生正文修改', async ({ page }) => {
   const f = await setup(page, false, true)
   await page.getByRole('button', { name: /保存正文|核对并继续保存/ }).click()
-  await expect(page.getByText('正文已由服务器确认。')).toBeVisible()
+  await expect(page.locator('.editor-status-pill').filter({ hasText: '已保存' })).toBeVisible()
   expect(f.operations).toHaveLength(0)
   expect(f.pageErrors).toEqual([])
 })
@@ -2925,14 +2925,14 @@ test('PPTist形状内中文最后输入、未知保存和复开保留形状及�
   const editor = page.locator('.center-body .editable-element-shape .ProseMirror')
   await expect(editor).toHaveText('原始中文标题')
   await page.getByRole('button', { name: /保存正文|核对并继续保存/ }).click()
-  await expect(page.getByText('正文已由服务器确认。')).toBeVisible()
+  await expect(page.locator('.editor-status-pill').filter({ hasText: '已保存' })).toBeVisible()
   expect(f.operations).toHaveLength(0)
   await editor.fill('形状内修改中文')
   await page.getByRole('button', { name: /保存正文|核对并继续保存/ }).click()
   await expect(page.getByRole('button', { name: '核对并继续保存', exact: true })).toBeVisible()
   await expect(page.locator('.editor-workspace [role="alert"]')).toContainText('fetch')
   await page.getByRole('button', { name: '核对并继续保存', exact: true }).click()
-  await expect(page.getByText('正文已由服务器确认。')).toBeVisible()
+  await expect(page.locator('.editor-status-pill').filter({ hasText: '已保存' })).toBeVisible()
   expect(f.operations).toHaveLength(1)
   expect(f.operations[0].changes.map((change) => change.kind)).toEqual(['setShape'])
   const saved = f.workspace.documentModel.pages[0].elements[0]
@@ -2967,7 +2967,7 @@ test('PPTist空形状双击新增文字、清空和重开不丢形状', async ({
   await expect(editor).toBeVisible()
   await editor.fill('新增形状内文字')
   await page.getByRole('button', { name: /保存正文|核对并继续保存/ }).click()
-  await expect(page.getByText('正文已由服务器确认。')).toBeVisible()
+  await expect(page.locator('.editor-status-pill').filter({ hasText: '已保存' })).toBeVisible()
   let saved = f.workspace.documentModel.pages[0].elements[0]
   expect(saved.kind === 'shape' && saved.content.text?.paragraphs[0].runs[0]).toMatchObject({
     text: '新增形状内文字',
@@ -2976,7 +2976,7 @@ test('PPTist空形状双击新增文字、清空和重开不丢形状', async ({
   await editor.press('ControlOrMeta+A')
   await editor.press('Backspace')
   await page.getByRole('button', { name: /保存正文|核对并继续保存/ }).click()
-  await expect(page.getByText('正文已由服务器确认。')).toBeVisible()
+  await expect(page.locator('.editor-status-pill').filter({ hasText: '已保存' })).toBeVisible()
   await expect(editor).toBeEmpty()
   saved = f.workspace.documentModel.pages[0].elements[0]
   expect(saved.kind === 'shape' && saved.content.text).toBeNull()
@@ -3001,7 +3001,7 @@ test('云端开放PPTist原生文字样式，行距修改保存复开且不暴�
   await spacing.click()
   await page.locator('.pptist-overlays .option').filter({ hasText: /^2倍$/ }).click()
   await page.getByRole('button', { name: /保存正文|核对并继续保存/ }).click()
-  await expect(page.getByText('正文已由服务器确认。')).toBeVisible()
+  await expect(page.locator('.editor-status-pill').filter({ hasText: '已保存' })).toBeVisible()
   const element = f.workspace.documentModel.pages[0].elements[0]
   expect(
     element.kind === 'text' && element.content.paragraphs[0].paragraphStyle.lineSpacing
@@ -3042,13 +3042,13 @@ test('PPTist原生行距、段距和字距在进入编辑、修改与复开后�
   const text = page.locator('.center-body .ProseMirror[contenteditable="true"]')
   await expect(text).toBeVisible()
   await page.getByRole('button', { name: /保存正文|核对并继续保存/ }).click()
-  await expect(page.getByText('正文已由服务器确认。')).toBeVisible()
+  await expect(page.locator('.editor-status-pill').filter({ hasText: '已保存' })).toBeVisible()
   expect(f.operations).toHaveLength(0)
   await text.locator('p').nth(1).click()
   await page.keyboard.press('End')
   await page.keyboard.insertText('补充')
   await page.getByRole('button', { name: /保存正文|核对并继续保存/ }).click()
-  await expect(page.getByText('正文已由服务器确认。')).toBeVisible()
+  await expect(page.locator('.editor-status-pill').filter({ hasText: '已保存' })).toBeVisible()
   const saved = f.workspace.documentModel.pages[0].elements[0]
   if (saved.kind !== 'text') throw new Error('文字被错误替换')
   expect(saved.content.paragraphs.map((p) => p.paragraphStyle)).toEqual(
@@ -3092,7 +3092,7 @@ for (const variant of ['theme-text', 'theme-shape-text'] as const)
     await page.keyboard.press('End')
     await page.keyboard.insertText('追加')
     await page.getByRole('button', { name: /保存正文|核对并继续保存/ }).click()
-    await expect(page.getByText('正文已由服务器确认。')).toBeVisible()
+    await expect(page.locator('.editor-status-pill').filter({ hasText: '已保存' })).toBeVisible()
     const saved = f.workspace.documentModel.pages[0].elements[0]
     const content =
       saved.kind === 'text' ? saved.content : saved.kind === 'shape' ? saved.content.text : null
@@ -3218,6 +3218,116 @@ test('适配器解析富文本与备注时拒绝脚本和外部标记，换行�
   expect(result).toEqual({ notes: '第一行\n第二行\n<第三行>', rejected: 3 })
 })
 
+test('编辑后立即退出先保存活动文字，确认期间阻止新输入，重新登录保留修改', async ({ page }) => {
+  const f = await setup(page, false, true)
+  let releaseSave!: () => void
+  const saving = new Promise<void>((resolve) => (releaseSave = resolve))
+  let logouts = 0
+  await page.route('**/api/v1/decks/*/operations', async (route) => {
+    await saving
+    await route.fallback()
+  })
+  await page.route('**/api/v1/auth/logout', (route) => {
+    logouts++
+    return route.fulfill(
+      protocolResponse({ json: { localSessionRevoked: true, endSessionUrl: null } })
+    )
+  })
+  await page.locator('.center-body .editable-element-text').dblclick({ position: { x: 50, y: 20 } })
+  await page
+    .locator('.center-body .ProseMirror[contenteditable="true"]')
+    .fill('退出前的最后一段中文')
+  await page.getByRole('button', { name: '账号菜单', exact: true }).click()
+  await page.getByRole('menuitem', { name: '退出登录', exact: true }).click()
+  await expect(page.locator('.application-shell')).toHaveAttribute('inert', '')
+  expect(logouts).toBe(0)
+  releaseSave()
+  await expect(page.locator('.application-shell')).toHaveCount(0)
+  expect(logouts).toBe(1)
+  expect(f.operations).toHaveLength(1)
+  expect(JSON.stringify(f.workspace.documentModel)).toContain('退出前的最后一段中文')
+  await page.reload()
+  await navigate(page, '工作台')
+  await page.getByRole('button', { name: /^打开文稿：/ }).click()
+  await expect(page.locator('.center-body')).toContainText('退出前的最后一段中文')
+})
+
+test('退出前保存响应丢失保留画布和原草稿，核对成功后才允许登出', async ({ page }) => {
+  const f = await setup(page, true)
+  let logouts = 0
+  await page.route('**/api/v1/auth/logout', (route) => {
+    logouts++
+    return route.fulfill(
+      protocolResponse({ json: { localSessionRevoked: true, endSessionUrl: null } })
+    )
+  })
+  await page
+    .locator('.center-body .editable-element-shape')
+    .first()
+    .click({ position: { x: 30, y: 30 } })
+  await page.keyboard.press('ArrowRight')
+  await page.getByRole('button', { name: '账号菜单', exact: true }).click()
+  await page.getByRole('menuitem', { name: '退出登录', exact: true }).click()
+  await expect(page.locator('.editor-workspace [role="alert"]')).toBeVisible()
+  await expect(page.locator('.pptist-editor')).toBeVisible()
+  await expect(page.locator('.application-shell')).not.toHaveAttribute('inert')
+  expect(logouts).toBe(0)
+  const draft = await page.evaluate(async (id) => {
+    const path = '/src/modules/editor/editor-recovery.ts'
+    const { readEditorRecovery } = await import(path)
+    return readEditorRecovery(id, id)
+  }, draftIds.deck)
+  expect(draft.edits).toHaveLength(1)
+  expect(draft.edits[0].sent).toBe(true)
+  await page.getByRole('button', { name: '核对并继续保存', exact: true }).click()
+  await expect(page.locator('.editor-status-pill')).toContainText('已保存')
+  expect(f.operations).toHaveLength(1)
+  expect(f.receiptReads()).toBe(1)
+  await page.getByRole('button', { name: '账号菜单', exact: true }).click()
+  await page.getByRole('menuitem', { name: '退出登录', exact: true }).click()
+  await expect(page.locator('.application-shell')).toHaveCount(0)
+  expect(logouts).toBe(1)
+})
+
+test('返回工作台后的未确认正文阻止退出，并提供同一文稿的保存入口', async ({ page }) => {
+  const f = await setup(page)
+  let logouts = 0
+  await page.route('**/api/v1/auth/logout', (route) => {
+    logouts++
+    return route.fulfill(
+      protocolResponse({ json: { localSessionRevoked: true, endSessionUrl: null } })
+    )
+  })
+  await page
+    .locator('.center-body .editable-element-shape')
+    .first()
+    .click({ position: { x: 30, y: 30 } })
+  await page.keyboard.press('ArrowRight')
+  await page
+    .getByRole('navigation', { name: '主工作区' })
+    .getByRole('button', { name: '工作台', exact: true })
+    .click()
+  await expect(page.locator('.deck-grid')).toBeVisible()
+  await page.getByRole('button', { name: '账号菜单', exact: true }).click()
+  await page.getByRole('menuitem', { name: '退出登录', exact: true }).click()
+  const dialog = page.getByRole('dialog', { name: '退出前请保存文稿' })
+  await expect(dialog).toContainText('未确认的文稿编辑')
+  expect(logouts).toBe(0)
+  await page.keyboard.press('Escape')
+  await expect(page.getByRole('button', { name: '账号菜单', exact: true })).toBeFocused()
+  await page.getByRole('button', { name: '账号菜单', exact: true }).click()
+  await page.getByRole('menuitem', { name: '退出登录', exact: true }).click()
+  await dialog.getByRole('button', { name: '打开待保存文稿', exact: true }).click()
+  await expect(page.locator('.pptist-editor')).toBeVisible()
+  await expect(page.locator('#editor-title')).toContainText(f.workspace.deck.title)
+  await page.getByRole('button', { name: /保存正文|核对并继续保存/ }).click()
+  await expect(page.locator('.editor-status-pill')).toContainText('已保存')
+  await page.getByRole('button', { name: '账号菜单', exact: true }).click()
+  await page.getByRole('menuitem', { name: '退出登录', exact: true }).click()
+  await expect(page.getByRole('button', { name: '账号菜单', exact: true })).toHaveCount(0)
+  expect(logouts).toBe(1)
+})
+
 test('PPTist原生画布修改位置，保存正文并复开恢复同一对象', async ({ page }) => {
   const errors: string[] = []
   page.on('pageerror', (failure) => errors.push(failure.message))
@@ -3228,7 +3338,7 @@ test('PPTist原生画布修改位置，保存正文并复开恢复同一对象',
   await page.keyboard.press('ArrowRight')
   await page.waitForTimeout(800)
   await page.getByRole('button', { name: /保存正文|核对并继续保存/ }).click()
-  await expect(page.getByText('正文已由服务器确认。')).toBeVisible()
+  await expect(page.locator('.editor-status-pill').filter({ hasText: '已保存' })).toBeVisible()
   expect(f.operations).toHaveLength(1)
   expect(f.operations[0].changes[0].kind).toBe('transformElements')
   await page.getByRole('button', { name: '全屏展开对话', exact: true }).click()
@@ -3252,7 +3362,7 @@ test('保存响应丢失，重开编辑先查原回执且不重复提交', async
   await page.getByRole('button', { name: '在线编辑', exact: true }).click()
   await expect(page.getByText('已恢复未确认编辑，保存时先核对原回执。')).toBeVisible()
   await page.getByRole('button', { name: '核对并继续保存' }).click()
-  await expect(page.getByText('正文已由服务器确认。')).toBeVisible()
+  await expect(page.locator('.editor-status-pill').filter({ hasText: '已保存' })).toBeVisible()
   expect(f.operations).toHaveLength(1)
   expect(f.receiptReads()).toBe(1)
 })

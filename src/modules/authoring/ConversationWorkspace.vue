@@ -4,8 +4,8 @@
       cn(
         'conversation-workspace flex flex-col min-h-0',
         editorOpen
-          ? 'editing fixed inset-0 z-20 bg-[var(--editor-stage)]'
-          : 'w-full h-[calc(100dvh-54px)] bg-background'
+          ? 'editing fixed inset-x-0 bottom-0 top-[var(--app-topbar-height)] z-20 bg-[var(--editor-stage)]'
+          : 'w-full h-[calc(100dvh-var(--app-topbar-height))] bg-background'
       )
     "
     :aria-labelledby="editorOpen ? 'editor-title' : 'conversation-title'"
@@ -124,11 +124,11 @@
             :deck-version-id="snapshot.deck.currentVersionId"
             :can-quality="canRunQuality"
             :panel-open="sidePanelOpen"
-            :active-panel="sideTab"
             @close="closeWorkspace"
             @changed="refreshAfterEdit"
             @unsettled="editorUnsettled = $event"
             @panel="showSidePanel"
+            @toggle-panel="sidePanelOpen ? closeSidePanel() : showSidePanel(sideTab)"
             @export="openExport"
             @quality-check="openQualityCheck"
             @image-tools="openImageTools"
@@ -146,6 +146,8 @@
 
         <SplitterPanel
           v-show="sidePanelOpen"
+          id="studio-side-panel"
+          :data-state="sidePanelOpen ? 'open' : 'closed'"
           ref="copilotPanel"
           :order="2"
           size-unit="px"
@@ -164,7 +166,7 @@
                 }
               : undefined
           "
-          class="flex flex-col min-h-0 bg-secondary"
+          class="studio-side-surface flex flex-col min-h-0 bg-secondary"
         >
           <section
             class="conversation-panel flex flex-col flex-1 min-h-0 overflow-hidden bg-background"
@@ -557,6 +559,7 @@ const {
   closeSidePanel,
   openEditor,
   requestLeave,
+  requestLogout,
   closeWorkspace,
   returnToLibrary,
   locateFinding,
@@ -585,7 +588,7 @@ watch([defaultSideWidth, sidePanelOpen, editorOpen], ([width, open, editing]) =>
   if (editing && open && !sideManuallyResized.value) copilotPanel.value?.resize(width)
 })
 
-defineExpose({ requestLeave })
+defineExpose({ requestLeave, requestLogout, openEditor })
 
 const canApply = computed(() => canRead.value && can('deck.edit') && !editorUnsettled.value)
 const { pendingProposal, proposalPreviews, proposalBusy, applyProposal, dismissProposal } =

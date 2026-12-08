@@ -5,7 +5,12 @@
     :class="cn('relative h-2 w-full overflow-hidden rounded-full bg-secondary', props.class)"
   >
     <ProgressIndicator
-      :class="cn('h-full w-full flex-1 transition-all duration-300', barColor)"
+      :class="
+        cn(
+          'studio-progress h-full w-full flex-1 transition-transform duration-[var(--motion-standard)] ease-[var(--ease-apple)]',
+          barColor
+        )
+      "
       :style="{ transform: `translateX(-${100 - clamped}%)` }"
     />
   </ProgressRoot>

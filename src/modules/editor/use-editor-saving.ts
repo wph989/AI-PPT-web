@@ -111,7 +111,6 @@ export function useEditorSaving(doc: EditorDocument, sync: EditorSync, onChanged
       } else {
         confirmed = await queue.flush()
         if (!doc.eligible()) return
-        doc.notice = translate('正文已由服务器确认。')
       }
       doc.syncState()
       if (recoveringHistory) {

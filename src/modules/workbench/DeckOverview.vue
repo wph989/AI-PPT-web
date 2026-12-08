@@ -92,7 +92,12 @@
             <AppIcon name="download" />
             {{ translate('decks.downloads') }}
           </Button>
-          <ToggleGroup v-model="layout" :label="translate('decks.layout')" :items="layoutOptions">
+          <ToggleGroup
+            :model-value="layout"
+            :label="translate('decks.layout')"
+            :items="layoutOptions"
+            @update:model-value="changeLayout"
+          >
             <template #item="{ item }">
               <AppIcon :name="item.icon === 'list' ? 'list' : 'grid'" />
               <span>{{ item.label }}</span>
@@ -146,7 +151,10 @@
 
       <div
         v-if="rows.length"
-        class="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-border bg-secondary/70 px-3.5 py-2 text-xs"
+        :class="[
+          'deck-selection-bar flex flex-wrap items-center justify-between gap-2 rounded-lg px-1 py-1 text-supporting transition-colors',
+          selectedIds.length && 'bg-secondary px-3.5 py-2',
+        ]"
       >
         <div class="flex flex-wrap items-center gap-3">
           <Checkbox
@@ -220,7 +228,7 @@
       </Alert>
 
       <div
-        v-if="rows.length && layout === 'cards'"
+        v-if="rows.length && renderedLayout === 'cards'"
         class="deck-grid grid grid-cols-1 gap-5 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 2xl:grid-cols-6"
         :class="{ 'opacity-65 transition-opacity': busy }"
         :aria-busy="busy"
@@ -229,11 +237,12 @@
           v-for="row in rows"
           :key="row.deck.id"
           :data-deck-id="row.deck.id"
+          :data-motion-id="row.deck.id"
           :data-status="row.deck.status"
-          class="resource-card deck-card group flex flex-col overflow-hidden rounded-xl border border-border bg-card transition-colors duration-[180ms] ease-[var(--ease-apple)] hover:border-[#C6C6CC]"
+          class="resource-card deck-card group flex flex-col rounded-xl border-0 bg-transparent"
         >
           <div
-            class="recent-cover relative aspect-video w-full overflow-hidden border-b border-border bg-secondary"
+            class="recent-cover relative aspect-video w-full overflow-hidden rounded-xl bg-secondary ring-1 ring-inset ring-border transition-shadow duration-[var(--motion-standard)] group-hover:shadow-[var(--shadow-paper)] group-focus-within:shadow-[var(--shadow-paper)]"
           >
             <DeckCover
               :deck-id="row.deck.id"
@@ -264,10 +273,10 @@
             />
           </div>
 
-          <div class="resource-card-body flex flex-1 flex-col p-4">
-            <div class="flex items-center justify-between gap-2">
+          <div class="resource-card-body flex flex-1 flex-col px-1 pt-3 pb-1">
+            <div class="flex items-start justify-between gap-2">
               <h3 class="min-w-0 flex-1 m-0">
-                <DeckTitle :row="row" @open="emit('open', row.deck.id)" />
+                <DeckTitle :row="row" multiline @open="emit('open', row.deck.id)" />
               </h3>
               <DropdownMenu
                 :data-deck-id="row.deck.id"
@@ -296,7 +305,10 @@
               }}</Badge>
             </div>
 
-            <div class="mt-auto pt-3 flex flex-wrap items-center gap-2">
+            <div
+              v-if="row.deck.status === 'trashed'"
+              class="mt-auto pt-3 flex flex-wrap items-center gap-2"
+            >
               <DeckRowActions
                 :row="row"
                 :can-export="canExportRead"
@@ -355,6 +367,7 @@
             v-for="row in rows"
             :key="row.deck.id"
             :data-deck-id="row.deck.id"
+            :data-motion-id="row.deck.id"
             class="deck-table-row"
           >
             <TableCell class="w-10">
@@ -524,6 +537,7 @@ import ExportHistory from '../exports/ExportHistory.vue'
 import { useSession } from '../identity/session'
 import { formatDate, formatDateTime } from '../shared/format'
 import AppIcon from '../ui/AppIcon.vue'
+import { useResourceLayout } from '../ui/view-transition'
 import CursorPager from '../ui/CursorPager.vue'
 import DeckBatchConfirmDialog, { type DeckBatchMode } from './DeckBatchConfirmDialog.vue'
 import DeckLifecycleDialog from './DeckLifecycleDialog.vue'
@@ -595,9 +609,9 @@ const { rows, canExportRead, metadata, lifecycle, exporting } = actions
 
 const session = useSession()
 const overview = ref<HTMLElement>(),
-  layout = ref<'cards' | 'list'>('cards'),
   notice = ref(''),
   selectedIds = ref<string[]>([])
+const { layout, renderedLayout, changeLayout } = useResourceLayout('cards', overview)
 const batchDialog = shallowRef<{
   mode: DeckBatchMode
   decks: Deck[]

@@ -12,7 +12,7 @@
       class="thumbnail-list"
       ref="thumbnailsRef"
       :modelValue="slides"
-      :animation="200"
+      :animation="motionAllowed ? 200 : 0"
       :scroll="true"
       :scrollSensitivity="50"
       :disabled="editingSectionId"
@@ -21,7 +21,7 @@
       v-contextmenu="contextmenusThumbnails"
     >
       <template #item="{ element, index }">
-        <div class="thumbnail-container">
+        <div class="thumbnail-container" :data-slide-id="element.id">
           <div class="section-title"
             :data-section-id="element?.sectionTag?.id || ''"
             v-if="element.sectionTag || (hasSection && index === 0)" 
@@ -65,7 +65,7 @@
 </template>
 
 <script lang="ts" setup>
-import { computed, nextTick, ref, watch, useTemplateRef } from 'vue'
+import { computed, nextTick, onBeforeUnmount, ref, watch, useTemplateRef } from 'vue'
 import { storeToRefs } from 'pinia'
 import { useMainStore, useSlidesStore, useKeyboardStore } from '@/store'
 import { fillDigit } from '@/utils/common'
@@ -78,6 +78,12 @@ import useLoadSlides from '@/hooks/useLoadSlides'
 
 import ThumbnailSlide from '@/views/components/ThumbnailSlide/index.vue'
 import Draggable from 'vuedraggable'
+
+const motionPreference = window.matchMedia('(prefers-reduced-motion: no-preference)')
+const motionAllowed = ref(motionPreference.matches)
+const updateMotion = () => { motionAllowed.value = motionPreference.matches }
+motionPreference.addEventListener('change', updateMotion)
+onBeforeUnmount(() => motionPreference.removeEventListener('change', updateMotion))
 
 const mainStore = useMainStore()
 const slidesStore = useSlidesStore()

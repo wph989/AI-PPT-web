@@ -1,13 +1,13 @@
 <template>
-  <ol class="message-list outgoing-message list-none p-0 m-0">
+  <ol class="studio-status-text message-list outgoing-message list-none p-0 m-0">
     <li class="flex flex-col items-end">
       <div
-        class="user max-w-[82%] rounded-2xl bg-secondary px-4 py-2.5 text-[15px] leading-[1.6] text-foreground"
+        class="user max-w-[82%] rounded-2xl bg-secondary px-4 py-2.5 text-body leading-[1.6] text-foreground"
       >
         <span class="sr-only">{{ translate('你') }}</span>
         <p class="m-0 whitespace-pre-wrap break-words">{{ text }}</p>
       </div>
-      <span class="mt-1 px-1 text-[11px] text-muted-foreground">{{ status }}</span>
+      <span class="mt-1 px-1 text-supporting text-muted-foreground">{{ status }}</span>
     </li>
   </ol>
 </template>

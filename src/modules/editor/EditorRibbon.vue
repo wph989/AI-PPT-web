@@ -1,6 +1,6 @@
 <template>
   <section
-    class="editor-ribbon flex h-[42px] min-w-0 items-center gap-1.5 overflow-x-auto border-b border-border bg-card px-3.5 text-xs"
+    class="editor-ribbon flex h-[42px] min-w-0 items-center gap-1.5 overflow-x-auto border-b border-border bg-card px-3.5 text-control"
     role="toolbar"
     :aria-label="translate('editor.ribbon')"
     :inert="disabled || undefined"
@@ -12,7 +12,7 @@
     >
       <button
         type="button"
-        class="ribbon-btn inline-flex size-7 items-center justify-center rounded-md text-[var(--text-secondary)] hover:bg-secondary hover:text-foreground transition-colors duration-[160ms] ease-[var(--ease-apple)] disabled:text-[#AEAEB2] disabled:pointer-events-none cursor-pointer"
+        class="ribbon-btn inline-flex size-7 items-center justify-center rounded-md text-[var(--text-secondary)] hover:bg-secondary hover:text-foreground transition-colors duration-[160ms] ease-[var(--ease-apple)] disabled:text-[var(--disabled-text)] disabled:pointer-events-none cursor-pointer"
         :aria-label="translate('editor.undo')"
         :title="`${translate('editor.undo')} (Ctrl + Z)`"
         :disabled="!canUndo"
@@ -22,7 +22,7 @@
       </button>
       <button
         type="button"
-        class="ribbon-btn inline-flex size-7 items-center justify-center rounded-md text-[var(--text-secondary)] hover:bg-secondary hover:text-foreground transition-colors duration-[160ms] ease-[var(--ease-apple)] disabled:text-[#AEAEB2] disabled:pointer-events-none cursor-pointer"
+        class="ribbon-btn inline-flex size-7 items-center justify-center rounded-md text-[var(--text-secondary)] hover:bg-secondary hover:text-foreground transition-colors duration-[160ms] ease-[var(--ease-apple)] disabled:text-[var(--disabled-text)] disabled:pointer-events-none cursor-pointer"
         :aria-label="translate('editor.redo')"
         :title="`${translate('editor.redo')} (Ctrl + Y)`"
         :disabled="!canRedo"
@@ -56,7 +56,7 @@
             :disabled="!textSelected"
             :class="
               cn(
-                'inline-flex h-7 items-center gap-1 rounded-md px-2 text-xs font-medium whitespace-nowrap transition-colors duration-[160ms] ease-[var(--ease-apple)] cursor-pointer disabled:text-[#AEAEB2] disabled:pointer-events-none',
+                'inline-flex h-7 items-center gap-1 rounded-md px-2 text-control font-medium whitespace-nowrap transition-colors duration-[160ms] ease-[var(--ease-apple)] cursor-pointer disabled:text-[var(--disabled-text)] disabled:pointer-events-none',
                 textSelected && textMenuOpen
                   ? 'bg-[var(--status-brand-bg)] text-[var(--status-brand-fg)] ring-1 ring-[var(--status-brand-border)]'
                   : 'text-[var(--text-secondary)] hover:bg-secondary hover:text-foreground'
@@ -86,7 +86,7 @@
             :aria-label="translate('editor.arrange')"
             :class="
               cn(
-                'inline-flex h-7 items-center gap-1 rounded-md px-2 text-xs font-medium whitespace-nowrap transition-colors duration-[160ms] ease-[var(--ease-apple)] cursor-pointer',
+                'inline-flex h-7 items-center gap-1 rounded-md px-2 text-control font-medium whitespace-nowrap transition-colors duration-[160ms] ease-[var(--ease-apple)] cursor-pointer',
                 arrangeOpen
                   ? 'bg-[var(--status-brand-bg)] text-[var(--status-brand-fg)] ring-1 ring-[var(--status-brand-border)]'
                   : 'text-[var(--text-secondary)] hover:bg-secondary hover:text-foreground'
@@ -99,7 +99,7 @@
           </button>
         </template>
         <div class="space-y-2.5" role="group" :aria-label="translate('editor.objectArrange')">
-          <p class="text-xs text-muted-foreground">
+          <p class="text-control text-muted-foreground">
             {{
               activeElementList.length > 1
                 ? translate('editor.selectedObjects', { count: activeElementList.length })
@@ -182,7 +182,7 @@
         <DropdownMenuTrigger as-child>
           <button
             type="button"
-            class="ribbon-unlock-trigger inline-flex h-7 items-center gap-1 rounded-md px-2 text-xs font-medium whitespace-nowrap text-[var(--text-secondary)] hover:bg-secondary hover:text-foreground transition-colors duration-[160ms] ease-[var(--ease-apple)] disabled:text-[#AEAEB2] disabled:pointer-events-none cursor-pointer"
+            class="ribbon-unlock-trigger inline-flex h-7 items-center gap-1 rounded-md px-2 text-control font-medium whitespace-nowrap text-[var(--text-secondary)] hover:bg-secondary hover:text-foreground transition-colors duration-[160ms] ease-[var(--ease-apple)] disabled:text-[var(--disabled-text)] disabled:pointer-events-none cursor-pointer"
             :disabled="!lockedElements.length"
             :title="translate('editor.unlockHint')"
           >
@@ -217,13 +217,13 @@
 
     <div class="ml-auto flex shrink-0 items-center gap-2.5">
       <span
-        class="hidden lg:inline-block rounded-md bg-secondary px-2 py-0.5 text-[11px] font-medium text-muted-foreground tabular-nums"
+        class="hidden lg:inline-block rounded-md bg-secondary px-2 py-0.5 text-supporting font-medium text-muted-foreground tabular-nums"
       >
         {{ selection }}
       </span>
       <button
         type="button"
-        class="inline-flex h-7 items-center gap-1 rounded-md px-2 text-xs font-medium whitespace-nowrap text-[var(--text-secondary)] hover:bg-secondary hover:text-foreground transition-colors duration-[160ms] ease-[var(--ease-apple)] cursor-pointer"
+        class="inline-flex h-7 items-center gap-1 rounded-md px-2 text-control font-medium whitespace-nowrap text-[var(--text-secondary)] hover:bg-secondary hover:text-foreground transition-colors duration-[160ms] ease-[var(--ease-apple)] cursor-pointer"
         :title="translate('editor.openObjectDetails')"
         @click="$emit('panel', '对象')"
       >

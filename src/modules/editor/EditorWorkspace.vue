@@ -5,11 +5,10 @@
         ref="header"
         :model="heading"
         :panel-open="panelOpen"
-        :active-panel="activePanel"
         @back="close"
         @save="saving.save"
         @play="enterScreening"
-        @panel="emit('panel', $event)"
+        @toggle-panel="emit('togglePanel')"
         @export="emit('export', $event)"
         @quality-check="emit('qualityCheck', $event)"
       />
@@ -41,6 +40,7 @@
       ribbon-target="#editor-ribbon-tools"
       :initial-slide-id="doc.initialSlideId"
       @changed="doc.capture"
+      @ready="pageMotion.ready"
       @dirty="dirty"
       @save="saving.save(false)"
       @unsupported="doc.notice = $event"
@@ -94,6 +94,7 @@ import { cloudImageToolsKey } from './pptist-context'
 import { useEditorDocument } from './use-editor-document'
 import { useEditorSaving } from './use-editor-saving'
 import { useEditorSync } from './use-editor-sync'
+import { usePageMotion } from './use-page-motion'
 
 type SidePanel = 'AI助手' | '对象' | '资料'
 
@@ -107,7 +108,6 @@ const props = defineProps<{
   /** 打开编辑器的按钮：离开时焦点回到它上面。 */
   trigger: HTMLElement | null
   panelOpen?: boolean
-  activePanel?: SidePanel
   /** 会话页读到的正文修订：比画布显示的新时核对一次。 */
   serverRevision?: number
   /** 仅消费本次入口已授权的快照，避免正文启动时重复请求；后续仍按事件核对。 */
@@ -124,6 +124,7 @@ const emit = defineEmits<{
   /** 正文有没有尚未确认的编辑。 */
   unsettled: [boolean]
   panel: [name: SidePanel]
+  togglePanel: []
   export: [trigger: HTMLElement]
   qualityCheck: [trigger: HTMLElement]
   imageTools: [target: { slideId: string; elementId: string; altText: string }]
@@ -139,6 +140,7 @@ const doc = useEditorDocument({
   capture: () => workbench.value?.capture(),
 })
 const sync = useEditorSync(doc, props.deckId)
+const pageMotion = usePageMotion(doc, props.deckId)
 const saving = useEditorSaving(doc, sync, () => emit('changed'))
 
 /** 画布暂时不接受操作：一次写入正在进行，或撤销重做的结果还没换进画布。 */
@@ -158,7 +160,7 @@ const status = computed(() => {
   if (doc.denied) return translate('editor.accessRevoked')
   if (doc.loadError) return translate('editor.contentUnavailable')
   if (doc.historyViewPending) return translate('editor.syncingHistory')
-  if (doc.autoSaving) return translate('editor.saving')
+  if (doc.busy || doc.autoSaving) return translate('editor.saving')
   if (saving.saveFailed) return translate('editor.saveFailed')
   if (doc.unsavedView || doc.pending)
     return `${translate('editor.pendingChanges')}${doc.pending ? translate('editor.pendingCount', { count: doc.pending }) : ''}`
@@ -244,6 +246,15 @@ async function close() {
   if (await doc.prepareClose()) emit('close')
 }
 
+async function requestLogout() {
+  if (!(await doc.prepareClose())) return false
+  // 普通返回允许本地草稿；登出会删除草稿，所以须先沿原队列确认正文和未知历史请求。
+  if (doc.pending || doc.versionPending) await saving.save(doc.versionPending)
+  const confirmed = !unsettled.value && !doc.historyViewPending
+  if (!confirmed && !doc.error) doc.notice = translate('editor.saveBeforeLogout')
+  return confirmed
+}
+
 /** 打开编辑器后把焦点交给“保存历史版本”；首次进入要等正文和画布就绪。 */
 async function focusSaveVersion() {
   await waitUntil(() => !heading.versionReason || !doc.canSave, 5000)
@@ -295,7 +306,7 @@ onBeforeUnmount(() => {
   stopPreserving()
   props.trigger?.focus()
 })
-defineExpose({ requestClose: doc.prepareClose, locate, focusSaveVersion })
+defineExpose({ requestClose: doc.prepareClose, requestLogout, locate, focusSaveVersion })
 </script>
 <style scoped>
 .editor-workspace {
@@ -366,7 +377,7 @@ defineExpose({ requestClose: doc.prepareClose, locate, focusSaveVersion })
   background: var(--card);
   border-top: 1px solid var(--border);
   color: var(--muted-foreground);
-  font-size: 12px;
+  font-size: var(--text-supporting);
   font-variant-numeric: tabular-nums;
 }
 .editor-statusbar div {

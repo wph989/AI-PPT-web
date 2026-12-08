@@ -1,6 +1,6 @@
 {
   "schemaVersion": 2,
-  "generatedAt": "2026-12-02T13:02:30+08:00",
+  "generatedAt": "2026-12-07T23:22:23.8488282+08:00",
   "title": "Design System: 页序 PAGECRAFT",
   "extensions": {
     "colorMeta": {
@@ -426,30 +426,52 @@
     ],
     "motion": [
       {
-        "name": "apple-spring-ease",
-        "value": "180ms cubic-bezier(0.32, 0.72, 0, 1)",
-        "purpose": "按钮悬停、菜单高亮、分段滑块及弹窗入出场的克制物理阻尼"
+        "name": "feedback",
+        "value": "140ms",
+        "purpose": "按钮、焦点和状态确认"
       },
       {
-        "name": "focus-ring-transition",
-        "value": "140ms cubic-bezier(0.32, 0.72, 0, 1)",
-        "purpose": "输入框焦点环与键盘 Focus 轮廓切换"
+        "name": "standard",
+        "value": "180ms cubic-bezier(0.32, 0.72, 0, 1)",
+        "purpose": "页签、选择与局部状态过渡"
+      },
+      {
+        "name": "panel",
+        "value": "220ms cubic-bezier(0.32, 0.72, 0, 1)",
+        "purpose": "抽屉与资源视图切换"
+      },
+      {
+        "name": "view",
+        "value": "260ms cubic-bezier(0.32, 0.72, 0, 1)",
+        "purpose": "同一页真实封面进入已就绪画布"
       },
       {
         "name": "reduced-motion",
-        "value": "@media (prefers-reduced-motion: reduce) { *, *::before, *::after { transition-duration: 0.01ms !important; animation-duration: 0.01ms !important; } }",
-        "purpose": "系统减弱动态效果无障碍兼容"
+        "value": "prefers-reduced-motion: reduce",
+        "purpose": "按组件移除位移、缩放、尺寸过渡与循环，保留颜色、状态和焦点反馈"
       }
     ],
     "breakpoints": [
-      { "name": "desktop-compact-height", "value": "1440px × 800px" },
-      { "name": "desktop-standard", "value": "1440px × 1000px" },
-      { "name": "desktop-wide", "value": "1920px × 1000px" },
-      { "name": "desktop-ultrawide", "value": "2560px × 1000px" }
+      {
+        "name": "desktop-compact-height",
+        "value": "1440px × 800px"
+      },
+      {
+        "name": "desktop-standard",
+        "value": "1440px × 1000px"
+      },
+      {
+        "name": "desktop-wide",
+        "value": "1920px × 1000px"
+      },
+      {
+        "name": "desktop-ultrawide",
+        "value": "2560px × 1000px"
+      }
     ],
     "layout": {
       "platform": "desktop-chrome",
-      "topbarHeight": "50px",
+      "topbarHeight": "54px",
       "workspaceGutter": "clamp(24px, 3vw, 48px)",
       "standardContainerMaxWidth": "1680px",
       "authoringReadingMaxWidth": "760px",
@@ -462,56 +484,56 @@
       "kind": "button",
       "refersTo": "button-primary",
       "description": "36px 高 Apple 经典蓝实心主动作按钮；禁用切换为实体浅灰底加清晰深灰字，不再半透明发灰。",
-      "html": "<div style=\"display:flex;gap:10px;align-items:center;\"><button class=\"ds-btn-primary\" type=\"button\">开始创作</button><button class=\"ds-btn-primary\" type=\"button\" disabled>发送消息</button></div>",
-      "css": ".ds-btn-primary{display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:36px;padding:0 14px;border:0;border-radius:var(--radius-control,8px);background:var(--primary,#0066CC);color:#FFFFFF;font:500 15px/1.4 -apple-system,BlinkMacSystemFont,'SF Pro Text','PingFang SC','Segoe UI','Microsoft YaHei',sans-serif;white-space:nowrap;cursor:pointer;transition:background-color 180ms cubic-bezier(.32,.72,0,1),transform 140ms cubic-bezier(.32,.72,0,1)}.ds-btn-primary:hover:not(:disabled){background:var(--primary-hover,#005BBF)}.ds-btn-primary:active:not(:disabled){background:var(--primary-active,#004C9E);transform:scale(.99)}.ds-btn-primary:focus-visible{outline:2px solid var(--primary,#0066CC);outline-offset:2px}.ds-btn-primary:disabled{background:var(--disabled-bg,#EAEAEE);color:var(--disabled-text,#48484A);cursor:not-allowed}"
+      "html": "\u003cdiv style=\"display:flex;gap:10px;align-items:center;\"\u003e\u003cbutton class=\"ds-btn-primary\" type=\"button\"\u003e开始创作\u003c/button\u003e\u003cbutton class=\"ds-btn-primary\" type=\"button\" disabled\u003e发送消息\u003c/button\u003e\u003c/div\u003e",
+      "css": ".ds-btn-primary{display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:36px;padding:0 14px;border:0;border-radius:var(--radius-control,8px);background:var(--primary,#0066CC);color:#FFFFFF;font:500 15px/1.4 -apple-system,BlinkMacSystemFont,\u0027SF Pro Text\u0027,\u0027PingFang SC\u0027,\u0027Segoe UI\u0027,\u0027Microsoft YaHei\u0027,sans-serif;white-space:nowrap;cursor:pointer;transition:background-color 180ms cubic-bezier(.32,.72,0,1),transform 140ms cubic-bezier(.32,.72,0,1)}.ds-btn-primary:hover:not(:disabled){background:var(--primary-hover,#005BBF)}.ds-btn-primary:active:not(:disabled){background:var(--primary-active,#004C9E);transform:scale(.99)}.ds-btn-primary:focus-visible{outline:2px solid var(--primary,#0066CC);outline-offset:2px}.ds-btn-primary:disabled{background:var(--disabled-bg,#EAEAEE);color:var(--disabled-text,#48484A);cursor:not-allowed}"
     },
     {
       "name": "纯白描边次按钮",
       "kind": "button",
       "refersTo": "button-secondary",
       "description": "白底细框次要按钮；悬停转柔和 Studio 灰墨迹，保持中性平静。",
-      "html": "<button class=\"ds-btn-secondary\" type=\"button\">导出 PPTX</button>",
-      "css": ".ds-btn-secondary{display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:36px;padding:0 14px;border:1px solid var(--field-border,#D2D2D7);border-radius:var(--radius-control,8px);background:var(--surface-primary,#FFFFFF);color:var(--text-primary,#1D1D1F);font:500 15px/1.4 -apple-system,BlinkMacSystemFont,'SF Pro Text','PingFang SC','Segoe UI','Microsoft YaHei',sans-serif;white-space:nowrap;cursor:pointer;transition:background-color 180ms cubic-bezier(.32,.72,0,1),border-color 180ms cubic-bezier(.32,.72,0,1)}.ds-btn-secondary:hover:not(:disabled){background:var(--surface-tertiary,#EEEEF0);border-color:#C6C6CC}.ds-btn-secondary:focus-visible{outline:2px solid var(--primary,#0066CC);outline-offset:2px}"
+      "html": "\u003cbutton class=\"ds-btn-secondary\" type=\"button\"\u003e导出 PPTX\u003c/button\u003e",
+      "css": ".ds-btn-secondary{display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:36px;padding:0 14px;border:1px solid var(--field-border,#D2D2D7);border-radius:var(--radius-control,8px);background:var(--surface-primary,#FFFFFF);color:var(--text-primary,#1D1D1F);font:500 15px/1.4 -apple-system,BlinkMacSystemFont,\u0027SF Pro Text\u0027,\u0027PingFang SC\u0027,\u0027Segoe UI\u0027,\u0027Microsoft YaHei\u0027,sans-serif;white-space:nowrap;cursor:pointer;transition:background-color 180ms cubic-bezier(.32,.72,0,1),border-color 180ms cubic-bezier(.32,.72,0,1)}.ds-btn-secondary:hover:not(:disabled){background:var(--surface-tertiary,#EEEEF0);border-color:#C6C6CC}.ds-btn-secondary:focus-visible{outline:2px solid var(--primary,#0066CC);outline-offset:2px}"
     },
     {
       "name": "磨砂统一顶栏",
       "kind": "nav",
       "refersTo": "topbar-nav-current",
-      "description": "50px 高饱和毛玻璃顶栏，去线框化导航与统一右侧设置入口，1px 发丝底边分隔。",
-      "html": "<header class=\"ds-topbar\"><div class=\"ds-topbar-left\"><span class=\"ds-brand\"><span class=\"ds-brand-mark\" aria-hidden=\"true\"><svg width=\"14\" height=\"14\" viewBox=\"0 0 20 20\" fill=\"none\"><rect x=\"2.5\" y=\"3.5\" width=\"15\" height=\"10.5\" rx=\"2.2\" stroke=\"currentColor\" stroke-width=\"1.7\"/><path d=\"M6.5 16.5h7\" stroke=\"currentColor\" stroke-width=\"1.7\" stroke-linecap=\"round\"/></svg></span>页序</span><nav class=\"ds-nav\" aria-label=\"主工作区\"><button class=\"ds-nav-link\" type=\"button\" aria-current=\"page\">工作台</button><button class=\"ds-nav-link\" type=\"button\">模板库</button><button class=\"ds-nav-link\" type=\"button\">知识库</button></nav></div><button class=\"ds-nav-link\" type=\"button\">设置</button></header>",
-      "css": ".ds-topbar{display:flex;align-items:center;justify-content:space-between;height:50px;padding:0 24px;border-bottom:1px solid var(--hairline,#E5E5EA);background:rgba(255,255,255,.78);backdrop-filter:saturate(180%) blur(20px);font-family:-apple-system,BlinkMacSystemFont,'SF Pro Text','PingFang SC','Segoe UI','Microsoft YaHei',sans-serif}.ds-topbar-left{display:flex;align-items:center;gap:20px}.ds-brand{display:inline-flex;align-items:center;gap:8px;font-size:15px;font-weight:600;letter-spacing:-.01em;color:var(--text-primary,#1D1D1F)}.ds-brand-mark{display:inline-flex;align-items:center;justify-content:center;width:24px;height:24px;border-radius:6px;background:var(--text-primary,#1D1D1F);color:#FFFFFF}.ds-nav{display:flex;align-items:center;gap:4px}.ds-nav-link{display:inline-flex;align-items:center;height:34px;padding:0 12px;border:0;border-radius:8px;background:transparent;color:var(--text-secondary,#424245);font:500 15px/1 inherit;cursor:pointer;transition:background-color 160ms cubic-bezier(.32,.72,0,1),color 160ms cubic-bezier(.32,.72,0,1)}.ds-nav-link:hover{background:var(--surface-tertiary,#EEEEF0);color:var(--text-primary,#1D1D1F)}.ds-nav-link[aria-current=page]{background:var(--surface-tertiary,#EEEEF0);color:var(--text-primary,#1D1D1F);font-weight:600}.ds-nav-link:focus-visible{outline:2px solid var(--primary,#0066CC);outline-offset:2px}"
+      "description": "54px 高饱和毛玻璃顶栏，去线框化导航与统一右侧设置入口，1px 发丝底边分隔。",
+      "html": "\u003cheader class=\"ds-topbar\"\u003e\u003cdiv class=\"ds-topbar-left\"\u003e\u003cspan class=\"ds-brand\"\u003e\u003cspan class=\"ds-brand-mark\" aria-hidden=\"true\"\u003e\u003csvg width=\"14\" height=\"14\" viewBox=\"0 0 20 20\" fill=\"none\"\u003e\u003crect x=\"2.5\" y=\"3.5\" width=\"15\" height=\"10.5\" rx=\"2.2\" stroke=\"currentColor\" stroke-width=\"1.7\"/\u003e\u003cpath d=\"M6.5 16.5h7\" stroke=\"currentColor\" stroke-width=\"1.7\" stroke-linecap=\"round\"/\u003e\u003c/svg\u003e\u003c/span\u003e页序\u003c/span\u003e\u003cnav class=\"ds-nav\" aria-label=\"主工作区\"\u003e\u003cbutton class=\"ds-nav-link\" type=\"button\" aria-current=\"page\"\u003e工作台\u003c/button\u003e\u003cbutton class=\"ds-nav-link\" type=\"button\"\u003e模板库\u003c/button\u003e\u003cbutton class=\"ds-nav-link\" type=\"button\"\u003e知识库\u003c/button\u003e\u003c/nav\u003e\u003c/div\u003e\u003cbutton class=\"ds-nav-link\" type=\"button\"\u003e设置\u003c/button\u003e\u003c/header\u003e",
+      "css": ".ds-topbar{display:flex;align-items:center;justify-content:space-between;height:54px;padding:0 24px;border-bottom:1px solid var(--hairline,#E5E5EA);background:rgba(255,255,255,.78);backdrop-filter:saturate(180%) blur(20px);font-family:-apple-system,BlinkMacSystemFont,\u0027SF Pro Text\u0027,\u0027PingFang SC\u0027,\u0027Segoe UI\u0027,\u0027Microsoft YaHei\u0027,sans-serif}.ds-topbar-left{display:flex;align-items:center;gap:20px}.ds-brand{display:inline-flex;align-items:center;gap:8px;font-size:15px;font-weight:600;letter-spacing:-.01em;color:var(--text-primary,#1D1D1F)}.ds-brand-mark{display:inline-flex;align-items:center;justify-content:center;width:24px;height:24px;border-radius:6px;background:var(--text-primary,#1D1D1F);color:#FFFFFF}.ds-nav{display:flex;align-items:center;gap:4px}.ds-nav-link{display:inline-flex;align-items:center;height:34px;padding:0 12px;border:0;border-radius:8px;background:transparent;color:var(--text-secondary,#424245);font:500 15px/1 inherit;cursor:pointer;transition:background-color 160ms cubic-bezier(.32,.72,0,1),color 160ms cubic-bezier(.32,.72,0,1)}.ds-nav-link:hover{background:var(--surface-tertiary,#EEEEF0);color:var(--text-primary,#1D1D1F)}.ds-nav-link[aria-current=page]{background:var(--surface-tertiary,#EEEEF0);color:var(--text-primary,#1D1D1F);font-weight:600}.ds-nav-link:focus-visible{outline:2px solid var(--primary,#0066CC);outline-offset:2px}"
     },
     {
       "name": "macOS 分段控制器",
       "kind": "nav",
       "refersTo": "segmented-control",
       "description": "共轴圆角（10px 外槽 + 6px 白色激活滑块），用于创作页 Inspector 与视图切换。",
-      "html": "<div class=\"ds-seg\" role=\"tablist\" aria-label=\"文稿资料定位\"><button class=\"ds-seg-item\" role=\"tab\" aria-selected=\"true\" type=\"button\">简报与大纲</button><button class=\"ds-seg-item\" role=\"tab\" aria-selected=\"false\" type=\"button\">资料来源</button><button class=\"ds-seg-item\" role=\"tab\" aria-selected=\"false\" type=\"button\">页面概览</button></div>",
-      "css": ".ds-seg{display:inline-flex;align-items:center;gap:2px;height:34px;padding:3px;border-radius:10px;background:var(--surface-secondary,#F5F5F7);border:1px solid rgba(0,0,0,.04)}.ds-seg-item{display:inline-flex;align-items:center;justify-content:center;height:28px;padding:0 12px;border:0;border-radius:6px;background:transparent;color:var(--text-secondary,#424245);font:500 13px/1 -apple-system,BlinkMacSystemFont,'SF Pro Text','PingFang SC','Segoe UI','Microsoft YaHei',sans-serif;cursor:pointer;transition:all 180ms cubic-bezier(.32,.72,0,1)}.ds-seg-item:hover{color:var(--text-primary,#1D1D1F)}.ds-seg-item[aria-selected=true]{background:var(--surface-primary,#FFFFFF);color:var(--text-primary,#1D1D1F);box-shadow:0 1px 3px rgba(0,0,0,.08)}.ds-seg-item:focus-visible{outline:2px solid var(--primary,#0066CC);outline-offset:1px}"
+      "html": "\u003cdiv class=\"ds-seg\" role=\"tablist\" aria-label=\"文稿资料定位\"\u003e\u003cbutton class=\"ds-seg-item\" role=\"tab\" aria-selected=\"true\" type=\"button\"\u003e简报与大纲\u003c/button\u003e\u003cbutton class=\"ds-seg-item\" role=\"tab\" aria-selected=\"false\" type=\"button\"\u003e资料来源\u003c/button\u003e\u003cbutton class=\"ds-seg-item\" role=\"tab\" aria-selected=\"false\" type=\"button\"\u003e页面概览\u003c/button\u003e\u003c/div\u003e",
+      "css": ".ds-seg{display:inline-flex;align-items:center;gap:2px;height:34px;padding:3px;border-radius:10px;background:var(--surface-secondary,#F5F5F7);border:1px solid rgba(0,0,0,.04)}.ds-seg-item{display:inline-flex;align-items:center;justify-content:center;height:28px;padding:0 12px;border:0;border-radius:6px;background:transparent;color:var(--text-secondary,#424245);font:500 13px/1 -apple-system,BlinkMacSystemFont,\u0027SF Pro Text\u0027,\u0027PingFang SC\u0027,\u0027Segoe UI\u0027,\u0027Microsoft YaHei\u0027,sans-serif;cursor:pointer;transition:all 180ms cubic-bezier(.32,.72,0,1)}.ds-seg-item:hover{color:var(--text-primary,#1D1D1F)}.ds-seg-item[aria-selected=true]{background:var(--surface-primary,#FFFFFF);color:var(--text-primary,#1D1D1F);box-shadow:0 1px 3px rgba(0,0,0,.08)}.ds-seg-item:focus-visible{outline:2px solid var(--primary,#0066CC);outline-offset:1px}"
     },
     {
       "name": "标准表单输入域",
       "kind": "input",
       "refersTo": "input",
       "description": "40px 高度纯白输入控件，静止细描边，聚焦展示 Apple 蓝高亮边缘与柔和内泛光。",
-      "html": "<label class=\"ds-input-wrap\"><span>文稿名称</span><input class=\"ds-input\" type=\"text\" value=\"2026 年度经营汇报\" placeholder=\"输入标题\" /></label>",
-      "css": ".ds-input-wrap{display:flex;flex-direction:column;gap:6px;max-width:340px;color:var(--text-primary,#1D1D1F);font:500 15px/1.4 -apple-system,BlinkMacSystemFont,'SF Pro Text','PingFang SC','Segoe UI','Microsoft YaHei',sans-serif}.ds-input{box-sizing:border-box;width:100%;height:40px;padding:8px 12px;border:1px solid var(--field-border,#D2D2D7);border-radius:8px;background:var(--surface-primary,#FFFFFF);color:var(--text-primary,#1D1D1F);caret-color:var(--primary,#0066CC);font:400 15px/1.4 inherit;transition:border-color 160ms ease,box-shadow 160ms ease}.ds-input:focus-visible{outline:none;border-color:var(--primary,#0066CC);box-shadow:0 0 0 3px rgba(0,102,204,.16)}"
+      "html": "\u003clabel class=\"ds-input-wrap\"\u003e\u003cspan\u003e文稿名称\u003c/span\u003e\u003cinput class=\"ds-input\" type=\"text\" value=\"2026 年度经营汇报\" placeholder=\"输入标题\" /\u003e\u003c/label\u003e",
+      "css": ".ds-input-wrap{display:flex;flex-direction:column;gap:6px;max-width:340px;color:var(--text-primary,#1D1D1F);font:500 15px/1.4 -apple-system,BlinkMacSystemFont,\u0027SF Pro Text\u0027,\u0027PingFang SC\u0027,\u0027Segoe UI\u0027,\u0027Microsoft YaHei\u0027,sans-serif}.ds-input{box-sizing:border-box;width:100%;height:40px;padding:8px 12px;border:1px solid var(--field-border,#D2D2D7);border-radius:8px;background:var(--surface-primary,#FFFFFF);color:var(--text-primary,#1D1D1F);caret-color:var(--primary,#0066CC);font:400 15px/1.4 inherit;transition:border-color 160ms ease,box-shadow 160ms ease}.ds-input:focus-visible{outline:none;border-color:var(--primary,#0066CC);box-shadow:0 0 0 3px rgba(0,102,204,.16)}"
     },
     {
       "name": "语义状态芯片",
       "kind": "chip",
       "refersTo": "chip-brand",
       "description": "静态文字语义徽标，全部确保 4.9:1 以上 AA 对比度。",
-      "html": "<div style=\"display:flex;gap:8px;flex-wrap:wrap;\"><span class=\"ds-chip ds-chip-brand\">3 个知识库</span><span class=\"ds-chip ds-chip-success\">已保存</span><span class=\"ds-chip ds-chip-danger\">同步冲突</span></div>",
-      "css": ".ds-chip{display:inline-flex;align-items:center;padding:2px 8px;border-radius:6px;font:500 13px/1.5 -apple-system,BlinkMacSystemFont,'SF Pro Text','PingFang SC','Segoe UI','Microsoft YaHei',sans-serif;white-space:nowrap}.ds-chip-brand{background:#EAF2FD;color:#005BBF;border:1px solid #BDD8FA}.ds-chip-success{background:#EAF7EE;color:#1B7A34;border:1px solid #BEE5C8}.ds-chip-danger{background:#FEECEC;color:#C62828;border:1px solid #F7C4C4}"
+      "html": "\u003cdiv style=\"display:flex;gap:8px;flex-wrap:wrap;\"\u003e\u003cspan class=\"ds-chip ds-chip-brand\"\u003e3 个知识库\u003c/span\u003e\u003cspan class=\"ds-chip ds-chip-success\"\u003e已保存\u003c/span\u003e\u003cspan class=\"ds-chip ds-chip-danger\"\u003e同步冲突\u003c/span\u003e\u003c/div\u003e",
+      "css": ".ds-chip{display:inline-flex;align-items:center;padding:2px 8px;border-radius:6px;font:500 13px/1.5 -apple-system,BlinkMacSystemFont,\u0027SF Pro Text\u0027,\u0027PingFang SC\u0027,\u0027Segoe UI\u0027,\u0027Microsoft YaHei\u0027,sans-serif;white-space:nowrap}.ds-chip-brand{background:#EAF2FD;color:#005BBF;border:1px solid #BDD8FA}.ds-chip-success{background:#EAF7EE;color:#1B7A34;border:1px solid #BEE5C8}.ds-chip-danger{background:#FEECEC;color:#C62828;border:1px solid #F7C4C4}"
     },
     {
       "name": "Keynote 无框作品卡片",
       "kind": "card",
       "refersTo": "deck-card",
       "description": "去除外层硬边白盒，仅 16:9 幻灯片缩略图承担圆角与内描边，下方紧跟极简标题与时间。",
-      "html": "<article class=\"ds-deck-card\"><div class=\"ds-deck-thumb\"><div class=\"ds-deck-slide-mock\">Q4 业务战略与产品演进</div><button class=\"ds-deck-more\" type=\"button\" aria-label=\"操作菜单\">⋯</button></div><h3 class=\"ds-deck-title\">Q4 业务战略与产品演进</h3><p class=\"ds-deck-meta\">今天 11:20 · 14 页</p></article>",
-      "css": ".ds-deck-card{width:280px;font-family:-apple-system,BlinkMacSystemFont,'SF Pro Text','PingFang SC','Segoe UI','Microsoft YaHei',sans-serif;cursor:pointer}.ds-deck-thumb{position:relative;aspect-ratio:16/9;border-radius:12px;background:#F5F5F7;box-shadow:inset 0 0 0 1px rgba(0,0,0,.06);overflow:hidden;transition:transform 200ms cubic-bezier(.32,.72,0,1),box-shadow 200ms cubic-bezier(.32,.72,0,1)}.ds-deck-card:hover .ds-deck-thumb{transform:translateY(-2px);box-shadow:inset 0 0 0 1px rgba(0,0,0,.06),0 10px 26px -8px rgba(0,0,0,.12)}.ds-deck-slide-mock{display:flex;align-items:center;justify-content:center;width:100%;height:100%;padding:16px;box-sizing:border-box;background:linear-gradient(180deg,#FFFFFF 0%,#F7F7FA 100%);color:#1D1D1F;font:600 15px/1.3 inherit;text-align:center}.ds-deck-more{position:absolute;top:8px;right:8px;width:28px;height:28px;border:1px solid rgba(0,0,0,.08);border-radius:8px;background:rgba(255,255,255,.88);backdrop-filter:blur(8px);color:#1D1D1F;opacity:0;cursor:pointer;transition:opacity 160ms ease}.ds-deck-card:hover .ds-deck-more,.ds-deck-card:focus-within .ds-deck-more{opacity:1}.ds-deck-title{margin:10px 2px 2px;font:600 15px/1.4 inherit;color:#1D1D1F;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.ds-deck-meta{margin:0 2px;font:400 13px/1.4 inherit;color:#636366;font-variant-numeric:tabular-nums}"
+      "html": "\u003carticle class=\"ds-deck-card\"\u003e\u003cdiv class=\"ds-deck-thumb\"\u003e\u003cdiv class=\"ds-deck-slide-mock\"\u003eQ4 业务战略与产品演进\u003c/div\u003e\u003cbutton class=\"ds-deck-more\" type=\"button\" aria-label=\"操作菜单\"\u003e⋯\u003c/button\u003e\u003c/div\u003e\u003ch3 class=\"ds-deck-title\"\u003eQ4 业务战略与产品演进\u003c/h3\u003e\u003cp class=\"ds-deck-meta\"\u003e今天 11:20 · 14 页\u003c/p\u003e\u003c/article\u003e",
+      "css": ".ds-deck-card{width:280px;font-family:-apple-system,BlinkMacSystemFont,\u0027SF Pro Text\u0027,\u0027PingFang SC\u0027,\u0027Segoe UI\u0027,\u0027Microsoft YaHei\u0027,sans-serif;cursor:pointer}.ds-deck-thumb{position:relative;aspect-ratio:16/9;border-radius:12px;background:#F5F5F7;box-shadow:inset 0 0 0 1px rgba(0,0,0,.06);overflow:hidden;transition:transform 200ms cubic-bezier(.32,.72,0,1),box-shadow 200ms cubic-bezier(.32,.72,0,1)}.ds-deck-card:hover .ds-deck-thumb{transform:translateY(-2px);box-shadow:inset 0 0 0 1px rgba(0,0,0,.06),0 10px 26px -8px rgba(0,0,0,.12)}.ds-deck-slide-mock{display:flex;align-items:center;justify-content:center;width:100%;height:100%;padding:16px;box-sizing:border-box;background:linear-gradient(180deg,#FFFFFF 0%,#F7F7FA 100%);color:#1D1D1F;font:600 15px/1.3 inherit;text-align:center}.ds-deck-more{position:absolute;top:8px;right:8px;width:28px;height:28px;border:1px solid rgba(0,0,0,.08);border-radius:8px;background:rgba(255,255,255,.88);backdrop-filter:blur(8px);color:#1D1D1F;opacity:0;cursor:pointer;transition:opacity 160ms ease}.ds-deck-card:hover .ds-deck-more,.ds-deck-card:focus-within .ds-deck-more{opacity:1}.ds-deck-title{margin:10px 2px 2px;font:600 15px/1.4 inherit;color:#1D1D1F;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.ds-deck-meta{margin:0 2px;font:400 13px/1.4 inherit;color:#636366;font-variant-numeric:tabular-nums}"
     }
   ],
   "narrative": {
@@ -569,11 +591,11 @@
       "**Do** 完整保留固定 PPTist 画布内部编辑体验、IconPark 画布图标与业务宿主交互契约。"
     ],
     "donts": [
-      "**Don't** 使用 Indigo-Violet 紫蓝渐变、紫色系弥散阴影、AI 星星（Sparkles）宣传胶囊徽章或装饰性发光效果。",
-      "**Don't** 用 `rounded-2xl` 边框白盒层层嵌套分区、对话卡片或表单条目。",
-      "**Don't** 给彩色主按钮设置整体 `opacity-50` 作为禁用样式。",
-      "**Don't** 把静态状态芯片做成可点击筛选外观，也不要仅凭颜色表达权限、异常或选中态。",
-      "**Don't** 缩减正文字号到 14px 以下或使用极浅低对比文字制造虚假精致感。"
+      "**Don\u0027t** 使用 Indigo-Violet 紫蓝渐变、紫色系弥散阴影、AI 星星（Sparkles）宣传胶囊徽章或装饰性发光效果。",
+      "**Don\u0027t** 用 `rounded-2xl` 边框白盒层层嵌套分区、对话卡片或表单条目。",
+      "**Don\u0027t** 给彩色主按钮设置整体 `opacity-50` 作为禁用样式。",
+      "**Don\u0027t** 把静态状态芯片做成可点击筛选外观，也不要仅凭颜色表达权限、异常或选中态。",
+      "**Don\u0027t** 缩减正文字号到 14px 以下或使用极浅低对比文字制造虚假精致感。"
     ]
   }
 }

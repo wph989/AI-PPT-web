@@ -50,6 +50,11 @@ const contentVisible = ref(false)
 const triggerRef = useTemplateRef<HTMLElement>('triggerRef')
 const contentRef = useTemplateRef<HTMLElement>('contentRef')
 let returnFocus: HTMLElement | null = null
+const motionPreference = window.matchMedia('(prefers-reduced-motion: reduce)')
+const motionOptions = () => ({
+  duration: motionPreference.matches ? 0 : 200,
+})
+const updateMotion = () => instance.value?.setProps(motionOptions())
 
 const closeFromKeyboard = (event: KeyboardEvent) => {
   if (!props.focusContent) return
@@ -70,6 +75,7 @@ watch(() => props.value, () => {
 })
 
 onUnmounted(() => {
+  motionPreference.removeEventListener('change', updateMotion)
   if (instance.value) instance.value.destroy()
 })
 
@@ -83,7 +89,8 @@ onMounted(() => {
     appendTo: props.appendTo || overlayTarget,
     maxWidth: 'none',
     offset: [0, props.offset],
-    duration: 200,
+    // 静态路径不等待 transitionend，否则快速关闭可能留下不可见的属性内容。
+    ...motionOptions(),
     animation: 'scale',
     theme: 'popover',
     onShow() {
@@ -111,6 +118,7 @@ onMounted(() => {
       contentVisible.value = false
     },
   })
+  motionPreference.addEventListener('change', updateMotion)
 })
 </script>
 

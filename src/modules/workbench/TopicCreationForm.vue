@@ -14,6 +14,15 @@
       :placeholder="translate('workbench.topicPlaceholder')"
     />
 
+    <p
+      v-if="sourceCount"
+      :key="sourceNames"
+      class="studio-status-text truncate px-1 text-supporting text-muted-foreground"
+      :title="sourceNames"
+    >
+      {{ sourceNames }}
+    </p>
+
     <Alert v-if="pending?.sourceConflict" tone="warning" live-role="status" class="my-2">
       <p>{{ translate('workbench.sourceConflict') }}</p>
       <p v-if="conflictPolicy" class="mt-1">
@@ -67,7 +76,11 @@
         </Button>
 
         <div v-if="sourceCount" class="flex flex-wrap items-center gap-1.5">
-          <span role="status" class="inline-flex items-center gap-1 tabular-nums">
+          <span
+            :key="sourceCount"
+            role="status"
+            class="studio-status-text inline-flex items-center gap-1 tabular-nums"
+          >
             <Badge tone="brand" effect="outline">{{
               translate('decks.libraryCount', { count: libraries.length })
             }}</Badge>
@@ -131,7 +144,7 @@
   </div>
 </template>
 <script setup lang="ts">
-import { ref, shallowRef, watch } from 'vue'
+import { computed, ref, shallowRef, watch } from 'vue'
 import Alert from '@/components/ui/Alert.vue'
 import Badge from '@/components/ui/Badge.vue'
 import Button from '@/components/ui/Button.vue'
@@ -163,6 +176,12 @@ const {
   sourcesLocked,
   canStart,
 } = creation
+const sourceNames = computed(() =>
+  [
+    ...libraries.value.map((item) => item.name),
+    ...attachments.value.map((item) => item.title || item.filename),
+  ].join(' · ')
+)
 
 const topicInput = ref<InstanceType<typeof Textarea>>()
 defineExpose({

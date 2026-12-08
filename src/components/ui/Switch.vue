@@ -13,7 +13,7 @@
     @update:model-value="onUpdate"
   >
     <SwitchThumb
-      class="pointer-events-none block size-4 rounded-full bg-white shadow-sm ring-0 transition-transform data-[state=checked]:translate-x-4 data-[state=unchecked]:translate-x-0"
+      class="studio-chevron pointer-events-none block size-4 rounded-full bg-white shadow-sm ring-0 transition-transform data-[state=checked]:translate-x-4 data-[state=unchecked]:translate-x-0"
     />
   </SwitchRoot>
 </template>

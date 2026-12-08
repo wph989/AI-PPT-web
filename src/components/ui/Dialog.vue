@@ -2,7 +2,7 @@
   <DialogRoot :open="isOpen" @update:open="handleOpenChange">
     <DialogPortal :to="portalTo" force-mount>
       <DialogOverlay
-        class="fixed inset-0 z-50 bg-[var(--overlay)] backdrop-blur-[4px] data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0"
+        class="studio-overlay fixed inset-0 z-50 bg-[var(--overlay)] backdrop-blur-[4px]"
       />
       <DialogContent
         v-bind="id ? { id } : {}"
@@ -13,7 +13,7 @@
         :aria-busy="ariaBusy"
         :class="
           cn(
-            'fixed left-1/2 top-1/2 z-50 w-[min(560px,calc(100vw-32px))] max-h-[min(86vh,780px)] -translate-x-1/2 -translate-y-1/2 flex flex-col overflow-y-auto overscroll-contain rounded-2xl border border-border bg-card p-6 text-card-foreground shadow-[0_16px_48px_rgba(0,0,0,0.10),0_2px_10px_rgba(0,0,0,0.05)] focus:outline-none data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0 data-[state=closed]:zoom-out-95 data-[state=open]:zoom-in-95',
+            'studio-dialog fixed left-1/2 top-1/2 z-50 w-[min(560px,calc(100vw-32px))] max-h-[min(86vh,780px)] -translate-x-1/2 -translate-y-1/2 flex flex-col overflow-y-auto overscroll-contain rounded-2xl border border-border bg-card p-6 text-card-foreground shadow-[0_16px_48px_rgba(0,0,0,0.10),0_2px_10px_rgba(0,0,0,0.05)] focus:outline-none',
             props.class
           )
         "

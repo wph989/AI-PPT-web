@@ -29,7 +29,7 @@
             @click="emit('openKnowledge')"
           >
             <AppIcon name="book" />
-            <span>{{
+            <span :key="knowledgeCount" class="studio-status-text">{{
               knowledgeCount
                 ? translate('知识库 · 已选 {value1} 个', { value1: knowledgeCount })
                 : translate('选择知识库')
@@ -91,7 +91,7 @@
         <div
           class="flex flex-wrap items-center justify-between gap-2 px-1 pt-1.5 border-t border-border/75"
         >
-          <span class="text-[12px] text-muted-foreground">{{
+          <span class="text-supporting text-muted-foreground">{{
             translate('Enter 发送 · Shift+Enter 换行')
           }}</span>
           <div class="flex items-center gap-2">

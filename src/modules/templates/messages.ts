@@ -2,6 +2,9 @@ import { createTranslator, useLocale as useBaseLocale } from '../i18n'
 
 export const translate = createTranslator({
   'zh-CN': {
+    'templates.advancedFilters': '高级筛选',
+    'templates.appliedFilters': '已应用筛选',
+    'templates.removeFilter': '移除{label}筛选',
     'templates.detail.previewMismatch': '模板预览与当前版本不一致，请重新读取。',
     'templates.detail.versionMismatch': '模板版本与当前模板不一致，请刷新列表。',
     'templates.detail.noPreviewVersion': '模板尚无可预览版本，请等待原件上传完成后重试。',
@@ -347,6 +350,9 @@ export const translate = createTranslator({
       '目录已更新：用途“{purpose}”，风格“{style}”。请使用最新信息后重新填写。',
   },
   'en-US': {
+    'templates.advancedFilters': 'Advanced filters',
+    'templates.appliedFilters': 'Applied filters',
+    'templates.removeFilter': 'Remove {label} filter',
     'templates.detail.previewMismatch': 'The preview does not match this version. Reload it.',
     'templates.detail.versionMismatch':
       'The version does not belong to this template. Refresh the list.',

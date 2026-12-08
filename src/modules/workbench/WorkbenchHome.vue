@@ -1,6 +1,6 @@
 <template>
   <section
-    class="workbench-home mx-auto w-full max-w-[1680px] px-[var(--workspace-gutter)] pt-12 pb-14 space-y-14"
+    class="workbench-home mx-auto w-full max-w-[1680px] px-[var(--workspace-gutter)] pt-10 pb-14 space-y-10"
     aria-labelledby="workbench-title"
   >
     <div class="mx-auto w-full max-w-[820px]">

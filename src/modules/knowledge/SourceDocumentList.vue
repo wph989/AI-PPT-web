@@ -119,7 +119,7 @@
           <TableCell>
             <div class="space-y-1">
               <span
-                class="inline-block rounded-sm bg-[var(--status-brand-bg)] px-1.5 py-0.5 text-[11px] font-semibold text-[var(--status-brand-fg)]"
+                class="inline-block rounded-sm bg-[var(--status-brand-bg)] px-1.5 py-0.5 text-supporting font-semibold text-[var(--status-brand-fg)]"
               >
                 {{ item.fileType?.toUpperCase() ?? translate('knowledge.detail.file') }}
               </span>

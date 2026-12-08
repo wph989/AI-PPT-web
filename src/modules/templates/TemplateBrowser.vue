@@ -1,7 +1,11 @@
 <template>
-  <div class="space-y-5">
-    <div class="template-browse-heading flex flex-wrap items-end justify-between gap-4">
-      <FormField :id="scopeId" :label="translate('templates.scope')" class="w-56">
+  <div ref="browser" class="template-browser space-y-5">
+    <div class="template-browse-heading flex flex-wrap items-center gap-3">
+      <FormField
+        :id="scopeId"
+        :label="translate('templates.scope')"
+        class="!flex items-center gap-3 [&>label]:sr-only"
+      >
         <Select
           :id="scopeId"
           ref="scopeSelect"
@@ -9,7 +13,7 @@
           :options="scopeOptions"
           :disabled="!!lock || importing"
           :title="lock || undefined"
-          class="w-full"
+          class="w-56"
           @change="catalog.changeScope($event)"
         />
       </FormField>
@@ -35,6 +39,7 @@
           {{ translate('templates.clearSearch') }}
         </Button>
         <Button
+          ref="filterButton"
           variant="outline"
           :aria-expanded="filtersExpanded"
           aria-controls="template-catalog-filters"
@@ -51,83 +56,123 @@
     <form
       v-show="filtersExpanded"
       id="template-catalog-filters"
-      class="space-y-4 rounded-xl border border-border bg-secondary p-4"
+      class="studio-disclosure rounded-xl bg-secondary"
+      :data-state="filtersExpanded ? 'open' : 'closed'"
+      :inert="!filtersExpanded || undefined"
       @submit.prevent="search"
     >
-      <div class="grid grid-cols-1 gap-4 sm:grid-cols-3 2xl:grid-cols-6">
-        <FormField :id="purposeId" :label="translate('templates.purpose')" class="min-w-0">
-          <Input
-            :id="purposeId"
-            v-model="filtersDraft.purpose"
-            maxlength="200"
-            :placeholder="translate('templates.purposePlaceholder')"
-            :disabled="catalog.busy"
-          />
-        </FormField>
-        <FormField :id="aspectRatioId" :label="translate('templates.aspectRatio')" class="min-w-0">
-          <Select
+      <div class="space-y-4 p-4">
+        <div class="grid grid-cols-3 gap-4">
+          <FormField :id="purposeId" :label="translate('templates.purpose')" class="min-w-0">
+            <Input
+              :id="purposeId"
+              v-model="filtersDraft.purpose"
+              maxlength="200"
+              :placeholder="translate('templates.purposePlaceholder')"
+              :disabled="catalog.busy"
+            />
+          </FormField>
+          <FormField
             :id="aspectRatioId"
-            v-model="filtersDraft.aspectRatio"
-            :options="aspectRatioOptions"
-            :placeholder="translate('templates.allRatios')"
-            :disabled="catalog.busy"
-            class="w-full"
-          />
-        </FormField>
-        <FormField :id="styleId" :label="translate('templates.style')" class="min-w-0">
-          <Input
-            :id="styleId"
-            v-model="filtersDraft.style"
-            maxlength="200"
-            :placeholder="translate('templates.stylePlaceholder')"
-            :disabled="catalog.busy"
-          />
-        </FormField>
-        <FormField :id="ownerQueryId" :label="translate('templates.owner')" class="min-w-0">
-          <Input
-            :id="ownerQueryId"
-            v-model="filtersDraft.ownerQuery"
-            maxlength="200"
-            :placeholder="translate('templates.ownerPlaceholder')"
-            :disabled="catalog.busy"
-          />
-        </FormField>
-        <FormField :id="statusId" :label="translate('templates.status')" class="min-w-0">
-          <Select
-            :id="statusId"
-            v-model="filtersDraft.status"
-            :options="statusFilterOptions"
-            :placeholder="translate('templates.allStatuses')"
-            :disabled="catalog.busy"
-            class="w-full"
-          />
-        </FormField>
-        <FormField
-          :id="versionNumberId"
-          :label="translate('templates.versionNumber')"
-          class="min-w-0"
+            :label="translate('templates.aspectRatio')"
+            class="min-w-0"
+          >
+            <Select
+              :id="aspectRatioId"
+              v-model="filtersDraft.aspectRatio"
+              :options="aspectRatioOptions"
+              :placeholder="translate('templates.allRatios')"
+              :disabled="catalog.busy"
+              class="w-full"
+            />
+          </FormField>
+          <FormField :id="styleId" :label="translate('templates.style')" class="min-w-0">
+            <Input
+              :id="styleId"
+              v-model="filtersDraft.style"
+              maxlength="200"
+              :placeholder="translate('templates.stylePlaceholder')"
+              :disabled="catalog.busy"
+            />
+          </FormField>
+        </div>
+        <details class="template-advanced-filters group">
+          <summary
+            class="w-fit cursor-pointer rounded-md text-control text-[var(--text-secondary)]"
+          >
+            {{ translate('templates.advancedFilters') }}
+            <span v-if="advancedFilterCount" class="tabular-nums">
+              · {{ advancedFilterCount }}</span
+            >
+          </summary>
+          <div class="mt-3 grid grid-cols-3 gap-4">
+            <FormField :id="ownerQueryId" :label="translate('templates.owner')" class="min-w-0">
+              <Input
+                :id="ownerQueryId"
+                v-model="filtersDraft.ownerQuery"
+                maxlength="200"
+                :placeholder="translate('templates.ownerPlaceholder')"
+                :disabled="catalog.busy"
+              />
+            </FormField>
+            <FormField :id="statusId" :label="translate('templates.status')" class="min-w-0">
+              <Select
+                :id="statusId"
+                v-model="filtersDraft.status"
+                :options="statusFilterOptions"
+                :placeholder="translate('templates.allStatuses')"
+                :disabled="catalog.busy"
+                class="w-full"
+              />
+            </FormField>
+            <FormField
+              :id="versionNumberId"
+              :label="translate('templates.versionNumber')"
+              class="min-w-0"
+            >
+              <Input
+                :id="versionNumberId"
+                v-model="filtersDraft.versionNumber"
+                type="number"
+                min="1"
+                max="100000"
+                step="1"
+                :placeholder="translate('templates.allVersions')"
+                :disabled="catalog.busy"
+              />
+            </FormField>
+          </div>
+        </details>
+        <div
+          class="flex flex-wrap items-center justify-between gap-4 border-t border-border/60 pt-3"
         >
-          <Input
-            :id="versionNumberId"
-            v-model="filtersDraft.versionNumber"
-            type="number"
-            min="1"
-            max="100000"
-            step="1"
-            :placeholder="translate('templates.allVersions')"
-            :disabled="catalog.busy"
-          />
-        </FormField>
-      </div>
-      <div class="flex flex-wrap items-center justify-between gap-4 border-t border-border/60 pt-3">
-        <p class="text-xs text-muted-foreground">
-          {{ translate('templates.filterNote') }}
-        </p>
-        <Button type="submit" size="sm" :disabled="catalog.busy || !catalog.canRead">
-          {{ translate('templates.applyFilters') }}
-        </Button>
+          <p class="text-xs text-muted-foreground">
+            {{ translate('templates.filterNote') }}
+          </p>
+          <Button type="submit" size="sm" :disabled="catalog.busy || !catalog.canRead">
+            {{ translate('templates.applyFilters') }}
+          </Button>
+        </div>
       </div>
     </form>
+    <div
+      v-if="appliedFilters.length"
+      class="flex flex-wrap items-center gap-2"
+      :aria-label="translate('templates.appliedFilters')"
+    >
+      <Button
+        v-for="filter in appliedFilters"
+        :key="filter.key"
+        variant="secondary"
+        size="sm"
+        :disabled="catalog.busy || !!lock"
+        :aria-label="translate('templates.removeFilter', { label: filter.label })"
+        @click="removeFilter(filter.key)"
+      >
+        <span class="max-w-64 truncate">{{ filter.label }}：{{ filter.value }}</span>
+        <X class="size-3.5" aria-hidden="true" />
+      </Button>
+    </div>
     <div class="flex flex-wrap items-center justify-end gap-3 text-xs text-muted-foreground">
       <LoadMoreButton
         v-if="session.workspaceCursor"
@@ -150,12 +195,13 @@
         }}
       </p>
       <ToggleGroup
-        v-model="layout"
+        :model-value="layout"
+        @update:model-value="changeLayout"
         :items="layoutOptions"
         :label="translate('templates.displayMode')"
       />
     </div>
-    <Table v-if="layout === 'list' && catalog.items.length">
+    <Table v-if="renderedLayout === 'list' && catalog.items.length">
       <TableHeader>
         <TableRow>
           <TableHead class="min-w-[200px]">{{ translate('templates.template') }}</TableHead>
@@ -166,7 +212,7 @@
         </TableRow>
       </TableHeader>
       <TableBody>
-        <TableRow v-for="item in catalog.items" :key="item.id">
+        <TableRow v-for="item in catalog.items" :key="item.id" :data-motion-id="item.id">
           <TableCell>
             <button
               type="button"
@@ -225,12 +271,13 @@
       </TableBody>
     </Table>
     <div
-      v-else-if="layout === 'cards' && catalog.items.length"
+      v-else-if="renderedLayout === 'cards' && catalog.items.length"
       class="catalog-cards grid grid-cols-1 gap-5 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 2xl:grid-cols-6"
     >
       <Card
         v-for="item in catalog.items"
         :key="item.id"
+        :data-motion-id="item.id"
         class="resource-card group flex flex-col overflow-hidden rounded-xl border border-border bg-card transition-colors duration-[180ms] ease-[var(--ease-apple)] hover:border-[#C6C6CC]"
       >
         <button
@@ -290,13 +337,14 @@
             </Button>
             <Button
               variant="ghost"
-              size="sm"
+              size="icon-sm"
               class="ml-auto text-[var(--status-danger-fg)] hover:bg-[var(--status-danger-bg)] hover:text-[var(--status-danger-fg)]"
+              :aria-label="translate('templates.delete')"
               :disabled="!!lock || !catalog.canManageTemplate(item)"
               :title="deleteTitle(item)"
               @click="emit('delete', item, $event.currentTarget as HTMLElement)"
             >
-              {{ translate('templates.delete') }}
+              <Trash2 class="size-4" aria-hidden="true" />
             </Button>
           </div>
         </div>
@@ -319,7 +367,8 @@
 </template>
 <script setup lang="ts">
 import FormField from '@/components/ui/FormField.vue'
-import { computed, ref, useId, watch } from 'vue'
+import { computed, nextTick, ref, useId, watch } from 'vue'
+import { Trash2, X } from '@lucide/vue'
 import type { Template } from '@aippt/protocol/types'
 import Alert from '@/components/ui/Alert.vue'
 import Badge from '@/components/ui/Badge.vue'
@@ -341,7 +390,12 @@ import CursorPager from '../ui/CursorPager.vue'
 import LoadMoreButton from '../ui/LoadMoreButton.vue'
 import { templateStatusTones } from './template-labels'
 import TemplateCover from './TemplateCover.vue'
-import { emptyTemplateFilters, type TemplateCatalogModel } from './use-template-catalog'
+import {
+  emptyTemplateFilters,
+  type TemplateCatalogModel,
+  type TemplateFilters,
+} from './use-template-catalog'
+import { useResourceLayout } from '../ui/view-transition'
 
 /**
  * 模板库的列表视图：选择范围、查询与筛选、卡片或表格、翻页。
@@ -363,6 +417,8 @@ const session = useSession()
 const { translate } = useLocale()
 
 const scopeSelect = ref<{ focus: () => void }>(),
+  browser = ref<HTMLElement>(),
+  filterButton = ref<InstanceType<typeof Button>>(),
   scopeId = useId(),
   purposeId = useId(),
   aspectRatioId = useId(),
@@ -370,10 +426,10 @@ const scopeSelect = ref<{ focus: () => void }>(),
   ownerQueryId = useId(),
   statusId = useId(),
   versionNumberId = useId(),
-  layout = ref<'cards' | 'list'>('cards'),
   filtersExpanded = ref(false),
   queryDraft = ref(''),
   filtersDraft = ref(emptyTemplateFilters())
+const { layout, renderedLayout, changeLayout } = useResourceLayout('cards', browser)
 const layoutOptions = computed(() => [
   { value: 'cards', label: translate('templates.cards'), disabled: !!props.lock },
   { value: 'list', label: translate('templates.list'), disabled: !!props.lock },
@@ -406,8 +462,45 @@ watch(
 )
 const hasFilters = computed(() => Object.values(props.catalog.criteria.filters).some(Boolean))
 const hasDraftFilters = computed(() => Object.values(filtersDraft.value).some(Boolean))
+const advancedFilterCount = computed(
+  () =>
+    ['ownerQuery', 'status', 'versionNumber'].filter(
+      (key) => props.catalog.criteria.filters[key as keyof TemplateFilters]
+    ).length
+)
+const appliedFilters = computed(() => {
+  const labels: Record<keyof TemplateFilters, string> = {
+    purpose: translate('templates.purpose'),
+    style: translate('templates.style'),
+    aspectRatio: translate('templates.aspectRatio'),
+    ownerQuery: translate('templates.owner'),
+    status: translate('templates.status'),
+    versionNumber: translate('templates.versionNumber'),
+  }
+  return (Object.entries(props.catalog.criteria.filters) as [keyof TemplateFilters, string][])
+    .filter(([, value]) => value)
+    .map(([key, value]) => ({
+      key,
+      label: labels[key],
+      value:
+        key === 'status' ? statusLabels.value[value as keyof typeof statusLabels.value] : value,
+    }))
+})
+async function removeFilter(key: keyof TemplateFilters) {
+  props.catalog.apply({
+    query: props.catalog.criteria.query,
+    filters: { ...props.catalog.criteria.filters, [key]: '' },
+  })
+  await nextTick()
+  filterButton.value?.focus()
+}
 function search() {
+  const fromFilterForm = !!document.activeElement?.closest('#template-catalog-filters')
+  const previous = props.catalog.criteria
   props.catalog.apply({ query: queryDraft.value, filters: filtersDraft.value })
+  if (props.catalog.criteria === previous) return
+  filtersExpanded.value = false
+  if (fromFilterForm) void nextTick(() => filterButton.value?.focus())
 }
 function clearSearch() {
   if (props.catalog.busy) return

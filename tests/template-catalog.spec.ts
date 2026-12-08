@@ -126,6 +126,7 @@ test('模板六项筛选、跨页与布局切换保持条件，失败显示真�
   await filters.getByLabel('用途', { exact: true }).fill('季度')
   await chooseSelectOption(page, filters, '页面比例', '16:9 宽屏')
   await filters.getByLabel('风格', { exact: true }).fill('商务')
+  await filters.locator('summary').click()
   await filters.getByLabel('所有者').fill('目录用户')
   await chooseSelectOption(page, filters, '状态', '草稿')
   await filters.getByLabel('目录版本号').fill('1')
@@ -143,10 +144,19 @@ test('模板六项筛选、跨页与布局切换保持条件，失败显示真�
     versionNumber: '1',
   })
   await expect(page.getByText('找到 11 套模板')).toBeVisible()
+  await expect(filters).not.toBeVisible()
+  await expect(page.getByRole('button', { name: '筛选 · 已应用', exact: true })).toBeFocused()
   await expect(page.locator('.template-cover[aria-busy="true"]')).toHaveCount(0)
   for (const width of [1440, 1920, 2560]) {
     await page.setViewportSize({ width, height: 1000 })
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
+    const actions = await Promise.all(
+      ['在线预览', '查看版本', '删除'].map((name) =>
+        page.getByRole('button', { name, exact: true }).boundingBox()
+      )
+    )
+    const centers = actions.map((bounds) => bounds!.y + bounds!.height / 2)
+    expect(Math.max(...centers) - Math.min(...centers)).toBeLessThanOrEqual(1)
     await page.screenshot({ path: info.outputPath(`catalog-filters-${width}.png`), fullPage: true })
   }
   await page.getByRole('button', { name: '列表', exact: true }).click()
@@ -154,6 +164,7 @@ test('模板六项筛选、跨页与布局切换保持条件，失败显示真�
   await expect(page.getByRole('button', { name: '第二页模板', exact: true })).toBeVisible()
   expect(f.queries.at(-1)?.get('purpose')).toBe('季度')
   expect(f.queries.at(-1)?.get('cursor')).toBe('page-two')
+  await page.getByRole('button', { name: '筛选 · 已应用', exact: true }).click()
   await filters.getByLabel('风格', { exact: true }).fill('简洁')
   await filters.getByRole('button', { name: '应用筛选' }).click()
   await expect.poll(() => f.queries.at(-1)?.get('style')).toBe('简洁')
@@ -164,6 +175,7 @@ test('模板六项筛选、跨页与布局切换保持条件，失败显示真�
   )
   await page.getByRole('button', { name: '清除', exact: true }).click()
   await expect.poll(() => f.queries.at(-1)?.has('purpose')).toBe(false)
+  await page.getByRole('button', { name: '筛选', exact: true }).click()
   await filters.getByLabel('目录版本号').fill('-1')
   await page.getByRole('button', { name: '查询', exact: true }).click()
   await expect(page.getByRole('alert')).toContainText('目录版本号须为')
@@ -186,6 +198,23 @@ test('模板六项筛选、跨页与布局切换保持条件，失败显示真�
   await page.getByRole('button', { name: '返回模板列表', exact: true }).click()
   await expect(page.getByText('找到 0 套模板')).toBeVisible()
   await expect(page.getByText('没有匹配的模板。')).toBeVisible()
+})
+
+test('筛选摘要可独立移除一个条件，保留其他条件并将焦点返回筛选入口', async ({ page }) => {
+  const f = await fixture(page, 'filters')
+  await page.getByRole('button', { name: '筛选', exact: true }).click()
+  const filters = page.locator('#template-catalog-filters')
+  await filters.getByLabel('用途', { exact: true }).fill('季度')
+  await filters.getByLabel('风格', { exact: true }).fill('商务')
+  await filters.getByRole('button', { name: '应用筛选' }).click()
+  const remove = page.getByRole('button', { name: '移除用途筛选', exact: true })
+  await remove.focus()
+  await remove.press('Enter')
+  await expect(remove).toHaveCount(0)
+  await expect(page.getByRole('button', { name: '移除风格筛选', exact: true })).toBeVisible()
+  await expect(page.getByRole('button', { name: '筛选 · 已应用', exact: true })).toBeFocused()
+  await expect.poll(() => f.queries.at(-1)?.get('style')).toBe('商务')
+  expect(f.queries.at(-1)?.has('purpose')).toBe(false)
 })
 
 test('目录保存响应丢失后刷新，核对原结果且不重复PUT', async ({ page }, info) => {
