@@ -1122,7 +1122,8 @@ test('P05组合保存丢响应沿原请求恢复，稳定组合身份只应用�
   await page.keyboard.press('Control+a')
   await page.keyboard.press('Control+g')
   await page.getByRole('button', { name: '保存正文', exact: true }).click()
-  await expect(page.getByRole('button', { name: '核对并继续保存', exact: true })).toBeVisible()
+  await expect(page.getByRole('button', { name: '核对并继续保存', exact: true })).toBeEnabled()
+  await expect.poll(() => f.operations.length).toBe(1)
   const command = structuredClone(f.operations[0])
   expect(command.changes[0].kind).toBe('groupElements')
   await page.getByRole('button', { name: '核对并继续保存', exact: true }).click()
@@ -2284,7 +2285,7 @@ test('P05同屏编辑保留会话草稿、来源组件和底部输入，退出�
   const input = page.getByLabel('消息', { exact: true })
   await expect(input).toBeVisible()
   await input.fill('请保留这一条尚未发送的要求')
-  await page.locator('.message-options button[aria-expanded]').first().click()
+  await page.getByRole('button', { name: '消息附件', exact: true }).click()
   await expect(page.getByLabel('本次对话目标')).toHaveCount(0)
   await page.getByRole('button', { name: /创作简报与大纲/ }).click()
   await expect(page.getByRole('region', { name: '创作简报与大纲' })).toBeVisible()
@@ -2321,9 +2322,7 @@ test('正文浏览器后退先保留活动文字草稿，隐藏画布不再拦�
   await element.dblclick({ position: { x: 50, y: 20 } })
   await element.locator('.ProseMirror[contenteditable="true"]').fill('后退前的活动编辑')
   await page.goBack()
-  await expect(
-    page.getByRole('heading', { name: '开始创建新的演示文稿', exact: true })
-  ).toBeVisible()
+  await expect(page.getByRole('heading', { name: '创建演示文稿', exact: true })).toBeVisible()
   await expect(page.locator('.cloud-pptist')).toHaveCount(0)
   await page.evaluate(() => {
     const result: { prevented: boolean }[] = []
@@ -3416,8 +3415,6 @@ for (const width of [1440, 1920, 2560]) {
     await page.screenshot({ path: `test-results/editor-sources-${width}.png` })
     await page.locator('#editor-title').focus()
     await page.keyboard.press('Escape')
-    await expect(
-      page.getByRole('heading', { name: '开始创建新的演示文稿', exact: true })
-    ).toBeVisible()
+    await expect(page.getByRole('heading', { name: '创建演示文稿', exact: true })).toBeVisible()
   })
 }

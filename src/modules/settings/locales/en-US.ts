@@ -1,4 +1,9 @@
 export default {
+  技术详情: 'Technical details',
+  '更改用于新任务。': 'Changes apply to new tasks.',
+  统计口径: 'Statistics notes',
+  '缺失用量显示为“—”，费用为估算值。请求成功与结果采用分别记录。':
+    'Missing usage appears as a dash. Costs are estimates. Request success and result adoption are recorded separately.',
   'catalog.loaded': '{count} models loaded. Select up to 100.',
   'delete.references': 'Visible references: {bindings} feature bindings and {indexes} indexes.',
   'delete.heading': 'Delete {noun}',

@@ -1,11 +1,15 @@
 <template>
-  <Card
-    as="section"
-    class="browser-export p-5 space-y-4 my-4"
+  <section
+    class="browser-export space-y-4 pb-5 border-b border-border"
     aria-labelledby="browser-export-title"
   >
     <div>
-      <h3 id="browser-export-title" class="text-base font-semibold text-foreground">
+      <h3
+        ref="exportHeading"
+        tabindex="-1"
+        id="browser-export-title"
+        class="text-base font-semibold text-foreground"
+      >
         {{ translate('exports.savedVersionExport') }}
       </h3>
     </div>
@@ -31,7 +35,11 @@
     </ol>
 
     <Alert v-if="model.error" tone="error">{{ model.error }}</Alert>
-    <p v-if="model.notice" role="status" class="text-xs text-[var(--status-success-fg)]">
+    <p
+      v-if="model.notice && !model.state"
+      role="status"
+      class="text-supporting text-[var(--status-success-fg)]"
+    >
       {{ model.notice }}
     </p>
     <p v-if="!model.allowed" role="status" class="text-xs text-muted-foreground">
@@ -94,15 +102,30 @@
     </template>
 
     <template v-else>
-      <p class="text-xs text-foreground leading-relaxed">
-        {{ translate('exports.savedVersion') }}
-        <span class="font-mono">{{ model.state.versionId }}</span><br />{{ model.status }}
+      <p
+        ref="currentStatus"
+        tabindex="-1"
+        role="status"
+        class="text-body text-foreground focus:outline-none"
+      >
+        {{ model.notice || model.status }}
       </p>
+      <details class="text-supporting text-muted-foreground">
+        <summary class="w-fit cursor-pointer rounded-md">
+          {{ translate('exports.versionDetails') }}
+        </summary>
+        <p class="mt-2 break-all">
+          {{
+            model.versions.find((version) => version.id === model.state?.versionId)?.label ??
+            model.state.versionId
+          }}
+        </p>
+      </details>
       <Alert v-if="model.state.terminal" tone="error">
         {{ translate('exports.exportStopped') }}{{ model.state.terminal.message }}
         {{ translate('exports.restartExportHint') }}
       </Alert>
-      <div class="flex flex-wrap items-center gap-2">
+      <div v-if="!model.busy" class="flex flex-wrap items-center gap-2">
         <Button
           v-if="!model.state.terminal || model.state.blob"
           variant="outline"
@@ -163,22 +186,19 @@
       </p>
     </template>
 
-    <p v-if="model.busy" role="status" class="text-xs text-muted-foreground">
-      {{
-        model.state ? translate('exports.processingOriginal') : translate('exports.loadingVersions')
-      }}
+    <p v-if="model.busy && !model.state" role="status" class="text-xs text-muted-foreground">
+      {{ translate('exports.loadingVersions') }}
     </p>
-  </Card>
+  </section>
 </template>
 <script setup lang="ts">
 import FormField from '@/components/ui/FormField.vue'
 import { translate } from './messages'
 
-import { computed } from 'vue'
+import { computed, nextTick, ref, watch } from 'vue'
 import type { Deck } from '@aippt/protocol/types'
 import Alert from '@/components/ui/Alert.vue'
 import Button from '@/components/ui/Button.vue'
-import Card from '@/components/ui/Card.vue'
 import Select from '@/components/ui/Select.vue'
 import { cn } from '@/lib/utils'
 import LoadMoreButton from '../ui/LoadMoreButton.vue'
@@ -195,6 +215,18 @@ const stages = computed(() => [
   translate('exports.publishDownload'),
 ])
 const model = useBrowserExport({ deck: () => props.deck, onChanged: () => emit('changed') })
+const exportHeading = ref<HTMLElement>(),
+  currentStatus = ref<HTMLElement>()
+watch(
+  () => model.busy,
+  async (busy) => {
+    const active = document.activeElement
+    if (!(active instanceof HTMLElement) || !active.closest('.browser-export')) return
+    await nextTick()
+    if (busy) currentStatus.value?.focus()
+    else if (!active.isConnected) exportHeading.value?.focus()
+  }
+)
 const versionOptions = computed(() =>
   model.versions.map((version) => ({
     label: version.label,

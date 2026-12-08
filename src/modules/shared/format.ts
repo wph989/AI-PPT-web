@@ -12,6 +12,7 @@ const formatters = new Map<
     dateTime: Intl.DateTimeFormat
     date: Intl.DateTimeFormat
     clock: Intl.DateTimeFormat
+    minuteClock: Intl.DateTimeFormat
     size: Intl.NumberFormat
   }
 >()
@@ -36,6 +37,11 @@ function formatterSet() {
       hour: 'numeric',
       minute: 'numeric',
       second: 'numeric',
+      hour12: false,
+    }),
+    minuteClock: new Intl.DateTimeFormat(locale, {
+      hour: 'numeric',
+      minute: 'numeric',
       hour12: false,
     }),
     size: new Intl.NumberFormat(locale, {
@@ -68,6 +74,10 @@ export const formatDate = (value: TimeValue, fallback = '—') =>
 /** 只有时刻：14:05:09。 */
 export const formatClock = (value: TimeValue, fallback = '—') =>
   format(formatterSet().clock, value, fallback)
+
+/** 消息流省略秒，完整时间仍由原时间提示提供。 */
+export const formatMinuteClock = (value: TimeValue, fallback = '—') =>
+  format(formatterSet().minuteClock, value, fallback)
 
 /** 文件大小，按1024进位，统一写作 B、KB、MB、GB。 */
 export function formatSize(bytes: number) {

@@ -151,9 +151,10 @@ test('模板六项筛选、跨页与布局切换保持条件，失败显示真�
     await page.setViewportSize({ width, height: 1000 })
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
     const actions = await Promise.all(
-      ['在线预览', '查看版本', '删除'].map((name) =>
-        page.getByRole('button', { name, exact: true }).boundingBox()
-      )
+      [
+        page.getByRole('button', { name: '查看版本', exact: true }),
+        page.locator('.resource-card').getByRole('button', { name: /更多操作/ }),
+      ].map((action) => action.boundingBox())
     )
     const centers = actions.map((bounds) => bounds!.y + bounds!.height / 2)
     expect(Math.max(...centers) - Math.min(...centers)).toBeLessThanOrEqual(1)

@@ -102,9 +102,7 @@ async function fixture(page: Page, denied = false) {
     )
   })
   await page.goto('/#/library')
-  await expect(
-    page.getByRole('heading', { name: '开始创建新的演示文稿', exact: true })
-  ).toBeVisible()
+  await expect(page.getByRole('heading', { name: '创建演示文稿', exact: true })).toBeVisible()
   return {
     requests,
     downloads,

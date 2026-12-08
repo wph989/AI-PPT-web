@@ -176,6 +176,7 @@ test('调用记录分页筛选、未知调用链只读刷新、焦点与桌面�
   await expect(
     detail.getByText('本地容量租约到期只释放本机并发槽，不代表供应商已结束或结果成功。')
   ).toBeVisible()
+  await detail.getByText('技术详情', { exact: true }).first().click()
   await expect(detail.getByText(/已于 .* 到期；供应商结果仍未知，不能视为成功/)).toBeVisible()
   await expect(page.getByLabel('管理范围')).toBeDisabled()
   await detail.getByRole('button', { name: '刷新调用链' }).click()

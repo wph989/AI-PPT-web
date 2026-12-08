@@ -245,8 +245,13 @@ for (const responseStatus of [0, 408, 429])
     expect(await dialog.evaluate((node) => node.contains(document.activeElement))).toBe(true)
     for (const width of [1440, 1920, 2560]) {
       await page.setViewportSize({ width, height: 1000 })
+      await expect
+        .poll(async () => {
+          const box = (await dialog.boundingBox())!
+          return Math.abs(box.x + box.width - width)
+        })
+        .toBeLessThanOrEqual(1)
       const box = (await dialog.boundingBox())!
-      expect(Math.abs(box.x + box.width - width)).toBeLessThanOrEqual(1)
       expect(box.y).toBe(0)
       await page.screenshot({
         path: info.outputPath(`provider-create-${width}.png`),

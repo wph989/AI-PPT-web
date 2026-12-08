@@ -86,14 +86,16 @@ export async function navigate(page: Page, name: string) {
 
   if (name === '我的任务' || name === '任务中心') {
     await page.getByRole('tab', { name: '任务与定时', exact: true }).click()
-    await page.getByRole('button', { name: '任务队列', exact: true }).click()
+    if (new URL(page.url()).hash !== '#/tasks')
+      await page.getByRole('button', { name: '任务队列', exact: true }).click()
     return
   }
 
   if (name === '定时任务') {
     if (new URL(page.url()).hash === '#/schedules') return
     await page.getByRole('tab', { name: '任务与定时', exact: true }).click()
-    await page.getByRole('button', { name: '定时规则', exact: true }).click()
+    if (new URL(page.url()).hash !== '#/schedules')
+      await page.getByRole('button', { name: '定时规则', exact: true }).click()
     return
   }
 

@@ -68,7 +68,7 @@
           total: slideCount,
         })
       }}</span>
-      <span>{{ canvasNote }}</span>
+      <div id="editor-note-tools"></div>
       <div id="editor-zoom-tools"></div>
     </footer>
   </section>
@@ -206,11 +206,7 @@ const emptyText = computed(() => {
 const previewIndex = ref(0)
 const slideCount = computed(() => doc.view?.slides.length ?? 0)
 const shownIndex = computed(() => (doc.editable ? slideIndex.value : previewIndex.value))
-const canvasNote = computed(() => {
-  if (doc.view)
-    return `${translate('editor.notesPosition')} · ${doc.view.width} × ${doc.view.height}`
-  return doc.loading ? translate('editor.reading') : ''
-})
+
 // 只读预览的页数会随任务进度变化：正在看的页不在了，就停在最后一页。
 watch(slideCount, (count) => {
   previewIndex.value = Math.min(previewIndex.value, Math.max(0, count - 1))

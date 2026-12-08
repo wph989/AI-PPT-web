@@ -2,6 +2,8 @@ import { createTranslator } from '../i18n'
 
 export const translate = createTranslator({
   'zh-CN': {
+    '描述创作或修改要求…': '描述创作或修改要求…',
+    '描述你想创建或修改的内容。': '描述你想创建或修改的内容。',
     'summary.pages': '共 {count} 页',
     'summary.slide': '第 {page} 页',
     'attachments.count': '· 已选 {count} 个',
@@ -445,6 +447,8 @@ export const translate = createTranslator({
     '会话请求失败，请刷新重试。': '会话请求失败，请刷新重试。',
   },
   'en-US': {
+    '描述创作或修改要求…': 'Describe what to create or change…',
+    '描述你想创建或修改的内容。': 'Describe what you want to create or change.',
     'summary.pages': 'Slides: {count}',
     'summary.slide': 'Slide {page}',
     'attachments.count': '· {count} selected',

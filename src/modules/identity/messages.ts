@@ -41,7 +41,7 @@ export const translate = createTranslator({
     'identity.security': '安全策略',
     'identity.refreshPermissions': '重新核对权限',
     'identity.refresh': '刷新',
-    'identity.pendingCreate': '创建结果尚未确认，已保留原请求。重试使用相同内容和幂等键。',
+    'identity.pendingCreate': '创建结果尚未确认，请核对创建结果。',
     'identity.retryCreate': '重试原创建请求',
     'identity.uncertainChange': '尚未确认{label}结果，请读取当前状态后再操作。',
     'identity.verifyCurrent': '核对当前状态',
@@ -355,8 +355,7 @@ export const translate = createTranslator({
     'identity.security': 'Security policy',
     'identity.refreshPermissions': 'Check permissions again',
     'identity.refresh': 'Refresh',
-    'identity.pendingCreate':
-      'The creation result is unconfirmed. The original request is saved. Retry with the same content and idempotency key.',
+    'identity.pendingCreate': 'The creation result is unconfirmed. Please check the result.',
     'identity.retryCreate': 'Retry original creation',
     'identity.uncertainChange':
       'The result for {label} is unconfirmed. Read the current state before continuing.',

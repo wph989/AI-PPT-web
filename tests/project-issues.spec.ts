@@ -216,6 +216,7 @@ test('资料只读、下载限制和无解析产物可见，键盘仍可查看�
   await expect(
     panel.getByText('当前账号可查看版本与就绪版本的解析片段，下载原件和解析产物需要资产下载权限。')
   ).toBeVisible()
+  await panel.getByText('版本操作', { exact: true }).click()
   await expect(panel.getByRole('button', { name: '下载原件', exact: true })).toBeDisabled()
   await expect(panel.getByText('此版本暂无可下载的解析产物。')).toBeVisible()
   await expect(panel.getByRole('button', { name: '预览解析片段', exact: true })).toBeEnabled()
@@ -706,7 +707,7 @@ test('切换资料及关闭版本列表清除原解析片段，迟到版本响�
   await panel.getByRole('button', { name: '预览解析片段' }).click()
   await expect(panel.getByText('仅属于第一份资料的正文', { exact: true })).toBeVisible()
   delayOther = true
-  await panel.getByRole('tab', { name: '文档', exact: true }).click()
+  await panel.getByRole('button', { name: '文档', exact: true }).click()
   await second.getByRole('button', { name: '查看版本', exact: true }).click()
   await expect.poll(() => !!pendingRoute).toBe(true)
   await expect(panel.getByRole('region', { name: '解析片段预览' })).toHaveCount(0)
@@ -1229,7 +1230,7 @@ test('解析预览读取确切版本并定位，检索试用区分空结果、�
   await expect(panel.getByText('收入100万元', { exact: true })).toHaveCount(0)
   // 撤权会收起资料工作区；恢复读取后重新加载资料，检索页签才会回来。
   chunkDenied = false
-  await panel.getByRole('tab', { name: '文档', exact: true }).click()
+  await panel.getByRole('button', { name: '文档', exact: true }).click()
   await panel.getByRole('button', { name: '刷新资料', exact: true }).click()
   await expect(panel.getByRole('alert')).toHaveCount(0)
   await panel.getByRole('tab', { name: '检索测试', exact: true }).click()
@@ -1390,7 +1391,10 @@ test('知识库分页和卡片视图保留身份、说明及管理入口', async
     ).toBeLessThan(500)
     await page.screenshot({ path: info.outputPath(`knowledge-cards-${width}.png`), fullPage: true })
   }
-  await page.getByRole('button', { name: '编辑知识库', exact: true }).click()
+  const menu = page.getByRole('button', { name: /的更多操作$/ }).first()
+  await menu.focus()
+  await menu.press('Enter')
+  await page.getByRole('menuitem', { name: '编辑知识库', exact: true }).press('Enter')
   await expect(page.getByLabel('知识库名称', { exact: true })).toHaveValue(knowledge.name)
 })
 

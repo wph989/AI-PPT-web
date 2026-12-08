@@ -22,6 +22,7 @@
         </Teleport>
         <Canvas class="center-body" :style="{ height: `calc(100% - ${remarkHeight + (ribbonTarget ? 0 : 40)}px)` }" />
         <Remark
+          :id="ribbonTarget ? 'editor-remarks' : undefined"
           class="center-bottom" 
           v-model:height="remarkHeight" 
           :style="{ height: `${remarkHeight}px` }"
@@ -33,6 +34,11 @@
     </div>
   </div>
 
+  <Teleport v-if="ribbonTarget" to="#editor-note-tools" defer>
+    <button type="button" class="remark-toggle" :aria-expanded="remarkHeight > 40" aria-controls="editor-remarks" @click="toggleRemark()">
+      {{ remarkHeight > 40 ? '收起备注' : '展开备注' }}
+    </button>
+  </Teleport>
   <SelectPanel v-if="showSelectPanel" />
   <SearchPanel v-if="showSearchPanel" />
   <NotesPanel v-if="showNotesPanel" />
@@ -62,7 +68,7 @@ import SearchPanel from './SearchPanel.vue'
 import NotesPanel from './NotesPanel.vue'
 import SymbolPanel from './SymbolPanel.vue'
 
-const props = defineProps<{ toolbarTarget?: string; ribbonTarget?: string; disabled?: boolean }>()
+defineProps<{ toolbarTarget?: string; ribbonTarget?: string; disabled?: boolean }>()
 const navigation = ref('slides')
 const slidesStore = useSlidesStore()
 const { slides, slideIndex } = storeToRefs(slidesStore)
@@ -75,13 +81,33 @@ const {
   showSymbolPanel,
 } = storeToRefs(mainStore)
 
-const remarkHeight = ref(props.ribbonTarget ? 80 : 40)
+const remarkHeight = ref(40)
+const expandedRemarkHeight = ref(160)
+// 收起只改变可见高度，备注编辑器及内容保持挂载，重新展开沿用用户调整值。
+function toggleRemark() {
+  if (remarkHeight.value > 40) {
+    expandedRemarkHeight.value = remarkHeight.value
+    remarkHeight.value = 40
+  }
+  else remarkHeight.value = expandedRemarkHeight.value
+}
 
 useGlobalHotkey()
 usePasteEvent()
 </script>
 
 <style lang="scss" scoped>
+.remark-toggle {
+  border: 0;
+  border-radius: 6px;
+  padding: 3px 8px;
+  background: transparent;
+  color: var(--text-secondary);
+  font-size: 15px;
+  cursor: pointer;
+  &:hover { background: var(--surface-secondary); }
+  &:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
+}
 .pptist-editor {
   height: 100%;
 }

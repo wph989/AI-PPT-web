@@ -1394,6 +1394,10 @@ test('知识库跨范围迁移、资料单行删除、版本设当前与删除�
   const verPanel = page.getByRole('region', { name: '财务白皮书 · 原件版本' })
   await verPanel
     .getByRole('row', { name: /whitepaper-v2\.pdf/ })
+    .getByText('版本操作', { exact: true })
+    .click()
+  await verPanel
+    .getByRole('row', { name: /whitepaper-v2\.pdf/ })
     .getByRole('button', { name: '设为当前版本', exact: true })
     .click()
   await expect(
@@ -1403,12 +1407,16 @@ test('知识库跨范围迁移、资料单行删除、版本设当前与删除�
   ).toBeVisible()
   await verPanel
     .getByRole('row', { name: /whitepaper-v1\.pdf/ })
+    .getByText('版本操作', { exact: true })
+    .click()
+  await verPanel
+    .getByRole('row', { name: /whitepaper-v1\.pdf/ })
     .getByRole('button', { name: '删除版本', exact: true })
     .click()
   await verPanel.getByRole('button', { name: '确认删除版本', exact: true }).click()
   await expect(verPanel.getByText('whitepaper-v1.pdf')).toHaveCount(0)
 
-  await page.getByRole('tab', { name: '文档', exact: true }).click()
+  await page.getByRole('button', { name: '关闭版本列表', exact: true }).click()
   await page.getByRole('button', { name: '删除', exact: true }).click()
   const srcDelDialog = page.getByRole('dialog', { name: '删除资料' })
   await srcDelDialog.getByLabel('我确认删除此资料，并在既有引用处移除摘录内容').check()
@@ -1429,7 +1437,6 @@ test('知识库跨范围迁移、资料单行删除、版本设当前与删除�
   await expect(policyDrawer).toBeHidden()
 
   await page.getByText('消息附件', { exact: true }).click()
-  await page.getByRole('button', { name: '选择或上传附件', exact: true }).click()
   await chooseSelectOption(page, page, '知识库范围', '团队：品牌团队')
   await chooseSelectOption(page, page, '知识库', '战略规划资料库')
   await page.getByRole('button', { name: '选择原件版本', exact: true }).click()
@@ -1461,7 +1468,8 @@ test('知识库跨范围迁移、资料单行删除、版本设当前与删除�
 
   // 4a. 卡片视图直接点击“删除”
   const cardA = page.locator('.catalog-cards article').filter({ hasText: '目录直删模板A' })
-  await cardA.getByRole('button', { name: '删除', exact: true }).click()
+  await cardA.getByRole('button', { name: /的更多操作$/ }).click()
+  await page.getByRole('menuitem', { name: '删除', exact: true }).click()
   const tplDeleteDialog = page.getByRole('dialog', { name: '删除模板', exact: true })
   await expect(tplDeleteDialog.getByText('目录直删模板A')).toBeVisible()
   await checkDesktopDialog(page, tplDeleteDialog, info, 'crud-template-delete-dialog')

@@ -31,7 +31,6 @@
     <Alert v-if="notice" tone="info" live-role="status" class="my-0">{{ notice }}</Alert>
 
     <template v-if="current">
-      <p class="text-[13px] text-muted-foreground">{{ current.description }}</p>
       <div class="flex flex-wrap items-center gap-3 text-xs text-muted-foreground">
         <Badge tone="brand">{{ translate('已保存 v') }}{{ current.revision }}</Badge>
         <span>{{ current.bindings.length }} {{ translate('个候选模型') }}</span>
@@ -90,14 +89,8 @@
             {{ translate('保存调用上限') }}
           </Button>
         </div>
-        <p class="text-xs leading-relaxed text-muted-foreground sm:col-span-2">
-          {{
-            isAuthoring
-              ? translate(
-                  '整稿创作的请求总量和执行期限由“Agent 预算”统一设置。这里设置候选范围与顺序，保存后用于新任务。'
-                )
-              : translate('分别保存上限和候选顺序。新调用固定预算，重试和未知请求计入总数。')
-          }}
+        <p class="text-supporting text-muted-foreground sm:col-span-2">
+          {{ translate('更改用于新任务。') }}
         </p>
       </Card>
 

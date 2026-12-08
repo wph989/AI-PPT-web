@@ -160,11 +160,20 @@ test('运行设置保存未知先核对，修订冲突保留草稿，桌面可�
     true
   )
   await page.evaluate(() => window.scrollTo(0, 0))
-  for (const width of [1440, 1920, 2560]) {
-    await page.setViewportSize({ width, height: 1000 })
+  for (const [width, height] of [
+    [1440, 1000],
+    [1920, 1000],
+    [2560, 1000],
+    [1440, 800],
+  ]) {
+    await page.setViewportSize({ width, height })
+    await page.evaluate(() => window.scrollTo(0, 0))
+    await expect(
+      execution.getByRole('button', { name: '保存运行参数', exact: true })
+    ).toBeInViewport({ ratio: 1 })
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
     await page.screenshot({
-      path: testInfo.outputPath(`runtime-settings-${width}.png`),
+      path: testInfo.outputPath(`runtime-settings-${width}x${height}.png`),
       fullPage: true,
     })
   }

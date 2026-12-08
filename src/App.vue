@@ -60,9 +60,6 @@
             {{ session.busy ? translate('login.connecting') : translate('login.organization') }}
             <AppIcon name="arrow" />
           </Button>
-          <p class="mt-2.5 text-[13px] text-muted-foreground">
-            {{ translate('login.organizationHint') }}
-          </p>
 
           <Alert v-if="session.error" tone="error" class="mt-4">
             {{ session.error }}

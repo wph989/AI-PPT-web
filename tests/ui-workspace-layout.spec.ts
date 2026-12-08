@@ -335,9 +335,7 @@ test('编辑模块延迟与加载失败都有主区反馈及返回入口', async
   await expect(page.getByRole('button', { name: '重新加载', exact: true })).toBeVisible()
   await page.screenshot({ path: info.outputPath('editor-module-error-1440.png') })
   await page.getByRole('button', { name: '返回工作台', exact: true }).click()
-  await expect(
-    page.getByRole('heading', { name: '开始创建新的演示文稿', exact: true })
-  ).toBeVisible()
+  await expect(page.getByRole('heading', { name: '创建演示文稿', exact: true })).toBeVisible()
 })
 
 test('完整工作区顶栏导航、长会话固定输入、资料定位和PPTist往返保留草稿', async ({ page }, info) => {
@@ -461,7 +459,6 @@ test('长文稿名与展开附件在矮桌面保留完整输入和发送区', as
   const input = page.getByLabel('消息', { exact: true })
   await input.fill('保留尚未发送的创作要求')
   await page.getByText('消息附件', { exact: true }).click()
-  await page.getByRole('button', { name: '选择或上传附件', exact: true }).click()
   await expect(page.getByLabel('知识库', { exact: true })).toBeVisible()
   for (const width of [1440, 1920, 2560]) {
     await page.setViewportSize({ width, height: 800 })
@@ -559,12 +556,9 @@ test('矮桌面附件支持Tab进入和滚动到深处，焦点轮廓完整保�
     })
     await page.screenshot({ path: info.outputPath(`${name}-1440.png`) })
   }
-  await page.locator('.message-options button[aria-expanded]').first().focus()
+  await page.getByRole('button', { name: '消息附件', exact: true }).focus()
   await page.keyboard.press('Enter')
-  await page.keyboard.press('Tab')
-  await expect(page.getByRole('button', { name: '选择或上传附件', exact: true })).toBeFocused()
-  await captureFocus('conversation-attachment-entry-focus')
-  await page.keyboard.press('Enter')
+  await expect(options).toBeFocused()
   const library = page.getByLabel('知识库', { exact: true })
   await expect(library).toBeEnabled()
   await page.keyboard.press('Tab')
@@ -586,10 +580,10 @@ test('矮桌面附件支持Tab进入和滚动到深处，焦点轮廓完整保�
 
   await page.getByRole('button', { name: '在线编辑', exact: true }).click()
   await expect(page.locator('.cloud-pptist')).toBeVisible()
-  await page.locator('.message-options button[aria-expanded]').first().focus()
-  await page.keyboard.press('Tab')
-  await expect(page.getByRole('button', { name: '收起附件选择', exact: true })).toBeFocused()
-  await captureFocus('editor-attachment-entry-focus')
+  await page.getByRole('button', { name: '消息附件', exact: true }).focus()
+  await page.keyboard.press('Enter')
+  await page.keyboard.press('Enter')
+  await expect(options).toBeFocused()
   await page.keyboard.press('Tab')
   await expect(page.getByRole('combobox', { name: '知识库范围', exact: true })).toBeFocused()
   await page.keyboard.press('Tab')

@@ -189,9 +189,7 @@ test('P10标题和封面交接确切文稿，回收站直接恢复且待处理�
       page.getByRole('heading', { level: 1, name: decks[0].title, exact: true })
     ).toBeVisible()
     await page.getByRole('button', { name: '返回工作台', exact: true }).click()
-    await expect(
-      page.getByRole('heading', { name: '开始创建新的演示文稿', exact: true })
-    ).toBeVisible()
+    await expect(page.getByRole('heading', { name: '创建演示文稿', exact: true })).toBeVisible()
   }
 })
 

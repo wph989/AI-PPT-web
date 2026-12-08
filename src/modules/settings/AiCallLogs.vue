@@ -5,13 +5,6 @@
         <h2 id="call-logs-title" class="text-base font-semibold tracking-tight text-foreground">
           {{ translate('调用记录') }}
         </h2>
-        <p class="text-[13px] text-muted-foreground">
-          {{
-            translate(
-              '查看实际请求、调用链与脱敏错误。未知用量保留为空，查询不会重新发起模型请求。'
-            )
-          }}
-        </p>
       </div>
       <div class="flex flex-wrap items-center gap-2">
         <Button
@@ -195,15 +188,12 @@
       @next="next"
     />
 
-    <p
-      class="rounded-xl border border-border bg-secondary px-4 py-2.5 text-xs leading-relaxed text-muted-foreground"
-    >
-      {{
-        translate(
-          '未知或不适用用量不显示为零，估算费用不等于最终账单。请求成功与结果是否被采用分别显示；此处不提供提示词、私有资料或完整响应正文。'
-        )
-      }}
-    </p>
+    <details class="text-supporting text-muted-foreground">
+      <summary class="w-fit cursor-pointer rounded-md">{{ translate('统计口径') }}</summary>
+      <p class="mt-2 max-w-2xl">
+        {{ translate('缺失用量显示为“—”，费用为估算值。请求成功与结果采用分别记录。') }}
+      </p>
+    </details>
 
     <AiCallDetail
       v-if="opened"

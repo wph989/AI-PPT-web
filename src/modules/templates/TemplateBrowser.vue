@@ -272,7 +272,7 @@
     </Table>
     <div
       v-else-if="renderedLayout === 'cards' && catalog.items.length"
-      class="catalog-cards grid grid-cols-1 gap-5 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 2xl:grid-cols-6"
+      class="catalog-cards grid grid-cols-[repeat(auto-fill,minmax(280px,1fr))] gap-5"
     >
       <Card
         v-for="item in catalog.items"
@@ -297,7 +297,7 @@
           <h3 class="min-w-0 m-0">
             <button
               type="button"
-              class="block w-full truncate text-left text-[15px] font-semibold tracking-[-0.01em] leading-snug text-foreground hover:text-primary disabled:text-muted-foreground disabled:cursor-not-allowed cursor-pointer transition-colors"
+              class="block w-full line-clamp-2 text-left text-[15px] font-semibold tracking-[-0.01em] leading-snug text-foreground hover:text-primary disabled:text-muted-foreground disabled:cursor-not-allowed cursor-pointer transition-colors"
               :title="item.name"
               :disabled="!!lock"
               @click="emit('preview', item, $event.currentTarget as HTMLElement)"
@@ -318,34 +318,27 @@
           >
             {{ catalogLabels(item) }}
           </p>
-          <div class="mt-auto flex flex-wrap items-center gap-1.5 pt-3">
-            <Button
-              variant="secondary"
-              size="sm"
-              :disabled="!!lock"
-              @click="emit('preview', item, $event.currentTarget as HTMLElement)"
-            >
-              {{ translate('templates.preview') }}
-            </Button>
+          <div class="mt-auto flex items-center justify-between gap-2 pt-3">
             <Button
               variant="outline"
               size="sm"
               :disabled="!!lock"
               @click="emit('versions', item, $event.currentTarget as HTMLElement)"
+              >{{ translate('templates.versions') }}</Button
             >
-              {{ translate('templates.versions') }}
-            </Button>
-            <Button
-              variant="ghost"
-              size="icon-sm"
-              class="ml-auto text-[var(--status-danger-fg)] hover:bg-[var(--status-danger-bg)] hover:text-[var(--status-danger-fg)]"
-              :aria-label="translate('templates.delete')"
-              :disabled="!!lock || !catalog.canManageTemplate(item)"
-              :title="deleteTitle(item)"
-              @click="emit('delete', item, $event.currentTarget as HTMLElement)"
-            >
-              <Trash2 class="size-4" aria-hidden="true" />
-            </Button>
+            <DropdownMenu
+              :label="translate('templates.moreActions', { name: item.name })"
+              :items="[
+                {
+                  key: 'delete',
+                  label: translate('templates.delete'),
+                  danger: true,
+                  title: deleteTitle(item),
+                  disabled: !!lock || !catalog.canManageTemplate(item),
+                },
+              ]"
+              @select="(_, trigger) => emit('delete', item, trigger)"
+            />
           </div>
         </div>
       </Card>
@@ -368,7 +361,8 @@
 <script setup lang="ts">
 import FormField from '@/components/ui/FormField.vue'
 import { computed, nextTick, ref, useId, watch } from 'vue'
-import { Trash2, X } from '@lucide/vue'
+import { X } from '@lucide/vue'
+import DropdownMenu from '@/components/ui/DropdownMenu.vue'
 import type { Template } from '@aippt/protocol/types'
 import Alert from '@/components/ui/Alert.vue'
 import Badge from '@/components/ui/Badge.vue'

@@ -94,7 +94,6 @@
         </div>
 
         <TemplateEntry @browse="emit('browseTemplates')" />
-        <slot name="extra-actions" />
       </div>
 
       <div class="flex items-center gap-3 shrink-0">

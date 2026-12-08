@@ -2,6 +2,7 @@ import { createTranslator, useLocale as useBaseLocale } from '../i18n'
 
 export const translate = createTranslator({
   'zh-CN': {
+    'exports.versionDetails': '版本详情',
     'exports.snapshotMismatch': '保存版本或正文摘要不一致，已停止导出。',
     'exports.permissionChanged': '页面或导出权限已变化。',
     'exports.receiptMismatch': '导出受理回执身份不一致。',
@@ -39,8 +40,7 @@ export const translate = createTranslator({
     'exports.verifyPublication': '核对发布状态',
     'exports.cancelExport': '取消导出',
     'exports.endExport': '结束本次导出',
-    'exports.retainedExport':
-      '关闭后保留原请求和已生成文件。后台发布成功后才可从导出历史下载；取消或失败后不会采用迟到文件。',
+    'exports.retainedExport': '关闭后可继续导出。发布完成后可在历史记录中下载。',
     'exports.processingOriginal': '正在处理原导出请求…',
     'exports.loadingVersions': '正在读取保存版本…',
     'exports.createCloud': '创建云端独立文稿',
@@ -180,7 +180,7 @@ export const translate = createTranslator({
     'exports.otherRecordCleared': '已清除另一份本地导入记录，可重新上传当前文件。',
     'exports.clearRecordFailed': '清除导入恢复记录失败。',
     'exports.invalidRecovery': '云端导入恢复记录无效。',
-    'exports.recordCount': '已显示 {count} 条授权记录',
+    'exports.recordCount': '{count} 条记录',
     'exports.pageCount': '共 {count} 页',
     'exports.filesOnPage': '本页 {count} 份文件',
     'exports.filesTotal': '共 {count} 份文件',
@@ -189,6 +189,7 @@ export const translate = createTranslator({
     'exports.filename': '演示文稿-{id}.pptx',
   },
   'en-US': {
+    'exports.versionDetails': 'Version details',
     'exports.snapshotMismatch':
       'Export stopped because the saved version or content checksum does not match.',
     'exports.permissionChanged': 'Your page or export permissions have changed.',

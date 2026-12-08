@@ -22,8 +22,15 @@
         {{ translate('正在读取') }}{{ setting.noun }}…
       </p>
       <!-- 读到当前值之前不摆出一张空表单。 -->
-      <form v-if="setting.data && setting.draft" class="space-y-5" @submit.prevent="setting.save()">
-        <fieldset :disabled="!setting.editable" class="min-w-0 space-y-4">
+      <form
+        v-if="setting.data && setting.draft"
+        class="flex min-h-0 flex-col gap-4"
+        @submit.prevent="setting.save()"
+      >
+        <fieldset
+          :disabled="!setting.editable"
+          class="min-w-0 max-h-[max(200px,calc(100dvh-560px))] overflow-y-auto overscroll-contain space-y-4 pr-3 pb-2"
+        >
           <legend class="sr-only">{{ legend }}</legend>
           <slot
             :draft="setting.draft"
@@ -33,7 +40,9 @@
             :disabled="!setting.editable"
           />
         </fieldset>
-        <div class="flex flex-wrap items-center gap-2.5 pt-1">
+        <div
+          class="-mx-6 -mb-6 flex flex-wrap items-center gap-2.5 border-t border-border bg-card px-6 py-3"
+        >
           <Button
             v-if="setting.manageable"
             type="submit"

@@ -1,5 +1,12 @@
 <template>
-  <Sheet labelledby="knowledge-editor-title" :aria-busy="busy" @dismiss="close">
+  <component
+    :is="knowledgeId ? Sheet : Dialog"
+    labelledby="knowledge-editor-title"
+    :aria-busy="busy"
+    :close-disabled="busy || unknown"
+    :close-on-outside="false"
+    @dismiss="close"
+  >
     <div class="space-y-5">
       <header class="flex items-start justify-between gap-4 border-b border-border pb-4">
         <div>
@@ -132,7 +139,7 @@
         </div>
       </form>
     </div>
-  </Sheet>
+  </component>
 </template>
 <script setup lang="ts">
 import { DialogTitle } from 'reka-ui'
@@ -146,6 +153,7 @@ import FormField from '@/components/ui/FormField.vue'
 import Input from '@/components/ui/Input.vue'
 import Select from '@/components/ui/Select.vue'
 import Sheet from '@/components/ui/Sheet.vue'
+import Dialog from '@/components/ui/Dialog.vue'
 import Textarea from '@/components/ui/Textarea.vue'
 import LoadMoreButton from '../ui/LoadMoreButton.vue'
 import { api, ApiError, isForbidden, isOutcomeUnknown, isAccessDenied } from '../shared/api'

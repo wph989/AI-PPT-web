@@ -1,9 +1,9 @@
 <template>
   <section
-    class="system-console mx-auto w-full max-w-[1680px] px-[var(--workspace-gutter)] py-8 space-y-6"
+    class="system-console mx-auto w-full max-w-[1680px] px-[var(--workspace-gutter)] py-5 space-y-4"
     aria-labelledby="console-title"
   >
-    <PageHeader id="console-title" :title="translate('console.title')" />
+    <PageHeader class="mb-3" id="console-title" :title="translate('console.title')" />
 
     <Tabs
       :model-value="activeTab"
@@ -13,10 +13,11 @@
       @tab-change="switchSection($event as ConsoleSection)"
     />
 
-    <div class="console-body pt-1">
+    <div class="console-body">
       <!-- 切换后台分区时保留内部缓存，收起的定时草稿仍可继续编辑。 -->
       <div v-show="activeTab === 'tasks'" class="console-tasks-hub space-y-5">
         <ToggleGroup
+          v-if="taskViews.length > 1"
           :model-value="section"
           :items="taskViews"
           :label="translate('console.taskViews')"

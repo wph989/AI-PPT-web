@@ -2,7 +2,7 @@
   <div ref="overview" class="deck-overview space-y-5">
     <div class="flex flex-wrap items-center justify-between gap-4">
       <div class="flex items-baseline gap-2.5 min-w-0">
-        <slot name="heading"
+        <slot name="heading" :status="status" :query="query"
           ><h2 id="library-title" class="text-lg font-semibold">
             {{ translate('decks.all') }}
           </h2></slot
@@ -550,6 +550,7 @@ import { deckStatusLabels, useDeckList } from './use-deck-list'
 const emit = defineEmits<{
   downloads: []
   open: [deckId: string, saveVersion?: boolean]
+  filterContext: [active: boolean]
   chooseImport: [event: MouseEvent]
 }>()
 
@@ -600,6 +601,11 @@ const {
   nextCursor,
   page,
 } = list
+watch(
+  [query, status],
+  ([term, selectedStatus]) => emit('filterContext', !!term || !!selectedStatus),
+  { immediate: true }
+)
 const actions = useDeckActions({
   ownerId: list.ownerId,
   canRead,

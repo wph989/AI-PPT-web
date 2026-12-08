@@ -161,7 +161,7 @@ test('功能首次读取失败后重试初始化绑定和预算，后续读取�
   await expect(panel(page).getByRole('button', { name: '移除 主模型' })).toBeVisible()
   await expect(panel(page).getByLabel('最多尝试不同可用候选')).toHaveValue('2')
   await expect(panel(page).getByLabel('逻辑调用请求总上限')).toHaveCount(0)
-  await expect(panel(page)).toContainText('由“Agent 预算”统一设置')
+  await expect(panel(page)).toContainText('更改用于新任务。')
   await panel(page).getByRole('button', { name: '保存完整绑定顺序' }).click()
   await expect(panel(page).getByRole('status')).toContainText('完整绑定顺序已保存')
   // 最新快照撤销模型授权后，草稿行必须同步服务端元数据。

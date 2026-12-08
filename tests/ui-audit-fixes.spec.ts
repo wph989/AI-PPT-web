@@ -161,7 +161,7 @@ test('位置在刷新及前后退后恢复，并按新会话重新读取授权�
   await expect(page.getByRole('heading', { name: workspace.deck.title, exact: true })).toBeVisible()
   expect(reads.length).toBeGreaterThan(before)
   await page.goBack()
-  await expect(page.getByRole('heading', { name: '开始创建新的演示文稿' })).toBeVisible()
+  await expect(page.getByRole('heading', { name: '创建演示文稿' })).toBeVisible()
   await page.goForward()
   await expect(page.getByRole('heading', { name: workspace.deck.title, exact: true })).toBeVisible()
 })

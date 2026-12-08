@@ -28,8 +28,12 @@
                   : field.label
               "
               required
-              :description="`${translate('当前值：')}${current[field.key]}${field.unit ? ` ${field.unit}` : ''}`"
-              class="rounded-xl border border-border bg-secondary/50 p-3"
+              :description="
+                current[field.key] !== draft[field.key]
+                  ? `${translate('当前值：')}${current[field.key]}${field.unit ? ` ${field.unit}` : ''}`
+                  : undefined
+              "
+              class="max-w-64"
             >
               <template #default="{ describedBy }">
                 <Input

@@ -2,6 +2,9 @@ import { createTranslator, useLocale as useBaseLocale } from '../i18n'
 
 export const translate = createTranslator({
   'zh-CN': {
+    'knowledge.detail.versionActions': '版本操作',
+    'knowledge.moreActions': '{name}的更多操作',
+    'knowledge.detail.noDocuments': '暂无资料',
     'knowledge.detail.citationValid': '当前引用有效',
     'knowledge.detail.citationReview': '待复核：正文或证据已变化',
     'knowledge.detail.citationRemoved': '来源已移除',
@@ -96,8 +99,8 @@ export const translate = createTranslator({
     'knowledge.detail.replaceSelected': '替换所选图片',
     'knowledge.detail.insertSelected': '插入所选页面',
     'knowledge.detail.continueImageSearch': '继续搜索配图',
-    'knowledge.detail.imageReplaced': '已替换图片并登记正式资产引用，原位置和尺寸已保留。',
-    'knowledge.detail.imageInserted': '已插入页面并登记正式资产引用，可在在线编辑中调整图片。',
+    'knowledge.detail.imageReplaced': '图片已替换，原位置和尺寸已保留。',
+    'knowledge.detail.imageInserted': '图片已插入。',
     'knowledge.detail.replacementUnknown': '原替换结果待核对，请核对原图片替换。',
     'knowledge.detail.insertionUnknown': '原插入结果待核对，请核对原图片插入。',
     'knowledge.detail.assetWithoutInsertion':
@@ -639,6 +642,9 @@ export const translate = createTranslator({
     '· 片段': '· 片段',
   },
   'en-US': {
+    'knowledge.detail.versionActions': 'Version actions',
+    'knowledge.moreActions': 'More actions for {name}',
+    'knowledge.detail.noDocuments': 'No documents',
     'knowledge.detail.citationValid': 'Citation is valid',
     'knowledge.detail.citationReview': 'Review required: content or evidence changed',
     'knowledge.detail.citationRemoved': 'Source removed',

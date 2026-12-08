@@ -2,6 +2,11 @@ import { createTranslator, useLocale as useBaseLocale } from '../i18n'
 
 export const translate = createTranslator({
   'zh-CN': {
+    'workbench.hideCreation': '收起创建',
+    'workbench.showCreation': '创建文稿',
+    'workbench.trashTitle': '回收站',
+    'workbench.archiveTitle': '归档文稿',
+    'workbench.searchResults': '搜索结果',
     'decks.revision': '修订 {revision}',
     'decks.ownerMismatch': '返回文稿与当前账号不一致。',
     'decks.invalidCreateRecord': '创建请求记录无效',
@@ -222,6 +227,11 @@ export const translate = createTranslator({
     'decks.addSourcesSelected': '挂接资料（已选 {count}）',
   },
   'en-US': {
+    'workbench.hideCreation': 'Hide creation',
+    'workbench.showCreation': 'Create presentation',
+    'workbench.trashTitle': 'Trash',
+    'workbench.archiveTitle': 'Archived presentations',
+    'workbench.searchResults': 'Search results',
     'decks.revision': 'Revision {revision}',
     'decks.ownerMismatch': 'The presentation does not belong to this account.',
     'decks.invalidCreateRecord': 'The saved creation request is invalid.',

@@ -35,12 +35,10 @@
       </p>
 
       <div class="flex items-center justify-between gap-2">
+        <h3 class="text-subtitle font-semibold">{{ translate('exports.history') }}</h3>
         <Button variant="outline" size="sm" :disabled="records.busy" @click="refresh">{{
           translate('exports.refreshHistory')
         }}</Button>
-        <span class="text-xs text-muted-foreground tabular-nums">{{
-          translate('exports.recordCount', { count: records.items.length })
-        }}</span>
       </div>
 
       <p v-if="records.busy" role="status" class="text-xs text-muted-foreground">
@@ -53,11 +51,13 @@
         {{ cancelNotice }}
       </p>
 
-      <EmptyState
+      <p
         v-if="!records.busy && !records.error && !records.items.length"
         role="status"
-        :title="translate('exports.noHistory')"
-      />
+        class="py-3 text-supporting text-muted-foreground"
+      >
+        {{ translate('exports.noHistory') }}
+      </p>
 
       <ol v-if="records.items.length" class="space-y-3">
         <li
@@ -79,16 +79,6 @@
             </Badge>
           </div>
           <dl class="grid grid-cols-2 sm:grid-cols-3 gap-3 text-xs">
-            <div>
-              <dt class="text-muted-foreground">{{ translate('exports.versionScope') }}</dt>
-              <dd class="mt-0.5 text-foreground">
-                {{
-                  item.isHistorical
-                    ? translate('exports.historicalSnapshot')
-                    : translate('exports.currentVersion')
-                }}
-              </dd>
-            </div>
             <div>
               <dt class="text-muted-foreground">{{ translate('exports.contents') }}</dt>
               <dd class="mt-0.5 tabular-nums text-foreground">
@@ -177,7 +167,6 @@ import Alert from '@/components/ui/Alert.vue'
 import Badge from '@/components/ui/Badge.vue'
 import Button from '@/components/ui/Button.vue'
 import Dialog from '@/components/ui/Dialog.vue'
-import EmptyState from '@/components/ui/EmptyState.vue'
 import { useSession } from '../identity/session'
 import { api } from '../shared/api'
 import { useAppendList } from '../shared/cursor-list'

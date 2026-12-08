@@ -81,34 +81,6 @@
             <div class="space-y-1.5">
               <div class="flex flex-wrap items-center gap-1.5">
                 <Button
-                  variant="outline"
-                  size="sm"
-                  :disabled="downloading || !canDownload"
-                  :title="
-                    canDownload
-                      ? translate('knowledge.detail.downloadOriginal')
-                      : translate('knowledge.detail.originalDownloadPermission')
-                  "
-                  @click="download(version.assetId)"
-                >
-                  {{ translate('knowledge.detail.downloadOriginal') }}
-                </Button>
-                <Button
-                  variant="outline"
-                  size="sm"
-                  :disabled="downloading || !canDownload || !version.parseArtifactAssetId"
-                  :title="
-                    !canDownload
-                      ? translate('knowledge.detail.artifactDownloadPermission')
-                      : version.parseArtifactAssetId
-                        ? translate('knowledge.detail.downloadArtifact')
-                        : translate('knowledge.detail.noArtifact')
-                  "
-                  @click="download(version.parseArtifactAssetId!)"
-                >
-                  {{ translate('knowledge.detail.downloadArtifact') }}
-                </Button>
-                <Button
                   variant="secondary"
                   size="sm"
                   :disabled="!canRead || version.state !== 'ready'"
@@ -123,59 +95,97 @@
                 >
                   {{ translate('knowledge.detail.previewChunks') }}
                 </Button>
-                <Button
-                  v-if="canManage"
-                  variant="outline"
-                  size="sm"
-                  :disabled="busyAction || version.state !== 'ready' || version.active"
-                  :title="
-                    version.active
-                      ? translate('knowledge.detail.alreadyActiveVersion')
-                      : version.state !== 'ready'
-                        ? translate('knowledge.detail.readyVersionRequired')
-                        : translate('knowledge.detail.activateVersionHint')
-                  "
-                  @click="activateVersion(version)"
-                >
-                  {{ translate('knowledge.detail.activateVersion') }}
-                </Button>
-                <template v-if="canManage && version.state !== 'deleted'">
-                  <template v-if="confirmDeleteId === version.id">
+                <details class="group relative">
+                  <summary
+                    class="cursor-pointer rounded-md px-3 py-2 text-control text-muted-foreground hover:bg-secondary"
+                  >
+                    {{ translate('knowledge.detail.versionActions') }}
+                  </summary>
+                  <div class="mt-2 flex flex-wrap items-center gap-2 border-t border-border pt-2">
                     <Button
-                      variant="destructive"
+                      variant="outline"
                       size="sm"
-                      :disabled="busyAction"
-                      @click="removeVersion(version)"
+                      :disabled="downloading || !canDownload"
+                      :title="
+                        canDownload
+                          ? translate('knowledge.detail.downloadOriginal')
+                          : translate('knowledge.detail.originalDownloadPermission')
+                      "
+                      @click="download(version.assetId)"
                     >
-                      {{ translate('knowledge.detail.confirmDeleteVersion') }}
+                      {{ translate('knowledge.detail.downloadOriginal') }}
                     </Button>
                     <Button
                       variant="outline"
                       size="sm"
-                      :disabled="busyAction"
-                      @click="confirmDeleteId = ''"
+                      :disabled="downloading || !canDownload || !version.parseArtifactAssetId"
+                      :title="
+                        !canDownload
+                          ? translate('knowledge.detail.artifactDownloadPermission')
+                          : version.parseArtifactAssetId
+                            ? translate('knowledge.detail.downloadArtifact')
+                            : translate('knowledge.detail.noArtifact')
+                      "
+                      @click="download(version.parseArtifactAssetId!)"
                     >
-                      {{ translate('knowledge.detail.cancel') }}
+                      {{ translate('knowledge.detail.downloadArtifact') }}
                     </Button>
-                  </template>
-                  <Button
-                    v-else
-                    variant="ghost"
-                    size="sm"
-                    class="text-destructive hover:bg-destructive/10 hover:text-destructive"
-                    :disabled="busyAction || version.active || versions.items.length <= 1"
-                    :title="
-                      version.active
-                        ? translate('knowledge.detail.activeVersionDeleteBlocked')
-                        : versions.items.length <= 1
-                          ? translate('knowledge.detail.lastVersionDeleteBlocked')
-                          : translate('knowledge.detail.deleteVersionHint')
-                    "
-                    @click="confirmDeleteId = version.id"
-                  >
-                    {{ translate('knowledge.detail.deleteVersion') }}
-                  </Button>
-                </template>
+
+                    <Button
+                      v-if="canManage"
+                      variant="outline"
+                      size="sm"
+                      :disabled="busyAction || version.state !== 'ready' || version.active"
+                      :title="
+                        version.active
+                          ? translate('knowledge.detail.alreadyActiveVersion')
+                          : version.state !== 'ready'
+                            ? translate('knowledge.detail.readyVersionRequired')
+                            : translate('knowledge.detail.activateVersionHint')
+                      "
+                      @click="activateVersion(version)"
+                    >
+                      {{ translate('knowledge.detail.activateVersion') }}
+                    </Button>
+                    <template v-if="canManage && version.state !== 'deleted'">
+                      <template v-if="confirmDeleteId === version.id">
+                        <Button
+                          variant="destructive"
+                          size="sm"
+                          :disabled="busyAction"
+                          @click="removeVersion(version)"
+                        >
+                          {{ translate('knowledge.detail.confirmDeleteVersion') }}
+                        </Button>
+                        <Button
+                          variant="outline"
+                          size="sm"
+                          :disabled="busyAction"
+                          @click="confirmDeleteId = ''"
+                        >
+                          {{ translate('knowledge.detail.cancel') }}
+                        </Button>
+                      </template>
+                      <Button
+                        v-else
+                        variant="ghost"
+                        size="sm"
+                        class="text-destructive hover:bg-destructive/10 hover:text-destructive"
+                        :disabled="busyAction || version.active || versions.items.length <= 1"
+                        :title="
+                          version.active
+                            ? translate('knowledge.detail.activeVersionDeleteBlocked')
+                            : versions.items.length <= 1
+                              ? translate('knowledge.detail.lastVersionDeleteBlocked')
+                              : translate('knowledge.detail.deleteVersionHint')
+                        "
+                        @click="confirmDeleteId = version.id"
+                      >
+                        {{ translate('knowledge.detail.deleteVersion') }}
+                      </Button>
+                    </template>
+                  </div>
+                </details>
               </div>
               <small
                 v-if="!version.parseArtifactAssetId"

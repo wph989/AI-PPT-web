@@ -283,7 +283,7 @@ async function fixture(
     )
   })
   await page.goto('/')
-  await expect(page.getByRole('heading', { name: '开始创建新的演示文稿' })).toBeVisible()
+  await expect(page.getByRole('heading', { name: '创建演示文稿' })).toBeVisible()
   return { creates, policies, messages }
 }
 test('首页资料模态窗口内可用鼠标和键盘切换每页条数', async ({ page }, info) => {

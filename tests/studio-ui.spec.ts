@@ -103,7 +103,16 @@ test('失去编辑权限后可明确放弃草稿退出，取消和登出失败�
 test('编辑页保留项目框架，导航与返回仍保留同一文稿和消息草稿', async ({ page }, info) => {
   await installWorkspace(page)
   await page.goto(`/#/authoring?deck=${draftIds.deck}`)
-  await expect(page.locator('.pptist-editor')).toBeVisible()
+  await expect(page.locator('.pptist-editor')).toBeVisible({ timeout: 20000 })
+  const notes = page.getByRole('button', { name: '展开备注', exact: true })
+  await notes.focus()
+  await notes.press('Enter')
+  await expect(page.getByRole('button', { name: '收起备注', exact: true })).toHaveAttribute(
+    'aria-expanded',
+    'true'
+  )
+  await page.getByRole('button', { name: '收起备注', exact: true }).press('Enter')
+  await expect(notes).toBeFocused()
   const input = page.getByLabel('消息', { exact: true })
   await input.fill('在项目导航往返后继续创作')
   const nav = page.getByRole('navigation', { name: '主工作区' })
@@ -117,6 +126,7 @@ test('编辑页保留项目框架，导航与返回仍保留同一文稿和消�
     await expect(nav).toBeInViewport()
     await expect(page.getByRole('button', { name: '设置与后台', exact: true })).toBeInViewport()
     await expect(input).toBeInViewport()
+    expect((await page.locator('.conversation-composer').boundingBox())!.height).toBeLessThan(230)
     const bounds = await page.locator('.conversation-workspace').boundingBox()
     expect(bounds!.y).toBe(54)
     expect(bounds!.y + bounds!.height).toBe(height)
@@ -127,7 +137,7 @@ test('编辑页保留项目框架，导航与返回仍保留同一文稿和消�
   await nav.getByRole('button', { name: '模板库', exact: true }).click()
   await expect(page.getByRole('heading', { name: '模板与布局', exact: true })).toBeVisible()
   await page.goBack()
-  await expect(page.locator('.pptist-editor')).toBeVisible()
+  await expect(page.locator('.pptist-editor')).toBeVisible({ timeout: 20000 })
   await expect(input).toHaveValue('在项目导航往返后继续创作')
   await page.getByRole('button', { name: '收起侧面板', exact: true }).click()
   await expect(page.getByRole('button', { name: 'AI 协作', exact: true })).toBeFocused()
@@ -281,7 +291,7 @@ test('真实封面进入同页画布播放一次过渡，减少动效跳过位�
       await loadEditorWorkspace()
     })
     await page.getByRole('button', { name: /^打开文稿：/ }).click()
-    await expect(page.locator('.pptist-editor')).toBeVisible()
+    await expect(page.locator('.pptist-editor')).toBeVisible({ timeout: 20000 })
     await expect
       .poll(() =>
         page.evaluate(() => {

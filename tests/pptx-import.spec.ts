@@ -344,9 +344,7 @@ test('只读账号从文稿列表共用入口本地打开PPTX，关闭后返回�
   await dialog.getByRole('button', { name: '关闭本地文稿' }).click()
   await expect(dialog).not.toBeVisible()
   await expect(trigger).toBeFocused()
-  await expect(
-    page.getByRole('heading', { name: '开始创建新的演示文稿', exact: true })
-  ).toBeVisible()
+  await expect(page.getByRole('heading', { name: '创建演示文稿', exact: true })).toBeVisible()
   expect(writes).toEqual([])
   expect(errors).toEqual([])
 })

@@ -109,7 +109,7 @@ async function fixture(
     await route.fulfill(protocolResponse({ status, json: data }))
   })
   await page.goto('/')
-  await expect(page.getByRole('heading', { name: '开始创建新的演示文稿' })).toBeVisible()
+  await expect(page.getByRole('heading', { name: '创建演示文稿' })).toBeVisible()
   return { creates, patches }
 }
 async function selectAction(page: Page, label: string) {
@@ -137,7 +137,7 @@ for (const mode of ['503', 'invalid'] as const) {
     await page.getByRole('button', { name: '空白文稿', exact: true }).click()
     await expect(page.getByLabel('文稿名称')).toHaveValue('新季度计划')
     await page.getByRole('button', { name: '核对上次创建', exact: true }).click()
-    await expect(page.getByRole('heading', { name: '开始创建新的演示文稿' })).toBeVisible()
+    await expect(page.getByRole('heading', { name: '创建演示文稿' })).toBeVisible()
     await expect(page.getByRole('heading', { name: '新季度计划', exact: true })).toBeVisible()
     expect(f.creates).toHaveLength(2)
     expect(f.creates[1]).toEqual(f.creates[0])

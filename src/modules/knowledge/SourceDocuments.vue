@@ -30,12 +30,26 @@
           </Button>
         </div>
       </header>
-      <nav :aria-label="translate('knowledge.detail.knowledgeWorkspace')">
+      <nav
+        v-if="activeTab !== 'details'"
+        :aria-label="translate('knowledge.detail.knowledgeWorkspace')"
+      >
         <Tabs
-          v-model="activeTab"
+          :model-value="activeTab"
+          @tab-change="activeTab = $event"
           :items="workspaceTabItems"
           :aria-label="translate('knowledge.detail.knowledgeWorkspace')"
         />
+      </nav>
+      <nav
+        v-else
+        class="flex items-center gap-2 text-control"
+        :aria-label="translate('knowledge.detail.documentDetails')"
+      >
+        <Button variant="link" size="sm" @click="closeVersions">{{
+          translate('knowledge.detail.documents')
+        }}</Button>
+        <span aria-hidden="true">/</span><span class="truncate">{{ versionSource?.title }}</span>
       </nav>
     </div>
     <Card class="source-workspace-content min-w-0 space-y-5 p-6">
@@ -289,12 +303,6 @@ const workspaceTabs = [
     key: 'documents',
     get label() {
       return translate('knowledge.detail.documents')
-    },
-  },
-  {
-    key: 'details',
-    get label() {
-      return translate('knowledge.detail.documentDetails')
     },
   },
   {

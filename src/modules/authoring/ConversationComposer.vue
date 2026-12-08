@@ -10,69 +10,43 @@
     "
   >
     <form
-      :class="cn('flex flex-col min-h-0 w-full gap-2.5', !compact && 'mx-auto max-w-[740px]')"
+      :class="cn('flex flex-col min-h-0 w-full gap-2', !compact && 'mx-auto max-w-[740px]')"
       @submit.prevent.self="emit('send')"
     >
-      <div class="composer-options min-h-0 overflow-y-auto overscroll-contain space-y-2">
-        <div class="flex flex-wrap items-center gap-2">
-          <Button
-            id="conversation-knowledge-trigger"
-            variant="outline"
-            size="sm"
-            class="max-w-full whitespace-normal text-left"
-            :disabled="locked || !canEditDocument || taskRunning"
-            :title="
-              taskRunning
-                ? translate('本轮正在使用已选来源，完成后可更改知识库')
-                : translate('选择生成PPT时使用的知识库')
-            "
-            @click="emit('openKnowledge')"
-          >
-            <AppIcon name="book" />
-            <span :key="knowledgeCount" class="studio-status-text">{{
-              knowledgeCount
-                ? translate('知识库 · 已选 {value1} 个', { value1: knowledgeCount })
-                : translate('选择知识库')
-            }}</span>
-          </Button>
-          <span
-            v-if="templateSelection"
-            class="inline-flex items-center gap-1.5 text-xs text-muted-foreground"
-            role="status"
-          >
-            <Badge tone="brand" effect="outline">
-              {{ translate('待应用模板 ·') }}
-              {{ templateSelection.workspaceId ? translate('团队模板') : translate('个人模板') }}
-            </Badge>
-            <Button variant="link" size="sm" :disabled="locked" @click="emit('clearTemplate')">
-              {{ translate('清除') }}
-            </Button>
-          </span>
+      <div class="min-h-0 overflow-y-auto overscroll-contain space-y-2">
+        <div
+          v-show="attachmentsOpen"
+          :id="attachmentsId"
+          ref="attachmentsPanel"
+          tabindex="-1"
+          class="composer-options focus:outline-none max-h-[32vh] overflow-y-auto rounded-lg border border-border bg-card p-3"
+        >
+          <ConversationAttachments
+            v-if="attachmentsVisited"
+            :model-value="attachments"
+            :disabled="locked"
+            initially-open
+            @update:model-value="emit('update:attachments', $event)"
+          />
         </div>
-
-        <Accordion v-model="optionsOpen" class="message-options border-border bg-secondary/55">
-          <AccordionItem value="attachments">
-            <template #title>
-              <span class="text-xs font-medium text-foreground">
-                {{ translate('消息附件')
-                }}<span v-if="attachments.length">
-                  {{ translate('attachments.count', { count: attachments.length }) }}</span
-                >
-              </span>
-            </template>
-            <ConversationAttachments
-              :model-value="attachments"
-              :disabled="locked"
-              @update:model-value="emit('update:attachments', $event)"
-            />
-          </AccordionItem>
-        </Accordion>
+        <span
+          v-if="templateSelection"
+          class="inline-flex items-center gap-1.5 text-xs text-muted-foreground"
+          role="status"
+        >
+          <Badge tone="brand" effect="outline">
+            {{ translate('待应用模板 ·') }}
+            {{ templateSelection.workspaceId ? translate('团队模板') : translate('个人模板') }}
+          </Badge>
+          <Button variant="link" size="sm" :disabled="locked" @click="emit('clearTemplate')">
+            {{ translate('清除') }}
+          </Button>
+        </span>
       </div>
-
       <div
         :class="
           cn(
-            'rounded-2xl border border-input bg-card p-2.5 focus-within:border-primary/70 focus-within:ring-[3px] focus-within:ring-primary/12 transition-[border-color,box-shadow] duration-[160ms] ease-[var(--ease-apple)] space-y-2',
+            'rounded-2xl border border-input bg-card p-2.5 focus-within:border-primary/70 focus-within:ring-[3px] focus-within:ring-primary/12 space-y-2',
             !compact && 'shadow-[0_4px_20px_rgba(0,0,0,0.06),0_1px_3px_rgba(0,0,0,0.04)]'
           )
         "
@@ -82,22 +56,51 @@
           id="conversation-input"
           v-model="draftText"
           class="composer-input border-0 bg-transparent p-1.5 shadow-none hover:border-0 focus-visible:ring-0 focus-visible:border-0 disabled:bg-transparent"
-          :rows="compact ? 3 : 3"
+          :rows="2"
+          :autosize="{ minRows: 2, maxRows: compact ? 5 : 7 }"
           :maxlength="20000"
           :disabled="locked"
-          :placeholder="translate('告诉我你想做什么，例如：用所选知识库生成一份产品介绍PPT')"
+          :placeholder="translate('描述创作或修改要求…')"
+          :aria-describedby="shortcutId"
           @keydown="keydown"
         />
         <div
-          class="flex flex-wrap items-center justify-between gap-2 px-1 pt-1.5 border-t border-border/75"
+          class="flex flex-wrap items-center justify-between gap-1 border-t border-border/75 pt-2"
         >
-          <span class="text-supporting text-muted-foreground">{{
-            translate('Enter 发送 · Shift+Enter 换行')
-          }}</span>
-          <div class="flex items-center gap-2">
-            <span v-if="!canWrite" class="text-xs text-muted-foreground">
-              {{ translate('当前账号没有创作或模型使用权限。') }}
-            </span>
+          <div class="flex min-w-0 flex-wrap items-center gap-1">
+            <Button
+              id="conversation-knowledge-trigger"
+              variant="ghost"
+              size="sm"
+              class="max-w-full whitespace-normal text-left"
+              :disabled="locked || !canEditDocument || taskRunning"
+              :title="
+                taskRunning
+                  ? translate('本轮正在使用已选来源，完成后可更改知识库')
+                  : translate('选择生成PPT时使用的知识库')
+              "
+              @click="emit('openKnowledge')"
+            >
+              <AppIcon name="book" />
+              <span :key="knowledgeCount" class="studio-status-text">{{
+                knowledgeCount
+                  ? translate('知识库 · 已选 {value1} 个', { value1: knowledgeCount })
+                  : translate('选择知识库')
+              }}</span>
+            </Button>
+            <Button
+              variant="ghost"
+              size="sm"
+              :disabled="locked"
+              :aria-expanded="attachmentsOpen"
+              :aria-controls="attachmentsId"
+              @click="toggleAttachments"
+            >
+              <AppIcon name="plus" /><span>{{ translate('消息附件') }}</span
+              ><span v-if="attachments.length" class="tabular-nums">{{ attachments.length }}</span>
+            </Button>
+          </div>
+          <div class="ml-auto flex items-center gap-2">
             <Button
               v-if="pending"
               size="sm"
@@ -124,6 +127,12 @@
             </Button>
           </div>
         </div>
+        <p :id="shortcutId" :class="compact ? 'sr-only' : 'text-supporting text-muted-foreground'">
+          {{ translate('Enter 发送 · Shift+Enter 换行') }}
+        </p>
+        <p v-if="!canWrite" class="text-supporting text-muted-foreground">
+          {{ translate('当前账号没有创作或模型使用权限。') }}
+        </p>
       </div>
     </form>
   </div>
@@ -131,9 +140,7 @@
 <script setup lang="ts">
 import { translate } from './messages'
 
-import { computed, ref } from 'vue'
-import Accordion from '@/components/ui/Accordion.vue'
-import AccordionItem from '@/components/ui/AccordionItem.vue'
+import { computed, nextTick, ref, useId } from 'vue'
 import Badge from '@/components/ui/Badge.vue'
 import Button from '@/components/ui/Button.vue'
 import Textarea from '@/components/ui/Textarea.vue'
@@ -166,7 +173,21 @@ const emit = defineEmits<{
   clearTemplate: []
 }>()
 const locked = computed(() => props.pending || props.sending)
-const optionsOpen = ref<string[]>([])
+// 选择区首次展开才读取，之后仅隐藏，保留上传与核对状态。
+const attachmentsOpen = ref(false),
+  attachmentsVisited = ref(false)
+const attachmentsId = useId(),
+  shortcutId = useId()
+const attachmentsPanel = ref<HTMLElement>()
+async function toggleAttachments() {
+  attachmentsVisited.value = true
+  attachmentsOpen.value = !attachmentsOpen.value
+  // 展开后先把焦点交给选择区，Tab可以按内容顺序进入首个可用控件。
+  if (attachmentsOpen.value) {
+    await nextTick()
+    attachmentsPanel.value?.focus()
+  }
+}
 const draftText = computed({
   get: () => props.draft,
   set: (value) => emit('update:draft', value),

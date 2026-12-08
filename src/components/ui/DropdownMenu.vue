@@ -29,6 +29,7 @@
             v-for="item in items"
             :key="item.key"
             :disabled="item.disabled"
+            :title="item.title"
             :class="
               cn(
                 'relative flex cursor-pointer select-none items-center gap-2 rounded-md px-2.5 py-1.5 text-control outline-none transition-colors data-[highlighted]:bg-accent data-[highlighted]:text-foreground data-[disabled]:pointer-events-none data-[disabled]:opacity-45',
@@ -61,6 +62,7 @@ export type MenuAction = {
   key: string
   label: string
   disabled?: boolean
+  title?: string
   danger?: boolean
 }
 

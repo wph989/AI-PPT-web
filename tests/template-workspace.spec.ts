@@ -373,7 +373,7 @@ test('PPTist在线调整模板并保存新版本，丢失回执刷新后复用�
   const f = await setup(page, '16:9', false, true)
   const errors: string[] = []
   page.on('pageerror', (value) => errors.push(value.message))
-  await page.getByRole('button', { name: '在线预览', exact: true }).click()
+  await page.getByRole('button', { name: '在线预览: 年度经营品牌模板', exact: true }).click()
   let dialog = page.getByRole('region', { name: '年度经营品牌模板' })
   await dialog.getByRole('button', { name: '编辑模板', exact: true }).click()
   const element = dialog
@@ -400,7 +400,7 @@ test('PPTist在线调整模板并保存新版本，丢失回执刷新后复用�
   f.uploadStatus = 'expired'
   await page.reload()
   await navigate(page, '模板与布局')
-  await page.getByRole('button', { name: '在线预览', exact: true }).click()
+  await page.getByRole('button', { name: '在线预览: 年度经营品牌模板', exact: true }).click()
   dialog = page.getByRole('region', { name: '年度经营品牌模板' })
   await expect(dialog.getByRole('button', { name: '核对保存进度', exact: true })).toBeEnabled()
   await dialog.getByRole('button', { name: '核对保存进度', exact: true }).click()
@@ -423,7 +423,7 @@ test('PPTist在线调整模板并保存新版本，丢失回执刷新后复用�
 
 test('未保存调整关闭前提示，撤权后清空编辑工作区', async ({ page }) => {
   await setup(page)
-  await page.getByRole('button', { name: '在线预览', exact: true }).click()
+  await page.getByRole('button', { name: '在线预览: 年度经营品牌模板', exact: true }).click()
   const dialog = page.getByRole('region', { name: '年度经营品牌模板' })
   await dialog.getByRole('button', { name: '编辑模板', exact: true }).click()
   const element = dialog
@@ -463,7 +463,7 @@ test('只有模板读取权限时仍可直接预览实际样本，无须下载�
   page.on('request', (request) => {
     if (new URL(request.url()).pathname.includes('/assets/')) assets.push(request.url())
   })
-  await page.getByRole('button', { name: '在线预览', exact: true }).click()
+  await page.getByRole('button', { name: '在线预览: 年度经营品牌模板', exact: true }).click()
   const dialog = page.getByRole('region', { name: '年度经营品牌模板' })
   await expect(
     dialog
@@ -481,7 +481,7 @@ for (const status of ['failed', 'expired'] as const) {
     }, info) => {
       const f = await setup(page)
       f.uploadStatus = status
-      await page.getByRole('button', { name: '在线预览', exact: true }).click()
+      await page.getByRole('button', { name: '在线预览: 年度经营品牌模板', exact: true }).click()
       let dialog = page.getByRole('region', { name: '年度经营品牌模板' })
       await dialog.getByRole('button', { name: '编辑模板', exact: true }).click()
       const text = '失败恢复后保留的品牌模板'
@@ -501,7 +501,7 @@ for (const status of ['failed', 'expired'] as const) {
       if (refresh) {
         await page.reload()
         await navigate(page, '模板与布局')
-        await page.getByRole('button', { name: '在线预览', exact: true }).click()
+        await page.getByRole('button', { name: '在线预览: 年度经营品牌模板', exact: true }).click()
         dialog = page.getByRole('region', { name: '年度经营品牌模板' })
         await expect(reset()).toBeEnabled()
         await expect(dialog).toContainText('保存未完成，已保留本次调整')

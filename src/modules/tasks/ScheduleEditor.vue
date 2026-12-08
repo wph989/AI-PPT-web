@@ -393,7 +393,9 @@
               })
             }}
           </Alert>
-          <div class="flex flex-wrap items-center gap-2.5">
+          <div
+            class="sticky -bottom-5 z-10 -mx-6 flex flex-wrap items-center gap-2.5 border-t border-border bg-card px-6 py-3"
+          >
             <Button
               v-if="canManage"
               :disabled="!!editor.saveReason"
@@ -429,7 +431,10 @@
                 )
               }}
             </Button>
-            <template v-if="canManage && editor.scheduleId">
+            <div
+              v-if="canManage && editor.scheduleId"
+              class="ml-auto flex items-center gap-2 border-l border-border pl-4"
+            >
               <template v-if="confirmingDelete">
                 <Button
                   variant="destructive"
@@ -456,7 +461,7 @@
                 @click="confirmingDelete = true"
                 >{{ translate('task.scheduleForm.deleteSchedule') }}</Button
               >
-            </template>
+            </div>
           </div>
         </form>
         <div

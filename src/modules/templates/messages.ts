@@ -2,6 +2,7 @@ import { createTranslator, useLocale as useBaseLocale } from '../i18n'
 
 export const translate = createTranslator({
   'zh-CN': {
+    'templates.moreActions': '{name}的更多操作',
     'templates.advancedFilters': '高级筛选',
     'templates.appliedFilters': '已应用筛选',
     'templates.removeFilter': '移除{label}筛选',
@@ -350,6 +351,7 @@ export const translate = createTranslator({
       '目录已更新：用途“{purpose}”，风格“{style}”。请使用最新信息后重新填写。',
   },
   'en-US': {
+    'templates.moreActions': 'More actions for {name}',
     'templates.advancedFilters': 'Advanced filters',
     'templates.appliedFilters': 'Applied filters',
     'templates.removeFilter': 'Remove {label} filter',

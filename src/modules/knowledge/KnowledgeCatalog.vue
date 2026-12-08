@@ -93,10 +93,9 @@
       <p v-if="notice" class="text-sm text-muted-foreground" role="status">{{ notice }}</p>
       <div class="flex items-center justify-between gap-4">
         <p class="text-sm text-muted-foreground">
-          {{ translate('knowledge.pageCount').replace('{count}', String(items.length)) }} ·
           {{
             total === null
-              ? translate('knowledge.totalPending')
+              ? translate('knowledge.pageCount').replace('{count}', String(items.length))
               : translate('knowledge.totalCount').replace('{count}', String(total))
           }}
         </p>
@@ -134,15 +133,18 @@
               </button>
             </h2>
             <p
+              v-if="item.description"
               class="mt-2 line-clamp-3 whitespace-pre-wrap break-words text-body text-[var(--text-secondary)]"
             >
-              {{ item.description || translate('knowledge.noDescription') }}
+              {{ item.description }}
             </p>
             <p class="mt-auto pt-4 text-supporting text-muted-foreground tabular-nums">
               {{
-                translate('knowledge.documentsEnabled')
-                  .replace('{count}', String(item.documentCount))
-                  .replace('{enabled}', String(item.enabledDocumentCount ?? '…'))
+                item.documentCount === 0
+                  ? translate('knowledge.detail.noDocuments')
+                  : translate('knowledge.documentsEnabled')
+                      .replace('{count}', String(item.documentCount))
+                      .replace('{enabled}', String(item.enabledDocumentCount ?? '…'))
               }}
             </p>
             <div class="mt-3.5 flex flex-wrap items-center gap-2 border-t border-border pt-3">
@@ -159,30 +161,33 @@
               >
                 {{ translate('knowledge.viewSources') }}
               </Button>
-              <Button
-                variant="outline"
-                size="sm"
-                :disabled="editorOpen || !!sourceKnowledge"
-                @click="open(item.id, $event)"
-              >
-                {{ translate(manages(item) ? 'knowledge.edit' : 'knowledge.view') }}
-              </Button>
-              <Button
-                variant="ghost"
-                size="sm"
-                class="text-[var(--status-danger-fg)] hover:bg-[var(--status-danger-bg)] hover:text-[var(--status-danger-fg)]"
-                :disabled="
-                  editorOpen || !!sourceKnowledge || !manages(item) || !managesSources(item)
+              <DropdownMenu
+                :label="translate('knowledge.moreActions', { name: item.name })"
+                :items="[
+                  {
+                    key: 'edit',
+                    label: translate(manages(item) ? 'knowledge.edit' : 'knowledge.view'),
+                    disabled: editorOpen || !!sourceKnowledge,
+                  },
+                  {
+                    key: 'delete',
+                    label: translate('knowledge.delete'),
+                    danger: true,
+                    title:
+                      manages(item) && managesSources(item)
+                        ? undefined
+                        : translate('knowledge.needDeleteAccess'),
+                    disabled:
+                      editorOpen || !!sourceKnowledge || !manages(item) || !managesSources(item),
+                  },
+                ]"
+                @select="
+                  (key, trigger) =>
+                    key === 'edit'
+                      ? openFromMenu(item.id, trigger)
+                      : openDeleteFromMenu(item, trigger)
                 "
-                :title="
-                  manages(item) && managesSources(item)
-                    ? translate('knowledge.delete')
-                    : translate('knowledge.needDeleteAccess')
-                "
-                @click="openDelete(item, $event)"
-              >
-                {{ translate('knowledge.delete') }}
-              </Button>
+              />
             </div>
           </div>
         </Card>
@@ -373,6 +378,7 @@ import Alert from '@/components/ui/Alert.vue'
 import Badge from '@/components/ui/Badge.vue'
 import Button from '@/components/ui/Button.vue'
 import Card from '@/components/ui/Card.vue'
+import DropdownMenu from '@/components/ui/DropdownMenu.vue'
 import EmptyState from '@/components/ui/EmptyState.vue'
 import Input from '@/components/ui/Input.vue'
 import Select from '@/components/ui/Select.vue'
@@ -416,6 +422,10 @@ const scopeOptions = computed(() => [
   { label: translate('knowledge.myLibraries'), value: 'personal' },
   ...session.workspaces.map((team) => ({ label: team.name, value: team.id })),
 ])
+function openDeleteFromMenu(item: KnowledgeBase, source: HTMLElement) {
+  trigger = source
+  deleting.value = item
+}
 const sourceLocked = ref(false)
 const catalogRoot = ref<HTMLElement>()
 const { layout, renderedLayout, changeLayout } = useResourceLayout('list', catalogRoot)
@@ -431,6 +441,17 @@ const scope = ref('personal'),
   notice = ref(''),
   query = ref(''),
   queryDraft = ref('')
+let noticeTimer: ReturnType<typeof setTimeout> | undefined
+watch(
+  () => notice.value,
+  (value) => {
+    clearTimeout(noticeTimer)
+    if (value)
+      noticeTimer = setTimeout(() => {
+        notice.value = ''
+      }, 4000)
+  }
+)
 const editorOpen = ref(false),
   editingId = ref<string | null>(null)
 const sourceKnowledge = ref<KnowledgeBase | null>(null)
@@ -705,7 +726,10 @@ function clearSearch() {
   search()
 }
 function open(id: string | null, event: Event) {
-  trigger = event.currentTarget as HTMLElement
+  openFromMenu(id, event.currentTarget as HTMLElement)
+}
+function openFromMenu(id: string | null, source: HTMLElement) {
+  trigger = source
   editingId.value = id
   editorOpen.value = true
   notice.value = ''
@@ -731,6 +755,7 @@ onDeactivated(() => {
   checkingAuthorization.value = false
 })
 onBeforeUnmount(() => {
+  clearTimeout(noticeTimer)
   active = false
   requestEpoch++
   scopeEpoch++

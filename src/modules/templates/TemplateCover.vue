@@ -105,11 +105,16 @@ async function load() {
         },
         props.workspaceId
       )
-      if (valid()) view.value = templatePreviewView(sample.model)
+      const preview = templatePreviewView(sample.model)
+      // 空模板没有首张幻灯片，按封面不可用处理，避免把空对象传给原生渲染器。
+      if (!preview.slides.length) throw new Error(translate('templates.detail.noCover'))
+      if (valid()) view.value = preview
     } catch (failure) {
       // 草稿版本要解析完成后才有预览样本：此前退回读取原件本身，封面不以解析或发布为前提。
       if (!draft || !valid()) throw failure
       const document = await readPPTXFile(await readTemplateFile(draft, props.workspaceId, valid))
+      if (!document.slides.length)
+        throw new Error(translate('templates.detail.noCover'), { cause: failure })
       if (valid()) view.value = document
     }
   } catch (failure) {

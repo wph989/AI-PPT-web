@@ -22,7 +22,7 @@
       >
         <h2 class="text-[15px] font-semibold text-foreground">{{ translate('AI 创作助手') }}</h2>
         <p v-if="messagesLoaded && !outgoing" class="text-[13px] text-muted-foreground">
-          {{ translate('还没有对话。可以先说明这份文稿的目标、受众或想修改的具体页面。') }}
+          {{ translate('描述你想创建或修改的内容。') }}
         </p>
       </div>
 
@@ -51,9 +51,9 @@
         class="message-list space-y-5 list-none p-0 m-0"
       >
         <li
-          v-for="message in visibleMessages"
+          v-for="(message, messageIndex) in visibleMessages"
           :key="message.id"
-          v-memo="[message.text, message.proposal?.status]"
+          v-memo="[message.text, message.proposal?.status, showTime(messageIndex)]"
           :class="message.role === 'user' ? 'flex flex-col items-end' : 'flex flex-col items-start'"
         >
           <div
@@ -87,11 +87,12 @@
                 {{ translate('提案状态：') }}{{ proposalStatusNames[message.proposal.status] }}
               </span>
               <time
+                v-if="showTime(messageIndex)"
                 :datetime="message.createdAt"
                 :title="formatDateTime(message.createdAt)"
                 class="tabular-nums"
               >
-                {{ formatClock(message.createdAt) }}
+                {{ formatMinuteClock(message.createdAt) }}
               </time>
             </div>
           </div>
@@ -140,7 +141,7 @@ import type { Message, Task } from '@aippt/protocol/types'
 import Alert from '@/components/ui/Alert.vue'
 import Button from '@/components/ui/Button.vue'
 import { cn } from '@/lib/utils'
-import { formatClock, formatDateTime } from '../shared/format'
+import { formatMinuteClock, formatDateTime } from '../shared/format'
 import ConversationOutgoingMessage from './ConversationOutgoingMessage.vue'
 import ConversationProgress from './ConversationProgress.vue'
 import { hasMessageContent, useConversationHistory } from './use-conversation-history'
@@ -173,6 +174,15 @@ const roles = {
   },
 }
 const visibleMessages = computed(() => props.messages.filter(hasMessageContent))
+// 只在连续同一分钟消息的末条展示时间；跨日与时区偏移按实际时刻分组。
+function showTime(index: number) {
+  const next = visibleMessages.value[index + 1]
+  return (
+    !next ||
+    Math.floor(Date.parse(visibleMessages.value[index].createdAt) / 60000) !==
+      Math.floor(Date.parse(next.createdAt) / 60000)
+  )
+}
 const animateMessages = ref(false)
 // 首次历史读取先直接呈现，后续新增消息才反馈到达；流式文字沿原消息身份更新。
 watch(

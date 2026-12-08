@@ -99,25 +99,6 @@
                   </p>
                 </div>
                 <dl class="grid gap-x-4 gap-y-2 text-xs sm:grid-cols-[136px_minmax(0,1fr)]">
-                  <dt class="text-muted-foreground">{{ translate('实际请求身份') }}</dt>
-                  <dd class="font-mono break-all text-foreground m-0">{{ request.id }}</dd>
-                  <dt class="text-muted-foreground">{{ translate('供应商请求身份') }}</dt>
-                  <dd class="font-mono break-all text-foreground m-0">
-                    {{ request.providerRequestId ?? translate('未返回') }}
-                  </dd>
-                  <dt class="text-muted-foreground">{{ translate('重试序号') }}</dt>
-                  <dd class="text-foreground m-0">
-                    {{ request.retryOrdinal }}{{ translate('（首次为 0）') }}
-                  </dd>
-                  <dt class="text-muted-foreground">{{ translate('物理状态 / 结果用途') }}</dt>
-                  <dd class="text-foreground m-0">
-                    {{ physicalNames[request.physicalState] }} ·
-                    {{ dispositionNames[request.resultDisposition] }}
-                  </dd>
-                  <template v-if="request.capacityReleaseAt">
-                    <dt class="text-muted-foreground">{{ translate('本地容量租约') }}</dt>
-                    <dd class="text-foreground m-0">{{ capacityLeaseText(request) }}</dd>
-                  </template>
                   <dt class="text-muted-foreground">{{ translate('HTTP 状态 / 耗时') }}</dt>
                   <dd class="text-foreground m-0 tabular-nums">
                     {{ request.httpStatus ?? translate('未收到') }} ·
@@ -127,15 +108,41 @@
                   </dd>
                   <dt class="text-muted-foreground">{{ translate('实际用量') }}</dt>
                   <dd class="text-foreground m-0">{{ usageText(request) }}</dd>
-                  <dt class="text-muted-foreground">{{ translate('配置 / 凭证修订') }}</dt>
-                  <dd class="text-foreground m-0 tabular-nums">
-                    {{ request.providerRevision }} / {{ request.credentialRevision }}
-                  </dd>
-                  <dt class="text-muted-foreground">{{ translate('适配器') }}</dt>
-                  <dd class="font-mono break-all text-foreground m-0">
-                    {{ request.adapterVersion }}
-                  </dd>
                 </dl>
+                <details class="text-supporting text-muted-foreground">
+                  <summary class="w-fit cursor-pointer rounded-md">
+                    {{ translate('技术详情') }}
+                  </summary>
+                  <dl class="mt-3 grid gap-x-4 gap-y-2 sm:grid-cols-[136px_minmax(0,1fr)]">
+                    <dt class="text-muted-foreground">{{ translate('实际请求身份') }}</dt>
+                    <dd class="font-mono break-all text-foreground m-0">{{ request.id }}</dd>
+                    <dt class="text-muted-foreground">{{ translate('供应商请求身份') }}</dt>
+                    <dd class="font-mono break-all text-foreground m-0">
+                      {{ request.providerRequestId ?? translate('未返回') }}
+                    </dd>
+                    <dt class="text-muted-foreground">{{ translate('重试序号') }}</dt>
+                    <dd class="text-foreground m-0">
+                      {{ request.retryOrdinal }}{{ translate('（首次为 0）') }}
+                    </dd>
+                    <dt class="text-muted-foreground">{{ translate('物理状态 / 结果用途') }}</dt>
+                    <dd class="text-foreground m-0">
+                      {{ physicalNames[request.physicalState] }} ·
+                      {{ dispositionNames[request.resultDisposition] }}
+                    </dd>
+                    <template v-if="request.capacityReleaseAt">
+                      <dt class="text-muted-foreground">{{ translate('本地容量租约') }}</dt>
+                      <dd class="text-foreground m-0">{{ capacityLeaseText(request) }}</dd>
+                    </template>
+                    <dt class="text-muted-foreground">{{ translate('配置 / 凭证修订') }}</dt>
+                    <dd class="text-foreground m-0 tabular-nums">
+                      {{ request.providerRevision }} / {{ request.credentialRevision }}
+                    </dd>
+                    <dt class="text-muted-foreground">{{ translate('适配器') }}</dt>
+                    <dd class="font-mono break-all text-foreground m-0">
+                      {{ request.adapterVersion }}
+                    </dd>
+                  </dl>
+                </details>
                 <Alert v-if="request.error" tone="error" class="my-0">
                   {{ request.error.code }} · {{ request.error.message }}
                 </Alert>
