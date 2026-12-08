@@ -71,7 +71,7 @@
         class="login-visual hidden lg:flex flex-col justify-between p-16 bg-secondary text-foreground"
         :aria-label="translate('login.workflow')"
       >
-        <div class="max-w-lg space-y-10 my-auto">
+        <div class="mx-auto w-full max-w-lg space-y-10 my-auto">
           <h2 class="text-headline font-semibold tracking-[-0.025em] leading-[1.3] text-foreground">
             {{ translate('login.promise') }}
           </h2>
@@ -146,7 +146,12 @@
       :editing="authoringEditing"
       @navigate="navigate"
       @intent="prefetchView"
-      @account-security="accountSecurityOpen = true"
+      @account-security="
+        (trigger) => {
+          accountSecurityTrigger = trigger
+          accountSecurityOpen = true
+        }
+      "
       @logout="logout"
     >
       <WorkbenchHome
@@ -227,7 +232,11 @@
         @close="pendingImportFile = null"
         @imported="cloudImportCompleted"
       />
-      <AccountSecurityDialog v-if="accountSecurityOpen" @close="accountSecurityOpen = false" />
+      <AccountSecurityDialog
+        v-if="accountSecurityOpen"
+        :trigger="accountSecurityTrigger"
+        @close="accountSecurityOpen = false"
+      />
       <Dialog
         v-if="logoutBlocked"
         :title="translate('session.logoutBlockedTitle')"
@@ -326,6 +335,7 @@ const AccountSecurityDialog = asyncView(
   }
 )
 const accountSecurityOpen = ref(false)
+const accountSecurityTrigger = ref<HTMLElement | null>(null)
 const TemplateCatalog = asyncView(loadTemplateCatalog, {
   get label() {
     return translate('navigation.templates')

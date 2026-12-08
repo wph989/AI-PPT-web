@@ -12,7 +12,7 @@
           id="template-workspace-title"
           ref="heading"
           tabindex="-1"
-          class="break-words text-lg font-semibold tracking-tight text-foreground focus:outline-none"
+          class="break-words text-lg font-semibold tracking-tight text-foreground focus:not(:focus-visible):outline-none focus-visible:outline-2 focus-visible:outline-ring focus-visible:rounded-sm"
         >
           {{ template.name }}
         </h1>

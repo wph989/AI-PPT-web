@@ -13,11 +13,16 @@
         :aria-busy="ariaBusy"
         :class="
           cn(
-            'studio-dialog fixed left-1/2 top-1/2 z-50 w-[min(560px,calc(100vw-32px))] max-h-[min(86vh,780px)] -translate-x-1/2 -translate-y-1/2 flex flex-col overflow-y-auto overscroll-contain rounded-2xl border border-border bg-card p-6 text-card-foreground shadow-[0_16px_48px_rgba(0,0,0,0.10),0_2px_10px_rgba(0,0,0,0.05)] focus:outline-none',
+            'studio-dialog fixed left-1/2 top-1/2 z-50 max-h-[min(86vh,780px)] -translate-x-1/2 -translate-y-1/2 flex flex-col overflow-y-auto overscroll-contain rounded-2xl border border-border bg-card p-6 text-card-foreground shadow-[0_16px_48px_rgba(0,0,0,0.10),0_2px_10px_rgba(0,0,0,0.05)] focus:outline-none',
+            size === 'xl'
+              ? 'w-[min(1100px,calc(100vw-48px))]'
+              : size === 'lg'
+                ? 'w-[min(700px,calc(100vw-48px))]'
+                : 'w-[min(560px,calc(100vw-32px))]',
             props.class
           )
         "
-        @escape-key-down.prevent="requestDismiss"
+        @escape-key-down="onEscapeKeyDown"
         @pointer-down-outside.prevent="closeOnOutside ? requestDismiss() : undefined"
         @open-auto-focus="onOpenAutoFocus"
         @close-auto-focus="onCloseAutoFocus"
@@ -81,6 +86,7 @@ const props = withDefaults(
     id?: string
     open?: boolean
     role?: 'dialog' | 'alertdialog'
+    size?: 'md' | 'lg' | 'xl'
     labelledby?: string
     title?: string
     description?: string
@@ -95,6 +101,7 @@ const props = withDefaults(
   {
     open: true,
     role: 'dialog',
+    size: 'md',
     showClose: false,
     closeDisabled: false,
     closeOnOutside: true,
@@ -105,6 +112,7 @@ const props = withDefaults(
 
 const emit = defineEmits<{
   'update:open': [value: boolean]
+  escapeKeyDown: [event: KeyboardEvent]
   dismiss: []
 }>()
 const { translate } = useLocale()
@@ -145,6 +153,14 @@ function handleOpenChange(next: boolean) {
 function requestDismiss() {
   // 写入或核对期间所有用户关闭入口共用同一锁，不能通过 Escape 绕过禁用按钮。
   if (!props.closeDisabled) emit('dismiss')
+}
+
+function onEscapeKeyDown(event: KeyboardEvent) {
+  // 业务可先消费 Escape（例如退出放映），再决定是否关闭整个工作区。
+  emit('escapeKeyDown', event)
+  const handled = event.defaultPrevented
+  event.preventDefault()
+  if (!handled) requestDismiss()
 }
 
 function onOpenAutoFocus(event: Event) {

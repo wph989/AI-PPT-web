@@ -53,6 +53,7 @@
 
         <Checkbox
           :model-value="isNodeChecked(item.value)"
+          :indeterminate="isGroupIndeterminate(item.value)"
           :disabled="disabled"
           class="flex-1 min-w-0"
           @update:model-value="toggleNode(item.value, $event)"
@@ -191,6 +192,12 @@ function isNodeChecked(node: PermissionNode) {
     return node.children.every((child) => selectedSet.value.has(child.id))
   }
   return selectedSet.value.has(node.id)
+}
+
+function isGroupIndeterminate(node: PermissionNode) {
+  if (!node.children?.length) return false
+  const checkedCount = node.children.filter((child) => selectedSet.value.has(child.id)).length
+  return checkedCount > 0 && checkedCount < node.children.length
 }
 
 function toggleNode(node: PermissionNode, checked: boolean) {

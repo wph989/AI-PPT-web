@@ -8,63 +8,22 @@
           :aria-label="translate('identity.sectionLabel')"
         >
           <button
+            v-for="item in visibleTabs"
+            :key="item.value"
             type="button"
             role="tab"
-            :aria-selected="section === 'teams'"
+            :tabindex="section === item.value ? 0 : -1"
+            :aria-selected="section === item.value"
             :class="[
               'inline-flex h-[28px] items-center justify-center rounded-[8px] px-3 text-[13px] font-medium transition-all duration-[180ms] ease-[var(--ease-apple)] cursor-pointer',
-              section === 'teams'
+              section === item.value
                 ? 'bg-card text-foreground shadow-[0_1px_3px_rgba(0,0,0,0.08)]'
                 : 'text-muted-foreground hover:text-foreground',
             ]"
-            @click="emit('navigate', 'teams')"
+            @keydown="tabKeydown($event, (index) => emit('navigate', visibleTabs[index].value))"
+            @click="emit('navigate', item.value)"
           >
-            {{ translate('identity.teams') }}
-          </button>
-          <button
-            v-if="users.canRead"
-            type="button"
-            role="tab"
-            :aria-selected="section === 'users'"
-            :class="[
-              'inline-flex h-[28px] items-center justify-center rounded-[8px] px-3 text-[13px] font-medium transition-all duration-[180ms] ease-[var(--ease-apple)] cursor-pointer',
-              section === 'users'
-                ? 'bg-card text-foreground shadow-[0_1px_3px_rgba(0,0,0,0.08)]'
-                : 'text-muted-foreground hover:text-foreground',
-            ]"
-            @click="emit('navigate', 'users')"
-          >
-            {{ translate('identity.users') }}
-          </button>
-          <button
-            v-if="directory.canManage"
-            type="button"
-            role="tab"
-            :aria-selected="section === 'roles'"
-            :class="[
-              'inline-flex h-[28px] items-center justify-center rounded-[8px] px-3 text-[13px] font-medium transition-all duration-[180ms] ease-[var(--ease-apple)] cursor-pointer',
-              section === 'roles'
-                ? 'bg-card text-foreground shadow-[0_1px_3px_rgba(0,0,0,0.08)]'
-                : 'text-muted-foreground hover:text-foreground',
-            ]"
-            @click="emit('navigate', 'roles')"
-          >
-            {{ translate('identity.roles') }}
-          </button>
-          <button
-            v-if="canSecurityRead"
-            type="button"
-            role="tab"
-            :aria-selected="section === 'security'"
-            :class="[
-              'inline-flex h-[28px] items-center justify-center rounded-[8px] px-3 text-[13px] font-medium transition-all duration-[180ms] ease-[var(--ease-apple)] cursor-pointer',
-              section === 'security'
-                ? 'bg-card text-foreground shadow-[0_1px_3px_rgba(0,0,0,0.08)]'
-                : 'text-muted-foreground hover:text-foreground',
-            ]"
-            @click="emit('navigate', 'security')"
-          >
-            {{ translate('identity.security') }}
+            {{ item.label }}
           </button>
         </div>
         <Button
@@ -143,6 +102,7 @@ import { RefreshCw } from '@lucide/vue'
 import Alert from '@/components/ui/Alert.vue'
 import Button from '@/components/ui/Button.vue'
 import PageHeader from '../ui/PageHeader.vue'
+import { tabKeydown } from '../shared/tab-keyboard'
 import RolesSection from './RolesSection.vue'
 import SecurityPolicyPanel from './SecurityPolicyPanel.vue'
 import { useSession } from './session'
@@ -170,6 +130,14 @@ const teams = useTeamMembers(page, directory)
 const canSecurityRead = computed(
   () => !!session.me?.platformActions.includes('platform.security.read')
 )
+const visibleTabs = computed<Array<{ value: Section; label: string }>>(() => [
+  { value: 'teams', label: translate('identity.teams') },
+  ...(users.canRead ? [{ value: 'users' as const, label: translate('identity.users') }] : []),
+  ...(directory.canManage ? [{ value: 'roles' as const, label: translate('identity.roles') }] : []),
+  ...(canSecurityRead.value
+    ? [{ value: 'security' as const, label: translate('identity.security') }]
+    : []),
+])
 
 const headings: Record<Section, { title: Parameters<typeof translate>[0] }> = {
   teams: { title: 'identity.teams' },

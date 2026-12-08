@@ -229,7 +229,7 @@
 
       <div
         v-if="rows.length && renderedLayout === 'cards'"
-        class="deck-grid grid grid-cols-1 gap-5 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 2xl:grid-cols-6"
+        class="deck-grid grid grid-cols-[repeat(auto-fill,minmax(240px,1fr))] gap-5"
         :class="{ 'opacity-65 transition-opacity': busy }"
         :aria-busy="busy"
       >
@@ -250,7 +250,12 @@
               :updated-at="row.deck.updatedAt"
             />
             <div
-              class="absolute top-2 left-2 z-10 rounded-md bg-background/90 px-1.5 py-1 shadow-xs backdrop-blur-sm"
+              :class="[
+                'deck-cover-select absolute top-2 left-2 z-10 rounded-md bg-background/90 px-1.5 py-1 shadow-xs backdrop-blur-sm transition-opacity duration-[var(--motion-fast)]',
+                !selectedIds.includes(row.deck.id) &&
+                  !selectedIds.length &&
+                  'deck-cover-select-idle',
+              ]"
               @click.stop
             >
               <Checkbox
@@ -275,7 +280,7 @@
 
           <div class="resource-card-body flex flex-1 flex-col px-1 pt-3 pb-1">
             <div class="flex items-start justify-between gap-2">
-              <h3 class="min-w-0 flex-1 m-0">
+              <h3 class="min-w-0 flex-1 m-0 min-h-[2.625rem]">
                 <DeckTitle :row="row" multiline @open="emit('open', row.deck.id)" />
               </h3>
               <DropdownMenu
@@ -747,3 +752,16 @@ const statusTones: Record<string, BadgeTone> = {
 }
 const deckStatusTone = (value: string): BadgeTone => statusTones[value] ?? 'neutral'
 </script>
+<style scoped>
+/* 仅在支持悬停的设备隐去未选中封面复选框，悬停、键盘聚焦或批量多选态时显现。 */
+@media (hover: hover) {
+  .deck-cover-select-idle {
+    opacity: 0;
+  }
+  .deck-card:hover .deck-cover-select-idle,
+  .deck-card:focus-within .deck-cover-select-idle,
+  .deck-cover-select-idle:focus-within {
+    opacity: 1;
+  }
+}
+</style>

@@ -32,10 +32,15 @@ export default () => {
   const searchIndex = ref(-1)
 
   const modifiers = ref<Modifiers>('g')
-  
+  const escapeRegExp = (value: string) => value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+
   const search = () => {
+    if (!searchWord.value) {
+      reset()
+      return
+    }
     const textList: SearchResult[] = []
-    const matchRegex = new RegExp(searchWord.value, modifiers.value)
+    const matchRegex = new RegExp(escapeRegExp(searchWord.value), modifiers.value)
     const textRegex = /(<([^>]+)>)/g
   
     for (const slide of slides.value) {
@@ -120,7 +125,8 @@ export default () => {
   type TextInfoList = ReturnType<typeof getTextInfoList>
   
   const getMatchList = (content: string, keyword: string) => {
-    const reg = new RegExp(keyword, modifiers.value)
+    if (!keyword) return []
+    const reg = new RegExp(escapeRegExp(keyword), modifiers.value)
     const matchList = []
     let match = reg.exec(content)
     while (match) {
@@ -157,9 +163,11 @@ export default () => {
   }
   
   const highlightTableText = (nodes: NodeListOf<Element>, index: number) => {
+    if (!searchWord.value) return
+    const reg = new RegExp(escapeRegExp(searchWord.value), modifiers.value)
     for (const node of nodes) {
-      node.innerHTML = node.innerHTML.replace(new RegExp(searchWord.value, modifiers.value), () => {
-        return `<mark data-index=${index++}>${searchWord.value}</mark>`
+      node.innerHTML = node.innerHTML.replace(reg, (matched) => {
+        return `<mark data-index=${index++}>${matched}</mark>`
       })
     }
   }
@@ -350,12 +358,13 @@ export default () => {
       else if (targetElement.type === 'shape') fakeElement.innerHTML = targetElement.text?.content || ''
   
       if (target.elType === 'table') {
+        const tableRegex = new RegExp(escapeRegExp(searchWord.value), modifiers.value)
         const data = (targetElement as PPTTableElement).data.map(row => {
           return row.map(cell => {
             if (!cell.text) return cell
             return {
               ...cell,
-              text: cell.text.replace(new RegExp(searchWord.value, 'g'), replaceWord.value),
+              text: cell.text.replace(tableRegex, () => replaceWord.value),
             }
           })
         })
@@ -386,7 +395,7 @@ export default () => {
           slidesStore.updateElement({ id: target.elId, slideId: target.slideId, props })
         }
         else if (target.elType === 'shape') {
-          const el = currentSlide.value.elements.find(item => item.id === target.elId)
+          const el = targetSlide.elements.find(item => item.id === target.elId)
           if (el && el.type === 'shape' && el.text) {
             const props = { text: { ...el.text, content: fakeElement.innerHTML } }
             slidesStore.updateElement({ id: target.elId, slideId: target.slideId, props })

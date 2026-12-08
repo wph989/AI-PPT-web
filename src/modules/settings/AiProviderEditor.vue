@@ -26,7 +26,12 @@
       </Accordion>
 
       <template v-if="!providerId || current">
-        <form v-if="mode === 'config'" class="space-y-5" @submit.prevent="save">
+        <form
+          v-if="mode === 'config'"
+          id="provider-editor-form"
+          class="space-y-5"
+          @submit.prevent="save"
+        >
           <fieldset class="grid gap-4 border-0 p-0 m-0 sm:grid-cols-2" :disabled="formDisabled">
             <FormField class="grid gap-1.5" :id="nameId" :label="translate('供应商名称')">
               <Input
@@ -166,26 +171,6 @@
               {{ translate('保存后将改变供应商及其模型的使用范围。旧范围的使用资格会立即失效。') }}
             </Alert>
           </fieldset>
-
-          <div class="flex flex-wrap items-center gap-2 border-t border-border pt-4">
-            <Button variant="outline" size="sm" type="button" :disabled="guarded" @click="close">
-              {{ translate('取消') }}
-            </Button>
-            <Button
-              v-if="canManage"
-              size="sm"
-              :disabled="locked || !!current?.deletedAt || (!!providerId && !etag)"
-              :title="
-                providerId && !etag && !locked ? translate('请先读取当前供应商，再保存') : undefined
-              "
-              type="submit"
-            >
-              {{ current ? translate('保存供应商') : translate('创建供应商') }}
-            </Button>
-            <span v-else class="text-xs text-muted-foreground">{{
-              translate('当前仅可查看配置。')
-            }}</span>
-          </div>
         </form>
 
         <template v-if="current && !current.deletedAt">
@@ -224,12 +209,42 @@
           </AiDeleteConfirm>
         </template>
       </template>
+    </div>
 
-      <div
-        v-if="unknown || (providerId && (mode === 'config' || !current || error))"
-        class="flex flex-wrap items-center gap-2 border-t border-border pt-4"
-      >
+    <template
+      v-if="
+        ((!providerId || current) && mode === 'config') ||
+        unknown ||
+        (providerId && (mode === 'config' || !current || error))
+      "
+      #footer
+    >
+      <div class="flex flex-wrap items-center justify-between gap-2">
+        <div
+          v-if="(!providerId || current) && mode === 'config'"
+          class="flex flex-wrap items-center gap-2"
+        >
+          <Button variant="outline" size="sm" type="button" :disabled="guarded" @click="close">
+            {{ translate('取消') }}
+          </Button>
+          <Button
+            v-if="canManage"
+            form="provider-editor-form"
+            size="sm"
+            :disabled="locked || !!current?.deletedAt || (!!providerId && !etag)"
+            :title="
+              providerId && !etag && !locked ? translate('请先读取当前供应商，再保存') : undefined
+            "
+            type="submit"
+          >
+            {{ current ? translate('保存供应商') : translate('创建供应商') }}
+          </Button>
+          <span v-else class="text-xs text-muted-foreground">{{
+            translate('当前仅可查看配置。')
+          }}</span>
+        </div>
         <Button
+          v-if="unknown || (providerId && (mode === 'config' || !current || error))"
           variant="outline"
           size="sm"
           :disabled="busy || panelPending"
@@ -239,7 +254,7 @@
           {{ recoverLabel }}
         </Button>
       </div>
-    </div>
+    </template>
   </AiResourceDrawer>
 </template>
 <script setup lang="ts">

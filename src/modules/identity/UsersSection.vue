@@ -37,7 +37,7 @@
     </div>
     <FormField
       v-if="users.canManage"
-      class="space-y-1.5 rounded-xl bg-secondary p-4"
+      class="max-w-xl space-y-1.5 rounded-xl bg-secondary p-4"
       :id="reasonId"
       :label="translate('identity.accountStatusReason')"
     >
@@ -77,7 +77,16 @@
                 <strong class="font-semibold text-foreground">{{ user.displayName }}</strong>
               </div>
             </TableCell>
-            <TableCell class="font-mono text-xs text-muted-foreground">{{ user.id }}</TableCell>
+            <TableCell class="font-mono text-xs text-muted-foreground">
+              <div class="copy-host flex items-center gap-1.5">
+                <span>{{ user.id }}</span>
+                <CopyButton
+                  :text="user.id"
+                  :target="translate('identity.userId')"
+                  reveal-on-hover
+                />
+              </div>
+            </TableCell>
             <TableCell class="whitespace-nowrap">
               <Badge :tone="user.status === 'active' ? 'success' : 'neutral'">
                 {{
@@ -240,6 +249,7 @@ import Avatar from '@/components/ui/Avatar.vue'
 import Badge from '@/components/ui/Badge.vue'
 import Button from '@/components/ui/Button.vue'
 import Card from '@/components/ui/Card.vue'
+import CopyButton from '@/components/ui/CopyButton.vue'
 import Dialog from '@/components/ui/Dialog.vue'
 import EmptyState from '@/components/ui/EmptyState.vue'
 import Input from '@/components/ui/Input.vue'

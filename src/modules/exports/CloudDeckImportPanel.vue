@@ -184,37 +184,8 @@ const model = useDeckImport({
 })
 </script>
 <style scoped>
-.cloud-import {
-  margin: 16px 24px 0;
-  padding: 18px 0 0;
-  border-top: 1px solid var(--border);
-}
-.cloud-import h3,
-.cloud-import h4 {
-  margin: 0 0 8px;
-}
-.cloud-import-form {
-  display: flex;
-  align-items: flex-end;
-  flex-wrap: wrap;
-  gap: 12px;
-}
-.cloud-import-field {
-  display: grid;
-  gap: 6px;
-  width: min(360px, 100%);
-}
-.import-status {
-  font-weight: 600;
-}
 .import-issues {
   margin: 10px 0 14px;
   padding-left: 22px;
-}
-.import-issues :deep(.el-checkbox) {
-  height: auto;
-  align-items: flex-start;
-  white-space: normal;
-  line-height: 1.5;
 }
 </style>

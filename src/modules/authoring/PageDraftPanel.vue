@@ -818,75 +818,11 @@ onDeactivated(stop)
 onBeforeUnmount(stop)
 </script>
 <style scoped>
-.page-draft-panel {
-  margin: 22px 0;
-  padding: 20px;
-  border: 1px solid var(--border);
-  border-radius: var(--radius-xl);
-  background: var(--card);
-}
-.draft-heading {
-  display: flex;
-  justify-content: space-between;
-  align-items: flex-start;
-  gap: 16px;
-}
-.draft-heading h3 {
-  margin: 0;
-  font-size: 17px;
-}
-.draft-heading p {
-  margin: 8px 0 0;
-}
-.draft-heading button {
-  flex-shrink: 0;
-}
-.conversion-issues {
-  list-style: none;
-  padding: 0;
-  margin: 16px 0;
-}
-.conversion-issues li {
-  padding: 12px;
-  margin-top: 8px;
-  background: var(--status-warning-bg);
-  border: 1px solid var(--status-warning-border);
-  border-radius: var(--radius-md);
-  overflow-wrap: anywhere;
-}
-.conversion-issues p {
-  margin: 6px 0 0;
-}
-.draft-actions {
-  margin-top: 16px;
-}
 .rendered-preview {
   display: block;
   width: 100%;
   margin-top: 16px;
   /* 描边不参与图像尺寸，窄资料栏里也保持原始页面比例。 */
   outline: 1px solid var(--border);
-}
-.pending-notice {
-  padding: 12px;
-  border: 1px solid var(--status-brand-border);
-  border-radius: var(--radius-md);
-  background: var(--status-brand-bg);
-}
-.review-options {
-  margin: 16px 0;
-  padding: 12px 16px;
-  border: 1px solid var(--border);
-  border-radius: var(--radius-xl);
-  background: var(--card);
-}
-.review-options label {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  color: var(--foreground);
-}
-.review-options p {
-  margin: 8px 0 0;
 }
 </style>

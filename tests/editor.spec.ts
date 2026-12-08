@@ -2257,6 +2257,21 @@ test('P05未确认本地动作即时撤销重做，不发送旧云端历史操�
   const undo = page.getByRole('button', { name: '撤销', exact: true }),
     redo = page.getByRole('button', { name: '重做', exact: true })
   await expect(undo).toBeEnabled()
+  // 功能区内保留着隐藏的原生撤销/缩放按钮，方向键必须跳过它们并包含文本框入口。
+  await undo.focus()
+  await page.keyboard.press('ArrowRight')
+  const textTool = page.getByRole('button', { name: '插入文本框', exact: true })
+  await expect(textTool).toBeFocused()
+  await page.keyboard.press('ArrowRight')
+  await expect(page.getByRole('button', { name: '插入形状', exact: true })).toBeFocused()
+  await page.keyboard.press('ArrowLeft')
+  await expect(textTool).toBeFocused()
+  await page.keyboard.press('Home')
+  await expect(undo).toBeFocused()
+  await page.keyboard.press('End')
+  await expect(page.getByRole('button', { name: '对象属性', exact: true })).toBeFocused()
+  await page.keyboard.press('ArrowRight')
+  await expect(undo).toBeFocused()
   await undo.click()
   await expect
     .poll(() =>

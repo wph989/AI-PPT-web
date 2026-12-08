@@ -2,7 +2,8 @@
   <Dialog
     v-if="!minimized"
     open
-    class="quality-check-dialog max-w-2xl"
+    size="lg"
+    class="quality-check-dialog"
     labelledby="quality-check-title"
     :trigger="trigger"
     @dismiss="busy || close()"
@@ -24,7 +25,7 @@
       }}</Button>
     </header>
 
-    <div class="flex-1 min-h-0 overflow-y-auto py-4 space-y-4">
+    <div class="py-4 space-y-4">
       <p class="text-xs text-muted-foreground leading-relaxed">
         {{ translate('quality.description') }}
       </p>

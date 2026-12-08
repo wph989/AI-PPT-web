@@ -1,6 +1,7 @@
 <template>
   <Dialog
-    class="w-[min(1100px,calc(100vw-48px))] max-w-5xl max-h-[88vh] overflow-hidden"
+    size="xl"
+    class="max-h-[88vh] overflow-hidden"
     labelledby="template-change-heading"
     :trigger="trigger"
     @dismiss="closeByEscape"

@@ -1,13 +1,14 @@
 <template>
   <Dialog
     id="source-upload-form"
-    class="w-[min(640px,calc(100vw-48px))] max-w-2xl"
+    size="lg"
+    class="w-[min(640px,calc(100vw-48px))]"
     labelledby="source-upload-title"
     :trigger="trigger"
     :aria-busy="upload.busy"
     @dismiss="upload.close()"
   >
-    <div class="space-y-4 overflow-y-auto min-h-0">
+    <div class="space-y-4">
       <header class="flex items-start justify-between gap-4 border-b border-border pb-4">
         <div>
           <DialogTitle
@@ -46,7 +47,14 @@
               @update:model-value="upload.setTitle($event)"
             />
           </FormField>
-          <FormField :id="fileInputId" :label="translate('knowledge.detail.originalFile')">
+          <FormField
+            :id="fileInputId"
+            :label="translate('knowledge.detail.originalFile')"
+            :class="draggingFile && 'rounded-lg ring-2 ring-primary ring-offset-2 ring-offset-card'"
+            @dragover.prevent="draggingFile = !locked"
+            @dragleave="draggingFile = false"
+            @drop.prevent="dropFile"
+          >
             <input
               :id="fileInputId"
               ref="fileInput"
@@ -109,11 +117,16 @@
             </Button>
           </li>
         </ul>
-        <Progress
-          v-if="upload.busy && upload.total"
-          :percentage="uploadPercent"
-          :aria-label="translate('knowledge.detail.uploadProgress')"
-        />
+        <div v-if="upload.busy && upload.total" class="space-y-1.5">
+          <div class="flex items-center justify-between text-xs text-muted-foreground tabular-nums">
+            <span>{{ upload.uploaded }} / {{ upload.total }}</span>
+            <span>{{ uploadPercent }}%</span>
+          </div>
+          <Progress
+            :percentage="uploadPercent"
+            :aria-label="translate('knowledge.detail.uploadProgress')"
+          />
+        </div>
       </form>
       <Alert v-if="upload.error" tone="error">{{ upload.error }}</Alert>
       <p v-if="upload.notice" class="text-sm text-muted-foreground" role="status">
@@ -150,6 +163,7 @@ const props = defineProps<{
 const titleInputId = useId(),
   fileInputId = useId()
 const fileInput = ref<HTMLInputElement>()
+const draggingFile = ref(false)
 const locked = computed(() => props.upload.busy || props.upload.unknown || !!props.restriction)
 const uploadPercent = computed(() =>
   props.upload.total
@@ -167,6 +181,13 @@ function selectFile(event: Event) {
   const input = event.target as HTMLInputElement
   // 超过上限的一批文件没有被接受，文件框不能继续显示它们。
   if (!props.upload.select(Array.from(input.files ?? []))) input.value = ''
+}
+function dropFile(event: DragEvent) {
+  draggingFile.value = false
+  if (locked.value) return
+  const files = Array.from(event.dataTransfer?.files ?? [])
+  if (!files.length) return
+  props.upload.select(props.upload.replacing ? files.slice(0, 1) : files)
 }
 // 一份原件处理完或被放弃后，文件框跟着清空，和实际待上传的文件保持一致。
 watch(

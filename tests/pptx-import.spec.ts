@@ -349,6 +349,142 @@ test('只读账号从文稿列表共用入口本地打开PPTX，关闭后返回�
   expect(errors).toEqual([])
 })
 
+async function openKeyboardFixture(page: Page) {
+  await setup(page)
+  await page.getByLabel('选择导入的 PPTX', { exact: true }).setInputFiles({
+    name: '键盘回归.pptx',
+    mimeType: 'application/vnd.openxmlformats-officedocument.presentationml.presentation',
+    buffer: await createPptx(page),
+  })
+  const dialog = page.getByRole('dialog', { name: '键盘回归.pptx' })
+  await expect(dialog.getByRole('button', { name: '导出 PPTX' })).toBeEnabled({ timeout: 30000 })
+  return dialog
+}
+
+test('本地工作区保留查找、删除与撤销快捷键，内嵌弹窗隔离画布命令', async ({ page }) => {
+  const dialog = await openKeyboardFixture(page)
+  const canvas = dialog.locator('.center-body.canvas')
+  await canvas.focus()
+  await page.keyboard.press('Control+f')
+  await expect(dialog.getByPlaceholder('输入查找内容')).toBeFocused()
+  await dialog.locator('.search-panel .close-btn').click()
+  const text = dialog.locator('.center-body .editable-element > div')
+  await expect(dialog.locator('.left-handler button').first()).toBeEnabled()
+  await canvas.focus()
+  await page.keyboard.press('Control+a')
+  const snapshotCursor = await page.evaluate(async () => {
+    const path = '/src/store/snapshot.ts'
+    return (await import(path)).useSnapshotStore().snapshotCursor
+  })
+  await page.keyboard.press('Delete')
+  await expect(text).toHaveCount(0)
+  // 原生快照防抖落盘后再撤销，避免撤回导入动作或上一份快照。
+  await expect
+    .poll(() =>
+      page.evaluate(async () => {
+        const path = '/src/store/snapshot.ts'
+        return (await import(path)).useSnapshotStore().snapshotCursor
+      })
+    )
+    .toBeGreaterThan(snapshotCursor)
+  await canvas.focus()
+  await page.keyboard.press('Control+z')
+  await expect(text).toHaveCount(1)
+  await canvas.press('Escape')
+  await expect(dialog).toBeVisible()
+  await dialog.getByTitle('公式暂未开放云端保存', { exact: true }).click()
+  const nested = dialog.getByRole('dialog', { name: '编辑工具', exact: true })
+  const cancel = nested.getByRole('button', { name: '取消', exact: true })
+  await expect(cancel).toBeVisible()
+  await cancel.focus()
+  await page.keyboard.press('Control+f')
+  await expect(dialog.locator('.search-panel')).toHaveCount(0)
+  await expect(cancel).toBeFocused()
+  await cancel.press('Enter')
+  await expect(nested).toBeHidden()
+})
+
+test('非当前页批注标记支持鼠标及键盘切页后打开', async ({ page }) => {
+  const dialog = await openKeyboardFixture(page)
+  await page.evaluate(async () => {
+    const path = '/src/store/slides.ts'
+    const store = (await import(path)).useSlidesStore()
+    const first = JSON.parse(JSON.stringify(store.slides[0]))
+    // 直接提供两页不同批注，核验入口绑定的页面身份，不依赖 PPTX 解析器是否导入批注。
+    store.setSlides(
+      [1, 2].map((number) => ({
+        ...first,
+        id: `notes-page-${number}`,
+        notes: [{ id: `note-${number}`, content: `第${number}页批注`, user: '核验用户', time: 0 }],
+      }))
+    )
+    store.updateSlideIndex(0)
+  })
+  await dialog.getByRole('button', { name: '第 2 页有 1 条备注' }).click()
+  await expect(dialog.locator('.notes-panel .title')).toHaveText('幻灯片2的批注')
+  await expect(dialog.locator('.notes-panel .note > .content')).toHaveText('第2页批注')
+  await dialog.getByRole('button', { name: '第 1 页有 1 条备注' }).press('Enter')
+  await expect(dialog.locator('.notes-panel .title')).toHaveText('幻灯片1的批注')
+  await expect(dialog.locator('.notes-panel .note > .content')).toHaveText('第1页批注')
+})
+
+test('演讲者按钮键盘激活不额外翻页，画布翻页与 Escape 退出保持可用', async ({ page }, info) => {
+  const dialog = await openKeyboardFixture(page)
+  await page.evaluate(async () => {
+    const path = '/src/store/slides.ts'
+    const store = (await import(path)).useSlidesStore()
+    const first = JSON.parse(JSON.stringify(store.slides[0]))
+    store.setSlides([1, 2, 3].map((number) => ({ ...first, id: `screen-page-${number}` })))
+  })
+  await dialog.locator('.center-body.canvas').focus()
+  await page.keyboard.press('F5')
+  // 原生普通视图的演讲者入口仍是图标，沿固定工具顺序进入实际放映视图。
+  await dialog.locator('.tools-right .tool-btn').nth(4).click({ force: true })
+  const presenter = dialog.locator('.presenter-view')
+  const firstPage = presenter.getByRole('button', { name: '第 1 页', exact: true })
+  const pen = presenter.getByRole('button', { name: '画笔', exact: true })
+  await pen.press('Enter')
+  await expect(pen).toHaveAttribute('aria-pressed', 'true')
+  await expect(firstPage).toHaveAttribute('aria-current', 'true')
+  await pen.press('Space')
+  await expect(pen).toHaveAttribute('aria-pressed', 'false')
+  await expect(firstPage).toHaveAttribute('aria-current', 'true')
+  await presenter.getByRole('button', { name: '增大备注字号', exact: true }).press('Enter')
+  await expect(firstPage).toHaveAttribute('aria-current', 'true')
+  await presenter.getByRole('button', { name: '第 2 页', exact: true }).press('Enter')
+  await expect(presenter.getByRole('button', { name: '第 2 页', exact: true })).toHaveAttribute(
+    'aria-current',
+    'true'
+  )
+  const stage = presenter.locator('.slide-list-wrap')
+  await stage.evaluate((element) => {
+    element.tabIndex = 0
+    element.focus()
+  })
+  await page.keyboard.press('ArrowRight')
+  await expect(presenter.getByRole('button', { name: '第 3 页', exact: true })).toHaveAttribute(
+    'aria-current',
+    'true'
+  )
+  for (const [width, height] of [
+    [1440, 1000],
+    [1920, 1000],
+    [2560, 1000],
+    [1440, 800],
+  ]) {
+    await page.setViewportSize({ width, height })
+    await expect(pen).toBeInViewport()
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
+    await page.screenshot({
+      path: info.outputPath(`presenter-keyboard-${width}x${height}.png`),
+      animations: 'disabled',
+    })
+  }
+  await pen.press('Escape')
+  await expect(presenter).toHaveCount(0)
+  await expect(dialog.locator('.pptist-editor')).toBeVisible()
+})
+
 test('工作台直接导入，解析失败允许键盘返回创建入口', async ({ page }) => {
   await setup(page, false, ['deck.read', 'deck.create'])
   const trigger = page.getByRole('button', { name: '导入 PPTX', exact: true })

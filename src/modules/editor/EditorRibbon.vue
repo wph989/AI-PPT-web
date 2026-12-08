@@ -1,9 +1,12 @@
 <template>
   <section
+    ref="toolbarEl"
     class="editor-ribbon flex h-[42px] min-w-0 items-center gap-1.5 overflow-x-auto border-b border-border bg-card px-3.5 text-control"
     role="toolbar"
     :aria-label="translate('editor.ribbon')"
     :inert="disabled || undefined"
+    @keydown="onToolbarKeydown"
+    @focusin="onToolbarFocusIn"
   >
     <div
       class="flex shrink-0 items-center gap-0.5"
@@ -217,7 +220,7 @@
 
     <div class="ml-auto flex shrink-0 items-center gap-2.5">
       <span
-        class="hidden lg:inline-block rounded-md bg-secondary px-2 py-0.5 text-supporting font-medium text-muted-foreground tabular-nums"
+        class="hidden lg:inline-block rounded-md bg-secondary px-2 py-0.5 text-[13px] font-medium text-muted-foreground tabular-nums"
       >
         {{ selection }}
       </span>
@@ -234,7 +237,7 @@
   </section>
 </template>
 <script setup lang="ts">
-import { computed, inject, nextTick, provide, ref } from 'vue'
+import { computed, inject, nextTick, onBeforeUnmount, onMounted, provide, ref, watch } from 'vue'
 import { storeToRefs } from 'pinia'
 import {
   DropdownMenuContent,
@@ -344,6 +347,78 @@ function unlock(id: string) {
 }
 
 const { canUndo, canRedo, undo, redo } = inject(cloudHistoryKey)!
+const toolbarEl = ref<HTMLElement | null>(null)
+const activeControl = ref<HTMLElement | null>(null)
+let toolbarObserver: MutationObserver | undefined
+
+function enabledToolbarControls() {
+  return Array.from(
+    toolbarEl.value?.querySelectorAll<HTMLElement>('button, [role="button"]') ?? []
+  ).filter(
+    (control) =>
+      !control.matches(':disabled, [aria-disabled="true"]') &&
+      !control.closest('[inert]') &&
+      control.checkVisibility()
+  )
+}
+
+function syncToolbarTabindex(preferred?: HTMLElement | null) {
+  // 原生工具仍挂载着隐藏的撤销/缩放区，方向键只能遍历实际可操作的控件。
+  const controls = enabledToolbarControls()
+  if (!controls.length) return
+  const target =
+    (preferred && controls.includes(preferred) ? preferred : null) ??
+    (activeControl.value && controls.includes(activeControl.value) ? activeControl.value : null) ??
+    controls[0]
+  activeControl.value = target
+  for (const control of controls) {
+    control.tabIndex = control === target ? 0 : -1
+  }
+}
+
+function onToolbarFocusIn(event: FocusEvent) {
+  if (event.target instanceof HTMLElement && event.target.matches('button, [role="button"]')) {
+    syncToolbarTabindex(event.target)
+  }
+}
+
+function onToolbarKeydown(event: KeyboardEvent) {
+  const keys = ['ArrowLeft', 'ArrowRight', 'Home', 'End']
+  if (!keys.includes(event.key)) return
+  if (!(event.target instanceof HTMLElement)) return
+  const controls = enabledToolbarControls()
+  const index = controls.indexOf(event.target)
+  if (index < 0) return
+  event.preventDefault()
+  event.stopPropagation()
+  const nextIndex =
+    event.key === 'Home'
+      ? 0
+      : event.key === 'End'
+        ? controls.length - 1
+        : (index + (event.key === 'ArrowRight' ? 1 : -1) + controls.length) % controls.length
+  const next = controls[nextIndex]
+  syncToolbarTabindex(next)
+  next?.focus()
+}
+
+watch(
+  [canUndo, canRedo, () => handleElement.value?.id],
+  () => void nextTick(() => syncToolbarTabindex())
+)
+onMounted(() => {
+  syncToolbarTabindex()
+  if (toolbarEl.value) {
+    toolbarObserver = new MutationObserver(() => syncToolbarTabindex())
+    toolbarObserver.observe(toolbarEl.value, {
+      childList: true,
+      subtree: true,
+      attributes: true,
+      attributeFilter: ['disabled', 'aria-disabled', 'inert', 'hidden'],
+    })
+  }
+})
+onBeforeUnmount(() => toolbarObserver?.disconnect())
 const textSelected = computed(
   () =>
     !!handleElement.value &&

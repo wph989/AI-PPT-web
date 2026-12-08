@@ -5,6 +5,8 @@ import Textarea from '../src/components/ui/Textarea.vue'
 import MultiSelect from '../src/components/ui/MultiSelect.vue'
 import NativeModal from '../src/components/Modal.vue'
 import NativePopover from '../src/components/Popover.vue'
+import Accordion from '../src/components/ui/Accordion.vue'
+import AccordionItem from '../src/components/ui/AccordionItem.vue'
 
 /** 浏览器夹具只挂载真实共享组件，用于核验布局和 Reka 的原生焦点事件。 */
 export function mountPrimitives() {
@@ -22,6 +24,7 @@ export function mountPrimitives() {
       const trigger = ref<HTMLElement | null>(null)
       const selected = ref<string[]>([])
       const nativeOpen = ref(false)
+      const expanded = ref<string[]>([])
       return () => [
         h('label', { for: 'proof-text' }, '输入内容'),
         h('div', { style: { width: narrow.value ? '220px' : '640px' } }, [
@@ -45,6 +48,19 @@ export function mountPrimitives() {
           'onUpdate:modelValue': (value: string[]) => (selected.value = value),
         }),
         h('p', { id: 'selection-help' }, '可选择多个页面'),
+        h(
+          Accordion,
+          {
+            modelValue: expanded.value,
+            'onUpdate:modelValue': (value: string | string[] | undefined) =>
+              (expanded.value = Array.isArray(value) ? value : []),
+          },
+          () =>
+            h(AccordionItem, { value: 'search', title: '可查找的折叠内容' }, () => [
+              h('p', { id: 'proof-find-target' }, '季度复盘查找核验'),
+              h('input', { 'aria-label': '折叠项输入' }),
+            ])
+        ),
         h('button', { onClick: () => (nativeOpen.value = true) }, '原生弹窗'),
         h(
           NativeModal,

@@ -1,7 +1,7 @@
 <template>
   <Sheet labelledby="role-editor-title" :aria-busy="busy" @dismiss="dismiss">
-    <div class="space-y-5">
-      <header class="flex items-center justify-between gap-4 border-b border-border pb-4">
+    <template #header>
+      <header class="flex items-center justify-between gap-4 border-b border-border px-6 py-4">
         <DialogTitle
           as="h3"
           id="role-editor-title"
@@ -21,6 +21,8 @@
           <X class="size-4" aria-hidden="true" />
         </Button>
       </header>
+    </template>
+    <div class="space-y-5">
       <Alert v-if="error" tone="error">{{ error }}</Alert>
       <Alert v-if="notice" tone="info" role="status">{{ notice }}</Alert>
       <template v-if="role">

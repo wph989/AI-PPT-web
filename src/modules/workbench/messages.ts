@@ -4,6 +4,7 @@ export const translate = createTranslator({
   'zh-CN': {
     'workbench.hideCreation': '收起创建',
     'workbench.showCreation': '创建文稿',
+    'workbench.startShortcut': 'Ctrl/⌘ + Enter 快速开始',
     'workbench.trashTitle': '回收站',
     'workbench.archiveTitle': '归档文稿',
     'workbench.searchResults': '搜索结果',
@@ -229,6 +230,7 @@ export const translate = createTranslator({
   'en-US': {
     'workbench.hideCreation': 'Hide creation',
     'workbench.showCreation': 'Create presentation',
+    'workbench.startShortcut': 'Ctrl/⌘ + Enter to start',
     'workbench.trashTitle': 'Trash',
     'workbench.archiveTitle': 'Archived presentations',
     'workbench.searchResults': 'Search results',

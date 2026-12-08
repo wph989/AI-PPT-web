@@ -34,6 +34,7 @@
       <Tabs
         :model-value="tab"
         :items="managementTabs"
+        variant="pill"
         :aria-label="translate('AI 管理模块')"
         @tab-change="changeTab"
       />

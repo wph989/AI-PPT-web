@@ -208,24 +208,31 @@
   }
 }
 
-/* 默认只做短促的状态确认，空间移动由系统动效偏好显式启用。 */
+/* 默认只做短促的状态确认，空间移动由系统动效偏好显式启用。抽屉主体不淡入透明度，防止底层文字在过渡期透穿。 */
 .studio-overlay[data-state='open'],
 .studio-dialog[data-state='open'],
-.studio-sheet[data-state='open'],
 .studio-menu[data-state='open'],
+.studio-popover[data-state='open'],
 .studio-status-text {
   animation: studio-fade-in var(--motion-fast) ease-out;
 }
 
 .studio-overlay[data-state='closed'],
 .studio-dialog[data-state='closed'],
-.studio-sheet[data-state='closed'],
-.studio-menu[data-state='closed'] {
+.studio-menu[data-state='closed'],
+.studio-popover[data-state='closed'] {
   animation: studio-fade-out 120ms ease-in;
 }
 
 .studio-menu {
   transform-origin: var(--reka-dropdown-menu-content-transform-origin, top right);
+}
+
+.studio-popover {
+  transform-origin: var(
+    --reka-popover-content-transform-origin,
+    var(--reka-select-content-transform-origin, top left)
+  );
 }
 
 .studio-tabs-indicator,
@@ -268,9 +275,12 @@
 }
 
 .studio-disclosure[data-state='closed'] {
-  display: none;
   block-size: 0;
   opacity: 0;
+}
+
+.studio-disclosure[data-state='closed']:not([hidden='until-found']) {
+  display: none;
 }
 
 @keyframes studio-fade-in {
@@ -307,8 +317,12 @@
   .studio-sheet[data-state='closed'] {
     animation: studio-sheet-out var(--motion-fast) ease-in;
   }
-  .studio-menu[data-state='open'] {
+  .studio-menu[data-state='open'],
+  .studio-popover[data-state='open'] {
     animation: studio-menu-in var(--motion-fast) var(--ease-apple);
+  }
+  .studio-popover[data-state='closed'] {
+    animation: studio-dialog-out 120ms ease-in;
   }
   .studio-tabs-indicator,
   .studio-segment-indicator {
@@ -396,21 +410,17 @@
 }
 @keyframes studio-sheet-in {
   from {
-    opacity: 0;
     translate: 24px 0;
   }
   to {
-    opacity: 1;
     translate: 0 0;
   }
 }
 @keyframes studio-sheet-out {
   from {
-    opacity: 1;
     translate: 0 0;
   }
   to {
-    opacity: 0;
     translate: 16px 0;
   }
 }
@@ -443,6 +453,7 @@
     transition-property: color, background-color, border-color, box-shadow;
   }
   .studio-chevron,
+  .studio-switch-thumb,
   .studio-progress {
     transition: none;
   }

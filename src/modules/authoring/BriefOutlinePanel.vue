@@ -88,7 +88,7 @@
                   :maxlength="1000"
                 />
               </label>
-              <div class="grid grid-cols-2 gap-3">
+              <div class="grid grid-cols-1 gap-3 @sm/side:grid-cols-2">
                 <label class="grid gap-1 text-xs font-medium text-foreground">
                   {{ translate('authoring.language') }}
                   <Input

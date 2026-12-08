@@ -54,7 +54,14 @@
             <div class="label" :class="{ 'offset-left': index >= 99 }">{{ fillDigit(index + 1, 2) }}</div>
             <ThumbnailSlide class="thumbnail" :slide="element" :size="120" :visible="index < slidesLoadLimit" />
   
-            <div class="note-flag" v-if="element.notes && element.notes.length" @click="openNotesPanel()">{{ element.notes.length }}</div>
+            <button
+              v-if="element.notes && element.notes.length"
+              type="button"
+              class="note-flag"
+              :aria-label="`第 ${index + 1} 页有 ${element.notes.length} 条备注`"
+              @mousedown.stop
+              @click.stop="openNotesPanel(index)"
+            >{{ element.notes.length }}</button>
           </div>
         </div>
       </template>
@@ -133,7 +140,7 @@ watch(() => slideIndex.value, () => {
     const activeThumbnailRef: HTMLElement = thumbnailsRef.value?.$el?.querySelector('.thumbnail-item.active')
     if (thumbnailsRef.value && activeThumbnailRef && !isElementInViewport(activeThumbnailRef, thumbnailsRef.value.$el)) {
       setTimeout(() => {
-        activeThumbnailRef.scrollIntoView({ behavior: 'smooth' })
+        activeThumbnailRef.scrollIntoView({ behavior: motionAllowed.value ? 'smooth' : 'auto' })
       }, 100)
     }
   })
@@ -215,7 +222,9 @@ const handleDragEnd = (eventData: { newIndex: number; oldIndex: number }) => {
 }
 
 // 打开批注面板
-const openNotesPanel = () => {
+const openNotesPanel = (index: number) => {
+  // 切页放在 click 中，鼠标和键盘激活都会打开标记所属页的批注。
+  changeSlideIndex(index)
   mainStore.setNotesPanelState(true)
 }
 
@@ -417,6 +426,8 @@ const contextmenusThumbnailItem = (): ContextmenuItem[] => {
   .note-flag {
     width: 16px;
     height: 12px;
+    border: 0;
+    padding: 0;
     border-radius: 1px;
     position: absolute;
     left: 8px;

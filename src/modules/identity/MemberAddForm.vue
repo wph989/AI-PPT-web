@@ -141,7 +141,8 @@ const candidateOptions = computed(() =>
   }))
 )
 function searchOnEnter(event: KeyboardEvent | Event) {
-  if (!('isComposing' in event) || !event.isComposing) void search()
+  if ('isComposing' in event && (event.isComposing || event.keyCode === 229)) return
+  void search()
 }
 const pendingReason = computed(() =>
   props.page.pendingCreate ? translate('identity.pendingCreateReason') : ''

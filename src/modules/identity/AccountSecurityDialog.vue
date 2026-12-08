@@ -1,6 +1,7 @@
 <template>
   <Dialog
     open
+    :trigger="trigger"
     class="w-[min(560px,calc(100vw-48px))]"
     labelledby="account-security-title"
     @dismiss="emit('close')"
@@ -24,7 +25,7 @@
       </Button>
     </header>
 
-    <div class="max-h-[75vh] space-y-6 overflow-y-auto py-4">
+    <div class="space-y-6 py-4">
       <Alert v-if="error" tone="error">{{ error }}</Alert>
       <Alert v-if="notice" tone="info" role="status">{{ notice }}</Alert>
 
@@ -41,6 +42,7 @@
             <Input
               :id="ids.displayName"
               v-model="displayName"
+              autocomplete="name"
               maxlength="120"
               required
               :disabled="busy"
@@ -187,6 +189,7 @@ import { api } from '../shared/api'
 import { useSession } from './session'
 import { translate } from './messages'
 
+defineProps<{ trigger?: HTMLElement | null }>()
 const emit = defineEmits<{ close: [] }>()
 const session = useSession()
 

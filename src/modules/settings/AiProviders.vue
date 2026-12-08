@@ -14,11 +14,11 @@
   >
     <TableHeader>
       <TableRow>
-        <TableHead class="w-[24%]">{{ translate('供应商') }}</TableHead>
-        <TableHead class="w-[26%]">{{ translate('协议 / API 根地址') }}</TableHead>
+        <TableHead class="w-[22%]">{{ translate('供应商') }}</TableHead>
+        <TableHead class="w-[24%]">{{ translate('协议 / API 根地址') }}</TableHead>
         <TableHead class="w-[18%]">{{ translate('凭证状态') }}</TableHead>
         <TableHead class="w-[14%]">{{ translate('最近测试') }}</TableHead>
-        <TableHead class="w-[240px]">{{ translate('操作') }}</TableHead>
+        <TableHead class="w-[22%] min-w-[220px]">{{ translate('操作') }}</TableHead>
       </TableRow>
     </TableHeader>
     <TableBody>

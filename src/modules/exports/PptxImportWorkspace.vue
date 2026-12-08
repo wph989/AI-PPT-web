@@ -4,7 +4,7 @@
     class="pptx-import-workspace w-[min(1280px,calc(100vw-32px))] max-w-none max-h-[92vh]"
     labelledby="pptx-import-title"
     :trigger="trigger"
-    @keydown.esc="onEscape"
+    @escape-key-down="onEscape"
     @dismiss="close"
   >
     <header class="flex items-start justify-between gap-4 pb-3 border-b border-border shrink-0">
@@ -184,8 +184,7 @@ function close() {
 // 画布里常用 Esc 退出文字编辑或取消选中，读取成功后不能因此关掉整个窗口并丢掉本地修改。
 // 拦在按键上，浏览器就不会发起关闭请求；只有读取失败、没有内容可丢时才让 Esc 照常关闭。
 function onEscape(event: KeyboardEvent) {
-  // 画布内嵌的窗口自己处理 Esc。
-  if ((event.target as Element).closest('dialog') !== event.currentTarget) return
+  // Reka 只交接顶层弹窗的 Escape；退出放映时事件目标可能已经卸载，不能再靠它判断层级。
   const idle = !closeReason.value
   if (idle && error.value) return
   event.preventDefault()
@@ -198,57 +197,8 @@ onBeforeUnmount(() => {
 })
 </script>
 <style scoped>
-.pptx-import-workspace {
-  width: calc(100vw - 48px);
-  height: calc(100vh - 48px);
-  max-width: none;
-  max-height: none;
-  padding: 0;
-  overflow-y: auto;
-  scroll-padding-block: 16px;
-  border: 1px solid var(--border);
-  border-radius: var(--radius-2xl);
-  color: var(--foreground);
-  background: var(--card);
-}
-.pptx-import-workspace::backdrop {
-  background: rgba(29, 29, 31, 0.24);
-}
-header {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  gap: 24px;
-  padding: 16px 24px;
-}
-h2 {
-  margin: 0;
-  font-size: 21px;
-  overflow-wrap: anywhere;
-}
-header p,
-.import-note {
-  color: var(--muted-foreground);
-  font-size: 14px;
-}
-header p {
-  margin: 6px 0 0;
-}
-.import-note,
-.error {
-  margin: 0;
-  padding: 8px 24px;
-}
-.read-failure {
-  display: flex;
-  align-items: center;
-  gap: 4px;
-}
-.read-failure .error {
-  padding-right: 8px;
-}
 .pptx-import-workspace :deep(.cloud-pptist) {
-  height: calc(100% - 140px);
-  min-height: 520px;
+  height: 100%;
+  min-height: 420px;
 }
 </style>

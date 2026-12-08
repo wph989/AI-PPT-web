@@ -39,17 +39,24 @@
             translate('查看修改范围与内容（{value1} 项）', { value1: proposal.patches.length })
           "
         >
-          <div class="space-y-2">
-            <p class="text-xs text-muted-foreground">
-              {{ translate('目标：')
-              }}{{
-                proposal.target.scope === 'deck'
-                  ? translate('整份文稿')
-                  : proposal.target.scope === 'page'
-                    ? translate('指定页面')
-                    : translate('指定对象')
-              }}
-            </p>
+          <div class="copy-host space-y-2">
+            <div class="flex items-center justify-between gap-2">
+              <p class="text-xs text-muted-foreground">
+                {{ translate('目标：')
+                }}{{
+                  proposal.target.scope === 'deck'
+                    ? translate('整份文稿')
+                    : proposal.target.scope === 'page'
+                      ? translate('指定页面')
+                      : translate('指定对象')
+                }}
+              </p>
+              <CopyButton
+                v-if="patchTexts.get(proposal.id)"
+                :text="patchTexts.get(proposal.id)!"
+                reveal-on-hover
+              />
+            </div>
             <pre
               class="max-h-64 overflow-y-auto rounded-lg bg-card border border-border p-3 font-mono text-xs whitespace-pre-wrap break-words"
               >{{ patchTexts.get(proposal.id) }}</pre>
@@ -109,6 +116,7 @@ import AccordionItem from '@/components/ui/AccordionItem.vue'
 import Badge, { type BadgeTone } from '@/components/ui/Badge.vue'
 import Button from '@/components/ui/Button.vue'
 import Card from '@/components/ui/Card.vue'
+import CopyButton from '@/components/ui/CopyButton.vue'
 import { proposalStatusNames } from './use-proposal-application'
 
 const ProposalPreviewPanel = defineAsyncComponent(() => import('./ProposalPreviewPanel.vue'))

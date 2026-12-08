@@ -180,7 +180,7 @@ defineExpose({
 <style scoped>
 .cloud-pptist {
   height: 100%;
-  min-height: 600px;
+  min-height: min(600px, calc(100vh - 140px));
 }
 /* 产品层接管入口及保存状态，PPTist仍负责全部画布、工具栏、缩略图和撤销交互。 */
 .cloud-pptist :deep([aria-disabled='true']) {

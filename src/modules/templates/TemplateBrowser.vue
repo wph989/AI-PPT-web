@@ -52,17 +52,29 @@
           {{ translate('templates.refresh') }}
         </Button>
       </form>
+      <ToggleGroup
+        :model-value="layout"
+        :items="layoutOptions"
+        :label="translate('templates.displayMode')"
+        class="ml-auto"
+        @update:model-value="changeLayout"
+      >
+        <template #item="{ item }">
+          <AppIcon :name="item.value === 'list' ? 'list' : 'grid'" />
+          <span>{{ item.label }}</span>
+        </template>
+      </ToggleGroup>
     </div>
     <form
-      v-show="filtersExpanded"
       id="template-catalog-filters"
-      class="studio-disclosure rounded-xl bg-secondary"
+      class="studio-disclosure @container/filters rounded-xl bg-secondary"
       :data-state="filtersExpanded ? 'open' : 'closed'"
+      :aria-hidden="!filtersExpanded || undefined"
       :inert="!filtersExpanded || undefined"
       @submit.prevent="search"
     >
       <div class="space-y-4 p-4">
-        <div class="grid grid-cols-3 gap-4">
+        <div class="grid grid-cols-1 gap-4 @md/filters:grid-cols-2 @2xl/filters:grid-cols-3">
           <FormField :id="purposeId" :label="translate('templates.purpose')" class="min-w-0">
             <Input
               :id="purposeId"
@@ -105,7 +117,7 @@
               · {{ advancedFilterCount }}</span
             >
           </summary>
-          <div class="mt-3 grid grid-cols-3 gap-4">
+          <div class="mt-3 grid grid-cols-1 gap-4 @md/filters:grid-cols-2 @2xl/filters:grid-cols-3">
             <FormField :id="ownerQueryId" :label="translate('templates.owner')" class="min-w-0">
               <Input
                 :id="ownerQueryId"
@@ -194,12 +206,6 @@
             : translate('templates.totalCount').replace('{count}', String(catalog.total))
         }}
       </p>
-      <ToggleGroup
-        :model-value="layout"
-        @update:model-value="changeLayout"
-        :items="layoutOptions"
-        :label="translate('templates.displayMode')"
-      />
     </div>
     <Table v-if="renderedLayout === 'list' && catalog.items.length">
       <TableHeader>
@@ -272,13 +278,13 @@
     </Table>
     <div
       v-else-if="renderedLayout === 'cards' && catalog.items.length"
-      class="catalog-cards grid grid-cols-[repeat(auto-fill,minmax(280px,1fr))] gap-5"
+      class="catalog-cards grid grid-cols-[repeat(auto-fill,minmax(280px,1fr))] gap-x-5 gap-y-0"
     >
       <Card
         v-for="item in catalog.items"
         :key="item.id"
         :data-motion-id="item.id"
-        class="resource-card group flex flex-col overflow-hidden rounded-xl border border-border bg-card transition-colors duration-[180ms] ease-[var(--ease-apple)] hover:border-[#C6C6CC]"
+        class="resource-card group mb-5 grid [grid-row:span_2] grid-rows-subgrid overflow-hidden rounded-xl border border-border bg-card transition-colors duration-[180ms] ease-[var(--ease-apple)] hover:border-[#C6C6CC]"
       >
         <button
           type="button"
@@ -294,7 +300,7 @@
           />
         </button>
         <div class="resource-card-body flex flex-1 flex-col p-4">
-          <h3 class="min-w-0 m-0">
+          <h3 class="min-w-0 min-h-[2.625rem] m-0">
             <button
               type="button"
               class="block w-full line-clamp-2 text-left text-[15px] font-semibold tracking-[-0.01em] leading-snug text-foreground hover:text-primary disabled:text-muted-foreground disabled:cursor-not-allowed cursor-pointer transition-colors"
@@ -380,6 +386,7 @@ import TableRow from '@/components/ui/TableRow.vue'
 import ToggleGroup from '@/components/ui/ToggleGroup.vue'
 import { useLocale } from './messages'
 import { useSession } from '../identity/session'
+import AppIcon from '../ui/AppIcon.vue'
 import CursorPager from '../ui/CursorPager.vue'
 import LoadMoreButton from '../ui/LoadMoreButton.vue'
 import { templateStatusTones } from './template-labels'

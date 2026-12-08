@@ -35,6 +35,26 @@ test('文本域随容器换行重排，超长内容滚动，关闭自动高度�
   expect(await field.evaluate((el) => el.getBoundingClientRect().height)).toBeLessThan(height)
 })
 
+test('折叠内容可被浏览器查找，原生片段导航自动展开并恢复键盘可达', async ({ page }) => {
+  const trigger = page.getByRole('button', { name: '可查找的折叠内容', exact: true })
+  const input = page.getByLabel('折叠项输入')
+  await expect(trigger).toHaveAttribute('aria-expanded', 'false')
+  await trigger.focus()
+  await page.keyboard.press('Tab')
+  await expect(page.getByRole('button', { name: '原生弹窗', exact: true })).toBeFocused()
+  expect(await page.evaluate(() => window.find('季度复盘查找核验'))).toBe(true)
+  // 由浏览器原生揭示隐藏祖先，不能手动派发 beforematch 掩盖不可查找的问题。
+  await page.evaluate(() => {
+    window.getSelection()?.removeAllRanges()
+    location.hash = 'proof-find-target'
+  })
+  await expect(trigger).toHaveAttribute('aria-expanded', 'true')
+  await expect(input).toBeVisible()
+  await trigger.focus()
+  await page.keyboard.press('Tab')
+  await expect(input).toBeFocused()
+})
+
 for (const kind of ['dialog', 'sheet']) {
   test(`${kind} 标题接收焦点、关闭锁约束所有入口，解锁后 Escape 恢复入口`, async ({ page }) => {
     const trigger = page.getByRole('button', { name: kind, exact: true })

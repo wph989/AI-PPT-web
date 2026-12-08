@@ -258,7 +258,7 @@ export default () => {
   }
 
   // 快捷键翻页
-  const keydownListener = throttle(function(e: KeyboardEvent) {
+  const handleNavigationKey = throttle(function(e: KeyboardEvent) {
     const key = e.key.toUpperCase()
 
     if (key === KEYS.UP || key === KEYS.LEFT || key === KEYS.PAGEUP) execPrev()
@@ -270,6 +270,12 @@ export default () => {
       key === KEYS.PAGEDOWN
     ) execNext()
   }, 500, { leading: true, trailing: false })
+
+  const keydownListener = (e: KeyboardEvent) => {
+    // 控件激活不翻页，也不占用翻页节流窗口；Escape 仍交给放映退出监听。
+    if (e.defaultPrevented || (e.target instanceof Element && e.target.closest('button, input, textarea, select, a[href], [role="button"], [contenteditable="true"]'))) return
+    handleNavigationKey(e)
+  }
 
   onMounted(() => {
     if (!isAudienceMode) document.addEventListener('keydown', keydownListener)

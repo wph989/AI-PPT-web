@@ -12,6 +12,7 @@
       :maxlength="20000"
       class="border-0 bg-transparent px-1 py-1 text-[16px] leading-relaxed shadow-none hover:border-0 focus-visible:ring-0 focus-visible:border-0 disabled:bg-transparent"
       :placeholder="translate('workbench.topicPlaceholder')"
+      @keydown="onTopicKeydown"
     />
 
     <p
@@ -100,6 +101,13 @@
         <span v-if="!canCreate" class="text-xs text-muted-foreground">{{
           translate('workbench.needCreatePermission')
         }}</span>
+        <span
+          v-else
+          class="hidden sm:inline text-xs text-muted-foreground tabular-nums"
+          aria-hidden="true"
+        >
+          {{ translate('workbench.startShortcut') }}
+        </span>
         <Button
           size="default"
           :loading="busy"
@@ -195,6 +203,14 @@ function openSources(event: MouseEvent) {
   if (sourcesLocked.value || !canChooseSources.value) return
   sourceTrigger.value = event.currentTarget as HTMLElement
   sourceOpen.value = true
+}
+// 保留 Enter 换行以支持大纲粘贴，仅在 Ctrl/Cmd + Enter 且非输入法组词时直接提交。
+function onTopicKeydown(event: KeyboardEvent) {
+  if (event.isComposing || event.keyCode === 229) return
+  if (event.key === 'Enter' && (event.ctrlKey || event.metaKey)) {
+    event.preventDefault()
+    if (canStart.value) void creation.start()
+  }
 }
 watch(canChooseSources, (allowed) => {
   if (!allowed) sourceOpen.value = false

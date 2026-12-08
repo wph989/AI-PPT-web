@@ -20,6 +20,7 @@
         @escape-key-down.prevent="requestDismiss"
         @pointer-down-outside.prevent="closeOnOutside ? requestDismiss() : undefined"
         @open-auto-focus="onOpenAutoFocus"
+        @close-auto-focus="onCloseAutoFocus"
       >
         <slot name="header">
           <div
@@ -45,8 +46,11 @@
             </Button>
           </div>
         </slot>
-        <div class="flex-1 overflow-y-auto px-6 py-5 min-h-0">
+        <div class="flex-1 overflow-y-auto overscroll-contain px-6 py-5 min-h-0">
           <slot />
+        </div>
+        <div v-if="$slots.footer" class="shrink-0 border-t border-border bg-card px-6 py-3.5">
+          <slot name="footer" />
         </div>
       </DialogContent>
     </DialogPortal>
@@ -76,6 +80,7 @@ const props = withDefaults(
     collapsed?: boolean
     title?: string
     labelledby?: string
+    trigger?: HTMLElement | null
     showClose?: boolean
     closeDisabled?: boolean
     closeOnOutside?: boolean
@@ -137,6 +142,13 @@ function onOpenAutoFocus(event: Event) {
   if (heading) {
     event.preventDefault()
     heading.focus({ preventScroll: true })
+  }
+}
+
+function onCloseAutoFocus(event: Event) {
+  if (props.trigger?.isConnected) {
+    event.preventDefault()
+    props.trigger.focus()
   }
 }
 </script>

@@ -2,7 +2,12 @@
   <section class="space-y-6" :aria-label="translate('平台运行')">
     <h2 class="sr-only">{{ translate('平台运行') }}</h2>
     <nav :aria-label="translate('运行设置分区')">
-      <Tabs v-model="activeSection" :items="tabItems" :aria-label="translate('运行设置分区')" />
+      <Tabs
+        v-model="activeSection"
+        :items="tabItems"
+        variant="pill"
+        :aria-label="translate('运行设置分区')"
+      />
     </nav>
     <p v-if="!tabs.length" class="text-sm text-muted-foreground" role="status">
       {{ translate('当前账号没有读取运行设置的权限。') }}

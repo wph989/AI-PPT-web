@@ -13,13 +13,16 @@
           id="detail-heading"
           ref="heading"
           tabindex="-1"
-          class="text-lg font-semibold tracking-tight text-foreground focus:outline-none"
+          class="text-lg font-semibold tracking-tight text-foreground focus:not(:focus-visible):outline-none focus-visible:outline-2 focus-visible:outline-ring focus-visible:rounded-sm"
         >
           {{ task ? taskCapabilityLabel(task.capability) : translate('task.label.detail') }}
         </h2>
         <Accordion v-model="idExpanded">
           <AccordionItem value="id" :title="translate('task.label.identity')">
-            <span class="break-all font-mono text-xs text-muted-foreground">{{ taskId }}</span>
+            <div class="flex items-center gap-2">
+              <span class="break-all font-mono text-xs text-muted-foreground">{{ taskId }}</span>
+              <CopyButton :text="taskId" :target="translate('task.label.identity')" />
+            </div>
           </AccordionItem>
         </Accordion>
       </div>
@@ -151,7 +154,12 @@
         </p>
         <p v-if="task.waitEpisode.warningAt">{{ translate('task.label.waitWarning') }}</p>
       </Alert>
-      <Alert v-if="task.error" tone="error">{{ task.error.message }}</Alert>
+      <Alert v-if="task.error" tone="error">
+        {{ task.error.message }}
+        <template #actions>
+          <CopyButton :text="task.error.message" />
+        </template>
+      </Alert>
       <Alert v-if="controls.unsettled" tone="warning">
         <div class="flex flex-wrap items-center justify-between gap-2">
           <span>{{ translate('task.label.verifyReceipt') }}</span>
@@ -304,6 +312,7 @@ import Alert from '@/components/ui/Alert.vue'
 import Badge from '@/components/ui/Badge.vue'
 import Button from '@/components/ui/Button.vue'
 import Card from '@/components/ui/Card.vue'
+import CopyButton from '@/components/ui/CopyButton.vue'
 import Dialog from '@/components/ui/Dialog.vue'
 import Progress from '@/components/ui/Progress.vue'
 import { holdFocus } from '../shared/focus'
@@ -385,8 +394,11 @@ const idExpanded = ref<string[]>([])
 const diagExpanded = ref<string[]>([])
 const progressPercentage = computed(() => {
   const current = task.value?.progress.completedUnits ?? 0
-  const total = task.value?.progress.totalUnits ?? 1
-  if (!total || total <= 0) return 0
+  const total = task.value?.progress.totalUnits
+  if (!total || total <= 0) {
+    // null 明确表达未知进度，undefined 会被共享组件的默认值替换成 0。
+    return task.value?.state === 'succeeded' ? 100 : null
+  }
   return Math.max(0, Math.min(100, Math.round((current / total) * 100)))
 })
 

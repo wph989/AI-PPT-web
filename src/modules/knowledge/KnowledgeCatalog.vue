@@ -74,7 +74,12 @@
           :label="translate('knowledge.displayMode')"
           class="ml-auto"
           @update:model-value="changeLayout"
-        />
+        >
+          <template #item="{ item }">
+            <AppIcon :name="item.value === 'list' ? 'list' : 'grid'" />
+            <span>{{ item.label }}</span>
+          </template>
+        </ToggleGroup>
       </form>
       <p
         v-if="canRead && (!canCreate || !actions.includes('source.read'))"
@@ -102,7 +107,7 @@
       </div>
       <div
         v-if="renderedLayout === 'cards' && items.length"
-        class="catalog-cards grid grid-cols-1 gap-5 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 2xl:grid-cols-5"
+        class="catalog-cards grid grid-cols-[repeat(auto-fill,minmax(260px,1fr))] gap-5"
       >
         <Card
           v-for="item in items"
@@ -121,7 +126,7 @@
                 }}
               </Badge>
             </div>
-            <h2>
+            <h2 class="min-h-[2.75rem]">
               <button
                 type="button"
                 class="line-clamp-2 text-left text-base font-semibold leading-snug text-foreground hover:text-primary disabled:text-muted-foreground disabled:cursor-not-allowed cursor-pointer"
@@ -390,6 +395,7 @@ import TableHeader from '@/components/ui/TableHeader.vue'
 import TableRow from '@/components/ui/TableRow.vue'
 import ToggleGroup from '@/components/ui/ToggleGroup.vue'
 import PageHeader from '../ui/PageHeader.vue'
+import AppIcon from '../ui/AppIcon.vue'
 import LoadMoreButton from '../ui/LoadMoreButton.vue'
 import { useResourceLayout } from '../ui/view-transition'
 

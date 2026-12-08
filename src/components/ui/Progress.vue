@@ -5,6 +5,7 @@
     :class="cn('relative h-2 w-full overflow-hidden rounded-full bg-secondary', props.class)"
   >
     <ProgressIndicator
+      v-if="clamped !== null"
       :class="
         cn(
           'studio-progress h-full w-full flex-1 transition-transform duration-[var(--motion-standard)] ease-[var(--ease-apple)]',
@@ -12,6 +13,10 @@
         )
       "
       :style="{ transform: `translateX(-${100 - clamped}%)` }"
+    />
+    <ProgressIndicator
+      v-else
+      :class="cn('studio-progress h-full w-2/5 animate-pulse rounded-full', barColor)"
     />
   </ProgressRoot>
 </template>
@@ -22,7 +27,7 @@ import { cn } from '@/lib/utils'
 
 const props = withDefaults(
   defineProps<{
-    percentage?: number
+    percentage?: number | null
     status?: 'success' | 'warning' | 'exception'
     class?: HTMLAttributes['class']
   }>(),
@@ -32,10 +37,14 @@ const props = withDefaults(
   }
 )
 
-const clamped = computed(() => Math.min(100, Math.max(0, Number(props.percentage) || 0)))
+const clamped = computed(() =>
+  props.percentage === null || props.percentage === undefined
+    ? null
+    : Math.min(100, Math.max(0, Number(props.percentage) || 0))
+)
 const barColor = computed(() => {
-  if (props.status === 'success') return 'bg-emerald-600'
-  if (props.status === 'warning') return 'bg-amber-500'
+  if (props.status === 'success') return 'bg-[var(--status-success-fg)]'
+  if (props.status === 'warning') return 'bg-[var(--status-warning-fg)]'
   if (props.status === 'exception') return 'bg-destructive'
   return 'bg-primary'
 })

@@ -247,3 +247,121 @@ test('团队管理员按名称检索候选，跨团队迟到响应不能回填',
   await page.getByRole('combobox', { name: '选择已有账号' }).click()
   await expect(page.getByRole('option', { name: /候选成员甲/ })).toHaveCount(0)
 })
+
+test('首页主题框保留 Enter 换行并支持 Ctrl+Enter 提交，任务详情复制按钮可写入剪贴板', async ({
+  page,
+}) => {
+  const { task } = draftFixture()
+  const failedTask = {
+    ...task,
+    state: 'failed',
+    waitReason: null,
+    error: {
+      code: 'PROVIDER_TIMEOUT',
+      message: '上游服务暂时超时',
+      requestId: draftIds.task,
+      retryable: true,
+    },
+  }
+  const creates: Array<{ title?: string }> = []
+  await page.addInitScript(() => {
+    const writes: string[] = []
+    ;(window as unknown as { __copiedTexts?: string[] }).__copiedTexts = writes
+    Object.defineProperty(navigator, 'clipboard', {
+      configurable: true,
+      value: {
+        writeText: async (value: string) => {
+          writes.push(value)
+        },
+      },
+    })
+  })
+  await page.route('**/api/v1/**', async (route) => {
+    const req = route.request()
+    const path = new URL(req.url()).pathname.replace('/api/v1', '')
+    if (path.endsWith('/events'))
+      return route.fulfill(protocolResponse({ contentType: 'text/event-stream', body: '' }))
+    if (req.method() === 'POST' && path === '/decks') {
+      const body = req.postDataJSON() as { topic?: string; title?: string }
+      creates.push(body)
+      return route.fulfill(
+        protocolResponse({
+          json: {
+            deckId: draftIds.deck,
+            taskId: failedTask.id,
+            status: 'created',
+          },
+        })
+      )
+    }
+    const data =
+      path === '/me'
+        ? {
+            user: { id: draftIds.deck, displayName: '快捷交互测试' },
+            csrfToken: 'fixture',
+            personalActions: [
+              'task.read',
+              'deck.create',
+              'deck.read',
+              'authoring.read',
+              'authoring.write',
+              'ai.use',
+            ],
+            platformActions: [],
+            session: {
+              createdAt: draftNow,
+              idleExpiresAt: draftNow,
+              absoluteExpiresAt: draftNow,
+              authorizationRevision: 1,
+              identityCheckedAt: draftNow,
+            },
+          }
+        : path === '/tasks'
+          ? {
+              items: [failedTask],
+              nextCursor: null,
+              totalCount: 1,
+              snapshotAt: draftNow,
+            }
+          : path === `/tasks/${failedTask.id}`
+            ? failedTask
+            : { items: [], nextCursor: null, totalCount: 0, snapshotAt: draftNow }
+    await route.fulfill(protocolResponse({ json: data }))
+  })
+
+  await page.setViewportSize({ width: 2560, height: 1000 })
+  await page.goto('/')
+  await expect(page.getByRole('heading', { name: '创建演示文稿' })).toBeVisible()
+  const headerAlign = await page.evaluate(() => {
+    const topbar = document.querySelector('.app-topbar')
+    const home = document.querySelector('#workspace-content > section')
+    return {
+      topbarLeft: topbar?.getBoundingClientRect().left ?? -1,
+      homeLeft: home?.getBoundingClientRect().left ?? -2,
+    }
+  })
+  expect(headerAlign.topbarLeft).toBeCloseTo(headerAlign.homeLeft, 1)
+
+  await page.setViewportSize({ width: 1440, height: 800 })
+  const topicInput = page.getByLabel('演示主题')
+  await topicInput.click()
+  await topicInput.fill('第一行大纲')
+  await topicInput.press('Enter')
+  await topicInput.type('第二行补充')
+  expect(creates).toHaveLength(0)
+  await expect(topicInput).toHaveValue('第一行大纲\n第二行补充')
+
+  await topicInput.press('Control+Enter')
+  await expect.poll(() => creates.length).toBe(1)
+
+  await page.goto('/#/tasks')
+  await page.getByRole('button', { name: /详情$/ }).first().click()
+  const copyButton = page.getByRole('button', { name: '复制内容', exact: true }).first()
+  await expect(copyButton).toBeVisible()
+  await copyButton.click()
+  await expect(page.locator('.copy-tip', { hasText: '已复制' }).first()).toBeVisible()
+  const copied = await page.evaluate(
+    () => (window as unknown as { __copiedTexts?: string[] }).__copiedTexts
+  )
+  expect(copied).toEqual(['上游服务暂时超时'])
+})

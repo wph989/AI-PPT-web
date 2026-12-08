@@ -58,7 +58,12 @@
       </Accordion>
 
       <template v-if="!modelId || current">
-        <form v-if="mode === 'config'" class="space-y-5" @submit.prevent="save">
+        <form
+          v-if="mode === 'config'"
+          id="model-editor-form"
+          class="space-y-5"
+          @submit.prevent="save"
+        >
           <fieldset class="grid gap-4 border-0 p-0 m-0 sm:grid-cols-2" :disabled="formDisabled">
             <FormField
               class="grid gap-1.5 sm:col-span-2"
@@ -286,31 +291,6 @@
               }}</Checkbox>
             </div>
           </fieldset>
-
-          <div class="flex flex-wrap items-center gap-2 border-t border-border pt-4">
-            <Button variant="outline" size="sm" type="button" :disabled="guarded" @click="close">
-              {{ translate('取消') }}
-            </Button>
-            <Button
-              v-if="canManage"
-              size="sm"
-              :disabled="
-                locked ||
-                !!current?.deletedAt ||
-                (!!modelId && !etag) ||
-                (!modelId && (!draft.providerId || providerBusy))
-              "
-              :title="
-                modelId && !etag && !locked ? translate('请先读取当前模型，再保存') : undefined
-              "
-              type="submit"
-            >
-              {{ current ? translate('保存模型') : translate('创建模型') }}
-            </Button>
-            <span v-else class="text-xs text-muted-foreground">{{
-              translate('当前仅可查看配置。')
-            }}</span>
-          </div>
         </form>
 
         <template v-if="current && !current.deletedAt">
@@ -339,12 +319,38 @@
           </AiDeleteConfirm>
         </template>
       </template>
+    </div>
 
-      <div
-        v-if="modelId || unknown"
-        class="flex flex-wrap items-center gap-2 border-t border-border pt-4"
-      >
+    <template v-if="((!modelId || current) && mode === 'config') || modelId || unknown" #footer>
+      <div class="flex flex-wrap items-center justify-between gap-2">
+        <div
+          v-if="(!modelId || current) && mode === 'config'"
+          class="flex flex-wrap items-center gap-2"
+        >
+          <Button variant="outline" size="sm" type="button" :disabled="guarded" @click="close">
+            {{ translate('取消') }}
+          </Button>
+          <Button
+            v-if="canManage"
+            form="model-editor-form"
+            size="sm"
+            :disabled="
+              locked ||
+              !!current?.deletedAt ||
+              (!!modelId && !etag) ||
+              (!modelId && (!draft.providerId || providerBusy))
+            "
+            :title="modelId && !etag && !locked ? translate('请先读取当前模型，再保存') : undefined"
+            type="submit"
+          >
+            {{ current ? translate('保存模型') : translate('创建模型') }}
+          </Button>
+          <span v-else class="text-xs text-muted-foreground">{{
+            translate('当前仅可查看配置。')
+          }}</span>
+        </div>
         <Button
+          v-if="modelId || unknown"
           variant="outline"
           size="sm"
           :disabled="busy || testPending"
@@ -354,7 +360,7 @@
           {{ recoverLabel }}
         </Button>
       </div>
-    </div>
+    </template>
   </AiResourceDrawer>
 </template>
 <script setup lang="ts">

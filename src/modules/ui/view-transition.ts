@@ -39,7 +39,14 @@ export function transitionLayout(update: () => void, root?: HTMLElement) {
     if (commitActive === commit) commitActive = undefined
   }
   commitActive = commit
-  const transition = document.startViewTransition(async () => {
+  const scopedRoot = root as HTMLElement & {
+    startViewTransition?: (callback: () => Promise<void> | void) => ViewTransition
+  }
+  const runScopedTransition =
+    typeof scopedRoot.startViewTransition === 'function'
+      ? (callback: () => Promise<void> | void) => scopedRoot.startViewTransition!(callback)
+      : (callback: () => Promise<void> | void) => document.startViewTransition!(callback)
+  const transition = runScopedTransition(async () => {
     commit()
     await nextTick()
     if (id !== transitionId || !root.isConnected) return

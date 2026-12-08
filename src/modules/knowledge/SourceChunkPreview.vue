@@ -3,12 +3,13 @@
     class="mt-6 space-y-4 border-t border-border pt-5"
     :aria-label="translate('knowledge.detail.chunkPreview')"
     :aria-busy="chunks.busy"
+    @keydown.esc.stop="emit('close')"
   >
     <header class="flex items-center justify-between gap-4">
       <h3
         ref="heading"
         tabindex="-1"
-        class="text-base font-semibold text-foreground focus:outline-none"
+        class="text-base font-semibold text-foreground focus:not(:focus-visible):outline-none focus-visible:outline-2 focus-visible:outline-ring focus-visible:rounded-sm"
       >
         {{ translate('knowledge.detail.chunkVersion', { version: version.version }) }}
       </h3>
@@ -39,16 +40,19 @@
     <article
       v-for="chunk in chunks.items"
       :key="chunk.id"
-      class="space-y-2 rounded-xl border border-border bg-secondary p-4"
+      class="copy-host space-y-2 rounded-xl border border-border bg-secondary p-4"
     >
-      <h4 class="text-sm font-semibold text-foreground">
-        {{
-          chunk.page
-            ? translate('knowledge.detail.documentPage', { page: chunk.page })
-            : translate('knowledge.detail.noPageNumber')
-        }}
-        ·
-        {{ chunk.section || translate('knowledge.detail.noSection') }}
+      <h4 class="flex items-center justify-between gap-2 text-sm font-semibold text-foreground">
+        <span>
+          {{
+            chunk.page
+              ? translate('knowledge.detail.documentPage', { page: chunk.page })
+              : translate('knowledge.detail.noPageNumber')
+          }}
+          ·
+          {{ chunk.section || translate('knowledge.detail.noSection') }}
+        </span>
+        <CopyButton :text="chunk.text" reveal-on-hover />
       </h4>
       <Alert v-if="chunk.needsReview" tone="warning">
         {{ translate('knowledge.detail.reviewRequired')
@@ -65,9 +69,13 @@
       >
         {{ chunk.text }}
       </p>
-      <small class="block break-words text-xs text-muted-foreground">
-        {{ translate('knowledge.detail.version') }} {{ chunk.versionId }} {{ translate('· 片段') }}
-        {{ chunk.id }}
+      <small class="flex flex-wrap items-center gap-1.5 break-words text-xs text-muted-foreground">
+        <span>
+          {{ translate('knowledge.detail.version') }} {{ chunk.versionId }}
+          {{ translate('· 片段') }}
+          {{ chunk.id }}
+        </span>
+        <CopyButton :text="chunk.id" reveal-on-hover />
       </small>
     </article>
     <LoadMoreButton :disabled="chunks.busy || !chunks.nextCursor" @click="chunks.more()">
@@ -82,6 +90,7 @@ import { nextTick, onMounted, reactive, ref, watch } from 'vue'
 import type { SourceVersion, SourceChunk, SourceChunkList } from '@aippt/protocol/types'
 import Alert from '@/components/ui/Alert.vue'
 import Button from '@/components/ui/Button.vue'
+import CopyButton from '@/components/ui/CopyButton.vue'
 import { api, isAccessDenied } from '../shared/api'
 import { useAppendList } from '../shared/cursor-list'
 import LoadMoreButton from '../ui/LoadMoreButton.vue'

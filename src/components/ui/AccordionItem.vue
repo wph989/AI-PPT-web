@@ -18,13 +18,8 @@
         />
       </AccordionTrigger>
     </AccordionHeader>
-    <!-- 折叠后保留子组件，目录保存核对等流程需要在内容隐藏时恢复状态。 -->
-    <AccordionContent
-      force-mount
-      :inert="!open || undefined"
-      :aria-hidden="!open || undefined"
-      class="studio-disclosure text-control"
-    >
+    <!-- 由 Reka 的 until-found 保留子组件并处理查找展开，避免重复切换及 inert 屏蔽查找。 -->
+    <AccordionContent :aria-hidden="!open || undefined" class="studio-disclosure text-control">
       <div class="px-4 pb-3.5 pt-0.5"><slot /></div>
     </AccordionContent>
   </AccordionItem>

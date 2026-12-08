@@ -120,11 +120,11 @@
 
     <TableHeader>
       <TableRow>
-        <TableHead class="w-[26%]">{{ translate('模型 / 来源') }}</TableHead>
-        <TableHead class="w-[26%]">{{ translate('种类与允许能力') }}</TableHead>
+        <TableHead class="w-[24%]">{{ translate('模型 / 来源') }}</TableHead>
+        <TableHead class="w-[24%]">{{ translate('种类与允许能力') }}</TableHead>
         <TableHead class="w-[18%]">{{ translate('状态与请求策略') }}</TableHead>
-        <TableHead class="w-[13%]">{{ translate('最近能力测试') }}</TableHead>
-        <TableHead class="w-[190px]">{{ translate('操作') }}</TableHead>
+        <TableHead class="w-[16%]">{{ translate('最近能力测试') }}</TableHead>
+        <TableHead class="w-[18%] min-w-[180px]">{{ translate('操作') }}</TableHead>
       </TableRow>
     </TableHeader>
     <TableBody>

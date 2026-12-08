@@ -95,7 +95,15 @@ test('定时列表与编辑表单随界面语言切换', async ({ page }, info) 
     true,
     ['task.read']
   )
+  await page.setViewportSize({ width: 1440, height: 800 })
   await page.getByRole('button', { name: /工作日内容检查.*详情/ }).click()
+  const saveButton = page
+    .getByRole('dialog')
+    .getByRole('button', { name: '保存定时规则', exact: true })
+  await expect(saveButton).toBeVisible()
+  const saveBox = await saveButton.boundingBox()
+  expect(saveBox).not.toBeNull()
+  expect((saveBox?.y ?? 999) + (saveBox?.height ?? 0)).toBeLessThanOrEqual(800)
   await page.getByLabel('任务名称', { exact: true }).fill('保留的双语草稿')
   await page.getByRole('dialog').getByRole('button', { name: '关闭', exact: true }).click()
   await page.getByLabel('界面语言').selectOption('en-US')

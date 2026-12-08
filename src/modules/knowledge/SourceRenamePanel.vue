@@ -2,6 +2,7 @@
   <section
     class="my-4 space-y-3 rounded-xl border border-border bg-secondary p-5"
     aria-labelledby="source-rename-title"
+    @keydown.esc.stop="!busy && emit('close')"
   >
     <div>
       <h3 id="source-rename-title" class="text-sm font-semibold text-foreground">

@@ -325,22 +325,6 @@ onBeforeUnmount(() => {
 })
 </script>
 <style scoped>
-.download-toolbar {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  margin-bottom: 24px;
-  flex-wrap: wrap;
-}
-.download-toolbar .el-input {
-  width: 360px;
-}
-.download-summary {
-  margin-bottom: 16px;
-}
-.download-filename {
-  font-weight: 500;
-}
 .download-records :deep(.download-filename),
 .download-records :deep(.download-deck-title) {
   /* 长名称保留完整悬停文本，列表中限制两行，避免一个文稿名称撑高整条下载记录。 */
@@ -348,8 +332,5 @@ onBeforeUnmount(() => {
   -webkit-box-orient: vertical;
   -webkit-line-clamp: 2;
   overflow: hidden;
-}
-.download-loading {
-  padding: 24px 0;
 }
 </style>

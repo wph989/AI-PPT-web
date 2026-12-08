@@ -50,7 +50,7 @@
       "
       @focus="emit('focus', $event)"
       @blur="emit('blur', $event)"
-      @keydown="emit('keydown', $event)"
+      @keydown="onKeydown"
     />
     <button
       v-if="showPassword && type === 'password' && !disabled"
@@ -155,6 +155,23 @@ function clear() {
   emit('update:modelValue', '')
   emit('clear')
   inputEl.value?.focus()
+}
+
+function onKeydown(event: KeyboardEvent) {
+  emit('keydown', event)
+  if (
+    !event.defaultPrevented &&
+    event.key === 'Escape' &&
+    props.clearable &&
+    value.value &&
+    !props.disabled &&
+    !props.readonly &&
+    !inputEl.value?.closest('[role="dialog"], dialog')
+  ) {
+    event.preventDefault()
+    event.stopPropagation()
+    clear()
+  }
 }
 
 defineExpose({

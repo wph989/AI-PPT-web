@@ -21,7 +21,7 @@ test('任务通知读取快照，控制响应丢失后查回执且不重复写�
     progress: {
       phase: 'checking',
       completedUnits: 0,
-      totalUnits: 1,
+      totalUnits: null as number | null,
       message: '正在检查',
       pageProgress: null,
     },
@@ -142,6 +142,9 @@ test('任务通知读取快照，控制响应丢失后查回执且不重复写�
   await page.getByRole('button', { name: '列表', exact: true }).click()
   await page.getByRole('button', { name: /内容检查.*运行中/ }).click()
   await expect(page.getByRole('heading', { name: '内容检查' })).toBeVisible()
+  const progress = page.getByRole('progressbar')
+  await expect(progress).toHaveAttribute('data-state', 'indeterminate')
+  await expect(progress).not.toHaveAttribute('aria-valuenow')
   // 使用当前后端单处理器协议，非空执行记录必须通过校验。
   await expect(page.getByText('执行记录 1', { exact: true })).toBeVisible()
   await page.getByRole('button', { name: '暂停任务', exact: true }).click()
@@ -193,8 +196,11 @@ test('任务通知读取快照，控制响应丢失后查回执且不重复写�
     },
   })
   await page.getByRole('button', { name: '返回任务列表', exact: true }).click()
+  task.progress.totalUnits = 4
+  task.progress.completedUnits = 1
   await page.getByRole('button', { name: '刷新', exact: true }).click()
   await page.getByRole('button', { name: /内容检查.*等待条件/ }).click()
+  await expect(progress).toHaveAttribute('aria-valuenow', '25')
   await expect(page.getByText('等待已达到告警时间，请处理所需条件。')).toBeVisible()
   await expect(page.getByText(/等待截止：/)).toBeVisible()
   Object.assign(task, {

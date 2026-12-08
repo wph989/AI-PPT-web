@@ -110,8 +110,24 @@
           <li
             v-for="hit in result.hits.filter((item) => item.kind === 'image')"
             :key="hit.id"
-            class="space-y-2 rounded-xl border border-border bg-secondary p-4 break-words text-sm"
+            class="space-y-2.5 rounded-xl border border-border bg-secondary p-4 break-words text-sm"
           >
+            <div
+              v-if="externalLink(hit.url)"
+              class="aspect-video w-full overflow-hidden rounded-lg border border-border bg-card flex items-center justify-center"
+            >
+              <img
+                v-if="!failedThumbs.has(hit.id)"
+                :src="externalLink(hit.url)"
+                :alt="hit.title"
+                loading="lazy"
+                decoding="async"
+                referrerpolicy="no-referrer"
+                class="h-full w-full object-cover"
+                @error="markThumbFailed(hit.id)"
+              />
+              <ImageOff v-else class="size-6 text-muted-foreground" aria-hidden="true" />
+            </div>
             <strong class="block font-semibold text-foreground">{{ hit.title }}</strong>
             <p class="text-foreground">{{ hit.excerpt }}</p>
             <p class="text-xs text-muted-foreground">
@@ -154,6 +170,20 @@
         v-if="selection"
         class="space-y-3 rounded-xl border border-border bg-secondary p-4 break-words text-sm"
       >
+        <div
+          v-if="selectedThumbUrl && !failedThumbs.has(selection.hitId)"
+          class="aspect-video w-full overflow-hidden rounded-lg border border-border bg-card"
+        >
+          <img
+            :src="selectedThumbUrl"
+            :alt="selectedHit?.title || selectionNames[selection.state]"
+            loading="lazy"
+            decoding="async"
+            referrerpolicy="no-referrer"
+            class="h-full w-full object-cover"
+            @error="markThumbFailed(selection.hitId)"
+          />
+        </div>
         <strong class="block font-semibold text-foreground">{{
           selectionNames[selection.state]
         }}</strong>
@@ -328,6 +358,7 @@ import FormField from '@/components/ui/FormField.vue'
 import { translate } from './messages'
 
 import { computed, onBeforeUnmount, onMounted, ref, useId, watch } from 'vue'
+import { ImageOff } from '@lucide/vue'
 import Alert from '@/components/ui/Alert.vue'
 import Button from '@/components/ui/Button.vue'
 import Input from '@/components/ui/Input.vue'
@@ -446,6 +477,22 @@ const targetImages = computed(() =>
 )
 const queryInputId = useId(),
   altTextId = useId()
+const failedThumbs = ref(new Set<string>())
+function markThumbFailed(id: string) {
+  const next = new Set(failedThumbs.value)
+  next.add(id)
+  failedThumbs.value = next
+}
+const selectedHit = computed(() =>
+  result.value?.hits.find((item) => item.id === selection.value?.hitId)
+)
+const selectedThumbUrl = computed(() => externalLink(selectedHit.value?.url))
+watch(
+  () => result.value?.id,
+  () => {
+    failedThumbs.value = new Set()
+  }
+)
 const purposeOptions = [
   {
     get label() {

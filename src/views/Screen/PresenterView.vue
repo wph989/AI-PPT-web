@@ -1,18 +1,18 @@
 <template>
-  <div class="presenter-view">
+  <div class="presenter-view" @keydown="onPresenterKeydown">
     <div class="toolbar">
-      <div class="tool-btn" @click="changeViewMode('base')"><i-icon-park-outline:list-view class="tool-icon" /><span>普通视图</span></div>
-      <div class="tool-btn" @click="openAudienceView()"><i-icon-park-outline:peoples-two class="tool-icon" /><span>观众视图</span></div>
-      <div class="tool-btn" :class="{ 'active': writingBoardToolVisible }" @click="writingBoardToolVisible = !writingBoardToolVisible"><i-icon-park-outline:write class="tool-icon" /><span>画笔</span></div>
-      <div class="tool-btn" :class="{ 'active': laserPen }" @click="laserPen = !laserPen"><i-icon-park-outline:magic class="tool-icon" /><span>激光笔</span></div>
-      <div class="tool-btn" :class="{ 'active': timerlVisible }" @click="timerlVisible = !timerlVisible"><i-icon-park-outline:stopwatch-start class="tool-icon" /><span>计时器</span></div>
-      <div class="tool-btn" @click="() => fullscreenState ? manualExitFullscreen() : enterFullscreen()">
+      <button type="button" class="tool-btn" @click="changeViewMode('base')"><i-icon-park-outline:list-view class="tool-icon" /><span>普通视图</span></button>
+      <button type="button" class="tool-btn" @click="openAudienceView()"><i-icon-park-outline:peoples-two class="tool-icon" /><span>观众视图</span></button>
+      <button type="button" class="tool-btn" :class="{ 'active': writingBoardToolVisible }" :aria-pressed="writingBoardToolVisible" @click="writingBoardToolVisible = !writingBoardToolVisible"><i-icon-park-outline:write class="tool-icon" /><span>画笔</span></button>
+      <button type="button" class="tool-btn" :class="{ 'active': laserPen }" :aria-pressed="laserPen" @click="laserPen = !laserPen"><i-icon-park-outline:magic class="tool-icon" /><span>激光笔</span></button>
+      <button type="button" class="tool-btn" :class="{ 'active': timerlVisible }" :aria-pressed="timerlVisible" @click="timerlVisible = !timerlVisible"><i-icon-park-outline:stopwatch-start class="tool-icon" /><span>计时器</span></button>
+      <button type="button" class="tool-btn" @click="() => fullscreenState ? manualExitFullscreen() : enterFullscreen()">
         <i-icon-park-outline:off-screen-one class="tool-icon" v-if="fullscreenState" />
         <i-icon-park-outline:full-screen-one class="tool-icon" v-else />
         <span>{{ fullscreenState ? '退出全屏' : '全屏' }}</span>
-      </div>
+      </button>
       <Divider class="divider" />
-      <div class="tool-btn" @click="exitScreening()"><i-icon-park-outline:power class="tool-icon" /><span>结束放映</span></div>
+      <button type="button" class="tool-btn" @click="exitScreening()"><i-icon-park-outline:power class="tool-icon" /><span>结束放映</span></button>
     </div>
 
     <div class="content">
@@ -51,15 +51,18 @@
         ref="thumbnailsRef"
         @wheel.prevent="$event => handleMousewheelThumbnails($event)"
       >
-        <div 
+        <button
+          type="button"
           class="thumbnail"
           :class="{ 'active': index === slideIndex }"
-          v-for="(slide, index) in slides" 
+          :aria-label="`第 ${index + 1} 页`"
+          :aria-current="index === slideIndex ? 'true' : undefined"
+          v-for="(slide, index) in slides"
           :key="slide.id"
           @click="turnSlideToIndex(index)"
         >
           <ThumbnailSlide :slide="slide" :size="120 / viewportRatio" :visible="index < slidesLoadLimit" />
-        </div>
+        </button>
       </div>
     </div>
 
@@ -70,8 +73,8 @@
       </div>
       <div class="remark-content ProseMirror-static" :class="{ 'empty': !currentSlideRemark }" :style="{ fontSize: remarkFontSize + 'px' }" v-html="currentSlideRemark || '无备注'"></div>
       <div class="remark-scale">
-        <div :class="['scale-btn', { 'disable': remarkFontSize === 12 }]" @click="setRemarkFontSize(remarkFontSize - 2)"><i-icon-park-outline:minus class="icon" /></div>
-        <div :class="['scale-btn', { 'disable': remarkFontSize === 40 }]" @click="setRemarkFontSize(remarkFontSize + 2)"><i-icon-park-outline:plus class="icon" /></div>
+        <button type="button" aria-label="减小备注字号" :disabled="remarkFontSize <= 12" :class="['scale-btn', { 'disable': remarkFontSize === 12 }]" @click="setRemarkFontSize(remarkFontSize - 2)"><i-icon-park-outline:minus class="icon" /></button>
+        <button type="button" aria-label="增大备注字号" :disabled="remarkFontSize >= 40" :class="['scale-btn', { 'disable': remarkFontSize === 40 }]" @click="setRemarkFontSize(remarkFontSize + 2)"><i-icon-park-outline:plus class="icon" /></button>
       </div>
     </div>
   </div>
@@ -151,6 +154,20 @@ const setRemarkFontSize = (fontSize: number) => {
   remarkFontSize.value = fontSize
 }
 
+const onPresenterKeydown = (e: KeyboardEvent) => {
+  if (e.target instanceof Element && e.target.closest('button, input, textarea, select, [role="button"], [contenteditable="true"]')) {
+    return
+  }
+  if (e.key === 'Home') {
+    e.preventDefault()
+    turnSlideToIndex(0)
+  }
+  else if (e.key === 'End' && slides.value.length) {
+    e.preventDefault()
+    turnSlideToIndex(slides.value.length - 1)
+  }
+}
+
 watch(slideIndex, () => {
   nextTick(() => {
     if (!thumbnailsRef.value) return
@@ -219,9 +236,16 @@ const contextmenus = (): ContextmenuItem[] => {
   background-color: #fff;
   border-right: solid 1px #eee;
   font-size: 12px;
-  margin: 20px 0;
+  padding: 20px 0;
+  overflow-y: auto;
 
   .tool-btn {
+    width: 100%;
+    border: 0;
+    background: transparent;
+    padding: 0;
+    color: inherit;
+    font: inherit;
     display: flex;
     flex-direction: column;
     justify-content: center;
@@ -253,7 +277,7 @@ const contextmenus = (): ContextmenuItem[] => {
   background-color: #1d1d1d;
 }
 .slide-list-wrap {
-  height: calc(100% - 190px);
+  height: calc(100% - 204px);
   margin: 20px;
   overflow: hidden;
   position: relative;
@@ -263,8 +287,8 @@ const contextmenus = (): ContextmenuItem[] => {
   }
 }
 .thumbnails {
-  height: 150px;
-  padding: 15px;
+  height: 164px;
+  padding: 14px 15px 20px;
   white-space: nowrap;
   overflow-x: auto;
   overflow-y: hidden;
@@ -273,6 +297,10 @@ const contextmenus = (): ContextmenuItem[] => {
 }
 .thumbnail {
   display: inline-block;
+  border: 0;
+  padding: 0;
+  background: transparent;
+  cursor: pointer;
   outline: 2px solid #aaa;
 
   & + .thumbnail {

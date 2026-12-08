@@ -1,6 +1,6 @@
 <template>
   <Dialog
-    class="w-[min(700px,calc(100vw-48px))] max-w-2xl"
+    size="lg"
     labelledby="template-editor-title"
     :trigger="trigger"
     :aria-busy="busy"
@@ -12,7 +12,7 @@
         id="template-editor-title"
         ref="heading"
         tabindex="-1"
-        class="text-lg font-semibold text-foreground focus:outline-none"
+        class="text-lg font-semibold text-foreground focus:not(:focus-visible):outline-none focus-visible:outline-2 focus-visible:outline-ring focus-visible:rounded-sm"
       >
         {{ translate('templates.detail.import') }}
       </DialogTitle>
@@ -26,7 +26,7 @@
         {{ translate('templates.detail.close') }}
       </Button>
     </header>
-    <div class="mt-4 space-y-3 overflow-y-auto">
+    <div class="mt-4 space-y-3">
       <Alert v-if="error" tone="error">{{ error }}</Alert>
       <p v-if="notice" class="text-sm text-muted-foreground" role="status">{{ notice }}</p>
       <Alert v-if="!allowed" tone="warning" role="status">
@@ -53,7 +53,13 @@
           />
         </FormField>
         <label
-          class="sm:col-span-2 grid gap-2 rounded-xl border border-dashed border-border bg-secondary p-5 text-sm font-medium text-foreground cursor-pointer transition-colors hover:border-primary/60"
+          :class="[
+            'sm:col-span-2 grid gap-2 rounded-xl border border-dashed bg-secondary p-5 text-sm font-medium text-foreground cursor-pointer transition-colors hover:border-primary/60',
+            draggingFile ? 'border-primary bg-[var(--status-brand-bg)]' : 'border-border',
+          ]"
+          @dragover.prevent="draggingFile = !busy && !state"
+          @dragleave="draggingFile = false"
+          @drop.prevent="dropFile"
         >
           {{ translate('templates.detail.originalPptx') }}
           <input
@@ -167,6 +173,7 @@ const aspectRatioOptions = [
   { label: '4:3', value: '4:3' as const },
 ]
 const busy = ref(true),
+  draggingFile = ref(false),
   error = ref(''),
   notice = ref(''),
   denied = ref(false),
@@ -234,6 +241,16 @@ async function failure(value: unknown) {
 function selectFile(event: Event) {
   file.value = (event.target as HTMLInputElement).files?.[0] ?? null
   if (file.value && !name.value) name.value = file.value.name.replace(/\.pptx$/i, '').slice(0, 120)
+}
+function dropFile(event: DragEvent) {
+  draggingFile.value = false
+  if (busy.value || state.value) return
+  const dropped = Array.from(event.dataTransfer?.files ?? []).find((item) =>
+    item.name.toLowerCase().endsWith('.pptx')
+  )
+  if (!dropped) return
+  file.value = dropped
+  if (!name.value) name.value = dropped.name.replace(/\.pptx$/i, '').slice(0, 120)
 }
 async function persist() {
   if (!state.value || !valid())

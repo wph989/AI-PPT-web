@@ -4,7 +4,7 @@
     :aria-label="translate('editor.readonlyDocument')"
   >
     <nav
-      class="flex flex-col gap-1.5 border-r border-border bg-secondary p-3"
+      class="sticky top-0 self-start max-h-full overflow-y-auto flex flex-col gap-1.5 border-r border-border bg-secondary p-3"
       :aria-label="translate('editor.readonlyNavigation')"
     >
       <button
@@ -29,13 +29,16 @@
       <p role="status" class="text-sm text-muted-foreground">
         {{ translate('editor.readonlyReason') }}
       </p>
-      <ProposalPreviewSlide
-        v-if="view.slides[index]"
-        :slide="view.slides[index]"
-        :width="view.width"
-        :height="view.height"
-      />
-      <p v-else class="text-sm text-muted-foreground">{{ translate('editor.noSlides') }}</p>
+      <div class="h-[calc(100vh-190px)] min-h-[320px]">
+        <ProposalPreviewSlide
+          v-if="view.slides[index]"
+          :slide="view.slides[index]"
+          :width="view.width"
+          :height="view.height"
+          fit-height
+        />
+        <p v-else class="text-sm text-muted-foreground">{{ translate('editor.noSlides') }}</p>
+      </div>
     </div>
   </section>
 </template>

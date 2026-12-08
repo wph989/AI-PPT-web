@@ -62,7 +62,7 @@
         <Alert v-if="!canManage" tone="info" role="status">{{
           translate('task.scheduleForm.scheduleManageDenied')
         }}</Alert>
-        <form class="space-y-4" @submit.prevent="submitSchedule">
+        <form id="schedule-editor-form" class="space-y-4" @submit.prevent="submitSchedule">
           <fieldset class="grid grid-cols-1 gap-4 sm:grid-cols-2" :disabled="editor.frozen">
             <legend class="sr-only">{{ translate('task.scheduleForm.scheduleRule') }}</legend>
             <FormField :id="ids.name" :label="translate('task.scheduleForm.taskName')">
@@ -379,90 +379,6 @@
               {{ translate('task.scheduleForm.futureHint') }}
             </p>
           </fieldset>
-          <!-- 操作的结果紧挨着操作按钮：点完保存，原因和下一步就在眼前，不必滚回抽屉顶部找。 -->
-          <Alert v-if="editor.error" tone="error">{{ editor.error }}</Alert>
-          <Alert v-if="editor.notice" tone="info" role="status">{{ editor.notice }}</Alert>
-          <Alert v-if="editor.unknown" tone="error">
-            {{
-              translate('task.scheduleForm.unknownHint', {
-                action: translate(
-                  editor.scheduleId
-                    ? 'task.scheduleForm.verifyRule'
-                    : 'task.scheduleForm.retryCreation'
-                ),
-              })
-            }}
-          </Alert>
-          <div
-            class="sticky -bottom-5 z-10 -mx-6 flex flex-wrap items-center gap-2.5 border-t border-border bg-card px-6 py-3"
-          >
-            <Button
-              v-if="canManage"
-              :disabled="!!editor.saveReason"
-              :title="editor.saveReason || undefined"
-              type="submit"
-            >
-              {{
-                translate(
-                  editor.scheduleId
-                    ? 'task.scheduleForm.saveRule'
-                    : 'task.scheduleForm.createSchedule'
-                )
-              }}
-            </Button>
-            <Button
-              v-if="editor.unknown && !editor.scheduleId"
-              variant="secondary"
-              :disabled="editor.busy"
-              @click="run(editor.retryCreate)"
-              >{{ translate('task.scheduleForm.retryCreation') }}</Button
-            >
-            <Button
-              v-if="editor.scheduleId"
-              variant="outline"
-              :disabled="editor.busy"
-              @click="run(editor.readCurrent)"
-            >
-              {{
-                translate(
-                  editor.unknown
-                    ? 'task.scheduleForm.verifyRule'
-                    : 'task.scheduleForm.readKeepingDraft'
-                )
-              }}
-            </Button>
-            <div
-              v-if="canManage && editor.scheduleId"
-              class="ml-auto flex items-center gap-2 border-l border-border pl-4"
-            >
-              <template v-if="confirmingDelete">
-                <Button
-                  variant="destructive"
-                  size="sm"
-                  :disabled="editor.busy || editor.unknown"
-                  @click="run(confirmRemove)"
-                  >{{ translate('task.scheduleForm.confirmDeleteSchedule') }}</Button
-                >
-                <Button
-                  variant="outline"
-                  size="sm"
-                  :disabled="editor.busy"
-                  @click="confirmingDelete = false"
-                >
-                  {{ translate('task.scheduleForm.cancelDelete') }}
-                </Button>
-              </template>
-              <Button
-                v-else
-                variant="ghost"
-                size="sm"
-                class="text-destructive hover:bg-destructive/10 hover:text-destructive"
-                :disabled="editor.busy || editor.unknown"
-                @click="confirmingDelete = true"
-                >{{ translate('task.scheduleForm.deleteSchedule') }}</Button
-              >
-            </div>
-          </div>
         </form>
         <div
           v-if="editor.current"
@@ -493,6 +409,100 @@
         />
       </template>
     </div>
+    <template v-if="editor.ready" #footer>
+      <div class="space-y-2.5">
+        <!-- 操作的结果紧挨着操作按钮：点完保存，原因和下一步就在眼前，不必滚回抽屉顶部找。 -->
+        <Alert v-if="editor.error" tone="error" class="my-0">{{ editor.error }}</Alert>
+        <Alert v-if="editor.notice" tone="info" role="status" class="my-0">{{
+          editor.notice
+        }}</Alert>
+        <Alert v-if="editor.unknown" tone="error" class="my-0">
+          {{
+            translate('task.scheduleForm.unknownHint', {
+              action: translate(
+                editor.scheduleId
+                  ? 'task.scheduleForm.verifyRule'
+                  : 'task.scheduleForm.retryCreation'
+              ),
+            })
+          }}
+        </Alert>
+        <div class="flex flex-wrap items-center gap-2.5">
+          <Button
+            v-if="canManage"
+            form="schedule-editor-form"
+            :disabled="!!editor.saveReason"
+            :title="editor.saveReason || undefined"
+            type="submit"
+          >
+            {{
+              translate(
+                editor.scheduleId
+                  ? 'task.scheduleForm.saveRule'
+                  : 'task.scheduleForm.createSchedule'
+              )
+            }}
+          </Button>
+          <Button
+            v-if="editor.unknown && !editor.scheduleId"
+            variant="secondary"
+            :disabled="editor.busy"
+            type="button"
+            @click="run(editor.retryCreate)"
+            >{{ translate('task.scheduleForm.retryCreation') }}</Button
+          >
+          <Button
+            v-if="editor.scheduleId"
+            variant="outline"
+            :disabled="editor.busy"
+            type="button"
+            @click="run(editor.readCurrent)"
+          >
+            {{
+              translate(
+                editor.unknown
+                  ? 'task.scheduleForm.verifyRule'
+                  : 'task.scheduleForm.readKeepingDraft'
+              )
+            }}
+          </Button>
+          <div
+            v-if="canManage && editor.scheduleId"
+            class="ml-auto flex items-center gap-2 border-l border-border pl-4"
+          >
+            <template v-if="confirmingDelete">
+              <Button
+                variant="destructive"
+                size="sm"
+                type="button"
+                :disabled="editor.busy || editor.unknown"
+                @click="run(confirmRemove)"
+                >{{ translate('task.scheduleForm.confirmDeleteSchedule') }}</Button
+              >
+              <Button
+                variant="outline"
+                size="sm"
+                type="button"
+                :disabled="editor.busy"
+                @click="confirmingDelete = false"
+              >
+                {{ translate('task.scheduleForm.cancelDelete') }}
+              </Button>
+            </template>
+            <Button
+              v-else
+              variant="ghost"
+              size="sm"
+              type="button"
+              class="text-destructive hover:bg-destructive/10 hover:text-destructive"
+              :disabled="editor.busy || editor.unknown"
+              @click="confirmingDelete = true"
+              >{{ translate('task.scheduleForm.deleteSchedule') }}</Button
+            >
+          </div>
+        </div>
+      </div>
+    </template>
   </Sheet>
 </template>
 <script setup lang="ts">

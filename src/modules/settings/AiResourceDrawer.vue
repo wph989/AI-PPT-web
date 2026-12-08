@@ -8,32 +8,37 @@
     :class="cn('max-w-[min(780px,calc(100vw-48px))]', props.class)"
     @dismiss="emit('close')"
   >
-    <header
-      class="sticky -top-5 z-10 -mx-6 -mt-5 mb-5 flex items-center justify-between gap-4 border-b border-border bg-white/88 px-6 py-4 backdrop-blur-xl backdrop-saturate-180"
-    >
-      <DialogTitle
-        :id="titleId"
-        as="h2"
-        tabindex="-1"
-        class="text-base font-semibold tracking-tight text-foreground focus:outline-none"
+    <template #header>
+      <header
+        class="flex shrink-0 items-center justify-between gap-4 border-b border-border bg-white/88 px-6 py-4 backdrop-blur-xl backdrop-saturate-180"
       >
-        {{ title }}
-      </DialogTitle>
-      <Button
-        variant="ghost"
-        size="icon-sm"
-        :aria-label="closeLabel"
-        :disabled="!closable"
-        :title="closable ? undefined : translate('保存或测试结束、结果核对之后才能关闭')"
-        type="button"
-        @click="emit('close')"
-      >
-        <X class="size-4" aria-hidden="true" />
-      </Button>
-    </header>
+        <DialogTitle
+          :id="titleId"
+          as="h2"
+          tabindex="-1"
+          class="text-base font-semibold tracking-tight text-foreground focus:outline-none"
+        >
+          {{ title }}
+        </DialogTitle>
+        <Button
+          variant="ghost"
+          size="icon-sm"
+          :aria-label="closeLabel"
+          :disabled="!closable"
+          :title="closable ? undefined : translate('保存或测试结束、结果核对之后才能关闭')"
+          type="button"
+          @click="emit('close')"
+        >
+          <X class="size-4" aria-hidden="true" />
+        </Button>
+      </header>
+    </template>
     <Alert v-if="error" tone="error" class="mt-0 mb-4">{{ error }}</Alert>
     <Alert v-if="notice" tone="info" live-role="status" class="mt-0 mb-4">{{ notice }}</Alert>
     <slot />
+    <template v-if="$slots.footer" #footer>
+      <slot name="footer" />
+    </template>
   </Sheet>
 </template>
 <script setup lang="ts">

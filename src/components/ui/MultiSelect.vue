@@ -35,7 +35,7 @@
       <PopoverContent
         align="start"
         :side-offset="6"
-        class="z-[60] min-w-[var(--reka-popover-trigger-width)] max-h-64 overflow-y-auto rounded-xl border border-border bg-popover p-1.5 text-popover-foreground shadow-[0_4px_20px_rgba(0,0,0,0.06),0_1px_3px_rgba(0,0,0,0.04)] focus:outline-none data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0"
+        class="studio-popover z-[60] min-w-[var(--reka-popover-trigger-width)] max-h-64 overflow-y-auto rounded-xl border border-border bg-popover p-1.5 text-popover-foreground shadow-[0_4px_20px_rgba(0,0,0,0.06),0_1px_3px_rgba(0,0,0,0.04)] focus:outline-none"
       >
         <p v-if="!options.length" class="px-2.5 py-2 text-supporting text-muted-foreground">
           {{ translate('select.empty') }}

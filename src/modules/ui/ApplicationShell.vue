@@ -4,149 +4,158 @@
       translate('navigation.skip')
     }}</a>
 
-    <header
-      class="app-topbar sticky top-0 z-30 flex h-[var(--app-topbar-height)] shrink-0 items-center justify-between gap-4 border-b border-border bg-white/82 px-[var(--workspace-gutter)] backdrop-blur-xl backdrop-saturate-180"
+    <div
+      class="sticky top-0 z-30 border-b border-border bg-white/82 backdrop-blur-xl backdrop-saturate-180"
     >
-      <div class="flex items-center gap-5 min-w-0">
-        <button
-          type="button"
-          class="inline-flex items-center gap-2.5 rounded-md px-1.5 py-1 text-[15px] font-semibold tracking-[-0.015em] text-foreground hover:bg-accent/70 transition-colors duration-[160ms] ease-[var(--ease-apple)] cursor-pointer shrink-0"
-          :aria-label="translate('brand.name')"
-          @click="emit('navigate', 'home')"
-        >
-          <span
-            class="inline-flex size-[26px] items-center justify-center rounded-sm bg-foreground text-background"
-            aria-hidden="true"
-          >
-            <svg class="size-3.5" viewBox="0 0 20 20" fill="none">
-              <rect
-                x="2.75"
-                y="3.75"
-                width="14.5"
-                height="10.25"
-                rx="2"
-                stroke="currentColor"
-                stroke-width="1.65"
-              />
-              <path
-                d="M6.5 16.5h7"
-                stroke="currentColor"
-                stroke-width="1.65"
-                stroke-linecap="round"
-              />
-            </svg>
-          </span>
-          <span class="text-[15px] font-semibold">{{ translate('brand.name') }}</span>
-        </button>
-
-        <nav
-          class="topbar-nav flex items-center gap-1"
-          :aria-label="translate('navigation.primary')"
-        >
+      <header
+        :class="
+          cn(
+            'app-topbar flex h-[var(--app-topbar-height)] shrink-0 items-center justify-between gap-4 px-[var(--workspace-gutter)]',
+            !editing && 'mx-auto w-full max-w-[1680px]'
+          )
+        "
+      >
+        <div class="flex items-center gap-5 min-w-0">
           <button
-            v-for="item in items"
-            :key="item.key"
             type="button"
+            class="inline-flex items-center gap-2.5 rounded-md px-1.5 py-1 text-[15px] font-semibold tracking-[-0.015em] text-foreground hover:bg-accent/70 transition-colors duration-[160ms] ease-[var(--ease-apple)] cursor-pointer shrink-0"
+            :aria-label="translate('brand.name')"
+            @click="emit('navigate', 'home')"
+          >
+            <span
+              class="inline-flex size-[26px] items-center justify-center rounded-sm bg-foreground text-background"
+              aria-hidden="true"
+            >
+              <svg class="size-3.5" viewBox="0 0 20 20" fill="none">
+                <rect
+                  x="2.75"
+                  y="3.75"
+                  width="14.5"
+                  height="10.25"
+                  rx="2"
+                  stroke="currentColor"
+                  stroke-width="1.65"
+                />
+                <path
+                  d="M6.5 16.5h7"
+                  stroke="currentColor"
+                  stroke-width="1.65"
+                  stroke-linecap="round"
+                />
+              </svg>
+            </span>
+            <span class="text-[15px] font-semibold">{{ translate('brand.name') }}</span>
+          </button>
+
+          <nav
+            class="topbar-nav flex items-center gap-1"
+            :aria-label="translate('navigation.primary')"
+          >
+            <button
+              v-for="item in items"
+              :key="item.key"
+              type="button"
+              :class="
+                cn(
+                  'topbar-nav-link inline-flex h-[34px] items-center gap-1.5 rounded-md px-3 text-[15px] transition-colors duration-[160ms] ease-[var(--ease-apple)] cursor-pointer whitespace-nowrap',
+                  active === item.key
+                    ? 'bg-accent font-semibold text-foreground'
+                    : 'font-medium text-[var(--text-secondary)] hover:bg-accent/70 hover:text-foreground'
+                )
+              "
+              :aria-current="active === item.key ? 'page' : undefined"
+              @pointerenter="emit('intent', item.key)"
+              @focus="emit('intent', item.key)"
+              @click="emit('navigate', item.key)"
+            >
+              <AppIcon :name="item.icon" />
+              <span>{{ item.label }}</span>
+            </button>
+          </nav>
+        </div>
+
+        <div class="flex items-center gap-1.5 shrink-0">
+          <LanguageSelect />
+          <button
+            type="button"
+            :aria-label="translate('navigation.settingsAndAdmin')"
+            :title="translate('navigation.settingsDescription')"
+            :aria-current="management ? 'page' : undefined"
             :class="
               cn(
-                'topbar-nav-link inline-flex h-[34px] items-center gap-1.5 rounded-md px-3 text-[15px] transition-colors duration-[160ms] ease-[var(--ease-apple)] cursor-pointer whitespace-nowrap',
-                active === item.key
-                  ? 'bg-accent font-semibold text-foreground'
+                'inline-flex h-[34px] items-center gap-1.5 rounded-md px-2.5 text-[15px] transition-colors duration-[160ms] ease-[var(--ease-apple)] cursor-pointer whitespace-nowrap',
+                management
+                  ? 'bg-[var(--status-brand-bg)] font-semibold text-[var(--status-brand-fg)]'
                   : 'font-medium text-[var(--text-secondary)] hover:bg-accent/70 hover:text-foreground'
               )
             "
-            :aria-current="active === item.key ? 'page' : undefined"
-            @pointerenter="emit('intent', item.key)"
-            @focus="emit('intent', item.key)"
-            @click="emit('navigate', item.key)"
+            @pointerenter="emit('intent', 'console')"
+            @focus="emit('intent', 'console')"
+            @click="emit('navigate', 'console')"
           >
-            <AppIcon :name="item.icon" />
-            <span>{{ item.label }}</span>
+            <Settings class="size-4" aria-hidden="true" />
+            <span>{{ translate('navigation.settings') }}</span>
           </button>
-        </nav>
-      </div>
 
-      <div class="flex items-center gap-1.5 shrink-0">
-        <LanguageSelect />
-        <button
-          type="button"
-          :aria-label="translate('navigation.settingsAndAdmin')"
-          :title="translate('navigation.settingsDescription')"
-          :aria-current="management ? 'page' : undefined"
-          :class="
-            cn(
-              'inline-flex h-[34px] items-center gap-1.5 rounded-md px-2.5 text-[15px] transition-colors duration-[160ms] ease-[var(--ease-apple)] cursor-pointer whitespace-nowrap',
-              management
-                ? 'bg-[var(--status-brand-bg)] font-semibold text-[var(--status-brand-fg)]'
-                : 'font-medium text-[var(--text-secondary)] hover:bg-accent/70 hover:text-foreground'
-            )
-          "
-          @pointerenter="emit('intent', 'console')"
-          @focus="emit('intent', 'console')"
-          @click="emit('navigate', 'console')"
-        >
-          <Settings class="size-4" aria-hidden="true" />
-          <span>{{ translate('navigation.settings') }}</span>
-        </button>
-
-        <DropdownMenuRoot :modal="false">
-          <DropdownMenuTrigger as-child>
-            <button
-              ref="accountTrigger"
-              type="button"
-              :aria-label="translate('navigation.accountMenu')"
-              :title="userName"
-              class="inline-flex h-[34px] items-center gap-2 rounded-md pl-1.5 pr-2 text-control text-foreground hover:bg-accent/70 transition-colors duration-[160ms] ease-[var(--ease-apple)] cursor-pointer"
-            >
-              <Avatar :fallback="userName.slice(0, 1)" size="sm" />
-              <span class="max-w-28 truncate font-medium text-[var(--text-secondary)]">{{
-                userName
-              }}</span>
-              <ChevronDown class="size-3.5 text-muted-foreground" aria-hidden="true" />
-            </button>
-          </DropdownMenuTrigger>
-          <DropdownMenuPortal>
-            <DropdownMenuContent
-              align="end"
-              :side-offset="8"
-              class="studio-menu z-[65] min-w-44 rounded-xl border border-border bg-popover p-1 text-popover-foreground shadow-[0_4px_20px_rgba(0,0,0,0.06),0_1px_3px_rgba(0,0,0,0.04)]"
-            >
-              <DropdownMenuItem
-                class="flex cursor-pointer items-center gap-2 rounded-md px-2.5 py-2 text-sm outline-none data-[highlighted]:bg-accent"
-                @select="emit('navigate', 'console')"
+          <DropdownMenuRoot :modal="false">
+            <DropdownMenuTrigger as-child>
+              <button
+                ref="accountTrigger"
+                type="button"
+                :aria-label="translate('navigation.accountMenu')"
+                :title="userName"
+                class="inline-flex h-[34px] items-center gap-2 rounded-md pl-1.5 pr-2 text-control text-foreground hover:bg-accent/70 transition-colors duration-[160ms] ease-[var(--ease-apple)] cursor-pointer"
               >
-                <Settings class="size-4 text-muted-foreground" aria-hidden="true" />
-                <span>{{ translate('navigation.settingsAndAdmin') }}</span>
-              </DropdownMenuItem>
-              <DropdownMenuItem
-                v-if="canDownloads"
-                class="flex cursor-pointer items-center gap-2 rounded-md px-2.5 py-2 text-sm outline-none data-[highlighted]:bg-accent"
-                @select="emit('navigate', 'downloads')"
+                <Avatar :fallback="userName.slice(0, 1)" size="sm" />
+                <span class="max-w-28 truncate font-medium text-[var(--text-secondary)]">{{
+                  userName
+                }}</span>
+                <ChevronDown class="size-3.5 text-muted-foreground" aria-hidden="true" />
+              </button>
+            </DropdownMenuTrigger>
+            <DropdownMenuPortal>
+              <DropdownMenuContent
+                align="end"
+                :side-offset="8"
+                class="studio-menu z-[65] min-w-44 rounded-xl border border-border bg-popover p-1 text-popover-foreground shadow-[0_4px_20px_rgba(0,0,0,0.06),0_1px_3px_rgba(0,0,0,0.04)]"
               >
-                <Download class="size-4 text-muted-foreground" aria-hidden="true" />
-                <span>{{ translate('navigation.downloads') }}</span>
-              </DropdownMenuItem>
-              <DropdownMenuItem
-                class="flex cursor-pointer items-center gap-2 rounded-md px-2.5 py-2 text-sm outline-none data-[highlighted]:bg-accent"
-                @select="emit('accountSecurity')"
-              >
-                <UserCog class="size-4 text-muted-foreground" aria-hidden="true" />
-                <span>{{ translate('navigation.personalSettings') }}</span>
-              </DropdownMenuItem>
-              <DropdownMenuSeparator class="my-1 h-px bg-border" />
-              <DropdownMenuItem
-                :disabled="busy"
-                class="flex cursor-pointer items-center gap-2 rounded-md px-2.5 py-2 text-sm text-[var(--status-danger-fg)] outline-none data-[highlighted]:bg-[var(--status-danger-bg)] data-[disabled]:opacity-50"
-                @select="emit('logout', accountTrigger)"
-              >
-                <LogOut class="size-4" aria-hidden="true" />
-                <span>{{ translate('navigation.logout') }}</span>
-              </DropdownMenuItem>
-            </DropdownMenuContent>
-          </DropdownMenuPortal>
-        </DropdownMenuRoot>
-      </div>
-    </header>
+                <DropdownMenuItem
+                  class="flex cursor-pointer items-center gap-2 rounded-md px-2.5 py-2 text-sm outline-none data-[highlighted]:bg-accent"
+                  @select="emit('navigate', 'console')"
+                >
+                  <Settings class="size-4 text-muted-foreground" aria-hidden="true" />
+                  <span>{{ translate('navigation.settingsAndAdmin') }}</span>
+                </DropdownMenuItem>
+                <DropdownMenuItem
+                  v-if="canDownloads"
+                  class="flex cursor-pointer items-center gap-2 rounded-md px-2.5 py-2 text-sm outline-none data-[highlighted]:bg-accent"
+                  @select="emit('navigate', 'downloads')"
+                >
+                  <Download class="size-4 text-muted-foreground" aria-hidden="true" />
+                  <span>{{ translate('navigation.downloads') }}</span>
+                </DropdownMenuItem>
+                <DropdownMenuItem
+                  class="flex cursor-pointer items-center gap-2 rounded-md px-2.5 py-2 text-sm outline-none data-[highlighted]:bg-accent"
+                  @select="emit('accountSecurity', accountTrigger)"
+                >
+                  <UserCog class="size-4 text-muted-foreground" aria-hidden="true" />
+                  <span>{{ translate('navigation.personalSettings') }}</span>
+                </DropdownMenuItem>
+                <DropdownMenuSeparator class="my-1 h-px bg-border" />
+                <DropdownMenuItem
+                  :disabled="busy"
+                  class="flex cursor-pointer items-center gap-2 rounded-md px-2.5 py-2 text-sm text-[var(--status-danger-fg)] outline-none data-[highlighted]:bg-[var(--status-danger-bg)] data-[disabled]:pointer-events-none data-[disabled]:bg-[var(--disabled-bg)] data-[disabled]:text-[var(--disabled-text)]"
+                  @select="emit('logout', accountTrigger)"
+                >
+                  <LogOut class="size-4" aria-hidden="true" />
+                  <span>{{ translate('navigation.logout') }}</span>
+                </DropdownMenuItem>
+              </DropdownMenuContent>
+            </DropdownMenuPortal>
+          </DropdownMenuRoot>
+        </div>
+      </header>
+    </div>
 
     <main
       id="workspace-content"
@@ -191,7 +200,7 @@ const props = defineProps<{
 const emit = defineEmits<{
   navigate: [view: View]
   intent: [view: View]
-  accountSecurity: []
+  accountSecurity: [trigger: HTMLElement | null]
   logout: [trigger: HTMLElement | null]
 }>()
 

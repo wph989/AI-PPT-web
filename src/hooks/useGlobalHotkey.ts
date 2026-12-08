@@ -133,9 +133,16 @@ export default () => {
     if (shiftKey && !shiftKeyState.value) keyboardStore.setShiftKeyState(true)
     // 表单和按钮保留浏览器原生键盘行为；画布焦点状态可能尚未清除，不能吞掉弹窗里的Enter或方向键。
     const target = e.target instanceof Element ? e.target : null
-    if (e.defaultPrevented || target?.closest('input, textarea, select, button, a[href], [contenteditable="true"]')) return
-    
+    if (e.defaultPrevented || target?.closest('input, textarea, select, a[href], [contenteditable="true"], .conversation-panel')) return
+    const dialog = target?.closest('[role="dialog"], [role="alertdialog"], dialog')
+    // 本地文稿外层窗口承载画布；内嵌弹窗没有工作台后代，需要隔离快捷键。
+    if (dialog && !dialog.querySelector('.cloud-pptist')) return
     const key = e.key.toUpperCase()
+    const onButton = !!target?.closest('button')
+    const isCanvasCommandShortcut =
+      (ctrlOrMetaKeyActive && (key === KEYS.Z || key === KEYS.Y)) ||
+      (ctrlKey && (key === KEYS.F || key === KEYS.MINUS || key === KEYS.EQUAL || key === KEYS.DIGIT_0))
+    if (onButton && !isCanvasCommandShortcut) return
 
     if (!disableHotkeys.value && key === KEYS.SPACE) keyboardStore.setSpaceKeyState(true)
 

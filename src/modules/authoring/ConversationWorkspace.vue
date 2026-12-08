@@ -166,7 +166,7 @@
                 }
               : undefined
           "
-          class="studio-side-surface flex flex-col min-h-0 bg-secondary"
+          class="studio-side-surface @container/side flex flex-col min-h-0 bg-secondary"
         >
           <section
             class="conversation-panel flex flex-col flex-1 min-h-0 overflow-hidden bg-background"

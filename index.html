@@ -11,17 +11,15 @@
       html,
       body {
         margin: 0;
-        background-color: #fbfbfa;
-        color: #1a1917;
+        background-color: #ffffff;
+        color: #1d1d1f;
       }
       .first-screen-loading {
+        position: fixed;
+        inset: 0;
+        margin: auto;
         width: 220px;
         height: 200px;
-        position: fixed;
-        top: 50%;
-        left: 50%;
-        margin-top: -100px;
-        margin-left: -110px;
         display: flex;
         flex-direction: column;
         justify-content: center;
@@ -30,7 +28,7 @@
       .first-screen-loading-spinner {
         width: 32px;
         height: 32px;
-        border: 2.5px solid #4f46e5;
+        border: 2.5px solid #0066cc;
         border-top-color: transparent;
         border-radius: 50%;
         box-sizing: border-box;
@@ -38,7 +36,7 @@
       }
       .first-screen-loading-text {
         margin-top: 16px;
-        color: #57534e;
+        color: #636366;
         font-size: 14px;
       }
       @keyframes spinner {

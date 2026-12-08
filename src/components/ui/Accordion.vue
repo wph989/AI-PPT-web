@@ -3,6 +3,7 @@
     v-model="model"
     :type="type"
     :collapsible="collapsible"
+    :unmount-on-hide="false"
     :class="cn('divide-y divide-border rounded-xl border border-border bg-card', props.class)"
   >
     <slot />

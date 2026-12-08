@@ -263,9 +263,9 @@ figure {
   min-width: 0;
 }
 .preview-pages {
-  /* 两页候选可并列核对；限制单页放大，避免宽屏中一张预览吞掉整个会话高度。 */
+  /* 两页候选可并列核对；按可用容器宽度自适应单双列。 */
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 240px), 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 220px), 1fr));
   gap: 20px;
   max-width: 1080px;
   margin: 16px 0;

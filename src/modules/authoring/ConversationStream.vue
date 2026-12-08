@@ -60,7 +60,7 @@
             :class="
               cn(
                 message.role,
-                'group max-w-full transition-colors',
+                'copy-host group max-w-full transition-colors',
                 message.role === 'user'
                   ? cn(
                       'rounded-2xl bg-secondary px-4 py-2.5 text-foreground',
@@ -94,6 +94,12 @@
               >
                 {{ formatMinuteClock(message.createdAt) }}
               </time>
+              <CopyButton
+                v-if="message.role === 'assistant' && message.text.trim()"
+                :text="message.text"
+                :target="translate('创作助手')"
+                reveal-on-hover
+              />
             </div>
           </div>
         </li>
@@ -140,6 +146,7 @@ import { ArrowDown } from '@lucide/vue'
 import type { Message, Task } from '@aippt/protocol/types'
 import Alert from '@/components/ui/Alert.vue'
 import Button from '@/components/ui/Button.vue'
+import CopyButton from '@/components/ui/CopyButton.vue'
 import { cn } from '@/lib/utils'
 import { formatMinuteClock, formatDateTime } from '../shared/format'
 import ConversationOutgoingMessage from './ConversationOutgoingMessage.vue'

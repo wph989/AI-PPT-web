@@ -199,4 +199,13 @@ provide(injectKeySlideScale, scale)
   justify-content: center;
   align-items: center;
 }
+@media (prefers-reduced-motion: reduce) {
+  .slide-item {
+    transition: none !important;
+  }
+  .slide-item.before,
+  .slide-item.after {
+    transform: none !important;
+  }
+}
 </style>

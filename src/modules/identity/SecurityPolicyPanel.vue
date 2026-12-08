@@ -16,7 +16,7 @@
             :label="translate('field.withUnit', { label: item.label, unit: item.unit })"
             required
             :description="`${translate('范围')} ${item.min}–${item.max} ${item.unit} ${translate('· 当前')} ${current[item.key]} ${item.unit}`"
-            class="rounded-xl border border-border bg-secondary/50 p-3.5"
+            class="min-w-0"
           >
             <template #default="{ describedBy }">
               <Input

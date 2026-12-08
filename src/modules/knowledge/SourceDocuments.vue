@@ -1,5 +1,9 @@
 <template>
-  <section class="min-w-0 space-y-5" aria-labelledby="sources-title" @keydown.esc.stop="close">
+  <section
+    class="min-w-0 space-y-5"
+    aria-labelledby="sources-title"
+    @keydown.esc.stop="handleEscape"
+  >
     <div class="space-y-4">
       <header class="source-workspace-heading flex flex-wrap items-start justify-between gap-4">
         <div class="min-w-0 flex-1 break-words">
@@ -8,7 +12,7 @@
             id="sources-title"
             ref="heading"
             tabindex="-1"
-            class="text-xl font-semibold tracking-tight text-foreground focus:outline-none"
+            class="text-xl font-semibold tracking-tight text-foreground focus:not(:focus-visible):outline-none focus-visible:outline-2 focus-visible:outline-ring focus-visible:rounded-sm"
           >
             {{ translate('knowledge.detail.sourceWorkspaceTitle', { title: knowledge.name }) }}
           </component>
@@ -490,11 +494,22 @@ async function closeVersions() {
 function renamed(item: SourceDocument) {
   if (versionSource.value?.id === item.id) versionSource.value = item
 }
-function close(event?: Event) {
-  // 上传和任务详情弹窗是本区块的后代：弹窗里的 Esc 只关闭弹窗本身，不连带关闭整个资料工作区。
-  const dialog = event?.target instanceof Element ? event.target.closest('dialog[open]') : null
-  if (dialog && (event!.currentTarget as Element).contains(dialog)) return
+function close() {
   if (!lockCause.value) emit('close')
+}
+function handleEscape(event: KeyboardEvent) {
+  const target = event.target instanceof Element ? event.target : null
+  // 弹窗、表单输入和子视图优先自己消化 Esc，避免误退整个资料工作区。
+  if (
+    target?.closest('dialog[open], [role="dialog"]') ||
+    target?.closest('input, textarea, select, [contenteditable="true"]')
+  )
+    return
+  if (activeTab.value === 'details') {
+    void closeVersions()
+    return
+  }
+  close()
 }
 onMounted(() => {
   heading.value?.focus()

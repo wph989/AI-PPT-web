@@ -26,7 +26,10 @@
         >
           <div class="space-y-0.5 min-w-0">
             <dt class="text-xs text-muted-foreground">{{ translate('调用身份') }}</dt>
-            <dd class="font-mono text-xs break-all text-foreground">{{ chain.id }}</dd>
+            <dd class="flex items-center gap-1.5 font-mono text-xs break-all text-foreground">
+              <span>{{ chain.id }}</span>
+              <CopyButton :text="chain.id" :target="translate('调用身份')" />
+            </dd>
           </div>
           <div class="space-y-0.5 min-w-0">
             <dt class="text-xs text-muted-foreground">{{ translate('调用状态') }}</dt>
@@ -115,10 +118,18 @@
                   </summary>
                   <dl class="mt-3 grid gap-x-4 gap-y-2 sm:grid-cols-[136px_minmax(0,1fr)]">
                     <dt class="text-muted-foreground">{{ translate('实际请求身份') }}</dt>
-                    <dd class="font-mono break-all text-foreground m-0">{{ request.id }}</dd>
+                    <dd class="flex items-center gap-1.5 font-mono break-all text-foreground m-0">
+                      <span>{{ request.id }}</span>
+                      <CopyButton :text="request.id" :target="translate('实际请求身份')" />
+                    </dd>
                     <dt class="text-muted-foreground">{{ translate('供应商请求身份') }}</dt>
-                    <dd class="font-mono break-all text-foreground m-0">
-                      {{ request.providerRequestId ?? translate('未返回') }}
+                    <dd class="flex items-center gap-1.5 font-mono break-all text-foreground m-0">
+                      <span>{{ request.providerRequestId ?? translate('未返回') }}</span>
+                      <CopyButton
+                        v-if="request.providerRequestId"
+                        :text="request.providerRequestId"
+                        :target="translate('供应商请求身份')"
+                      />
                     </dd>
                     <dt class="text-muted-foreground">{{ translate('重试序号') }}</dt>
                     <dd class="text-foreground m-0">
@@ -145,6 +156,9 @@
                 </details>
                 <Alert v-if="request.error" tone="error" class="my-0">
                   {{ request.error.code }} · {{ request.error.message }}
+                  <template #actions>
+                    <CopyButton :text="`${request.error.code} · ${request.error.message}`" />
+                  </template>
                 </Alert>
               </Card>
             </li>
@@ -177,6 +191,7 @@ import AccordionItem from '@/components/ui/AccordionItem.vue'
 import Alert from '@/components/ui/Alert.vue'
 import Button from '@/components/ui/Button.vue'
 import Card from '@/components/ui/Card.vue'
+import CopyButton from '@/components/ui/CopyButton.vue'
 import { api, isAccessDenied } from '../shared/api'
 import { formatDateTime } from '../shared/format'
 import {
