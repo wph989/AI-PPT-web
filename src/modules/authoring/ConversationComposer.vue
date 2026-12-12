@@ -5,7 +5,7 @@
         'conversation-composer flex flex-[0_1_auto] min-h-0 max-h-full flex-col',
         compact
           ? 'compact border-t border-border bg-secondary px-3.5 py-3'
-          : 'bg-background px-[var(--workspace-gutter)] pb-5 pt-2'
+          : 'bg-gradient-to-t from-card via-card/95 to-transparent px-[var(--workspace-gutter)] pb-5 pt-3'
       )
     "
   >
@@ -46,8 +46,8 @@
       <div
         :class="
           cn(
-            'rounded-2xl border border-input bg-card p-2.5 focus-within:border-primary/70 focus-within:ring-[3px] focus-within:ring-primary/12 space-y-2',
-            !compact && 'shadow-[0_4px_20px_rgba(0,0,0,0.06),0_1px_3px_rgba(0,0,0,0.04)]'
+            'rounded-2xl border border-[#dbe4f3] bg-card p-2.5 focus-within:border-primary focus-within:ring-[3px] focus-within:ring-primary/12 space-y-2 transition-[border-color,box-shadow] duration-[160ms]',
+            !compact && 'shadow-[var(--shadow-bento)]'
           )
         "
       >
@@ -111,6 +111,7 @@
             </Button>
             <Button
               v-else
+              pill
               type="submit"
               size="sm"
               :loading="sending"

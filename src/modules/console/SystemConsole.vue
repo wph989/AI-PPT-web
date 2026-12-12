@@ -5,56 +5,62 @@
   >
     <PageHeader class="mb-3" id="console-title" :title="translate('console.title')" />
 
-    <Tabs
-      :model-value="activeTab"
-      :items="consoleTabs"
-      variant="underline"
-      :aria-label="translate('console.sections')"
-      @tab-change="switchSection($event as ConsoleSection)"
-    />
-
-    <div class="console-body">
-      <!-- 切换后台分区时保留内部缓存，收起的定时草稿仍可继续编辑。 -->
-      <div v-show="activeTab === 'tasks'" class="console-tasks-hub space-y-5">
-        <ToggleGroup
-          v-if="taskViews.length > 1"
-          :model-value="section"
-          :items="taskViews"
-          :label="translate('console.taskViews')"
-          @update:model-value="emit('navigate', $event as View)"
+    <div class="grid grid-cols-1 items-start gap-6 lg:grid-cols-[224px_minmax(0,1fr)]">
+      <aside
+        class="rounded-2xl border border-border bg-card p-2 shadow-[0_2px_10px_-4px_rgba(15,23,42,0.06)] lg:sticky lg:top-[calc(var(--app-topbar-height)+20px)]"
+      >
+        <Tabs
+          :model-value="activeTab"
+          :items="consoleTabs"
+          variant="sidebar"
+          :aria-label="translate('console.sections')"
+          @tab-change="switchSection($event as ConsoleSection)"
         />
-        <TaskCenter v-if="section === 'tasks'" @open-deck="emit('openDeck', $event)" />
+      </aside>
+
+      <div class="console-body min-w-0">
+        <!-- 切换后台分区时保留内部缓存，收起的定时草稿仍可继续编辑。 -->
+        <div v-show="activeTab === 'tasks'" class="console-tasks-hub space-y-5">
+          <ToggleGroup
+            v-if="taskViews.length > 1"
+            :model-value="section"
+            :items="taskViews"
+            :label="translate('console.taskViews')"
+            @update:model-value="emit('navigate', $event as View)"
+          />
+          <TaskCenter v-if="section === 'tasks'" @open-deck="emit('openDeck', $event)" />
+          <KeepAlive>
+            <ScheduleCenter v-if="section === 'schedules'" />
+          </KeepAlive>
+        </div>
+
         <KeepAlive>
-          <ScheduleCenter v-if="section === 'schedules'" />
+          <AiManagement
+            v-if="activeTab === 'ai' && canAiSection"
+            :view="aiTab"
+            @navigate="emit('navigateAi', $event)"
+          />
         </KeepAlive>
+
+        <KeepAlive>
+          <IdentitySettings
+            v-if="activeTab === 'identity'"
+            :key="userId"
+            :view="identityTab"
+            @navigate="emit('navigateIdentity', $event)"
+          />
+        </KeepAlive>
+
+        <KeepAlive>
+          <DownloadRecords
+            v-if="activeTab === 'downloads' && (canDownloads || section === 'downloads')"
+            embedded
+            @back="emit('navigate', 'home')"
+          />
+        </KeepAlive>
+
+        <RuntimeSettings v-if="activeTab === 'runtime' && canRuntime" />
       </div>
-
-      <KeepAlive>
-        <AiManagement
-          v-if="activeTab === 'ai' && canAiSection"
-          :view="aiTab"
-          @navigate="emit('navigateAi', $event)"
-        />
-      </KeepAlive>
-
-      <KeepAlive>
-        <IdentitySettings
-          v-if="activeTab === 'identity'"
-          :key="userId"
-          :view="identityTab"
-          @navigate="emit('navigateIdentity', $event)"
-        />
-      </KeepAlive>
-
-      <KeepAlive>
-        <DownloadRecords
-          v-if="activeTab === 'downloads' && (canDownloads || section === 'downloads')"
-          embedded
-          @back="emit('navigate', 'home')"
-        />
-      </KeepAlive>
-
-      <RuntimeSettings v-if="activeTab === 'runtime' && canRuntime" />
     </div>
   </section>
 </template>

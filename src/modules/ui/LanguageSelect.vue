@@ -2,7 +2,7 @@
   <label class="sr-only" :for="id">{{ translate('language.label') }}</label>
   <select
     :id="id"
-    class="min-h-[34px] max-w-32 rounded-md border border-border bg-transparent px-2 text-sm text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+    class="min-h-[34px] max-w-32 rounded-md border border-transparent bg-transparent px-2 text-sm font-medium text-[var(--text-secondary)] hover:bg-accent/70 hover:text-foreground transition-colors duration-[160ms] ease-[var(--ease-apple)] cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
     :value="locale"
     @change="changeLocale"
   >

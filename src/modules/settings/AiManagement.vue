@@ -1,5 +1,5 @@
 <template>
-  <section class="space-y-3" aria-labelledby="ai-management-title">
+  <section class="space-y-4" aria-labelledby="ai-management-title">
     <PageHeader class="mb-3" id="ai-management-title" tag="h2" :title="translate('AI 引擎配置')">
       <template #actions>
         <div class="flex flex-wrap items-center gap-3">

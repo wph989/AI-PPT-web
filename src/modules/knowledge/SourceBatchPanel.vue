@@ -2,7 +2,7 @@
   <section
     ref="panel"
     tabindex="-1"
-    class="my-5 space-y-3 rounded-xl border border-border bg-secondary p-5 focus:outline-none"
+    class="my-5 space-y-3 rounded-xl border border-[var(--status-brand-border)] bg-[var(--status-brand-bg)]/60 p-4 focus:outline-none"
     :aria-label="translate('knowledge.detail.batchDocuments')"
     :aria-busy="busy"
   >

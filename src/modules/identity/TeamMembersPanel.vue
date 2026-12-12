@@ -6,7 +6,7 @@
           id="members-title"
           ref="heading"
           tabindex="-1"
-          class="flex flex-wrap items-center gap-2 text-base font-semibold text-foreground focus:outline-none"
+          class="flex flex-wrap items-center gap-2 text-base font-semibold text-foreground focus:not(:focus-visible):outline-none focus-visible:outline-2 focus-visible:outline-ring focus-visible:rounded-sm"
         >
           <span>{{ translate('identity.membersTitle', { name: workspace.name }) }}</span>
           <Badge v-if="workspace.status === 'disabled'" tone="warning">{{
@@ -44,7 +44,7 @@
     <form
       v-if="team.canManageTeam"
       v-show="renaming"
-      class="space-y-3 rounded-xl bg-secondary p-4"
+      class="max-w-2xl space-y-3 border-y border-border py-4"
       @submit.prevent="rename"
     >
       <FormField

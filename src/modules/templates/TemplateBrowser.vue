@@ -1,7 +1,11 @@
 <template>
   <div ref="browser" class="template-browser space-y-5">
     <div class="template-browse-heading flex flex-wrap items-center gap-3">
+      <Badge v-if="catalog.guest" tone="brand" effect="outline" class="h-8 px-3">
+        {{ translate('templates.publicScope') }}
+      </Badge>
       <FormField
+        v-else
         :id="scopeId"
         :label="translate('templates.scope')"
         class="!flex items-center gap-3 [&>label]:sr-only"
@@ -13,12 +17,12 @@
           :options="scopeOptions"
           :disabled="!!lock || importing"
           :title="lock || undefined"
-          class="w-56"
+          class="w-48 sm:w-52"
           @change="catalog.changeScope($event)"
         />
       </FormField>
       <form class="flex flex-wrap items-center gap-2" @submit.prevent="search">
-        <div class="w-64 sm:w-72">
+        <div class="w-56 sm:w-64">
           <Input
             v-model="queryDraft"
             :aria-label="translate('templates.search')"
@@ -67,7 +71,7 @@
     </div>
     <form
       id="template-catalog-filters"
-      class="studio-disclosure @container/filters rounded-xl bg-secondary"
+      class="studio-disclosure @container/filters rounded-2xl border border-border bg-card shadow-[0_2px_10px_-4px_rgba(15,23,42,0.06)]"
       :data-state="filtersExpanded ? 'open' : 'closed'"
       :aria-hidden="!filtersExpanded || undefined"
       :inert="!filtersExpanded || undefined"
@@ -108,7 +112,7 @@
             />
           </FormField>
         </div>
-        <details class="template-advanced-filters group">
+        <details v-if="!catalog.guest" class="template-advanced-filters group">
           <summary
             class="w-fit cursor-pointer rounded-md text-control text-[var(--text-secondary)]"
           >
@@ -254,6 +258,7 @@
                 {{ translate('templates.preview') }}
               </Button>
               <Button
+                v-if="!catalog.guest"
                 variant="ghost"
                 size="sm"
                 :disabled="!!lock"
@@ -262,6 +267,7 @@
                 {{ translate('templates.versions') }}
               </Button>
               <Button
+                v-if="!catalog.guest"
                 variant="ghost"
                 size="sm"
                 class="text-[var(--status-danger-fg)] hover:bg-[var(--status-danger-bg)] hover:text-[var(--status-danger-fg)]"
@@ -297,6 +303,7 @@
             :template="item"
             :workspace-id="catalog.workspaceId"
             :can-read="catalog.canRead"
+            :guest="catalog.guest"
           />
         </button>
         <div class="resource-card-body flex flex-1 flex-col p-4">
@@ -325,26 +332,38 @@
             {{ catalogLabels(item) }}
           </p>
           <div class="mt-auto flex items-center justify-between gap-2 pt-3">
-            <Button
-              variant="outline"
-              size="sm"
-              :disabled="!!lock"
-              @click="emit('versions', item, $event.currentTarget as HTMLElement)"
-              >{{ translate('templates.versions') }}</Button
-            >
-            <DropdownMenu
-              :label="translate('templates.moreActions', { name: item.name })"
-              :items="[
-                {
-                  key: 'delete',
-                  label: translate('templates.delete'),
-                  danger: true,
-                  title: deleteTitle(item),
-                  disabled: !!lock || !catalog.canManageTemplate(item),
-                },
-              ]"
-              @select="(_, trigger) => emit('delete', item, trigger)"
-            />
+            <template v-if="catalog.guest">
+              <Button
+                variant="outline"
+                size="sm"
+                class="w-full"
+                :disabled="!!lock"
+                @click="emit('preview', item, $event.currentTarget as HTMLElement)"
+                >{{ translate('templates.preview') }}</Button
+              >
+            </template>
+            <template v-else>
+              <Button
+                variant="outline"
+                size="sm"
+                :disabled="!!lock"
+                @click="emit('versions', item, $event.currentTarget as HTMLElement)"
+                >{{ translate('templates.versions') }}</Button
+              >
+              <DropdownMenu
+                :label="translate('templates.moreActions', { name: item.name })"
+                :items="[
+                  {
+                    key: 'delete',
+                    label: translate('templates.delete'),
+                    danger: true,
+                    title: deleteTitle(item),
+                    disabled: !!lock || !catalog.canManageTemplate(item),
+                  },
+                ]"
+                @select="(_, trigger) => emit('delete', item, trigger)"
+              />
+            </template>
           </div>
         </div>
       </Card>

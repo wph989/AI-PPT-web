@@ -4,7 +4,9 @@
     :type="type"
     :disabled="disabled || loading"
     :aria-busy="loading || undefined"
-    :class="cn('studio-button', buttonVariants({ variant, size }), props.class)"
+    :class="
+      cn('studio-button', buttonVariants({ variant, size }), pill && 'rounded-full', props.class)
+    "
   >
     <Loader2 v-if="loading" class="size-4 shrink-0 animate-spin" aria-hidden="true" />
     <slot />
@@ -22,7 +24,7 @@ const buttonVariants = cva(
     variants: {
       variant: {
         default:
-          'bg-primary text-primary-foreground hover:not(:disabled):bg-primary-hover active:not(:disabled):bg-[var(--primary-active)] disabled:bg-[var(--disabled-bg)] disabled:text-[var(--disabled-text)]',
+          'bg-primary text-primary-foreground shadow-[inset_0_1px_0_rgba(255,255,255,0.22),0_1px_2px_rgba(37,99,235,0.22)] hover:not(:disabled):bg-primary-hover active:not(:disabled):bg-[var(--primary-active)] disabled:bg-[var(--disabled-bg)] disabled:text-[var(--disabled-text)] disabled:shadow-none',
         secondary:
           'bg-secondary text-foreground hover:not(:disabled):bg-accent disabled:bg-[var(--disabled-bg)] disabled:text-[var(--disabled-text)]',
         outline:
@@ -59,6 +61,7 @@ const props = withDefaults(
     type?: 'button' | 'submit' | 'reset'
     disabled?: boolean
     loading?: boolean
+    pill?: boolean
     class?: HTMLAttributes['class']
   }>(),
   {
@@ -67,6 +70,7 @@ const props = withDefaults(
     type: 'button',
     disabled: false,
     loading: false,
+    pill: false,
     class: '',
   }
 )

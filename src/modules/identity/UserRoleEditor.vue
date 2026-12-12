@@ -52,7 +52,7 @@
       <form class="space-y-4" @submit.prevent="save">
         <fieldset
           :disabled="busy || unknown || !etag"
-          class="space-y-3 rounded-xl border border-border bg-secondary p-4"
+          class="space-y-3 rounded-xl border border-border bg-background/70 p-4"
         >
           <legend class="px-1 text-xs font-semibold text-foreground">
             {{ translate('identity.roleSetForScope') }}

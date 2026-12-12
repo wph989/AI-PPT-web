@@ -1,32 +1,32 @@
 <template>
-  <div class="grid min-w-0 gap-5">
-    <Card as="section" class="space-y-5 p-6" aria-labelledby="teams-title">
-      <div class="flex flex-wrap items-start justify-between gap-4">
+  <div class="grid min-w-0 items-start gap-5 lg:grid-cols-[300px_minmax(0,1fr)]">
+    <Card
+      as="section"
+      class="space-y-4 p-6 lg:sticky lg:top-[calc(var(--app-topbar-height)+20px)]"
+      aria-labelledby="teams-title"
+    >
+      <div class="flex flex-wrap items-start justify-between gap-2">
         <div>
           <h2 id="teams-title" class="text-base font-semibold text-foreground">
             {{ translate('identity.teamsTitle') }}
           </h2>
-          <p class="mt-1 text-sm text-muted-foreground">
+          <p class="mt-0.5 text-sm text-muted-foreground">
             {{ translate('identity.chooseTeam') }}
           </p>
         </div>
-        <span class="whitespace-nowrap text-xs text-muted-foreground">
+        <span class="whitespace-nowrap text-xs text-muted-foreground tabular-nums">
           {{ translate('identity.loadedCount', { count: displayedTeams.length }) }}
         </span>
       </div>
-      <ul v-if="displayedTeams.length" class="flex flex-wrap gap-3">
-        <li
-          v-for="team in displayedTeams"
-          :key="team.id"
-          class="min-w-[200px] max-w-[340px] flex-1"
-        >
+      <ul v-if="displayedTeams.length" class="space-y-2">
+        <li v-for="team in displayedTeams" :key="team.id">
           <button
             type="button"
-            class="flex min-h-[68px] w-full flex-col items-start justify-center gap-1 rounded-xl border px-4 py-3 text-left transition-colors duration-[180ms] ease-[var(--ease-apple)] cursor-pointer disabled:cursor-not-allowed disabled:bg-[var(--disabled-bg)] disabled:text-muted-foreground disabled:border-border"
+            class="flex min-h-[58px] w-full flex-col items-start justify-center gap-0.5 rounded-xl border px-3.5 py-2.5 text-left transition-colors duration-[180ms] ease-[var(--ease-apple)] cursor-pointer disabled:cursor-not-allowed disabled:bg-[var(--disabled-bg)] disabled:text-muted-foreground disabled:border-border"
             :class="
               teams.current?.id === team.id
                 ? 'border-[var(--status-brand-border)] bg-[var(--status-brand-bg)] text-[var(--status-brand-fg)]'
-                : 'border-border bg-card text-foreground hover:border-[#C6C6CC] hover:bg-secondary'
+                : 'border-border bg-card text-foreground hover:border-[#bfdbfe] hover:bg-secondary/70'
             "
             :aria-label="translate('{value1} 查看成员 →', { value1: team.name })"
             :aria-pressed="teams.current?.id === team.id"
@@ -53,7 +53,7 @@
       <EmptyState v-if="!displayedTeams.length" :title="translate('identity.noTeams')" />
       <Accordion v-if="teams.canCreate">
         <AccordionItem value="create" :title="translate('identity.createTeam')">
-          <div class="space-y-3 rounded-xl bg-secondary p-4">
+          <div class="space-y-3 border-t border-border pt-3">
             <p class="text-xs text-muted-foreground">
               {{ translate('identity.createTeamDescription') }}
             </p>

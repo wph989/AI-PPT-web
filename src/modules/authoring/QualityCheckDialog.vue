@@ -45,7 +45,7 @@
               :key="item.value"
               :model-value="checks.includes(item.value)"
               :disabled="busy || !!pending || !canSubmit"
-              class="items-start rounded-xl border border-border p-3 hover:bg-secondary transition-colors"
+              class="items-start rounded-xl border border-border p-3 hover:bg-background/80 hover:border-[#bfdbfe] transition-colors"
               @update:model-value="toggleCheck(item.value, Boolean($event))"
             >
               <span class="grid gap-0.5">
@@ -102,7 +102,7 @@
             <li
               v-for="entry in history.items"
               :key="entry.id"
-              class="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-border bg-secondary/70 px-3 py-2"
+              class="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-border bg-background/70 px-3 py-2"
             >
               <div class="space-y-0.5">
                 <span class="font-medium text-foreground">
@@ -161,7 +161,7 @@
 
         <dl
           v-if="result"
-          class="grid grid-cols-2 sm:grid-cols-4 gap-3 rounded-xl border border-border bg-secondary p-3.5 text-center"
+          class="grid grid-cols-2 sm:grid-cols-4 gap-3 rounded-xl border border-border bg-background/70 p-3.5 text-center"
         >
           <div>
             <dt class="text-xs text-muted-foreground">{{ translate('quality.totalFindings') }}</dt>

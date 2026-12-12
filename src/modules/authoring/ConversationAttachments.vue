@@ -14,7 +14,7 @@
         <li
           v-for="item in modelValue"
           :key="item.assetId"
-          class="flex items-center justify-between gap-2 rounded-lg border border-border bg-secondary px-2.5 py-1.5"
+          class="flex items-center justify-between gap-2 rounded-lg border border-border bg-background/75 px-2.5 py-1.5"
         >
           <span class="truncate"
             >{{ item.title }} · {{ item.filename }} {{ translate('· 版本') }}
@@ -212,7 +212,7 @@
 
         <div
           v-if="versionSource"
-          class="rounded-xl border border-border bg-secondary p-3 space-y-2"
+          class="rounded-xl border border-border bg-background/75 p-3 space-y-2"
         >
           <h4 class="text-xs font-semibold text-foreground">
             {{ versionSource.title }} {{ translate('· 原件版本') }}

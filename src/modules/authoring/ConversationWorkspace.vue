@@ -12,7 +12,7 @@
   >
     <header
       v-show="!editorOpen"
-      class="conversation-heading flex shrink-0 items-center justify-between gap-4 border-b border-border bg-background px-[var(--workspace-gutter)] py-3"
+      class="conversation-heading flex shrink-0 items-center justify-between gap-4 border-b border-border bg-card/90 backdrop-blur-md px-[var(--workspace-gutter)] py-3"
     >
       <div class="min-w-0 flex-1">
         <h1
@@ -105,7 +105,7 @@
           'conversation-columns flex-1 min-h-0',
           editorOpen
             ? 'editor-open flex flex-col'
-            : 'grid grid-cols-1 lg:grid-cols-[minmax(0,1fr)_minmax(380px,460px)] xl:grid-cols-[minmax(0,1fr)_minmax(400px,480px)] items-stretch',
+            : 'grid grid-cols-1 lg:grid-cols-[minmax(0,1fr)_420px] xl:grid-cols-[minmax(0,1fr)_480px] 2xl:grid-cols-[minmax(0,1fr)_540px] items-stretch',
           editorOpen && !sidePanelOpen && 'side-panel-collapsed'
         )
       "
@@ -268,7 +268,7 @@
 
       <template v-else>
         <section
-          class="conversation-panel flex flex-col min-h-0 overflow-hidden bg-background"
+          class="conversation-panel flex flex-col min-h-0 overflow-hidden bg-card"
           :aria-label="translate('对话记录')"
         >
           <ConversationStream

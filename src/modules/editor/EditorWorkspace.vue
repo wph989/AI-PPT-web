@@ -353,7 +353,7 @@ defineExpose({ requestClose: doc.prepareClose, requestLogout, locate, focusSaveV
   display: grid;
   place-items: center;
   padding: 32px;
-  background: var(--secondary);
+  background: var(--editor-stage);
   color: var(--muted-foreground);
   text-align: center;
 }

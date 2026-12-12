@@ -36,9 +36,8 @@
         <span>{{ current.bindings.length }} {{ translate('个候选模型') }}</span>
       </div>
 
-      <Card
-        as="form"
-        class="feature-budget grid items-end gap-x-4 gap-y-3 bg-secondary p-4 sm:grid-cols-[minmax(0,1fr)_auto]"
+      <form
+        class="feature-budget grid items-end gap-x-4 gap-y-3 rounded-xl border border-border bg-background/70 p-4 sm:grid-cols-[minmax(0,1fr)_auto]"
         @submit.prevent="saveBudget"
       >
         <h3 class="sr-only">{{ translate('调用上限') }}</h3>
@@ -92,7 +91,7 @@
         <p class="text-supporting text-muted-foreground sm:col-span-2">
           {{ translate('更改用于新任务。') }}
         </p>
-      </Card>
+      </form>
 
       <form class="feature-bindings space-y-4 pt-2" @submit.prevent="saveBindings">
         <div class="space-y-1">
@@ -218,7 +217,6 @@ import AccordionItem from '@/components/ui/AccordionItem.vue'
 import Alert from '@/components/ui/Alert.vue'
 import Badge from '@/components/ui/Badge.vue'
 import Button from '@/components/ui/Button.vue'
-import Card from '@/components/ui/Card.vue'
 import Input from '@/components/ui/Input.vue'
 import { api } from '../shared/api'
 import { useAiAccess } from './ai-access'

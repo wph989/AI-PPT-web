@@ -153,7 +153,7 @@
             </FormField>
 
             <fieldset
-              class="space-y-2.5 rounded-xl border border-border bg-secondary p-3.5 sm:col-span-2 m-0"
+              class="space-y-2.5 rounded-xl border border-border bg-background/70 p-3.5 sm:col-span-2 m-0"
             >
               <legend class="px-1 text-xs font-medium text-foreground">
                 {{ translate('管理员确认的允许能力') }}

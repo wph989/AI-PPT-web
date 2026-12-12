@@ -40,7 +40,7 @@
     <article
       v-for="chunk in chunks.items"
       :key="chunk.id"
-      class="copy-host space-y-2 rounded-xl border border-border bg-secondary p-4"
+      class="copy-host space-y-2 rounded-xl border border-border bg-background/70 p-4"
     >
       <h4 class="flex items-center justify-between gap-2 text-sm font-semibold text-foreground">
         <span>

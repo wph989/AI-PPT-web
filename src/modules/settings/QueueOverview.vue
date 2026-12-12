@@ -22,7 +22,11 @@
         {{ translate('读取时间：') }}{{ formatDateTime(snapshotAt) }}
       </p>
       <dl class="grid grid-cols-2 gap-3 sm:grid-cols-4" :aria-label="translate('已加载队列统计')">
-        <div v-for="count in counts" :key="count.label" class="rounded-xl bg-secondary p-4">
+        <div
+          v-for="count in counts"
+          :key="count.label"
+          class="rounded-xl border border-border bg-background/75 p-4"
+        >
           <dt class="text-xs text-muted-foreground">{{ count.label }}</dt>
           <dd class="mt-1.5 text-2xl font-semibold tabular-nums text-foreground">
             {{ count.value }}

@@ -80,23 +80,23 @@
           {{ knowledge.description || translate('knowledge.detail.noKnowledgeDescription') }}
         </p>
         <dl class="grid grid-cols-1 gap-4 sm:grid-cols-3">
-          <div class="rounded-xl border border-border bg-secondary p-4">
+          <div class="rounded-xl border border-border bg-background/75 p-4">
             <dt class="text-xs text-muted-foreground">
               {{ translate('knowledge.detail.documents') }}
             </dt>
-            <dd class="mt-2 text-xl font-semibold text-foreground">
+            <dd class="mt-2 text-xl font-semibold text-foreground tabular-nums">
               {{ translate('knowledge.detail.documentsCount', { count: knowledge.documentCount }) }}
             </dd>
           </div>
-          <div class="rounded-xl border border-border bg-secondary p-4">
+          <div class="rounded-xl border border-border bg-background/75 p-4">
             <dt class="text-xs text-muted-foreground">
               {{ translate('knowledge.detail.enabledDocuments') }}
             </dt>
-            <dd class="mt-2 text-xl font-semibold text-foreground">
+            <dd class="mt-2 text-xl font-semibold text-foreground tabular-nums">
               {{ knowledge.enabledDocumentCount ?? translate('knowledge.detail.countPending') }}
             </dd>
           </div>
-          <div class="rounded-xl border border-border bg-secondary p-4">
+          <div class="rounded-xl border border-border bg-background/75 p-4">
             <dt class="text-xs text-muted-foreground">
               {{ translate('knowledge.detail.sharing') }}
             </dt>

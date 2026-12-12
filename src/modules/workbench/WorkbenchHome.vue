@@ -1,13 +1,13 @@
 <template>
   <section
-    class="workbench-home mx-auto w-full max-w-[1680px] px-[var(--workspace-gutter)] pt-10 pb-14 space-y-10"
+    class="workbench-home studio-hero-ambient mx-auto w-full max-w-[1680px] px-[var(--workspace-gutter)] pt-9 pb-14 space-y-9"
     aria-labelledby="workbench-title"
   >
     <div :class="creationExpanded ? 'mx-auto w-full max-w-[820px]' : 'w-full'">
       <header
         :class="
           creationExpanded
-            ? 'mb-7 text-center space-y-2.5'
+            ? 'mb-6 text-center space-y-2'
             : 'mb-2 flex items-center justify-between gap-3'
         "
       >
@@ -34,20 +34,23 @@
         <Card
           as="section"
           :aria-label="translate('workbench.quickCreate')"
-          class="creation-composer-card rounded-2xl border-input bg-card shadow-[0_4px_20px_rgba(0,0,0,0.05),0_1px_3px_rgba(0,0,0,0.04)] focus-within:border-primary/70 focus-within:ring-[3px] focus-within:ring-primary/12 transition-[border-color,box-shadow] duration-[160ms] ease-[var(--ease-apple)]"
+          class="creation-composer-card rounded-2xl border-[#dbe4f3] bg-card shadow-[var(--shadow-bento)] focus-within:border-primary focus-within:ring-[3px] focus-within:ring-primary/12 transition-[border-color,box-shadow] duration-[160ms] ease-[var(--ease-apple)]"
         >
           <TopicCreationForm
             ref="topicForm"
             @open="emit('open', $event)"
             @browse-templates="emit('navigate', 'templates')"
+            @request-login="emit('requestLogin', $event)"
           />
         </Card>
         <div class="mt-3 flex items-center justify-center gap-3">
           <Button
             variant="ghost"
             size="sm"
-            :disabled="!canCreateDeck"
-            :title="canCreateDeck ? translate('workbench.blankDeckTitle') : createBlocked"
+            :disabled="!!session.me && !canCreateDeck"
+            :title="
+              !session.me || canCreateDeck ? translate('workbench.blankDeckTitle') : createBlocked
+            "
             @click="emit('createBlank', $event)"
           >
             <AppIcon name="plus" />
@@ -56,8 +59,10 @@
           <Button
             variant="ghost"
             size="sm"
-            :disabled="!canCreateDeck"
-            :title="canCreateDeck ? translate('workbench.importPptxTitle') : createBlocked"
+            :disabled="!!session.me && !canCreateDeck"
+            :title="
+              !session.me || canCreateDeck ? translate('workbench.importPptxTitle') : createBlocked
+            "
             @click="emit('chooseImport', $event)"
           >
             <AppIcon name="upload" />
@@ -67,8 +72,12 @@
       </div>
     </div>
 
-    <section class="library-wall recent-section" aria-labelledby="library-title">
+    <section
+      class="library-wall recent-section border-t border-border/80 pt-8"
+      aria-labelledby="library-title"
+    >
       <DeckOverview
+        v-if="session.me"
         :key="revision"
         @filter-context="setFilterContext"
         @downloads="emit('navigate', 'downloads')"
@@ -92,6 +101,11 @@
           </h2>
         </template>
       </DeckOverview>
+      <PublicShowcaseOverview
+        v-else
+        @open-local="emit('openLocal', $event)"
+        @request-login="emit('requestLogin', $event)"
+      />
     </section>
   </section>
 </template>
@@ -103,16 +117,22 @@ import { useLocale } from './messages'
 import { useSession } from '../identity/session'
 import AppIcon from '../ui/AppIcon.vue'
 import DeckOverview from './DeckOverview.vue'
+import PublicShowcaseOverview from './PublicShowcaseOverview.vue'
 import TopicCreationForm from './TopicCreationForm.vue'
+import type { PptistDocument } from '../editor/pptist-adapter'
 
 defineProps<{ revision?: number }>()
 
-/** Gamma 风格焦点工作台：上方居中叙事起稿区，下方清爽高质感最近文稿网格。 */
+/** Gamma 风格焦点工作台：上方居中叙事起稿区，下方清爽高质感最近文稿或公开示例网格。 */
 const emit = defineEmits<{
   createBlank: [event: MouseEvent]
   chooseImport: [event: MouseEvent]
   navigate: [view: 'templates' | 'downloads']
   open: [deckId: string, saveVersion?: boolean]
+  openLocal: [payload: { document: PptistDocument; title: string; trigger: HTMLElement | null }]
+  requestLogin: [
+    payload: { trigger: HTMLElement | null; intentSummary: string; preservedTopic: string },
+  ]
 }>()
 
 const session = useSession()

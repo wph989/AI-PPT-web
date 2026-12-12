@@ -19,7 +19,7 @@
     </header>
 
     <form
-      class="flex flex-wrap items-end gap-3 rounded-xl border border-border bg-card p-3.5"
+      class="flex flex-wrap items-end gap-3 rounded-2xl border border-border bg-card p-4 shadow-[0_2px_10px_-4px_rgba(15,23,42,0.06)]"
       @submit.prevent="catalog.search()"
     >
       <div class="grid min-w-[220px] flex-[1_1_280px] max-w-[420px] gap-1.5">

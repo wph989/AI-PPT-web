@@ -11,134 +11,14 @@
       <p role="status" class="text-sm text-muted-foreground">{{ translate('session.loading') }}</p>
     </main>
 
-    <main
-      v-else-if="!session.me"
-      class="min-h-dvh grid grid-cols-1 lg:grid-cols-[minmax(420px,500px)_1fr] bg-background"
-    >
-      <section
-        class="flex flex-col justify-center px-10 py-14 lg:px-16 bg-card border-r border-border"
-        :aria-label="translate('login.section')"
-      >
-        <div class="mx-auto w-full max-w-[356px]">
-          <div class="mb-9 flex items-center justify-between gap-4">
-            <div class="inline-flex items-center gap-2.5">
-              <span
-                class="inline-flex size-7 items-center justify-center rounded-sm bg-foreground text-background"
-                aria-hidden="true"
-              >
-                <AppIcon name="file" />
-              </span>
-              <span class="text-[15px] font-semibold tracking-[-0.015em] text-foreground">{{
-                translate('brand.name')
-              }}</span>
-            </div>
-            <LanguageSelect />
-          </div>
-
-          <h1 class="text-headline font-semibold tracking-[-0.025em] leading-[1.3] text-foreground">
-            {{ translate('login.tagline') }}
-          </h1>
-          <p class="mt-2.5 mb-8 text-[15px] leading-relaxed text-muted-foreground">
-            {{ translate('login.description') }}
-          </p>
-
-          <LocalLoginForm />
-
-          <div class="relative my-6 flex items-center">
-            <span class="h-px flex-1 bg-border" />
-            <span class="px-3 text-xs text-muted-foreground">{{ translate('login.or') }}</span>
-            <span class="h-px flex-1 bg-border" />
-          </div>
-
-          <Button
-            variant="outline"
-            size="lg"
-            class="w-full"
-            :loading="session.busy"
-            @click="session.login"
-          >
-            {{ session.busy ? translate('login.connecting') : translate('login.organization') }}
-            <AppIcon name="arrow" />
-          </Button>
-
-          <Alert v-if="session.error" tone="error" class="mt-4">
-            {{ session.error }}
-          </Alert>
-        </div>
-      </section>
-
-      <aside
-        class="login-visual hidden lg:flex flex-col justify-between p-16 bg-secondary text-foreground"
-        :aria-label="translate('login.workflow')"
-      >
-        <div class="mx-auto w-full max-w-lg space-y-10 my-auto">
-          <h2 class="text-headline font-semibold tracking-[-0.025em] leading-[1.3] text-foreground">
-            {{ translate('login.promise') }}
-          </h2>
-
-          <ol class="login-workflow divide-y divide-border border-y border-border">
-            <li class="flex items-start gap-4 py-5">
-              <div
-                class="mt-0.5 flex size-8 shrink-0 items-center justify-center rounded-md bg-card text-foreground ring-1 ring-black/[0.06]"
-              >
-                <AppIcon name="book" />
-              </div>
-              <div class="space-y-1">
-                <strong class="block text-[15px] font-semibold text-foreground">{{
-                  translate('login.sourceTitle')
-                }}</strong>
-                <p class="text-sm text-muted-foreground leading-relaxed">
-                  {{ translate('login.sourceDescription') }}
-                </p>
-              </div>
-            </li>
-            <li class="flex items-start gap-4 py-5">
-              <div
-                class="mt-0.5 flex size-8 shrink-0 items-center justify-center rounded-md bg-card text-foreground ring-1 ring-black/[0.06]"
-              >
-                <AppIcon name="magic" />
-              </div>
-              <div class="space-y-1">
-                <strong class="block text-[15px] font-semibold text-foreground">{{
-                  translate('login.refineTitle')
-                }}</strong>
-                <p class="text-sm text-muted-foreground leading-relaxed">
-                  {{ translate('login.refineDescription') }}
-                </p>
-              </div>
-            </li>
-            <li class="flex items-start gap-4 py-5">
-              <div
-                class="mt-0.5 flex size-8 shrink-0 items-center justify-center rounded-md bg-card text-foreground ring-1 ring-black/[0.06]"
-              >
-                <AppIcon name="layout" />
-              </div>
-              <div class="space-y-1">
-                <strong class="block text-[15px] font-semibold text-foreground">{{
-                  translate('login.deliveryTitle')
-                }}</strong>
-                <p class="text-sm text-muted-foreground leading-relaxed">
-                  {{ translate('login.deliveryDescription') }}
-                </p>
-              </div>
-            </li>
-          </ol>
-        </div>
-
-        <span
-          class="login-wordmark text-xs font-medium tracking-[0.14em] uppercase text-muted-foreground"
-        >
-          {{ translate('login.brand') }}
-        </span>
-      </aside>
-    </main>
-
     <ApplicationShell
       v-else
       :active="activeGroup"
       :title="currentTitle"
       :items="navItems"
-      :user-name="session.me.user.displayName"
+      :user-name="session.me?.user.displayName ?? ''"
+      :guest="!session.me"
+      :login-busy="session.busy"
       :management="managementMode"
       :can-downloads="canDownloads"
       :busy="session.busy || preparingLogout"
@@ -146,6 +26,8 @@
       :editing="authoringEditing"
       @navigate="navigate"
       @intent="prefetchView"
+      @sso-login="session.login"
+      @request-login="openGuestLogin({ trigger: $event, intentSummary: '', preservedTopic: '' })"
       @account-security="
         (trigger) => {
           accountSecurityTrigger = trigger
@@ -156,17 +38,20 @@
     >
       <WorkbenchHome
         v-if="workspace === 'home'"
+        :key="session.me?.user.id ?? 'guest'"
         ref="workbench"
         :revision="libraryRevision"
         @choose-import="choosePptxFile"
         @navigate="navigate"
         @open="openConversation"
         @create-blank="openCreateDeck"
+        @open-local="openLocalEditor"
+        @request-login="openGuestLogin"
       />
 
       <KeepAlive>
         <ConversationWorkspace
-          v-if="workspace === 'authoring' && conversationDeckId"
+          v-if="session.me && workspace === 'authoring' && conversationDeckId"
           ref="conversationWorkspace"
           :key="conversationDeckId"
           :deck-id="conversationDeckId"
@@ -179,18 +64,26 @@
       <KeepAlive>
         <TemplateCatalog
           v-if="workspace === 'templates'"
+          :key="session.me?.user.id ?? 'guest'"
           ref="templateCatalog"
           @start="startFromTemplate"
+          @use-local="(doc, title, trigger) => openLocalEditor({ document: doc, title, trigger })"
+          @request-login="openGuestLogin"
         />
       </KeepAlive>
 
       <KeepAlive>
-        <KnowledgeCatalog v-if="workspace === 'knowledge'" />
+        <KnowledgeCatalog
+          v-if="workspace === 'knowledge'"
+          :key="session.me?.user.id ?? 'guest'"
+          @request-login="openGuestLogin"
+          @sso-login="session.login"
+        />
       </KeepAlive>
 
       <KeepAlive>
         <SystemConsole
-          v-if="workspace === 'console'"
+          v-if="session.me && workspace === 'console'"
           :section="consoleSection"
           :ai-tab="aiTab"
           :identity-tab="identityTab"
@@ -217,7 +110,7 @@
         @cancel="importPickerTrigger = null"
       />
       <DeckCreateDialog
-        v-if="createDeckOpen"
+        v-if="session.me && createDeckOpen"
         :key="session.me.user.id"
         :trigger="createDeckTrigger"
         :template-version-id="createTemplateVersionId"
@@ -231,9 +124,39 @@
         :trigger="importTrigger"
         @close="pendingImportFile = null"
         @imported="cloudImportCompleted"
+        @request-login="
+          openGuestLogin({
+            trigger: $event,
+            intentSummary: translate('guest.loginToSaveCloudHint'),
+            preservedTopic: '',
+          })
+        "
+      />
+      <LocalEditorWorkspace
+        v-if="localEditor"
+        :document="localEditor.document"
+        :title="localEditor.title"
+        :trigger="localEditor.trigger"
+        :guest="!session.me"
+        @close="localEditor = null"
+        @request-login="
+          openGuestLogin({
+            trigger: $event,
+            intentSummary: translate('guest.loginDialogDescription'),
+            preservedTopic: '',
+          })
+        "
+      />
+      <LoginHandoffDialog
+        :open="loginDialogOpen"
+        :trigger="loginDialogTrigger"
+        :intent-summary="loginIntentSummary"
+        :preserved-topic="loginPreservedTopic"
+        @dismiss="dismissGuestLogin"
+        @sso-login="session.login"
       />
       <AccountSecurityDialog
-        v-if="accountSecurityOpen"
+        v-if="session.me && accountSecurityOpen"
         :trigger="accountSecurityTrigger"
         @close="accountSecurityOpen = false"
       />
@@ -292,7 +215,10 @@ import {
 import { useSession } from './modules/identity/session'
 import ProtocolNotice from './modules/shared/ProtocolNotice.vue'
 import { primaryWorkspaceOf, type View } from './modules/shared/page-location'
-import LocalLoginForm from './modules/identity/LocalLoginForm.vue'
+import type { PptistDocument } from './modules/editor/pptist-adapter'
+import { blankLocalPptistDocument } from './modules/exports/local-document'
+import LoginHandoffDialog from './modules/identity/LoginHandoffDialog.vue'
+import { clearGuestDraft } from './modules/identity/guest-draft'
 import type { Deck } from '@aippt/protocol/types'
 import { rememberDeckCover } from './modules/ui/deck-entry-motion'
 import { loadEditorWorkspace } from './modules/editor/load-editor-workspace'
@@ -301,9 +227,7 @@ import Alert from '@/components/ui/Alert.vue'
 import Button from '@/components/ui/Button.vue'
 import Dialog from '@/components/ui/Dialog.vue'
 import Skeleton from '@/components/ui/Skeleton.vue'
-import LanguageSelect from './modules/ui/LanguageSelect.vue'
 import { useLocale } from './modules/i18n'
-import AppIcon from './modules/ui/AppIcon.vue'
 import { aiViewOf, identityViewOf, isAiView, useAppNavigation } from './modules/ui/app-navigation'
 
 // 登录界面不使用账号菜单与工作区导航，取得会话后再加载其交互依赖。
@@ -370,6 +294,21 @@ const PptxImportWorkspace = asyncView(() => import('./modules/exports/PptxImport
     importTrigger.value?.focus()
   },
 })
+const localEditor = shallowRef<{
+  document: PptistDocument
+  title: string
+  trigger: HTMLElement | null
+} | null>(null)
+const LocalEditorWorkspace = asyncView(() => import('./modules/exports/LocalEditorWorkspace.vue'), {
+  get label() {
+    return translate('view.localEditor')
+  },
+  onDismiss: () => {
+    const trigger = localEditor.value?.trigger
+    localEditor.value = null
+    trigger?.focus()
+  },
+})
 
 const viewLoaders: Partial<Record<View, () => Promise<unknown>>> = {
   templates: loadTemplateCatalog,
@@ -389,6 +328,25 @@ function prefetchView(target: View) {
 
 const session = useSession()
 const { translate } = useLocale()
+const loginDialogOpen = ref(false)
+const loginDialogTrigger = ref<HTMLElement | null>(null)
+const loginIntentSummary = ref('')
+const loginPreservedTopic = ref('')
+
+function openGuestLogin(payload: {
+  trigger: HTMLElement | null
+  intentSummary: string
+  preservedTopic: string
+}) {
+  loginDialogTrigger.value = payload.trigger
+  loginIntentSummary.value = payload.intentSummary
+  loginPreservedTopic.value = payload.preservedTopic
+  loginDialogOpen.value = true
+}
+
+function dismissGuestLogin() {
+  loginDialogOpen.value = false
+}
 const view = ref<View>('home')
 const workspace = computed(() => primaryWorkspaceOf(view.value))
 const conversationDeckId = ref<string | null>(null)
@@ -431,7 +389,22 @@ const canCreateDeck = computed(() => session.me?.personalActions.includes('deck.
 function openCreateDeck(event: Event) {
   openBlankDeck(event.currentTarget as HTMLElement)
 }
+function openLocalEditor(payload: {
+  document: PptistDocument
+  title: string
+  trigger: HTMLElement | null
+}) {
+  localEditor.value = payload
+}
 function openBlankDeck(trigger: HTMLElement) {
+  if (!session.me) {
+    openLocalEditor({
+      document: blankLocalPptistDocument(),
+      title: translate('guest.localCanvasTitle'),
+      trigger,
+    })
+    return
+  }
   if (!canCreateDeck.value) return
   createTemplateVersionId.value = undefined
   createTemplateWorkspaceId.value = undefined
@@ -562,6 +535,11 @@ async function navigate(target: View) {
   )
     return
 
+  if (!session.me && !['home', 'templates', 'knowledge'].includes(primaryWorkspaceOf(target))) {
+    openGuestLogin({ trigger: null, intentSummary: '', preservedTopic: '' })
+    return
+  }
+
   saveRouteScroll({ view: view.value, deckId: conversationDeckId.value })
   if (primaryWorkspaceOf(view.value) === 'home' && ['authoring', 'downloads'].includes(target)) {
     libraryReturn = {
@@ -604,6 +582,11 @@ function openConversation(deckId: string, saveVersion = false) {
 watch(
   () => session.me?.user.id,
   (id, previous) => {
+    loginDialogOpen.value = false
+    loginDialogTrigger.value = null
+    loginIntentSummary.value = ''
+    loginPreservedTopic.value = ''
+    if (previous && !id) clearGuestDraft()
     logoutBlocked.value = null
     libraryReturn = null
     const restored = id && !previous ? readLocation() : { view: 'home' as View, deckId: null }
@@ -616,13 +599,19 @@ watch(
     createTemplateVersionId.value = undefined
     createTemplateWorkspaceId.value = undefined
     pendingImportFile.value = null
+    localEditor.value = null
     if (!id || previous) writeLocation('home', null, true)
   }
 )
 
 async function restoreLocation() {
-  if (!session.me) return
   const location = readLocation()
+  if (!session.me) {
+    const hub = primaryWorkspaceOf(location.view)
+    view.value = ['home', 'templates', 'knowledge'].includes(hub) ? location.view : 'home'
+    conversationDeckId.value = null
+    return
+  }
   if (
     view.value === 'authoring' &&
     (location.view !== 'authoring' || location.deckId !== conversationDeckId.value) &&

@@ -30,7 +30,7 @@
     </header>
 
     <form
-      class="grid items-end gap-3 rounded-xl border border-border bg-card p-3.5 md:grid-cols-3 lg:grid-cols-[repeat(5,minmax(0,1fr))_auto]"
+      class="grid items-end gap-3 rounded-2xl border border-border bg-card p-4 shadow-[0_2px_10px_-4px_rgba(15,23,42,0.06)] md:grid-cols-3 2xl:grid-cols-[repeat(5,minmax(0,1fr))_auto]"
       @submit.prevent="search"
     >
       <FormField class="grid min-w-0 gap-1.5" :id="featureKeyId" :label="translate('业务功能')">
@@ -76,7 +76,9 @@
       <FormField class="grid min-w-0 gap-1.5" :id="toId" :label="translate('结束时间')">
         <Input :id="toId" v-model="draft.to" size="sm" type="datetime-local" :disabled="busy" />
       </FormField>
-      <Button size="sm" :disabled="busy || !canUse" type="submit">{{ translate('查询') }}</Button>
+      <Button size="sm" class="justify-self-start" :disabled="busy || !canUse" type="submit">{{
+        translate('查询')
+      }}</Button>
     </form>
 
     <Alert v-if="filterError || error" tone="error" class="my-0">{{ filterError || error }}</Alert>

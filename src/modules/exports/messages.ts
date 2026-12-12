@@ -187,8 +187,18 @@ export const translate = createTranslator({
     'exports.versionOption': '{date} · 修订 {revision} · {count} 页',
     'exports.uploadProgress': '正在上传 Office 文件 {part}/{count}…',
     'exports.filename': '演示文稿-{id}.pptx',
+    'exports.localCanvasTitle': '本地自由画布',
+    'exports.localCanvasHint': '无需登录即可自由编辑每页内容并导出标准 .pptx',
+    'exports.loginToSaveCloud': '登录以保存至云端与使用 AI',
+    'exports.loginToSaveCloudHint':
+      '当前为免登录本地编辑状态。你现在就可以修改画布并导出 .pptx；登录后可将其保存为云端文稿并继续协同创作。',
   },
   'en-US': {
+    'exports.localCanvasTitle': 'Local free canvas',
+    'exports.localCanvasHint': 'Freely edit every slide and export .pptx without signing in',
+    'exports.loginToSaveCloud': 'Sign in for cloud save & AI',
+    'exports.loginToSaveCloudHint':
+      'You are working in local guest mode. You can edit slides and export .pptx right now, or sign in to save this deck to the cloud.',
     'exports.versionDetails': 'Version details',
     'exports.snapshotMismatch':
       'Export stopped because the saved version or content checksum does not match.',

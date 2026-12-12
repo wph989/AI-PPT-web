@@ -5,7 +5,7 @@
     <div class="grid items-start gap-6 md:grid-cols-[224px_minmax(0,1fr)]">
       <nav
         ref="navigation"
-        class="flex flex-col gap-1.5 rounded-xl border border-border bg-secondary p-3"
+        class="flex flex-col gap-1.5 rounded-2xl border border-border bg-card p-3 shadow-[0_2px_10px_-4px_rgba(15,23,42,0.06)] md:sticky md:top-[calc(var(--app-topbar-height)+20px)]"
         :aria-label="translate('选择AI功能')"
       >
         <div class="mb-1.5 flex items-center gap-2">
@@ -55,7 +55,7 @@
               'min-h-12 w-full justify-between gap-2 px-3 py-2 text-left font-normal border',
               editingKey === feature.key
                 ? 'border-[var(--status-brand-border)] bg-[var(--status-brand-bg)] text-[var(--status-brand-fg)] hover:bg-[var(--status-brand-bg)]'
-                : 'border-transparent hover:bg-card',
+                : 'border-transparent hover:bg-secondary/75',
             ]"
             @click="open(feature.key)"
           >

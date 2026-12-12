@@ -14,6 +14,7 @@
     >
       <template #actions>
         <Button
+          v-if="session.me"
           :disabled="!!createReason"
           :title="createReason || translate('knowledge.create')"
           @click="open(null, $event)"
@@ -22,7 +23,33 @@
         </Button>
       </template>
     </PageHeader>
-    <div v-show="!sourceKnowledge" class="space-y-5">
+    <EmptyState
+      v-if="!session.me"
+      class="rounded-2xl border border-border bg-card py-14 shadow-[var(--shadow-card)]"
+      :title="baseTranslate('guest.knowledgeTitle')"
+      :description="baseTranslate('guest.knowledgeDescription')"
+    >
+      <template #icon>
+        <BookOpen class="size-8 text-primary" aria-hidden="true" />
+      </template>
+      <template #actions>
+        <Button
+          @click="
+            emit('requestLogin', {
+              trigger: $event.currentTarget as HTMLElement,
+              intentSummary: baseTranslate('guest.knowledgeDescription'),
+              preservedTopic: '',
+            })
+          "
+        >
+          {{ baseTranslate('guest.knowledgeLoginButton') }}
+        </Button>
+        <Button variant="outline" @click="emit('ssoLogin')">
+          {{ baseTranslate('guest.ssoLogin') }}
+        </Button>
+      </template>
+    </EmptyState>
+    <div v-else v-show="!sourceKnowledge" class="space-y-5">
       <form class="flex flex-wrap items-center gap-3" @submit.prevent="search">
         <label :for="scopeId" class="sr-only">{{ translate('knowledge.scope') }}</label>
         <Select
@@ -30,7 +57,7 @@
           v-model="scope"
           :options="scopeOptions"
           :disabled="busy || editorOpen || !!sourceKnowledge"
-          class="w-56"
+          class="w-48 sm:w-52"
           @change="changeScope"
         />
         <LoadMoreButton
@@ -51,7 +78,7 @@
           :disabled="busy || editorOpen || !!sourceKnowledge"
           maxlength="200"
           :placeholder="translate('knowledge.searchPlaceholder')"
-          class="w-80"
+          class="w-60 sm:w-72 bg-card"
           @clear="clearSearch"
         />
         <Button :disabled="busy || !canRead || editorOpen" type="submit" variant="secondary">
@@ -113,7 +140,7 @@
           v-for="item in items"
           :key="item.id"
           :data-motion-id="item.id"
-          class="resource-card flex flex-col overflow-hidden rounded-xl transition-colors duration-[180ms] ease-[var(--ease-apple)] hover:border-[#C6C6CC]"
+          class="resource-card flex flex-col overflow-hidden rounded-xl transition-colors duration-[180ms] ease-[var(--ease-apple)] hover:border-[#bfdbfe]"
         >
           <div class="resource-card-body flex flex-1 flex-col p-4">
             <div class="mb-3.5 flex items-center justify-between">
@@ -410,6 +437,7 @@ import {
   watch,
 } from 'vue'
 import type { KnowledgeBase, KnowledgeList, Workspace } from '@aippt/protocol/types'
+import { useLocale as useRootLocale } from '../i18n'
 import { useLocale } from './messages'
 import { api, isAccessDenied } from '../shared/api'
 import { managesResource } from '../shared/team-admin'
@@ -420,8 +448,15 @@ import CursorPager from '../ui/CursorPager.vue'
 import SourceDocuments from './SourceDocuments.vue'
 import KnowledgeDeleteDialog from './KnowledgeDeleteDialog.vue'
 import { pendingKnowledgeDeletions } from './knowledge-command-recovery'
+const emit = defineEmits<{
+  requestLogin: [
+    payload: { trigger: HTMLElement | null; intentSummary: string; preservedTopic: string },
+  ]
+  ssoLogin: []
+}>()
 const session = useSession()
 const { translate } = useLocale()
+const { translate: baseTranslate } = useRootLocale()
 const scopeId = useId(),
   searchId = useId()
 const scopeOptions = computed(() => [

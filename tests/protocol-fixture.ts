@@ -1,6 +1,6 @@
 import type { Route } from '@playwright/test'
 
-const fixtureProtocolVersion = '0.5.3'
+const fixtureProtocolVersion = '0.5.4'
 const fixtureDocumentRulesVersion = 'document-rules.v1'
 export const fixtureDataset = '00000000-0000-4000-8000-000000000099'
 export const fixtureProtocolHeaders = {

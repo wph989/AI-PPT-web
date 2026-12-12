@@ -3,43 +3,43 @@
 
 @custom-variant dark (&:where(.dark, .dark *));
 
-/* Apple Studio（Keynote / macOS）冷静工作室设计 Token 体系，对齐 DESIGN.md */
+/* 方向 2：智创卡片工作台（Agentic Bento）Token 体系，对齐 DESIGN.md */
 :root {
-  --background: #ffffff;
-  --foreground: #1d1d1f;
+  --background: #f6f8fd;
+  --foreground: #0f172a;
   --card: #ffffff;
-  --card-foreground: #1d1d1f;
+  --card-foreground: #0f172a;
   --popover: #ffffff;
-  --popover-foreground: #1d1d1f;
-  --primary: #0066cc;
-  --primary-hover: #005bbf;
-  --primary-active: #004c9e;
+  --popover-foreground: #0f172a;
+  --primary: #2563eb;
+  --primary-hover: #1d4ed8;
+  --primary-active: #1e40af;
   --primary-foreground: #ffffff;
-  --secondary: #f5f5f7;
-  --secondary-foreground: #1d1d1f;
-  --muted: #f5f5f7;
-  --muted-foreground: #636366;
-  --accent: #eeeef0;
-  --accent-foreground: #1d1d1f;
+  --secondary: #f1f5f9;
+  --secondary-foreground: #0f172a;
+  --muted: #f1f5f9;
+  --muted-foreground: #526075;
+  --accent: #e8eef7;
+  --accent-foreground: #0f172a;
   --destructive: #c62828;
   --destructive-hover: #a81e1e;
   --destructive-foreground: #ffffff;
-  --border: #e5e5ea;
-  --input: #d2d2d7;
-  --field-border-hover: #b8b8c0;
-  --outline-hover-border: #c6c6cc;
-  --ring: #0066cc;
+  --border: #e2e8f0;
+  --input: #cbd5e1;
+  --field-border-hover: #94a3b8;
+  --outline-hover-border: #94a3b8;
+  --ring: #2563eb;
   --radius: 0.75rem;
 
-  /* Apple 语义层级与物理阻尼变量 */
-  --text-secondary: #424245;
-  --disabled-bg: #eaeaee;
-  --disabled-text: #48484a;
-  --editor-stage: #efeff2;
-  --row-hover: #f9f9fb;
-  --control-off: #c7c7cc;
+  /* 语义层级、Bento 投影与物理阻尼变量 */
+  --text-secondary: #334155;
+  --disabled-bg: #e2e8f0;
+  --disabled-text: #475569;
+  --editor-stage: #ebedf2;
+  --row-hover: #f8fafc;
+  --control-off: #cbd5e1;
   --status-danger-hover-bg: #fde2e2;
-  --overlay: rgb(29 29 31 / 24%);
+  --overlay: rgb(15 23 42 / 26%);
   --ease-apple: cubic-bezier(0.32, 0.72, 0, 1);
   --motion-fast: 140ms;
   --motion-standard: 180ms;
@@ -48,13 +48,14 @@
   --font-ui:
     -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'PingFang SC', 'Segoe UI', 'Microsoft YaHei',
     sans-serif;
-  --shadow-floating: 0 4px 20px rgb(0 0 0 / 6%), 0 1px 3px rgb(0 0 0 / 4%);
-  --shadow-paper: 0 1px 3px rgb(0 0 0 / 6%), 0 12px 32px -8px rgb(0 0 0 / 10%);
+  --shadow-bento: 0 10px 28px -12px rgb(15 23 42 / 9%), 0 1px 3px rgb(15 23 42 / 4%);
+  --shadow-floating: 0 4px 20px rgb(15 23 42 / 7%), 0 1px 3px rgb(15 23 42 / 4%);
+  --shadow-paper: 0 1px 3px rgb(15 23 42 / 6%), 0 12px 32px -8px rgb(15 23 42 / 10%);
 
-  /* 状态与反馈语义变量（全量校对 WCAG 2.2 AA >= 4.9:1） */
-  --status-brand-fg: #005bbf;
-  --status-brand-bg: #eaf2fd;
-  --status-brand-border: #bdd8fa;
+  /* 状态与反馈语义变量（全量校对 WCAG 2.2 AA >= 4.5:1） */
+  --status-brand-fg: #1d4ed8;
+  --status-brand-bg: #eff6ff;
+  --status-brand-border: #bfdbfe;
   --status-success-fg: #1b7a34;
   --status-success-bg: #eaf7ee;
   --status-success-border: #bee5c8;
@@ -122,14 +123,15 @@
     color: var(--foreground);
     font-family: var(--font-ui);
     line-height: 1.55;
+    caret-color: var(--primary);
     -webkit-font-smoothing: antialiased;
     overflow-x: clip;
-    scrollbar-color: #c7c7cc transparent;
+    scrollbar-color: #cbd5e1 transparent;
     scrollbar-width: auto;
   }
 
   ::selection {
-    background-color: rgba(0, 102, 204, 0.16);
+    background-color: rgba(37, 99, 235, 0.14);
     color: var(--foreground);
   }
 
@@ -259,6 +261,22 @@
   bottom: 0;
   height: 2px;
   background: var(--primary);
+}
+
+/* 控制台左侧垂直导航激活指示条 */
+.studio-tabs-indicator-vertical {
+  left: 3px;
+  top: 0;
+  width: 3px;
+  height: calc(var(--reka-tabs-indicator-size) - 18px);
+  translate: 0 calc(var(--reka-tabs-indicator-position) + 9px);
+  background: var(--primary);
+  border-radius: 999px;
+}
+
+/* 首页轻盈顶光底衬（不影响编辑器与高密度后台表） */
+.studio-hero-ambient {
+  background-image: radial-gradient(960px 360px at 50% -90px, rgb(37 99 235 / 8%), transparent 72%);
 }
 
 .studio-segment-indicator {

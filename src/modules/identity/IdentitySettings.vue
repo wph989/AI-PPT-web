@@ -3,7 +3,7 @@
     <PageHeader id="identity-title" tag="h2" :title="translate(headings[section].title)">
       <template #actions>
         <div
-          class="inline-flex items-center gap-0.5 rounded-[10px] bg-black/[0.05] p-[3px]"
+          class="inline-flex items-center gap-0.5 rounded-[10px] border border-border bg-secondary p-[3px]"
           role="tablist"
           :aria-label="translate('identity.sectionLabel')"
         >

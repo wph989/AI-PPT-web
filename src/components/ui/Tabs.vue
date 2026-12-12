@@ -1,8 +1,9 @@
 <template>
   <TabsRoot
     :model-value="modelValue"
+    :orientation="variant === 'sidebar' ? 'vertical' : 'horizontal'"
     :aria-label="ariaLabel"
-    :class="cn('flex flex-col gap-3', props.class)"
+    :class="cn('flex flex-col', variant === 'sidebar' ? 'gap-0' : 'gap-3', props.class)"
     @update:model-value="onUpdate"
   >
     <TabsList
@@ -11,14 +12,23 @@
         cn(
           variant === 'pill'
             ? 'relative isolate inline-flex w-fit items-center gap-0.5 rounded-lg border border-border bg-secondary p-[3px] text-[var(--text-secondary)]'
-            : 'relative isolate flex items-center gap-6 border-b border-border',
+            : variant === 'sidebar'
+              ? 'relative isolate flex w-full flex-col gap-1'
+              : 'relative isolate flex items-center gap-6 border-b border-border',
           listClass
         )
       "
     >
       <TabsIndicator
         :class="
-          cn('studio-tabs-indicator', variant === 'pill' ? 'studio-tabs-pill' : 'studio-tabs-line')
+          cn(
+            'studio-tabs-indicator',
+            variant === 'pill'
+              ? 'studio-tabs-pill'
+              : variant === 'sidebar'
+                ? 'studio-tabs-indicator-vertical'
+                : 'studio-tabs-line'
+          )
         "
       />
       <TabsTrigger
@@ -30,7 +40,9 @@
           cn(
             variant === 'pill'
               ? 'relative z-10 inline-flex items-center justify-center gap-1.5 rounded-sm px-3 py-1 text-control font-medium whitespace-nowrap transition-colors duration-[var(--motion-fast)] cursor-pointer disabled:pointer-events-none disabled:text-[var(--disabled-text)] data-[state=active]:text-foreground hover:not(:disabled):text-foreground'
-              : 'relative z-10 pb-2.5 text-control font-medium text-muted-foreground whitespace-nowrap transition-colors duration-[var(--motion-fast)] cursor-pointer disabled:pointer-events-none disabled:text-[var(--disabled-text)] hover:not(:disabled):text-foreground data-[state=active]:text-primary'
+              : variant === 'sidebar'
+                ? 'relative z-10 flex w-full items-center justify-start rounded-lg px-3.5 py-2.5 text-left text-control font-medium text-[var(--text-secondary)] whitespace-nowrap transition-colors duration-[var(--motion-fast)] cursor-pointer disabled:pointer-events-none disabled:text-[var(--disabled-text)] hover:not(:disabled):bg-accent/70 hover:not(:disabled):text-foreground data-[state=active]:bg-[var(--status-brand-bg)] data-[state=active]:text-primary data-[state=active]:font-semibold'
+                : 'relative z-10 pb-2.5 text-control font-medium text-muted-foreground whitespace-nowrap transition-colors duration-[var(--motion-fast)] cursor-pointer disabled:pointer-events-none disabled:text-[var(--disabled-text)] hover:not(:disabled):text-foreground data-[state=active]:text-primary'
           )
         "
       >
@@ -41,7 +53,7 @@
       v-for="tab in items"
       :key="tab.value"
       :value="tab.value"
-      class="focus:outline-none"
+      class="focus:outline-none empty:hidden"
     >
       <slot :name="tab.value" />
     </TabsContent>
@@ -70,7 +82,7 @@ const props = withDefaults(
   defineProps<{
     modelValue: string
     items: TabItem[]
-    variant?: 'underline' | 'pill'
+    variant?: 'underline' | 'pill' | 'sidebar'
     ariaLabel?: string
     class?: HTMLAttributes['class']
     listClass?: HTMLAttributes['class']

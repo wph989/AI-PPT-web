@@ -65,6 +65,7 @@
         :capture-normalized-model="captureNormalizedModel"
         @locked="cloudLocked = $event"
         @imported="emit('imported', $event)"
+        @request-login="emit('requestLogin', $event)"
       />
     </div>
   </Dialog>
@@ -97,6 +98,8 @@ const emit = defineEmits<{
   close: []
   /** 云端文稿已建好，用户要打开它。 */
   imported: [deckId: string]
+  /** 未登录时请求先登录再保存至云端。 */
+  requestLogin: [trigger: HTMLElement | null]
 }>()
 const heading = ref<HTMLElement>()
 const workbench = ref<InstanceType<typeof PptistWorkbench>>()

@@ -20,22 +20,25 @@ import { cn } from '@/lib/utils'
 
 const attrs = useAttrs()
 
-const alertVariants = cva('flex items-start gap-3 rounded-xl border px-4 py-3 text-control my-3', {
-  variants: {
-    tone: {
-      info: 'border-[var(--status-brand-border)] bg-[var(--status-brand-bg)] text-[var(--status-brand-fg)]',
-      success:
-        'border-[var(--status-success-border)] bg-[var(--status-success-bg)] text-[var(--status-success-fg)]',
-      warning:
-        'border-[var(--status-warning-border)] bg-[var(--status-warning-bg)] text-[var(--status-warning-fg)]',
-      error:
-        'border-[var(--status-danger-border)] bg-[var(--status-danger-bg)] text-[var(--status-danger-fg)]',
+const alertVariants = cva(
+  'flex items-start gap-2.5 rounded-xl border px-3.5 py-2.5 text-control my-2',
+  {
+    variants: {
+      tone: {
+        info: 'border-[var(--status-brand-border)] bg-[var(--status-brand-bg)] text-[var(--status-brand-fg)]',
+        success:
+          'border-[var(--status-success-border)] bg-[var(--status-success-bg)] text-[var(--status-success-fg)]',
+        warning:
+          'border-[var(--status-warning-border)] bg-[var(--status-warning-bg)] text-[var(--status-warning-fg)]',
+        error:
+          'border-[var(--status-danger-border)] bg-[var(--status-danger-bg)] text-[var(--status-danger-fg)]',
+      },
     },
-  },
-  defaultVariants: {
-    tone: 'info',
-  },
-})
+    defaultVariants: {
+      tone: 'info',
+    },
+  }
+)
 
 export type AlertTone = 'info' | 'success' | 'warning' | 'error'
 

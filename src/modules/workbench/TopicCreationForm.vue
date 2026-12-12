@@ -68,7 +68,7 @@
               ? translate('decks.addSourcesSelected', { count: sourceCount })
               : translate('workbench.attachSources')
           "
-          :disabled="sourcesLocked || !canChooseSources"
+          :disabled="sourcesLocked || (!!session.me && !canChooseSources)"
           aria-haspopup="dialog"
           @click="openSources"
         >
@@ -98,7 +98,7 @@
       </div>
 
       <div class="flex items-center gap-3 shrink-0">
-        <span v-if="!canCreate" class="text-xs text-muted-foreground">{{
+        <span v-if="!canCreate && session.me" class="text-xs text-muted-foreground">{{
           translate('workbench.needCreatePermission')
         }}</span>
         <span
@@ -109,34 +109,39 @@
           {{ translate('workbench.startShortcut') }}
         </span>
         <Button
+          pill
           size="default"
           :loading="busy"
-          :disabled="!canStart"
+          :disabled="!!session.me && !canStart"
           aria-describedby="creation-availability"
-          @click="creation.start"
+          @click="submit"
         >
           {{
-            busy
-              ? translate('workbench.openingStudio')
-              : pending?.sourceConflict
-                ? translate('workbench.confirmSources')
-                : pending
-                  ? translate('workbench.reconcileCreation')
-                  : translate('workbench.startCreation')
+            !session.me
+              ? translate('guest.loginToStartAi')
+              : busy
+                ? translate('workbench.openingStudio')
+                : pending?.sourceConflict
+                  ? translate('workbench.confirmSources')
+                  : pending
+                    ? translate('workbench.reconcileCreation')
+                    : translate('workbench.startCreation')
           }}
           <AppIcon name="arrow" />
         </Button>
       </div>
     </div>
 
-    <p v-if="!canChooseSources" class="text-xs text-muted-foreground">
+    <p v-if="session.me && !canChooseSources" class="text-xs text-muted-foreground">
       {{ translate('workbench.needSourcePermission') }}
     </p>
     <p id="creation-availability" class="sr-only">
       {{
-        canCreate
+        !session.me
           ? translate('workbench.creationHelpAllowed')
-          : translate('workbench.creationHelpDenied')
+          : canCreate
+            ? translate('workbench.creationHelpAllowed')
+            : translate('workbench.creationHelpDenied')
       }}
     </p>
 
@@ -151,13 +156,15 @@
   </div>
 </template>
 <script setup lang="ts">
-import { computed, ref, shallowRef, watch } from 'vue'
+import { computed, nextTick, onMounted, ref, shallowRef, watch } from 'vue'
 import Alert from '@/components/ui/Alert.vue'
 import Badge from '@/components/ui/Badge.vue'
 import Button from '@/components/ui/Button.vue'
 import Textarea from '@/components/ui/Textarea.vue'
 import { useLocale } from './messages'
 import AppIcon from '../ui/AppIcon.vue'
+import { consumeGuestDraft, saveGuestDraft } from '../identity/guest-draft'
+import { useSession } from '../identity/session'
 import SourceSelectionDialog from './SourceSelectionDialog.vue'
 import TemplateEntry from './TemplateEntry.vue'
 import { useTopicCreation } from './use-topic-creation'
@@ -165,8 +172,15 @@ import { useTopicCreation } from './use-topic-creation'
 /**
  * 极简焦点创作条：输入主题/粘贴大纲 + 一行顺手挂接资料与选模板，一键进入工作室。
  */
-const emit = defineEmits<{ open: [deckId: string]; browseTemplates: [] }>()
+const emit = defineEmits<{
+  open: [deckId: string]
+  browseTemplates: []
+  requestLogin: [
+    payload: { trigger: HTMLElement | null; intentSummary: string; preservedTopic: string },
+  ]
+}>()
 const { translate } = useLocale()
+const session = useSession()
 const creation = useTopicCreation((deckId) => emit('open', deckId))
 const {
   topic,
@@ -200,19 +214,49 @@ const sourceOpen = ref(false),
   sourceTrigger = shallowRef<HTMLElement | null>(null)
 
 function openSources(event: MouseEvent) {
+  if (!session.me) {
+    saveGuestDraft({ topic: topic.value })
+    emit('requestLogin', {
+      trigger: event.currentTarget as HTMLElement,
+      intentSummary: '登录后即可上传并挂接个人或团队知识库参考资料。',
+      preservedTopic: topic.value,
+    })
+    return
+  }
   if (sourcesLocked.value || !canChooseSources.value) return
   sourceTrigger.value = event.currentTarget as HTMLElement
   sourceOpen.value = true
+}
+function submit(event?: MouseEvent) {
+  if (!session.me) {
+    saveGuestDraft({ topic: topic.value })
+    emit('requestLogin', {
+      trigger: (event?.currentTarget as HTMLElement | null) ?? null,
+      intentSummary: '登录后立即基于你的主题生成完整演示文稿与演讲备注。',
+      preservedTopic: topic.value,
+    })
+    return
+  }
+  void creation.start()
 }
 // 保留 Enter 换行以支持大纲粘贴，仅在 Ctrl/Cmd + Enter 且非输入法组词时直接提交。
 function onTopicKeydown(event: KeyboardEvent) {
   if (event.isComposing || event.keyCode === 229) return
   if (event.key === 'Enter' && (event.ctrlKey || event.metaKey)) {
     event.preventDefault()
-    if (canStart.value) void creation.start()
+    if (!session.me) submit()
+    else if (canStart.value) void creation.start()
   }
 }
 watch(canChooseSources, (allowed) => {
   if (!allowed) sourceOpen.value = false
+})
+
+onMounted(() => {
+  const guestDraft = consumeGuestDraft()
+  if (guestDraft?.topic && !topic.value.trim()) {
+    topic.value = guestDraft.topic
+    void nextTick(() => topicInput.value?.focus())
+  }
 })
 </script>

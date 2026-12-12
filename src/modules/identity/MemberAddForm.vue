@@ -1,5 +1,5 @@
 <template>
-  <form class="space-y-4 rounded-xl bg-secondary p-5" @submit.prevent="submit">
+  <form class="max-w-2xl space-y-4 border-y border-border py-4" @submit.prevent="submit">
     <div>
       <h3 class="text-sm font-semibold text-foreground">
         {{ translate('identity.addExistingAccount') }}
@@ -63,8 +63,8 @@
     >
       {{ translate('identity.loadMoreCandidates') }}
     </LoadMoreButton>
-    <fieldset class="space-y-2.5 rounded-xl border border-border bg-card p-4">
-      <legend class="px-1 text-xs font-semibold text-foreground">
+    <fieldset class="space-y-2.5 pt-1">
+      <legend class="text-xs font-semibold text-foreground">
         {{ translate('identity.assignableRoles') }}
       </legend>
       <CheckboxGroup

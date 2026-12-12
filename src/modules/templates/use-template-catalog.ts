@@ -57,6 +57,7 @@ const readTeamActions = async (workspace: string) =>
 export function useTemplateCatalog(hooks: CatalogHooks) {
   const session = useSession(),
     ownerId = session.me?.user.id
+  const guest = computed(() => !session.me)
   let active = true,
     visible = true,
     scopeRequest = 0,
@@ -78,13 +79,15 @@ export function useTemplateCatalog(hooks: CatalogHooks) {
     authorizationError = ref('')
   const canRead = computed(
     () =>
-      !accessLost.value &&
-      session.me?.user.id === ownerId &&
-      actions.value.includes('template.read')
+      guest.value ||
+      (!accessLost.value &&
+        session.me?.user.id === ownerId &&
+        actions.value.includes('template.read'))
   )
   /** 支持在个人或当前有权限的团队范围导入模板。 */
   const canCreate = computed(
     () =>
+      !guest.value &&
       !accessLost.value &&
       session.me?.user.id === ownerId &&
       ['template.create', 'asset.create', 'asset.owner'].every((action) =>
@@ -147,13 +150,21 @@ export function useTemplateCatalog(hooks: CatalogHooks) {
         limit: String(limit.value),
         query: criteria.value.query,
       })
-      for (const [key, value] of Object.entries(criteria.value.filters))
+      const allowedFilterKeys = guest.value
+        ? (['purpose', 'style', 'aspectRatio'] as const)
+        : filterKeys
+      for (const key of allowedFilterKeys) {
+        const value = criteria.value.filters[key]
         if (value) params.set(key, value)
+      }
       if (target) params.set('cursor', target)
-      const { data } = await api.request<TemplateList>(`/templates?${params}`, {
-        schema: 'TemplateList',
-        workspaceId: workspaceId.value,
-      })
+      const { data } = await api.request<TemplateList>(
+        guest.value ? `/public/templates?${params}` : `/templates?${params}`,
+        {
+          schema: 'TemplateList',
+          ...(guest.value ? {} : { workspaceId: workspaceId.value }),
+        }
+      )
       if (request !== listRequest || !canRead.value) return false
       items.value = data.items
       nextCursor.value = data.nextCursor
@@ -336,6 +347,7 @@ export function useTemplateCatalog(hooks: CatalogHooks) {
   return reactive({
     scope,
     workspaceId,
+    guest,
     actions,
     canRead,
     canCreate,

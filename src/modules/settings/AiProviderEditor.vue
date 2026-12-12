@@ -102,7 +102,7 @@
             </div>
 
             <div
-              class="rounded-xl border border-border bg-secondary p-3.5 text-[13px] sm:col-span-2 space-y-1"
+              class="rounded-xl border border-border bg-background/70 p-3.5 text-[13px] sm:col-span-2 space-y-1"
             >
               <p class="font-medium text-foreground">
                 {{ translate('当前凭证：')

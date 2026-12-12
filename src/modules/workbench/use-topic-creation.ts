@@ -58,7 +58,7 @@ function matches(value: SourcePolicy, policy: SourcePolicy) {
  */
 export function useTopicCreation(open: (deckId: string) => void) {
   const session = useSession(),
-    ownerId = session.me!.user.id
+    ownerId = session.me?.user.id ?? ''
   const allows = (actions: string[]) =>
     actions.every((action) => session.me?.personalActions.includes(action))
   const topic = ref(''),
@@ -74,8 +74,10 @@ export function useTopicCreation(open: (deckId: string) => void) {
   let conflictRevision: number | null = null,
     active = true
 
-  const canCreate = computed(() => session.me?.user.id === ownerId && allows(creationActions))
-  const canChooseSources = computed(() => allows(sourceActions))
+  const canCreate = computed(
+    () => !!ownerId && session.me?.user.id === ownerId && allows(creationActions)
+  )
+  const canChooseSources = computed(() => !!ownerId && allows(sourceActions))
   const sourceCount = computed(() => attachments.value.length + libraries.value.length)
   const canSaveSources = computed(
     () => !sourceCount.value || (canChooseSources.value && allows(['deck.edit']))
@@ -96,24 +98,26 @@ export function useTopicCreation(open: (deckId: string) => void) {
   )
   const eligible = () => active && canCreate.value
 
-  // 本地记录同步可读：首帧就按“待核对”或“可继续编辑”呈现。
-  try {
-    const saved = readTopicCreation(ownerId)
-    pending.value = saved
-    const restored = saved ?? readWorkbenchDraft(ownerId)
-    if (restored) {
-      topic.value = restored.topic
-      attachments.value = restored.attachments ?? []
-      libraries.value = restored.libraries ?? []
+  // 本地记录同步可读：首帧就按“待核对”或“可继续编辑”呈现（访客仅在本地输入与暂存草稿）。
+  if (ownerId) {
+    try {
+      const saved = readTopicCreation(ownerId)
+      pending.value = saved
+      const restored = saved ?? readWorkbenchDraft(ownerId)
+      if (restored) {
+        topic.value = restored.topic
+        attachments.value = restored.attachments ?? []
+        libraries.value = restored.libraries ?? []
+      }
+    } catch (failure) {
+      unreadable.value = true
+      error.value = failure instanceof Error ? failure.message : translate('decks.topicReadFailed')
     }
-  } catch (failure) {
-    unreadable.value = true
-    error.value = failure instanceof Error ? failure.message : translate('decks.topicReadFailed')
   }
   watch(
     [topic, attachments, libraries],
     () => {
-      if (!active || session.me?.user.id !== ownerId || unreadable.value) return
+      if (!active || !ownerId || session.me?.user.id !== ownerId || unreadable.value) return
       try {
         const request = pending.value
         if (!request)

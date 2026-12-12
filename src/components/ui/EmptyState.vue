@@ -1,12 +1,5 @@
 <template>
-  <div
-    :class="
-      cn(
-        'flex flex-col items-center justify-center rounded-2xl border border-dashed border-border bg-card/60 px-6 py-12 text-center',
-        props.class
-      )
-    "
-  >
+  <div :class="cn('flex flex-col items-center justify-center px-6 py-10 text-center', props.class)">
     <div
       class="mb-3 flex size-11 items-center justify-center rounded-xl bg-secondary text-muted-foreground"
       aria-hidden="true"

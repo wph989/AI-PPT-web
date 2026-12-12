@@ -10,7 +10,21 @@
       <p class="text-supporting text-muted-foreground">{{ translate('exports.cloudScope') }}</p>
     </div>
 
-    <p v-if="!model.canImport" role="status" class="text-xs text-muted-foreground">
+    <template v-if="!session.me">
+      <p role="status" class="text-xs text-muted-foreground">
+        {{ translate('exports.loginToSaveCloudHint') }}
+      </p>
+      <div class="pt-1">
+        <Button
+          variant="outline"
+          size="sm"
+          @click="emit('requestLogin', $event.currentTarget as HTMLElement)"
+        >
+          {{ translate('exports.loginToSaveCloud') }}
+        </Button>
+      </div>
+    </template>
+    <p v-else-if="!model.canImport" role="status" class="text-xs text-muted-foreground">
       {{ translate('exports.cloudPermission') }}
     </p>
     <template v-else>
@@ -121,7 +135,7 @@
             model.issues.length && ['completed', 'failed'].includes(model.state.run?.state ?? '')
           "
           aria-labelledby="import-problems-title"
-          class="space-y-2 rounded-xl border border-border bg-secondary p-3.5"
+          class="space-y-2 rounded-xl border border-border bg-background/70 p-3.5"
         >
           <h4 id="import-problems-title" class="text-xs font-semibold text-foreground">
             {{
@@ -155,6 +169,7 @@ import Alert from '@/components/ui/Alert.vue'
 import Button from '@/components/ui/Button.vue'
 import Input from '@/components/ui/Input.vue'
 import type { DocumentModel } from '@aippt/protocol/types'
+import { useSession } from '../identity/session'
 import { useDeckImport } from './use-deck-import'
 
 /**
@@ -174,7 +189,10 @@ const emit = defineEmits<{
   locked: [boolean]
   /** 用户要打开刚建好的云端文稿。 */
   imported: [deckId: string]
+  /** 未登录时请求先登录再保存至云端。 */
+  requestLogin: [trigger: HTMLElement | null]
 }>()
+const session = useSession()
 const model = useDeckImport({
   file: () => props.file,
   modelReady: () => props.modelReady,

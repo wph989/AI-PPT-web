@@ -42,7 +42,7 @@
         <figure
           v-for="(slide, index) in view.slides"
           :key="slide.id"
-          class="space-y-2 rounded-xl border border-border bg-secondary p-2.5"
+          class="space-y-2 rounded-xl border border-border bg-background/65 p-2.5"
         >
           <figcaption
             class="text-xs font-medium"

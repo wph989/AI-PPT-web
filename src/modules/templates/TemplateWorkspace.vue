@@ -23,7 +23,23 @@
       </div>
       <div class="flex shrink-0 flex-wrap items-center gap-2">
         <Button
-          v-if="!editing && !state"
+          v-if="guest"
+          size="sm"
+          :disabled="loading || !view"
+          @click="emit('useLocal', view!, $event.currentTarget as HTMLElement)"
+        >
+          {{ translate('templates.useInLocalStudio') }}
+        </Button>
+        <Button
+          v-if="guest"
+          variant="outline"
+          size="sm"
+          @click="emit('requestLogin', $event.currentTarget as HTMLElement)"
+        >
+          {{ translate('templates.loginToUseAi') }}
+        </Button>
+        <Button
+          v-if="!guest && !editing && !state"
           :disabled="loading || !view || !canSave"
           :title="editReason"
           @click="edit"
@@ -31,7 +47,7 @@
           {{ translate('templates.detail.edit') }}
         </Button>
         <Button
-          v-if="!canReset && (editing || (state && !state.accepted))"
+          v-if="!guest && !canReset && (editing || (state && !state.accepted))"
           :disabled="!!saveReason"
           :title="saveReason || undefined"
           @click="save"
@@ -43,6 +59,7 @@
           }}
         </Button>
         <Button
+          v-if="!guest"
           variant="outline"
           :disabled="!!leaveReason"
           :title="leaveReason || undefined"
@@ -146,11 +163,13 @@
           : translate('templates.detail.awaitingContent')
       }}</span>
       <span>{{
-        editing
-          ? translate('templates.detail.saveEditsHint')
-          : canSave
-            ? translate('templates.detail.editHint')
-            : editReason
+        guest
+          ? translate('templates.useInLocalStudio')
+          : editing
+            ? translate('templates.detail.saveEditsHint')
+            : canSave
+              ? translate('templates.detail.editHint')
+              : editReason
       }}</span>
     </footer>
   </section>
@@ -163,6 +182,7 @@ import type { Accepted, Template } from '@aippt/protocol/types'
 import Alert from '@/components/ui/Alert.vue'
 import Button from '@/components/ui/Button.vue'
 import PptistWorkbench from '../../PptistWorkbench.vue'
+import type { PptistDocument } from '../editor/pptist-adapter'
 import TemplateStage from './TemplateStage.vue'
 import { useTemplateWorkspace } from './use-template-workspace'
 
@@ -184,11 +204,14 @@ const emit = defineEmits<{
   /** 保存正在进行：模板页据此停用自己的关闭入口。 */
   pending: [boolean]
   denied: []
+  useLocal: [document: PptistDocument, trigger: HTMLElement | null]
+  requestLogin: [trigger: HTMLElement | null]
 }>()
 const heading = ref<HTMLElement>(),
   workbench = ref<InstanceType<typeof PptistWorkbench>>(),
   confirmClose = ref(false)
 const {
+  guest,
   view,
   version,
   state,

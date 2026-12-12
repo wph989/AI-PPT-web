@@ -6,7 +6,7 @@
       task?.waitReason === 'external_reconciliation' ||
       task?.waitReason === 'user_decision' ||
       task?.waitReason === 'frontend_conversion'
-        ? 'conversation-progress rounded-xl border border-border bg-secondary/75 px-3.5 py-2.5 text-[13px] space-y-1'
+        ? 'conversation-progress rounded-xl border border-border bg-card px-3.5 py-2.5 text-[13px] shadow-[0_2px_8px_-2px_rgba(15,23,42,0.05)] space-y-1'
         : 'conversation-progress flex flex-col gap-1 border-t border-border/70 pt-2.5 text-[13px] text-muted-foreground'
     "
     role="status"

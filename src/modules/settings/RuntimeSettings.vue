@@ -1,5 +1,5 @@
 <template>
-  <section class="space-y-6" :aria-label="translate('平台运行')">
+  <section class="space-y-5" :aria-label="translate('平台运行')">
     <h2 class="sr-only">{{ translate('平台运行') }}</h2>
     <nav :aria-label="translate('运行设置分区')">
       <Tabs

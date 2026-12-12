@@ -16,28 +16,28 @@
         </span>
       </div>
 
-      <div class="flex flex-wrap items-center gap-2">
-        <form class="deck-search flex items-center gap-1.5" @submit.prevent="list.search">
-          <label class="sr-only" for="deck-search">{{ translate('decks.search') }}</label>
-          <Input
-            id="deck-search"
-            v-model="draft"
-            size="sm"
-            class="w-48 sm:w-56"
-            :disabled="!canRead"
-            clearable
-            :maxlength="200"
-            :placeholder="translate('decks.searchPlaceholder')"
-            @clear="list.search"
-          >
-            <template #prefix><AppIcon name="search" /></template>
-          </Input>
-          <Button type="submit" variant="outline" size="sm" :disabled="!canRead">{{
-            translate('decks.searchAction')
-          }}</Button>
-        </form>
+      <div class="flex flex-wrap items-center gap-3">
+        <div class="flex flex-wrap items-center gap-2">
+          <form class="deck-search flex items-center gap-1.5" @submit.prevent="list.search">
+            <label class="sr-only" for="deck-search">{{ translate('decks.search') }}</label>
+            <Input
+              id="deck-search"
+              v-model="draft"
+              size="sm"
+              class="w-48 sm:w-56 bg-card"
+              :disabled="!canRead"
+              clearable
+              :maxlength="200"
+              :placeholder="translate('decks.searchPlaceholder')"
+              @clear="list.search"
+            >
+              <template #prefix><AppIcon name="search" /></template>
+            </Input>
+            <Button type="submit" variant="outline" size="sm" :disabled="!canRead">{{
+              translate('decks.searchAction')
+            }}</Button>
+          </form>
 
-        <div class="flex flex-wrap items-center gap-1.5">
           <label class="sr-only" for="deck-status-filter">{{
             translate('decks.filterStatus')
           }}</label>
@@ -45,7 +45,7 @@
             id="deck-status-filter"
             :model-value="status"
             size="sm"
-            class="deck-status-select w-40"
+            class="deck-status-select w-36 sm:w-40"
             :options="statusFilterOptions"
             :disabled="!canRead"
             :placeholder="translate('decks.allStatuses')"
@@ -60,6 +60,11 @@
           >
             {{ translate('decks.clearFilters') }}
           </Button>
+        </div>
+
+        <span class="hidden lg:inline-block h-5 w-px bg-border" aria-hidden="true" />
+
+        <div class="flex flex-wrap items-center gap-1.5">
           <Button
             variant="outline"
             size="icon"
@@ -150,11 +155,8 @@
       </p>
 
       <div
-        v-if="rows.length"
-        :class="[
-          'deck-selection-bar flex flex-wrap items-center justify-between gap-2 rounded-lg px-1 py-1 text-supporting transition-colors',
-          selectedIds.length && 'bg-secondary px-3.5 py-2',
-        ]"
+        v-if="rows.length && selectedIds.length"
+        class="deck-selection-bar flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[var(--status-brand-border)] bg-[var(--status-brand-bg)] px-4 py-2 text-supporting transition-colors"
       >
         <div class="flex flex-wrap items-center gap-3">
           <Checkbox
@@ -163,17 +165,13 @@
             :disabled="!rows.length || busy"
             @update:model-value="toggleAllPage"
           >
-            {{
-              selectedIds.length
-                ? translate('decks.selectionCount', { count: selectedIds.length })
-                : translate('decks.selectPage')
-            }}
+            {{ translate('decks.selectionCount', { count: selectedIds.length }) }}
           </Checkbox>
-          <Button v-if="selectedIds.length" variant="ghost" size="sm" @click="selectedIds = []">
+          <Button variant="ghost" size="sm" @click="selectedIds = []">
             {{ translate('decks.deselect') }}
           </Button>
         </div>
-        <div v-if="selectedIds.length" class="flex flex-wrap items-center gap-2">
+        <div class="flex flex-wrap items-center gap-2">
           <Button
             v-if="selectedTrashEligible"
             variant="outline"

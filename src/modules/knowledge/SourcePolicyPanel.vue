@@ -38,7 +38,7 @@
             </FormField>
             <!-- 勾选项各自按 locked 禁用，不禁用整个分组：只读或待核对时仍然可以继续读取后面的知识库。 -->
             <fieldset
-              class="min-w-0 space-y-2.5 rounded-xl border border-border bg-secondary p-3.5"
+              class="min-w-0 space-y-2.5 rounded-xl border border-border bg-card p-3.5 shadow-[0_1px_3px_rgba(15,23,42,0.04)]"
             >
               <legend class="px-1 text-xs font-semibold text-foreground">
                 {{ translate('knowledge.detail.knowledgeSourceScope') }}
@@ -226,7 +226,7 @@
             <fieldset
               v-if="!factsOnly"
               :disabled="locked"
-              class="min-w-0 space-y-2.5 rounded-xl border border-border bg-secondary p-3.5"
+              class="min-w-0 space-y-2.5 rounded-xl border border-border bg-card p-3.5 shadow-[0_1px_3px_rgba(15,23,42,0.04)]"
             >
               <legend class="px-1 text-xs font-semibold text-foreground">
                 {{ translate('knowledge.detail.independentChannels') }}

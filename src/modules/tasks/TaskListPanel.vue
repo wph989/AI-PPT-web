@@ -25,7 +25,7 @@
       </div>
     </header>
     <form
-      class="space-y-3 rounded-xl border border-border bg-secondary p-4"
+      class="space-y-3 rounded-2xl border border-border bg-card p-4 shadow-[0_2px_10px_-4px_rgba(15,23,42,0.06)]"
       @submit.prevent="list.search(draft)"
     >
       <!-- 读取途中不置灰：回车查询后焦点留在输入框里，期间改了条件会在读完后按最新的再读一次。 -->
@@ -121,52 +121,56 @@
     <Alert v-if="list.error" tone="error">
       {{ list.error }}{{ list.items.length ? translate('task.label.staleSnapshot') : '' }}
     </Alert>
-    <Table v-if="list.items.length && layout === 'list'" class="task-table">
-      <TableHeader>
-        <TableRow>
-          <TableHead class="min-w-[180px]">{{ translate('task.label.task') }}</TableHead>
-          <TableHead class="min-w-[120px]">{{ translate('task.label.status') }}</TableHead>
-          <TableHead class="min-w-[180px]">{{ translate('task.label.progress') }}</TableHead>
-          <TableHead class="min-w-[160px]">{{ translate('task.label.created') }}</TableHead>
-          <TableHead class="min-w-[200px]">{{ translate('task.label.actions') }}</TableHead>
-        </TableRow>
-      </TableHeader>
-      <TableBody>
-        <TableRow v-for="task in list.items" :key="task.id">
-          <TableCell>
-            <strong class="block text-sm font-semibold text-foreground">
-              {{ taskCapabilityLabel(task.capability) }}
-            </strong>
-            <span
-              class="mt-1 block break-all font-mono text-xs text-muted-foreground"
-              :title="task.id"
-            >
-              {{ translate('task.label.id') }} {{ task.id.slice(0, 8) }}
-            </span>
-          </TableCell>
-          <TableCell class="whitespace-nowrap">
-            <Badge :tone="taskStateTones[task.state]">{{ taskStateLabels[task.state] }}</Badge>
-          </TableCell>
-          <TableCell>
-            <span class="block text-sm text-foreground">{{
-              taskWaitMessage(task, canOpenDeck)
-            }}</span>
-            <small class="block text-xs text-muted-foreground">{{ progressText(task) }}</small>
-          </TableCell>
-          <TableCell class="whitespace-nowrap text-muted-foreground">
-            {{ formatDateTime(task.createdAt) }}
-          </TableCell>
-          <TableCell class="whitespace-nowrap">
-            <TaskRowActions
-              :task="task"
-              :control-reason="controlReason(task)"
-              @open="open(task, $event)"
-              @control="(action, event) => open(task, event, action)"
-            />
-          </TableCell>
-        </TableRow>
-      </TableBody>
-    </Table>
+    <Card v-if="list.items.length && layout === 'list'" class="overflow-hidden">
+      <Table class="task-table rounded-none border-0">
+        <TableHeader>
+          <TableRow>
+            <TableHead class="min-w-[180px]">{{ translate('task.label.task') }}</TableHead>
+            <TableHead class="min-w-[120px]">{{ translate('task.label.status') }}</TableHead>
+            <TableHead class="min-w-[180px]">{{ translate('task.label.progress') }}</TableHead>
+            <TableHead class="min-w-[160px]">{{ translate('task.label.created') }}</TableHead>
+            <TableHead class="min-w-[200px]">{{ translate('task.label.actions') }}</TableHead>
+          </TableRow>
+        </TableHeader>
+        <TableBody>
+          <TableRow v-for="task in list.items" :key="task.id">
+            <TableCell>
+              <strong class="block text-sm font-semibold text-foreground">
+                {{ taskCapabilityLabel(task.capability) }}
+              </strong>
+              <span
+                class="mt-1 block break-all font-mono text-xs text-muted-foreground"
+                :title="task.id"
+              >
+                {{ translate('task.label.id') }} {{ task.id.slice(0, 8) }}
+              </span>
+            </TableCell>
+            <TableCell class="whitespace-nowrap">
+              <Badge :tone="taskStateTones[task.state]">{{ taskStateLabels[task.state] }}</Badge>
+            </TableCell>
+            <TableCell>
+              <span class="block text-sm text-foreground">{{
+                taskWaitMessage(task, canOpenDeck)
+              }}</span>
+              <small class="block text-xs text-muted-foreground tabular-nums">{{
+                progressText(task)
+              }}</small>
+            </TableCell>
+            <TableCell class="whitespace-nowrap text-muted-foreground tabular-nums">
+              {{ formatDateTime(task.createdAt) }}
+            </TableCell>
+            <TableCell class="whitespace-nowrap">
+              <TaskRowActions
+                :task="task"
+                :control-reason="controlReason(task)"
+                @open="open(task, $event)"
+                @control="(action, event) => open(task, event, action)"
+              />
+            </TableCell>
+          </TableRow>
+        </TableBody>
+      </Table>
+    </Card>
     <div
       v-else-if="list.items.length"
       class="task-cards grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3"

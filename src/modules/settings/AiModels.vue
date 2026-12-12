@@ -14,7 +14,7 @@
   >
     <template #filters>
       <div
-        class="space-y-3 rounded-xl border border-border bg-secondary p-3.5"
+        class="space-y-3 rounded-2xl border border-border bg-card p-4 shadow-[0_2px_10px_-4px_rgba(15,23,42,0.06)]"
         role="group"
         :aria-label="translate('模型筛选')"
       >

@@ -110,7 +110,11 @@ export class ApiClient {
           message?: string
           requestId?: string
         } | null)
-    const handshake = path === '/me' || path === '/auth/login-context'
+    const handshake =
+      path === '/me' ||
+      path === '/auth/login-context' ||
+      path === '/public/showcase' ||
+      path.startsWith('/public/templates')
     if (
       (response.ok || response.headers.has('x-aippt-protocol')) &&
       !this.runtime.observe(response.headers, handshake)

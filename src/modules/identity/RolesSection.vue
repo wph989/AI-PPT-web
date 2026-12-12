@@ -1,12 +1,12 @@
 <template>
-  <Card as="section" class="space-y-5 p-6" aria-labelledby="roles-title">
+  <Card as="section" class="space-y-4 p-6" aria-labelledby="roles-title">
     <div class="flex flex-wrap items-start justify-between gap-4">
       <div>
         <h2 id="roles-title" class="text-base font-semibold text-foreground">
           {{ translate('identity.rolesTitle') }}
         </h2>
       </div>
-      <span class="whitespace-nowrap text-xs text-muted-foreground">
+      <span class="whitespace-nowrap text-xs text-muted-foreground tabular-nums">
         {{ translate('identity.loadedRoles', { count: directory.roles.length }) }}
       </span>
     </div>
@@ -126,7 +126,7 @@
     />
     <Accordion>
       <AccordionItem value="create" :title="translate('identity.createCustomRole')">
-        <form class="space-y-4 rounded-xl bg-secondary p-4" @submit.prevent="create">
+        <form class="space-y-4 border-t border-border pt-4" @submit.prevent="create">
           <div class="grid grid-cols-1 gap-4 sm:grid-cols-3">
             <FormField
               class="space-y-1.5"

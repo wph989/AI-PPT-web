@@ -59,7 +59,8 @@ export function useTemplateWorkspace(
   on: WorkspaceHooks
 ) {
   const session = useSession(),
-    ownerId = session.me!.user.id
+    ownerId = session.me?.user.id ?? ''
+  const guest = computed(() => !session.me)
   const { readPPTXFile } = useImport()
   const view = shallowRef<PptistDocument>(),
     version = shallowRef<TemplateVersion>(),
@@ -82,10 +83,12 @@ export function useTemplateWorkspace(
 
   const canRead = computed(
     () =>
-      !denied.value && session.me?.user.id === ownerId && props.actions.includes('template.read')
+      guest.value ||
+      (!denied.value && session.me?.user.id === ownerId && props.actions.includes('template.read'))
   )
   const canSave = computed(
     () =>
+      !guest.value &&
       canRead.value &&
       props.canManage &&
       props.template.ownerId === ownerId &&
@@ -148,6 +151,24 @@ export function useTemplateWorkspace(
     error.value = ''
     fontReleases.splice(0).forEach((release) => release())
     try {
+      if (guest.value) {
+        const versionId = props.template.publishedVersionId
+        if (!versionId) throw new Error(translate('templates.detail.noPreviewVersion'))
+        const bundle = await readTemplatePreviewBundle(versionId, undefined, true)
+        const originals = bundle.samples.filter((sample) => sample.kind === 'original')
+        if (!originals.length) throw new Error(translate('templates.detail.previewNotParsed'))
+        const pages: PptistDocument[] = []
+        for (const sample of originals) pages.push(templatePreviewView(sample.model))
+        if (!fresh()) return
+        version.value = {
+          id: versionId,
+          templateId: props.template.id,
+          revision: props.template.revision,
+          status: 'published',
+        } as TemplateVersion
+        view.value = { ...pages[0]!, slides: pages.flatMap((page) => page.slides) }
+        return
+      }
       state.value = await readTemplateEdit(ownerId, props.template.id)
       if (!fresh()) return
       const saved = state.value
@@ -370,6 +391,7 @@ export function useTemplateWorkspace(
   })
 
   return {
+    guest,
     view,
     version,
     state,

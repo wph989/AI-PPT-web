@@ -46,7 +46,12 @@ import { templatePreviewView } from './template-preview-view'
  * 模板卡片的封面：取发布版（没有发布版时取最新版本）的第一张原件样本。
  * 只为进入视口的卡片读取，并与文稿封面共用同时读取的数量上限。
  */
-const props = defineProps<{ template: Template; workspaceId?: string; canRead: boolean }>()
+const props = defineProps<{
+  template: Template
+  workspaceId?: string
+  canRead: boolean
+  guest?: boolean
+}>()
 const session = useSession(),
   owner = session.me?.user.id
 const { readPPTXFile } = useImport()
@@ -76,7 +81,9 @@ async function load() {
   clear()
   const current = generation
   const valid = () =>
-    active && current === generation && owner === session.me?.user.id && props.canRead
+    active &&
+    current === generation &&
+    (!!props.guest || (owner === session.me?.user.id && props.canRead))
   if (!valid()) {
     message.value = translate('templates.detail.coverDenied')
     return
@@ -87,12 +94,13 @@ async function load() {
     // 排队期间卡片可能已经离开列表，或换了模板和范围。
     if (!valid()) return
     const published = props.template.publishedVersionId
-    const draft = published ? null : await readTemplateVersion(props.template, props.workspaceId)
+    const draft =
+      props.guest || published ? null : await readTemplateVersion(props.template, props.workspaceId)
     if (!valid()) return
     const versionId = published ?? (draft?.parserSnapshot ? draft.id : null)
     try {
       if (!versionId) throw new Error(translate('templates.detail.notParsed'))
-      const bundle = await readTemplatePreviewBundle(versionId, props.workspaceId)
+      const bundle = await readTemplatePreviewBundle(versionId, props.workspaceId, !!props.guest)
       if (!valid()) return
       const sample = bundle.samples.find((item) => item.kind === 'original')
       if (!sample) throw new Error(translate('templates.detail.noCover'))

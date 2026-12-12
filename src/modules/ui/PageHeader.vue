@@ -1,5 +1,5 @@
 <template>
-  <header class="page-header mb-6 flex flex-wrap items-start justify-between gap-4">
+  <header class="page-header mb-5 flex flex-wrap items-start justify-between gap-4">
     <div class="space-y-1.5 min-w-0">
       <component
         :is="tag"

@@ -1,6 +1,6 @@
 <template>
   <section
-    class="mt-5 space-y-4 rounded-xl border border-border bg-secondary p-5"
+    class="mt-5 space-y-4 border-t border-border pt-5"
     aria-labelledby="member-edit-title"
     @keydown.esc.stop="close"
   >
@@ -33,7 +33,7 @@
     <form class="space-y-4" @submit.prevent="save">
       <fieldset
         :disabled="busy || unknown"
-        class="space-y-4 rounded-xl border border-border bg-card p-4"
+        class="space-y-4 rounded-xl border border-border bg-background/60 p-4"
       >
         <legend class="px-1 text-xs font-semibold text-foreground">
           {{ translate('identity.memberStatusAndRoles') }}

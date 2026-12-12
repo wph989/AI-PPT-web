@@ -11,10 +11,25 @@
     >
       <template #actions>
         <Button
+          v-if="!catalog.guest"
           :aria-label="`＋ ${translate('templates.import')}`"
           :disabled="!catalog.canCreate || catalog.busy"
           :title="importTitle"
           @click="openImport"
+        >
+          <Upload class="size-4" aria-hidden="true" />
+          {{ translate('templates.import') }}
+        </Button>
+        <Button
+          v-else
+          variant="outline"
+          @click="
+            emit('requestLogin', {
+              trigger: $event.currentTarget as HTMLElement,
+              intentSummary: '登录后可上传公司品牌 .pptx 模板并进行版式解析与发布。',
+              preservedTopic: '',
+            })
+          "
         >
           <Upload class="size-4" aria-hidden="true" />
           {{ translate('templates.import') }}
@@ -70,6 +85,8 @@
         @saved="templateSaved"
         @pending="previewBusy = $event"
         @denied="catalog.lose"
+        @use-local="usePreviewLocally"
+        @request-login="requestAiFromPreview"
       />
       <TemplateVersionsPanel
         v-if="selected"
@@ -106,6 +123,7 @@
 import { computed, nextTick, ref, watch } from 'vue'
 import { Upload } from '@lucide/vue'
 import type { Accepted, Template } from '@aippt/protocol/types'
+import type { PptistDocument } from '../editor/pptist-adapter'
 import Alert from '@/components/ui/Alert.vue'
 import Button from '@/components/ui/Button.vue'
 import { useSession } from '../identity/session'
@@ -132,6 +150,12 @@ const emit = defineEmits<{
   start: [versionId: string, trigger: HTMLElement, workspaceId: string | undefined]
   /** 有未保存的修改或未结束的操作：外层窗口据此先停用关闭入口。 */
   locked: [boolean]
+  /** 免登录访客在本地画布试用模板。 */
+  useLocal: [document: PptistDocument, title: string, trigger: HTMLElement | null]
+  /** 免登录访客点击导入或 AI 基于模板生成，请求登录接续。 */
+  requestLogin: [
+    payload: { trigger: HTMLElement | null; intentSummary: string; preservedTopic: string },
+  ]
 }>()
 // 在线预览带编辑画布，体积大，只在打开时加载。
 const TemplateWorkspace = asyncView(() => import('./TemplateWorkspace.vue'), {
@@ -282,6 +306,20 @@ function importAccepted(receipt: Accepted) {
 }
 function startFrom(versionId: string, trigger: HTMLElement) {
   emit('start', versionId, trigger, catalog.workspaceId)
+}
+function usePreviewLocally(document: PptistDocument, trigger: HTMLElement | null) {
+  const title = previewTemplate.value?.name ?? translate('templates.detail.preview')
+  emit('useLocal', JSON.parse(JSON.stringify(document)) as PptistDocument, title, trigger)
+}
+function requestAiFromPreview(trigger: HTMLElement | null) {
+  const name = previewTemplate.value?.name ?? ''
+  emit('requestLogin', {
+    trigger,
+    intentSummary: name
+      ? `登录后可使用模板“${name}”发起 AI 智能排版并保存云端文稿。`
+      : '登录后可使用所选模板发起 AI 智能创作。',
+    preservedTopic: '',
+  })
 }
 
 // 只读的在线预览不锁外层窗口：预览里未保存的调整由 requestLeave 交给预览自己确认。

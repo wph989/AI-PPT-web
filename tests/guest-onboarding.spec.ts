@@ -1,0 +1,230 @@
+import { expect, test } from '@playwright/test'
+import { draftFixture, hash } from './page-draft-fixture'
+import { protocolResponse } from './protocol-fixture'
+
+const now = '2026-10-09T00:00:00Z'
+const userId = '00000000-0000-4000-8000-000000000001'
+const templateId = '00000000-0000-4000-8000-000000000101'
+const templateVersionId = '00000000-0000-4000-8000-000000000102'
+
+test('统一工作台免登录可用本地画布与公开后端目录，触发登录平滑保留并回填主题', async ({
+  page,
+}, info) => {
+  const { envelope, workspace } = draftFixture()
+  const sampleDoc = {
+    ...workspace.documentModel,
+    slideOrder: [envelope.draft.semanticPage.slideId],
+    pages: [envelope.draft.semanticPage],
+  }
+  let authenticated = false
+  const blockedGuestPrivatePaths: string[] = []
+
+  const showcaseResponse = {
+    items: [
+      {
+        id: workspace.deck.id,
+        title: 'Q4 产品路线图汇报',
+        category: '产品研发',
+        summary: '来自后端公开目录的 3 页结构化示例文稿，可直接打开到本地画布编辑与导出。',
+        slideCount: sampleDoc.pages.length,
+        document: sampleDoc,
+      },
+    ],
+    snapshotAt: now,
+  }
+
+  const publicTemplatesResponse = {
+    items: [
+      {
+        id: templateId,
+        name: '智创钴蓝 · 商务汇报母版',
+        revision: 1,
+        status: 'published',
+        publishedVersionId: templateVersionId,
+        ownerId: '00000000-0000-4000-8000-000000000010',
+        workspaceId: null,
+        visibility: 'workspace',
+        catalogMetadata: { purpose: '商务汇报', style: '现代科技' },
+      },
+    ],
+    nextCursor: null,
+    totalCount: 1,
+    snapshotAt: now,
+  }
+
+  const samples = [
+    {
+      sampleId: '00000000-0000-4000-8000-000000000201',
+      prototypeId: '00000000-0000-4000-8000-000000000202',
+      kind: 'original' as const,
+      model: sampleDoc,
+    },
+  ]
+  const previewBundleResponse = {
+    templateVersionId,
+    revision: 1,
+    inputHash: hash({ templateId, templateVersionId }),
+    packageHash: hash(['00000000-0000-4000-8000-000000000202']),
+    bundleHash: hash(samples),
+    samples,
+  }
+
+  await page.route('**/api/v1/**', async (route) => {
+    const request = route.request()
+    const path = new URL(request.url()).pathname.replace('/api/v1', '')
+
+    if (path === '/public/showcase') {
+      await route.fulfill(protocolResponse({ status: 200, json: showcaseResponse }))
+      return
+    }
+    if (path === '/public/templates') {
+      await route.fulfill(protocolResponse({ status: 200, json: publicTemplatesResponse }))
+      return
+    }
+    if (path === `/public/templates/${templateVersionId}/preview`) {
+      await route.fulfill(protocolResponse({ status: 200, json: previewBundleResponse }))
+      return
+    }
+    if (path === '/auth/login-context') {
+      await route.fulfill(
+        protocolResponse({
+          status: 200,
+          json: { loginCsrfToken: 'guest-login-csrf', expiresAt: now },
+        })
+      )
+      return
+    }
+    if (path === '/auth/local-login' && request.method() === 'POST') {
+      authenticated = true
+      await route.fulfill(
+        protocolResponse({
+          status: 200,
+          json: { returnPath: '/' },
+        })
+      )
+      return
+    }
+
+    if (!authenticated) {
+      if (path !== '/me') blockedGuestPrivatePaths.push(path)
+      await route.fulfill(
+        protocolResponse({
+          status: 401,
+          json: { code: 'UNAUTHORIZED', message: '请先登录' },
+        })
+      )
+      return
+    }
+
+    const emptyList = { items: [], nextCursor: null, totalCount: null, snapshotAt: now }
+    if (path === '/me') {
+      await route.fulfill(
+        protocolResponse({
+          status: 200,
+          json: {
+            user: { id: userId, displayName: 'SaaS 新成员' },
+            csrfToken: 'test-csrf',
+            personalActions: ['deck.read', 'deck.create'],
+            platformActions: [],
+            session: {
+              createdAt: now,
+              idleExpiresAt: now,
+              absoluteExpiresAt: now,
+              authorizationRevision: 1,
+              identityCheckedAt: now,
+            },
+          },
+        })
+      )
+      return
+    }
+    if (path === '/workspaces' || path === '/decks' || path === '/templates') {
+      await route.fulfill(protocolResponse({ status: 200, json: emptyList }))
+      return
+    }
+    await route.fulfill(protocolResponse({ status: 200, json: emptyList }))
+  })
+
+  await page.goto('/')
+  await page.setViewportSize({ width: 1440, height: 1000 })
+
+  // 1. 工作台免登录态与登录后共用同一套外壳，公开示例由 /public/showcase 提供
+  await expect(page.getByRole('heading', { name: '创建演示文稿' })).toBeVisible()
+  await expect(page.getByRole('heading', { name: '公开示例文稿' })).toBeVisible()
+  await expect(page.getByText('Q4 产品路线图汇报')).toBeVisible()
+  await page.screenshot({ path: info.outputPath('unified-guest-home-1440.png'), fullPage: true })
+
+  // 2. 无需登录即可进入真实的空白本地 PPTX 画布工作台并支持导出
+  const blankBtn = page.getByRole('button', { name: '空白文稿' })
+  await expect(blankBtn).toBeEnabled()
+  await blankBtn.click()
+  const localDialog = page.locator('.local-editor-workspace')
+  await expect(localDialog).toBeVisible()
+  await expect(localDialog.getByRole('button', { name: '导出 PPTX' })).toBeEnabled()
+  await expect(localDialog.getByRole('button', { name: '登录以保存至云端与使用 AI' })).toBeVisible()
+  await page.screenshot({ path: info.outputPath('guest-local-canvas-1440.png'), fullPage: true })
+  await localDialog.getByRole('button', { name: '关闭本地文稿' }).click()
+  await expect(localDialog).toBeHidden()
+
+  // 3. 点击后端公开示例文稿，直接在本地自由画布打开
+  await page.getByRole('button', { name: '在本地画布编辑' }).first().click()
+  await expect(localDialog).toBeVisible()
+  await expect(localDialog.getByRole('heading', { name: 'Q4 产品路线图汇报' })).toBeVisible()
+  await localDialog.getByRole('button', { name: '关闭本地文稿' }).click()
+  await expect(localDialog).toBeHidden()
+
+  // 4. 免登录浏览后端公开模板库并预览多页母版、在本地画布试用
+  await page.getByRole('button', { name: '模板库' }).click()
+  await expect(page.getByText('公开模板库')).toBeVisible()
+  await expect(page.getByText('智创钴蓝 · 商务汇报母版')).toBeVisible()
+  await page.screenshot({ path: info.outputPath('guest-templates-1440.png'), fullPage: true })
+  await page.getByRole('button', { name: '在线预览', exact: true }).first().click()
+  await expect(page.getByRole('button', { name: '在本地画布试用' })).toBeVisible()
+  await page.getByRole('button', { name: '在本地画布试用' }).click()
+  await expect(localDialog).toBeVisible()
+  await localDialog.getByRole('button', { name: '关闭本地文稿' }).click()
+  await expect(localDialog).toBeHidden()
+  await page.getByRole('button', { name: '返回模板列表' }).click()
+
+  // 5. 访问知识库时展示诚实引导且不发起未登录私密列表请求
+  await page.getByRole('button', { name: '知识库' }).click()
+  await expect(page.getByText('登录后管理个人与团队知识库')).toBeVisible()
+  expect(blockedGuestPrivatePaths).toEqual([])
+
+  // 6. 回到工作台，输入创作主题并触发登录弹窗，完成后平滑恢复同一主题
+  await page.getByRole('button', { name: '工作台' }).click()
+  const customTopic = '2026 Q4 工业大模型质检线规划与 ROI 评估报告'
+  await page.locator('#creation-topic').fill(customTopic)
+  const aiLoginBtn = page.getByRole('button', { name: '登录后 AI 创作' })
+  await aiLoginBtn.click()
+
+  const authDialog = page.getByRole('dialog')
+  await expect(authDialog).toBeVisible()
+  await expect(authDialog.getByText('已为您暂存创作主题，登录后自动恢复')).toBeVisible()
+  await expect(authDialog.getByText(customTopic)).toBeVisible()
+
+  await page.screenshot({ path: info.outputPath('guest-login-handoff-1440.png'), fullPage: true })
+
+  await page.keyboard.press('Escape')
+  await expect(authDialog).toBeHidden()
+  await expect(aiLoginBtn).toBeFocused()
+
+  await aiLoginBtn.click()
+  await authDialog.locator('#local-login-name').fill('demo.member')
+  await authDialog.locator('#local-login-password').fill('Secret123!')
+  await authDialog.getByRole('button', { name: '登录', exact: true }).click()
+
+  await expect(page.locator('#workbench-title')).toBeVisible()
+  await expect(page.getByText('SaaS 新成员')).toBeVisible()
+  await expect(page.locator('#creation-topic')).toHaveValue(customTopic)
+
+  for (const viewport of [
+    { width: 1440, height: 1000 },
+    { width: 1920, height: 1000 },
+    { width: 2560, height: 1000 },
+    { width: 1440, height: 800 },
+  ]) {
+    await page.setViewportSize(viewport)
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
+  }
+})

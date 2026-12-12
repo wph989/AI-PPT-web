@@ -187,7 +187,7 @@
               <article
                 v-for="(item, index) in outlineDraft.pages"
                 :key="item.clientItemId"
-                class="rounded-xl border border-border bg-secondary p-3 space-y-2.5"
+                class="rounded-xl border border-border bg-card p-3 space-y-2.5 shadow-[0_1px_3px_rgba(15,23,42,0.04)]"
               >
                 <strong class="block text-xs font-semibold text-foreground">{{
                   translate('authoring.pageNumber').replace('{number}', String(index + 1))

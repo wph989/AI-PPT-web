@@ -110,7 +110,7 @@
           <li
             v-for="hit in result.hits.filter((item) => item.kind === 'image')"
             :key="hit.id"
-            class="space-y-2.5 rounded-xl border border-border bg-secondary p-4 break-words text-sm"
+            class="space-y-2.5 rounded-xl border border-border bg-card p-4 break-words text-sm shadow-[0_1px_4px_rgba(15,23,42,0.04)]"
           >
             <div
               v-if="externalLink(hit.url)"
@@ -168,7 +168,7 @@
       </template>
       <article
         v-if="selection"
-        class="space-y-3 rounded-xl border border-border bg-secondary p-4 break-words text-sm"
+        class="space-y-3 rounded-xl border border-border bg-card p-4 break-words text-sm shadow-[0_1px_4px_rgba(15,23,42,0.04)]"
       >
         <div
           v-if="selectedThumbUrl && !failedThumbs.has(selection.hitId)"

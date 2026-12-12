@@ -349,8 +349,16 @@ export const translate = createTranslator({
       '已恢复之前在“{scope}”范围保留的原件与请求，请先核对或结束该导入。',
     'templates.detail.catalogConflict':
       '目录已更新：用途“{purpose}”，风格“{style}”。请使用最新信息后重新填写。',
+    'templates.publicScope': '公开模板库',
+    'templates.loginToManage': '登录后管理',
+    'templates.useInLocalStudio': '在本地画布试用',
+    'templates.loginToUseAi': '登录后用模板 AI 生成',
   },
   'en-US': {
+    'templates.publicScope': 'Public templates',
+    'templates.loginToManage': 'Sign in to manage',
+    'templates.useInLocalStudio': 'Try in local canvas',
+    'templates.loginToUseAi': 'Sign in to generate with AI',
     'templates.moreActions': 'More actions for {name}',
     'templates.advancedFilters': 'Advanced filters',
     'templates.appliedFilters': 'Applied filters',

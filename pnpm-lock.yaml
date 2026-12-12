@@ -20,8 +20,8 @@ importers:
   .:
     dependencies:
       '@aippt/protocol':
-        specifier: file:vendor\aippt-protocol-0.5.3.tgz
-        version: file:vendor/aippt-protocol-0.5.3.tgz
+        specifier: file:vendor\aippt-protocol-0.5.4.tgz
+        version: file:vendor/aippt-protocol-0.5.4.tgz
       '@lucide/vue':
         specifier: 1.87.0
         version: 1.87.0(vue@3.5.47(typescript@6.0.3))
@@ -215,9 +215,9 @@ importers:
 
 packages:
 
-  '@aippt/protocol@file:vendor/aippt-protocol-0.5.3.tgz':
-    resolution: {integrity: sha512-eJl1KYT1sXp6UjdIj46H9M9JOl8fAr+SGPjJoTWb2XtRQOMQ+ccjDPdmYscF4KFR9yCiAvwcCPB8RypJjzO0qA==, tarball: file:vendor/aippt-protocol-0.5.3.tgz}
-    version: 0.5.3
+  '@aippt/protocol@file:vendor/aippt-protocol-0.5.4.tgz':
+    resolution: {integrity: sha512-4UqrczSF1k3DWgFNRfEAvppDAJYs90RYGBuNKakSlP+205zUTrZLOCuS5KnJNqiWRbNDMqNC4shQpLWFpVl3ZQ==, tarball: file:vendor/aippt-protocol-0.5.4.tgz}
+    version: 0.5.4
 
   '@antfu/install-pkg@1.1.0':
     resolution: {integrity: sha512-MGQsmw10ZyI+EJo45CdSER4zEb+p31LpDAFp2Z3gkSd1yqVZGi0Ebx++YTEMonJy4oChEMLsxZ64j8FH6sSqtQ==}
@@ -2347,7 +2347,7 @@ packages:
 
 snapshots:
 
-  '@aippt/protocol@file:vendor/aippt-protocol-0.5.3.tgz':
+  '@aippt/protocol@file:vendor/aippt-protocol-0.5.4.tgz':
     dependencies:
       ajv: 8.20.0
       ajv-formats: 3.0.1(ajv@8.20.0)

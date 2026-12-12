@@ -13,10 +13,14 @@ import { ticketUrl } from '../shared/ticket-download'
 import { templateMime } from './template-import'
 
 /** 读取某个版本的预览包（原件样本与容量样本），并核对它确实属于这个版本。 */
-export async function readTemplatePreviewBundle(versionId: string, workspaceId?: string) {
+export async function readTemplatePreviewBundle(
+  versionId: string,
+  workspaceId?: string,
+  isPublic = false
+) {
   const { data } = await api.request<TemplatePreviewBundle>(
-    `/template-versions/${versionId}/preview`,
-    { schema: 'TemplatePreviewBundle', workspaceId }
+    isPublic ? `/public/templates/${versionId}/preview` : `/template-versions/${versionId}/preview`,
+    { schema: 'TemplatePreviewBundle', ...(isPublic ? {} : { workspaceId }) }
   )
   if (data.templateVersionId !== versionId)
     throw new Error(translate('templates.detail.previewMismatch'))

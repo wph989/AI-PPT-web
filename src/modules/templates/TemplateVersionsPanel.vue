@@ -79,111 +79,121 @@
       }}</Button>
     </div>
     <Alert v-if="error" tone="error">{{ error }}</Alert>
-    <Table v-if="versions.length">
-      <TableHeader>
-        <TableRow>
-          <TableHead class="min-w-[200px]">{{ translate('templates.detail.version') }}</TableHead>
-          <TableHead class="min-w-[140px]">{{ translate('templates.detail.status') }}</TableHead>
-          <TableHead class="min-w-[140px]">{{
-            translate('templates.detail.generationReadiness')
-          }}</TableHead>
-          <TableHead class="min-w-[240px]">{{ translate('templates.detail.actions') }}</TableHead>
-        </TableRow>
-      </TableHeader>
-      <TableBody>
-        <TableRow
-          v-for="version in versions"
-          :key="version.id"
-          :data-selected="version.id === detail?.id || undefined"
-        >
-          <TableCell>
-            <div class="template-version-number space-y-1.5" :data-version-id="version.id">
-              <strong class="block text-sm font-semibold text-foreground">
-                {{ translate('templates.detail.version') }} {{ version.id.slice(-8) }}
-              </strong>
-              <Accordion class="border-0 bg-transparent">
-                <AccordionItem
-                  value="id"
-                  :title="translate('templates.detail.versionNumber')"
-                  class="border-0"
-                >
-                  <span class="break-all font-mono text-xs text-muted-foreground">{{
-                    version.id
-                  }}</span>
-                </AccordionItem>
-              </Accordion>
-            </div>
-          </TableCell>
-          <TableCell class="whitespace-nowrap">
-            <Badge :tone="versionStatusTones[version.status]">
-              {{ versionStatusLabels[version.status] }}
-            </Badge>
-          </TableCell>
-          <TableCell class="whitespace-nowrap">
-            <Badge :tone="readinessTones[version.generationReadiness.state]">
-              {{ readinessLabels[version.generationReadiness.state] }}
-            </Badge>
-          </TableCell>
-          <TableCell class="whitespace-nowrap">
-            <div class="flex items-center gap-2">
-              <Button
-                variant="outline"
-                size="sm"
-                :disabled="!!lock"
-                :title="lock || undefined"
-                :aria-pressed="detail?.id === version.id"
-                @click="detail = version"
-              >
-                {{ translate('templates.detail.viewReport') }}
-              </Button>
-              <Button
-                size="sm"
-                :disabled="!!lock || !canStart(version)"
-                :title="startTitle(version)"
-                @click="emit('start', version.id, $event.currentTarget as HTMLElement)"
-              >
-                {{
-                  selectionMode === 'change'
-                    ? translate('templates.detail.selectVersion')
-                    : translate('templates.detail.createWithVersion')
-                }}
-              </Button>
-            </div>
-          </TableCell>
-        </TableRow>
-      </TableBody>
-    </Table>
-    <LoadMoreButton v-if="hasMore" :disabled="busy" @click="more">{{
-      translate('templates.detail.moreVersions')
-    }}</LoadMoreButton>
-    <TemplateVersionDetails
-      v-if="detail"
-      :key="detail.id"
-      :version="detail"
-      :can-manage="canManage"
-      :can-delete-version="
-        versions.length > 1 &&
-        detail.id !== template.publishedVersionId &&
-        !['parsing', 'validating'].includes(detail.status)
-      "
-      :delete-version-block="
-        detail.id === template.publishedVersionId
-          ? translate('templates.detail.currentVersionDelete')
-          : ['parsing', 'validating'].includes(detail.status)
-            ? translate('templates.detail.parsingVersionDelete')
-            : versions.length <= 1
-              ? translate('templates.detail.lastVersionDelete')
-              : ''
-      "
-      :workspace-id="workspaceId"
-      :actions="actions"
-      :blocked="lifecyclePending || metadataPending"
-      @updated="updateVersion"
-      @deleted="removeVersion"
-      @pending="versionPending = $event"
-      @dirty="detailDirty = $event"
-      @denied="emit('denied')"
-    />
+    <div class="min-w-0 space-y-4">
+      <div class="min-w-0 space-y-4">
+        <Table v-if="versions.length">
+          <TableHeader>
+            <TableRow>
+              <TableHead class="min-w-[200px]">{{
+                translate('templates.detail.version')
+              }}</TableHead>
+              <TableHead class="min-w-[140px]">{{
+                translate('templates.detail.status')
+              }}</TableHead>
+              <TableHead class="min-w-[140px]">{{
+                translate('templates.detail.generationReadiness')
+              }}</TableHead>
+              <TableHead class="min-w-[240px]">{{
+                translate('templates.detail.actions')
+              }}</TableHead>
+            </TableRow>
+          </TableHeader>
+          <TableBody>
+            <TableRow
+              v-for="version in versions"
+              :key="version.id"
+              :data-selected="version.id === detail?.id || undefined"
+            >
+              <TableCell>
+                <div class="template-version-number space-y-1.5" :data-version-id="version.id">
+                  <strong class="block text-sm font-semibold text-foreground tabular-nums">
+                    {{ translate('templates.detail.version') }} {{ version.id.slice(-8) }}
+                  </strong>
+                  <Accordion class="border-0 bg-transparent">
+                    <AccordionItem
+                      value="id"
+                      :title="translate('templates.detail.versionNumber')"
+                      class="border-0"
+                    >
+                      <span class="break-all font-mono text-xs text-muted-foreground">{{
+                        version.id
+                      }}</span>
+                    </AccordionItem>
+                  </Accordion>
+                </div>
+              </TableCell>
+              <TableCell class="whitespace-nowrap">
+                <Badge :tone="versionStatusTones[version.status]">
+                  {{ versionStatusLabels[version.status] }}
+                </Badge>
+              </TableCell>
+              <TableCell class="whitespace-nowrap">
+                <Badge :tone="readinessTones[version.generationReadiness.state]">
+                  {{ readinessLabels[version.generationReadiness.state] }}
+                </Badge>
+              </TableCell>
+              <TableCell class="whitespace-nowrap">
+                <div class="flex items-center gap-2">
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    :disabled="!!lock"
+                    :title="lock || undefined"
+                    :aria-pressed="detail?.id === version.id"
+                    @click="detail = version"
+                  >
+                    {{ translate('templates.detail.viewReport') }}
+                  </Button>
+                  <Button
+                    size="sm"
+                    :disabled="!!lock || !canStart(version)"
+                    :title="startTitle(version)"
+                    @click="emit('start', version.id, $event.currentTarget as HTMLElement)"
+                  >
+                    {{
+                      selectionMode === 'change'
+                        ? translate('templates.detail.selectVersion')
+                        : translate('templates.detail.createWithVersion')
+                    }}
+                  </Button>
+                </div>
+              </TableCell>
+            </TableRow>
+          </TableBody>
+        </Table>
+        <LoadMoreButton v-if="hasMore" :disabled="busy" @click="more">{{
+          translate('templates.detail.moreVersions')
+        }}</LoadMoreButton>
+      </div>
+      <TemplateVersionDetails
+        v-if="detail"
+        :key="detail.id"
+        :version="detail"
+        :can-manage="canManage"
+        :can-delete-version="
+          versions.length > 1 &&
+          detail.id !== template.publishedVersionId &&
+          !['parsing', 'validating'].includes(detail.status)
+        "
+        :delete-version-block="
+          detail.id === template.publishedVersionId
+            ? translate('templates.detail.currentVersionDelete')
+            : ['parsing', 'validating'].includes(detail.status)
+              ? translate('templates.detail.parsingVersionDelete')
+              : versions.length <= 1
+                ? translate('templates.detail.lastVersionDelete')
+                : ''
+        "
+        :workspace-id="workspaceId"
+        :actions="actions"
+        :blocked="lifecyclePending || metadataPending"
+        @updated="updateVersion"
+        @deleted="removeVersion"
+        @pending="versionPending = $event"
+        @dirty="detailDirty = $event"
+        @denied="emit('denied')"
+      />
+    </div>
   </Card>
 </template>
 <script setup lang="ts">

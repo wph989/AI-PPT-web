@@ -118,6 +118,21 @@ const messages = defineMessages({
     'workbench.needSourcePermission': '选择资料需要知识库与文档读取权限。',
     'workbench.creationHelpAllowed': '输入主题后直接进入一体化的画布创作工作室。',
     'workbench.creationHelpDenied': '当前账号没有创建文稿权限。',
+    'guest.ssoLogin': '使用组织账号登录',
+    'guest.loginAction': '登录',
+    'guest.loginDialogTitle': '登录以使用 AI 创作与云端协同',
+    'guest.loginDialogDescription':
+      '免登录已可免费使用空白画布、PPTX 导入导出与模板浏览；登录后将为您解锁 AI 生成、知识库挂接与云端文稿保存。',
+    'guest.loginDialogSavedBadge': '已为您暂存创作主题，登录后自动恢复',
+    'guest.loginToStartAi': '登录后 AI 创作',
+    'guest.knowledgeTitle': '登录后管理个人与团队知识库',
+    'guest.knowledgeDescription':
+      '知识库用于存放团队私有参考文档、建立语义检索索引，并在 AI 生成演示文稿时提供可溯源依据。',
+    'guest.knowledgeLoginButton': '登录并管理知识库',
+    'guest.localCanvasTitle': '本地自由画布',
+    'guest.loginToSaveCloudHint':
+      '当前为免登录本地编辑状态。你现在就可以修改画布并导出 .pptx；登录后可将其保存为云端文稿并继续协同创作。',
+    'view.localEditor': '本地画布工作台',
     'workbench.createDeckTitle': '新建演示文稿',
     'workbench.templateLinked': '已关联所选版式模板，正文将从空白画布开始编辑。',
     'workbench.blankDeckDescription': '创建一份空白演示文稿，随后可在工作室与 AI 对话或直接排版。',
@@ -482,6 +497,22 @@ const messages = defineMessages({
       'Knowledge base and document read permissions are required to select sources.',
     'workbench.creationHelpAllowed': 'Enter a topic to continue to the integrated canvas studio.',
     'workbench.creationHelpDenied': 'Your account cannot create presentations.',
+    'guest.ssoLogin': 'Sign in with your organization',
+    'guest.loginAction': 'Sign in',
+    'guest.loginDialogTitle': 'Sign in for AI creation & cloud workspace',
+    'guest.loginDialogDescription':
+      'You can already use the blank canvas, local PPTX import/export, and template browsing without signing in. Sign in to unlock AI authoring, knowledge retrieval, and cloud decks.',
+    'guest.loginDialogSavedBadge':
+      'Your topic draft is saved and will restore automatically after signing in',
+    'guest.loginToStartAi': 'Sign in to generate',
+    'guest.knowledgeTitle': 'Sign in to manage knowledge bases',
+    'guest.knowledgeDescription':
+      'Knowledge bases store your private materials, build semantic indexes, and provide traceable citations during AI deck generation.',
+    'guest.knowledgeLoginButton': 'Sign in to access knowledge bases',
+    'guest.localCanvasTitle': 'Local free canvas',
+    'guest.loginToSaveCloudHint':
+      'You are working in local guest mode. You can edit slides and export .pptx right now, or sign in to save this deck to the cloud.',
+    'view.localEditor': 'Local Studio Canvas',
     'workbench.createDeckTitle': 'New presentation',
     'workbench.templateLinked':
       'The selected layout template is linked. The presentation will start on a blank canvas.',

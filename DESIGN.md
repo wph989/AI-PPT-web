@@ -1,23 +1,24 @@
 ---
 name: 页序 PAGECRAFT
-description: 遵循 Apple Studio 材质与克制法则、以幻灯片画布与 AI 协作流为核心的桌面创作工作区
+description: 智创卡片工作台（对标 Gamma / Pitch / Lovable·v0）——三层清透浅蓝光学景深、Bento 聚焦浮岛与桌面专业工作区
 colors:
-  primary: '#0066CC'
-  primary-hover: '#005BBF'
-  primary-active: '#004C9E'
-  primary-tint: '#EAF2FD'
-  primary-tint-border: '#BDD8FA'
+  primary: '#2563EB'
+  primary-hover: '#1D4ED8'
+  primary-active: '#1E40AF'
+  primary-tint: '#EFF6FF'
+  primary-tint-border: '#BFDBFE'
   surface-primary: '#FFFFFF'
-  surface-secondary: '#F5F5F7'
-  surface-tertiary: '#EEEEF0'
-  editor-stage: '#EFEFF2'
-  text-primary: '#1D1D1F'
-  text-secondary: '#424245'
-  text-muted: '#636366'
-  disabled-bg: '#EAEAEE'
-  disabled-text: '#48484A'
-  hairline: '#E5E5EA'
-  field-border: '#D2D2D7'
+  surface-canvas: '#F6F8FD'
+  surface-secondary: '#F1F5F9'
+  surface-tertiary: '#E8EEF7'
+  editor-stage: '#EBEDF2'
+  text-primary: '#0F172A'
+  text-secondary: '#334155'
+  text-muted: '#526075'
+  disabled-bg: '#E2E8F0'
+  disabled-text: '#475569'
+  hairline: '#E2E8F0'
+  field-border: '#CBD5E1'
   success: '#1B7A34'
   success-bg: '#EAF7EE'
   success-border: '#BEE5C8'
@@ -197,19 +198,19 @@ components:
 
 ## Overview
 
-**Creative North Star: "Apple Studio 冷静工作室"**
+**Creative North Star: "智创卡片工作台（Direction 2 · Agentic Bento）"**
 
-页序围绕演示文稿创作的真实重心展开：一切产品界面材质退后一步，把视觉焦点完全交还给幻灯片画面与 AI 创作对话流。系统摒弃高饱和紫蓝渐变、营销徽章与层层叠套的圆角白盒，转而使用纯正冷瓷白与 Studio 浅冷灰的表面明度差、极细发丝线以及精准的几何比例构建类似 macOS / Keynote 的高阶桌面生产力体验。
+页序定位为现代企业级 AI 演示文稿 SaaS 工作台：首屏采用 Guest-First 路线 B 开放体验入口（无需被登录墙阻断即可浏览精选示范场景与实时 16:9 画布），通过「清透浅蓝呼吸感画布 `#f6f8fd` → 纯白 Bento 工作卡 `#ffffff` → 柔和次级井深 `#f1f5f9`」建立自然三层光学景深，以单一电光钴蓝（`#2563eb` / `#0284c7`）聚焦当前唯一主操作。进入创作工作区、PPTist 画布与系统控制台后，圆角与密度主动收敛，消除“白贴白”“卡中卡”与多余灰框，兼顾 SaaS 现代亲和力与桌面生产力秩序。
 
 业务控件统一构建于固定版本的 Reka UI 与 Tailwind CSS v4 之上，业务功能图标使用 Lucide；全屏演示编辑器继续沿用固定 PPTist 画布内核、原生样式面板及 IconPark 图标。所有业务、权限、未知写入核对、草稿恢复与安全约束保持原有严谨契约。
 
 **Key Characteristics:**
 
-- **去框化表面分层**：主内容面使用纯白（surface-primary），辅助侧栏与 Inspector 面板使用 Studio 浅冷灰（surface-secondary），以块面色差与 1px 发丝线替代边框盒子套边框盒子。
-- **克制且唯一高可信强调色**：仅用 Apple 经典蓝（primary）承载核心提交、选中标记与焦点轮廓，禁用渐变紫蓝、发光阴影与装饰性营销徽标。
-- **实体可读的禁用与状态语义**：禁用按钮使用实体浅灰底与明确灰字，彻底消除高饱和主色半透明退色带来的廉价感；状态始终以文字加语义色共同表达。
-- **作品即舞台，对话即排版**：工作台卡片聚焦 16:9 幻灯片缩略图本身，对话流去卡片框化并以阅读行宽排布，临时浮层与悬浮输入岛独占投影海拔。
-- **全幅桌面协同与统一应用壳**：共享高饱和磨砂顶栏统领创作、模板与知识库，创作会话采用 Full-Bleed Split View，编辑区以中性舞台色托出幻灯片实体纸张感。
+- **三层光学景深**：主页面铺设清透浅蓝画布（surface-canvas `#f6f8fd`）与轻微顶光（`studio-hero-ambient`），托举纯白 Bento 卡片（surface-primary `#ffffff`）与柔和次级井深（surface-secondary `#f1f5f9`），彻底杜绝“白底白卡无边界”与嵌套灰框。
+- **电光钴蓝单点聚焦**：采用高可信电光钴蓝（primary `#2563eb`）承载核心发起、胶囊 CTA、输入光标与焦点环，禁用高饱和紫红渐变或霓虹光晕。
+- **Guest-First 开放体验与按需接续**：未登录直达可交互的演示首页（三场景切换、16:9 演示预览、主题输入与范例筛选）；触发云端创作或私域管理时才拉起登录接续弹窗并保留输入草稿。
+- **作品即舞台，对话即排版**：工作台卡片聚焦 16:9 幻灯片缩略图本身，首页聚焦浮岛与下方作品墙由通栏发丝线分隔；创作对话去工单边框框线，以 `64–72ch` 舒适阅读流排布。
+- **左侧栏化后台与双栏秩序**：系统控制台在桌面端采用 `224px` 左侧导航栏 + 右侧工作画布；团队管理与任务详情采用双栏 Master-Detail / 主流程+吸顶诊断栏布局，告别横向超长表单。
 
 ## Colors
 
@@ -217,18 +218,18 @@ components:
 
 ### Primary
 
-- **Apple 经典蓝**（primary）：用于核心确认按钮（开始创作、发送、保存正文）、链接文字、输入框光标、选中勾选指示与键盘可见焦点；白字实心对比度为（5.57:1），白底文字对比度同为（5.57:1）。
-- **按压与悬停蓝**（primary-hover / primary-active）：分别提供主按钮悬停（6.46:1）与激活按压态（8.31:1）的确定性反馈，不使用模糊渐变。
-- **浅蓝选中衬底**（primary-tint / primary-tint-border）：用于信息提示横幅、已选资料与知识库胶囊、编辑器活跃属性按钮底色；搭配 primary-hover 文字形成（5.73:1）清晰可读反馈。
+- **电光钴蓝**（primary `#2563EB`）：用于核心确认按钮（开始创作、发送、保存正文、首页胶囊 CTA）、链接文字、输入光标（`caret-color`）、选中勾选指示与键盘可见焦点；白字实心对比度为 `5.17:1`。
+- **按压与悬停蓝**（primary-hover `#1D4ED8` / primary-active `#1E40AF`）：分别提供主按钮悬停（`6.70:1`）与激活按压态（`8.59:1`）的确定性反馈。
+- **浅蓝选中衬底**（primary-tint `#EFF6FF` / primary-tint-border `#BFDBFE`）：用于信息提示、已选资料与知识库胶囊、侧栏 Tabs 激活底色与编辑器活跃属性按钮；搭配 primary-hover 文字形成 `>= 6.2:1` 清晰可读反馈。
 
 ### Neutral
 
-- **纯瓷白主面**（surface-primary）：工作台首页、全部文稿列表背景、AI 对话主阅读流、模态对话框与幻灯片卡片文本承载底面。
-- **Studio 浅冷灰**（surface-secondary）：应用次级侧栏、创作工作室右侧 Inspector 面板、Segmented Control 槽底、静默信息分区底色。
-- **悬停轻灰与画布舞台底**（surface-tertiary / editor-stage）：前者承载按钮与菜单项悬停反馈及表头微区，后者专用于全屏编辑器围绕 16:9 幻灯片的桌面舞台衬底，避免泥浊暗灰吃掉演示页面色彩。
-- **三阶文字墨水**（text-primary / text-secondary / text-muted）：分别承担标题与正文（16.83:1）、次级正文与控件文本（10.01:1）、辅助说明与时间元信息（白底 5.99:1、灰底 5.50:1、悬停浅灰底 5.17:1），全部在所有常规中性表面满足 AA 对比标准。
-- **禁用中性阶梯**（disabled-bg / disabled-text）：不可用主动作与输入控件采用实体浅灰与清楚深灰字（7.61:1），不再对彩色主按钮施加整体 `opacity-50` 半透明。
-- **发丝线与表单边线**（hairline / field-border）：1px 发丝线负责分栏切割与表格细线，表单描边稍深以保证输入框、下拉触发器静止时边界明确。
+- **呼吸感浅蓝画布**（surface-canvas `#F6F8FD`）：全站应用默认视口画布背景与粘性磨砂顶栏半透明基底，让纯白 Bento 卡片无需重描边即可自然浮现。
+- **纯白 Bento 主面**（surface-primary `#FFFFFF`）：首页创作浮岛、预览工作台卡片、模板/知识库内容卡、控制台右侧容器与模态框承载底面。
+- **次级井深与编辑器舞台**（surface-secondary `#F1F5F9` / surface-tertiary `#E8EEF7` / editor-stage `#EBEDF2`）：次级信息槽、分段轨道、诊断参数块与悬停背板使用 Slate 冷灰，与 `#F6F8FD` 拉开干净明度阶梯。
+- **三阶墨水文字**（text-primary `#0F172A` / text-secondary `#334155` / text-muted `#526075`）：在纯白与 `#F1F5F9` 灰底上均稳定满足 `>= 5.8:1` WCAG AA 对比度。
+- **禁用中性阶梯**（disabled-bg `#E2E8F0` / disabled-text `#475569`）：不可用主动作与输入控件采用实体浅灰与清楚深灰字（`> 6.2:1`），禁止对主按钮叠加整块半透明降不透明度。
+- **发丝线与表单边线**（hairline `#E2E8F0` / field-border `#CBD5E1`）：1px 发丝线负责分栏切割与表格细线，表单描边加清以保证输入框、下拉触发器静止时边界明确。
 
 成功（success / success-bg）、警示（warning / warning-bg）与危险（danger / danger-bg）仅作语义反馈使用；禁止在非状态装饰、徽标或背景墙中引入第二套色彩或渐变色。
 
@@ -320,7 +321,7 @@ components:
 
 - **Top Bar**：固定 `54px` 磨砂顶栏，Logo 采用清晰几何单色/克制金属感标识，主导航项高 `34px`、圆角 `8px`、间距 `4px`；右侧设置与账号入口去线框化，统一极简纯文字与图标按钮。
 - **Segmented Tabs (`pill`)**：`surface-secondary` 轨道底（高 `34px`、`3px` 内距、`10px` 圆角），激活项为纯白实体药丸滑块（`6px` 圆角、极微弱 `0 1px 3px rgba(0,0,0,0.08)` 阴影），带平滑阻尼切换。
-- **Section Underline Tabs (`underline`)**：用于控制台一级分区；保持 `1px` 底发丝线与 `2px` `primary` 激活底标。
+- **Section Sidebar / Underline Tabs**：控制台桌面一级导航切为左侧 `224px` 垂直卡片导航（`variant="sidebar"`），保留纵向主色指示条与完整键盘焦点可达性；其余局部子导航保留紧致 `underline` 或 `pill`。
 
 ### Deck Cards & Gallery Wall
 
@@ -342,7 +343,7 @@ components:
 
 ### Do:
 
-- **Do** 用纯白（#FFFFFF）与 Studio 浅冷灰（#F5F5F7）的块面色差配合 `1px` 发丝线区分页面层次，保持常驻容器零投影。
+- **Do** 用浅蓝画布（#F6F8FD）、纯白 Bento 主卡（#FFFFFF）与次级浅灰井深（#F1F5F9）的三层色差区分页面层次，告别白贴白与卡中卡。
 - **Do** 让 16:9 幻灯片缩略图、编辑画布与清晰的 AI 对话排版成为唯一视觉主角。
 - **Do** 严格遵守桌面 Chrome 三档宽度（1440 / 1920 / 2560）与 1440×800 短窗验证，在 2560 宽屏用阅读限宽列与网格列数优雅吸收空间，而不是让表单和气泡横向拉裂。
 - **Do** 在按钮禁用、输入受阻、权限缺失与未知请求待核对态使用清晰可达的实色灰阶与明确语义文字。

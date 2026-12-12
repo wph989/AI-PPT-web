@@ -33,13 +33,14 @@
       {{ translate('task.scheduleForm.scheduleStoreBroken') }}
     </Alert>
     <Alert v-if="error" tone="error">{{ error }}</Alert>
-    <section
-      class="min-w-0 space-y-4"
+    <Card
+      as="section"
+      class="min-w-0 space-y-4 p-5"
       :aria-label="translate('task.scheduleForm.scheduleList')"
       :aria-busy="list.busy"
     >
       <form
-        class="flex flex-wrap items-end gap-3 rounded-xl border border-border bg-secondary p-4"
+        class="flex flex-wrap items-end gap-3 border-b border-border/80 pb-4"
         @submit.prevent="list.search(searchDraft)"
       >
         <!-- 读取途中不置灰：回车搜索后焦点留在输入框里。 -->
@@ -143,7 +144,7 @@
         @previous="list.previous"
         @next="list.next"
       />
-    </section>
+    </Card>
     <ScheduleEditor
       v-if="editing"
       :key="editing.key"
@@ -195,6 +196,7 @@ import { DialogTitle } from 'reka-ui'
 import Alert from '@/components/ui/Alert.vue'
 import Badge from '@/components/ui/Badge.vue'
 import Button from '@/components/ui/Button.vue'
+import Card from '@/components/ui/Card.vue'
 import Dialog from '@/components/ui/Dialog.vue'
 import EmptyState from '@/components/ui/EmptyState.vue'
 import Input from '@/components/ui/Input.vue'

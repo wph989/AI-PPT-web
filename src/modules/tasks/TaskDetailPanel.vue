@@ -7,8 +7,15 @@
     aria-labelledby="detail-heading"
     :aria-busy="detail.loading"
   >
-    <header class="flex flex-wrap items-start justify-between gap-4">
-      <div class="min-w-0 flex-1 space-y-2">
+    <header
+      :class="
+        cn(
+          'flex flex-wrap items-start justify-between gap-4',
+          !embedded && 'border-b border-border pb-4'
+        )
+      "
+    >
+      <div class="min-w-0 flex-1 space-y-1">
         <h2
           id="detail-heading"
           ref="heading"
@@ -17,14 +24,9 @@
         >
           {{ task ? taskCapabilityLabel(task.capability) : translate('task.label.detail') }}
         </h2>
-        <Accordion v-model="idExpanded">
-          <AccordionItem value="id" :title="translate('task.label.identity')">
-            <div class="flex items-center gap-2">
-              <span class="break-all font-mono text-xs text-muted-foreground">{{ taskId }}</span>
-              <CopyButton :text="taskId" :target="translate('task.label.identity')" />
-            </div>
-          </AccordionItem>
-        </Accordion>
+        <p v-if="task" class="text-sm text-muted-foreground tabular-nums">
+          {{ formatDateTime(task.createdAt) }} {{ translate('task.label.createdSuffix') }}
+        </p>
       </div>
       <div class="flex flex-wrap items-center gap-2">
         <Button
@@ -73,239 +75,267 @@
     <p v-if="!task && detail.loading" class="text-sm text-muted-foreground">
       {{ translate('task.label.loadingTasks') }}
     </p>
-    <template v-if="task">
-      <p class="text-sm text-muted-foreground">
-        {{ formatDateTime(task.createdAt) }} {{ translate('task.label.createdSuffix') }}
-      </p>
-      <Accordion v-model="diagExpanded">
-        <AccordionItem value="diagnostics" :title="translate('task.label.diagnostics')">
-          <!-- 检查点有效不代表已结束的任务可以恢复；能做什么始终以服务端给出的可用操作为准。 -->
-          <div class="space-y-3">
-            <dl
-              class="checkpoint-grid grid grid-cols-[repeat(auto-fit,minmax(170px,1fr))] gap-4 text-sm"
-            >
-              <div>
-                <dt class="text-xs text-muted-foreground">
-                  {{ translate('task.label.checkpoint') }}
-                </dt>
-                <dd class="mt-1 break-words text-foreground">
-                  {{ checkpointText }}
-                  <small v-if="task.checkpoint" class="block text-xs text-muted-foreground">
-                    {{ translate('task.label.savedAt') }}
-                    {{ formatDateTime(task.checkpoint.createdAt) }}
-                  </small>
-                </dd>
-              </div>
-              <div>
-                <dt class="text-xs text-muted-foreground">
-                  {{ translate('task.label.inputSnapshot') }}
-                </dt>
-                <dd class="mt-1 text-foreground">{{ task.planVersion }}</dd>
-              </div>
-              <div>
-                <dt class="text-xs text-muted-foreground">{{ translate('task.label.attempt') }}</dt>
-                <dd class="mt-1 text-foreground">{{ task.attemptNumber }}</dd>
-              </div>
-              <div>
-                <dt class="text-xs text-muted-foreground">
-                  {{ translate('task.label.processor') }}
-                </dt>
-                <dd class="mt-1 break-words text-foreground">{{ task.handlerVersion }}</dd>
-              </div>
-            </dl>
-          </div>
-        </AccordionItem>
-      </Accordion>
-      <Progress
-        :percentage="progressPercentage"
-        :status="task.state === 'failed' ? 'exception' : undefined"
-        :aria-label="translate('task.label.completedLabel')"
-      />
-      <p class="text-sm text-foreground" role="status">
-        {{
-          translate('task.label.completedUnits', {
-            completed: task.progress.completedUnits,
-            total: task.progress.totalUnits ?? translate('task.label.undetermined'),
-          })
-        }}
-      </p>
-      <p v-if="task.progress.message" class="text-sm text-muted-foreground">
-        {{ task.progress.message }}
-      </p>
-      <Alert v-if="detail.connectionLost" tone="warning" role="status">
-        {{ translate('task.label.disconnected') }}
-      </Alert>
-      <Alert v-if="task.waitReason" tone="info">{{ taskWaitMessage(task, canOpenDeck) }}</Alert>
-      <div v-if="task.deckId && canOpenDeck">
-        <Button size="sm" @click="emit('openDeck', task.deckId)">{{
-          translate('task.label.openDeck')
-        }}</Button>
-      </div>
-      <Alert v-if="task.waitEpisode" tone="info" role="status">
-        <p v-if="task.waitEpisode.clockState === 'suspended'">
-          {{ translate('task.label.waitPaused') }}
+    <div
+      v-if="task"
+      :class="
+        !embedded
+          ? 'grid grid-cols-1 items-start gap-6 lg:grid-cols-[minmax(0,1fr)_340px]'
+          : 'space-y-4'
+      "
+    >
+      <div class="min-w-0 space-y-4">
+        <Progress
+          :percentage="progressPercentage"
+          :status="task.state === 'failed' ? 'exception' : undefined"
+          :aria-label="translate('task.label.completedLabel')"
+        />
+        <p class="text-sm text-foreground tabular-nums" role="status">
+          {{
+            translate('task.label.completedUnits', {
+              completed: task.progress.completedUnits,
+              total: task.progress.totalUnits ?? translate('task.label.undetermined'),
+            })
+          }}
         </p>
-        <p v-else-if="task.waitEpisode.clockState === 'expired'">
-          {{ translate('task.label.waitExpired') }}
+        <p v-if="task.progress.message" class="text-sm text-muted-foreground">
+          {{ task.progress.message }}
         </p>
-        <p v-else-if="task.waitEpisode.clockState === 'counting' && task.waitEpisode.expiryDueAt">
-          {{ translate('task.label.waitDeadline') }}
-          {{ formatDateTime(task.waitEpisode.expiryDueAt) }}
-        </p>
-        <p v-if="task.waitEpisode.warningAt">{{ translate('task.label.waitWarning') }}</p>
-      </Alert>
-      <Alert v-if="task.error" tone="error">
-        {{ task.error.message }}
-        <template #actions>
-          <CopyButton :text="task.error.message" />
-        </template>
-      </Alert>
-      <Alert v-if="controls.unsettled" tone="warning">
-        <div class="flex flex-wrap items-center justify-between gap-2">
-          <span>{{ translate('task.label.verifyReceipt') }}</span>
-          <Button
-            variant="secondary"
-            size="sm"
-            :disabled="!!controls.blocked"
-            :title="controls.blocked || undefined"
-            @click="controls.retry"
-          >
-            {{ translate('task.label.verifyRetry') }}
-          </Button>
+        <Alert v-if="detail.connectionLost" tone="warning" role="status">
+          {{ translate('task.label.disconnected') }}
+        </Alert>
+        <Alert v-if="task.waitReason" tone="info">{{ taskWaitMessage(task, canOpenDeck) }}</Alert>
+        <div v-if="task.deckId && canOpenDeck">
+          <Button size="sm" @click="emit('openDeck', task.deckId)">{{
+            translate('task.label.openDeck')
+          }}</Button>
         </div>
-      </Alert>
-      <div v-else-if="task.allowedActions.length" ref="actionRow" class="flex flex-wrap gap-2">
-        <Button
-          v-for="action in task.allowedActions"
-          :key="action"
-          variant="outline"
-          size="sm"
-          :data-task-action="action"
-          :disabled="!!controls.blocked"
-          :title="controls.blocked || undefined"
-          @click="controls.request(action)"
-        >
-          {{ translate('task.label.actionTask', { action: taskActionLabels[action] }) }}
-        </Button>
-      </div>
-      <Dialog
-        v-if="controls.confirming"
-        role="alertdialog"
-        class="w-[min(520px,calc(100vw-48px))]"
-        labelledby="cancel-heading"
-        :trigger="cancelButton()"
-        @dismiss="controls.dismissCancel"
-      >
-        <div class="space-y-4">
-          <DialogTitle
-            as="h2"
-            id="cancel-heading"
-            tabindex="-1"
-            class="text-lg font-semibold text-foreground focus:outline-none"
-          >
-            {{ translate('task.label.cancelTask') }}
-          </DialogTitle>
-          <p class="text-sm text-muted-foreground">{{ translate('task.label.cancelHint') }}</p>
-          <div class="flex flex-wrap items-center justify-end gap-2 pt-2">
-            <Button variant="destructive" @click="controls.confirmCancel">{{
-              translate('task.label.confirmCancel')
-            }}</Button>
-            <Button variant="outline" autofocus @click="controls.dismissCancel">{{
-              translate('task.label.back')
-            }}</Button>
-          </div>
-        </div>
-      </Dialog>
-      <div class="space-y-2 pt-3">
-        <h3 class="text-sm font-semibold text-foreground">
-          {{ translate('task.label.executionRecords') }}
-        </h3>
-        <p v-if="detail.stepsBusy" class="text-sm text-muted-foreground" role="status">
-          {{ translate('task.label.loadingExecutions') }}
-        </p>
-        <Alert v-if="detail.stepsError" tone="error">
+        <Alert v-if="task.waitEpisode" tone="info" role="status">
+          <p v-if="task.waitEpisode.clockState === 'suspended'">
+            {{ translate('task.label.waitPaused') }}
+          </p>
+          <p v-else-if="task.waitEpisode.clockState === 'expired'">
+            {{ translate('task.label.waitExpired') }}
+          </p>
+          <p v-else-if="task.waitEpisode.clockState === 'counting' && task.waitEpisode.expiryDueAt">
+            {{ translate('task.label.waitDeadline') }}
+            {{ formatDateTime(task.waitEpisode.expiryDueAt) }}
+          </p>
+          <p v-if="task.waitEpisode.warningAt">{{ translate('task.label.waitWarning') }}</p>
+        </Alert>
+        <Alert v-if="task.error" tone="error">
+          {{ task.error.message }}
+          <template #actions>
+            <CopyButton :text="task.error.message" />
+          </template>
+        </Alert>
+        <Alert v-if="controls.unsettled" tone="warning">
           <div class="flex flex-wrap items-center justify-between gap-2">
-            <span>{{ detail.stepsError }}</span>
+            <span>{{ translate('task.label.verifyReceipt') }}</span>
             <Button
-              variant="outline"
+              variant="secondary"
               size="sm"
-              :disabled="detail.stepsBusy || detail.loading"
-              @click="refresh"
+              :disabled="!!controls.blocked"
+              :title="controls.blocked || undefined"
+              @click="controls.retry"
             >
-              {{ translate('task.label.reloadExecutions') }}
+              {{ translate('task.label.verifyRetry') }}
             </Button>
           </div>
         </Alert>
-        <p
-          v-if="!detail.steps.length && !detail.stepsError && !detail.stepsBusy && !detail.loading"
-          class="text-sm text-muted-foreground"
-        >
-          {{ translate('task.label.noExecutions') }}
-        </p>
-        <ol v-if="detail.steps.length" class="divide-y divide-border/80">
-          <li
-            v-for="(step, index) in detail.steps"
-            :key="step.id"
-            class="flex flex-wrap items-center justify-between gap-4 py-2.5 text-sm"
+        <div v-else-if="task.allowedActions.length" ref="actionRow" class="flex flex-wrap gap-2">
+          <Button
+            v-for="action in task.allowedActions"
+            :key="action"
+            variant="outline"
+            size="sm"
+            :data-task-action="action"
+            :disabled="!!controls.blocked"
+            :title="controls.blocked || undefined"
+            @click="controls.request(action)"
           >
-            <span class="font-medium text-foreground"
-              >{{ translate('task.label.executionRecords') }} {{ index + 1 }}</span
-            >
-            <span class="text-muted-foreground">
-              {{
-                step.state === 'invalidated'
-                  ? translate('task.label.invalidated')
-                  : taskStateLabels[step.state]
-              }}
-            </span>
-            <small v-if="step.error" class="basis-full text-xs text-destructive">
-              {{ step.error.message }}
-            </small>
-          </li>
-        </ol>
-        <LoadMoreButton
-          v-if="detail.stepsCursor"
-          :disabled="detail.stepsBusy || detail.loading"
-          @click="detail.moreSteps"
+            {{ translate('task.label.actionTask', { action: taskActionLabels[action] }) }}
+          </Button>
+        </div>
+        <Dialog
+          v-if="controls.confirming"
+          role="alertdialog"
+          class="w-[min(520px,calc(100vw-48px))]"
+          labelledby="cancel-heading"
+          :trigger="cancelButton()"
+          @dismiss="controls.dismissCancel"
         >
-          {{ translate('task.label.moreExecutions') }}
-        </LoadMoreButton>
-      </div>
-      <div class="space-y-2 pt-3">
-        <h3 class="text-sm font-semibold text-foreground">
-          {{ translate('task.label.commandRecords') }}
-        </h3>
-        <p v-if="!task.controlReceipts.length" class="text-sm text-muted-foreground">
-          {{ translate('task.label.noCommands') }}
-        </p>
-        <template v-else>
-          <!-- 回执记的是受理那一刻的状态：重放同一条命令得到的仍是原回执，不能当成任务现在的状态。 -->
-          <p class="text-xs text-muted-foreground">
-            {{ translate('task.label.receiptHint') }}
+          <div class="space-y-4">
+            <DialogTitle
+              as="h2"
+              id="cancel-heading"
+              tabindex="-1"
+              class="text-lg font-semibold text-foreground focus:outline-none"
+            >
+              {{ translate('task.label.cancelTask') }}
+            </DialogTitle>
+            <p class="text-sm text-muted-foreground">{{ translate('task.label.cancelHint') }}</p>
+            <div class="flex flex-wrap items-center justify-end gap-2 pt-2">
+              <Button variant="destructive" @click="controls.confirmCancel">{{
+                translate('task.label.confirmCancel')
+              }}</Button>
+              <Button variant="outline" autofocus @click="controls.dismissCancel">{{
+                translate('task.label.back')
+              }}</Button>
+            </div>
+          </div>
+        </Dialog>
+        <div class="space-y-2 pt-2">
+          <h3 class="text-sm font-semibold text-foreground">
+            {{ translate('task.label.executionRecords') }}
+          </h3>
+          <p v-if="detail.stepsBusy" class="text-sm text-muted-foreground" role="status">
+            {{ translate('task.label.loadingExecutions') }}
           </p>
-          <ul class="receipt-list space-y-2 pl-5 text-sm break-words list-disc">
-            <li v-for="receipt in task.controlReceipts" :key="receipt.id">
-              <strong>{{ taskActionLabels[receipt.action] }}</strong>
-              {{ translate('task.label.acceptedAt') }}{{ taskReceiptLabels[receipt.status] }}
-              <small class="block text-xs text-muted-foreground">
-                {{ receipt.id }} · {{ taskStateLabels[receipt.taskState] }}
-                {{ translate('task.label.revision') }}
-                {{ receipt.taskRevision }}
+          <Alert v-if="detail.stepsError" tone="error">
+            <div class="flex flex-wrap items-center justify-between gap-2">
+              <span>{{ detail.stepsError }}</span>
+              <Button
+                variant="outline"
+                size="sm"
+                :disabled="detail.stepsBusy || detail.loading"
+                @click="refresh"
+              >
+                {{ translate('task.label.reloadExecutions') }}
+              </Button>
+            </div>
+          </Alert>
+          <p
+            v-if="
+              !detail.steps.length && !detail.stepsError && !detail.stepsBusy && !detail.loading
+            "
+            class="text-sm text-muted-foreground"
+          >
+            {{ translate('task.label.noExecutions') }}
+          </p>
+          <ol v-if="detail.steps.length" class="divide-y divide-border/80">
+            <li
+              v-for="(step, index) in detail.steps"
+              :key="step.id"
+              class="flex flex-wrap items-center justify-between gap-4 py-2.5 text-sm"
+            >
+              <span class="font-medium text-foreground"
+                >{{ translate('task.label.executionRecords') }} {{ index + 1 }}</span
+              >
+              <span class="text-muted-foreground">
+                {{
+                  step.state === 'invalidated'
+                    ? translate('task.label.invalidated')
+                    : taskStateLabels[step.state]
+                }}
+              </span>
+              <small v-if="step.error" class="basis-full text-xs text-destructive">
+                {{ step.error.message }}
               </small>
-              <p v-if="receipt.reason" class="mt-0.5 text-xs text-muted-foreground">
-                {{ receipt.reason }}
-              </p>
             </li>
-          </ul>
-        </template>
+          </ol>
+          <LoadMoreButton
+            v-if="detail.stepsCursor"
+            :disabled="detail.stepsBusy || detail.loading"
+            @click="detail.moreSteps"
+          >
+            {{ translate('task.label.moreExecutions') }}
+          </LoadMoreButton>
+        </div>
+        <div class="space-y-2 pt-2">
+          <h3 class="text-sm font-semibold text-foreground">
+            {{ translate('task.label.commandRecords') }}
+          </h3>
+          <p v-if="!task.controlReceipts.length" class="text-sm text-muted-foreground">
+            {{ translate('task.label.noCommands') }}
+          </p>
+          <template v-else>
+            <!-- 回执记的是受理那一刻的状态：重放同一条命令得到的仍是原回执，不能当成任务现在的状态。 -->
+            <p class="text-xs text-muted-foreground">
+              {{ translate('task.label.receiptHint') }}
+            </p>
+            <ul class="receipt-list space-y-2 pl-5 text-sm break-words list-disc">
+              <li v-for="receipt in task.controlReceipts" :key="receipt.id">
+                <strong>{{ taskActionLabels[receipt.action] }}</strong>
+                {{ translate('task.label.acceptedAt') }}{{ taskReceiptLabels[receipt.status] }}
+                <small class="block text-xs text-muted-foreground">
+                  {{ receipt.id }} · {{ taskStateLabels[receipt.taskState] }}
+                  {{ translate('task.label.revision') }}
+                  {{ receipt.taskRevision }}
+                </small>
+                <p v-if="receipt.reason" class="mt-0.5 text-xs text-muted-foreground">
+                  {{ receipt.reason }}
+                </p>
+              </li>
+            </ul>
+          </template>
+        </div>
       </div>
-    </template>
+
+      <aside
+        :class="
+          !embedded
+            ? 'rounded-xl border border-border bg-secondary/70 p-4 space-y-3 lg:sticky lg:top-[calc(var(--app-topbar-height)+20px)]'
+            : 'space-y-3 border-t border-border pt-4'
+        "
+      >
+        <Accordion v-model="idExpanded">
+          <AccordionItem value="id" :title="translate('task.label.identity')">
+            <div class="flex items-center gap-2">
+              <span class="break-all font-mono text-xs text-muted-foreground">{{ taskId }}</span>
+              <CopyButton :text="taskId" :target="translate('task.label.identity')" />
+            </div>
+          </AccordionItem>
+        </Accordion>
+        <Accordion v-model="diagExpanded">
+          <AccordionItem value="diagnostics" :title="translate('task.label.diagnostics')">
+            <!-- 检查点有效不代表已结束的任务可以恢复；能做什么始终以服务端给出的可用操作为准。 -->
+            <div class="space-y-3">
+              <dl class="checkpoint-grid grid grid-cols-2 gap-3 text-sm">
+                <div>
+                  <dt class="text-xs text-muted-foreground">
+                    {{ translate('task.label.checkpoint') }}
+                  </dt>
+                  <dd class="mt-1 break-words text-foreground tabular-nums">
+                    {{ checkpointText }}
+                    <small v-if="task.checkpoint" class="block text-xs text-muted-foreground">
+                      {{ translate('task.label.savedAt') }}
+                      {{ formatDateTime(task.checkpoint.createdAt) }}
+                    </small>
+                  </dd>
+                </div>
+                <div>
+                  <dt class="text-xs text-muted-foreground">
+                    {{ translate('task.label.inputSnapshot') }}
+                  </dt>
+                  <dd class="mt-1 text-foreground tabular-nums">{{ task.planVersion }}</dd>
+                </div>
+                <div>
+                  <dt class="text-xs text-muted-foreground">
+                    {{ translate('task.label.attempt') }}
+                  </dt>
+                  <dd class="mt-1 text-foreground tabular-nums">{{ task.attemptNumber }}</dd>
+                </div>
+                <div>
+                  <dt class="text-xs text-muted-foreground">
+                    {{ translate('task.label.processor') }}
+                  </dt>
+                  <dd class="mt-1 break-words text-foreground tabular-nums">
+                    {{ task.handlerVersion }}
+                  </dd>
+                </div>
+              </dl>
+            </div>
+          </AccordionItem>
+        </Accordion>
+      </aside>
+    </div>
   </component>
 </template>
 <script setup lang="ts">
 import { computed, onMounted, ref } from 'vue'
 import type { Task, TaskAction } from '@aippt/protocol/types'
 import { DialogTitle } from 'reka-ui'
+import { cn } from '@/lib/utils'
 import Accordion from '@/components/ui/Accordion.vue'
 import AccordionItem from '@/components/ui/AccordionItem.vue'
 import Alert from '@/components/ui/Alert.vue'

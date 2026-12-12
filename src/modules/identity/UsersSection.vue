@@ -1,5 +1,5 @@
 <template>
-  <Card as="section" class="space-y-5 p-6" aria-labelledby="users-title">
+  <Card as="section" class="space-y-4 p-6" aria-labelledby="users-title">
     <div class="flex flex-wrap items-start justify-between gap-4">
       <div>
         <h2 id="users-title" class="text-base font-semibold text-foreground">
@@ -31,13 +31,13 @@
           :placeholder="translate('identity.filterAccountsPlaceholder')"
         />
       </FormField>
-      <span class="whitespace-nowrap text-xs text-muted-foreground">
+      <span class="whitespace-nowrap text-xs text-muted-foreground tabular-nums">
         {{ translate('identity.loadedAccounts', { count: users.items.length }) }}
       </span>
     </div>
     <FormField
       v-if="users.canManage"
-      class="max-w-xl space-y-1.5 rounded-xl bg-secondary p-4"
+      class="max-w-xl space-y-1.5 border-b border-border/80 pb-4"
       :id="reasonId"
       :label="translate('identity.accountStatusReason')"
     >
