@@ -1,14 +1,16 @@
 <template>
   <div class="space-y-3">
-    <p v-if="group.description" class="text-xs text-muted-foreground">{{ group.description }}</p>
-    <div class="grid grid-cols-[repeat(auto-fit,minmax(220px,280px))] gap-x-8 gap-y-4">
+    <p v-if="group.description" class="text-supporting text-muted-foreground">
+      {{ group.description }}
+    </p>
+    <div class="grid grid-cols-[repeat(auto-fit,minmax(220px,280px))] gap-x-6 gap-y-3">
       <FormField
         v-for="field in group.fields"
         :id="fieldId(field.key)"
         :key="field.key"
         :label="field.label"
         required
-        class="max-w-[240px]"
+        class="row-span-3 grid-rows-subgrid items-start [&>label]:self-end"
         :description="
           current[field.key] !== draft[field.key]
             ? translate('当前保存值：{value1} {value2}', {
@@ -19,7 +21,9 @@
         "
       >
         <template #label-suffix>
-          <small class="ml-1 font-normal text-muted-foreground">{{ unit(field) }}</small>
+          <small class="ml-1 text-supporting font-normal text-muted-foreground">{{
+            unit(field)
+          }}</small>
         </template>
         <template #default="{ describedBy }">
           <Input

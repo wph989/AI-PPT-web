@@ -108,7 +108,8 @@ import Alert from '@/components/ui/Alert.vue'
 import Button from '@/components/ui/Button.vue'
 
 import { computed, onBeforeUnmount, ref, shallowRef, watch } from 'vue'
-import type { DocumentModel, DocumentPage, Proposal, ProposalPreview } from '@aippt/protocol/types'
+import type { DocumentModel, Proposal, ProposalPreview } from '@aippt/protocol/types'
+import { sourceBindings } from './page-sources'
 import { api } from '../shared/api'
 import { toPptistDocument, type PptistDocument } from '../editor/pptist-adapter'
 import { loadDocumentResources, type DocumentResources } from '../editor/document-resources'
@@ -139,20 +140,6 @@ function candidateLabel(slideId: string, index: number) {
         value2: originalLabel(slideId),
       })
     : translate('候选页面 {value1}', { value1: index + 1 })
-}
-function sourceBindings(page: DocumentPage) {
-  const collect = (element: DocumentPage['elements'][number]): DocumentPage['sourceBindings'] => [
-    ...element.sourceBindings,
-    ...(element.kind === 'group' ? element.content.children.flatMap(collect) : []),
-  ]
-  return [
-    ...new Map(
-      [...page.sourceBindings, ...page.elements.flatMap(collect)].map((binding) => [
-        binding.bindingId,
-        binding,
-      ])
-    ).values(),
-  ]
 }
 let proposalEtag: string | null = null
 let generation = 0

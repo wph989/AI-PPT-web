@@ -329,6 +329,10 @@
       <Teleport :to="editorOpen ? '#studio-composer-host' : '#expanded-composer-host'" defer>
         <ConversationComposer
           v-model:draft="draft"
+          v-model:page-id="pageId"
+          :current-page="currentPage"
+          :page-number="pageId ? snapshot.documentModel.slideOrder.indexOf(pageId) + 1 : 0"
+          :unsettled="editorUnsettled"
           v-model:attachments="attachments"
           :compact="editorOpen"
           :pending="!!pending"
@@ -347,8 +351,8 @@
         />
       </Teleport>
 
-      <!-- 编辑状态下文稿资料挪进右侧“资料”页签；同一个实例，草稿和读取状态不重置。 -->
-      <Teleport to="#editor-document-tools" :disabled="!editorOpen" defer>
+      <!-- 纯会话没有侧栏。切换时重新解析目标，避免沿用首次挂载时的空节点。 -->
+      <Teleport :to="editorOpen ? '#editor-document-tools' : null" :disabled="!editorOpen" defer>
         <ConversationDocumentSummary
           v-model:tab="contextTab"
           :deck-id="deckId"
@@ -418,6 +422,7 @@ import {
   type ComponentPublicInstance,
 } from 'vue'
 import { SplitterGroup, SplitterPanel, SplitterResizeHandle } from 'reka-ui'
+import { useSlidesStore } from '@/store'
 import Alert from '@/components/ui/Alert.vue'
 import Button from '@/components/ui/Button.vue'
 import { cn } from '@/lib/utils'
@@ -518,6 +523,7 @@ const awaitingTask = computed(() => !!acceptedTaskId.value && !task.value)
 
 const stream = ref<InstanceType<typeof ConversationStream>>()
 const sender = useMessageSending({
+  editorUnsettled: () => editorUnsettled.value,
   deckId: props.deckId,
   ownerId: () => session.me?.user.id,
   active: isActive,
@@ -534,7 +540,7 @@ const sender = useMessageSending({
   persist,
   onAccepted: () => stream.value?.scrollToLatest(),
 })
-const { draft, attachments, templateSelection, pending, outgoing, sending } = sender
+const { draft, pageId, attachments, templateSelection, pending, outgoing, sending } = sender
 const { send, retry, answerDecision } = sender
 
 const editorWorkspace = ref<InstanceType<typeof EditorWorkspace>>()
@@ -564,6 +570,11 @@ const {
   returnToLibrary,
   locateFinding,
 } = editor
+const slides = useSlidesStore()
+const currentPage = computed(() => {
+  const id = editorOpen.value && slides.currentSlide?.id
+  return id && snapshot.value?.documentModel.slideOrder.includes(id) ? id : undefined
+})
 const editorButton = ref<ComponentPublicInstance | null>(null)
 watch(
   editorButton,
@@ -610,6 +621,7 @@ function persist() {
     taskId: acceptedTaskId.value,
     taskWorkspaceId: taskWorkspaceId.value,
     draft: draft.value,
+    pageId: pageId.value,
     attachments: attachments.value,
     pendingProposal: pendingProposal.value,
     templateSelection: templateSelection.value,
@@ -705,6 +717,7 @@ onMounted(() => {
   try {
     const saved = recovery.read()
     pending.value = saved.pending
+    pageId.value = saved.pending?.body.target.pageIds?.[0] ?? saved.pageId
     draft.value = saved.draft
     templateSelection.value = saved.templateSelection
     attachments.value = saved.attachments

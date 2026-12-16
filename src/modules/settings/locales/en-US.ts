@@ -1,4 +1,8 @@
 export default {
+  'authoring.tools':
+    'Authoring requires text input, text output and tool calling. Check model capabilities or load more models.',
+  'feature.primary': 'First available model · {name}',
+  'feature.noPrimary': 'No available model',
   技术详情: 'Technical details',
   '更改用于新任务。': 'Changes apply to new tasks.',
   统计口径: 'Statistics notes',

@@ -2,7 +2,7 @@
   <div
     ref="host"
     class="proposal-slide"
-    :style="{ height: fitHeight ? '100%' : height * scale + 'px' }"
+    :style="fitHeight ? { height: '100%' } : { aspectRatio: `${width} / ${height}` }"
     role="img"
     :aria-label="translate('PPTist 原生候选页面')"
   >

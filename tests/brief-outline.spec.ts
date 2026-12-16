@@ -1,9 +1,11 @@
-import { protocolResponse } from './protocol-fixture'
+import { protocolResponse, unloadFixturePage } from './protocol-fixture'
 import { expect, test, type Page } from '@playwright/test'
 import type { BriefRevision, OutlineRevision } from '@aippt/protocol/types'
 import { publicValidator } from '@aippt/protocol/validate'
 import { draftFixture, draftIds, draftNow } from './page-draft-fixture'
 import { navigate, openConversation } from './navigation'
+
+test.afterEach(unloadFixturePage)
 
 async function fixture(
   page: Page,

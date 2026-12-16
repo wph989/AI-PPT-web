@@ -1,8 +1,10 @@
-import { fixtureRecoveryKey, protocolResponse } from './protocol-fixture'
+import { fixtureRecoveryKey, protocolResponse, unloadFixturePage } from './protocol-fixture'
 import { expect, test } from '@playwright/test'
 import { publicValidator } from '@aippt/protocol/validate'
 import { navigate, openConversation } from './navigation'
 import { draftFixture, draftIds, draftNow } from './page-draft-fixture'
+
+test.afterEach(unloadFixturePage)
 
 const exportId = '00000000-0000-4000-8000-000000000099'
 for (const scenario of [

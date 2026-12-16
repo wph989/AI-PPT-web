@@ -1,19 +1,19 @@
 <template>
-  <header class="page-header mb-5 flex flex-wrap items-start justify-between gap-4">
-    <div class="space-y-1.5 min-w-0">
-      <component
-        :is="tag"
-        :id="id"
-        tabindex="-1"
-        :class="
-          tag === 'h1'
-            ? 'text-headline font-semibold tracking-[-0.025em] leading-[1.3] text-foreground focus:outline-none'
-            : 'text-title font-semibold tracking-[-0.015em] leading-[1.38] text-foreground focus:outline-none'
-        "
-      >
-        <slot>{{ title }}</slot>
-      </component>
-      <p v-if="description" class="text-[15px] text-muted-foreground max-w-2xl leading-relaxed">
+  <header class="page-header flex flex-wrap items-center justify-between gap-4">
+    <div class="min-w-0 space-y-1.5">
+      <div class="flex flex-wrap items-baseline gap-3">
+        <component
+          :is="tag"
+          :id="id"
+          tabindex="-1"
+          class="focus:not(:focus-visible):outline-none"
+          :class="tag === 'h1' ? 'workspace-title' : 'workspace-section-title'"
+        >
+          <slot>{{ title }}</slot>
+        </component>
+        <slot name="summary" />
+      </div>
+      <p v-if="description" class="max-w-2xl text-control leading-relaxed text-muted-foreground">
         {{ description }}
       </p>
       <div
@@ -23,7 +23,8 @@
         <slot name="meta" />
       </div>
     </div>
-    <div v-if="$slots.actions" class="flex flex-wrap items-center gap-2 shrink-0">
+    <slot name="artwork" />
+    <div v-if="$slots.actions" class="flex flex-wrap items-center gap-2">
       <slot name="actions" />
     </div>
   </header>

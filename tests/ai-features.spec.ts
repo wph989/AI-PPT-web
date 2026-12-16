@@ -50,7 +50,7 @@ const model = (i: number): AiModel => ({
   displayName: ['主模型', '备选模型'][i],
   kind: 'language',
   apiMode: 'chat_completions',
-  capabilities: ['text_input', 'text_output'],
+  capabilities: ['text_input', 'text_output', 'tool_calling'],
   timeoutSeconds: 90,
   temperature: null,
   maxTokens: null,
@@ -525,7 +525,8 @@ test('功能工作区保持左导航和预算层级，干净配置可直接切�
     expect(Math.abs(nav!.y + 25 - editor!.y)).toBeLessThanOrEqual(1)
     expect(nav!.x + nav!.width).toBeLessThan(editor!.x)
     expect(nav!.y + nav!.height).toBeLessThan(viewport.height)
-    expect(budget!.y + budget!.height).toBeLessThanOrEqual(bindings!.y)
+    expect(bindings!.y + bindings!.height).toBeLessThanOrEqual(budget!.y)
+    expect(bindings!.y).toBeLessThan(viewport.height - 180)
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
     await page.screenshot({
       path: info.outputPath(`feature-workspace-${viewport.width}x${viewport.height}.png`),

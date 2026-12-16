@@ -1,4 +1,9 @@
-import type { Route } from '@playwright/test'
+import type { Page, Route, TestInfo } from '@playwright/test'
+
+// 关闭标签会同时解除请求拦截。先在夹具生效期间卸载应用，停止封面加载和任务轮询。
+export async function unloadFixturePage({ page }: { page: Page }, info: TestInfo) {
+  if (info.status === 'passed' && !page.isClosed()) await page.goto('about:blank')
+}
 
 const fixtureProtocolVersion = '0.5.4'
 const fixtureDocumentRulesVersion = 'document-rules.v1'

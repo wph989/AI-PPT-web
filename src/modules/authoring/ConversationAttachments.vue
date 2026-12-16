@@ -313,12 +313,12 @@ const KnowledgeEditor = defineAsyncComponent(() => import('../knowledge/Knowledg
 const props = defineProps<{
   modelValue: ConversationAttachment[]
   disabled: boolean
-  selectedLibraries?: { id: string; name: string }[]
+  selectedLibraries?: { id: string; name: string; workspaceId?: string | null }[]
   initiallyOpen?: boolean
 }>()
 const emit = defineEmits<{
   'update:modelValue': [ConversationAttachment[]]
-  'update:selectedLibraries': [{ id: string; name: string }[]]
+  'update:selectedLibraries': [{ id: string; name: string; workspaceId?: string | null }[]]
   locked: [boolean]
   managementOpen: [boolean]
 }>()
@@ -605,15 +605,12 @@ function attachReason(version: SourceVersion) {
     return translate('已附加此版本')
   if (version.state !== 'ready') return translate('原件尚未解析完成')
   const currentTeam = library.value?.workspaceId ?? null
-  // 消息任务共享一个附件范围，首页来源策略支持组合个人库和一个团队。
-  if (
-    !props.selectedLibraries &&
-    props.modelValue.some((entry) => (entry.workspaceId ?? null) !== currentTeam)
-  )
+  // 工作台的版本会原样带入首条消息，必须与会话使用同一范围规则。
+  if (props.modelValue.some((entry) => (entry.workspaceId ?? null) !== currentTeam))
     return translate('单条消息的附件须来自同一个范围')
   if (
     currentTeam &&
-    props.modelValue.some((entry) => entry.workspaceId && entry.workspaceId !== currentTeam)
+    props.selectedLibraries?.some((entry) => entry.workspaceId && entry.workspaceId !== currentTeam)
   )
     return translate('单条消息只能附加个人资料与同一个团队的资料')
   // 整库范围里给已附加的资料换版本不占新名额。
@@ -660,7 +657,11 @@ function toggleLibrary(checked: unknown) {
   if (props.disabled || !canRead.value || !library.value || !props.selectedLibraries) return
   const selected = props.selectedLibraries.filter((item) => item.id !== library.value!.id)
   if (checked === true && selected.length < 100)
-    selected.push({ id: library.value.id, name: library.value.name })
+    selected.push({
+      id: library.value.id,
+      name: library.value.name,
+      workspaceId: library.value.workspaceId,
+    })
   emit('update:selectedLibraries', selected)
 }
 onActivated(() => {

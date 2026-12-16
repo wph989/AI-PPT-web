@@ -1,8 +1,11 @@
 import { expect, test } from '@playwright/test'
 import { writeFile } from 'node:fs/promises'
 import { installWorkspace } from './workspace-fixture'
+import { expectGuestWorkbench } from './navigation'
 import { draftIds, draftNow } from './page-draft-fixture'
-import { protocolResponse } from './protocol-fixture'
+import { protocolResponse, unloadFixturePage } from './protocol-fixture'
+
+test.afterEach(unloadFixturePage)
 
 test('失去编辑权限后可明确放弃草稿退出，取消和登出失败保留草稿', async ({ page }, info) => {
   const omitted: string[] = []
@@ -96,7 +99,7 @@ test('失去编辑权限后可明确放弃草稿退出，取消和登出失败�
   expect(logoutKeys[0]).toBeTruthy()
   expect(logoutKeys[1]).toBe(logoutKeys[0])
   releaseLogout!()
-  await expect(page.locator('.application-shell')).toHaveCount(0)
+  await expectGuestWorkbench(page)
   await expect.poll(readDraft).toBeNull()
 })
 
@@ -127,6 +130,16 @@ test('编辑页保留项目框架，导航与返回仍保留同一文稿和消�
     await expect(page.getByRole('button', { name: '设置与后台', exact: true })).toBeInViewport()
     await expect(input).toBeInViewport()
     expect((await page.locator('.conversation-composer').boundingBox())!.height).toBeLessThan(230)
+    const tools = page.locator('.conversation-composer')
+    const centers = await Promise.all(
+      ['选择知识库', '消息附件', '发送消息'].map((name) =>
+        tools.getByRole('button', { name, exact: true }).evaluate((button) => {
+          const rect = button.getBoundingClientRect()
+          return rect.top + rect.height / 2
+        })
+      )
+    )
+    expect(Math.max(...centers) - Math.min(...centers)).toBeLessThan(1)
     const bounds = await page.locator('.conversation-workspace').boundingBox()
     expect(bounds!.y).toBe(54)
     expect(bounds!.y + bounds!.height).toBe(height)

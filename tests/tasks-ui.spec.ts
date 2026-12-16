@@ -1,8 +1,10 @@
-import { fixtureRecoveryKey, protocolResponse } from './protocol-fixture'
+import { fixtureRecoveryKey, protocolResponse, unloadFixturePage } from './protocol-fixture'
 import { expect, test, type Page, type Route, type TestInfo } from '@playwright/test'
 import { draftFixture, draftNow } from './page-draft-fixture'
 import { navigate } from './navigation'
 import { checkDesktopDialog } from './desktop-dialog'
+
+test.afterEach(unloadFixturePage)
 
 const list = (items: unknown[], nextCursor: string | null = null) => ({
   items,
@@ -49,10 +51,18 @@ async function fixture(page: Page, handle: (route: Route, path: string) => Promi
   return task
 }
 async function screenshot(page: Page, info: TestInfo, name: string) {
-  for (const width of [1440, 1920, 2560]) {
-    await page.setViewportSize({ width, height: 1000 })
+  for (const [width, height] of [
+    [1440, 800],
+    [1440, 1000],
+    [1920, 1000],
+    [2560, 1000],
+  ]) {
+    await page.setViewportSize({ width, height })
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
-    await page.screenshot({ path: info.outputPath(`${name}-${width}.png`), fullPage: true })
+    await page.screenshot({
+      path: info.outputPath(`${name}-${width}x${height}.png`),
+      fullPage: true,
+    })
   }
   await page.setViewportSize({ width: 1440, height: 1000 })
 }
@@ -247,10 +257,11 @@ test('任务分页失败保持页码、条件失败清空旧快照，卡片和�
   await page.getByLabel('搜索任务').fill('不存在的任务')
   await page.getByRole('button', { name: '查询', exact: true }).click()
   await expect(page.locator('.task-table')).toHaveCount(0)
-  await expect(page.getByText('暂无符合条件的任务。创作和内容检查任务会显示在这里。')).toHaveCount(
+  await expect(page.getByRole('heading', { name: /暂无任务|没有符合筛选条件的任务/ })).toHaveCount(
     0
   )
   await page.getByRole('button', { name: '清除筛选' }).click()
+  await expect(page.getByLabel('搜索任务', { exact: true })).toBeFocused()
   await screenshot(page, info, 'p36-list')
   await page.getByRole('button', { name: '卡片', exact: true }).click()
   await screenshot(page, info, 'p36-cards')

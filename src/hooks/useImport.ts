@@ -1,17 +1,17 @@
-import { storeToRefs } from 'pinia'
+import { onBeforeUnmount } from 'vue'
 import type { Shape, Element, BaseElement, Border } from 'pptxtojson'
 import { readPptxChartData } from '@/modules/editor/chart-adapter'
 import { nanoid } from 'nanoid'
 import tinycolor from 'tinycolor2'
-import { useSlidesStore } from '@/store'
+import { createDefaultSlideTheme, useSlidesStore } from '@/store/slides'
 import { isFloatEqual } from '@/utils/common'
-import { type ShapePoolItem, SHAPE_LIST, SHAPE_PATH_FORMULAS } from '@/configs/shapes'
+import { SHAPE_LIST, SHAPE_PATH_FORMULAS } from '@/configs/shapes'
 import useAddSlidesOrElements from '@/hooks/useAddSlidesOrElements'
 import useSlideHandler from '@/hooks/useSlideHandler'
 import useHistorySnapshot from './useHistorySnapshot'
 import message from '@/utils/message'
 import { getSvgPathRange, toPoints } from '@/utils/svgPathParser'
-import { loadGoogleFonts } from '@/utils/font'
+import { translate } from '@/modules/exports/messages'
 import type {
   Slide,
   TableCellStyle,
@@ -30,12 +30,12 @@ import type {
 import type { PptistDocument } from '@/modules/editor/pptist-adapter'
 
 // 解析库体积较大，只在真正读取文件时加载。它没加载成功与文件本身无法解析的恢复方式不同，单独报错。
-export const loadPptxParser = async () => {
+const loadPptxParser = async () => {
   try {
     return (await import('pptxtojson')).parse
   }
   catch {
-    throw new Error('PPTX 解析组件加载失败，请检查网络后重试。')
+    throw new Error(translate('exports.parserUnavailable'))
   }
 }
 
@@ -328,13 +328,9 @@ const getParagraphMetrics = (html: string, ratio: number) => {
   }
 }
 
-export default () => {
-  const slidesStore = useSlidesStore()
-  const { theme, viewportRatio } = storeToRefs(slidesStore)
-
-  const { addHistorySnapshot } = useHistorySnapshot()
-  const { addSlidesFromData } = useAddSlidesOrElements()
-  const { isEmptySlide } = useSlideHandler()
+// 模板封面、逐页预览和导入共用转换逻辑。只读解析不依赖画布、历史栈或组件生命周期。
+export async function readPPTXFile(file: File): Promise<PptistDocument> {
+  const parse = await loadPptxParser()
 
   const rotateLine = (line: PPTLineElement, angleDeg: number) => {
     const { start, end } = line
@@ -586,55 +582,24 @@ export default () => {
     return { x: minX, y: minY, globalRotation }
   }
 
-  // 导入PPTX文件
-  const importPPTXFile = async (files: FileList | File[], options?: { cover?: boolean; fixedViewport?: boolean; readOnly?: boolean }) => {
-    const defaultOptions = {
-      cover: false,
-      fixedViewport: false, 
-      readOnly: false,
+  try {
+    const json = await parse(await file.arrayBuffer(), {
+      imageMode: 'base64',
+      videoMode: 'blob',
+      audioMode: 'blob',
+      singleLineSpacingFactor: 1.15,
+    })
+    const { width, height } = json.size
+    if (!json.slides.length || !Number.isFinite(width) || !Number.isFinite(height) || width <= 0 || height <= 0) {
+      throw new Error('PPTX 缺少页面或页面尺寸无效。')
     }
-    const { cover, fixedViewport, readOnly } = { ...defaultOptions, ...options }
-
-    const file = files[0]
-    if (!file) return
-
-    const shapeList: ShapePoolItem[] = []
-    for (const item of SHAPE_LIST) {
-      shapeList.push(...item.children)
-    }
-    
-    let parse: Awaited<ReturnType<typeof loadPptxParser>>
-    try {
-      parse = await loadPptxParser()
-    }
-    catch (failure) {
-      if (readOnly) throw failure
-      message.error((failure as Error).message)
-      return false
-    }
-
-    // 返回原生导入的完成结果，让业务入口等待解析结束，避免定时猜测导入状态。
-    try {
-      const json = await parse(await file.arrayBuffer(), {
-        imageMode: 'base64',
-        videoMode: 'blob',
-        audioMode: 'blob',
-        singleLineSpacingFactor: 1.15,
-      })
-      if (!readOnly && json.usedFonts && json.usedFonts.length) loadGoogleFonts(json.usedFonts)
-
-      let ratio = 96 / 72
-      const width = json.size.width
-      const height = json.size.height
-
-      const aspectRatio = getAspectRatio(width, height)
-      
-      if (fixedViewport) ratio = 1000 / width
-      // 模板目录并发读取多个原件，解析过程只使用自己的主题，不能污染活动编辑器或其他封面。
-      const importTheme = { ...JSON.parse(JSON.stringify(theme.value)), themeColors: json.themeColors }
-
-      const slides: Slide[] = []
-      for (const item of json.slides) {
+    const ratio = 96 / 72
+    const shapeList = SHAPE_LIST.flatMap(item => item.children)
+    // 保留原件中的字体声明，不能将文稿的字体名称发送给外部字体服务。
+    const importTheme = createDefaultSlideTheme()
+    if (json.themeColors?.length) importTheme.themeColors = json.themeColors
+    const slides = json.slides.map(
+      (item): Slide => {
         const { type, value } = item.fill
         let background: SlideBackground
         if (type === 'image') {
@@ -1269,40 +1234,49 @@ export default () => {
           }
         }
         parseElements([...item.elements, ...item.layoutElements])
-        slides.push(slide)
+        return slide
       }
+    )
+    return { width: width * ratio, height: height * ratio, theme: importTheme, slides }
+  }
+  catch (cause) {
+    throw new Error(translate('exports.invalidLocalPptx'), { cause })
+  }
+}
 
-      if (readOnly) return { width: width * ratio, height: height * ratio, theme: importTheme, slides } as PptistDocument
-      if (!fixedViewport) slidesStore.setViewportSize(width * ratio)
-      slidesStore.setTheme(importTheme)
-      if (cover) {
-        slidesStore.updateSlideIndex(0)
-        slidesStore.setSlides(slides)
-        if (aspectRatio !== viewportRatio.value) slidesStore.setViewportRatio(aspectRatio)
-        addHistorySnapshot()
-      }
-      else if (isEmptySlide.value) {
-        slidesStore.setSlides(slides)
-        if (aspectRatio !== viewportRatio.value) slidesStore.setViewportRatio(aspectRatio)
-        addHistorySnapshot()
-      }
-      else addSlidesFromData(slides)
-      return true
+export default () => {
+  const slidesStore = useSlidesStore()
+  const { addHistorySnapshot } = useHistorySnapshot()
+  const { addSlidesFromData } = useAddSlidesOrElements()
+  const { isEmptySlide } = useSlideHandler()
+  let active = true
+  onBeforeUnmount(() => { active = false })
+
+  const importPPTXFile = async (file: File, options?: { cover: boolean }) => {
+    let doc: PptistDocument
+    try {
+      doc = await readPPTXFile(file)
     }
-    catch {
-      if (!readOnly) message.error('无法正确读取 / 解析该文件')
+    catch (failure) {
+      if (!active) return false
+      // 本地导入窗口提供重试和键盘返回，拖放与粘贴则在画布内提示。
+      if (options?.cover) throw failure
+      message.error(failure instanceof Error ? failure.message : translate('exports.invalidLocalPptx'))
       return false
     }
+    // 解析期间退出工作台后，不能把旧文件写入下一份文稿。
+    if (!active) return false
+    slidesStore.setViewportSize(doc.width)
+    slidesStore.setTheme(doc.theme)
+    if (options?.cover || isEmptySlide.value) {
+      if (options?.cover) slidesStore.updateSlideIndex(0)
+      slidesStore.setSlides(doc.slides)
+      slidesStore.setViewportRatio(getAspectRatio(doc.width, doc.height))
+      addHistorySnapshot()
+    }
+    else addSlidesFromData(doc.slides)
+    return true
   }
 
-  return {
-    importPPTXFile,
-    async readPPTXFile(file: File): Promise<PptistDocument> {
-      const result = await importPPTXFile([file], { readOnly: true })
-      if (!result || typeof result !== 'object' || !result.slides.length) {
-        throw new Error('PPTist 无法读取模板原件，请检查 PPTX 后重试。')
-      }
-      return result
-    },
-  }
+  return { importPPTXFile }
 }

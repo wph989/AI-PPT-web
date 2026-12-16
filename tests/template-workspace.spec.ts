@@ -411,8 +411,8 @@ test('PPTist在线调整模板并保存新版本，丢失回执刷新后复用�
   // 用同一个原生读取器检查实际上传文件，不能只以接口受理证明编辑内容已经写入。
   const result = await page.evaluate(async (bytes) => {
     const path = '/src/hooks/useImport.ts'
-    const { default: useImport } = await import(path)
-    const doc = await useImport().readPPTXFile(new File([new Uint8Array(bytes)], 'saved.pptx'))
+    const { readPPTXFile } = await import(path)
+    const doc = await readPPTXFile(new File([new Uint8Array(bytes)], 'saved.pptx'))
     return { count: doc.slides.length, text: JSON.stringify(doc.slides) }
   }, Array.from(f.uploaded!))
   expect(result.count).toBe(2)
@@ -525,8 +525,8 @@ for (const status of ['failed', 'expired'] as const) {
       expect(f.uploadKeys[0]).not.toBe(f.uploadKeys[1])
       const savedText = await page.evaluate(async (bytes) => {
         const path = '/src/hooks/useImport.ts'
-        const { default: useImport } = await import(path)
-        const doc = await useImport().readPPTXFile(new File([new Uint8Array(bytes)], 'saved.pptx'))
+        const { readPPTXFile } = await import(path)
+        const doc = await readPPTXFile(new File([new Uint8Array(bytes)], 'saved.pptx'))
         return JSON.stringify(doc.slides)
       }, Array.from(f.uploaded!))
       expect(savedText).toContain(text)

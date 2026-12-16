@@ -1,9 +1,11 @@
-import { fixtureRecoveryKey, protocolResponse } from './protocol-fixture'
+import { fixtureRecoveryKey, protocolResponse, unloadFixturePage } from './protocol-fixture'
 import { createHash } from 'node:crypto'
 import { expect, test, type Page } from '@playwright/test'
-import { chooseSelectOption, navigate, selectPageSize } from './navigation'
+import { checkWorkspaceFrame, chooseSelectOption, navigate, selectPageSize } from './navigation'
 import { draftFixture } from './page-draft-fixture'
 import { checkDesktopDialog } from './desktop-dialog'
+
+test.afterEach(unloadFixturePage)
 ;+(
   // 实际渲染和键盘切换同时覆盖共享基础组件边界，防止迁移后插槽正常但样式或焦点丢失。
   test('共享资源卡片和列表在三档桌面统一外观，键盘切换保留操作入口', async ({ page }, info) => {
@@ -343,6 +345,8 @@ test('首页资料模态窗口内可用鼠标和键盘切换每页条数', async
 })
 
 test('资料管理弹窗按桌面宽度展开并完整呈现操作列', async ({ page }, info) => {
+  const errors: string[] = []
+  page.on('pageerror', (error) => errors.push(error.message))
   await fixture(page, 'empty', [
     'knowledge.read',
     'source.read',
@@ -371,6 +375,7 @@ test('资料管理弹窗按桌面宽度展开并完整呈现操作列', async ({
       animations: 'disabled',
     })
   }
+  expect(errors).toEqual([])
 })
 
 test('资料管理弹窗滚动时固定标题不被页签覆盖', async ({ page }, info) => {
@@ -914,7 +919,13 @@ test('工作台新建与历史弹窗保留模态和焦点返回', async ({ page 
   ])
   await navigate(page, '工作台')
   const create = page.getByRole('button', { name: '空白文稿', exact: true })
-  await create.click()
+  const importPptx = page.getByRole('button', { name: '导入 PPTX', exact: true })
+  await create.focus()
+  await page.keyboard.press('Tab')
+  await expect(importPptx).toBeFocused()
+  await page.keyboard.press('Shift+Tab')
+  await expect(create).toBeFocused()
+  await page.keyboard.press('Enter')
   await checkDesktopDialog(page, page.getByRole('dialog'), info, 'workbench-create')
   await page.keyboard.press('Escape')
   await expect(create).toBeFocused()
@@ -940,7 +951,7 @@ test('工作台新建与历史弹窗保留模态和焦点返回', async ({ page 
   }
 })
 
-test('首页最近文稿可失败重试，支持搜索和清空', async ({ page }) => {
+test('首页最近文稿可失败重试，支持搜索和清空', async ({ page }, info) => {
   await fixture(page, 'failure')
   await page.route('**/api/v1/decks?**', (route) =>
     route.fulfill(
@@ -959,8 +970,33 @@ test('首页最近文稿可失败重试，支持搜索和清空', async ({ page 
   await page.getByLabel('搜索文稿').fill('不存在的名称')
   await page.getByRole('button', { name: '搜索', exact: true }).click()
   await expect(page.getByText('没有匹配的演示文稿', { exact: true })).toBeVisible()
-  await page.getByLabel('搜索文稿').fill('')
-  await page.getByLabel('搜索文稿').press('Enter')
+  const input = page.getByRole('textbox', { name: '搜索文稿' })
+  await expect(page.getByRole('heading', { name: '我的文稿', level: 1 })).toBeVisible()
+  await expect(page.getByText('共 1 份', { exact: true })).toHaveCount(0)
+  await expect(page.getByRole('button', { name: '创建文稿', exact: true })).toHaveAttribute(
+    'aria-expanded',
+    'false'
+  )
+  await page.screenshot({ path: info.outputPath('workbench-no-match.png') })
+  await page.getByRole('button', { name: '查看全部文稿' }).press('Enter')
+  await expect(input).toBeFocused()
+  await expect(input).toHaveValue('')
+  await expect(page.getByRole('heading', { name: deck.title })).toBeVisible()
+  await input.fill('季度计划'.repeat(50))
+  const search = page.getByRole('search')
+  const clear = search.getByRole('button', { name: '清空输入' })
+  const submit = search.getByRole('button', { name: '搜索', exact: true })
+  await input.press('Tab')
+  await expect(clear).toBeFocused()
+  await page.keyboard.press('Tab')
+  await expect(submit).toBeFocused()
+  const clearBounds = (await clear.boundingBox())!
+  expect(clearBounds.x + clearBounds.width).toBeLessThan((await submit.boundingBox())!.x)
+  await input.press('Enter')
+  await expect(page.getByText('没有匹配的演示文稿', { exact: true })).toBeVisible()
+  await input.press('Escape')
+  await expect(input).toBeFocused()
+  await expect(input).toHaveValue('')
   await expect(page.getByRole('heading', { name: deck.title })).toBeVisible()
 })
 
@@ -1303,38 +1339,62 @@ test('文稿目录翻页保留搜索，上页复用游标，修改筛选回到�
 })
 
 test('桌面内容按比例留白，顶栏对齐且分页控件不折行', async ({ page }, info) => {
-  await fixture(page, 'items')
-  for (const width of [1440, 1920, 2560]) {
-    await page.setViewportSize({ width, height: 1000 })
+  await fixture(page, 'items', [
+    'template.read',
+    'template.create',
+    'knowledge.read',
+    'knowledge.create',
+    'source.read',
+    'asset.read',
+    'asset.create',
+    'asset.owner',
+    'deck.create',
+    'authoring.read',
+    'authoring.write',
+    'ai.use',
+    'task.read',
+    'export.read',
+  ])
+  for (const [width, height] of [
+    [1440, 1000],
+    [1920, 1000],
+    [2560, 1000],
+    [1440, 800],
+  ]) {
+    await page.setViewportSize({ width, height })
     for (const view of ['工作台', '模板与布局', '我的知识库']) {
       await navigate(page, view)
-      const layout = await page
-        .locator('#workspace-content > section:visible')
-        .evaluate((element) => {
-          const bounds = element.getBoundingClientRect()
-          const topbar = document.querySelector('.app-topbar')!
-          return {
-            width: bounds.width,
-            paddingLeft: Number.parseFloat(getComputedStyle(element).paddingLeft),
-            paddingRight: Number.parseFloat(getComputedStyle(element).paddingRight),
-            topbarHeight: topbar.getBoundingClientRect().height,
-            topbarPadding: Number.parseFloat(getComputedStyle(topbar).paddingLeft),
-          }
-        })
-      expect(layout.topbarHeight).toBe(54)
-      expect(layout.paddingLeft).toBe(layout.paddingRight)
-      expect(layout.topbarPadding).toBe(layout.paddingLeft)
-      expect(layout.width).toBeCloseTo(Math.min(width, 1680), 0)
+      const { artwork, right } = await checkWorkspaceFrame(page)
+      await expect(artwork).toBeInViewport({ ratio: 1 })
       if (view === '工作台') {
-        const hero = (await page.locator('.creation-composer-card').boundingBox())!
-        expect(hero.width).toBeLessThanOrEqual(840)
-        expect(hero.width).toBeGreaterThanOrEqual(720)
+        const composer = (await page.locator('.creation-composer-card').boundingBox())!
+        const manual = page.getByRole('region', { name: '直接编辑', exact: true })
+        const column = (await manual.boundingBox())!
+        const recent = (await page.getByRole('heading', { name: '最近文稿' }).boundingBox())!
+        expect(column.x - composer.x - composer.width).toBeGreaterThan(24)
+        expect(column.x + column.width).toBeCloseTo(right - 28, 0)
+        expect(composer.width).toBeGreaterThanOrEqual(720)
+        const flight = (await artwork.boundingBox())!
+        expect(flight.y + flight.height).toBeLessThan(composer.y)
+        expect(flight.x + flight.width).toBeLessThan(column.x)
+        await expect(manual.getByRole('button', { name: '空白文稿', exact: true })).toBeVisible()
+        await expect(manual.getByRole('button', { name: '导入 PPTX', exact: true })).toBeVisible()
+        expect(recent.y + recent.height).toBeLessThan(height * 0.6)
         const input = (await page.locator('#deck-search').boundingBox())!
         const search = (await page
           .locator('.deck-search')
           .getByRole('button', { name: '搜索', exact: true })
           .boundingBox())!
         expect(Math.abs(input.y + input.height / 2 - search.y - search.height / 2)).toBeLessThan(2)
+        const status = (await page.locator('.deck-status-select').boundingBox())!
+        const field = (await page.locator('.deck-search .search-field').boundingBox())!
+        expect(field.width).toBe(320)
+        expect(field.height).toBe(40)
+        expect(field.x - recent.x - recent.width).toBeLessThan(110)
+        expect(search.x).toBeGreaterThanOrEqual(input.x + input.width)
+        expect(search.x + search.width).toBeLessThan(field.x + field.width)
+        expect(status.height).toBe(field.height)
+        expect(status.y).toBe(field.y)
         const pager = page.locator('.cursor-pager-actions')
         await expect(pager).toBeVisible()
         const dimensions = await pager.evaluate((element) => ({
@@ -1343,10 +1403,42 @@ test('桌面内容按比例留白，顶栏对齐且分页控件不折行', async
         }))
         expect(dimensions.height).toBe(dimensions.selectHeight)
         await page.screenshot({
-          path: info.outputPath('workbench-' + width + '.png'),
+          path: info.outputPath(`workbench-${width}x${height}.png`),
           fullPage: true,
         })
+      } else {
+        const library = view === '模板与布局' ? 'templates' : 'knowledge'
+        const field = page.getByRole('textbox', {
+          name: library === 'templates' ? '搜索模板' : '搜索知识库',
+          exact: true,
+        })
+        await expect(field).toBeVisible()
+        await expect(field).toBeEnabled()
+        const bounds = await field.locator('..').boundingBox()
+        expect(bounds!.width).toBe(320)
+        expect(bounds!.height).toBe(40)
+        if (library === 'templates') {
+          await expect(page.getByText('当前暂无可用模板。', { exact: true })).toBeVisible()
+          await expect(page.locator('.template-browser [role="status"] img[alt=""]')).toBeVisible()
+        }
+        await page.screenshot({
+          path: info.outputPath(`${library}-${width}x${height}.png`),
+          animations: 'disabled',
+        })
       }
+      const broken = await page.evaluate(() => ({
+        images: Array.from(document.images)
+          .filter((image) => image.complete && image.getClientRects().length && !image.naturalWidth)
+          .map((image) => image.alt),
+        links: Array.from(document.links)
+          .filter(
+            (link) =>
+              link.getClientRects().length &&
+              (!link.getAttribute('href')?.trim() || link.getAttribute('href') === '#')
+          )
+          .map((link) => link.textContent),
+      }))
+      expect(broken).toEqual({ images: [], links: [] })
       expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(
         true
       )

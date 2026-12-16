@@ -1,34 +1,36 @@
 <template>
   <section class="min-w-0 space-y-5" :aria-label="translate('task.schedule.title')">
-    <h2 class="sr-only">{{ translate('task.schedule.title') }}</h2>
-    <header class="flex flex-wrap items-center justify-between gap-4">
-      <div ref="toolbar" class="flex flex-wrap items-center gap-2">
-        <Button variant="outline" size="sm" :disabled="refreshing" @click="refresh">
-          {{ translate('task.schedule.refresh') }}
-        </Button>
-        <Button
-          v-if="canManage"
-          size="sm"
-          :disabled="!!switchReason"
-          :title="switchReason || undefined"
-          @click="open(null, $event.currentTarget)"
-        >
-          {{ translate('task.schedule.create') }}
-        </Button>
-        <!-- 抽屉收起后草稿和待核对的结果都还在，这里是回去的入口。 -->
-        <Button
-          v-if="editing && collapsed"
-          data-resume
-          variant="secondary"
-          size="sm"
-          @click="collapsed = false"
-        >
-          {{
-            translate(status.unknown ? 'task.schedule.resumeVerify' : 'task.schedule.resumeDraft')
-          }}
-        </Button>
-      </div>
-    </header>
+    <PageHeader tag="h2" :title="translate('task.schedule.title')">
+      <template #actions>
+        <div ref="toolbar" class="flex flex-wrap items-center gap-2">
+          <Button variant="ghost" size="sm" :disabled="refreshing" @click="refresh">
+            <RefreshCw class="size-4" aria-hidden="true" />
+            {{ translate('task.schedule.refresh') }}
+          </Button>
+          <Button
+            v-if="canManage"
+            size="sm"
+            :disabled="!!switchReason"
+            :title="switchReason || undefined"
+            @click="open(null, $event.currentTarget)"
+          >
+            <Plus class="size-4" aria-hidden="true" />{{ translate('task.schedule.create') }}
+          </Button>
+          <!-- 抽屉收起后草稿和待核对的结果都还在，这里是回去的入口。 -->
+          <Button
+            v-if="editing && collapsed"
+            data-resume
+            variant="secondary"
+            size="sm"
+            @click="collapsed = false"
+          >
+            {{
+              translate(status.unknown ? 'task.schedule.resumeVerify' : 'task.schedule.resumeDraft')
+            }}
+          </Button>
+        </div>
+      </template>
+    </PageHeader>
     <Alert v-if="storeBroken" tone="error">
       {{ translate('task.scheduleForm.scheduleStoreBroken') }}
     </Alert>
@@ -39,32 +41,22 @@
       :aria-label="translate('task.scheduleForm.scheduleList')"
       :aria-busy="list.busy"
     >
-      <form
-        class="flex flex-wrap items-end gap-3 border-b border-border/80 pb-4"
-        @submit.prevent="list.search(searchDraft)"
-      >
+      <form role="search" class="workspace-toolbar" @submit.prevent="list.search(searchDraft)">
         <!-- 读取途中不置灰：回车搜索后焦点留在输入框里。 -->
-        <FormField
-          class="min-w-[240px] max-w-sm flex-1"
+        <SearchField
           :id="searchId"
-          :label="translate('task.schedule.search')"
-        >
-          <Input
-            :id="searchId"
-            v-model="searchDraft"
-            clearable
-            :disabled="!canRead"
-            maxlength="200"
-            :placeholder="translate('task.schedule.searchPlaceholder')"
-            @clear="clearSearch"
-          />
-        </FormField>
-        <Button :disabled="!canRead" type="submit" variant="secondary">{{
-          translate('task.schedule.submit')
-        }}</Button>
+          v-model="searchDraft"
+          :aria-label="translate('task.schedule.search')"
+          :clear-label="translate('task.schedule.clear')"
+          :disabled="!canRead"
+          maxlength="200"
+          :placeholder="translate('task.schedule.searchPlaceholder')"
+          :submit-label="translate('task.schedule.submit')"
+          @clear="clearSearch"
+        />
         <Button
-          v-if="searchDraft || list.query"
-          variant="outline"
+          v-if="!searchDraft && list.query"
+          variant="ghost"
           :disabled="!canRead"
           @click="clearSearch"
         >
@@ -77,7 +69,7 @@
       <Alert v-if="list.error" tone="error">
         {{ list.error }}{{ list.items.length ? translate('task.label.staleSnapshot') : '' }}
       </Alert>
-      <Table v-if="list.items.length">
+      <Table v-if="list.items.length" :label="translate('task.schedule.table')">
         <TableHeader>
           <TableRow>
             <TableHead class="min-w-[200px]">{{ translate('task.schedule.definition') }}</TableHead>
@@ -131,7 +123,27 @@
           </TableRow>
         </TableBody>
       </Table>
-      <EmptyState v-else-if="!list.busy && !list.error" :title="emptyText" />
+      <EmptyState
+        v-else-if="!list.busy && !list.error"
+        :title="emptyText"
+        :visual="!canRead ? 'locked' : list.query ? 'no-match' : 'tray'"
+      >
+        <template v-if="canRead && list.query" #actions>
+          <Button variant="outline" @click="clearSearch">{{
+            translate('task.schedule.showAll')
+          }}</Button>
+        </template>
+        <template v-else-if="canRead && canManage && !editing" #actions>
+          <Button
+            variant="outline"
+            :disabled="!!switchReason"
+            :title="switchReason || undefined"
+            @click="open(null, $event.currentTarget)"
+          >
+            <Plus class="size-4" aria-hidden="true" />{{ translate('task.schedule.firstCreate') }}
+          </Button>
+        </template>
+      </EmptyState>
       <CursorPager
         id="schedule-page-size"
         :page="list.pageIndex + 1"
@@ -189,7 +201,7 @@
   </section>
 </template>
 <script setup lang="ts">
-import FormField from '@/components/ui/FormField.vue'
+import { Plus, RefreshCw } from '@lucide/vue'
 import { computed, nextTick, onActivated, onMounted, ref, shallowRef, useId, watch } from 'vue'
 import type { Schedule } from '@aippt/protocol/types'
 import { DialogTitle } from 'reka-ui'
@@ -199,7 +211,7 @@ import Button from '@/components/ui/Button.vue'
 import Card from '@/components/ui/Card.vue'
 import Dialog from '@/components/ui/Dialog.vue'
 import EmptyState from '@/components/ui/EmptyState.vue'
-import Input from '@/components/ui/Input.vue'
+import SearchField from '@/components/ui/SearchField.vue'
 import Table from '@/components/ui/Table.vue'
 import TableBody from '@/components/ui/TableBody.vue'
 import TableCell from '@/components/ui/TableCell.vue'
@@ -211,6 +223,7 @@ import { holdFocus } from '../shared/focus'
 import { formatDateTime } from '../shared/format'
 import { useUnloadGuard } from '../shared/unload-guard'
 import CursorPager from '../ui/CursorPager.vue'
+import PageHeader from '../ui/PageHeader.vue'
 import { readScheduleCreation, type ScheduleCreation } from './schedule-create-recovery'
 import { describeRule } from './schedule-rule'
 import ScheduleEditor from './ScheduleEditor.vue'
@@ -331,6 +344,7 @@ function discardAndSwitch() {
 }
 function clearSearch() {
   searchDraft.value = ''
+  document.getElementById(searchId)?.focus()
   list.search('')
 }
 

@@ -1,8 +1,10 @@
-import { protocolResponse } from './protocol-fixture'
+import { protocolResponse, unloadFixturePage } from './protocol-fixture'
 import { expect, test, type Page } from '@playwright/test'
 import { publicValidator } from '@aippt/protocol/validate'
 import { draftFixture, draftIds, draftNow } from './page-draft-fixture'
 import { openConversation, navigate } from './navigation'
+
+test.afterEach(unloadFixturePage)
 
 async function setup(page: Page) {
   const f = draftFixture()

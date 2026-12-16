@@ -574,6 +574,7 @@ for (const responseStatus of [0, 408, 429])
     }
     await page.keyboard.press('Escape')
     await expect(page.getByRole('button', { name: '编辑配置', exact: true })).toBeFocused()
+    expect(await page.pageErrors()).toEqual([])
   })
 
 test('模型未知修改先读取核对，CAS保留草稿，引用拒绝删除及删除未知核对', async ({ page }) => {

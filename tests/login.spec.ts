@@ -25,6 +25,12 @@ test('开发入口在读取登录Cookie前统一来源，并保留路径和查�
   expect(write.status()).not.toBe(307)
 })
 
+test('契约测试服务拒绝没有夹具的 API 请求，无需本机 API', async ({ request }) => {
+  const response = await request.get('/api/v1/me')
+  expect(response.status()).toBe(404)
+  expect(await response.json()).toMatchObject({ code: 'FIXTURE_MISSING' })
+})
+
 test('未登录统一工作台与按需登录弹窗在桌面视口可键盘操作且没有水平溢出', async ({
   page,
 }, testInfo) => {

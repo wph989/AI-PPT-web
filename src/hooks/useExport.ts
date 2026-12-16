@@ -411,7 +411,7 @@ export default (saved?: FrozenExportContext) => {
   }
 
   // 导出PPTX文件
-  const exportPPTX = (_slides: Slide[], masterOverwrite: boolean, ignoreMedia: boolean) => {
+  const exportPPTX = (_slides: Slide[], masterOverwrite: boolean, ignoreMedia: boolean, asFile = false) => {
     const stackedLineCharts = new Set<number>()
     const chartStyles = new Map<number, ChartExportColors>()
     let chartIndex = 0
@@ -1040,6 +1040,12 @@ export default (saved?: FrozenExportContext) => {
         exporting.value = false
         throw error
       })
+    }
+    if (asFile) {
+      return pptx.write({ outputType: 'blob' }).then(value => {
+        if (!(value instanceof Blob)) throw new Error('PPTX 文件生成失败')
+        return value
+      }).finally(() => { exporting.value = false })
     }
     setTimeout(() => {
       pptx.writeFile({ fileName: `${title.value}.pptx` }).then(() => exporting.value = false).catch(() => {

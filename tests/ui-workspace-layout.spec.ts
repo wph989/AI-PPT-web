@@ -1,11 +1,13 @@
 import { installWorkspace } from './workspace-fixture'
-import { protocolResponse } from './protocol-fixture'
+import { protocolResponse, unloadFixturePage } from './protocol-fixture'
 import { expect, test, type Page } from '@playwright/test'
 import { draftIds, draftNow } from './page-draft-fixture'
 import { chooseSelectOption, expandConversation, navigate, openConversation } from './navigation'
 import { publicValidator } from '@aippt/protocol/validate'
 import { writeFile } from 'node:fs/promises'
 import { setLanguage } from './language'
+
+test.afterEach(unloadFixturePage)
 
 test('点击文稿直接进入PPTist，返回列表后再次打开仍进入编辑器', async ({ page }, info) => {
   const { workspace } = await installWorkspace(page)
@@ -61,6 +63,8 @@ test('会话进入后获得编辑权限，显式编辑读取最新正文和写�
   const { workspace } = await installWorkspace(page, ['deck.edit'])
   await page.goto(`/#/authoring?deck=${draftIds.deck}`)
   await expect(page.getByRole('heading', { level: 1, name: workspace.deck.title })).toBeVisible()
+  const input = page.getByLabel('消息', { exact: true })
+  await input.fill('继续补充经营分析')
   workspace.deck.title = '授权后最新正文'
   workspace.documentModel.contentRevision++
   workspace.writeControl.mode = 'generating'
@@ -74,6 +78,12 @@ test('会话进入后获得编辑权限，显式编辑读取最新正文和写�
   await expect(page.locator('#editor-title')).toHaveText(workspace.deck.title, { timeout: 20000 })
   await expect(page.getByRole('region', { name: '只读文稿预览', exact: true })).toBeVisible()
   await expect(page.getByRole('button', { name: '保存正文', exact: true })).toBeDisabled()
+  // 先进入纯会话再授权时，两个侧栏挂载点都在授权后才出现。
+  await expect(input).toHaveValue('继续补充经营分析')
+  await expect(page.getByRole('button', { name: /创作简报与大纲/ })).toBeVisible()
+  await page.getByRole('tab', { name: '资料与引用', exact: true }).click()
+  await expect(page.getByRole('heading', { name: '资料与引用', exact: true })).toBeVisible()
+  expect(await page.pageErrors()).toEqual([])
 })
 
 test('聊天和后续正文请求延迟时，首份授权正文仍能独立完成编辑初始化', async ({ page }, info) => {

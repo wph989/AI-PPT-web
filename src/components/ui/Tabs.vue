@@ -41,11 +41,12 @@
             variant === 'pill'
               ? 'relative z-10 inline-flex items-center justify-center gap-1.5 rounded-sm px-3 py-1 text-control font-medium whitespace-nowrap transition-colors duration-[var(--motion-fast)] cursor-pointer disabled:pointer-events-none disabled:text-[var(--disabled-text)] data-[state=active]:text-foreground hover:not(:disabled):text-foreground'
               : variant === 'sidebar'
-                ? 'relative z-10 flex w-full items-center justify-start rounded-lg px-3.5 py-2.5 text-left text-control font-medium text-[var(--text-secondary)] whitespace-nowrap transition-colors duration-[var(--motion-fast)] cursor-pointer disabled:pointer-events-none disabled:text-[var(--disabled-text)] hover:not(:disabled):bg-accent/70 hover:not(:disabled):text-foreground data-[state=active]:bg-[var(--status-brand-bg)] data-[state=active]:text-primary data-[state=active]:font-semibold'
+                ? 'relative z-10 flex w-full items-center justify-start gap-2.5 rounded-lg px-3 py-2.5 text-left text-control font-medium text-[var(--text-secondary)] leading-snug transition-colors duration-[var(--motion-fast)] cursor-pointer disabled:pointer-events-none disabled:text-[var(--disabled-text)] hover:not(:disabled):bg-accent/70 hover:not(:disabled):text-foreground data-[state=active]:bg-[var(--status-brand-bg)] data-[state=active]:text-primary data-[state=active]:font-semibold'
                 : 'relative z-10 pb-2.5 text-control font-medium text-muted-foreground whitespace-nowrap transition-colors duration-[var(--motion-fast)] cursor-pointer disabled:pointer-events-none disabled:text-[var(--disabled-text)] hover:not(:disabled):text-foreground data-[state=active]:text-primary'
           )
         "
       >
+        <slot name="icon" :item="tab" />
         {{ tab.label }}
       </TabsTrigger>
     </TabsList>

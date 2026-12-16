@@ -1,7 +1,9 @@
-import { fixtureRecoveryKey, protocolResponse } from './protocol-fixture'
+import { fixtureRecoveryKey, protocolResponse, unloadFixturePage } from './protocol-fixture'
 import { expect, test, type Page, type Route } from '@playwright/test'
 import { publicValidator } from '@aippt/protocol/validate'
 import { chooseSelectOption, navigate, selectPageSize } from './navigation'
+
+test.afterEach(unloadFixturePage)
 
 const id = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`
 const now = '2026-10-21T00:00:00Z'
@@ -773,10 +775,12 @@ test('资料条件变化失败清空快照，状态和类型传到接口，索�
   expect(last.get('fileType')).toBe('pdf')
   expect(last.has('cursor')).toBe(false)
   const pager = panel.locator('.cursor-pager:has(#sourcedocuments-page-size)')
-  await expect(pager.locator('.cursor-pager-summary')).toContainText('第 1 页')
+  await expect(panel.getByText('筛选失败', { exact: true })).toBeVisible()
+  await expect(pager).toHaveCount(0)
   await panel.getByLabel('搜索资料', { exact: true }).focus()
   await panel.getByRole('button', { name: '清空输入', exact: true }).click()
   await expect(panel.getByText('第一页资料', { exact: true })).toBeVisible()
+  await expect(pager.locator('.cursor-pager-summary')).toContainText('第 1 页')
   expect(last.get('query')).toBe('')
   expect(last.get('state')).toBe('failed')
   expect(last.get('fileType')).toBe('pdf')
@@ -826,7 +830,7 @@ test('模板和定时首次故障不显示空库，定时撤权清除旧列表�
   status = 403
   await panel.getByRole('button', { name: '刷新列表', exact: true }).click()
   await expect(panel.getByText(rule.name, { exact: true })).toHaveCount(0)
-  await expect(panel.getByRole('button', { name: '下一页', exact: true })).toBeDisabled()
+  await expect(panel.locator('.cursor-pager')).toHaveCount(0)
 })
 
 test('模板21个版本可达，分页及卡片切换保持身份，停用原ETag核对，草稿原键重放', async ({

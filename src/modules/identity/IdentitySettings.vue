@@ -1,44 +1,50 @@
 <template>
   <section class="identity-settings space-y-5" aria-labelledby="identity-title">
-    <PageHeader id="identity-title" tag="h2" :title="translate(headings[section].title)">
-      <template #actions>
-        <div
-          class="inline-flex items-center gap-0.5 rounded-[10px] border border-border bg-secondary p-[3px]"
-          role="tablist"
-          :aria-label="translate('identity.sectionLabel')"
+    <header class="flex items-center justify-between gap-4 border-b border-border">
+      <h2
+        id="identity-title"
+        tabindex="-1"
+        :class="visibleTabs.length > 1 ? 'sr-only' : 'workspace-section-title pb-3'"
+      >
+        {{ translate(headings[section].title) }}
+      </h2>
+      <div
+        v-if="visibleTabs.length > 1"
+        class="flex items-center gap-7"
+        role="tablist"
+        :aria-label="translate('identity.sectionLabel')"
+      >
+        <button
+          v-for="item in visibleTabs"
+          :id="`identity-tab-${item.value}`"
+          :key="item.value"
+          type="button"
+          role="tab"
+          :tabindex="section === item.value ? 0 : -1"
+          :aria-selected="section === item.value"
+          class="-mb-px cursor-pointer border-b-2 px-0.5 py-3 text-control font-medium transition-colors"
+          :class="
+            section === item.value
+              ? 'border-primary font-semibold text-primary'
+              : 'border-transparent text-muted-foreground hover:text-foreground'
+          "
+          @keydown="tabKeydown($event, (index) => emit('navigate', visibleTabs[index].value))"
+          @click="emit('navigate', item.value)"
         >
-          <button
-            v-for="item in visibleTabs"
-            :key="item.value"
-            type="button"
-            role="tab"
-            :tabindex="section === item.value ? 0 : -1"
-            :aria-selected="section === item.value"
-            :class="[
-              'inline-flex h-[28px] items-center justify-center rounded-[8px] px-3 text-[13px] font-medium transition-all duration-[180ms] ease-[var(--ease-apple)] cursor-pointer',
-              section === item.value
-                ? 'bg-card text-foreground shadow-[0_1px_3px_rgba(0,0,0,0.08)]'
-                : 'text-muted-foreground hover:text-foreground',
-            ]"
-            @keydown="tabKeydown($event, (index) => emit('navigate', visibleTabs[index].value))"
-            @click="emit('navigate', item.value)"
-          >
-            {{ item.label }}
-          </button>
-        </div>
-        <Button
-          variant="outline"
-          size="sm"
-          :disabled="page.busy || page.checking"
-          @click="page.refresh(true)"
-        >
-          <RefreshCw class="size-3.5" aria-hidden="true" />
-          {{
-            page.failed ? translate('identity.refreshPermissions') : translate('identity.refresh')
-          }}
-        </Button>
-      </template>
-    </PageHeader>
+          {{ item.label }}
+        </button>
+      </div>
+      <Button
+        variant="ghost"
+        size="sm"
+        class="mb-1"
+        :disabled="page.busy || page.checking"
+        @click="page.refresh(true)"
+      >
+        <RefreshCw class="size-4" aria-hidden="true" />
+        {{ page.failed ? translate('identity.refreshPermissions') : translate('identity.refresh') }}
+      </Button>
+    </header>
     <Alert v-if="page.error" tone="error">{{ page.error }}</Alert>
     <Alert v-if="session.error" tone="error">{{ session.error }}</Alert>
     <Alert v-if="redirected" tone="info" role="status">{{ redirected }}</Alert>
@@ -74,25 +80,33 @@
     <!-- 核对期间只隐藏并冻结内容，不卸载：核对成功后草稿和待核对的请求还在原处。 -->
     <div
       v-show="!page.blocked"
-      class="settings-layout min-w-0 space-y-6"
+      class="settings-layout min-w-0"
       :inert="page.blocked"
       @click="redirected = ''"
     >
-      <TeamsSection v-show="section === 'teams'" :page="page" :teams="teams" />
-      <UsersSection
-        v-if="users.canRead"
-        v-show="section === 'users'"
-        :page="page"
-        :users="users"
-        :directory="directory"
-      />
-      <RolesSection
-        v-if="directory.canManage"
-        v-show="section === 'roles'"
-        :page="page"
-        :directory="directory"
-      />
-      <SecurityPolicyPanel v-if="canSecurityRead" v-show="section === 'security'" />
+      <div
+        v-for="item in visibleTabs"
+        v-show="section === item.value"
+        :id="`identity-panel-${item.value}`"
+        :key="item.value"
+        :role="visibleTabs.length > 1 ? 'tabpanel' : undefined"
+        :aria-labelledby="visibleTabs.length > 1 ? `identity-tab-${item.value}` : undefined"
+      >
+        <TeamsSection
+          v-if="item.value === 'teams'"
+          :active="section === 'teams'"
+          :page="page"
+          :teams="teams"
+        />
+        <UsersSection
+          v-else-if="item.value === 'users'"
+          :page="page"
+          :users="users"
+          :directory="directory"
+        />
+        <RolesSection v-else-if="item.value === 'roles'" :page="page" :directory="directory" />
+        <SecurityPolicyPanel v-else />
+      </div>
     </div>
   </section>
 </template>
@@ -101,7 +115,6 @@ import { computed, onDeactivated, ref, watch } from 'vue'
 import { RefreshCw } from '@lucide/vue'
 import Alert from '@/components/ui/Alert.vue'
 import Button from '@/components/ui/Button.vue'
-import PageHeader from '../ui/PageHeader.vue'
 import { tabKeydown } from '../shared/tab-keyboard'
 import RolesSection from './RolesSection.vue'
 import SecurityPolicyPanel from './SecurityPolicyPanel.vue'

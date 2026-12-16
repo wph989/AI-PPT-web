@@ -1,7 +1,7 @@
 <template>
   <Dialog
     open
-    class="local-editor-workspace w-[min(1280px,calc(100vw-32px))] max-w-none max-h-[92vh]"
+    class="local-editor-workspace w-[calc(100vw-48px)] h-[calc(100dvh-48px)] max-w-none max-h-none overflow-hidden"
     labelledby="local-editor-title"
     :trigger="trigger"
     @escape-key-down="onEscape"
@@ -25,10 +25,19 @@
           v-if="guest"
           variant="outline"
           size="sm"
-          :disabled="exporting"
-          @click="emit('requestLogin', $event.currentTarget as HTMLElement)"
+          :disabled="exporting || !ready"
+          @click="requestLogin"
         >
           {{ translate('exports.loginToSaveCloud') }}
+        </Button>
+        <Button
+          v-else
+          variant="outline"
+          size="sm"
+          :disabled="!!exportReason || cloudLocked"
+          @click="cloudFile ? (cloudFile = null) : prepareCloud()"
+        >
+          {{ translate(cloudFile ? 'exports.keepEditing' : 'exports.prepareCloud') }}
         </Button>
         <Button
           size="sm"
@@ -38,7 +47,7 @@
         >
           {{ translate('exports.exportPptx') }}
         </Button>
-        <Button variant="outline" size="sm" :disabled="exporting" @click="close">
+        <Button variant="outline" size="sm" :disabled="exporting || cloudLocked" @click="close">
           {{ translate('exports.closeLocal') }}
         </Button>
       </div>
@@ -46,46 +55,82 @@
 
     <div class="flex-1 min-h-0 flex flex-col gap-3 py-3">
       <Alert v-if="exportError" tone="error">{{ exportError }}</Alert>
-      <div class="flex-1 min-h-[520px] rounded-xl border border-border overflow-hidden">
+      <div
+        class="flex-1 min-h-0 relative rounded-xl border border-border overflow-hidden"
+        @pointerdown.capture="markInteraction"
+        @keydown.capture="markInteraction"
+        @input.capture="markInteraction"
+        @drop.capture="markInteraction"
+        @paste.capture="markInteraction"
+      >
         <PptistWorkbench
           ref="workbench"
           :document="document"
-          :disabled="exporting"
+          :disabled="exporting || !!cloudFile || confirming"
           local
-          @ready="ready = true"
+          @ready="onReady"
+          @dirty="onDirty"
+          @changed="dirty && preserve()"
+          @unsupported="exportError = $event"
           @save="exportPptx"
         />
+        <div v-if="cloudFile" class="absolute inset-0 z-20 overflow-y-auto bg-background p-6">
+          <CloudDeckImportPanel
+            :file="cloudFile"
+            :model-ready="true"
+            :capture-normalized-model="captureCloud"
+            @locked="cloudLocked = $event"
+            @imported="emit('imported', $event)"
+          />
+        </div>
       </div>
     </div>
+    <DiscardLocalDialog
+      v-if="confirming"
+      @cancel="confirming = false"
+      @discard="discard"
+      @export="exportBeforeClose"
+    />
   </Dialog>
 </template>
 <script setup lang="ts">
 import { DialogTitle } from 'reka-ui'
-import { computed, nextTick, onBeforeUnmount, ref, shallowRef } from 'vue'
+import { computed, nextTick, onBeforeUnmount, ref, shallowRef, watch } from 'vue'
 import Alert from '@/components/ui/Alert.vue'
 import Button from '@/components/ui/Button.vue'
 import Dialog from '@/components/ui/Dialog.vue'
 import { useSlidesStore } from '@/store'
 import PptistWorkbench from '../../PptistWorkbench.vue'
-import type { PptistDocument } from '../editor/pptist-adapter'
+import { documentFromPptistImport, type PptistDocument } from '../editor/pptist-adapter'
+import { useSession } from '../identity/session'
+import CloudDeckImportPanel from './CloudDeckImportPanel.vue'
+import DiscardLocalDialog from './DiscardLocalDialog.vue'
+import { clearLocalCanvas, saveLocalCanvas } from './local-canvas'
 import { useUnloadGuard } from '../shared/unload-guard'
 import { translate } from './messages'
 
-defineProps<{
+const props = defineProps<{
   document: PptistDocument
   title: string
   trigger: HTMLElement | null
   guest?: boolean
+  recovered?: boolean
 }>()
 
 const emit = defineEmits<{
   close: []
+  imported: [deckId: string]
   requestLogin: [trigger: HTMLElement | null]
 }>()
 
 const heading = ref<HTMLElement>()
 const workbench = ref<InstanceType<typeof PptistWorkbench>>()
 const slides = useSlidesStore()
+const session = useSession()
+const dirty = ref(!!props.recovered)
+const confirming = ref(false)
+const cloudFile = shallowRef<File | null>(null)
+const cloudLocked = ref(false)
 const ready = ref(false)
 const escapeHint = ref(false)
 const exportError = ref('')
@@ -94,10 +139,65 @@ const loadExporter = async () => (await import('@/hooks/useExport')).default()
 const exporter = shallowRef<Awaited<ReturnType<typeof loadExporter>>>()
 const exporting = computed(() => preparingExport.value || !!exporter.value?.exporting.value)
 let active = true
+let interacted = false
+function markInteraction() {
+  interacted = true
+}
+
+async function onReady() {
+  // 首帧排版时 PPTist 会规范化文本尺寸，等组件挂载完再开始记录用户修改。
+  await nextTick()
+  ready.value = true
+}
+function onDirty() {
+  if (interacted || slides.slides.length !== props.document.slides.length) dirty.value = true
+}
+
+function preserve() {
+  if (!ready.value || !workbench.value) return false
+  const saved = saveLocalCanvas(workbench.value.capture(), props.title, session.me?.user.id)
+  if (!saved) exportError.value = translate('exports.backupFailed')
+  return saved
+}
+defineExpose({ preserve })
+function requestLogin(event: MouseEvent) {
+  preserve()
+  emit('requestLogin', event.currentTarget as HTMLElement)
+}
+watch(
+  () => props.guest,
+  (guest) => {
+    if (!guest) preserve()
+  }
+)
+function captureCloud() {
+  return documentFromPptistImport(workbench.value!.capture(), crypto.randomUUID())
+}
+async function prepareCloud() {
+  if (exportReason.value || props.guest) return
+  preparingExport.value = true
+  exportError.value = ''
+  try {
+    await nextTick()
+    const createExporter = (await import('@/hooks/useExport')).default
+    const blob = await createExporter().exportPPTX(slides.slides, false, false, true)
+    if (!blob) throw new Error(translate('exports.exportLoadFailed'))
+    if (active)
+      cloudFile.value = new File([blob], `${props.title}.pptx`, {
+        type: 'application/vnd.openxmlformats-officedocument.presentationml.presentation',
+      })
+  } catch (failure) {
+    exportError.value =
+      failure instanceof Error ? failure.message : translate('exports.exportLoadFailed')
+  } finally {
+    preparingExport.value = false
+  }
+}
 
 const status = computed(() => {
   if (!ready.value) return translate('exports.loadingPptx')
-  return escapeHint.value ? translate('exports.localUnsaved') : translate('exports.localCanvasHint')
+  if (escapeHint.value) return translate('exports.localUnsaved')
+  return translate(props.guest ? 'exports.localCanvasHint' : 'exports.signedCanvasHint')
 })
 
 const exportReason = computed(() => {
@@ -121,8 +221,18 @@ async function exportPptx() {
   }
 }
 
+function exportBeforeClose() {
+  confirming.value = false
+  void exportPptx()
+}
 function close() {
-  if (!exporting.value) emit('close')
+  if (exporting.value || cloudLocked.value) return
+  if (dirty.value) confirming.value = true
+  else discard()
+}
+function discard() {
+  clearLocalCanvas()
+  emit('close')
 }
 
 function onEscape(event: KeyboardEvent) {
@@ -135,14 +245,15 @@ function onEscape(event: KeyboardEvent) {
   escapeHint.value = true
 }
 
-useUnloadGuard(() => ready.value)
+useUnloadGuard(() => dirty.value && !preserve())
 onBeforeUnmount(() => {
   active = false
 })
 </script>
 <style scoped>
 .local-editor-workspace :deep(.cloud-pptist) {
-  height: 100%;
-  min-height: 520px;
+  position: absolute;
+  inset: 0;
+  min-height: 0;
 }
 </style>

@@ -25,7 +25,7 @@
       :key="item.value"
       :value="item.value"
       :disabled="item.disabled"
-      class="relative z-10 inline-flex items-center justify-center gap-1.5 rounded-sm px-2.5 py-1 text-control font-medium text-[var(--text-secondary)] transition-colors duration-[var(--motion-fast)] cursor-pointer hover:not(:disabled):text-foreground data-[state=on]:text-foreground disabled:pointer-events-none disabled:text-[var(--disabled-text)]"
+      class="relative z-10 inline-flex items-center justify-center gap-1.5 rounded-sm px-2.5 py-1 text-control font-medium text-[var(--text-secondary)] transition-colors duration-[var(--motion-fast)] cursor-pointer hover:not(:disabled):text-foreground data-[state=on]:text-primary data-[state=on]:font-semibold disabled:pointer-events-none disabled:text-[var(--disabled-text)]"
     >
       <slot name="item" :item="item">
         {{ item.label }}

@@ -5,11 +5,30 @@ import { draftFixture, draftIds, draftNow } from './page-draft-fixture'
 import { chooseSelectOption, navigate, openConversation } from './navigation'
 import { checkDesktopDialog } from './desktop-dialog'
 
-async function fixture(page: Page) {
+async function fixture(page: Page, withCitations = false) {
   const f = draftFixture(),
     { workspace } = f
   workspace.documentModel.pages = [structuredClone(f.envelope.draft.semanticPage)]
   workspace.documentModel.slideOrder = [draftIds.slide]
+  if (withCitations) {
+    const first = workspace.documentModel.pages[0]
+    const second = structuredClone(first)
+    second.slideId = '00000000-0000-4000-8000-000000000061'
+    second.elements[0].elementId = '00000000-0000-4000-8000-000000000062'
+    second.elementOrder = [second.elements[0].elementId]
+    const binding = {
+      bindingId: '00000000-0000-4000-8000-000000000063',
+      sourceVersionId: '00000000-0000-4000-8000-000000000064',
+      sourceChunkId: null,
+      kind: 'citation' as const,
+      status: 'verified' as const,
+      locator: '财报第 3 页',
+    }
+    first.sourceBindings = [binding]
+    first.elements[0].sourceBindings = [binding]
+    workspace.documentModel.pages.push(second)
+    workspace.documentModel.slideOrder = [second.slideId, first.slideId]
+  }
   workspace.deck.status = 'completed'
   workspace.activeTaskIds = []
   workspace.writeControl = {
@@ -20,7 +39,16 @@ async function fixture(page: Page) {
   }
   const teamId = '00000000-0000-4000-8000-000000000051'
   const versionId = '00000000-0000-4000-8000-000000000052'
-  const team = { id: teamId, name: '品牌协作团队', revision: 1, actions: ['template.read'] }
+  const resources = [
+    'template.read',
+    'knowledge.read',
+    'source.read',
+    'asset.read',
+    'source.search',
+  ]
+  const team = { id: teamId, name: '品牌协作团队', revision: 1, actions: resources }
+  const libraryId = '00000000-0000-4000-8000-000000000053'
+  const writes: Array<{ workspace?: string; body: Record<string, unknown> }> = []
   const version: TemplateVersion = {
     id: versionId,
     templateId: versionId,
@@ -76,7 +104,8 @@ async function fixture(page: Page) {
           'authoring.write',
           'ai.use',
           'task.read',
-          'template.read',
+          'deck.create',
+          ...resources,
         ],
         platformActions: [],
         session: {
@@ -89,7 +118,35 @@ async function fixture(page: Page) {
       }
     else if (path === '/workspaces') data = list([team])
     else if (path === `/workspaces/${teamId}`) data = team
-    else if (path === '/decks') {
+    else if (path === '/knowledge-bases')
+      data = list(
+        req.headers()['x-workspace-id'] === teamId
+          ? [
+              {
+                id: libraryId,
+                name: '团队年报库',
+                description: '年报',
+                ownerId: workspace.deck.ownerId,
+                workspaceId: teamId,
+                visibility: 'workspace',
+                revision: 1,
+                documentCount: 1,
+              },
+            ]
+          : []
+      )
+    else if (path === '/decks' && req.method() === 'POST') {
+      const body = req.postDataJSON()
+      writes.push({ workspace: req.headers()['x-workspace-id'], body })
+      workspace.deck.templateVersionId = body.templateVersionId
+      workspace.deck.title = body.title
+      data = { deck: workspace.deck, initializationTaskId: null }
+    } else if (path.endsWith('/source-policies') && req.method() === 'POST') {
+      const body = req.postDataJSON()
+      writes.push({ workspace: req.headers()['x-workspace-id'], body })
+      workspace.sourcePolicy = { ...workspace.sourcePolicy, policy: body, version: 2, revision: 2 }
+      data = workspace.sourcePolicy
+    } else if (path === '/decks') {
       reads.push(url.searchParams.get('status') ?? '')
       data = list(
         !url.searchParams.get('status') || url.searchParams.get('status') === workspace.deck.status
@@ -120,8 +177,50 @@ async function fixture(page: Page) {
   const errors: string[] = []
   page.on('pageerror', (error) => errors.push(error.message))
   await page.goto('/')
-  return { workspace, teamId, versionId, sends, reads, errors }
+  return { workspace, teamId, versionId, sends, reads, errors, writes, libraryId }
 }
+
+test('逐页引用沿文稿页序计数，共用引用不重复且缺引用页面可见', async ({ page }) => {
+  await fixture(page, true)
+  await navigate(page, '我的演示文稿')
+  await openConversation(page)
+  await page.getByRole('tab', { name: '资料来源', exact: true }).click()
+  const coverage = page.getByRole('region', { name: '逐页引用' })
+  await expect(coverage.getByRole('listitem')).toHaveCount(2)
+  await expect(coverage.getByRole('listitem').nth(0)).toContainText('未附引用')
+  await expect(coverage.getByRole('listitem').nth(1)).toContainText('1 条引用')
+  await expect(coverage).toContainText('引用数量不等于事实已核实')
+})
+
+test('工作台选择团队模板和整库，重开后以同一团队建稿并保存资料', async ({ page }) => {
+  const f = await fixture(page)
+  const topic = '2026 年度回顾'
+  await page.getByLabel('演示主题').fill(topic)
+  await page.getByRole('button', { name: '选择模板', exact: true }).click()
+  const picker = page.getByRole('dialog', { name: '为新文稿选择模板' })
+  await chooseSelectOption(page, picker, '模板范围', '品牌协作团队')
+  await picker.getByRole('button', { name: '查看版本', exact: true }).click()
+  await picker.getByRole('button', { name: '使用此版本', exact: true }).click()
+  await page.getByRole('button', { name: /^挂接资料/ }).click()
+  const source = page.getByRole('dialog', { name: '添加资料或知识库' })
+  await chooseSelectOption(page, source, '知识库范围', '团队：品牌协作团队')
+  await chooseSelectOption(page, source, '知识库', '团队年报库')
+  await source.getByLabel('使用整个知识库：团队年报库').check()
+  await source.getByRole('button', { name: '完成选择' }).click()
+  await page.reload()
+  await expect(page.getByText(/使用该团队的 AI 配置/)).toBeVisible()
+  await page.getByRole('button', { name: '开始创作', exact: true }).click()
+  await expect(page.getByLabel('消息', { exact: true })).toHaveValue(topic, { timeout: 20000 })
+  expect(f.writes).toMatchObject([
+    {
+      workspace: f.teamId,
+      body: { origin: 'template', templateVersionId: f.versionId, title: topic },
+    },
+    { workspace: f.teamId, body: { knowledgeBaseIds: [f.libraryId] } },
+  ])
+  expect(f.sends).toHaveLength(0)
+  expect(f.errors).toEqual([])
+})
 
 test('真实正文封面经PPTist显示，页数及已完成筛选可用，三档布局无横向溢出', async ({
   page,
@@ -148,6 +247,8 @@ test('团队换模板只填入整稿要求，发送未知后刷新仍保留确�
   const f = await fixture(page)
   await navigate(page, '我的演示文稿')
   await openConversation(page)
+  const input = page.getByLabel('消息', { exact: true })
+  await input.fill('保留第三页的图表')
   const trigger = page.getByRole('button', { name: '更换模板', exact: true })
   await expect(trigger).toBeEnabled()
   await trigger.click()
@@ -179,10 +280,12 @@ test('团队换模板只填入整稿要求，发送未知后刷新仍保留确�
   await expect(page.getByRole('dialog', { name: '选择文稿的新模板' })).toHaveCount(0)
   await expect(trigger).toBeFocused()
   expect(f.sends).toHaveLength(0)
-  await expect(page.getByLabel('消息', { exact: true })).toHaveValue(new RegExp(f.versionId))
+  await expect(input).toHaveValue('保留第三页的图表')
   await page.getByRole('button', { name: '发送消息', exact: true }).click()
   await expect(page.getByRole('button', { name: '核对上次消息', exact: true })).toBeEnabled()
   expect(f.sends[0].workspace).toBe(f.teamId)
+  expect(f.sends[0].body.text).toContain(f.versionId)
+  expect(f.sends[0].body.text).toContain('保留第三页的图表')
   expect(f.sends[0].body.target).toEqual({ scope: 'deck' })
   // 换模板要求随消息交给统一Agent判断，浏览器不再固定执行意图。
   expect(f.sends[0].body.intentHint).toBe('auto')
@@ -190,6 +293,45 @@ test('团队换模板只填入整稿要求，发送未知后刷新仍保留确�
   await navigate(page, '我的演示文稿')
   await openConversation(page)
   await page.getByRole('button', { name: '核对上次消息', exact: true }).click()
+  await expect.poll(() => f.sends.length).toBe(2)
+  expect(f.sends[1]).toEqual(f.sends[0])
+  expect(f.errors).toEqual([])
+})
+
+test('画布选页按页面身份发送，刷新核对保持原请求与单页范围', async ({ page }, info) => {
+  const f = await fixture(page)
+  await navigate(page, '我的演示文稿')
+  await page
+    .getByRole('button', { name: /^打开文稿：/ })
+    .first()
+    .click()
+  await page.getByRole('button', { name: '仅当前页' }).click()
+  const selected = page.getByRole('button', { name: '仅第 1 页' })
+  await expect(selected).toHaveAttribute('aria-pressed', 'true')
+  await page.getByLabel('消息', { exact: true }).fill('将标题改成季度回顾')
+  for (const [width, height] of [
+    [1440, 800],
+    [1440, 1000],
+    [1920, 1000],
+    [2560, 1000],
+  ]) {
+    await page.setViewportSize({ width, height })
+    await expect(selected).toBeInViewport()
+    await expect(page.getByRole('button', { name: '发送消息', exact: true })).toBeInViewport()
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
+    await page.screenshot({ path: info.outputPath(`page-scope-${width}x${height}.png`) })
+  }
+  await page.getByRole('button', { name: '发送消息', exact: true }).click()
+  await expect.poll(() => f.sends.length).toBe(1)
+  expect(f.sends[0].body.target).toEqual({ scope: 'page', pageIds: [draftIds.slide] })
+  await page.reload()
+  await navigate(page, '我的演示文稿')
+  await page
+    .getByRole('button', { name: /^打开文稿：/ })
+    .first()
+    .click()
+  await expect(selected).toBeDisabled()
+  await page.getByRole('button', { name: '核对上次消息' }).click()
   await expect.poll(() => f.sends.length).toBe(2)
   expect(f.sends[1]).toEqual(f.sends[0])
   expect(f.errors).toEqual([])

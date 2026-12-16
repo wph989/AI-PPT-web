@@ -4,65 +4,36 @@
       translate('navigation.skip')
     }}</a>
 
-    <div
-      class="sticky top-0 z-30 border-b border-border/80 bg-background/85 backdrop-blur-xl backdrop-saturate-180"
-    >
+    <div class="sticky top-0 z-30 border-b border-border bg-card">
       <header
         :class="
           cn(
-            'app-topbar flex h-[var(--app-topbar-height)] shrink-0 items-center justify-between gap-4 px-[var(--workspace-gutter)]',
-            !editing && 'mx-auto w-full max-w-[1680px]'
+            'app-topbar flex h-[var(--app-topbar-height)] shrink-0 items-center justify-between gap-4',
+            editing ? 'px-[var(--workspace-gutter)]' : 'workspace-frame'
           )
         "
       >
-        <div class="flex items-center gap-5 min-w-0">
+        <div class="flex items-center gap-9 min-w-0">
           <button
             type="button"
             class="inline-flex items-center gap-2.5 rounded-md px-1.5 py-1 text-[15px] font-semibold tracking-[-0.015em] text-foreground hover:bg-accent/70 transition-colors duration-[160ms] ease-[var(--ease-apple)] cursor-pointer shrink-0"
             :aria-label="translate('brand.name')"
             @click="emit('navigate', 'home')"
           >
-            <span
-              class="inline-flex size-[26px] items-center justify-center rounded-md bg-gradient-to-br from-[#2563eb] to-[#0284c7] text-white shadow-[0_2px_6px_rgba(37,99,235,0.28)]"
-              aria-hidden="true"
-            >
-              <svg class="size-3.5" viewBox="0 0 20 20" fill="none">
-                <rect
-                  x="2.75"
-                  y="3.75"
-                  width="14.5"
-                  height="10.25"
-                  rx="2"
-                  stroke="currentColor"
-                  stroke-width="1.65"
-                />
-                <path
-                  d="M6.5 16.5h7"
-                  stroke="currentColor"
-                  stroke-width="1.65"
-                  stroke-linecap="round"
-                />
-              </svg>
-            </span>
-            <span class="text-[15px] font-semibold">{{ translate('brand.name') }}</span>
+            <img src="/pagecraft.svg" alt="" width="32" height="32" draggable="false" />
+            <span class="text-[20px] font-bold tracking-tight">{{ translate('brand.name') }}</span>
           </button>
 
           <nav
-            class="topbar-nav flex items-center gap-1"
+            class="topbar-nav flex items-center gap-1.5"
             :aria-label="translate('navigation.primary')"
           >
             <button
               v-for="item in items"
               :key="item.key"
               type="button"
-              :class="
-                cn(
-                  'topbar-nav-link inline-flex h-[34px] items-center gap-1.5 rounded-md px-3 text-[15px] transition-colors duration-[160ms] ease-[var(--ease-apple)] cursor-pointer whitespace-nowrap',
-                  active === item.key
-                    ? 'bg-card font-semibold text-foreground shadow-[0_1px_2px_rgba(15,23,42,0.06)] ring-1 ring-border/75'
-                    : 'font-medium text-[var(--text-secondary)] hover:bg-accent/70 hover:text-foreground'
-                )
-              "
+              class="topbar-nav-link"
+              :class="navigationClass"
               :aria-current="active === item.key ? 'page' : undefined"
               @pointerenter="emit('intent', item.key)"
               @focus="emit('intent', item.key)"
@@ -94,14 +65,7 @@
               :aria-label="translate('navigation.settingsAndAdmin')"
               :title="translate('navigation.settingsDescription')"
               :aria-current="management ? 'page' : undefined"
-              :class="
-                cn(
-                  'inline-flex h-[34px] items-center gap-1.5 rounded-md px-2.5 text-[15px] transition-colors duration-[160ms] ease-[var(--ease-apple)] cursor-pointer whitespace-nowrap',
-                  management
-                    ? 'bg-[var(--status-brand-bg)] font-semibold text-[var(--status-brand-fg)]'
-                    : 'font-medium text-[var(--text-secondary)] hover:bg-accent/70 hover:text-foreground'
-                )
-              "
+              :class="navigationClass"
               @pointerenter="emit('intent', 'console')"
               @focus="emit('intent', 'console')"
               @click="emit('navigate', 'console')"
@@ -110,6 +74,7 @@
               <span>{{ translate('navigation.settings') }}</span>
             </button>
 
+            <span aria-hidden="true" class="mx-1.5 h-5 w-px bg-border" />
             <DropdownMenuRoot :modal="false">
               <DropdownMenuTrigger as-child>
                 <button
@@ -224,6 +189,8 @@ const emit = defineEmits<{
 }>()
 
 const content = ref<HTMLElement>()
+const navigationClass =
+  'inline-flex min-h-9 items-center gap-2 rounded-lg px-3.5 text-control font-medium text-[var(--text-secondary)] transition-colors duration-[var(--motion-standard)] cursor-pointer whitespace-nowrap hover:bg-accent/70 hover:text-foreground aria-[current=page]:bg-accent aria-[current=page]:font-semibold aria-[current=page]:text-primary'
 const accountTrigger = ref<HTMLElement | null>(null)
 const { translate } = useLocale()
 

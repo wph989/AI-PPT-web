@@ -1,8 +1,10 @@
-import { protocolResponse } from './protocol-fixture'
+import { protocolResponse, unloadFixturePage } from './protocol-fixture'
 import { chooseSelectOption, navigate } from './navigation'
 import { expect, test, type Page, type Route } from '@playwright/test'
 import { checkDesktopDialog } from './desktop-dialog'
 import { publicValidator } from '@aippt/protocol/validate'
+
+test.afterEach(unloadFixturePage)
 
 const id = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`
 const now = '2026-10-08T00:00:00Z'
@@ -263,6 +265,10 @@ async function fixture(page: Page, handle: (route: Route, path: string) => Promi
 test('创建响应丢失后使用原内容和幂等键，禁止另建或切换团队', async ({ page }) => {
   const requests: { key: string | undefined; body: unknown }[] = []
   await fixture(page, async (route, path) => {
+    if (path === '/workspaces' && route.request().method() === 'GET') {
+      await reply(route, list([team, { ...team, id: id(70), name: '其他团队' }]))
+      return true
+    }
     if (path !== '/workspaces' || route.request().method() !== 'POST') return false
     requests.push({
       key: route.request().headers()['idempotency-key'],
@@ -277,7 +283,7 @@ test('创建响应丢失后使用原内容和幂等键，禁止另建或切换�
   await page.getByRole('button', { name: '创建团队', exact: true }).click()
   await expect(page.getByRole('button', { name: '重试原创建请求' })).toBeVisible()
   await expect(page.getByRole('button', { name: '创建团队', exact: true })).toBeDisabled()
-  await expect(page.getByRole('button', { name: '产品团队 查看成员 →' })).toBeDisabled()
+  await expect(page.getByRole('combobox', { name: '切换团队' })).toBeDisabled()
   await page.getByRole('textbox', { name: '团队名称' }).fill('不能改变原命令')
   await navigate(page, '创作工作台')
   await navigate(page, '管理设置')
@@ -329,7 +335,7 @@ test('缓存返回先隔离旧成员，再核对平台和团队撤权', async ({
     }
     return false
   })
-  await page.getByRole('button', { name: '产品团队 查看成员 →' }).click()
+  await expect(page.getByRole('heading', { name: '产品团队 · 成员' })).toBeVisible()
   await expect(page.getByText('团队成员甲', { exact: true })).toBeVisible()
   await navigate(page, '创作工作台')
   revoked = true
@@ -390,7 +396,7 @@ test('缓存返回保留未确认成员请求，团队核对失败可重试且�
     } else await reply(route, current, 200, current.revision)
     return true
   })
-  await page.getByRole('button', { name: '产品团队 查看成员 →' }).click()
+  await expect(page.getByRole('heading', { name: '产品团队 · 成员' })).toBeVisible()
   await page.getByRole('button', { name: '团队信息', exact: true }).click()
   await page.getByRole('textbox', { name: '团队名称修改' }).fill('团队名称草稿')
   await page.getByRole('button', { name: '编辑成员', exact: true }).click()
@@ -438,7 +444,7 @@ test('在途成员保存结束后仍执行缓存返回的授权核对', async ({
     await reply(route, { ...member, userId: id(6) })
     return true
   })
-  await page.getByRole('button', { name: '产品团队 查看成员 →' }).click()
+  await expect(page.getByRole('heading', { name: '产品团队 · 成员' })).toBeVisible()
   await page.getByRole('button', { name: '编辑成员', exact: true }).click()
   await page.getByRole('button', { name: '保存成员', exact: true }).click()
   await expect.poll(() => saving).toBe(true)
@@ -473,7 +479,7 @@ test('离开中的旧授权响应不能释放再次返回的隔离状态', async
     }
     return true
   })
-  await page.getByRole('button', { name: '产品团队 查看成员 →' }).click()
+  await expect(page.getByRole('heading', { name: '产品团队 · 成员' })).toBeVisible()
   await expect(page.getByText('团队成员甲', { exact: true })).toBeVisible()
   await navigate(page, '创作工作台')
   checking = true
@@ -671,7 +677,7 @@ test('角色保存后的权限刷新尚未结束时关闭，完成后仍回到�
   await expect(trigger).toBeFocused()
 })
 
-test('账号启停携带明确原因和当前ETag，空原因不能提交', async ({ page }) => {
+test('账号启停携带明确原因和当前ETag，空原因不能提交', async ({ page }, info) => {
   let status = 'active'
   let revision = 1
   const commands: unknown[] = []
@@ -705,17 +711,32 @@ test('账号启停携带明确原因和当前ETag，空原因不能提交', asyn
     .getByRole('tablist', { name: '组织管理分区' })
     .getByRole('tab', { name: '系统账号', exact: true })
     .click()
-  await expect(page.getByRole('button', { name: '停用', exact: true })).toBeDisabled()
-  await page.getByLabel('账号状态变更原因', { exact: true }).fill('   ')
-  await expect(page.getByRole('button', { name: '停用', exact: true })).toBeDisabled()
-  await page.getByLabel('账号状态变更原因', { exact: true }).fill(' 已核对账号生命周期 ')
-  await page.getByRole('button', { name: '停用', exact: true }).click()
-  // 原因随已确认的变更清空，下一次启停要重新填写。
-  await page.getByLabel('账号状态变更原因', { exact: true }).fill('已核对账号生命周期')
-  await expect(page.getByRole('button', { name: '启用', exact: true })).toBeEnabled()
-  await page.getByRole('button', { name: '启用', exact: true }).click()
-  await page.getByLabel('账号状态变更原因', { exact: true }).fill('已核对账号生命周期')
-  await expect(page.getByRole('button', { name: '停用', exact: true })).toBeEnabled()
+  const disable = page.getByRole('button', { name: '停用', exact: true })
+  const reason = page.getByRole('textbox', { name: '账号状态变更原因', exact: true })
+  await expect(reason).toHaveCount(0)
+  await disable.click()
+  await expect(reason).toBeFocused()
+  await reason.fill('取消本次变更')
+  await reason.press('Escape')
+  await expect(disable).toBeFocused()
+  expect(commands).toHaveLength(0)
+  for (const action of ['停用', '启用']) {
+    await page.getByRole('button', { name: action, exact: true }).click()
+    const dialog = page.getByRole('dialog', { name: `${action}账号` })
+    await expect(dialog).toContainText('测试管理员')
+    await expect(dialog).toContainText(id(1))
+    await expect(reason).toHaveValue('')
+    const submit = dialog.getByRole('button', { name: action, exact: true })
+    await expect(submit).toBeDisabled()
+    await reason.fill('   ')
+    await expect(submit).toBeDisabled()
+    await reason.fill(' 已核对账号生命周期 ')
+    if (action === '停用')
+      await page.screenshot({ path: info.outputPath('account-status.png'), animations: 'disabled' })
+    await submit.click()
+    await expect(dialog).toBeHidden()
+  }
+  await expect(disable).toBeFocused()
   expect(commands).toEqual([
     { status: 'disabled', reason: '已核对账号生命周期' },
     { status: 'active', reason: '已核对账号生命周期' },
@@ -745,7 +766,7 @@ for (const status of ['active', 'disabled'] as const)
       }
       return false
     })
-    await page.getByRole('button', { name: '产品团队 查看成员 →' }).click()
+    await expect(page.getByRole('heading', { name: '产品团队 · 成员' })).toBeVisible()
     await page.getByRole('button', { name: '编辑成员', exact: true }).click()
     const editor = page.getByRole('region', { name: '编辑成员', exact: true })
     if (status === 'active')
@@ -755,7 +776,7 @@ for (const status of ['active', 'disabled'] as const)
     await expect(page.getByRole('heading', { name: '产品团队 · 成员' })).toBeHidden()
     await expect(page.getByRole('button', { name: '＋ 添加团队成员', exact: true })).toBeHidden()
     await expect(page.getByRole('cell', { name: member.userId, exact: true })).toBeHidden()
-    await expect(page.getByRole('button', { name: '产品团队 查看成员 →' })).toBeHidden()
+    await expect(page.getByText('你还没有可访问的团队。')).toBeVisible()
     await expect(page.getByRole('status')).toContainText('成员已保存')
     await expect(page.getByRole('heading', { name: '团队成员', exact: true })).toBeFocused()
   })
@@ -779,7 +800,7 @@ test('自身变更确认后权限读取失败，清除旧成员且不误报写�
     }
     return false
   })
-  await page.getByRole('button', { name: '产品团队 查看成员 →' }).click()
+  await expect(page.getByRole('heading', { name: '产品团队 · 成员' })).toBeVisible()
   await page.getByRole('button', { name: '编辑成员', exact: true }).click()
   await page
     .getByRole('region', { name: '编辑成员', exact: true })
@@ -791,7 +812,6 @@ test('自身变更确认后权限读取失败，清除旧成员且不误报写�
   await expect(page.getByText('尚未确认成员变更，请核对当前成员。', { exact: true })).toBeHidden()
   recovered = true
   await page.getByRole('button', { name: '刷新', exact: true }).click()
-  await page.getByRole('button', { name: '产品团队 查看成员 →' }).click()
   await expect(page.getByRole('heading', { name: '产品团队 · 成员' })).toBeVisible()
   expect(writes).toBe(1)
 })
@@ -811,7 +831,7 @@ test('自身降为团队只读后保留可读成员，撤掉管理入口与编�
     }
     return false
   })
-  await page.getByRole('button', { name: '产品团队 查看成员 →' }).click()
+  await expect(page.getByRole('heading', { name: '产品团队 · 成员' })).toBeVisible()
   await page.getByRole('button', { name: '编辑成员', exact: true }).click()
   await page
     .getByRole('region', { name: '编辑成员', exact: true })
@@ -844,10 +864,10 @@ test('移除自己后清除团队成员和编辑入口，焦点回到团队分�
     }
     return false
   })
-  await page.getByRole('button', { name: '产品团队 查看成员 →' }).click()
+  await expect(page.getByRole('heading', { name: '产品团队 · 成员' })).toBeVisible()
   await page.getByRole('button', { name: '移除', exact: true }).click()
   await expect(page.getByRole('heading', { name: '产品团队 · 成员' })).toBeHidden()
-  await expect(page.getByRole('button', { name: '产品团队 查看成员 →' })).toBeHidden()
+  await expect(page.getByText('你还没有可访问的团队。')).toBeVisible()
   await expect(page.getByRole('status')).toContainText('成员已移除')
   await expect(page.getByRole('heading', { name: '团队成员', exact: true })).toBeFocused()
 })
@@ -873,7 +893,7 @@ test('停用成员只提交状态并清空角色，最后管理员拒绝时保�
     await reply(route, current, 200, current.revision)
     return true
   })
-  await page.getByRole('button', { name: '产品团队 查看成员 →' }).click()
+  await expect(page.getByRole('heading', { name: '产品团队 · 成员' })).toBeVisible()
   await page.getByRole('button', { name: '编辑成员', exact: true }).click()
   const editor = page.getByRole('region', { name: /编辑成员/ })
   await chooseSelectOption(page, editor, '成员状态', '已停用')

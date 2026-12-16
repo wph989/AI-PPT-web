@@ -98,6 +98,8 @@ export const translate = createTranslator({
     'templates.detail.catalogDirty':
       '填写尚未保存。保存或撤销后，才能返回列表、打开预览或进行其他模板操作。',
     'templates.detail.chooseReplacement': '选择文稿的新模板',
+    'templates.detail.chooseInitial': '为新文稿选择模板',
+    'templates.detail.chooseInitialVersion': '使用此版本',
     'templates.detail.resolveChanges': '请先处理未保存的修改或正在进行的操作',
     'templates.detail.close': '关闭',
     'templates.detail.resolveBeforeClose':
@@ -469,6 +471,8 @@ export const translate = createTranslator({
     'templates.detail.catalogDirty':
       'Save or discard your changes before leaving or opening another template action.',
     'templates.detail.chooseReplacement': 'Choose a new template',
+    'templates.detail.chooseInitial': 'Choose a presentation template',
+    'templates.detail.chooseInitialVersion': 'Use this version',
     'templates.detail.resolveChanges': 'Resolve unsaved changes or pending operations first.',
     'templates.detail.close': 'Close',
     'templates.detail.resolveBeforeClose':

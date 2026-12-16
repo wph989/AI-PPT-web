@@ -1,9 +1,11 @@
-import { protocolResponse } from './protocol-fixture'
+import { protocolResponse, unloadFixturePage } from './protocol-fixture'
 import { expect, test, type Page } from '@playwright/test'
 import type { Accepted, QualityCheck } from '@aippt/protocol/types'
 import { publicValidator } from '@aippt/protocol/validate'
 import { draftFixture, draftIds, draftNow } from './page-draft-fixture'
 import { navigate, openConversation } from './navigation'
+
+test.afterEach(unloadFixturePage)
 
 const actions = ['deck.read', 'authoring.read', 'quality.run', 'quality.read']
 const dialogFor = (page: Page) => page.getByRole('dialog', { name: '检查已保存版本', exact: true })

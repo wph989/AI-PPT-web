@@ -16,7 +16,7 @@
       </p>
     </template>
     <template #default="{ draft, current, comparing, disabled }">
-      <div class="divide-y divide-border/80 space-y-5">
+      <div class="space-y-5 [&>*+*]:border-t [&>*+*]:border-border/80">
         <template v-for="(group, index) in definition.groups" :key="index">
           <Accordion
             v-if="group.advanced"

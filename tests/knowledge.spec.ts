@@ -33,6 +33,16 @@ test('知识库目录可随界面语言切换中英文', async ({ page }) => {
   await expect(page.getByLabel('Search knowledge bases')).toBeVisible()
   await expect(page.getByRole('button', { name: 'Refresh list' })).toBeVisible()
   await expect(page.getByText('No knowledge bases in this scope.', { exact: true })).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Create your first knowledge base' })).toHaveCount(
+    0
+  )
+  const search = page.getByRole('textbox', { name: 'Search knowledge bases' })
+  await search.fill('Quarterly review')
+  await search.press('Enter')
+  await page.getByRole('button', { name: 'Show all knowledge bases' }).click()
+  await expect(search).toBeFocused()
+  await expect(search).toHaveValue('')
+  await expect(page.getByText('No knowledge bases in this scope.', { exact: true })).toBeVisible()
 })
 
 test('知识库创建丢响应原键核对、CAS草稿、焦点和三档桌面布局', async ({ page }, info) => {
@@ -116,6 +126,11 @@ test('知识库创建丢响应原键核对、CAS草稿、焦点和三档桌面�
   })
   await page.goto('/')
   await navigate(page, '我的知识库')
+  const firstCreate = page.getByRole('button', { name: '创建第一个知识库' })
+  await firstCreate.press('Enter')
+  await expect(page.getByRole('dialog', { name: '新建知识库' })).toBeVisible()
+  await page.keyboard.press('Escape')
+  await expect(firstCreate).toBeFocused()
   await page.getByRole('button', { name: '＋ 新建知识库', exact: true }).click()
   const editor = page.getByRole('dialog', { name: '新建知识库' })
   await editor.getByLabel('知识库名称').fill('年度经营资料')

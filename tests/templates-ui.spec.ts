@@ -1,9 +1,11 @@
-import { protocolResponse } from './protocol-fixture'
+import { protocolResponse, unloadFixturePage } from './protocol-fixture'
 import { expect, test, type Page, type TestInfo } from '@playwright/test'
 import type { Template, TemplateVersion, TemplatePreviewBundle } from '@aippt/protocol/types'
 import { publicValidator } from '@aippt/protocol/validate'
 import { chooseSelectOption, navigate, selectPageSize } from './navigation'
 import { draftFixture } from './page-draft-fixture'
+
+test.afterEach(unloadFixturePage)
 
 const owner = '00000000-0000-4000-8000-000000000001',
   templateId = '00000000-0000-4000-8000-000000000002',
@@ -605,9 +607,18 @@ test('P07加载、失败快照、查询空、资源空和无权限分别呈现',
   await page.getByRole('textbox', { name: '搜索模板', exact: true }).fill('无匹配')
   await page.getByRole('button', { name: '查询', exact: true }).click()
   await expect(page.getByText('没有匹配的模板。', { exact: true })).toBeVisible()
+  await expect(page.locator('.template-browser .cursor-pager')).toHaveCount(0)
   f.mode = 'empty'
-  await page.getByRole('button', { name: '清除', exact: true }).click()
+  await page.getByRole('button', { name: '查看全部模板', exact: true }).press('Enter')
+  await expect(page.getByRole('textbox', { name: '搜索模板', exact: true })).toBeFocused()
   await expect(page.getByText('当前暂无可用模板。', { exact: true })).toBeVisible()
+  const firstImport = page.getByRole('button', { name: '导入第一份模板', exact: true })
+  await firstImport.press('Enter')
+  const dialog = page.getByRole('dialog', { name: '导入模板' })
+  await expect(dialog.getByRole('button', { name: '关闭', exact: true })).toBeEnabled()
+  await page.keyboard.press('Escape')
+  await expect(dialog).toHaveCount(0)
+  await expect(firstImport).toBeFocused()
   let release!: () => void
   const gate = new Promise<void>((resolve) => {
     release = resolve

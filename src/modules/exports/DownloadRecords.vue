@@ -1,43 +1,48 @@
 <template>
   <section class="download-records space-y-5" aria-labelledby="download-records-title">
-    <PageHeader v-if="!embedded" id="download-records-title" :title="translate('downloads.title')">
+    <PageHeader id="download-records-title" tag="h2" :title="translate('downloads.title')">
+      <template #summary>
+        <span
+          v-if="canRead && !list.busy && !list.error && (list.items.length || list.total === 0)"
+          class="text-sm text-muted-foreground tabular-nums"
+          aria-live="polite"
+        >
+          {{
+            list.total === null
+              ? translate('exports.filesOnPage', { count: list.items.length })
+              : translate('exports.filesTotal', { count: list.total })
+          }}
+        </span>
+      </template>
       <template #actions>
-        <Button variant="outline" size="sm" @click="emit('back')">
-          <AppIcon name="back" />
-          {{ translate('downloads.back') }}
+        <Button variant="ghost" size="sm" :disabled="locked" @click="refresh">
+          <AppIcon name="refresh" />{{ translate('downloads.refresh') }}
         </Button>
       </template>
     </PageHeader>
-    <h2 v-else id="download-records-title" class="sr-only">{{ translate('downloads.title') }}</h2>
 
-    <Card class="space-y-4 p-5">
+    <div class="space-y-4">
       <form
-        class="download-toolbar flex flex-wrap items-center gap-2.5 border-b border-border/80 pb-4"
+        role="search"
         :aria-label="translate('downloads.searchRecords')"
+        class="download-toolbar workspace-toolbar"
         @submit.prevent="search"
       >
         <label class="sr-only" for="download-search">{{
           translate('downloads.searchFileOrDeck')
         }}</label>
-        <Input
+        <SearchField
           id="download-search"
           v-model="draft"
-          size="sm"
-          class="w-72 sm:w-80"
-          :disabled="locked"
+          :disabled="!canRead"
+          :readonly="list.busy"
           :maxlength="200"
+          :clear-label="translate('downloads.clearSearch')"
           :placeholder="translate('downloads.searchPlaceholder')"
-        >
-          <template #prefix><AppIcon name="search" /></template>
-        </Input>
-        <Button type="submit" variant="outline" size="sm" :disabled="locked">
-          <AppIcon name="search" />
-          {{ translate('downloads.search') }}
-        </Button>
-        <Button variant="outline" size="sm" :disabled="locked" @click="refresh">{{
-          translate('downloads.refresh')
-        }}</Button>
-        <Button v-if="draft || query" variant="ghost" size="sm" :disabled="locked" @click="clear">
+          :submit-label="translate('downloads.search')"
+          @clear="clear"
+        />
+        <Button v-if="!draft && query" variant="ghost" size="sm" :disabled="locked" @click="clear">
           {{ translate('downloads.clearSearch') }}
         </Button>
       </form>
@@ -68,15 +73,11 @@
         <Alert v-if="downloadError" tone="error">{{ downloadError }}</Alert>
         <Alert v-if="notice" tone="success" live-role="status">{{ notice }}</Alert>
 
-        <p class="text-xs text-muted-foreground tabular-nums">
-          {{
-            list.total === null
-              ? translate('exports.filesOnPage', { count: list.items.length })
-              : translate('exports.filesTotal', { count: list.total })
-          }}
-        </p>
-
-        <Table v-if="list.items.length" class="download-table">
+        <Table
+          v-if="list.items.length"
+          class="download-table"
+          :label="translate('downloads.fileAndDeck')"
+        >
           <TableHeader>
             <TableRow>
               <TableHead class="min-w-[280px]">{{ translate('downloads.fileAndDeck') }}</TableHead>
@@ -90,18 +91,28 @@
           <TableBody>
             <TableRow v-for="row in list.items" :key="row.id">
               <TableCell class="max-w-[440px]">
-                <strong
-                  class="download-filename block truncate text-sm font-medium text-foreground"
-                  :title="row.filename"
-                >
-                  {{ row.filename }}
-                </strong>
-                <small
-                  class="download-deck-title mt-0.5 block line-clamp-2 text-xs text-muted-foreground leading-snug"
-                  :title="row.deckTitle"
-                >
-                  {{ row.deckTitle }}
-                </small>
+                <div class="flex min-w-0 items-center gap-3">
+                  <span
+                    class="grid size-9 shrink-0 place-items-center rounded-lg bg-[var(--paper-edge)] text-[#ae4619]"
+                    aria-hidden="true"
+                  >
+                    <Presentation class="size-5" />
+                  </span>
+                  <div class="min-w-0">
+                    <strong
+                      class="download-filename line-clamp-2 break-words text-control font-medium text-foreground"
+                      :title="row.filename"
+                    >
+                      {{ row.filename }}
+                    </strong>
+                    <small
+                      class="download-deck-title mt-0.5 line-clamp-2 break-words text-supporting text-muted-foreground leading-snug"
+                      :title="row.deckTitle"
+                    >
+                      {{ row.deckTitle }}
+                    </small>
+                  </div>
+                </div>
               </TableCell>
               <TableCell class="whitespace-nowrap tabular-nums text-muted-foreground">
                 {{ translate('downloads.pageCount', { count: row.pageCount }) }}
@@ -154,6 +165,7 @@
         <EmptyState
           v-else
           title-tag="h2"
+          :visual="query ? 'no-match' : 'tray'"
           :title="query ? translate('downloads.noMatch') : translate('downloads.empty')"
         >
           <template #actions>
@@ -179,7 +191,7 @@
           @size="refresh"
         />
       </template>
-    </Card>
+    </div>
   </section>
 </template>
 <script setup lang="ts">
@@ -188,9 +200,9 @@ import type { ExportDownloadItem, ExportDownloadList } from '@aippt/protocol/typ
 import Alert from '@/components/ui/Alert.vue'
 import Badge from '@/components/ui/Badge.vue'
 import Button from '@/components/ui/Button.vue'
-import Card from '@/components/ui/Card.vue'
+import { Presentation } from '@lucide/vue'
 import EmptyState from '@/components/ui/EmptyState.vue'
-import Input from '@/components/ui/Input.vue'
+import SearchField from '@/components/ui/SearchField.vue'
 import Skeleton from '@/components/ui/Skeleton.vue'
 import Table from '@/components/ui/Table.vue'
 import TableBody from '@/components/ui/TableBody.vue'
@@ -209,7 +221,6 @@ import { downloadExport } from './export-download'
 import { useLocale } from './messages'
 
 /** 下载记录：跨文稿查找已发布的 PPTX 并下载。搜索词和每页条数记在地址里，刷新页面后还在。 */
-defineProps<{ embedded?: boolean }>()
 const emit = defineEmits<{ back: [] }>()
 const { translate } = useLocale()
 const session = useSession()
@@ -280,6 +291,7 @@ function search() {
 function clear() {
   draft.value = ''
   query.value = ''
+  document.getElementById('download-search')?.focus()
   refresh()
 }
 async function download(item: ExportDownloadItem) {
@@ -327,13 +339,3 @@ onBeforeUnmount(() => {
   active = false
 })
 </script>
-<style scoped>
-.download-records :deep(.download-filename),
-.download-records :deep(.download-deck-title) {
-  /* 长名称保留完整悬停文本，列表中限制两行，避免一个文稿名称撑高整条下载记录。 */
-  display: -webkit-box;
-  -webkit-box-orient: vertical;
-  -webkit-line-clamp: 2;
-  overflow: hidden;
-}
-</style>

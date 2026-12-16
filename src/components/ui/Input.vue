@@ -41,11 +41,13 @@
       :autofocus="autofocus"
       :class="
         cn(
-          'w-full min-w-0 bg-transparent px-3 py-1.5 text-control placeholder:text-muted-foreground/75 focus:outline-none disabled:cursor-not-allowed',
+          'w-full min-w-0 bg-transparent px-3 py-1.5 text-control placeholder:text-muted-foreground focus:outline-none disabled:cursor-not-allowed',
           $slots.prefix && 'pl-2',
-          (clearable && value) || (showPassword && type === 'password') || $slots.suffix
-            ? 'pr-8'
-            : ''
+          $slots.action
+            ? 'pr-1.5'
+            : (clearable && value) || (showPassword && type === 'password') || $slots.suffix
+              ? 'pr-8'
+              : ''
         )
       "
       @focus="emit('focus', $event)"
@@ -68,8 +70,9 @@
     <button
       v-else-if="clearable && value && !disabled && !readonly"
       type="button"
-      :aria-label="translate('input.clear')"
-      class="absolute right-1.5 inline-flex size-6 items-center justify-center rounded-md text-muted-foreground hover:bg-accent hover:text-foreground cursor-pointer"
+      :aria-label="clearLabel || translate('input.clear')"
+      class="inline-flex size-6 shrink-0 items-center justify-center rounded-md text-muted-foreground hover:bg-accent hover:text-foreground cursor-pointer"
+      :class="$slots.action ? 'mr-1' : 'absolute right-1.5'"
       @click="clear"
     >
       <X class="size-3.5" aria-hidden="true" />
@@ -77,6 +80,7 @@
     <span v-else-if="$slots.suffix" class="flex items-center pr-2.5 text-muted-foreground shrink-0">
       <slot name="suffix" />
     </span>
+    <slot name="action" />
   </div>
 </template>
 <script setup lang="ts">
@@ -100,6 +104,7 @@ const props = withDefaults(
     readonly?: boolean
     required?: boolean
     clearable?: boolean
+    clearLabel?: string
     showPassword?: boolean
     maxlength?: number | string
     minlength?: number | string
@@ -161,6 +166,7 @@ function onKeydown(event: KeyboardEvent) {
   emit('keydown', event)
   if (
     !event.defaultPrevented &&
+    !event.isComposing &&
     event.key === 'Escape' &&
     props.clearable &&
     value.value &&

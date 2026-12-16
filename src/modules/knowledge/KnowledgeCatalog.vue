@@ -1,28 +1,24 @@
 <template>
-  <section
-    ref="catalogRoot"
-    class="mx-auto w-full max-w-[1680px] px-[var(--workspace-gutter)] py-7 pb-12"
+  <WorkspacePage
+    title-id="knowledge-title"
+    scene="knowledge"
+    :detail="!!sourceKnowledge"
+    :title="translate('knowledge.title')"
+    :description="session.me ? translate('knowledge.description') : undefined"
     :aria-labelledby="sourceKnowledge ? 'sources-title' : 'knowledge-title'"
     :aria-busy="busy || checkingAuthorization"
     :inert="checkingAuthorization"
   >
-    <PageHeader
-      v-if="!sourceKnowledge"
-      id="knowledge-title"
-      tag="h1"
-      :title="translate('knowledge.title')"
-    >
-      <template #actions>
-        <Button
-          v-if="session.me"
-          :disabled="!!createReason"
-          :title="createReason || translate('knowledge.create')"
-          @click="open(null, $event)"
-        >
-          ＋ {{ translate('knowledge.create') }}
-        </Button>
-      </template>
-    </PageHeader>
+    <template v-if="session.me" #actions>
+      <Button
+        :aria-label="`＋ ${translate('knowledge.create')}`"
+        :disabled="!!createReason"
+        :title="createReason || translate('knowledge.create')"
+        @click="open(null, $event)"
+      >
+        <Plus class="size-4" aria-hidden="true" />{{ translate('knowledge.create') }}
+      </Button>
+    </template>
     <EmptyState
       v-if="!session.me"
       class="rounded-2xl border border-border bg-card py-14 shadow-[var(--shadow-card)]"
@@ -49,8 +45,8 @@
         </Button>
       </template>
     </EmptyState>
-    <div v-else v-show="!sourceKnowledge" class="space-y-5">
-      <form class="flex flex-wrap items-center gap-3" @submit.prevent="search">
+    <div v-else v-show="!sourceKnowledge" ref="catalogRoot" class="space-y-5">
+      <form role="search" class="workspace-toolbar" @submit.prevent="search">
         <label :for="scopeId" class="sr-only">{{ translate('knowledge.scope') }}</label>
         <Select
           :id="scopeId"
@@ -71,35 +67,49 @@
           {{ translate('knowledge.recheckAccess') }}
         </Button>
         <label :for="searchId" class="sr-only">{{ translate('knowledge.search') }}</label>
-        <Input
+        <SearchField
           :id="searchId"
           v-model="queryDraft"
-          clearable
-          :disabled="busy || editorOpen || !!sourceKnowledge"
+          :clear-label="translate('knowledge.clearSearch')"
+          :disabled="editorOpen || !!sourceKnowledge || !canRead"
+          :readonly="busy"
           maxlength="200"
           :placeholder="translate('knowledge.searchPlaceholder')"
-          class="w-60 sm:w-72 bg-card"
+          :submit-label="translate('knowledge.searchAction')"
           @clear="clearSearch"
         />
-        <Button :disabled="busy || !canRead || editorOpen" type="submit" variant="secondary">
-          {{ translate('knowledge.searchAction') }}
-        </Button>
         <Button
-          v-if="queryDraft || query"
-          variant="outline"
+          v-if="!queryDraft && query"
+          variant="ghost"
           :disabled="busy || editorOpen"
           @click="clearSearch"
         >
           {{ translate('knowledge.clearSearch') }}
         </Button>
-        <Button variant="outline" :disabled="busy || !canRead || editorOpen" @click="load()">
+        <span
+          v-if="canRead && !busy && !listError && (items.length || total === 0)"
+          class="text-sm tabular-nums text-muted-foreground"
+          aria-live="polite"
+        >
+          {{
+            total === null
+              ? translate('knowledge.pageCount', { count: items.length })
+              : translate('knowledge.totalCount', { count: total })
+          }}
+        </span>
+        <Button
+          class="ml-auto"
+          variant="ghost"
+          :disabled="busy || !canRead || editorOpen"
+          @click="load()"
+        >
+          <AppIcon name="refresh" />
           {{ translate('knowledge.refresh') }}
         </Button>
         <ToggleGroup
           :model-value="layout"
           :items="layoutOptions"
           :label="translate('knowledge.displayMode')"
-          class="ml-auto"
           @update:model-value="changeLayout"
         >
           <template #item="{ item }">
@@ -123,15 +133,6 @@
       </Alert>
       <Alert v-if="error" tone="error">{{ error }}</Alert>
       <p v-if="notice" class="text-sm text-muted-foreground" role="status">{{ notice }}</p>
-      <div class="flex items-center justify-between gap-4">
-        <p class="text-sm text-muted-foreground">
-          {{
-            total === null
-              ? translate('knowledge.pageCount').replace('{count}', String(items.length))
-              : translate('knowledge.totalCount').replace('{count}', String(total))
-          }}
-        </p>
-      </div>
       <div
         v-if="renderedLayout === 'cards' && items.length"
         class="catalog-cards grid grid-cols-[repeat(auto-fill,minmax(260px,1fr))] gap-5"
@@ -140,11 +141,14 @@
           v-for="item in items"
           :key="item.id"
           :data-motion-id="item.id"
-          class="resource-card flex flex-col overflow-hidden rounded-xl transition-colors duration-[180ms] ease-[var(--ease-apple)] hover:border-[#bfdbfe]"
+          class="resource-card flex flex-col overflow-hidden rounded-xl transition-colors duration-[180ms] ease-[var(--ease-apple)] hover:border-primary/40"
         >
           <div class="resource-card-body flex flex-1 flex-col p-4">
             <div class="mb-3.5 flex items-center justify-between">
-              <BookOpen class="size-5 text-primary" aria-hidden="true" />
+              <span
+                class="inline-flex size-11 items-center justify-center rounded-xl bg-[var(--paper-mint)] text-[#216b69]"
+                ><BookOpen class="size-6" aria-hidden="true"
+              /></span>
               <Badge :tone="item.visibility === 'private' ? 'neutral' : 'brand'">
                 {{
                   translate(
@@ -180,6 +184,14 @@
               }}
             </p>
             <div class="mt-3.5 flex flex-wrap items-center gap-2 border-t border-border pt-3">
+              <Button
+                v-if="canCompose"
+                size="sm"
+                :disabled="!!composeReason(item)"
+                :title="composeReason(item) || undefined"
+                @click="compose(item)"
+                >{{ translate('knowledge.compose') }}</Button
+              >
               <Button
                 variant="secondary"
                 size="sm"
@@ -225,7 +237,10 @@
         </Card>
       </div>
       <div v-if="renderedLayout === 'list' || !items.length">
-        <Table v-if="renderedLayout === 'list' && items.length" class="resource-table">
+        <Table
+          v-if="renderedLayout === 'list' && items.length"
+          :label="translate('knowledge.title')"
+        >
           <TableHeader>
             <TableRow>
               <TableHead class="min-w-[200px]">{{ translate('knowledge.nameColumn') }}</TableHead>
@@ -246,19 +261,28 @@
               :data-motion-id="item.id"
               :data-selected="(editorOpen && editingId === item.id) || undefined"
             >
-              <TableCell>
-                <button
-                  type="button"
-                  class="text-left font-medium text-foreground hover:text-primary disabled:text-muted-foreground disabled:cursor-not-allowed cursor-pointer"
-                  :title="item.name"
-                  :disabled="editorOpen || !!sourceKnowledge || !actions.includes('source.read')"
-                  @click="openSources(item, $event)"
-                >
-                  {{ item.name }}
-                </button>
+              <TableCell class="max-w-80">
+                <div class="flex min-w-0 items-center gap-3">
+                  <span
+                    class="grid size-9 shrink-0 place-items-center rounded-lg bg-[var(--paper-mint)] text-[#216b69]"
+                  >
+                    <BookOpen class="size-5" aria-hidden="true" />
+                  </span>
+                  <button
+                    type="button"
+                    class="line-clamp-2 min-w-0 break-words text-left font-medium text-foreground hover:text-primary disabled:text-muted-foreground disabled:cursor-not-allowed cursor-pointer"
+                    :title="item.name"
+                    :disabled="editorOpen || !!sourceKnowledge || !actions.includes('source.read')"
+                    @click="openSources(item, $event)"
+                  >
+                    {{ item.name }}
+                  </button>
+                </div>
               </TableCell>
-              <TableCell class="text-muted-foreground">
-                {{ item.description || translate('knowledge.noDescription') }}
+              <TableCell class="max-w-96 break-words text-muted-foreground">
+                <span class="line-clamp-2" :title="item.description || undefined">
+                  {{ item.description || translate('knowledge.noDescription') }}
+                </span>
               </TableCell>
               <TableCell class="whitespace-nowrap">
                 <span class="font-medium">{{
@@ -286,6 +310,14 @@
               </TableCell>
               <TableCell class="whitespace-nowrap">
                 <div class="flex flex-wrap items-center gap-1.5">
+                  <Button
+                    v-if="canCompose"
+                    size="sm"
+                    :disabled="!!composeReason(item)"
+                    :title="composeReason(item) || undefined"
+                    @click="compose(item)"
+                    >{{ translate('knowledge.compose') }}</Button
+                  >
                   <Button
                     variant="outline"
                     size="sm"
@@ -328,7 +360,23 @@
             </TableRow>
           </TableBody>
         </Table>
-        <EmptyState v-if="!items.length" :title="emptyText" role="status" />
+        <EmptyState v-if="!items.length" v-bind="emptyState" role="status" class="catalog-empty">
+          <template v-if="emptyState.visual === 'no-match'" #actions>
+            <Button variant="outline" :disabled="editorOpen" @click="clearSearch">{{
+              translate('knowledge.showAll')
+            }}</Button>
+          </template>
+          <template v-else-if="emptyState.visual === 'tray' && canCreate" #actions>
+            <Button
+              variant="outline"
+              :disabled="!!createReason"
+              :title="createReason || undefined"
+              @click="open(null, $event)"
+            >
+              <Plus class="size-4" aria-hidden="true" />{{ translate('knowledge.firstCreate') }}
+            </Button>
+          </template>
+        </EmptyState>
       </div>
       <CursorPager
         id="knowledge-page-size"
@@ -402,17 +450,17 @@
       @close="close"
       @changed="changed"
     />
-  </section>
+  </WorkspacePage>
 </template>
 <script setup lang="ts">
-import { BookOpen } from '@lucide/vue'
+import { BookOpen, Plus } from '@lucide/vue'
 import Alert from '@/components/ui/Alert.vue'
 import Badge from '@/components/ui/Badge.vue'
 import Button from '@/components/ui/Button.vue'
 import Card from '@/components/ui/Card.vue'
 import DropdownMenu from '@/components/ui/DropdownMenu.vue'
-import EmptyState from '@/components/ui/EmptyState.vue'
-import Input from '@/components/ui/Input.vue'
+import EmptyState, { type EmptyStateContent } from '@/components/ui/EmptyState.vue'
+import SearchField from '@/components/ui/SearchField.vue'
 import Select from '@/components/ui/Select.vue'
 import Table from '@/components/ui/Table.vue'
 import TableBody from '@/components/ui/TableBody.vue'
@@ -421,7 +469,7 @@ import TableHead from '@/components/ui/TableHead.vue'
 import TableHeader from '@/components/ui/TableHeader.vue'
 import TableRow from '@/components/ui/TableRow.vue'
 import ToggleGroup from '@/components/ui/ToggleGroup.vue'
-import PageHeader from '../ui/PageHeader.vue'
+import WorkspacePage from '../ui/WorkspacePage.vue'
 import AppIcon from '../ui/AppIcon.vue'
 import LoadMoreButton from '../ui/LoadMoreButton.vue'
 import { useResourceLayout } from '../ui/view-transition'
@@ -448,7 +496,13 @@ import CursorPager from '../ui/CursorPager.vue'
 import SourceDocuments from './SourceDocuments.vue'
 import KnowledgeDeleteDialog from './KnowledgeDeleteDialog.vue'
 import { pendingKnowledgeDeletions } from './knowledge-command-recovery'
+import {
+  readTopicCreation,
+  readWorkbenchDraft,
+  saveWorkbenchDraft,
+} from '../workbench/topic-creation-recovery'
 const emit = defineEmits<{
+  compose: []
   requestLogin: [
     payload: { trigger: HTMLElement | null; intentSummary: string; preservedTopic: string },
   ]
@@ -516,6 +570,55 @@ let trigger: HTMLElement | null = null,
   requestEpoch = 0,
   scopeEpoch = 0
 const owner = computed(() => session.me?.user.id ?? '')
+const canCompose = computed(
+  () =>
+    actions.value.includes('source.read') &&
+    [
+      'deck.create',
+      'deck.read',
+      'deck.edit',
+      'authoring.read',
+      'authoring.write',
+      'task.read',
+      'ai.use',
+      'source.read',
+      'knowledge.read',
+      'asset.read',
+    ].every((action) => session.me?.personalActions.includes(action))
+)
+function composeReason(item: KnowledgeBase) {
+  if (editorOpen.value || sourceKnowledge.value) return translate('knowledge.closeEditor')
+  return (item.enabledDocumentCount ?? item.documentCount)
+    ? ''
+    : translate('knowledge.emptyForCreation')
+}
+function compose(item: KnowledgeBase) {
+  if (!canCompose.value || composeReason(item)) return
+  try {
+    if (readTopicCreation(owner.value)) {
+      error.value = translate('knowledge.pendingCreation')
+      return
+    }
+    const draft = readWorkbenchDraft(owner.value) ?? { topic: '', libraries: [], attachments: [] }
+    if (!draft.libraries.some((library) => library.id === item.id)) {
+      if (draft.libraries.length >= 100) {
+        error.value = translate('knowledge.limitForCreation')
+        return
+      }
+      saveWorkbenchDraft(owner.value, {
+        ...draft,
+        libraries: [
+          ...draft.libraries,
+          { id: item.id, name: item.name, workspaceId: item.workspaceId },
+        ],
+      })
+    }
+    emit('compose')
+  } catch (failure) {
+    error.value =
+      failure instanceof Error ? failure.message : translate('knowledge.pendingCreation')
+  }
+}
 const {
   items,
   busy,
@@ -700,14 +803,20 @@ async function refreshWorkspace() {
   }
 }
 // 团队权限正在核对或没有核对成功时，不能显示成“没有权限”。
-const emptyText = computed(() => {
-  if (checkingAuthorization.value) return translate('templates.checkingAccess')
-  if (authorizationFailed.value) return translate('knowledge.permissionFailed')
-  if (!canRead.value) return translate('knowledge.readDenied')
-  if (busy.value) return translate('knowledge.loading')
-  if (listError.value) return translate('knowledge.readFailed')
-  if (query.value) return translate('knowledge.noMatch')
-  return translate('knowledge.empty')
+const emptyState = computed<EmptyStateContent>(() => {
+  if (checkingAuthorization.value)
+    return { title: translate('templates.checkingAccess'), visual: 'loading' }
+  if (authorizationFailed.value)
+    return { title: translate('knowledge.permissionFailed'), visual: 'error' }
+  if (!canRead.value) return { title: translate('knowledge.readDenied'), visual: 'locked' }
+  if (busy.value) return { title: translate('knowledge.loading'), visual: 'loading' }
+  if (listError.value) return { title: translate('knowledge.readFailed'), visual: 'error' }
+  if (query.value) return { title: translate('knowledge.noMatch'), visual: 'no-match' }
+  return {
+    title: translate('knowledge.empty'),
+    description: translate(canCreate.value ? 'knowledge.emptyStart' : 'knowledge.emptyReadOnly'),
+    visual: 'tray',
+  }
 })
 async function changeScope() {
   scopeEpoch++
@@ -764,6 +873,7 @@ function search() {
 }
 function clearSearch() {
   queryDraft.value = ''
+  document.getElementById(searchId)?.focus()
   search()
 }
 function open(id: string | null, event: Event) {

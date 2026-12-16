@@ -3,7 +3,7 @@
     :is="as"
     :class="
       cn(
-        'rounded-2xl border border-border bg-card text-card-foreground shadow-[0_2px_10px_-4px_rgba(15,23,42,0.06)]',
+        'rounded-2xl border border-border bg-card text-card-foreground shadow-[var(--shadow-card)]',
         props.class
       )
     "

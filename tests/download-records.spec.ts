@@ -3,7 +3,7 @@ import { expect, test, type Page } from '@playwright/test'
 import type { ExportDownloadItem } from '@aippt/protocol/types'
 import { publicValidator } from '@aippt/protocol/validate'
 import { draftFixture, draftIds, draftNow } from './page-draft-fixture'
-import { navigate, selectPageSize } from './navigation'
+import { checkWorkspaceFrame, navigate, selectPageSize } from './navigation'
 const uuid = (index: number) => `00000000-0000-4000-8000-${String(index).padStart(12, '0')}`
 const records: ExportDownloadItem[] = Array.from({ length: 3 }, (_, index) => ({
   id: uuid(100 + index),
@@ -114,7 +114,7 @@ async function fixture(page: Page, denied = false) {
 test('P10下载记录在空文稿页可用，搜索与游标分页独立，三档桌面列表可读', async ({ page }, info) => {
   const f = await fixture(page)
   await page.getByRole('button', { name: '下载记录', exact: true }).click()
-  await expect(page.getByRole('heading', { name: '设置与后台', exact: true })).toBeVisible()
+  await expect(page.getByRole('heading', { level: 1, name: '下载记录', exact: true })).toBeVisible()
   await expect(page.locator('.download-filename')).toHaveText(records[0].filename)
   await expect(page.locator('.download-records')).toContainText('共 3 份文件')
   await expect(page.getByRole('button', { name: '上一页', exact: true })).toBeDisabled()
@@ -124,8 +124,14 @@ test('P10下载记录在空文稿页可用，搜索与游标分页独立，三�
   await expect(
     page.getByRole('button', { name: `下载 PPTX：${records[2].filename}`, exact: true })
   ).toBeDisabled()
-  for (const width of [1440, 1920, 2560]) {
-    await page.setViewportSize({ width, height: 1000 })
+  for (const [width, height] of [
+    [1440, 800],
+    [1440, 1000],
+    [1920, 1000],
+    [2560, 1000],
+  ]) {
+    await page.setViewportSize({ width, height })
+    await checkWorkspaceFrame(page)
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
     await expect(
       page
@@ -141,7 +147,10 @@ test('P10下载记录在空文稿页可用，搜索与游标分页独立，三�
           parseFloat(getComputedStyle(node).lineHeight) * 2 + 1
       )
     ).toBe(true)
-    await page.screenshot({ path: info.outputPath(`downloads-list-${width}.png`), fullPage: true })
+    await page.screenshot({
+      path: info.outputPath(`downloads-list-${width}x${height}.png`),
+      fullPage: true,
+    })
   }
   await page.getByRole('button', { name: '上一页', exact: true }).click()
   await expect(page.locator('.download-filename')).toHaveText(records[0].filename)
@@ -157,7 +166,7 @@ test('P10下载记录在空文稿页可用，搜索与游标分页独立，三�
   await page.reload()
   await expect(page.getByLabel('搜索文件或文稿', { exact: true })).toHaveValue('不存在')
   await page
-    .getByRole('form', { name: '搜索下载记录' })
+    .getByRole('search', { name: '搜索下载记录' })
     .getByRole('button', { name: '清除搜索' })
     .click()
   await expect(page.locator('.download-filename')).toHaveCount(1)

@@ -2,6 +2,18 @@ import { createTranslator } from '../i18n'
 
 export const translate = createTranslator({
   'zh-CN': {
+    'sources.coverage': '逐页引用',
+    'sources.coverageHint': '引用数量不等于事实已核实。请核对数据和结论；封面等页面可无引用。',
+    'sources.count': '{count} 条引用',
+    'sources.none': '未附引用',
+    'scope.label': 'AI 修改范围',
+    'scope.deck': '整份文稿',
+    'scope.current': '仅当前页',
+    'scope.page': '仅第 {page} 页',
+    'scope.missing': '所选页已删除',
+    'scope.template': '换模板会影响整份文稿，请选择整份文稿或清除模板。',
+    'scope.unavailable': '请先保存画布，再选择可用页面或整份文稿。',
+    'template.tooLong': '加上换模板要求后超过 20,000 字，请缩短消息。',
     '描述创作或修改要求…': '描述创作或修改要求…',
     '描述你想创建或修改的内容。': '描述你想创建或修改的内容。',
     'summary.pages': '共 {count} 页',
@@ -447,6 +459,21 @@ export const translate = createTranslator({
     '会话请求失败，请刷新重试。': '会话请求失败，请刷新重试。',
   },
   'en-US': {
+    'sources.coverage': 'Citations by slide',
+    'sources.coverageHint':
+      'Citation counts do not verify claims. Check data and conclusions; cover slides may need no citations.',
+    'sources.count': '{count} citations',
+    'sources.none': 'No citations',
+    'scope.label': 'AI editing scope',
+    'scope.deck': 'Entire deck',
+    'scope.current': 'Current slide only',
+    'scope.page': 'Slide {page} only',
+    'scope.missing': 'Slide removed',
+    'scope.template':
+      'Changing templates affects the entire deck. Select the entire deck or clear the template.',
+    'scope.unavailable': 'Save the canvas, then select an available slide or the entire deck.',
+    'template.tooLong':
+      'Shorten your message to fit the template request within 20,000 characters.',
     '描述创作或修改要求…': 'Describe what to create or change…',
     '描述你想创建或修改的内容。': 'Describe what you want to create or change.',
     'summary.pages': 'Slides: {count}',

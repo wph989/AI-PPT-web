@@ -1,4 +1,4 @@
-import { fixtureRecoveryKey, protocolResponse } from './protocol-fixture'
+import { fixtureRecoveryKey, protocolResponse, unloadFixturePage } from './protocol-fixture'
 import { expect, test, type Page } from '@playwright/test'
 import { publicValidator } from '@aippt/protocol/validate'
 import type {
@@ -11,6 +11,9 @@ import { applyDocumentChanges } from '@aippt/protocol/operations'
 import { createHash } from 'node:crypto'
 import { draftFixture, draftIds, draftNow, hash } from './page-draft-fixture'
 import { chooseSelectOption, navigate, openConversation } from './navigation'
+
+test.afterEach(unloadFixturePage)
+
 async function fixture(
   page: Page,
   options: {
@@ -423,6 +426,9 @@ async function fixture(
       expect(publicValidator.check('OutlineRevision', data)).toEqual([])
     await route.fulfill(protocolResponse({ status, json: data }))
   })
+  await page.route(hit.url, (route) =>
+    route.fulfill({ body: imageBytes, contentType: 'image/png' })
+  )
   await page.route('**/selected-image.png', (route) =>
     route.fulfill(
       protocolResponse({
@@ -576,10 +582,15 @@ test('插图前撤权清理私密选择及本地原请求，不回退成新写�
   await search(page)
   await page.getByRole('button', { name: '选择并准备此图片' }).click()
   await chooseSelectOption(page, page, '插入页面', '第 1 页')
+  const preview = await page.locator('.image-search-panel article img').evaluateHandle((img) => img)
   f.denyInsertion()
   await page.getByRole('button', { name: '插入所选页面', exact: true }).click()
   await expect(page.getByText('当前账号没有图片检索权限。', { exact: true })).toBeVisible()
   await expect(page.getByText('森林全景', { exact: true })).toHaveCount(0)
+  // 图片失败通知可以晚于权限响应到达，保留原节点才能重放这次事件。
+  await preview.evaluate((img) => img.dispatchEvent(new Event('error')))
+  await preview.dispose()
+  expect(await page.pageErrors()).toEqual([])
   expect(f.calls.filter((call) => call.path.endsWith('/application'))).toHaveLength(0)
   expect(
     await page.evaluate(

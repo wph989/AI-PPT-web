@@ -181,7 +181,7 @@
             decoding="async"
             referrerpolicy="no-referrer"
             class="h-full w-full object-cover"
-            @error="markThumbFailed(selection.hitId)"
+            @error="markThumbFailed(selection?.hitId)"
           />
         </div>
         <strong class="block font-semibold text-foreground">{{
@@ -478,7 +478,9 @@ const targetImages = computed(() =>
 const queryInputId = useId(),
   altTextId = useId()
 const failedThumbs = ref(new Set<string>())
-function markThumbFailed(id: string) {
+function markThumbFailed(id: string | undefined) {
+  // 撤权清除选择后，迟到的图片加载失败事件可以直接忽略。
+  if (!id) return
   const next = new Set(failedThumbs.value)
   next.add(id)
   failedThumbs.value = next

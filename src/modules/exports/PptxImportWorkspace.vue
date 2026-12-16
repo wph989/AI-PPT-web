@@ -53,13 +53,15 @@
         <PptistWorkbench
           ref="workbench"
           :document="initial"
-          :disabled="busy || !!error || exporting || cloudLocked"
+          :disabled="busy || !!error || exporting || cloudLocked || confirming"
           local
           @ready="load"
+          @dirty="dirty = !busy && !error"
           @save="exportPptx"
         />
       </div>
       <CloudDeckImportPanel
+        :key="session.me?.user.id ?? 'guest'"
         :file="file"
         :model-ready="!busy && !error && !!slides.slides.length"
         :capture-normalized-model="captureNormalizedModel"
@@ -68,6 +70,12 @@
         @request-login="emit('requestLogin', $event)"
       />
     </div>
+    <DiscardLocalDialog
+      v-if="confirming"
+      @cancel="confirming = false"
+      @discard="discard"
+      @export="exportBeforeClose"
+    />
   </Dialog>
 </template>
 <script setup lang="ts">
@@ -80,14 +88,18 @@ import Alert from '@/components/ui/Alert.vue'
 import Button from '@/components/ui/Button.vue'
 import Dialog from '@/components/ui/Dialog.vue'
 import { useSlidesStore } from '@/store'
+import { createDefaultSlideTheme } from '@/store/slides'
 import PptistWorkbench from '../../PptistWorkbench.vue'
 import { documentFromPptistImport, type PptistDocument } from '../editor/pptist-adapter'
 import { useUnloadGuard } from '../shared/unload-guard'
 import CloudDeckImportPanel from './CloudDeckImportPanel.vue'
+import DiscardLocalDialog from './DiscardLocalDialog.vue'
+import { useSession } from '../identity/session'
+import { clearLocalCanvas, saveLocalCanvas } from './local-canvas'
 
 /**
  * 本地 PPTX 工作区：在浏览器里用 PPTist 打开一份外部文件，可以编辑、导出，也可以提交成云端文稿。
- * 内容只在这个窗口里，关掉就没有了——所以读取成功后 Esc 不关窗口，离开页面前浏览器会先询问。
+ * Esc 留给画布取消编辑，显式关闭时再核对是否放弃修改。
  */
 const props = defineProps<{
   file: File
@@ -110,6 +122,22 @@ const busy = ref(true),
   cloudLocked = ref(false),
   escapeHint = ref(false)
 const slides = useSlidesStore()
+const session = useSession()
+const dirty = ref(false)
+const confirming = ref(false)
+function preserve() {
+  return (
+    !!workbench.value &&
+    !busy.value &&
+    !error.value &&
+    saveLocalCanvas(
+      workbench.value.capture(),
+      props.file.name.replace(/\.pptx$/i, ''),
+      session.me?.user.id
+    )
+  )
+}
+defineExpose({ preserve })
 // 导出库只在导出时加载；本地查看和云端导入都不需要它。
 const loadExporter = async () => (await import('@/hooks/useExport')).default()
 const exporter = shallowRef<Awaited<ReturnType<typeof loadExporter>>>()
@@ -120,7 +148,7 @@ const initial: PptistDocument = {
   width: 1000,
   height: 562.5,
   slides: [],
-  theme: JSON.parse(JSON.stringify(slides.theme)),
+  theme: createDefaultSlideTheme(),
 }
 let active = true
 
@@ -181,8 +209,18 @@ function captureNormalizedModel(): DocumentModel {
   // 在用户主动提交时抓取当前画布，生成后立即随导入状态持久化，避免刷新后重算出另一份模型。
   return documentFromPptistImport(workbench.value.capture(), crypto.randomUUID())
 }
+function exportBeforeClose() {
+  confirming.value = false
+  void exportPptx()
+}
 function close() {
-  if (!closeReason.value) emit('close')
+  if (closeReason.value) return
+  if (dirty.value) confirming.value = true
+  else discard()
+}
+function discard() {
+  clearLocalCanvas()
+  emit('close')
 }
 // 画布里常用 Esc 退出文字编辑或取消选中，读取成功后不能因此关掉整个窗口并丢掉本地修改。
 // 拦在按键上，浏览器就不会发起关闭请求；只有读取失败、没有内容可丢时才让 Esc 照常关闭。
@@ -194,7 +232,7 @@ function onEscape(event: KeyboardEvent) {
   escapeHint.value = idle
 }
 // 读取失败时窗口里没有可丢的内容，离开页面不必询问。
-useUnloadGuard(() => !error.value)
+useUnloadGuard(() => cloudLocked.value || (dirty.value && !preserve()))
 onBeforeUnmount(() => {
   active = false
 })

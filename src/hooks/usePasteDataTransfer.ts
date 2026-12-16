@@ -48,7 +48,7 @@ export default () => {
       if (!isFile && dataTransferFirstItem.type === 'application/vnd.openxmlformats-officedocument.presentationml.presentation') {
         const pptxFile = dataTransferFirstItem.getAsFile()
         if (pptxFile) {
-          importPPTXFile([pptxFile])
+          void importPPTXFile(pptxFile)
           isFile = true
         }
       }

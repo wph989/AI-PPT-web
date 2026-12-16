@@ -9,11 +9,36 @@ import {
 } from '../authoring/conversation-attachments'
 import type { SourcePolicyRequest } from '../knowledge/source-policy-recovery'
 
-function validLibraries(value: { id: string; name: string }[]) {
+export interface SelectedLibrary {
+  id: string
+  name: string
+  workspaceId?: string | null
+}
+export interface SelectedTemplate {
+  versionId: string
+  workspaceId?: string
+  name?: string
+}
+function validTemplate(value?: SelectedTemplate) {
+  return (
+    value === undefined ||
+    (!!value &&
+      isUuid(value.versionId) &&
+      (value.workspaceId === undefined || isUuid(value.workspaceId)) &&
+      (value.name === undefined || typeof value.name === 'string'))
+  )
+}
+function validLibraries(value: SelectedLibrary[]) {
   return (
     Array.isArray(value) &&
     value.length <= 100 &&
-    value.every((item) => item && isUuid(item.id) && typeof item.name === 'string') &&
+    value.every(
+      (item) =>
+        item &&
+        isUuid(item.id) &&
+        typeof item.name === 'string' &&
+        (item.workspaceId === undefined || item.workspaceId === null || isUuid(item.workspaceId))
+    ) &&
     new Set(value.map((item) => item.id)).size === value.length
   )
 }
@@ -31,7 +56,8 @@ export interface TopicCreation {
   create: { key: string; body: CreateDeck }
   /** 创建前选择的确切资料版本，交接到会话后由消息发送时再次校验权限。 */
   attachments?: ConversationAttachment[]
-  libraries?: { id: string; name: string }[]
+  libraries?: SelectedLibrary[]
+  template?: SelectedTemplate
   sourceRequest?: SourcePolicyRequest
   sourceConflict?: boolean
   sourceRejected?: boolean
@@ -41,13 +67,14 @@ export const topicCreationKey = (ownerId: string) => `aippt:topic-creation:${own
 export interface WorkbenchDraft {
   topic: string
   attachments: ConversationAttachment[]
-  libraries: { id: string; name: string }[]
+  libraries: SelectedLibrary[]
+  template?: SelectedTemplate
 }
 export const workbenchDraftKey = (ownerId: string) => `aippt:workbench-draft:${ownerId}`
 /** 保存尚未提交的主题和资料选择；全部清空后不留记录。 */
 export function saveWorkbenchDraft(ownerId: string, draft: WorkbenchDraft) {
   const key = workbenchDraftKey(ownerId)
-  if (!draft.topic && !draft.attachments.length && !draft.libraries.length)
+  if (!draft.topic && !draft.attachments.length && !draft.libraries.length && !draft.template)
     recoverySession.removeItem(key)
   else recoverySession.setItem(key, JSON.stringify(draft))
 }
@@ -60,7 +87,8 @@ export function readWorkbenchDraft(ownerId: string): WorkbenchDraft | null {
     typeof value.topic !== 'string' ||
     value.topic.length > 20_000 ||
     !validAttachments(value.attachments) ||
-    !validLibraries(value.libraries)
+    !validLibraries(value.libraries) ||
+    !validTemplate(value.template)
   )
     throw new Error(translate('decks.draftReadFailed'))
   return value
@@ -77,7 +105,9 @@ export function readTopicCreation(ownerId: string): TopicCreation | null {
     value.topic.length > 20_000 ||
     !isUuid(value.create?.key) ||
     publicValidator.check('CreateDeck', value.create?.body).length ||
-    value.create.body.origin !== 'blank' ||
+    !validTemplate(value.template) ||
+    value.create.body.origin !== (value.template ? 'template' : 'blank') ||
+    value.create.body.templateVersionId !== value.template?.versionId ||
     (value.attachments !== undefined && !validAttachments(value.attachments)) ||
     (value.libraries !== undefined && !validLibraries(value.libraries)) ||
     (value.sourceConflict !== undefined && typeof value.sourceConflict !== 'boolean') ||
@@ -88,6 +118,9 @@ export function readTopicCreation(ownerId: string): TopicCreation | null {
         value.sourceRequest.version !== 1 ||
         value.sourceRequest.ownerId !== ownerId ||
         value.sourceRequest.deckId !== value.deckId ||
+        (value.sourceRequest.workspaceId !== undefined &&
+          value.sourceRequest.workspaceId !== null &&
+          !isUuid(value.sourceRequest.workspaceId)) ||
         !isUuid(value.sourceRequest.key) ||
         !/^"\d+"$/.test(value.sourceRequest.etag) ||
         publicValidator.check('SourcePolicy', value.sourceRequest.body).length)) ||
@@ -116,6 +149,9 @@ export function saveTopicCreation(value: TopicCreation) {
   recoverySession.setItem(topicCreationKey(value.ownerId), JSON.stringify(value))
 }
 export function clearTopicCreation(ownerId: string) {
-  recoverySession.removeItem(topicCreationKey(ownerId))
+  discardTopicRequest(ownerId)
   recoverySession.removeItem(workbenchDraftKey(ownerId))
+}
+export function discardTopicRequest(ownerId: string) {
+  recoverySession.removeItem(topicCreationKey(ownerId))
 }

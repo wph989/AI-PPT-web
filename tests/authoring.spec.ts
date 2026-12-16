@@ -1,9 +1,12 @@
-import { fixtureRecoveryKey, protocolResponse } from './protocol-fixture'
+import { unloadFixturePage, fixtureRecoveryKey, protocolResponse } from './protocol-fixture'
 import { expect, test } from '@playwright/test'
 import { chooseSelectOption, navigate, openConversation } from './navigation'
 import { publicValidator } from '@aippt/protocol/validate'
 import { draftFixture, draftIds } from './page-draft-fixture'
 import { captureLanguageLayouts, setLanguage } from './language'
+
+test.afterEach(unloadFixturePage)
+
 const id = '00000000-0000-4000-8000-000000000001',
   pageId = '00000000-0000-4000-8000-000000000002',
   taskId = '00000000-0000-4000-8000-000000000003',
@@ -226,6 +229,10 @@ for (const workspaceId of [undefined, '00000000-0000-4000-8000-000000000099'])
       }
       if (path === `/decks/${id}/plans/1`)
         expect(route.request().headers()['x-workspace-id']).toBe(workspaceId)
+      if (path === `/decks/${id}/proposals`) {
+        await route.fulfill(protocolResponse({ json: list([]) }))
+        return
+      }
       if (path === `/decks/${id}/brief` || path === `/decks/${id}/outline`) {
         const isBrief = path.endsWith('/brief')
         const revision = {

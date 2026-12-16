@@ -2,10 +2,7 @@
   <section class="public-showcase space-y-5" aria-labelledby="library-title">
     <div class="flex flex-wrap items-end justify-between gap-4">
       <div class="space-y-1">
-        <h2
-          id="library-title"
-          class="text-[21px] font-semibold tracking-[-0.015em] text-foreground"
-        >
+        <h2 id="library-title" class="workspace-section-title">
           {{ translate('workbench.showcaseTitle') }}
         </h2>
         <p class="text-sm text-muted-foreground">
@@ -31,6 +28,13 @@
       </div>
     </Alert>
 
+    <EmptyState
+      v-else-if="!cards.length"
+      visual="tray"
+      role="status"
+      :title="translate('workbench.showcaseEmpty')"
+      :description="translate('workbench.showcaseStart')"
+    />
     <ul v-else class="grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-4">
       <li
         v-for="item in cards"
@@ -59,15 +63,12 @@
 
         <div class="resource-card-body flex flex-1 flex-col justify-between gap-3 p-4">
           <div class="space-y-1.5">
-            <div class="flex items-center justify-between gap-2">
+            <div class="flex items-center gap-2">
               <Badge tone="brand" effect="outline">{{ item.deck.category }}</Badge>
-              <span class="text-xs text-muted-foreground tabular-nums">
-                {{ translate('workbench.showcasePages', { count: item.deck.slideCount }) }}
-              </span>
+              <h3 class="text-[15px] font-semibold leading-snug text-foreground line-clamp-1">
+                {{ item.deck.title }}
+              </h3>
             </div>
-            <h3 class="text-[15px] font-semibold leading-snug text-foreground line-clamp-1">
-              {{ item.deck.title }}
-            </h3>
             <p class="text-xs leading-relaxed text-muted-foreground line-clamp-2">
               {{ item.deck.summary }}
             </p>
@@ -76,19 +77,20 @@
           <div class="flex flex-wrap items-center gap-2 pt-2 border-t border-border/60">
             <Button
               size="sm"
+              variant="outline"
               class="flex-1"
               @click="openLocal(item, $event.currentTarget as HTMLElement)"
             >
               {{ translate('workbench.showcaseOpenLocal') }}
             </Button>
             <Button
-              variant="outline"
+              variant="ghost"
               size="sm"
               @click="
                 emit('requestLogin', {
                   trigger: $event.currentTarget as HTMLElement,
                   intentSummary: `登录后可基于“${item.deck.title}”结构发起 AI 创作并保存至云端。`,
-                  preservedTopic: `请参考《${item.deck.title}》的结构，帮我撰写一份主题演示文稿`,
+                  preservedTopic: showcaseTopic(item.deck),
                 })
               "
             >
@@ -110,7 +112,18 @@ import ProposalPreviewSlide from '../authoring/ProposalPreviewSlide.vue'
 import { toPptistDocument, type PptistDocument } from '../editor/pptist-adapter'
 import { api } from '../shared/api'
 import AppIcon from '../ui/AppIcon.vue'
+import EmptyState from '@/components/ui/EmptyState.vue'
 import { useLocale } from './messages'
+import { pageTexts } from '../authoring/page-text'
+
+function showcaseTopic(deck: PublicShowcaseDeck) {
+  const outline = [...pageTexts(deck.document).values()]
+    .map((text) => text.trim().split('\n')[0]?.slice(0, 100))
+    .filter(Boolean)
+  return [`请参考《${deck.title}》的结构，帮我撰写一份主题演示文稿`, ...outline]
+    .join('\n')
+    .slice(0, 20000)
+}
 
 interface ShowcaseCard {
   deck: PublicShowcaseDeck

@@ -2,6 +2,10 @@ import { createTranslator, useLocale as useBaseLocale } from '../i18n'
 
 export const translate = createTranslator({
   'zh-CN': {
+    'knowledge.compose': '用此库创作',
+    'knowledge.emptyForCreation': '请先添加并启用资料。',
+    'knowledge.pendingCreation': '请先回到工作台核对上次创建的结果。',
+    'knowledge.limitForCreation': '已选 100 个知识库，请回到工作台调整。',
     'knowledge.detail.versionActions': '版本操作',
     'knowledge.moreActions': '{name}的更多操作',
     'knowledge.detail.noDocuments': '暂无资料',
@@ -373,6 +377,7 @@ export const translate = createTranslator({
     'knowledge.detail.refreshSources': '刷新资料',
     'knowledge.detail.refreshSourcePermission': '需要资料读取权限才能刷新资料',
     'knowledge.detail.clearFilters': '清除筛选',
+    'knowledge.detail.showAllSources': '查看全部资料',
     'knowledge.detail.selectPageSources': '选择本页全部资料',
     'knowledge.detail.source': '资料',
     'knowledge.detail.actions': '操作',
@@ -642,6 +647,10 @@ export const translate = createTranslator({
     '· 片段': '· 片段',
   },
   'en-US': {
+    'knowledge.compose': 'Create with library',
+    'knowledge.emptyForCreation': 'Add and enable a source first.',
+    'knowledge.pendingCreation': 'Check your last creation request in the workspace first.',
+    'knowledge.limitForCreation': '100 libraries selected. Adjust the selection in your workspace.',
     'knowledge.detail.versionActions': 'Version actions',
     'knowledge.moreActions': 'More actions for {name}',
     'knowledge.detail.noDocuments': 'No documents',
@@ -1067,6 +1076,7 @@ export const translate = createTranslator({
     'knowledge.detail.refreshSources': 'Refresh documents',
     'knowledge.detail.refreshSourcePermission': 'Document read permission is required to refresh.',
     'knowledge.detail.clearFilters': 'Clear filters',
+    'knowledge.detail.showAllSources': 'Show all documents',
     'knowledge.detail.selectPageSources': 'Select all documents on this page',
     'knowledge.detail.source': 'Document',
     'knowledge.detail.actions': 'Actions',

@@ -1,6 +1,7 @@
 <template>
   <footer
-    class="cursor-pager flex flex-wrap items-center justify-between gap-4 pt-5 text-sm text-muted-foreground"
+    v-if="count > 0 || page > 1 || hasNext"
+    class="cursor-pager flex flex-wrap items-center justify-end gap-x-6 gap-y-3 border-t border-border pt-4 text-sm text-muted-foreground"
   >
     <span class="cursor-pager-summary tabular-nums">
       {{ translate('pager.page', { page }) }} ·

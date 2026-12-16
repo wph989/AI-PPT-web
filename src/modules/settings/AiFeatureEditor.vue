@@ -31,67 +31,17 @@
     <Alert v-if="notice" tone="info" live-role="status" class="my-0">{{ notice }}</Alert>
 
     <template v-if="current">
-      <div class="flex flex-wrap items-center gap-3 text-xs text-muted-foreground">
+      <div
+        class="flex flex-wrap items-center gap-3 rounded-xl bg-accent p-4 text-sm text-foreground"
+      >
+        <strong class="text-base">{{
+          primaryModel
+            ? translate('feature.primary', { name: primaryModel.modelName })
+            : translate('feature.noPrimary')
+        }}</strong>
         <Badge tone="brand">{{ translate('已保存 v') }}{{ current.revision }}</Badge>
         <span>{{ current.bindings.length }} {{ translate('个候选模型') }}</span>
       </div>
-
-      <form
-        class="feature-budget grid items-end gap-x-4 gap-y-3 rounded-xl border border-border bg-background/70 p-4 sm:grid-cols-[minmax(0,1fr)_auto]"
-        @submit.prevent="saveBudget"
-      >
-        <h3 class="sr-only">{{ translate('调用上限') }}</h3>
-        <fieldset
-          class="grid gap-4 border-0 p-0 m-0 sm:grid-cols-2"
-          :disabled="locked || !canManage"
-        >
-          <FormField
-            class="grid gap-1.5"
-            :id="failoverId"
-            :label="translate('最多尝试不同可用候选')"
-          >
-            <Input
-              :id="failoverId"
-              :model-value="budget.failoverLimit ?? ''"
-              size="sm"
-              class="max-w-[160px]"
-              type="number"
-              min="1"
-              :max="maxBindings"
-              required
-              :disabled="locked || !canManage"
-              @update:model-value="updateBudgetNumber('failoverLimit', $event)"
-            />
-          </FormField>
-          <FormField
-            v-if="!isAuthoring"
-            class="grid gap-1.5"
-            :id="totalReqId"
-            :label="translate('逻辑调用请求总上限')"
-          >
-            <Input
-              :id="totalReqId"
-              :model-value="budget.maxTotalRequests ?? ''"
-              size="sm"
-              class="max-w-[160px]"
-              type="number"
-              min="1"
-              max="20"
-              required
-              :disabled="locked || !canManage"
-              @update:model-value="updateBudgetNumber('maxTotalRequests', $event)"
-            />
-          </FormField>
-        </fieldset>
-        <div v-if="canManage" class="flex justify-end">
-          <Button size="sm" type="submit" :disabled="locked || !etag" :title="saveTitle">
-            {{ translate('保存调用上限') }}
-          </Button>
-        </div>
-        <p class="text-supporting text-muted-foreground sm:col-span-2">
-          {{ translate('更改用于新任务。') }}
-        </p>
-      </form>
 
       <form class="feature-bindings space-y-4 pt-2" @submit.prevent="saveBindings">
         <div class="space-y-1">
@@ -108,6 +58,7 @@
           <FeatureBindingList v-model="draftBindings" />
           <FeatureModelPicker
             v-if="canManage"
+            :require-tools="isAuthoring"
             :kind="modelKind"
             :workspace-id="workspaceId"
             :taken="takenIds"
@@ -170,6 +121,63 @@
             translate('当前仅可查看绑定。')
           }}</span>
         </div>
+      </form>
+
+      <form
+        class="feature-budget grid items-end gap-x-4 gap-y-3 rounded-xl border border-border bg-background/70 p-4 sm:grid-cols-[minmax(0,1fr)_auto]"
+        @submit.prevent="saveBudget"
+      >
+        <h3 class="sr-only">{{ translate('调用上限') }}</h3>
+        <fieldset
+          class="grid gap-4 border-0 p-0 m-0 sm:grid-cols-2"
+          :disabled="locked || !canManage"
+        >
+          <FormField
+            class="grid gap-1.5"
+            :id="failoverId"
+            :label="translate('最多尝试不同可用候选')"
+          >
+            <Input
+              :id="failoverId"
+              :model-value="budget.failoverLimit ?? ''"
+              size="sm"
+              class="max-w-[160px]"
+              type="number"
+              min="1"
+              :max="maxBindings"
+              required
+              :disabled="locked || !canManage"
+              @update:model-value="updateBudgetNumber('failoverLimit', $event)"
+            />
+          </FormField>
+          <FormField
+            v-if="!isAuthoring"
+            class="grid gap-1.5"
+            :id="totalReqId"
+            :label="translate('逻辑调用请求总上限')"
+          >
+            <Input
+              :id="totalReqId"
+              :model-value="budget.maxTotalRequests ?? ''"
+              size="sm"
+              class="max-w-[160px]"
+              type="number"
+              min="1"
+              max="20"
+              required
+              :disabled="locked || !canManage"
+              @update:model-value="updateBudgetNumber('maxTotalRequests', $event)"
+            />
+          </FormField>
+        </fieldset>
+        <div v-if="canManage" class="flex justify-end">
+          <Button size="sm" type="submit" :disabled="locked || !etag" :title="saveTitle">
+            {{ translate('保存调用上限') }}
+          </Button>
+        </div>
+        <p class="text-supporting text-muted-foreground sm:col-span-2">
+          {{ translate('更改用于新任务。') }}
+        </p>
       </form>
 
       <p
@@ -247,6 +255,9 @@ type Command =
 const maxBindings = 10
 // 整稿创作的请求总量由“Agent 预算”管，这里不设。
 const isAuthoring = props.featureKey === 'conversation'
+const primaryModel = computed(() =>
+  current.value?.bindings.find((binding) => binding.availability === 'available')
+)
 const modelKind: AiModel['kind'] =
   props.featureKey === 'embedding'
     ? 'embedding'

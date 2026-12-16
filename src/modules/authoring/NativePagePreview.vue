@@ -2,7 +2,7 @@
   <div
     ref="container"
     class="native-preview"
-    :style="{ height: scaledHeight + 'px' }"
+    :style="{ aspectRatio: `${page.width} / ${page.height}` }"
     role="img"
     :aria-label="label"
   >
@@ -39,7 +39,6 @@ const container = ref<HTMLElement | null>(null),
 const scale = computed(() => available.value / props.page.width)
 // 资料页签隐藏时没有可用布局；容器重新显示后再触发PNG生成，避免依赖下一轮接口轮询。
 const ready = computed(() => available.value > 0)
-const scaledHeight = computed(() => props.page.height * scale.value)
 const background = computed(() =>
   props.page.slide.background?.type === 'solid' ? props.page.slide.background.color : '#ffffff'
 )

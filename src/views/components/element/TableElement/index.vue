@@ -92,48 +92,36 @@ const startEdit = () => {
   if (!props.elementInfo.lock) editable.value = true
 }
 
-// 监听表格元素的尺寸变化，当高度变化时，更新高度到vuex
-// 如果高度变化时正处在缩放操作中，则等待缩放操作结束后再更新
-const realHeightCache = ref(-1)
+// 同一轮尺寸通知中写回画布会触发二次排版。下一帧只应用最后一次测量，缩放期间留到松手。
+let heightFrame = 0
+let measuredHeight: number | undefined
 
-watch(isScaling, () => {
-  if (handleElementId.value !== props.elementInfo.id) return
-
-  if (isScaling.value) editable.value = false
-
-  if (!isScaling.value && realHeightCache.value !== -1) {
-    slidesStore.updateElement({
-      id: props.elementInfo.id,
-      props: { height: realHeightCache.value },
-    })
-    realHeightCache.value = -1
-  }
-})
-
-const updateTableElementHeight = (entries: ResizeObserverEntry[]) => {
-  const contentRect = entries[0].contentRect
-  if (!elementRef.value) return
-
-  const realHeight = contentRect.height
-
-  if (props.elementInfo.height !== realHeight) {
-    if (!isScaling.value) {
-      slidesStore.updateElement({
-        id: props.elementInfo.id,
-        props: { height: realHeight },
-      })
-    }
-    else realHeightCache.value = realHeight
-  }
+const applyTableHeight = () => {
+  heightFrame = 0
+  if (isScaling.value || measuredHeight === undefined) return
+  const height = measuredHeight
+  measuredHeight = undefined
+  if (!elementRef.value?.isConnected || props.elementInfo.height === height) return
+  slidesStore.updateElement({ id: props.elementInfo.id, props: { height } })
 }
 
-const resizeObserver = new ResizeObserver(updateTableElementHeight)
+watch(isScaling, () => {
+  if (isScaling.value && handleElementId.value === props.elementInfo.id) editable.value = false
+  if (!isScaling.value && !heightFrame) applyTableHeight()
+})
+
+const resizeObserver = new ResizeObserver(([entry]) => {
+  // 隐藏画布的零尺寸不属于表格内容。
+  measuredHeight = entry.contentRect.height || undefined
+  if (!heightFrame && !isScaling.value) heightFrame = requestAnimationFrame(applyTableHeight)
+})
 
 onMounted(() => {
   if (elementRef.value) resizeObserver.observe(elementRef.value)
 })
 onUnmounted(() => {
-  if (elementRef.value) resizeObserver.unobserve(elementRef.value)
+  resizeObserver.disconnect()
+  cancelAnimationFrame(heightFrame)
 })
 
 // 更新表格内容数据

@@ -224,11 +224,11 @@ test('只读权限禁止新建和元数据动作，退出清理待核对请求',
   const f = await fixture(page, { denied: true })
   await navigate(page, '我的演示文稿')
   const createButton = page.getByRole('button', { name: '空白文稿', exact: true })
+  const permissionHint = '当前账号没有创建文稿的权限，请联系工作区管理员。'
   await expect(createButton).toBeDisabled()
-  await expect(createButton).toHaveAttribute(
-    'title',
-    '当前账号没有创建文稿的权限，请联系工作区管理员。'
-  )
+  await expect(createButton).toHaveAccessibleDescription(permissionHint)
+  await expect(page.getByText(permissionHint, { exact: true })).toBeVisible()
+  await expect(page.getByRole('button', { name: '导入 PPTX', exact: true })).toBeEnabled()
   await page.locator('.deck-card .row-menu-trigger').click()
   for (const name of ['重命名', '收藏', '归档'])
     await expect(page.getByRole('menuitem', { name, exact: true })).toBeDisabled()

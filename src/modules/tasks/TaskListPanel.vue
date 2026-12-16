@@ -4,115 +4,104 @@
     :aria-label="translate('task.label.taskList')"
     :aria-busy="list.busy"
   >
-    <header class="flex flex-wrap items-center justify-between gap-4">
-      <div>
-        <h2 id="tasks-heading" class="sr-only" tabindex="-1">
-          {{ translate('task.label.taskList') }}
-        </h2>
+    <PageHeader id="tasks-heading" tag="h2" :title="translate('task.label.taskList')">
+      <template #summary>
         <p class="text-sm text-muted-foreground">
           {{ translate('task.label.loadedCount', { count: list.items.length }) }}
         </p>
-      </div>
-      <div class="flex items-center gap-2">
+      </template>
+      <template #actions>
         <ToggleGroup
           v-model="layout"
           :items="layoutOptions"
           :label="translate('task.label.layout')"
         />
-        <Button variant="outline" size="sm" :disabled="list.busy || !canRead" @click="list.refresh">
+        <Button variant="ghost" size="sm" :disabled="list.busy || !canRead" @click="list.refresh">
+          <RefreshCw class="size-4" aria-hidden="true" />
           {{ translate('task.label.refresh') }}
         </Button>
-      </div>
-    </header>
-    <form
-      class="space-y-3 rounded-2xl border border-border bg-card p-4 shadow-[0_2px_10px_-4px_rgba(15,23,42,0.06)]"
-      @submit.prevent="list.search(draft)"
-    >
+      </template>
+    </PageHeader>
+    <form role="search" class="space-y-3" @submit.prevent="list.search(draft)">
       <!-- 读取途中不置灰：回车查询后焦点留在输入框里，期间改了条件会在读完后按最新的再读一次。 -->
-      <fieldset :disabled="!canRead" class="flex flex-wrap items-end gap-3">
-        <FormField
-          class="min-w-[220px] max-w-[360px] flex-[2]"
+      <fieldset :disabled="!canRead" class="workspace-toolbar">
+        <label class="sr-only" :for="searchId">{{ translate('task.label.search') }}</label>
+        <SearchField
           :id="searchId"
-          :label="translate('task.label.search')"
+          v-model="draft.query"
+          :disabled="!canRead"
+          :placeholder="translate('task.label.searchPlaceholder')"
+          maxlength="200"
+        />
+        <Select
+          v-model="draft.state"
+          :aria-label="translate('task.label.status')"
+          :disabled="!canRead"
+          :options="stateOptions"
+          class="w-36"
+        />
+        <Select
+          v-model="draft.capability"
+          :aria-label="translate('task.label.type')"
+          :disabled="!canRead"
+          :options="capabilityOptions"
+          class="w-44"
+        />
+        <Button
+          variant="outline"
+          class="min-h-10"
+          :aria-expanded="advancedOpen"
+          :aria-controls="advancedId"
+          @click="advancedOpen = !advancedOpen"
         >
-          <Input
-            :id="searchId"
-            v-model="draft.query"
-            :disabled="!canRead"
-            clearable
-            :placeholder="translate('task.label.searchPlaceholder')"
-            maxlength="200"
-          />
-        </FormField>
-        <FormField class="w-40" :id="stateId" :label="translate('task.label.status')">
-          <Select
-            :id="stateId"
-            v-model="draft.state"
-            :disabled="!canRead"
-            :options="stateOptions"
-            :placeholder="translate('task.label.allStates')"
-            class="w-full"
-          />
-        </FormField>
-        <FormField class="w-44" :id="capabilityId" :label="translate('task.label.type')">
-          <Select
-            :id="capabilityId"
-            v-model="draft.capability"
-            :disabled="!canRead"
-            :options="capabilityOptions"
-            :placeholder="translate('task.label.allTypes')"
-            class="w-full"
-          />
-        </FormField>
-        <Button type="submit" variant="secondary">{{ translate('task.label.query') }}</Button>
-        <Button v-if="hasInput || list.filtered" variant="outline" @click="clearFilters">
-          {{ translate('task.label.clear') }}
-        </Button>
-      </fieldset>
-      <Accordion v-model="advancedOpen">
-        <AccordionItem
-          value="advanced"
-          :title="
+          <SlidersHorizontal class="size-4" aria-hidden="true" />
+          {{
             translate(
               draft.queueId || draft.from || draft.to
                 ? 'task.label.moreFiltersSet'
                 : 'task.label.moreFilters'
             )
-          "
-        >
-          <div class="space-y-3">
-            <div class="flex flex-wrap items-end gap-3">
-              <FormField
-                class="min-w-[160px] flex-1"
+          }}
+          <ChevronDown class="size-4" :class="{ 'rotate-180': advancedOpen }" aria-hidden="true" />
+        </Button>
+        <Button type="submit" class="min-h-10">{{ translate('task.label.query') }}</Button>
+        <Button v-if="hasInput || list.filtered" variant="ghost" @click="clearFilters">
+          {{ translate('task.label.clear') }}
+        </Button>
+      </fieldset>
+      <div
+        v-show="advancedOpen"
+        :id="advancedId"
+        class="rounded-xl border border-border bg-card p-4"
+      >
+        <div class="space-y-3">
+          <div class="flex flex-wrap items-end gap-3">
+            <FormField
+              class="min-w-[160px] flex-1"
+              :id="queueId"
+              :label="translate('task.label.queue')"
+            >
+              <Input
                 :id="queueId"
-                :label="translate('task.label.queue')"
-              >
-                <Input
-                  :id="queueId"
-                  v-model="draft.queueId"
-                  :disabled="!canRead"
-                  :placeholder="translate('task.label.allQueues')"
-                />
-              </FormField>
-              <FormField
-                class="min-w-[160px] flex-1"
-                :id="fromId"
-                :label="translate('task.label.from')"
-              >
-                <Input :id="fromId" v-model="draft.from" :disabled="!canRead" type="date" />
-              </FormField>
-              <FormField
-                class="min-w-[160px] flex-1"
-                :id="toId"
-                :label="translate('task.label.to')"
-              >
-                <Input :id="toId" v-model="draft.to" :disabled="!canRead" type="date" />
-              </FormField>
-            </div>
-            <p class="text-xs text-muted-foreground">{{ translate('task.label.dateHint') }}</p>
+                v-model="draft.queueId"
+                :disabled="!canRead"
+                :placeholder="translate('task.label.allQueues')"
+              />
+            </FormField>
+            <FormField
+              class="min-w-[160px] flex-1"
+              :id="fromId"
+              :label="translate('task.label.from')"
+            >
+              <Input :id="fromId" v-model="draft.from" :disabled="!canRead" type="date" />
+            </FormField>
+            <FormField class="min-w-[160px] flex-1" :id="toId" :label="translate('task.label.to')">
+              <Input :id="toId" v-model="draft.to" :disabled="!canRead" type="date" />
+            </FormField>
           </div>
-        </AccordionItem>
-      </Accordion>
+          <p class="text-xs text-muted-foreground">{{ translate('task.label.dateHint') }}</p>
+        </div>
+      </div>
     </form>
     <Alert v-if="list.filterError" tone="error">{{ list.filterError }}</Alert>
     <p v-if="list.busy" class="text-sm text-muted-foreground" role="status">
@@ -122,14 +111,16 @@
       {{ list.error }}{{ list.items.length ? translate('task.label.staleSnapshot') : '' }}
     </Alert>
     <Card v-if="list.items.length && layout === 'list'" class="overflow-hidden">
-      <Table class="task-table rounded-none border-0">
+      <Table class="task-table rounded-none border-0" :label="translate('task.label.taskTable')">
         <TableHeader>
           <TableRow>
-            <TableHead class="min-w-[180px]">{{ translate('task.label.task') }}</TableHead>
-            <TableHead class="min-w-[120px]">{{ translate('task.label.status') }}</TableHead>
+            <TableHead class="min-w-[150px]">{{ translate('task.label.task') }}</TableHead>
+            <TableHead class="min-w-[105px]">{{ translate('task.label.status') }}</TableHead>
             <TableHead class="min-w-[180px]">{{ translate('task.label.progress') }}</TableHead>
             <TableHead class="min-w-[160px]">{{ translate('task.label.created') }}</TableHead>
-            <TableHead class="min-w-[200px]">{{ translate('task.label.actions') }}</TableHead>
+            <TableHead class="w-px whitespace-nowrap text-right">{{
+              translate('task.label.actions')
+            }}</TableHead>
           </TableRow>
         </TableHeader>
         <TableBody>
@@ -159,7 +150,7 @@
             <TableCell class="whitespace-nowrap text-muted-foreground tabular-nums">
               {{ formatDateTime(task.createdAt) }}
             </TableCell>
-            <TableCell class="whitespace-nowrap">
+            <TableCell class="whitespace-nowrap [&>div]:flex-nowrap [&>div]:justify-end">
               <TaskRowActions
                 :task="task"
                 :control-reason="controlReason(task)"
@@ -197,7 +188,18 @@
         </div>
       </Card>
     </div>
-    <EmptyState v-else-if="!list.busy && !list.error" :title="emptyText" />
+    <EmptyState
+      v-else-if="!list.busy && !list.error"
+      :title="emptyText"
+      :visual="!canRead ? 'locked' : list.filtered ? 'no-match' : 'tray'"
+      :description="canRead && !list.filtered ? translate('task.label.emptyHint') : undefined"
+    >
+      <template v-if="canRead && list.filtered" #actions>
+        <Button variant="outline" @click="clearFilters">{{
+          translate('task.label.showAll')
+        }}</Button>
+      </template>
+    </EmptyState>
     <CursorPager
       id="task-page-size"
       :page="list.pageIndex + 1"
@@ -216,8 +218,8 @@
 import FormField from '@/components/ui/FormField.vue'
 import { computed, reactive, ref, useId } from 'vue'
 import type { Task, TaskAction } from '@aippt/protocol/types'
-import Accordion from '@/components/ui/Accordion.vue'
-import AccordionItem from '@/components/ui/AccordionItem.vue'
+import { ChevronDown, RefreshCw, SlidersHorizontal } from '@lucide/vue'
+import SearchField from '@/components/ui/SearchField.vue'
 import Alert from '@/components/ui/Alert.vue'
 import Badge from '@/components/ui/Badge.vue'
 import Button from '@/components/ui/Button.vue'
@@ -234,6 +236,7 @@ import TableRow from '@/components/ui/TableRow.vue'
 import ToggleGroup from '@/components/ui/ToggleGroup.vue'
 import { formatDateTime } from '../shared/format'
 import CursorPager from '../ui/CursorPager.vue'
+import PageHeader from '../ui/PageHeader.vue'
 import {
   taskCapabilityLabel,
   taskCapabilityLabels,
@@ -262,8 +265,7 @@ const emit = defineEmits<{
 }>()
 
 const searchId = useId(),
-  stateId = useId(),
-  capabilityId = useId(),
+  advancedId = useId(),
   queueId = useId(),
   fromId = useId(),
   toId = useId()
@@ -273,7 +275,7 @@ const layoutOptions = computed(() => [
   { value: 'list', label: translate('task.label.list') },
   { value: 'cards', label: translate('task.label.cards') },
 ])
-const advancedOpen = ref<string[]>([])
+const advancedOpen = ref(false)
 const stateOptions = computed(() => [
   { label: translate('task.label.allStates'), value: '' },
   ...Object.entries(taskStateLabels).map(([value, label]) => ({ value, label })),
@@ -287,7 +289,7 @@ const draft = reactive(noTaskFilters())
 const hasInput = computed(() => Object.values(draft).some(Boolean))
 const emptyText = computed(() => {
   if (!props.canRead) return translate('task.label.readDenied')
-  return translate('task.label.filterEmpty')
+  return translate(props.list.filtered ? 'task.label.filterEmpty' : 'task.label.empty')
 })
 
 const progressText = (task: Task) =>
@@ -297,6 +299,7 @@ const progressText = (task: Task) =>
   })
 function clearFilters() {
   Object.assign(draft, noTaskFilters())
+  document.getElementById(searchId)?.focus()
   props.list.search(draft)
 }
 function open(task: Task, event: MouseEvent, intent?: TaskAction) {

@@ -73,6 +73,29 @@ function textDraft(
 }
 
 describe('新页文字转换', () => {
+  it('仅给出数值宽高的 SVG 与同尺寸零原点 viewBox 生成相同的可编辑对象', () => {
+    const svg = defaultSvg.replace('viewBox="0 0 1440 810"', 'width="1440" height="810"')
+    const expected = convertPageDraft(textDraft())
+    const result = convertPageDraft(textDraft({ svg }))
+    expect(result.page).toEqual(expected.page)
+    expect(result.slide.elements[0].type).toBe('text')
+  })
+
+  it('缺尺寸、比例错误或显式视区无效时拒绝猜测页面尺寸', () => {
+    for (const attributes of [
+      'width="1440"',
+      'height="810"',
+      'width="100%" height="810"',
+      'width="1440" height="800"',
+      'width="NaN" height="810"',
+      'width="1440" height="810" viewBox=""',
+      'width="1440" height="810" viewBox="0 0 720 0"',
+    ]) {
+      const svg = defaultSvg.replace('viewBox="0 0 1440 810"', attributes)
+      expect(() => convertPageDraft(textDraft({ svg })), attributes).toThrow(PageConversionError)
+    }
+  })
+
   it('按SVG锚点生成原生文本框，语义字号保持页面空间值', () => {
     const draft = textDraft()
     const element = draft.semanticPage.elements[0]

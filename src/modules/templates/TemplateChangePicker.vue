@@ -15,7 +15,11 @@
             tabindex="-1"
             class="text-lg font-semibold text-foreground focus:outline-none"
           >
-            {{ translate('templates.detail.chooseReplacement') }}
+            {{
+              translate(
+                creating ? 'templates.detail.chooseInitial' : 'templates.detail.chooseReplacement'
+              )
+            }}
           </DialogTitle>
         </div>
         <Button
@@ -34,7 +38,7 @@
       <div class="min-h-0 flex-1 overflow-y-auto pr-1">
         <TemplateCatalog
           ref="catalog"
-          selection-mode="change"
+          :selection-mode="creating ? 'initial' : 'change'"
           @start="select"
           @locked="locked = $event"
         />
@@ -53,10 +57,10 @@ import Dialog from '@/components/ui/Dialog.vue'
 import TemplateCatalog from './TemplateCatalog.vue'
 
 /** 给当前文稿换模板时的选择窗口：在窗口里浏览模板库，选定一个确切版本。 */
-defineProps<{ trigger: HTMLElement | null }>()
+defineProps<{ trigger: HTMLElement | null; creating?: boolean }>()
 const emit = defineEmits<{
   close: []
-  selected: [versionId: string, workspaceId: string | undefined]
+  selected: [versionId: string, workspaceId: string | undefined, name?: string]
 }>()
 const catalog = ref<InstanceType<typeof TemplateCatalog>>(),
   locked = ref(false)
@@ -69,7 +73,12 @@ function closeByEscape() {
   // 预览里的编辑画布用 Esc 取消对象选择；预览打开时 Esc 不关窗，改用“关闭”按钮。
   if (!catalog.value?.previewing()) close()
 }
-function select(versionId: string, _trigger: HTMLElement, workspaceId: string | undefined) {
-  emit('selected', versionId, workspaceId)
+function select(
+  versionId: string,
+  _trigger: HTMLElement,
+  workspaceId: string | undefined,
+  name?: string
+) {
+  emit('selected', versionId, workspaceId, name)
 }
 </script>

@@ -145,7 +145,8 @@ const popoverVisible = ref(false)
 const listId = `select-${useId()}`
 const activeIndex = ref(-1)
 function onKeydown(event: KeyboardEvent) {
-  if (event.key === 'Escape') {
+  // 收起后让下一次 Escape 交给父弹层，键盘用户才能逐层退出并恢复焦点。
+  if (event.key === 'Escape' && popoverVisible.value) {
     event.preventDefault()
     event.stopPropagation()
     popoverVisible.value = false

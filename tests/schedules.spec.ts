@@ -1,8 +1,10 @@
-import { fixtureRecoveryKey, protocolResponse } from './protocol-fixture'
+import { fixtureRecoveryKey, protocolResponse, unloadFixturePage } from './protocol-fixture'
 import { chooseSelectOption, navigate } from './navigation'
 import { expect, test, type Page, type Route } from '@playwright/test'
 import { draftFixture } from './page-draft-fixture'
 import { checkDesktopDialog } from './desktop-dialog'
+
+test.afterEach(unloadFixturePage)
 const now = '2026-10-09T00:00:00Z'
 const id = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`
 const rule = {

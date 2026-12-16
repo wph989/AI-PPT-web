@@ -1,7 +1,9 @@
-import { protocolResponse } from './protocol-fixture'
+import { protocolResponse, unloadFixturePage } from './protocol-fixture'
 import { expect, test } from '@playwright/test'
 import { draftFixture, draftIds, draftNow } from './page-draft-fixture'
 import { chooseSelectOption, navigate, openConversation } from './navigation'
+
+test.afterEach(unloadFixturePage)
 
 test('等待浏览器转换的任务可直接打开关联文稿', async ({ page }, info) => {
   const { task, workspace } = draftFixture()
@@ -223,7 +225,7 @@ test('团队管理员按名称检索候选，跨团队迟到响应不能回填',
   })
   await page.goto('/')
   await navigate(page, '管理设置')
-  await page.getByRole('button', { name: /^产品团队/ }).click()
+  await expect(page.getByRole('heading', { name: '产品团队 · 成员' })).toBeVisible()
   await page.getByRole('button', { name: '＋ 添加团队成员', exact: true }).click()
   await page.getByLabel('查找账号').fill('候选')
   await page.getByRole('button', { name: '查找', exact: true }).click()
@@ -240,7 +242,7 @@ test('团队管理员按名称检索候选，跨团队迟到响应不能回填',
   })
   await page.getByRole('button', { name: '查找', exact: true }).click()
   await expect.poll(() => requests.length).toBe(2)
-  await page.getByRole('button', { name: /^另一个团队/ }).click()
+  await chooseSelectOption(page, page, '切换团队', /^另一个团队/)
   release()
   await page.getByRole('button', { name: '＋ 添加团队成员', exact: true }).click()
   await expect(page.getByRole('combobox', { name: '选择已有账号' })).toContainText('请选择账号')

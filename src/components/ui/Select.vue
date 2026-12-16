@@ -26,7 +26,7 @@
       <SelectContent
         position="popper"
         :side-offset="6"
-        class="studio-popover z-[60] min-w-[var(--reka-select-trigger-width)] max-h-72 overflow-hidden rounded-xl border border-border bg-popover p-1 text-popover-foreground shadow-[0_4px_20px_rgba(0,0,0,0.06),0_1px_3px_rgba(0,0,0,0.04)]"
+        class="select-content studio-popover z-[60] max-h-72 overflow-hidden rounded-xl border border-border bg-popover p-1 text-popover-foreground shadow-[0_4px_20px_rgba(0,0,0,0.06),0_1px_3px_rgba(0,0,0,0.04)]"
       >
         <SelectViewport class="p-0.5">
           <SelectItem
@@ -141,3 +141,9 @@ defineExpose({
   },
 })
 </script>
+<style scoped>
+.select-content {
+  /* 浮层定位会反复测量自身宽度，向上取整可消除亚像素抖动并保持下拉不窄于触发器。 */
+  min-width: round(up, var(--reka-select-trigger-width), 1px);
+}
+</style>

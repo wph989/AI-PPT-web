@@ -21,6 +21,7 @@ interface MessageSendingOptions {
   active(): boolean
   canRead(): boolean
   canWrite(): boolean
+  editorUnsettled(): boolean
   canReadTasks(): boolean
   /** 工作区读取的代次；失效后的失败不再呈现。 */
   generation(): number
@@ -32,7 +33,7 @@ interface MessageSendingOptions {
     task: Ref<Task | null>
     decisions: Ref<AgentMissingDecision[]>
     decisionError: Ref<string>
-    accept(taskId: string, workspaceId: string | null): void
+    accept(taskId: string, workspaceId: string | null | undefined): void
     restart(): void
   }
   error: Ref<string>
@@ -53,6 +54,7 @@ export function useMessageSending(options: MessageSendingOptions) {
   const { deckId, snapshot, error, notice } = options
   const { acceptedTaskId, taskWorkspaceId, task, decisions, decisionError } = options.task
   const draft = ref(''),
+    pageId = ref<string>(),
     attachments = ref<ConversationAttachment[]>([]),
     templateSelection = ref<TemplateSelection | null>(null)
   const pending = ref<PendingMessage | null>(null),
@@ -80,11 +82,17 @@ export function useMessageSending(options: MessageSendingOptions) {
       ).data
       // 即使用户离开视图，已受理身份仍须保存；不可用新键重发同一消息。
       pending.value = null
-      options.task.accept(result.taskId, command.workspaceId ?? null)
+      // 服务端还会从文稿模板和整库选择解析团队，没显式传范围时按受理计划核对。
+      const policy = snapshot.value?.sourcePolicy.policy
+      const inferred =
+        snapshot.value?.deck.templateVersionId ||
+        policy?.knowledgeBaseIds.length ||
+        policy?.sourceVersionIds.length
+      options.task.accept(result.taskId, command.workspaceId ?? (inferred ? undefined : null))
       outgoing.value = { id: result.messageId, text: command.body.text }
       if (!command.body.respondsToDecisionId || draft.value === command.body.text) draft.value = ''
       if (!command.body.respondsToDecisionId) attachments.value = []
-      templateSelection.value = null
+      if (!command.body.respondsToDecisionId) templateSelection.value = null
       options.persist()
       // 停用或失去读取资格时不在这里发起核对，重新激活或恢复权限时会补上；
       // 其余情况即使期间重新读取过工作区，也必须接上新任务，否则输入区会一直等待任务核对。
@@ -109,7 +117,7 @@ export function useMessageSending(options: MessageSendingOptions) {
       sending.value ||
       pending.value ||
       (acceptedTaskId.value && !task.value) ||
-      !(answer?.text ?? draft.value).trim() ||
+      (!(answer?.text ?? draft.value).trim() && !templateSelection.value) ||
       !options.canWrite()
     )
       return
@@ -157,33 +165,56 @@ export function useMessageSending(options: MessageSendingOptions) {
       return
     }
     const model = snapshot.value.documentModel
+    const selectedPage = answer ? undefined : pageId.value
+    if (selectedPage && (!model.slideOrder.includes(selectedPage) || options.editorUnsettled())) {
+      error.value = translate('scope.unavailable')
+      return
+    }
+    if (selectedPage && templateSelection.value) {
+      error.value = translate('scope.template')
+      return
+    }
     const workspaceId = taskRunning()
       ? taskWorkspaceId.value
       : (templateSelection.value?.workspaceId ?? attachmentWorkspaceId)
+    const instruction =
+      templateSelection.value && !answer
+        ? translate(
+            '请将整份文稿更换为模板版本 {value1}。保留原正文、来源、锁定对象和手工覆盖，先说明页面、固定元素、槽位及手调影响，生成提案供我预览确认。',
+            { value1: templateSelection.value.versionId }
+          )
+        : ''
+    const text = answer?.text ?? [instruction, draft.value].filter(Boolean).join('\n\n')
+    if (text.length > 20000) {
+      error.value = translate('template.tooLong')
+      return
+    }
     pending.value = {
       key: crypto.randomUUID(),
       ...(workspaceId ? { workspaceId } : {}),
       body: {
         clientMessageId: crypto.randomUUID(),
-        text: answer?.text ?? draft.value,
+        text,
         ...(answer
           ? {
               respondsToDecisionId: answer.decision.decisionId,
               decisionBasisHash: answer.decision.basisHash,
             }
           : {}),
-        // 范围和执行方式由Agent依据自然语言选择，输入区不预设只能问答或指定页面。
+        // 意图由助手判断，写入范围由用户选择，核对请求时沿用原页面身份。
         intentHint: 'auto',
         attachmentIds: answer ? [] : attachments.value.map((item) => item.assetId),
-        target: { scope: 'deck' },
+        target: selectedPage ? { scope: 'page', pageIds: [selectedPage] } : { scope: 'deck' },
         basis: {
           contentRevision: model.contentRevision,
           // 冻结消息发送时的对象及关系基准；服务端仅保留实际补丁读取的对象，
           // 无关手改可以合并，目标变化仍必须返回冲突。
-          elementRevisions: [...indexElements(model).values()].map(({ element }) => ({
-            elementId: element.elementId,
-            elementRevision: element.elementRevision,
-          })),
+          elementRevisions: [...indexElements(model).values()]
+            .filter(({ page }) => !selectedPage || page.slideId === selectedPage)
+            .map(({ element }) => ({
+              elementId: element.elementId,
+              elementRevision: element.elementRevision,
+            })),
           structureRevision: model.structureRevision,
           environmentRevision: model.environmentRevision,
         },
@@ -203,17 +234,13 @@ export function useMessageSending(options: MessageSendingOptions) {
       return
     await send({ decision, text: option })
   }
-  /** 选定模板后把更换要求写进草稿，由用户确认发送；模板的资源范围随消息一起提交。 */
+  /** 模板和原文分别保存，用户清除选择后不会残留换模板指令。 */
   function chooseTemplate(versionId: string, workspaceId: string | undefined) {
     templateSelection.value = { versionId, workspaceId }
-    draft.value = translate(
-      '请将整份文稿更换为模板版本 {value1}。保留原正文、来源、锁定对象和手工覆盖，先说明页面、固定元素、槽位及手调影响，生成提案供我预览确认。',
-      { value1: versionId }
-    )
-    options.persist()
   }
-  watch([draft, attachments], () => options.persist())
+  watch([draft, attachments, templateSelection, pageId], () => options.persist())
   return {
+    pageId,
     draft,
     attachments,
     templateSelection,

@@ -1,42 +1,45 @@
 <template>
   <div ref="browser" class="template-browser space-y-5">
-    <div class="template-browse-heading flex flex-wrap items-center gap-3">
+    <div class="template-browse-heading workspace-toolbar">
       <Badge v-if="catalog.guest" tone="brand" effect="outline" class="h-8 px-3">
         {{ translate('templates.publicScope') }}
       </Badge>
-      <FormField
+      <Select
         v-else
-        :id="scopeId"
-        :label="translate('templates.scope')"
-        class="!flex items-center gap-3 [&>label]:sr-only"
+        :aria-label="translate('templates.scope')"
+        ref="scopeSelect"
+        :model-value="catalog.scope"
+        :options="scopeOptions"
+        :disabled="!!lock || importing"
+        :title="lock || undefined"
+        class="w-48 sm:w-52"
+        @change="catalog.changeScope($event)"
+      />
+      <LoadMoreButton
+        v-if="session.workspaceCursor"
+        :disabled="session.busy || !!lock || importing"
+        @click="session.moreWorkspaces"
       >
-        <Select
-          :id="scopeId"
-          ref="scopeSelect"
-          :model-value="catalog.scope"
-          :options="scopeOptions"
-          :disabled="!!lock || importing"
-          :title="lock || undefined"
-          class="w-48 sm:w-52"
-          @change="catalog.changeScope($event)"
+        {{ translate('templates.loadTeams') }}
+      </LoadMoreButton>
+      <form role="search" class="workspace-toolbar" @submit.prevent="search">
+        <SearchField
+          :id="searchId"
+          v-model="queryDraft"
+          :aria-label="translate('templates.search')"
+          :clear-label="
+            hasFilters || hasDraftFilters ? undefined : translate('templates.clearSearch')
+          "
+          maxlength="200"
+          :placeholder="translate('templates.searchPlaceholder')"
+          :submit-label="translate('templates.searchAction')"
+          :disabled="!catalog.canRead"
+          :readonly="catalog.busy"
+          @clear="clearQuery"
         />
-      </FormField>
-      <form class="flex flex-wrap items-center gap-2" @submit.prevent="search">
-        <div class="w-56 sm:w-64">
-          <Input
-            v-model="queryDraft"
-            :aria-label="translate('templates.search')"
-            maxlength="200"
-            :placeholder="translate('templates.searchPlaceholder')"
-            :disabled="catalog.busy"
-          />
-        </div>
-        <Button :disabled="catalog.busy || !catalog.canRead" type="submit" variant="secondary">
-          {{ translate('templates.searchAction') }}
-        </Button>
         <Button
-          v-if="catalog.criteria.query || queryDraft || hasFilters || hasDraftFilters"
-          variant="outline"
+          v-if="(catalog.criteria.query && !queryDraft) || hasFilters || hasDraftFilters"
+          variant="ghost"
           :disabled="catalog.busy"
           @click="clearSearch"
         >
@@ -45,22 +48,39 @@
         <Button
           ref="filterButton"
           variant="outline"
+          class="min-h-10"
           :aria-expanded="filtersExpanded"
           aria-controls="template-catalog-filters"
           @click="filtersExpanded = !filtersExpanded"
         >
+          <SlidersHorizontal class="size-4" aria-hidden="true" />
           {{ translate('templates.filter')
           }}{{ hasFilters ? ` · ${translate('templates.applied')}` : '' }}
         </Button>
-        <Button variant="outline" :disabled="catalog.busy" @click="catalog.refresh">
-          {{ translate('templates.refresh') }}
-        </Button>
       </form>
+      <span
+        v-if="
+          !catalog.busy &&
+          catalog.canRead &&
+          !catalog.error &&
+          (catalog.items.length || catalog.total === 0)
+        "
+        class="text-sm tabular-nums text-muted-foreground"
+        aria-live="polite"
+      >
+        {{
+          catalog.total === null
+            ? translate('templates.pageCount', { count: catalog.items.length })
+            : translate('templates.totalCount', { count: catalog.total })
+        }}
+      </span>
+      <Button variant="ghost" class="ml-auto" :disabled="catalog.busy" @click="catalog.refresh">
+        <AppIcon name="refresh" />{{ translate('templates.refresh') }}
+      </Button>
       <ToggleGroup
         :model-value="layout"
         :items="layoutOptions"
         :label="translate('templates.displayMode')"
-        class="ml-auto"
         @update:model-value="changeLayout"
       >
         <template #item="{ item }">
@@ -189,29 +209,14 @@
         <X class="size-3.5" aria-hidden="true" />
       </Button>
     </div>
-    <div class="flex flex-wrap items-center justify-end gap-3 text-xs text-muted-foreground">
-      <LoadMoreButton
-        v-if="session.workspaceCursor"
-        :disabled="session.busy || !!lock || importing"
-        @click="session.moreWorkspaces"
-      >
-        {{ translate('templates.loadTeams') }}
-      </LoadMoreButton>
-    </div>
     <Alert v-if="catalog.error" tone="error">{{ catalog.error }}</Alert>
     <p v-if="catalog.notice" class="text-sm text-muted-foreground" role="status">
       {{ catalog.notice }}
     </p>
-    <div class="flex items-center justify-between gap-4">
-      <p class="text-sm font-medium text-foreground">
-        {{
-          catalog.total === null
-            ? translate('templates.pageCount').replace('{count}', String(catalog.items.length))
-            : translate('templates.totalCount').replace('{count}', String(catalog.total))
-        }}
-      </p>
-    </div>
-    <Table v-if="renderedLayout === 'list' && catalog.items.length">
+    <Table
+      v-if="renderedLayout === 'list' && catalog.items.length"
+      :label="translate('templates.heading')"
+    >
       <TableHeader>
         <TableRow>
           <TableHead class="min-w-[200px]">{{ translate('templates.template') }}</TableHead>
@@ -368,7 +373,21 @@
         </div>
       </Card>
     </div>
-    <EmptyState v-if="!catalog.items.length" :title="emptyText" role="status" />
+    <EmptyState
+      v-if="!catalog.items.length"
+      v-bind="emptyState"
+      role="status"
+      class="catalog-empty"
+    >
+      <template v-if="emptyState.visual === 'no-match'" #actions>
+        <Button variant="outline" @click="clearSearch">{{ translate('templates.showAll') }}</Button>
+      </template>
+      <template v-else-if="emptyState.visual === 'tray' && canStartImport" #actions>
+        <Button variant="outline" :disabled="importing" @click="emit('import', $event)">
+          <AppIcon name="upload" />{{ translate('templates.firstImport') }}
+        </Button>
+      </template>
+    </EmptyState>
     <CursorPager
       id="template-page-size"
       :page="catalog.page"
@@ -386,15 +405,16 @@
 <script setup lang="ts">
 import FormField from '@/components/ui/FormField.vue'
 import { computed, nextTick, ref, useId, watch } from 'vue'
-import { X } from '@lucide/vue'
+import { SlidersHorizontal, X } from '@lucide/vue'
 import DropdownMenu from '@/components/ui/DropdownMenu.vue'
 import type { Template } from '@aippt/protocol/types'
 import Alert from '@/components/ui/Alert.vue'
 import Badge from '@/components/ui/Badge.vue'
 import Button from '@/components/ui/Button.vue'
 import Card from '@/components/ui/Card.vue'
-import EmptyState from '@/components/ui/EmptyState.vue'
+import EmptyState, { type EmptyStateContent } from '@/components/ui/EmptyState.vue'
 import Input from '@/components/ui/Input.vue'
+import SearchField from '@/components/ui/SearchField.vue'
 import Select from '@/components/ui/Select.vue'
 import Table from '@/components/ui/Table.vue'
 import TableBody from '@/components/ui/TableBody.vue'
@@ -429,6 +449,7 @@ const props = defineProps<{
   importing: boolean
 }>()
 const emit = defineEmits<{
+  import: [event: MouseEvent]
   preview: [template: Template, trigger: HTMLElement]
   versions: [template: Template, trigger: HTMLElement]
   delete: [template: Template, trigger: HTMLElement]
@@ -439,7 +460,7 @@ const { translate } = useLocale()
 const scopeSelect = ref<{ focus: () => void }>(),
   browser = ref<HTMLElement>(),
   filterButton = ref<InstanceType<typeof Button>>(),
-  scopeId = useId(),
+  searchId = useId(),
   purposeId = useId(),
   aspectRatioId = useId(),
   styleId = useId(),
@@ -522,19 +543,37 @@ function search() {
   filtersExpanded.value = false
   if (fromFilterForm) void nextTick(() => filterButton.value?.focus())
 }
+function clearQuery() {
+  if (!props.catalog.criteria.query) return
+  props.catalog.apply({ query: '', filters: props.catalog.criteria.filters })
+}
 function clearSearch() {
   if (props.catalog.busy) return
   queryDraft.value = ''
   filtersDraft.value = emptyTemplateFilters()
+  document.getElementById(searchId)?.focus()
   search()
 }
-const emptyText = computed(() => {
+const canStartImport = computed(() => !props.catalog.guest && props.catalog.canCreate)
+const emptyState = computed<EmptyStateContent>(() => {
   const { catalog } = props
-  if (catalog.busy) return translate('templates.loading')
-  if (catalog.scopeFailed) return translate('templates.permissionCheckFailed')
-  if (!catalog.canRead) return translate('templates.readDenied')
-  if (catalog.error) return translate('templates.readFailed')
-  return catalog.filtered ? translate('templates.noMatch') : translate('templates.empty')
+  if (catalog.busy) return { title: translate('templates.loading'), visual: 'loading' }
+  if (catalog.scopeFailed)
+    return { title: translate('templates.permissionCheckFailed'), visual: 'error' }
+  if (!catalog.canRead) return { title: translate('templates.readDenied'), visual: 'locked' }
+  if (catalog.error) return { title: translate('templates.readFailed'), visual: 'error' }
+  if (catalog.filtered) return { title: translate('templates.noMatch'), visual: 'no-match' }
+  return {
+    title: translate('templates.empty'),
+    description: translate(
+      canStartImport.value
+        ? 'templates.emptyStart'
+        : props.catalog.guest
+          ? 'templates.emptyPublic'
+          : 'templates.emptyReadOnly'
+    ),
+    visual: 'tray',
+  }
 })
 const visibilityLabel = (item: Template) =>
   translate(item.visibility === 'private' ? 'templates.personal' : 'templates.teamShared')

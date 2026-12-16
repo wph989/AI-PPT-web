@@ -1,8 +1,10 @@
-import { protocolResponse } from './protocol-fixture'
+import { unloadFixturePage, protocolResponse } from './protocol-fixture'
 import { expect, test, type Page } from '@playwright/test'
 import { chooseSelectOption, navigate, selectPageSize } from './navigation'
 import { draftFixture } from './page-draft-fixture'
 import { checkDesktopDialog } from './desktop-dialog'
+
+test.afterEach(unloadFixturePage)
 
 const { workspace, envelope } = draftFixture()
 workspace.documentModel.pages = [envelope.draft.semanticPage]
@@ -164,6 +166,145 @@ test('P10六状态与标题搜索交集、清除筛选、三档卡片和列表�
   }
 })
 
+test('工作台使用纸面深松绿主题，搜索焦点和正文保持对比度', async ({ page }) => {
+  await fixture(page)
+  const hasPurpleInScene = await page
+    .locator('.page-scene img')
+    .evaluate(async (image: HTMLImageElement) => {
+      const source = await fetch(image.src).then((response) => response.text())
+      const hues = Array.from(source.matchAll(/#[0-9a-fA-F]{6}\b/g), ([hex]) => {
+        const [red, green, blue] = hex
+          .match(/[0-9a-fA-F]{2}/g)!
+          .map((value) => Number.parseInt(value, 16))
+        const high = Math.max(red, green, blue) / 255
+        const low = Math.min(red, green, blue) / 255
+        if (high === low) return 0
+        const spread = high - low
+        const sector =
+          high === red / 255
+            ? ((green - blue) / 255 / spread + 6) % 6
+            : high === green / 255
+              ? (blue - red) / 255 / spread + 2
+              : (red - green) / 255 / spread + 4
+        return sector * 60
+      })
+      return hues.some((hue) => hue >= 228 && hue <= 300)
+    })
+  const colors = await page.evaluate(() => {
+    const style = getComputedStyle(document.documentElement)
+    const surfaces = [
+      style.getPropertyValue('--card').trim(),
+      style.getPropertyValue('--background').trim(),
+      style.getPropertyValue('--paper-base').trim(),
+      style.getPropertyValue('--paper-mint').trim(),
+      style.getPropertyValue('--paper-sand').trim(),
+    ]
+    const luminance = (hex: string) => {
+      const channels = hex
+        .replace('#', '')
+        .match(/.{2}/g)!
+        .map((value) => Number.parseInt(value, 16) / 255)
+        .map((value) => (value <= 0.04045 ? value / 12.92 : ((value + 0.055) / 1.055) ** 2.4))
+      return channels[0] * 0.2126 + channels[1] * 0.7152 + channels[2] * 0.0722
+    }
+    const ratio = (foreground: string, background: string) => {
+      const values = [luminance(foreground), luminance(background)].sort((a, b) => b - a)
+      return (values[0] + 0.05) / (values[1] + 0.05)
+    }
+    return {
+      primary: style.getPropertyValue('--primary').trim(),
+      ratios: surfaces.map((surface) => ({
+        primary: ratio(style.getPropertyValue('--primary').trim(), surface),
+        muted: ratio(style.getPropertyValue('--muted-foreground').trim(), surface),
+      })),
+    }
+  })
+  expect(colors.primary).toBe('#105c4b')
+  expect(hasPurpleInScene).toBe(false)
+  for (const ratio of colors.ratios) {
+    expect(ratio.primary).toBeGreaterThanOrEqual(4.5)
+    expect(ratio.muted).toBeGreaterThanOrEqual(4.5)
+  }
+  const search = page.getByLabel('搜索文稿')
+  await search.focus()
+  await expect(search).toBeFocused()
+  // 边框有颜色过渡，等待实际焦点样式生效，避免读取首帧的默认颜色。
+  await expect(page.locator('.search-field').filter({ has: search })).toHaveCSS(
+    'border-top-color',
+    'rgb(16, 92, 75)'
+  )
+})
+
+test('P10仅在未搜索且未勾选的回收站展示跨页清空入口', async ({ page }, info) => {
+  await fixture(page)
+  const empty = page.getByRole('button', { name: '清空回收站', exact: true })
+  await expect(page.locator('.deck-card')).toHaveCount(6)
+  await expect(empty).toHaveCount(0)
+  await chooseSelectOption(page, page, '按状态筛选文稿', '回收站')
+  await expect(empty).toBeVisible()
+  const input = page.getByLabel('搜索文稿')
+  await input.fill('复盘')
+  await expect(empty).toHaveCount(0)
+  await input.press('Enter')
+  await expect(page.locator('.deck-card')).toHaveCount(1)
+  await input.fill('')
+  await expect(empty).toHaveCount(0)
+  await input.press('Enter')
+  await expect(empty).toBeVisible()
+  const selected = page.getByLabel(`选择文稿：${decks[3].title}`)
+  await selected.check()
+  await expect(empty).toHaveCount(0)
+  await expect(page.getByRole('button', { name: '批量永久删除' })).toBeVisible()
+  await selected.uncheck()
+  await empty.click()
+  const dialog = page.getByRole('dialog', { name: '清空回收站' })
+  await expect(dialog).toContainText('范围包括其他页')
+  await expect(dialog).toContainText('每次最多 100 份')
+  await expect(dialog.getByRole('button', { name: '确认清空回收站' })).toBeDisabled()
+  await page.screenshot({ path: info.outputPath('trash-scope.png') })
+  await page.keyboard.press('Escape')
+  await expect(empty).toBeFocused()
+})
+
+test('P10切换筛选清除旧选择，保留手动展开的草稿，后退恢复首页', async ({ page }) => {
+  await fixture(page)
+  const input = page.getByLabel('搜索文稿')
+  const topic = page.getByLabel('演示主题')
+  await topic.fill('新产品发布会')
+  await page.getByLabel(`选择文稿：${decks[0].title}`).check()
+  let release!: () => void
+  const gate = new Promise<void>((resolve) => {
+    release = resolve
+  })
+  await page.route(
+    '**/api/v1/decks?**',
+    async (route) => {
+      await gate
+      await route.fallback()
+    },
+    { times: 1 }
+  )
+  await input.fill('年度')
+  await input.press('Enter')
+  await expect(page.getByText('正在读取文稿…', { exact: true })).toBeVisible()
+  await expect(page.locator('.deck-card, .deck-selection-bar')).toHaveCount(0)
+  release()
+  await expect(page.locator('.deck-card')).toHaveCount(6)
+  await expect(page.locator('.deck-selection-bar')).toHaveCount(0)
+  await page.getByRole('button', { name: '创建文稿', exact: true }).click()
+  await input.fill('草稿')
+  await input.press('Enter')
+  await expect(page.locator('.deck-card')).toHaveCount(1)
+  await expect(topic).toBeVisible()
+  await expect(topic).toHaveValue('新产品发布会')
+  await page.goBack()
+  await expect(input).toHaveValue('年度')
+  await page.goBack()
+  await expect(input).toHaveValue('')
+  await expect(page.getByRole('heading', { name: '最近文稿' })).toBeVisible()
+  await expect(topic).toHaveValue('新产品发布会')
+})
+
 test('P10标题和封面交接确切文稿，回收站直接恢复且待处理保持禁用', async ({ page }) => {
   await fixture(page)
   for (const index of [3, 4]) {
@@ -199,7 +340,7 @@ test('P10下载记录独立于当前页，返回保留筛选和键盘焦点', as
   const trigger = page.getByRole('button', { name: '下载记录', exact: true })
   await trigger.focus()
   await trigger.press('Enter')
-  await expect(page.getByRole('heading', { name: '设置与后台', exact: true })).toBeVisible()
+  await expect(page.getByRole('heading', { level: 1, name: '下载记录', exact: true })).toBeVisible()
   await expect(page.getByText('还没有已发布的文件', { exact: true })).toBeVisible()
   await page.getByRole('button', { name: '查看我的文稿', exact: true }).click()
   await expect(page.getByRole('combobox', { name: '按状态筛选文稿', exact: true }))
@@ -295,8 +436,15 @@ test('P10游标失败重读保留页位置，每页10/20/50正确重置页码', 
   await expect(page.getByRole('heading', { name: '第二页', exact: true })).toBeVisible()
   expect(requests.at(-1)!.searchParams.get('cursor')).toBe('authorized-next')
   await expect(page.locator('.cursor-pager')).toContainText('第 2 页')
-  await page.getByRole('button', { name: '上一页', exact: true }).click()
+  const previous = page.getByRole('button', { name: '上一页', exact: true })
+  const next = page.getByRole('button', { name: '下一页', exact: true })
+  await previous.press('Enter')
   await expect(page.getByRole('heading', { name: '第一页', exact: true })).toBeVisible()
+  await expect(next).toBeFocused()
+  await next.press('Enter')
+  await expect(previous).toBeFocused()
+  await previous.press('Enter')
+  await expect(next).toBeFocused()
   for (const limit of ['20', '50', '10']) {
     await selectPageSize(page, limit)
     await expect(page.getByRole('heading', { name: '第一页', exact: true })).toBeVisible()

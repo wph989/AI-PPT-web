@@ -41,7 +41,7 @@
           />
         </fieldset>
         <div
-          class="-mx-6 -mb-6 flex flex-wrap items-center gap-2.5 border-t border-border bg-card px-6 py-3"
+          class="-mx-6 -mb-6 flex flex-wrap items-center gap-2.5 rounded-b-2xl border-t border-border bg-card px-6 py-3"
         >
           <Button
             v-if="setting.manageable"

@@ -19,6 +19,9 @@
       </Button>
     </template>
 
+    <p class="mb-4 rounded-lg bg-accent px-4 py-3 text-sm text-foreground">
+      {{ translate('workbench.sourceHint') }}
+    </p>
     <div class="pb-4">
       <ConversationAttachments
         v-model="attachments"
@@ -48,6 +51,7 @@ import Button from '@/components/ui/Button.vue'
 import Dialog from '@/components/ui/Dialog.vue'
 import type { ConversationAttachment } from '../authoring/conversation-attachments'
 import { asyncView } from '../ui/async-view'
+import type { SelectedLibrary } from './topic-creation-recovery'
 
 /** 工作台创作前选择资料的窗口：选整个知识库或已解析的资料版本，也可以先上传再选。 */
 defineProps<{
@@ -57,7 +61,7 @@ defineProps<{
 }>()
 const emit = defineEmits<{ close: [] }>()
 const attachments = defineModel<ConversationAttachment[]>('attachments', { required: true })
-const libraries = defineModel<{ id: string; name: string }[]>('libraries', { required: true })
+const libraries = defineModel<SelectedLibrary[]>('libraries', { required: true })
 const ConversationAttachments = asyncView(
   () => import('../authoring/ConversationAttachments.vue'),
   {

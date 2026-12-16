@@ -21,7 +21,7 @@ export function useTemplateVersions(
     template: Template
     workspaceId?: string
     canRead: boolean
-    selectionMode?: 'create' | 'change'
+    selectionMode?: 'create' | 'change' | 'initial'
   }>,
   on: VersionsEvents
 ) {

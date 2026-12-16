@@ -1,93 +1,73 @@
 <template>
-  <div class="grid min-w-0 items-start gap-5 lg:grid-cols-[300px_minmax(0,1fr)]">
-    <Card
-      as="section"
-      class="space-y-4 p-6 lg:sticky lg:top-[calc(var(--app-topbar-height)+20px)]"
-      aria-labelledby="teams-title"
-    >
-      <div class="flex flex-wrap items-start justify-between gap-2">
-        <div>
-          <h2 id="teams-title" class="text-base font-semibold text-foreground">
-            {{ translate('identity.teamsTitle') }}
-          </h2>
-          <p class="mt-0.5 text-sm text-muted-foreground">
-            {{ translate('identity.chooseTeam') }}
-          </p>
-        </div>
-        <span class="whitespace-nowrap text-xs text-muted-foreground tabular-nums">
-          {{ translate('identity.loadedCount', { count: displayedTeams.length }) }}
-        </span>
-      </div>
-      <ul v-if="displayedTeams.length" class="space-y-2">
-        <li v-for="team in displayedTeams" :key="team.id">
-          <button
-            type="button"
-            class="flex min-h-[58px] w-full flex-col items-start justify-center gap-0.5 rounded-xl border px-3.5 py-2.5 text-left transition-colors duration-[180ms] ease-[var(--ease-apple)] cursor-pointer disabled:cursor-not-allowed disabled:bg-[var(--disabled-bg)] disabled:text-muted-foreground disabled:border-border"
-            :class="
-              teams.current?.id === team.id
-                ? 'border-[var(--status-brand-border)] bg-[var(--status-brand-bg)] text-[var(--status-brand-fg)]'
-                : 'border-border bg-card text-foreground hover:border-[#bfdbfe] hover:bg-secondary/70'
-            "
-            :aria-label="translate('{value1} 查看成员 →', { value1: team.name })"
-            :aria-pressed="teams.current?.id === team.id"
-            :disabled="!!teams.switchReason"
-            :title="teams.switchReason || undefined"
-            @click="teams.select(team)"
-          >
-            <span class="flex w-full items-center justify-between gap-2 font-semibold">
-              <span class="truncate">{{ team.name }}</span>
-              <Badge v-if="team.status === 'disabled'" tone="warning">{{
-                translate('identity.disabled')
-              }}</Badge>
-            </span>
-            <span
-              class="inline-flex items-center gap-1 text-xs"
-              :class="teams.current?.id === team.id ? 'text-primary' : 'text-muted-foreground'"
-            >
-              {{ translate('identity.viewMembers') }}
-              <ArrowRight class="size-3.5" aria-hidden="true" />
-            </span>
-          </button>
-        </li>
-      </ul>
-      <EmptyState v-if="!displayedTeams.length" :title="translate('identity.noTeams')" />
-      <Accordion v-if="teams.canCreate">
-        <AccordionItem value="create" :title="translate('identity.createTeam')">
-          <div class="space-y-3 border-t border-border pt-3">
-            <p class="text-xs text-muted-foreground">
-              {{ translate('identity.createTeamDescription') }}
-            </p>
-            <form @submit.prevent="create">
-              <div class="space-y-1.5">
-                <label for="team-name" class="block text-xs font-medium text-muted-foreground">
-                  {{ translate('identity.teamName') }}
-                </label>
-                <div class="flex flex-wrap items-center gap-3">
-                  <div class="min-w-[200px] max-w-sm flex-1">
-                    <Input id="team-name" v-model="newName" maxlength="120" required />
-                  </div>
-                  <Button
-                    :disabled="!!createReason"
-                    :title="createReason || undefined"
-                    type="submit"
-                    size="sm"
-                  >
-                    {{ translate('identity.create') }}
-                  </Button>
-                </div>
-              </div>
-            </form>
-          </div>
-        </AccordionItem>
-      </Accordion>
+  <Card as="section" class="min-w-0 space-y-4 p-6" aria-labelledby="members-title">
+    <div class="flex items-center gap-3">
+      <h2
+        id="members-title"
+        tabindex="-1"
+        :class="
+          displayedTeams.length > 1 ? 'sr-only' : 'min-w-0 break-all text-title font-semibold'
+        "
+      >
+        {{
+          teams.current
+            ? translate('identity.membersTitle', { name: teams.current.name })
+            : translate('identity.teamsTitle')
+        }}
+      </h2>
+      <Select
+        v-if="displayedTeams.length > 1"
+        :aria-label="translate('identity.switchTeam')"
+        class="w-64 max-w-full"
+        :model-value="teams.current?.id"
+        :options="teamOptions"
+        :disabled="!!teams.switchReason"
+        :title="teams.switchReason || undefined"
+        @change="switchTeam"
+      />
+      <Badge
+        v-if="teams.current?.status === 'disabled' && displayedTeams.length === 1"
+        tone="warning"
+      >
+        {{ translate('identity.disabled') }}
+      </Badge>
       <LoadMoreButton
-        v-if="teams.workspaceCursor || session.workspaceCursor"
-        :disabled="page.busy || session.busy"
-        @click="teams.workspaceCursor ? teams.moreWorkspaces() : session.moreWorkspaces()"
+        v-if="teams.workspaceCursor"
+        :disabled="page.busy"
+        @click="teams.moreWorkspaces"
       >
         {{ translate('identity.loadMoreTeams') }}
       </LoadMoreButton>
-    </Card>
+      <Button
+        v-if="teams.canCreate"
+        class="ml-auto shrink-0"
+        variant="ghost"
+        size="sm"
+        :aria-expanded="creating"
+        aria-controls="create-team-form"
+        @click="creating = !creating"
+      >
+        <Plus class="size-4" aria-hidden="true" />
+        {{ translate('identity.createTeam') }}
+      </Button>
+    </div>
+    <form
+      v-if="teams.canCreate"
+      v-show="creating"
+      id="create-team-form"
+      class="space-y-2 rounded-lg bg-secondary p-4"
+      @submit.prevent="create"
+    >
+      <div class="flex items-center gap-3">
+        <label for="team-name" class="text-control font-medium">{{
+          translate('identity.teamName')
+        }}</label>
+        <Input id="team-name" v-model="newName" class="max-w-sm" maxlength="120" required />
+        <Button :disabled="!!createReason" :title="createReason || undefined" type="submit">
+          {{ translate('identity.create') }}
+        </Button>
+      </div>
+      <p class="text-sm text-muted-foreground">{{ translate('identity.createTeamDescription') }}</p>
+    </form>
     <TeamMembersPanel
       v-if="teams.current"
       :key="teams.opening"
@@ -95,32 +75,69 @@
       :team="teams"
       :workspace="teams.current"
     />
-  </div>
+    <EmptyState
+      v-else-if="!page.busy && !page.error && !displayedTeams.length"
+      visual="tray"
+      :title="translate('identity.noTeams')"
+    />
+  </Card>
 </template>
 <script setup lang="ts">
-import { computed, ref } from 'vue'
-import { ArrowRight } from '@lucide/vue'
-import Accordion from '@/components/ui/Accordion.vue'
-import AccordionItem from '@/components/ui/AccordionItem.vue'
+import { computed, ref, watch } from 'vue'
+import { Plus } from '@lucide/vue'
 import Badge from '@/components/ui/Badge.vue'
 import Button from '@/components/ui/Button.vue'
 import Card from '@/components/ui/Card.vue'
 import EmptyState from '@/components/ui/EmptyState.vue'
 import Input from '@/components/ui/Input.vue'
+import Select from '@/components/ui/Select.vue'
 import LoadMoreButton from '../ui/LoadMoreButton.vue'
-import { useSession } from './session'
 import TeamMembersPanel from './TeamMembersPanel.vue'
 import { translate } from './messages'
 import type { IdentityPage } from './use-identity-page'
 import type { TeamMembers } from './use-team-members'
 
-/** “团队成员”分区：当前账号可访问的团队、新建团队，以及选中团队的成员面板。 */
-const props = defineProps<{ page: IdentityPage; teams: TeamMembers }>()
-const session = useSession()
-const displayedTeams = computed(() =>
-  props.teams.workspaces.length ? props.teams.workspaces : session.workspaces
-)
+const props = defineProps<{ active: boolean; page: IdentityPage; teams: TeamMembers }>()
+const creating = ref(false)
 const newName = ref('')
+const displayedTeams = computed(() => {
+  const { current, workspaces } = props.teams
+  // 刷新只重读第一页，已选中的后续页团队仍需保留在切换器里。
+  return current && !workspaces.some((item) => item.id === current.id)
+    ? [current, ...workspaces]
+    : workspaces
+})
+const teamOptions = computed(() =>
+  displayedTeams.value.map((team) => ({
+    value: team.id,
+    label:
+      team.status === 'disabled' ? `${team.name} · ${translate('identity.disabled')}` : team.name,
+  }))
+)
+
+function switchTeam(id: string) {
+  const team = displayedTeams.value.find((item) => item.id === id)
+  if (team && team.id !== props.teams.current?.id) void props.teams.select(team)
+}
+
+// 授权核对成功后才打开首个可用团队，后台分区和权限读取失败时不触发成员读取。
+watch(
+  [
+    () => props.active,
+    () => props.teams.workspaces,
+    () => props.page.blocked,
+    () => props.page.busy,
+  ],
+  () => {
+    const { active, page, teams } = props
+    if (!active || page.blocked || page.busy || page.error || teams.current) return
+    const initial =
+      teams.workspaces.find((item) => item.status !== 'disabled') ?? teams.workspaces[0]
+    if (initial) void teams.select(initial)
+  },
+  { immediate: true }
+)
+
 const createReason = computed(() => {
   if (props.page.busy) return translate('identity.processing')
   if (props.page.pendingCreate) return translate('identity.pendingCreateReason')
@@ -130,6 +147,7 @@ function create() {
   if (createReason.value) return
   void props.teams.create(newName.value.trim(), () => {
     newName.value = ''
+    creating.value = false
   })
 }
 </script>

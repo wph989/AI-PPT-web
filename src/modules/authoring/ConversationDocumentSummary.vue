@@ -54,7 +54,7 @@
       ]"
     />
 
-    <Teleport to="#studio-brief-host" :disabled="!editorOpen" defer>
+    <Teleport :to="editorOpen ? '#studio-brief-host' : null" :disabled="!editorOpen" defer>
       <div :class="editorOpen ? 'shrink-0 border-b border-border bg-secondary' : 'space-y-4'">
         <PageDraftPanel
           v-if="
@@ -175,6 +175,24 @@
         :image-target="imageTarget"
         @changed="emit('refresh')"
       />
+      <section
+        v-if="coverage.length"
+        class="space-y-2 rounded-lg border border-border bg-card p-3"
+        :aria-label="translate('sources.coverage')"
+      >
+        <h3 class="text-control font-semibold">{{ translate('sources.coverage') }}</h3>
+        <p class="text-supporting text-muted-foreground">{{ translate('sources.coverageHint') }}</p>
+        <ul class="max-h-48 overflow-y-auto space-y-1 text-supporting">
+          <li v-for="page in coverage" :key="page.id" class="flex justify-between gap-3">
+            <span>{{ translate('summary.slide', { page: page.number }) }}</span>
+            <span>{{
+              page.count
+                ? translate('sources.count', { count: page.count })
+                : translate('sources.none')
+            }}</span>
+          </li>
+        </ul>
+      </section>
       <CitationPanel
         v-if="sourcesShown"
         :deck-id="deckId"
@@ -195,6 +213,7 @@ import Tabs from '@/components/ui/Tabs.vue'
 import AppIcon from '../ui/AppIcon.vue'
 import BriefOutlinePanel from './BriefOutlinePanel.vue'
 import { pageTexts } from './page-text'
+import { pageSourceCoverage } from './page-sources'
 
 const PageDraftPanel = defineAsyncComponent(() => import('./PageDraftPanel.vue'))
 const SourcePolicyPanel = defineAsyncComponent(() => import('../knowledge/SourcePolicyPanel.vue'))
@@ -227,6 +246,7 @@ const activeTab = computed({
 const model = computed(() => props.snapshot.documentModel)
 const editable = computed(() => props.snapshot.writeControl.mode === 'editable')
 const pageSummaries = computed(() => pageTexts(model.value))
+const coverage = computed(() => pageSourceCoverage(model.value))
 
 // 初稿尚无页面时默认展开简报与大纲方便快速调整，有页数时折叠为精简单行入口。
 const briefExpanded = ref(props.snapshot.documentModel.slideOrder.length === 0)

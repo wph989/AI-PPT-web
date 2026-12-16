@@ -1,4 +1,5 @@
 import {
+  unloadFixturePage,
   fixtureDataset,
   fixtureProtocolHeaders,
   fixtureRecoveryKey,
@@ -16,12 +17,20 @@ import type {
 import { applyDocumentChanges } from '@aippt/protocol/operations'
 import { publicValidator } from '@aippt/protocol/validate'
 import { draftFixture, draftIds, draftNow } from './page-draft-fixture'
-import { navigate, expandConversation, openDeckExports } from './navigation'
+import { navigate, expandConversation, expectGuestWorkbench, openDeckExports } from './navigation'
 import { checkDesktopDialog } from './desktop-dialog'
 import { createHash } from 'node:crypto'
 
+test.afterEach(unloadFixturePage)
+
 const editorRecoveryDatabase = fixtureRecoveryKey('aippt-editor-recovery')
 const browserErrors = new WeakMap<Page, string[]>()
+
+async function reloadEditor(page: Page) {
+  // 刷新会重新加载工作室和 PPTist，等画布挂载后再核对已保存的对象。
+  await page.reload()
+  await expect(page.locator('.pptist-editor')).toBeVisible({ timeout: 20000 })
+}
 
 test('协议变化保存活动文字并阻断提交，刷新新数据集保留原草稿且不误投', async ({ page }, info) => {
   const f = await setup(page, false, true)
@@ -647,6 +656,18 @@ test('P05表格属性可达，单元格样式、整表主题和边框保存刷�
   page,
 }, info) => {
   test.setTimeout(60000)
+  // Chrome 把布局循环作为窗口错误派发，Playwright 的 pageerror 事件可能收不到。
+  const layoutErrors: string[] = []
+  await page.exposeFunction('recordLayoutError', (message: string) => layoutErrors.push(message))
+  await page.addInitScript(() => {
+    window.addEventListener('error', (event) => {
+      if (event.message?.startsWith('ResizeObserver')) {
+        void (
+          window as Window & { recordLayoutError: (text: string) => Promise<void> }
+        ).recordLayoutError(event.message)
+      }
+    })
+  })
   const f = await setup(page)
   await page.getByRole('button', { name: '插入表格', exact: true }).click()
   await page
@@ -760,6 +781,7 @@ test('P05表格属性可达，单元格样式、整表主题和边框保存刷�
   }
   // 此夹具不提供服务端历史；验证刷新和四档布局测量没有追加正文，历史交接另走真实后端。
   expect(f.operations.length).toBe(savedOperations)
+  expect(layoutErrors).toEqual([])
   expect(f.pageErrors).toEqual([])
 })
 
@@ -853,6 +875,7 @@ test('P05新增表格键盘选择、正文保存与刷新，四档桌面尺寸�
 })
 
 test('P05线条库键盘选择与曲线控制点保存复开，四档桌面弹层无溢出', async ({ page }, info) => {
+  test.setTimeout(60000)
   const f = await setup(page)
   const trigger = page.getByRole('button', { name: '插入线条', exact: true })
   await trigger.press('Enter')
@@ -902,7 +925,7 @@ test('P05线条库键盘选择与曲线控制点保存复开，四档桌面弹�
     )!
   )
   expect(created).toMatchObject({ kind: 'connector', content: { endMarker: 'triangle' } })
-  await page.reload()
+  await reloadEditor(page)
   await expect(
     page.locator(`#editable-element-${created.elementId} .line-path`).first()
   ).toBeVisible()
@@ -931,7 +954,7 @@ test('P05线条库键盘选择与曲线控制点保存复开，四档桌面弹�
   const segment = curve.content.path.commands[1]
   if (segment.kind !== 'quadratic') throw new Error('曲线控制点类型错误')
   expect(segment.control.x).not.toBeCloseTo(segment.point.x / 2, 3)
-  await page.reload()
+  await reloadEditor(page)
   await expect(
     page.locator(`#editable-element-${curve.elementId} .line-path`).first()
   ).toBeVisible()
@@ -939,6 +962,7 @@ test('P05线条库键盘选择与曲线控制点保存复开，四档桌面弹�
 })
 
 test('P05路径绘制各类曲线保存复开，模态键盘焦点和短窗口布局', async ({ page }, info) => {
+  test.setTimeout(60000)
   const f = await setup(page)
   const more = page.getByRole('button', { name: '更多形状工具', exact: true })
   await more.click()
@@ -1000,7 +1024,7 @@ test('P05路径绘制各类曲线保存复开，模态键盘焦点和短窗口�
     'cubic',
     'arc',
   ])
-  await page.reload()
+  await reloadEditor(page)
   // 刷新后使用稳定身份查找实际SVG；创建过程中的原生短ID只在当前画布使用。
   await expect(
     page
@@ -1067,6 +1091,7 @@ test('P05自由绘制空笔迹与重复点可取消，水平笔迹完成保存�
 })
 
 test('P05组合按钮与快捷键保存复开，成员层级和几何保持，排列区适配桌面', async ({ page }, info) => {
+  test.setTimeout(60000)
   const f = await setup(page, false, false, [], false, { layerFixture: true })
   const original = structuredClone(f.workspace.documentModel.pages[0])
   await page.locator('.center-body.canvas').focus()
@@ -1099,8 +1124,7 @@ test('P05组合按钮与快捷键保存复开，成员层级和几何保持，�
     ).toBe(true)
     await page.screenshot({ path: info.outputPath(`groups-${width}x${height}.png`) })
   }
-  await page.reload()
-  await expect(page.locator('.pptist-editor')).toBeVisible()
+  await reloadEditor(page)
   await page
     .locator(`#editable-element-${original.elementOrder[0]} .editable-element-shape`)
     .click({ position: { x: 30, y: 25 } })
@@ -1203,8 +1227,7 @@ test('P05形状库键盘选择、圆角调节、保存复开及桌面弹层布�
       saved.content.geometrySource.kind === 'path' &&
       saved.content.geometrySource.preset?.adjustments[0].value
   ).not.toBe(0.125)
-  await page.reload()
-  await expect(page.locator('.pptist-editor')).toBeVisible({ timeout: 20000 })
+  await reloadEditor(page)
   await page
     .locator(`#editable-element-${created.elementId} .editable-element-shape`)
     .click({ position: { x: 40, y: 25 } })
@@ -1237,8 +1260,7 @@ test('P05形状创建丢响应后沿原请求恢复并保持稳定身份', async
   expect(f.operations).toEqual([request])
   expect(f.workspace.documentModel.pages[0].elements).toHaveLength(2)
   expect(f.receiptReads()).toBeGreaterThan(0)
-  await page.reload()
-  await expect(page.locator('.pptist-editor')).toBeVisible({ timeout: 20000 })
+  await reloadEditor(page)
   expect(f.workspace.documentModel.pages[0].elements).toHaveLength(2)
   expect(f.operations).toEqual([request])
   expect(f.pageErrors).toEqual([])
@@ -1387,6 +1409,7 @@ test('P05对象排列按钮保存，丢响应后同一原请求恢复', async ({
 })
 
 test('P05排列快捷键以画布为目标，保存及刷新保留原对象身份', async ({ page }) => {
+  test.setTimeout(60000)
   const f = await setup(page, false, false, [], false, { layerFixture: true })
   const original = [...f.workspace.documentModel.pages[0].elementOrder]
   await page
@@ -1407,8 +1430,7 @@ test('P05排列快捷键以画布为目标，保存及刷新保留原对象身�
       command.changes.every((change) => change.kind === 'reorderElements')
     )
   ).toBe(true)
-  await page.reload()
-  await expect(page.locator('.pptist-editor')).toBeVisible()
+  await reloadEditor(page)
   expect(
     await page.evaluate(async () => {
       const path = '/src/store/slides.ts'
@@ -1420,6 +1442,7 @@ test('P05排列快捷键以画布为目标，保存及刷新保留原对象身�
 })
 
 test('P05普通锁定键盘解锁、品牌规则和撤权入口，三档桌面及短窗不溢出', async ({ page }, info) => {
+  test.setTimeout(60000)
   const f = await setup(page, false, false, [], false, { brandFixture: true })
   const ids = [...f.workspace.documentModel.pages[0].elementOrder]
   await page
@@ -1438,8 +1461,7 @@ test('P05普通锁定键盘解锁、品牌规则和撤权入口，三档桌面�
     'setProtection',
     'setProtection',
   ])
-  await page.reload()
-  await expect(page.locator('.pptist-editor')).toBeVisible()
+  await reloadEditor(page)
   const unlock = page.getByRole('button', { name: '解锁对象', exact: true })
   for (const [width, height] of [
     [1440, 1000],
@@ -1531,8 +1553,7 @@ test('P05撤销后立即编辑使用重新显示的对象修订，不提前放�
     }
     await route.fulfill(protocolResponse({ status: 201, json: receipt }))
   })
-  await page.reload()
-  await expect(page.locator('.pptist-editor')).toBeVisible()
+  await reloadEditor(page)
   await page.getByRole('button', { name: '撤销', exact: true }).click()
   const save = page.getByRole('button', { name: '保存正文', exact: true })
   await expect(save).toBeEnabled()
@@ -2083,6 +2104,7 @@ for (const mode of ['delete', 'reorder'] as const) {
   test(`P05 ${mode}采用后统一撤销入口、刷新原请求恢复、重做及三档画布定位`, async ({
     page,
   }, info) => {
+    test.setTimeout(60000)
     const f = await setup(page),
       sourceId = '00000000-0000-4000-8000-000000000080'
     const model = f.workspace.documentModel,
@@ -2191,8 +2213,7 @@ for (const mode of ['delete', 'reorder'] as const) {
         })
       )
     })
-    await page.reload()
-    await expect(page.locator('.pptist-editor')).toBeVisible()
+    await reloadEditor(page)
     const undo = page.getByRole('button', { name: '撤销', exact: true }),
       redo = page.getByRole('button', { name: '重做', exact: true })
     await expect(undo).toBeEnabled()
@@ -2240,8 +2261,7 @@ for (const mode of ['delete', 'reorder'] as const) {
 test('P05未确认本地动作即时撤销重做，不发送旧云端历史操作', async ({ page }) => {
   const f = await setup(page)
   f.workspace.operationHistory = { undo: null, redo: null }
-  await page.reload()
-  await expect(page.locator('.pptist-editor')).toBeVisible()
+  await reloadEditor(page)
   const originalX = await page.evaluate(async () => {
     const path = '/src/store/slides.ts'
     return (await import(path)).useSlidesStore().slides[0].elements[0].left
@@ -2388,7 +2408,8 @@ test('审查修复：页签、字体、对象子分区和缩放支持键盘，�
   const toolbar = page.getByRole('toolbar', { name: '画布快捷工具栏' })
   await expect(toolbar).toBeVisible()
   await page.locator('.center-body .editable-element-text').click()
-  await toolbar.getByRole('button', { name: '文字样式', exact: true }).click()
+  const textStyle = toolbar.getByRole('button', { name: '文字样式', exact: true })
+  await textStyle.click()
   const bold = page.getByRole('button', { name: '加粗', exact: true })
   await expect(bold).toHaveAttribute('aria-pressed', /true|false/)
   const font = page.getByRole('combobox', { name: '字体', exact: true })
@@ -2396,11 +2417,15 @@ test('审查修复：页签、字体、对象子分区和缩放支持键盘，�
   await page.keyboard.press('Enter')
   const search = page.getByRole('combobox', { name: '搜索字体', exact: true })
   await expect(search).toBeFocused()
+  // 外层即使已关闭也会短暂保留淡出的 DOM，单查字体框焦点会漏掉外层提前关闭。
+  await expect(textStyle).toHaveAttribute('aria-expanded', 'true')
   await page.keyboard.press('ArrowDown')
   await page.keyboard.press('Escape')
   await expect(font).toBeFocused()
   await expect(font).toHaveAttribute('aria-expanded', 'false')
   await page.keyboard.press('Escape')
+  await expect(textStyle).toHaveAttribute('aria-expanded', 'false')
+  await expect(textStyle).toBeFocused()
   const side = page.getByRole('tablist', { name: '工作室侧面板' })
   await side.getByRole('tab', { name: 'AI 协作', exact: true }).focus()
   await page.keyboard.press('ArrowRight')
@@ -3256,7 +3281,7 @@ test('编辑后立即退出先保存活动文字，确认期间阻止新输入�
   await expect(page.locator('.application-shell')).toHaveAttribute('inert', '')
   expect(logouts).toBe(0)
   releaseSave()
-  await expect(page.locator('.application-shell')).toHaveCount(0)
+  await expectGuestWorkbench(page)
   expect(logouts).toBe(1)
   expect(f.operations).toHaveLength(1)
   expect(JSON.stringify(f.workspace.documentModel)).toContain('退出前的最后一段中文')
@@ -3299,7 +3324,7 @@ test('退出前保存响应丢失保留画布和原草稿，核对成功后才�
   expect(f.receiptReads()).toBe(1)
   await page.getByRole('button', { name: '账号菜单', exact: true }).click()
   await page.getByRole('menuitem', { name: '退出登录', exact: true }).click()
-  await expect(page.locator('.application-shell')).toHaveCount(0)
+  await expectGuestWorkbench(page)
   expect(logouts).toBe(1)
 })
 

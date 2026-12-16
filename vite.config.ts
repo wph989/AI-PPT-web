@@ -11,6 +11,7 @@ import Components from 'unplugin-vue-components/vite'
 
 // https://vitejs.dev/config/
 export default defineConfig(({ mode }) => {
+  const browserFixtures = mode === 'e2e'
   const appOrigin = new URL(
     loadEnv(mode, process.cwd(), 'VITE_').VITE_APP_ORIGIN ?? 'http://localhost:5173'
   )
@@ -32,6 +33,12 @@ export default defineConfig(({ mode }) => {
         apply: 'serve',
         configureServer(server) {
           server.middlewares.use((request, response, next) => {
+            // 夹具应接管接口请求。拦截未匹配和关页时迟到的请求，避免触及本机联调数据。
+            if (browserFixtures && request.url?.startsWith('/api/')) {
+              response.writeHead(404, { 'Content-Type': 'application/json; charset=utf-8' })
+              response.end(JSON.stringify({ code: 'FIXTURE_MISSING', message: '未匹配浏览器夹具' }))
+              return
+            }
             // localhost与127.0.0.1的Cookie和Origin不同，页面需在创建登录上下文前统一来源。
             // API及写请求不能重定向或改写Origin，否则会掩盖CSRF拒绝或破坏OIDC回调。
             if (
@@ -86,12 +93,14 @@ export default defineConfig(({ mode }) => {
       port: Number(appOrigin.port || (appOrigin.protocol === 'https:' ? 443 : 80)),
       // 自动换端口会与已注册的来源和精确登录回调不一致，必须明确配置后再启动。
       strictPort: true,
-      proxy: {
-        '/api': {
-          target: 'http://127.0.0.1:18080',
-          changeOrigin: false,
-        },
-      },
+      proxy: browserFixtures
+        ? undefined
+        : {
+            '/api': {
+              target: 'http://127.0.0.1:18080',
+              changeOrigin: false,
+            },
+          },
     },
     css: {
       preprocessorOptions: {

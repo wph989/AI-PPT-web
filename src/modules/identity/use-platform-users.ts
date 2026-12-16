@@ -61,10 +61,10 @@ export function usePlatformUsers(page: IdentityPage) {
     })
   }
   /**
-   * 启用或停用账号。applied 在变更确认生效后调用（包括结果未知后核对一致），用来清空本次填写的原因。
+   * 启用或停用账号，提交前核对原状态与当前修订。
    * 结果未知时不重发：留下待核对的变更，由用户先读当前状态。
    */
-  async function toggle(user: PlatformUserStatus, reason: string, applied: () => void) {
+  async function toggle(user: PlatformUserStatus, reason: string) {
     if (page.uncertain || !reason) return
     await page.run(async () => {
       const latest = await readUser(user.id)
@@ -97,14 +97,12 @@ export function usePlatformUsers(page: IdentityPage) {
               const now = (await readUser(user.id)).data
               replace(now)
               if (now.status !== status) return translate('identity.accountStatusDifferent')
-              applied()
               return translate('identity.accountStatusConfirmed')
             },
           }
         throw failure
       }
       replace(updated)
-      applied()
       page.setNotice(() => translate('identity.accountStatusUpdated'))
     })
   }

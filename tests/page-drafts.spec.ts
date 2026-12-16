@@ -1,8 +1,10 @@
-import { fixtureRecoveryKey, protocolResponse } from './protocol-fixture'
+import { unloadFixturePage, fixtureRecoveryKey, protocolResponse } from './protocol-fixture'
 import { expect, test, type Page } from '@playwright/test'
 import { publicValidator } from '@aippt/protocol/validate'
 import { navigate, openConversation } from './navigation'
 import { draftFixture, draftIds, draftNow, hash, updateDraftHashes } from './page-draft-fixture'
+
+test.afterEach(unloadFixturePage)
 
 async function recoveryCount(page: Page) {
   return page.evaluate(async (databaseName) => {
@@ -44,7 +46,7 @@ async function routeDraft(
   const requests: { key: string; body: unknown }[] = []
   await page.route('**/api/v1/**', async (route) => {
     const path = new URL(route.request().url()).pathname.replace('/api/v1', '')
-    if (path === `/decks/${draftIds.deck}/plans/1`) {
+    if (path === `/decks/${draftIds.deck}/plans/${fixture.task.planVersion}`) {
       if (route.request().headers()['x-workspace-id'] !== workspaceId)
         return route.fulfill(
           protocolResponse({
@@ -58,7 +60,7 @@ async function routeDraft(
             deckId: draftIds.deck,
             taskId: draftIds.task,
             instructionId: draftIds.step,
-            planVersion: 1,
+            planVersion: fixture.task.planVersion,
             status: 'active',
             steps: [],
             preservedPageIds: [],
@@ -150,7 +152,7 @@ async function routeDraft(
                           invocationIds: [],
                           error: null,
                           updatedAt: draftNow,
-                          planVersion: 1,
+                          planVersion: fixture.task.planVersion,
                         },
                       ])
                     : path.endsWith('/page-draft')
@@ -434,6 +436,16 @@ for (const { partial, workspaceId } of [
   }) => {
     test.slow()
     const fixture = draftFixture()
+    if (workspaceId) {
+      // 自动意图切到生成会推进计划版本，恢复时必须取回同一代草稿。
+      fixture.task.planVersion = 2
+      fixture.envelope.draft.planVersion = 2
+      fixture.envelope.draft.svgMarkup = fixture.envelope.draft.svgMarkup.replace(
+        'viewBox="0 0 1440 810"',
+        'width="1440" height="810"'
+      )
+      updateDraftHashes(fixture.envelope)
+    }
     await routeDraft(page, fixture, undefined, workspaceId)
     const upload = routePreviewUpload(page, fixture, { partial, workspaceId })
     await upload.setup

@@ -1,11 +1,11 @@
 <template>
   <section class="space-y-5" :aria-label="translate('平台运行')">
     <h2 class="sr-only">{{ translate('平台运行') }}</h2>
-    <nav :aria-label="translate('运行设置分区')">
+    <nav v-if="tabItems.length > 1" :aria-label="translate('运行设置分区')">
       <Tabs
         v-model="activeSection"
         :items="tabItems"
-        variant="pill"
+        variant="underline"
         :aria-label="translate('运行设置分区')"
       />
     </nav>

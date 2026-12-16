@@ -1,7 +1,8 @@
 <template>
   <div
     ref="host"
-    class="deck-cover-preview relative w-full h-full grid place-items-center overflow-hidden bg-secondary text-muted-foreground text-xs"
+    class="deck-cover-preview relative w-full h-full grid place-items-center overflow-hidden bg-secondary text-muted-foreground text-supporting"
+    :class="{ 'blank-cover': empty && !loading && !error }"
     :aria-busy="loading"
     :data-cover-slide-id="view?.slides[0]?.id"
     :aria-label="`${title} ${translate('workbench.deckCover')}`"
@@ -18,6 +19,7 @@
       v-else
       class="cover-state grid justify-items-center gap-2 p-3 text-center max-w-full break-words"
     >
+      <span v-if="empty && !loading && !error" aria-hidden="true" class="blank-page" />
       <span role="status">{{
         error ||
         (loading
@@ -165,3 +167,23 @@ onBeforeUnmount(() => {
   clear()
 })
 </script>
+<style scoped>
+.blank-cover {
+  background:
+    radial-gradient(var(--paper-dot) 0.8px, transparent 1px) 0 0 / 13px 13px,
+    var(--paper-base);
+  box-shadow: inset 0 0 0 1px var(--paper-outline);
+}
+.blank-page {
+  width: 54px;
+  aspect-ratio: 16 / 9;
+  border: 1px solid var(--status-brand-border);
+  border-radius: 4px;
+  background: linear-gradient(225deg, var(--brand-fold) 7px, #fff 7.5px);
+  box-shadow:
+    -4px 3px 0 var(--paper-fold),
+    -7px 6px 0 var(--brand-fold),
+    -3px 8px 12px rgb(28 68 49 / 14%);
+  transform: translateY(-3px) rotate(-6deg);
+}
+</style>

@@ -376,11 +376,11 @@ test('个人设置与安全、账号改名、团队启停删除、安全策略�
 
   // 3. 管理设置：团队启停、禁用团队展示与删除空团队
   await consoleTabs.getByRole('tab', { name: '团队成员', exact: true }).click()
-  const teamsPanel = page.getByRole('region', { name: '我的团队', exact: true })
-  await expect(teamsPanel.getByText('已停用', { exact: true })).toBeVisible()
+  await expect(page.getByRole('combobox', { name: '切换团队' })).toHaveText('产品设计团队')
 
   // 先打开已停用空团队 -> 确认成员区禁用提示 -> 执行删除空团队
-  await page.getByRole('button', { name: '待清理空团队 查看成员 →' }).click()
+  await chooseSelectOption(page, page, '切换团队', '待清理空团队 · 已停用')
+  await expect(page.getByLabel('筛选已加载成员')).toHaveCount(0)
   await expect(
     page.getByText(
       '当前团队已停用，停用期间不开放成员与业务协作；可在“团队信息”中重新启用或删除空团队。'
@@ -392,7 +392,7 @@ test('个人设置与安全、账号改名、团队启停删除、安全策略�
   await expect(page.getByText('待清理空团队')).toHaveCount(0)
 
   // 打开活跃团队 -> 停用 -> 再重新启用
-  await page.getByRole('button', { name: '产品设计团队 查看成员 →' }).click()
+  await expect(page.getByRole('heading', { name: '产品设计团队 · 成员' })).toBeVisible()
   await page.getByRole('button', { name: '团队信息', exact: true }).click()
   await page.getByRole('button', { name: '停用团队', exact: true }).click()
   await expect(page.getByRole('button', { name: '重新启用团队', exact: true })).toBeVisible()

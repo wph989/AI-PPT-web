@@ -34,11 +34,7 @@
     </div>
   </Dialog>
 
-  <section
-    v-else
-    class="async-view-state mx-auto w-full max-w-[1680px] px-[var(--workspace-gutter)] py-10"
-    :aria-busy="!failed"
-  >
+  <section v-else class="async-view-state min-w-0" :aria-busy="!failed">
     <div class="max-w-2xl space-y-4 text-control text-muted-foreground">
       <template v-if="failed">
         <Alert tone="error" :title="translate('async.failed', { label })">

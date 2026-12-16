@@ -1,8 +1,5 @@
 export interface GuestCreationDraft {
   topic: string
-  scenarioId?: string
-  templateLabel?: string
-  returnView?: 'home' | 'templates' | 'knowledge'
   savedAt: number
 }
 
@@ -12,19 +9,14 @@ const GUEST_DRAFT_TTL_MS = 24 * 60 * 60 * 1000
 /** 将未登录访客的起稿输入暂存在当前浏览器会话内，登录后自动回填。 */
 export function saveGuestDraft(draft: Omit<GuestCreationDraft, 'savedAt'>): boolean {
   const topic = draft.topic.trim()
-  const scenarioId = draft.scenarioId?.trim() || undefined
-  const templateLabel = draft.templateLabel?.trim() || undefined
 
-  if (!topic && !scenarioId && !templateLabel) {
+  if (!topic) {
     clearGuestDraft()
     return false
   }
 
   const payload: GuestCreationDraft = {
     topic,
-    ...(scenarioId ? { scenarioId } : {}),
-    ...(templateLabel ? { templateLabel } : {}),
-    ...(draft.returnView ? { returnView: draft.returnView } : {}),
     savedAt: Date.now(),
   }
 
@@ -55,40 +47,18 @@ export function readGuestDraft(now = Date.now()): GuestCreationDraft | null {
       return null
     }
     const topic = typeof parsed.topic === 'string' ? parsed.topic.trim() : ''
-    const scenarioId =
-      typeof parsed.scenarioId === 'string' && parsed.scenarioId.trim()
-        ? parsed.scenarioId.trim()
-        : undefined
-    const templateLabel =
-      typeof parsed.templateLabel === 'string' && parsed.templateLabel.trim()
-        ? parsed.templateLabel.trim()
-        : undefined
-    if (!topic && !scenarioId && !templateLabel) {
+    if (!topic || topic.length > 20000) {
       clearGuestDraft()
       return null
     }
     return {
       topic,
-      ...(scenarioId ? { scenarioId } : {}),
-      ...(templateLabel ? { templateLabel } : {}),
-      ...(parsed.returnView === 'home' ||
-      parsed.returnView === 'templates' ||
-      parsed.returnView === 'knowledge'
-        ? { returnView: parsed.returnView }
-        : {}),
       savedAt: parsed.savedAt,
     }
   } catch {
     clearGuestDraft()
     return null
   }
-}
-
-/** 一次性消费访客草稿并立即清理缓存，防止重复回填。 */
-export function consumeGuestDraft(now = Date.now()): GuestCreationDraft | null {
-  const draft = readGuestDraft(now)
-  if (draft) clearGuestDraft()
-  return draft
 }
 
 export function clearGuestDraft(): void {

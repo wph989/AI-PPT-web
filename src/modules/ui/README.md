@@ -29,6 +29,7 @@
 - `Textarea` 的自动高度使用 `field-sizing: content`，固定横向宽度、以当前行高约束最小和最大块尺寸，超长内容在控件内滚动；不支持该属性的旧版 Chrome 保留 `rows` 和原生滚动。普通文本域仍可手动调整高度。
 - 弹层的 `closeDisabled` 同时约束关闭按钮、Escape 与外部点击，业务层继续维护未知请求核对规则；抽屉标题可程序化聚焦但不占用 Tab 顺序。
 - 异步页面分别呈现加载、空结果、无权限、失败和未开放状态。共享模式只统一呈现结构，业务模块决定状态内容和可执行动作。
+- 列表使用 `SearchField`。单关键词查询通过 `submitLabel` 在框内提交，复杂筛选由外层表单一次提交，即时筛选使用输入事件。无匹配时复用清除条件的处理函数，恢复输入焦点。首次创建或导入沿用页头动作的授权和弹层返回规则。
 - 面向用户的静态文案、可访问名称、文档标题及日期数字格式都随当前语言变化；API 枚举、协议字段、URL 和持久化值保持稳定，不参与界面翻译。
 - 动态句子使用带插值的完整词条，不拼接数量词；配置选项使用 `computed` 或 getter，避免在初始化时固定语言。切换语言不得重建编辑草稿。词典测试检查每种语言内部的重复键、中英键集和插值一致性。
 - 共享组件行为由组件或模块单元测试覆盖；路由、焦点及真实业务交接由现有端到端测试验证。
@@ -46,4 +47,7 @@
 
 ## 共享界面模式（`src/modules/ui/`）
 
-- `ApplicationShell.vue`、`PageHeader.vue`、`KeyValueList.vue`、`CursorPager.vue`、`LoadMoreButton.vue`、`AsyncViewState.vue`、`PermissionPicker.vue`、`AppIcon.vue`、`LanguageSelect.vue`：组合 `src/components/ui/` 原语提供一致的页面骨架与通用交互结构。
+- `ApplicationShell.vue` 负责顶栏和主要内容的焦点交接。顶栏和普通页面复用 `workspace-frame`，编辑器沿用全宽。
+- `WorkspacePage.vue` 组合 `PageHeader` 和内容网格。`scene` 选择纸面主题，`actions` 放页头操作，`stage` 放创作区，`navigation` 放分区导航，默认插槽放正文。资源详情启用 `detail`，目录状态由业务组件保留。单入口省略导航插槽，避免重复显示同一标题。
+- `PageHeader.vue` 的 `summary` 显示标题旁的数量，`actions` 放当前区块操作。查询行使用 `workspace-toolbar` 和 `SearchField`，空列表使用 `EmptyState`。`visual` 区分加载、权限、读取失败、无匹配和空集合。
+- `KeyValueList.vue`、`CursorPager.vue`、`LoadMoreButton.vue`、`AsyncViewState.vue`、`PermissionPicker.vue`、`AppIcon.vue`、`LanguageSelect.vue` 组合共享原语，提供一致的交互结构。

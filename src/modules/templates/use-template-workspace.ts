@@ -10,7 +10,7 @@ import {
   watch,
 } from 'vue'
 import type { Accepted, Template, TemplateVersion, UploadSession } from '@aippt/protocol/types'
-import useImport from '@/hooks/useImport'
+import { readPPTXFile } from '@/hooks/useImport'
 import { loadDocumentFonts } from '../editor/font-resources'
 import type { PptistDocument } from '../editor/pptist-adapter'
 import { useSession } from '../identity/session'
@@ -61,7 +61,6 @@ export function useTemplateWorkspace(
   const session = useSession(),
     ownerId = session.me?.user.id ?? ''
   const guest = computed(() => !session.me)
-  const { readPPTXFile } = useImport()
   const view = shallowRef<PptistDocument>(),
     version = shallowRef<TemplateVersion>(),
     /** 本机保留的保存记录：有它就表示有一次保存还没有结束。 */

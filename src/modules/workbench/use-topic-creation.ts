@@ -4,9 +4,13 @@ import type { DeckCreated, SourcePolicy, SourcePolicyRevision } from '@aippt/pro
 import type { ConversationAttachment } from '../authoring/conversation-attachments'
 import { conversationRecovery } from '../authoring/conversation-recovery'
 import { useSession } from '../identity/session'
-import { api, ApiError, isOutcomeUnknown } from '../shared/api'
+import { api, ApiError, isOutcomeUnknown, isDefinitiveRejection } from '../shared/api'
+import { readGuestDraft, clearGuestDraft, saveGuestDraft } from '../identity/guest-draft'
 import {
   clearTopicCreation,
+  discardTopicRequest,
+  type SelectedLibrary,
+  type SelectedTemplate,
   readTopicCreation,
   readWorkbenchDraft,
   saveTopicCreation,
@@ -63,7 +67,26 @@ export function useTopicCreation(open: (deckId: string) => void) {
     actions.every((action) => session.me?.personalActions.includes(action))
   const topic = ref(''),
     attachments = ref<ConversationAttachment[]>([]),
-    libraries = ref<{ id: string; name: string }[]>([])
+    libraries = ref<SelectedLibrary[]>([]),
+    template = ref<SelectedTemplate>(),
+    guestTopic = ref(readGuestDraft()?.topic ?? '')
+  const sourceTeams = computed(
+    () =>
+      new Set(
+        [...attachments.value, ...libraries.value].flatMap((item) =>
+          item.workspaceId ? [item.workspaceId] : []
+        )
+      )
+  )
+  const teamConflict = computed(
+    () =>
+      sourceTeams.value.size > 1 ||
+      (!!template.value &&
+        sourceTeams.value.size > 0 &&
+        !sourceTeams.value.has(template.value.workspaceId ?? '')) ||
+      ((sourceTeams.value.size > 0 || !!template.value?.workspaceId) &&
+        attachments.value.some((item) => !item.workspaceId))
+  )
   const pending = ref<TopicCreation | null>(null),
     busy = ref(false),
     /** 本地的原请求记录读不出来：不能提交，也不能改动选择，先由用户核对文稿与任务。 */
@@ -93,6 +116,8 @@ export function useTopicCreation(open: (deckId: string) => void) {
       !busy.value &&
       canCreate.value &&
       canSaveSources.value &&
+      !teamConflict.value &&
+      !guestTopic.value &&
       !unreadable.value &&
       (!!pending.value || !!topic.value.trim())
   )
@@ -108,16 +133,31 @@ export function useTopicCreation(open: (deckId: string) => void) {
         topic.value = restored.topic
         attachments.value = restored.attachments ?? []
         libraries.value = restored.libraries ?? []
+        template.value = restored.template
       }
     } catch (failure) {
       unreadable.value = true
       error.value = failure instanceof Error ? failure.message : translate('decks.topicReadFailed')
     }
+  } else {
+    topic.value = guestTopic.value
+    guestTopic.value = ''
+  }
+  function resolveGuest(useGuest: boolean) {
+    if (topicLocked.value) return
+    if (useGuest) topic.value = guestTopic.value
+    clearGuestDraft()
+    guestTopic.value = ''
   }
   watch(
-    [topic, attachments, libraries],
+    [topic, attachments, libraries, template],
     () => {
-      if (!active || !ownerId || session.me?.user.id !== ownerId || unreadable.value) return
+      if (!active || unreadable.value || (session.me?.user.id ?? '') !== ownerId) return
+      if (!ownerId) {
+        if (!saveGuestDraft({ topic: topic.value }) && topic.value.trim())
+          error.value = translate('decks.draftWriteFailed')
+        return
+      }
       try {
         const request = pending.value
         if (!request)
@@ -125,6 +165,7 @@ export function useTopicCreation(open: (deckId: string) => void) {
             topic: topic.value,
             attachments: attachments.value,
             libraries: libraries.value,
+            template: template.value,
           })
         else if (request.sourceRejected) {
           // 资料被明确拒绝后重选：新的选择记进原请求，文稿身份不变。
@@ -136,8 +177,12 @@ export function useTopicCreation(open: (deckId: string) => void) {
         error.value = translate('decks.draftWriteFailed')
       }
     },
-    { deep: true }
+    { deep: true, flush: 'sync' }
   )
+  if (ownerId && guestTopic.value) {
+    if (pending.value) guestTopic.value = ''
+    else if (!topic.value.trim() || topic.value === guestTopic.value) resolveGuest(true)
+  }
 
   /** 按原幂等键建稿并记下文稿身份；期间账号或权限已变化时返回 null。 */
   async function createDeck(request: TopicCreation) {
@@ -145,12 +190,14 @@ export function useTopicCreation(open: (deckId: string) => void) {
       method: 'POST',
       body: request.create.body,
       idempotencyKey: request.create.key,
+      workspaceId: request.template?.workspaceId,
       schema: 'DeckCreated',
     })
     if (!eligible()) return null
     if (
       data.deck.ownerId !== ownerId ||
       data.deck.workspaceId !== null ||
+      data.deck.templateVersionId !== (request.template?.versionId ?? null) ||
       data.initializationTaskId !== null
     )
       throw new Error(translate('decks.blankReceiptMismatch'))
@@ -169,7 +216,10 @@ export function useTopicCreation(open: (deckId: string) => void) {
     if (!eligible()) return false
     if (current.deckId !== deckId) throw new Error(translate('decks.sourceDeckMismatch'))
     const policy = selectedPolicy(request)
-    if (matches(current.policy, policy)) return true
+    const workspaceId = Array.from(sourceTeams.value)[0]
+    if (matches(current.policy, policy)) {
+      return true
+    }
     // 已创建文稿可能在另一窗口被改过；只有用户看过冲突后再次点击，才使用新修订。
     if (
       ((!request.sourceRequest && current.revision > 1) || request.sourceConflict) &&
@@ -189,6 +239,7 @@ export function useTopicCreation(open: (deckId: string) => void) {
         deckId,
         key: crypto.randomUUID(),
         etag: `"${current.revision}"`,
+        workspaceId,
         body: policy,
       }
       request.sourceConflict = false
@@ -202,6 +253,7 @@ export function useTopicCreation(open: (deckId: string) => void) {
           body: request.sourceRequest.body,
           idempotencyKey: request.sourceRequest.key,
           etag: request.sourceRequest.etag,
+          workspaceId: request.sourceRequest.workspaceId ?? undefined,
           schema: 'SourcePolicyRevision',
         })
       ).data
@@ -231,16 +283,23 @@ export function useTopicCreation(open: (deckId: string) => void) {
   /** 提交主题；已有待核对的原请求时按原身份继续，不新建。 */
   async function start() {
     if (!canStart.value) return
+    const replaying = !!pending.value
     if (!pending.value) {
       const text = topic.value.trim()
       pending.value = {
         ownerId,
         topic: text,
+        template: template.value,
         attachments: attachments.value,
         libraries: libraries.value,
         create: {
           key: crypto.randomUUID(),
-          body: { title: Array.from(text).slice(0, 160).join(''), origin: 'blank' },
+          body: {
+            title: Array.from(text.split('\n')[0]!).slice(0, 160).join(''),
+            ...(template.value
+              ? { origin: 'template', templateVersionId: template.value.versionId }
+              : { origin: 'blank' }),
+          },
         },
       }
     } else if (pending.value.sourceRejected) {
@@ -264,14 +323,19 @@ export function useTopicCreation(open: (deckId: string) => void) {
         return
       // 先把主题和资料交给会话；用户在会话里确认来源与整稿范围后才发起付费生成。
       conversationRecovery(ownerId, deckId).seed(request.topic, request.attachments ?? [])
-      clearTopicCreation(ownerId)
-      pending.value = null
       topic.value = ''
       attachments.value = []
       libraries.value = []
+      template.value = undefined
+      clearTopicCreation(ownerId)
+      pending.value = null
       open(deckId)
     } catch (failure) {
-      // 明确拒绝也保留已创建文稿的身份；不得为同一主题悄悄再建一份空稿。
+      // 只有首次建稿明确被拒才释放原键。已有文稿和重放请求必须保留身份。
+      if (eligible() && !replaying && !pending.value?.deckId && isDefinitiveRejection(failure)) {
+        discardTopicRequest(ownerId)
+        pending.value = null
+      }
       if (eligible())
         error.value =
           failure instanceof Error ? failure.message : translate('decks.creationUnknown')
@@ -290,6 +354,10 @@ export function useTopicCreation(open: (deckId: string) => void) {
 
   return {
     topic,
+    template,
+    teamConflict,
+    guestTopic,
+    resolveGuest,
     attachments,
     libraries,
     pending,

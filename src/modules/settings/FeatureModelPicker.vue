@@ -86,6 +86,7 @@ import LoadMoreButton from '../ui/LoadMoreButton.vue'
 const props = defineProps<{
   /** 这项功能能用的模型种类。 */
   kind: AiModel['kind']
+  requireTools?: boolean
   workspaceId: string | null
   /** 已经在候选里的模型，不再列出。 */
   taken: readonly string[]
@@ -134,6 +135,10 @@ const eligible = computed(() =>
   models.value.filter(
     (model) =>
       model.kind === props.kind &&
+      (!props.requireTools ||
+        ['text_input', 'text_output', 'tool_calling'].every((capability) =>
+          model.capabilities.some((value) => value === capability)
+        )) &&
       model.availability === 'available' &&
       !props.taken.includes(model.id)
   )
@@ -151,13 +156,15 @@ const fullTitle = computed(() =>
 )
 // 没有可选项时说清是哪一种：查不到、都已经在候选里，还是这个范围根本没有可用模型。
 const emptyText = computed(() =>
-  models.value.length
-    ? nextCursor.value
-      ? translate('已读取的模型都在候选里，可以读取更多模型或调整查询。')
-      : translate('可用的模型都已经在候选里。')
-    : submitted.value
-      ? translate('没有匹配的可用模型，请调整查询。')
-      : translate('当前范围没有这类可用模型，请先配置供应商和模型。')
+  props.requireTools && models.value.some((model) => !props.taken.includes(model.id))
+    ? translate('authoring.tools')
+    : models.value.length
+      ? nextCursor.value
+        ? translate('已读取的模型都在候选里，可以读取更多模型或调整查询。')
+        : translate('可用的模型都已经在候选里。')
+      : submitted.value
+        ? translate('没有匹配的可用模型，请调整查询。')
+        : translate('当前范围没有这类可用模型，请先配置供应商和模型。')
 )
 // 选中的模型不再可选（已经加进候选，或换了一批查询结果）：这次选择作废。
 watch(eligible, (list) => {

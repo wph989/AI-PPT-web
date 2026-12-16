@@ -1,41 +1,40 @@
 <template>
-  <section
-    class="mx-auto w-full max-w-[1680px] px-[var(--workspace-gutter)] py-7 pb-12"
+  <WorkspacePage
+    title-id="template-title"
+    scene="templates"
+    :detail="!browsing"
+    :title="translate('templates.heading')"
+    :description="
+      translate(catalog.guest ? 'templates.publicDescription' : 'templates.description')
+    "
     :aria-label="translate('navigation.templates')"
   >
-    <PageHeader
-      v-show="browsing"
-      id="template-title"
-      tag="h1"
-      :title="translate('templates.heading')"
-    >
-      <template #actions>
-        <Button
-          v-if="!catalog.guest"
-          :aria-label="`＋ ${translate('templates.import')}`"
-          :disabled="!catalog.canCreate || catalog.busy"
-          :title="importTitle"
-          @click="openImport"
-        >
-          <Upload class="size-4" aria-hidden="true" />
-          {{ translate('templates.import') }}
-        </Button>
-        <Button
-          v-else
-          variant="outline"
-          @click="
-            emit('requestLogin', {
-              trigger: $event.currentTarget as HTMLElement,
-              intentSummary: '登录后可上传公司品牌 .pptx 模板并进行版式解析与发布。',
-              preservedTopic: '',
-            })
-          "
-        >
-          <Upload class="size-4" aria-hidden="true" />
-          {{ translate('templates.import') }}
-        </Button>
-      </template>
-    </PageHeader>
+    <template #actions>
+      <Button
+        v-if="!catalog.guest"
+        :aria-label="`＋ ${translate('templates.import')}`"
+        :disabled="!catalog.canCreate || catalog.busy"
+        :title="importTitle"
+        @click="openImport"
+      >
+        <Upload class="size-4" aria-hidden="true" />
+        {{ translate('templates.import') }}
+      </Button>
+      <Button
+        v-else
+        variant="outline"
+        @click="
+          emit('requestLogin', {
+            trigger: $event.currentTarget as HTMLElement,
+            intentSummary: translate('templates.loginImport'),
+            preservedTopic: '',
+          })
+        "
+      >
+        <Upload class="size-4" aria-hidden="true" />
+        {{ translate('templates.import') }}
+      </Button>
+    </template>
     <Alert v-if="catalog.checking" tone="info" class="mb-4" role="status">
       {{ translate('templates.checkingAccess') }}
     </Alert>
@@ -60,6 +59,7 @@
         :catalog="catalog"
         :lock="versionsLock"
         :importing="!!importTrigger"
+        @import="openImport"
         @preview="openPreview"
         @versions="openVersions"
         @delete="openDelete"
@@ -117,7 +117,7 @@
         @denied="catalog.lose"
       />
     </div>
-  </section>
+  </WorkspacePage>
 </template>
 <script setup lang="ts">
 import { computed, nextTick, ref, watch } from 'vue'
@@ -129,7 +129,7 @@ import Button from '@/components/ui/Button.vue'
 import { useSession } from '../identity/session'
 import { useLocale } from './messages'
 import { asyncView } from '../ui/async-view'
-import PageHeader from '../ui/PageHeader.vue'
+import WorkspacePage from '../ui/WorkspacePage.vue'
 import { removeTemplateEdit } from './template-edit-save'
 import TemplateBrowser from './TemplateBrowser.vue'
 import TemplateDeleteDialog from './TemplateDeleteDialog.vue'
@@ -144,10 +144,10 @@ import { useTemplateCatalog } from './use-template-catalog'
  */
 defineProps<{
   /** 作为“使用模板创作”还是“给文稿换模板”的入口；决定版本上的主操作。 */
-  selectionMode?: 'create' | 'change'
+  selectionMode?: 'create' | 'change' | 'initial'
 }>()
 const emit = defineEmits<{
-  start: [versionId: string, trigger: HTMLElement, workspaceId: string | undefined]
+  start: [versionId: string, trigger: HTMLElement, workspaceId: string | undefined, name?: string]
   /** 有未保存的修改或未结束的操作：外层窗口据此先停用关闭入口。 */
   locked: [boolean]
   /** 免登录访客在本地画布试用模板。 */
@@ -305,7 +305,7 @@ function importAccepted(receipt: Accepted) {
   void catalog.load()
 }
 function startFrom(versionId: string, trigger: HTMLElement) {
-  emit('start', versionId, trigger, catalog.workspaceId)
+  emit('start', versionId, trigger, catalog.workspaceId, selected.value?.name)
 }
 function usePreviewLocally(document: PptistDocument, trigger: HTMLElement | null) {
   const title = previewTemplate.value?.name ?? translate('templates.detail.preview')

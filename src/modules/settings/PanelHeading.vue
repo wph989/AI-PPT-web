@@ -1,7 +1,11 @@
 <template>
   <header class="mb-4 flex items-start justify-between gap-5">
     <div class="min-w-0">
-      <h2 :id="id" tabindex="-1" class="text-base font-semibold text-foreground focus:outline-none">
+      <h2
+        :id="id"
+        tabindex="-1"
+        class="text-title font-semibold text-foreground focus:outline-none"
+      >
         {{ title }}
       </h2>
       <p v-if="description" class="mt-1.5 text-control text-muted-foreground">{{ description }}</p>

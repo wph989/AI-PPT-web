@@ -1,117 +1,93 @@
 <template>
   <Card as="section" class="space-y-4 p-6" aria-labelledby="roles-title">
-    <div class="flex flex-wrap items-start justify-between gap-4">
-      <div>
-        <h2 id="roles-title" class="text-base font-semibold text-foreground">
-          {{ translate('identity.rolesTitle') }}
-        </h2>
-      </div>
-      <span class="whitespace-nowrap text-xs text-muted-foreground tabular-nums">
-        {{ translate('identity.loadedRoles', { count: directory.roles.length }) }}
-      </span>
-    </div>
-    <div class="flex flex-wrap items-end gap-4">
-      <FormField
-        class="min-w-[240px] max-w-sm flex-1 space-y-1.5"
-        :id="filterId"
-        :label="translate('identity.filterRoles')"
-      >
-        <Input
-          :id="filterId"
-          v-model="filter"
-          clearable
-          :placeholder="translate('identity.filterRolesPlaceholder')"
-        />
-      </FormField>
-      <FormField
-        class="w-44 space-y-1.5"
-        :id="scopeFilterId"
-        :label="translate('identity.roleScope')"
-      >
-        <Select
-          :id="scopeFilterId"
-          v-model="scope"
-          :options="scopeFilterOptions"
-          :placeholder="translate('identity.allScopes')"
-          class="w-full"
-        />
-      </FormField>
-    </div>
-    <div
-      class="overflow-x-auto"
-      tabindex="0"
-      role="region"
-      :aria-label="translate('identity.rolesTable')"
+    <h2 id="roles-title" class="text-title font-semibold text-foreground">
+      {{ translate('identity.rolesTitle') }}
+    </h2>
+    <IdentityFilter
+      v-model="filter"
+      :label="translate('identity.filterRoles')"
+      :placeholder="translate('identity.filterRolesPlaceholder')"
+      :loaded="translate('identity.loadedRoles', { count: directory.roles.length })"
+      :total="directory.roles.length"
+      :matches="visibleRoles.length"
+      :filtered="!!scope"
     >
-      <Table v-if="visibleRoles.length">
-        <TableHeader>
-          <TableRow>
-            <TableHead class="min-w-[180px]">{{ translate('identity.role') }}</TableHead>
-            <TableHead class="min-w-[120px]">{{ translate('identity.scope') }}</TableHead>
-            <TableHead class="min-w-[220px]">{{ translate('identity.permissions') }}</TableHead>
-            <TableHead class="min-w-[120px]">{{ translate('identity.actions') }}</TableHead>
-          </TableRow>
-        </TableHeader>
-        <TableBody>
-          <TableRow
-            v-for="role in visibleRoles"
-            :key="role.id"
-            :data-selected="role.id === editing || undefined"
-          >
-            <TableCell>
-              <strong class="block font-semibold text-foreground">{{ role.name }}</strong>
-              <small class="mt-0.5 block font-mono text-xs text-muted-foreground">
-                {{ role.code }}{{ role.system ? translate('identity.builtIn') : '' }}
-              </small>
-            </TableCell>
-            <TableCell class="whitespace-nowrap">
-              <Badge :tone="role.scope === 'platform' ? 'brand' : 'neutral'">
+      <Select
+        v-model="scope"
+        :aria-label="translate('identity.roleScope')"
+        :options="scopeFilterOptions"
+        :placeholder="translate('identity.allScopes')"
+        class="w-44"
+      />
+    </IdentityFilter>
+    <Table v-if="visibleRoles.length" :label="translate('identity.rolesTable')">
+      <TableHeader>
+        <TableRow>
+          <TableHead class="min-w-[180px]">{{ translate('identity.role') }}</TableHead>
+          <TableHead class="min-w-[120px]">{{ translate('identity.scope') }}</TableHead>
+          <TableHead class="min-w-[220px]">{{ translate('identity.permissions') }}</TableHead>
+          <TableHead class="min-w-[120px]">{{ translate('identity.actions') }}</TableHead>
+        </TableRow>
+      </TableHeader>
+      <TableBody>
+        <TableRow
+          v-for="role in visibleRoles"
+          :key="role.id"
+          :data-selected="role.id === editing || undefined"
+        >
+          <TableCell>
+            <strong class="block font-semibold text-foreground">{{ role.name }}</strong>
+            <small class="mt-0.5 block font-mono text-xs text-muted-foreground">
+              {{ role.code }}{{ role.system ? translate('identity.builtIn') : '' }}
+            </small>
+          </TableCell>
+          <TableCell class="whitespace-nowrap">
+            <Badge :tone="role.scope === 'platform' ? 'brand' : 'neutral'">
+              {{
+                role.scope === 'platform'
+                  ? translate('identity.platform')
+                  : translate('identity.business')
+              }}
+            </Badge>
+          </TableCell>
+          <TableCell>
+            <div class="flex max-w-md flex-wrap gap-1.5">
+              <Badge
+                v-for="permissionId in role.permissionIds.slice(0, 3)"
+                :key="permissionId"
+                effect="outline"
+              >
+                {{ directory.permissionName(permissionId) }}
+              </Badge>
+              <Badge v-if="role.permissionIds.length > 3" effect="outline">
                 {{
-                  role.scope === 'platform'
-                    ? translate('identity.platform')
-                    : translate('identity.business')
+                  translate('identity.morePermissions', { count: role.permissionIds.length - 3 })
                 }}
               </Badge>
-            </TableCell>
-            <TableCell>
-              <div class="flex max-w-md flex-wrap gap-1.5">
-                <Badge
-                  v-for="permissionId in role.permissionIds.slice(0, 3)"
-                  :key="permissionId"
-                  effect="outline"
-                >
-                  {{ directory.permissionName(permissionId) }}
-                </Badge>
-                <Badge v-if="role.permissionIds.length > 3" effect="outline">
-                  {{
-                    translate('identity.morePermissions', { count: role.permissionIds.length - 3 })
-                  }}
-                </Badge>
-                <span v-if="!role.permissionIds.length" class="text-xs text-muted-foreground">
-                  {{ translate('identity.noPermissions') }}
-                </span>
-              </div>
-            </TableCell>
-            <TableCell class="whitespace-nowrap">
-              <Button
-                variant="outline"
-                size="sm"
-                :data-editor-trigger="'role:' + role.id"
-                :disabled="page.busy"
-                :title="page.busy ? translate('identity.busy') : undefined"
-                @click="edit(role.id, $event)"
-              >
-                {{ translate('identity.editRole') }}
-              </Button>
-            </TableCell>
-          </TableRow>
-        </TableBody>
-      </Table>
-      <EmptyState
-        v-if="!visibleRoles.length && !page.busy"
-        :title="translate('identity.noMatchingRoles')"
-      />
-    </div>
+              <span v-if="!role.permissionIds.length" class="text-xs text-muted-foreground">
+                {{ translate('identity.noPermissions') }}
+              </span>
+            </div>
+          </TableCell>
+          <TableCell class="whitespace-nowrap">
+            <Button
+              variant="outline"
+              size="sm"
+              :data-editor-trigger="'role:' + role.id"
+              :disabled="page.busy"
+              :title="page.busy ? translate('identity.busy') : undefined"
+              @click="edit(role.id, $event)"
+            >
+              {{ translate('identity.editRole') }}
+            </Button>
+          </TableCell>
+        </TableRow>
+      </TableBody>
+    </Table>
+    <EmptyState
+      v-if="!visibleRoles.length && !page.busy"
+      :title="translate('identity.noMatchingRoles')"
+    />
     <LoadMoreButton v-if="directory.roleCursor" :disabled="page.busy" @click="directory.more">
       {{ translate('identity.loadMoreRoles') }}
     </LoadMoreButton>
@@ -200,6 +176,7 @@ import TableRow from '@/components/ui/TableRow.vue'
 import LoadMoreButton from '../ui/LoadMoreButton.vue'
 import PermissionPicker from '../ui/PermissionPicker.vue'
 import { useEditorReturn } from './editor-return'
+import IdentityFilter from './IdentityFilter.vue'
 import RoleEditor from './RoleEditor.vue'
 import type { IdentityPage } from './use-identity-page'
 import type { RoleDirectory } from './use-role-directory'
@@ -207,9 +184,7 @@ import type { RoleDirectory } from './use-role-directory'
 /** “角色与权限”分区：角色列表、角色编辑和创建自定义角色。 */
 const props = defineProps<{ page: IdentityPage; directory: RoleDirectory }>()
 
-const filterId = useId(),
-  scopeFilterId = useId(),
-  codeId = useId(),
+const codeId = useId(),
   nameId = useId(),
   draftScopeId = useId()
 const filter = ref(''),

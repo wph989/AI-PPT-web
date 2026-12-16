@@ -4,7 +4,7 @@
       cn(
         'conversation-composer flex flex-[0_1_auto] min-h-0 max-h-full flex-col',
         compact
-          ? 'compact border-t border-border bg-secondary px-3.5 py-3'
+          ? 'compact border-t border-border bg-secondary px-3 py-2.5'
           : 'bg-gradient-to-t from-card via-card/95 to-transparent px-[var(--workspace-gutter)] pb-5 pt-3'
       )
     "
@@ -13,7 +13,10 @@
       :class="cn('flex flex-col min-h-0 w-full gap-2', !compact && 'mx-auto max-w-[740px]')"
       @submit.prevent.self="emit('send')"
     >
-      <div class="min-h-0 overflow-y-auto overscroll-contain space-y-2">
+      <div
+        v-show="attachmentsOpen || templateSelection"
+        class="min-h-0 overflow-y-auto overscroll-contain space-y-2"
+      >
         <div
           v-show="attachmentsOpen"
           :id="attachmentsId"
@@ -46,11 +49,55 @@
       <div
         :class="
           cn(
-            'rounded-2xl border border-[#dbe4f3] bg-card p-2.5 focus-within:border-primary focus-within:ring-[3px] focus-within:ring-primary/12 space-y-2 transition-[border-color,box-shadow] duration-[160ms]',
+            'rounded-2xl border border-input bg-card p-3 focus-within:border-primary focus-within:ring-[3px] focus-within:ring-primary/12 space-y-2 transition-[border-color,box-shadow] duration-[160ms]',
             !compact && 'shadow-[var(--shadow-bento)]'
           )
         "
       >
+        <div
+          v-if="compact || pageId"
+          class="flex flex-wrap gap-1 items-center"
+          role="group"
+          :aria-label="translate('scope.label')"
+        >
+          <Button
+            size="sm"
+            :variant="pageId ? 'ghost' : 'secondary'"
+            :aria-pressed="!pageId"
+            :disabled="locked"
+            @click="emit('update:pageId', undefined)"
+            >{{ translate('scope.deck') }}</Button
+          >
+          <Button
+            v-if="pageId"
+            size="sm"
+            variant="secondary"
+            aria-pressed="true"
+            :disabled="locked"
+            @click="emit('update:pageId', pageId)"
+            >{{
+              pageNumber
+                ? translate('scope.page', { page: pageNumber })
+                : translate('scope.missing')
+            }}</Button
+          >
+          <Button
+            v-if="compact && (!pageId || currentPage !== pageId)"
+            size="sm"
+            variant="ghost"
+            aria-pressed="false"
+            :disabled="locked || unsettled || !currentPage || !!templateSelection"
+            @click="emit('update:pageId', currentPage)"
+            >{{ translate('scope.current') }}</Button
+          >
+        </div>
+        <p
+          v-if="scopeError && !pending"
+          role="status"
+          class="text-supporting text-muted-foreground"
+        >
+          {{ scopeError }}
+        </p>
         <label for="conversation-input" class="sr-only">{{ translate('消息') }}</label>
         <Textarea
           id="conversation-input"
@@ -67,12 +114,13 @@
         <div
           class="flex flex-wrap items-center justify-between gap-1 border-t border-border/75 pt-2"
         >
+          <!-- 侧栏给发送操作留出一行内的空间，已选数量或长译文仍允许自然换行。 -->
           <div class="flex min-w-0 flex-wrap items-center gap-1">
             <Button
               id="conversation-knowledge-trigger"
               variant="ghost"
               size="sm"
-              class="max-w-full whitespace-normal text-left"
+              :class="cn('max-w-full whitespace-normal text-left', compact && 'px-1.5')"
               :disabled="locked || !canEditDocument || taskRunning"
               :title="
                 taskRunning
@@ -91,6 +139,7 @@
             <Button
               variant="ghost"
               size="sm"
+              :class="compact ? 'px-1.5' : undefined"
               :disabled="locked"
               :aria-expanded="attachmentsOpen"
               :aria-controls="attachmentsId"
@@ -115,7 +164,14 @@
               type="submit"
               size="sm"
               :loading="sending"
-              :disabled="sending || loading || !canWrite || !draft.trim() || awaitingTask"
+              :disabled="
+                sending ||
+                loading ||
+                !canWrite ||
+                !!scopeError ||
+                (!draft.trim() && !templateSelection) ||
+                awaitingTask
+              "
               :title="awaitingTask ? translate('正在核对创作任务，完成后可以继续发送') : undefined"
             >
               {{
@@ -152,6 +208,10 @@ import type { ConversationAttachment } from './conversation-attachments'
 import type { TemplateSelection } from './conversation-recovery'
 
 const props = defineProps<{
+  pageId?: string
+  currentPage?: string
+  pageNumber: number
+  unsettled: boolean
   draft: string
   attachments: ConversationAttachment[]
   compact: boolean
@@ -166,6 +226,7 @@ const props = defineProps<{
   templateSelection: TemplateSelection | null
 }>()
 const emit = defineEmits<{
+  'update:pageId': [string | undefined]
   'update:draft': [string]
   'update:attachments': [ConversationAttachment[]]
   send: []
@@ -174,6 +235,11 @@ const emit = defineEmits<{
   clearTemplate: []
 }>()
 const locked = computed(() => props.pending || props.sending)
+const scopeError = computed(() => {
+  if (!props.pageId) return ''
+  if (props.templateSelection) return translate('scope.template')
+  return props.unsettled || !props.pageNumber ? translate('scope.unavailable') : ''
+})
 // 选择区首次展开才读取，之后仅隐藏，保留上传与核对状态。
 const attachmentsOpen = ref(false),
   attachmentsVisited = ref(false)

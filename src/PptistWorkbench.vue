@@ -23,7 +23,7 @@ import 'animate.css'
 import { onMounted, onBeforeUnmount, ref, watch, provide } from 'vue'
 import { storeToRefs } from 'pinia'
 import { useMainStore, useScreenStore, useSnapshotStore, useSlidesStore } from '@/store'
-import useImport, { loadPptxParser } from '@/hooks/useImport'
+import useImport from '@/hooks/useImport'
 import { usePptistDirectives } from '@/directive'
 import type { PptistDocument } from './modules/editor/pptist-adapter'
 import { clearPptistStorage } from './utils/database'
@@ -170,10 +170,8 @@ defineExpose({
     host.value?.querySelector<HTMLElement>('.canvas')?.focus()
     return true
   },
-  async importPptx(file: File) {
-    // 解析组件没加载成功时在这里抛出，业务入口据此提示检查网络，而不是让用户去检查文件。
-    await loadPptxParser()
-    return importPPTXFile([file], { cover: true })
+  importPptx(file: File) {
+    return importPPTXFile(file, { cover: true })
   },
 })
 </script>

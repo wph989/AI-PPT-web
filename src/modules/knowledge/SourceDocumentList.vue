@@ -2,50 +2,32 @@
   <div class="min-w-0 space-y-4">
     <Alert v-if="list.error || error" tone="error">{{ list.error || error }}</Alert>
     <p v-if="notice" class="text-sm text-muted-foreground" role="status">{{ notice }}</p>
-    <form class="flex flex-wrap items-end gap-3" @submit.prevent="search">
-      <FormField
-        class="min-w-[220px] max-w-xs flex-1 space-y-1.5"
-        :id="ids.query"
-        :label="translate('knowledge.detail.searchSources')"
-      >
-        <Input
-          :id="ids.query"
-          v-model="draft.query"
-          clearable
-          :disabled="!!writeLock"
-          maxlength="200"
-          :placeholder="translate('knowledge.detail.sourceSearchPlaceholder')"
-          @clear="search"
-        />
-      </FormField>
-      <FormField
-        class="w-44 space-y-1.5"
-        :id="ids.state"
-        :label="translate('knowledge.detail.sourceStatus')"
-      >
-        <Select
-          :id="ids.state"
-          v-model="draft.state"
-          :options="stateOptions"
-          :placeholder="translate('knowledge.detail.allStatuses')"
-          :disabled="!!writeLock"
-          class="w-full"
-        />
-      </FormField>
-      <FormField
-        class="w-44 space-y-1.5"
-        :id="ids.fileType"
-        :label="translate('knowledge.detail.fileType')"
-      >
-        <Select
-          :id="ids.fileType"
-          v-model="draft.fileType"
-          :options="fileTypeOptions"
-          :placeholder="translate('knowledge.detail.allTypes')"
-          :disabled="!!writeLock"
-          class="w-full"
-        />
-      </FormField>
+    <form role="search" class="workspace-toolbar" @submit.prevent="search">
+      <SearchField
+        :id="searchId"
+        v-model="draft.query"
+        :aria-label="translate('knowledge.detail.searchSources')"
+        :disabled="!!writeLock || !canRead"
+        maxlength="200"
+        :placeholder="translate('knowledge.detail.sourceSearchPlaceholder')"
+        @clear="search"
+      />
+      <Select
+        v-model="draft.state"
+        :aria-label="translate('knowledge.detail.sourceStatus')"
+        :options="stateOptions"
+        :placeholder="translate('knowledge.detail.allStatuses')"
+        :disabled="!!writeLock"
+        class="w-40"
+      />
+      <Select
+        v-model="draft.fileType"
+        :aria-label="translate('knowledge.detail.fileType')"
+        :options="fileTypeOptions"
+        :placeholder="translate('knowledge.detail.allTypes')"
+        :disabled="!!writeLock"
+        class="w-40"
+      />
       <div class="flex flex-wrap items-center gap-2">
         <Button
           :disabled="!!writeLock || !canRead"
@@ -55,12 +37,13 @@
               : translate('knowledge.detail.querySourcePermission')
           "
           type="submit"
-          variant="secondary"
+          variant="outline"
+          class="min-h-10"
         >
           {{ translate('knowledge.detail.querySources') }}
         </Button>
         <Button
-          variant="outline"
+          variant="ghost"
           :disabled="!!writeLock || !canRead"
           :title="
             canRead
@@ -69,17 +52,18 @@
           "
           @click="refresh"
         >
+          <RefreshCw class="size-4" aria-hidden="true" />
           {{ translate('knowledge.detail.refreshSources') }}
         </Button>
         <Button
           v-if="Object.values(draft).some(Boolean) || Object.values(list.filters).some(Boolean)"
-          variant="outline"
+          variant="ghost"
           :disabled="!!writeLock"
           @click="clearFilters"
         >
           {{ translate('knowledge.detail.clearFilters') }}
         </Button>
-        <span class="text-xs text-muted-foreground">{{
+        <span class="text-sm tabular-nums text-muted-foreground" aria-live="polite">{{
           translate('knowledge.detail.documentLoadedCount', { count: list.items.length })
         }}</span>
       </div>
@@ -290,23 +274,13 @@
       @locked="batchLocked = $event"
       @completed="batchCompleted"
     />
-    <EmptyState
-      v-if="!list.items.length"
-      role="status"
-      :title="
-        !canRead || readDenied
-          ? translate('knowledge.detail.sourceListDenied')
-          : list.busy
-            ? translate('knowledge.detail.loadingSources')
-            : list.error
-              ? translate('knowledge.detail.sourceReadFailedMessage')
-              : Object.values(list.filters).some(Boolean)
-                ? translate('knowledge.detail.noMatchingSources')
-                : canUpload
-                  ? translate('knowledge.detail.noSourcesUpload')
-                  : translate('knowledge.detail.noSources')
-      "
-    />
+    <EmptyState v-if="!list.items.length" role="status" v-bind="emptyState">
+      <template v-if="emptyState.visual === 'no-match'" #actions>
+        <Button variant="outline" :disabled="!!writeLock" @click="clearFilters">{{
+          translate('knowledge.detail.showAllSources')
+        }}</Button>
+      </template>
+    </EmptyState>
     <CursorPager
       id="sourcedocuments-page-size"
       :page="list.pageIndex + 1"
@@ -322,7 +296,7 @@
   </div>
 </template>
 <script setup lang="ts">
-import FormField from '@/components/ui/FormField.vue'
+import { RefreshCw } from '@lucide/vue'
 import { translate } from './messages'
 
 import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, useId, watch } from 'vue'
@@ -336,8 +310,8 @@ import Alert from '@/components/ui/Alert.vue'
 import Badge, { type BadgeTone } from '@/components/ui/Badge.vue'
 import Button from '@/components/ui/Button.vue'
 import Checkbox from '@/components/ui/Checkbox.vue'
-import EmptyState from '@/components/ui/EmptyState.vue'
-import Input from '@/components/ui/Input.vue'
+import EmptyState, { type EmptyStateContent } from '@/components/ui/EmptyState.vue'
+import SearchField from '@/components/ui/SearchField.vue'
 import Select from '@/components/ui/Select.vue'
 import Table from '@/components/ui/Table.vue'
 import TableBody from '@/components/ui/TableBody.vue'
@@ -420,7 +394,7 @@ const filterStateNames = {
     return translate('knowledge.detail.disabled')
   },
 }
-const ids = { query: useId(), state: useId(), fileType: useId() }
+const searchId = useId()
 const stateOptions = [
   {
     get label() {
@@ -462,6 +436,21 @@ let active = true,
   renameTrigger: HTMLElement | null = null
 const deleteTrigger = ref<HTMLElement | null>(null)
 const canRetry = computed(() => props.actions.includes('task.control'))
+const emptyState = computed<EmptyStateContent>(() => {
+  if (!props.canRead || props.readDenied)
+    return { title: translate('knowledge.detail.sourceListDenied'), visual: 'locked' }
+  if (list.busy) return { title: translate('knowledge.detail.loadingSources'), visual: 'loading' }
+  if (list.error)
+    return { title: translate('knowledge.detail.sourceReadFailedMessage'), visual: 'error' }
+  if (Object.values(list.filters).some(Boolean))
+    return { title: translate('knowledge.detail.noMatchingSources'), visual: 'no-match' }
+  return {
+    title: translate(
+      props.canUpload ? 'knowledge.detail.noSourcesUpload' : 'knowledge.detail.noSources'
+    ),
+    visual: 'tray',
+  }
+})
 const ownLock = computed(() => {
   if (toggling.value) return translate('knowledge.detail.changingSourceState')
   if (retrying.value) return translate('knowledge.detail.retryingSource')
@@ -518,6 +507,7 @@ function refresh() {
 }
 function clearFilters() {
   Object.assign(draft, { query: '', state: '', fileType: '' })
+  document.getElementById(searchId)?.focus()
   search()
 }
 function fail(failure: unknown) {

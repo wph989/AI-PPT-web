@@ -151,9 +151,11 @@
                     @click="emit('start', version.id, $event.currentTarget as HTMLElement)"
                   >
                     {{
-                      selectionMode === 'change'
-                        ? translate('templates.detail.selectVersion')
-                        : translate('templates.detail.createWithVersion')
+                      selectionMode === 'initial'
+                        ? translate('templates.detail.chooseInitialVersion')
+                        : selectionMode === 'change'
+                          ? translate('templates.detail.selectVersion')
+                          : translate('templates.detail.createWithVersion')
                     }}
                   </Button>
                 </div>
@@ -235,7 +237,7 @@ const props = defineProps<{
   actions: string[]
   canRead: boolean
   canManage: boolean
-  selectionMode?: 'create' | 'change'
+  selectionMode?: 'create' | 'change' | 'initial'
 }>()
 const emit = defineEmits<{
   /** 模板本身有变化：共享范围、状态、目录信息，或随版本发布变为可选。 */

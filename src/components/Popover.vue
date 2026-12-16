@@ -86,7 +86,8 @@ onMounted(() => {
     trigger: props.trigger,
     placement: props.placement,
     interactive: true,
-    appendTo: props.appendTo || overlayTarget,
+    // 文字样式中的字体、字号下拉必须留在父弹层内，否则聚焦搜索框会被判作移出并关闭父层。
+    appendTo: props.appendTo || (reference => reference.closest('.studio-popover') || overlayTarget()),
     maxWidth: 'none',
     offset: [0, props.offset],
     // 静态路径不等待 transitionend，否则快速关闭可能留下不可见的属性内容。

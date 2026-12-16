@@ -108,7 +108,10 @@ test('运行管理权限不能读写平台保留策略', async ({ page }) => {
   })
   await page.goto('/')
   await navigate(page, '运行设置')
-  await expect(page.getByRole('heading', { name: '平台运行' })).toBeVisible()
+  await expect(
+    page.getByRole('heading', { name: '平台运行状态', level: 1, exact: true })
+  ).toBeVisible()
+  await expect(page.getByRole('region', { name: '平台运行', exact: true })).toBeVisible()
   await expect(page.getByRole('article', { name: '数据保留期限' })).toHaveCount(0)
   expect(reads).toBe(0)
 })

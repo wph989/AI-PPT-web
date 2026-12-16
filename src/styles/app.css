@@ -3,43 +3,52 @@
 
 @custom-variant dark (&:where(.dark, .dark *));
 
-/* 方向 2：智创卡片工作台（Agentic Bento）Token 体系，对齐 DESIGN.md */
+/* 纸面装饰和语义状态分开取色，避免换插画时改变控件反馈。 */
 :root {
-  --background: #f6f8fd;
-  --foreground: #0f172a;
+  --background: #f7f8f5;
+  --foreground: #192b25;
   --card: #ffffff;
-  --card-foreground: #0f172a;
+  --card-foreground: #192b25;
   --popover: #ffffff;
-  --popover-foreground: #0f172a;
-  --primary: #2563eb;
-  --primary-hover: #1d4ed8;
-  --primary-active: #1e40af;
+  --popover-foreground: #192b25;
+  --primary: #105c4b;
+  --primary-hover: #0a483a;
+  --primary-active: #08382e;
   --primary-foreground: #ffffff;
-  --secondary: #f1f5f9;
-  --secondary-foreground: #0f172a;
-  --muted: #f1f5f9;
-  --muted-foreground: #526075;
-  --accent: #e8eef7;
-  --accent-foreground: #0f172a;
+  --brand-fold: #80b99e;
+  --paper-sand: #f6efdf;
+  --paper-base: #e5efe7;
+  --paper-fold: #c7dfd1;
+  --paper-edge: #ffead9;
+  --paper-mint: #e0f1eb;
+  --paper-dot: rgb(41 94 71 / 19%);
+  --paper-outline: rgb(38 74 51 / 9%);
+  --secondary: #f1f4f1;
+  --secondary-foreground: #192b25;
+  --muted: #f1f4f1;
+  --muted-foreground: #56655f;
+  --accent: #e0efe7;
+  --accent-foreground: #192b25;
   --destructive: #c62828;
   --destructive-hover: #a81e1e;
   --destructive-foreground: #ffffff;
-  --border: #e2e8f0;
-  --input: #cbd5e1;
-  --field-border-hover: #94a3b8;
-  --outline-hover-border: #94a3b8;
-  --ring: #2563eb;
+  --border: #dce3dd;
+  --input: #7b8a82;
+  --field-border-hover: #55695e;
+  --outline-border: #c8d2cb;
+  --outline-hover-border: #85988c;
+  --ring: var(--primary);
   --radius: 0.75rem;
 
-  /* 语义层级、Bento 投影与物理阻尼变量 */
-  --text-secondary: #334155;
-  --disabled-bg: #e2e8f0;
-  --disabled-text: #475569;
+  /* 控件与浮层使用同一组中性阴影，保持纸面层次。 */
+  --text-secondary: #364940;
+  --disabled-bg: #e6ebe7;
+  --disabled-text: #4e5d56;
   --editor-stage: #ebedf2;
-  --row-hover: #f8fafc;
-  --control-off: #cbd5e1;
+  --row-hover: #f6f9f6;
+  --control-off: #c7d1ca;
   --status-danger-hover-bg: #fde2e2;
-  --overlay: rgb(15 23 42 / 26%);
+  --overlay: rgb(25 43 37 / 26%);
   --ease-apple: cubic-bezier(0.32, 0.72, 0, 1);
   --motion-fast: 140ms;
   --motion-standard: 180ms;
@@ -48,14 +57,16 @@
   --font-ui:
     -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'PingFang SC', 'Segoe UI', 'Microsoft YaHei',
     sans-serif;
-  --shadow-bento: 0 10px 28px -12px rgb(15 23 42 / 9%), 0 1px 3px rgb(15 23 42 / 4%);
-  --shadow-floating: 0 4px 20px rgb(15 23 42 / 7%), 0 1px 3px rgb(15 23 42 / 4%);
-  --shadow-paper: 0 1px 3px rgb(15 23 42 / 6%), 0 12px 32px -8px rgb(15 23 42 / 10%);
+  --shadow-bento: 0 10px 28px -12px rgb(25 43 37 / 9%), 0 1px 3px rgb(25 43 37 / 4%);
+  --shadow-floating: 0 4px 20px rgb(25 43 37 / 7%), 0 1px 3px rgb(25 43 37 / 4%);
+  --shadow-paper: 0 1px 3px rgb(25 43 37 / 6%), 0 12px 32px -8px rgb(25 43 37 / 10%);
+  --shadow-card: 0 2px 10px -4px rgb(25 43 37 / 6%);
+  --shadow-raised: 0 5px 18px -8px rgb(28 68 49 / 24%), 0 1px 3px rgb(28 68 49 / 8%);
 
   /* 状态与反馈语义变量（全量校对 WCAG 2.2 AA >= 4.5:1） */
-  --status-brand-fg: #1d4ed8;
-  --status-brand-bg: #eff6ff;
-  --status-brand-border: #bfdbfe;
+  --status-brand-fg: #164f40;
+  --status-brand-bg: #e6f2ec;
+  --status-brand-border: #b6d6c8;
   --status-success-fg: #1b7a34;
   --status-success-bg: #eaf7ee;
   --status-success-border: #bee5c8;
@@ -66,9 +77,27 @@
   --status-danger-bg: #feecec;
   --status-danger-border: #f7c4c4;
 
-  /* 工作区留白标尺：适配 1440 / 1920 / 2560 桌面视口 */
+  --workspace-width: 1680px;
   --workspace-gutter: clamp(24px, 3vw, 48px);
+  --workspace-top: 24px;
+  --workspace-bottom: 48px;
+  --workspace-gap: 20px;
+  --workspace-sidebar: 208px;
+  --workspace-column-gap: 24px;
+  --workspace-inset: 28px;
+  --workspace-scene: 116px;
+  --workspace-scene-compact: 94px;
+  --search-width: 20rem;
   --app-topbar-height: 54px;
+}
+
+@media (max-height: 820px) {
+  :root {
+    --workspace-top: 16px;
+    --workspace-gap: 16px;
+    --workspace-scene: 96px;
+    --workspace-scene-compact: 76px;
+  }
 }
 
 @theme inline {
@@ -99,17 +128,65 @@
   --radius-lg: 10px;
   --radius-xl: 12px;
   --radius-2xl: 16px;
-  --text-body: 16px;
-  --text-control: 15px;
-  --text-supporting: 13px;
-  --text-headline: 30px;
-  --text-title: 21px;
-  --text-subtitle: 17px;
+  --text-body: 1rem;
+  --text-control: 0.9375rem;
+  --text-supporting: 0.8125rem;
+  --text-headline: 1.875rem;
+  --text-title: 1.3125rem;
+  --text-subtitle: 1.0625rem;
+}
+
+@layer components {
+  /* 嵌入分区的加载状态沿用所在列的留白，只有顶级占位需要外框。 */
+  .workspace-frame,
+  :where(#workspace-content) > .async-view-state {
+    inline-size: 100%;
+    max-inline-size: var(--workspace-width);
+    margin-inline: auto;
+    padding-inline: var(--workspace-gutter);
+  }
+
+  :where(#workspace-content) > .async-view-state {
+    padding-block: var(--workspace-top) var(--workspace-bottom);
+  }
+
+  .workspace-toolbar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 10px;
+    min-inline-size: 0;
+  }
+
+  .catalog-empty {
+    min-block-size: clamp(320px, 38vh, 420px);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-2xl);
+    background: var(--card);
+  }
+
+  .workspace-title {
+    font-size: var(--text-headline);
+    font-weight: 600;
+    line-height: 1.3;
+    letter-spacing: -0.025em;
+    color: var(--foreground);
+    overflow-wrap: anywhere;
+  }
+
+  .workspace-section-title {
+    font-size: var(--text-title);
+    font-weight: 600;
+    line-height: 1.38;
+    letter-spacing: -0.015em;
+    color: var(--foreground);
+    overflow-wrap: anywhere;
+  }
 }
 
 @layer base {
   html {
-    font-size: 16px;
+    font-size: 100%;
     color-scheme: light;
     accent-color: var(--primary);
   }
@@ -126,12 +203,12 @@
     caret-color: var(--primary);
     -webkit-font-smoothing: antialiased;
     overflow-x: clip;
-    scrollbar-color: #cbd5e1 transparent;
+    scrollbar-color: #c7d1ca transparent;
     scrollbar-width: auto;
   }
 
   ::selection {
-    background-color: rgba(37, 99, 235, 0.14);
+    background-color: color-mix(in srgb, var(--status-brand-bg) 76%, transparent);
     color: var(--foreground);
   }
 
@@ -274,11 +351,6 @@
   border-radius: 999px;
 }
 
-/* 首页轻盈顶光底衬（不影响编辑器与高密度后台表） */
-.studio-hero-ambient {
-  background-image: radial-gradient(960px 360px at 50% -90px, rgb(37 99 235 / 8%), transparent 72%);
-}
-
 .studio-segment-indicator {
   inset-block: 3px;
   left: 3px;
@@ -323,9 +395,6 @@
   .studio-dialog[data-state='open'] {
     animation: studio-dialog-in var(--motion-standard) var(--ease-apple);
   }
-  .studio-dialog[data-state='closed'] {
-    animation: studio-dialog-out var(--motion-fast) ease-in;
-  }
   .studio-sheet[data-state='open'] {
     animation: studio-sheet-in var(--motion-panel) var(--ease-apple);
   }
@@ -338,9 +407,6 @@
   .studio-menu[data-state='open'],
   .studio-popover[data-state='open'] {
     animation: studio-menu-in var(--motion-fast) var(--ease-apple);
-  }
-  .studio-popover[data-state='closed'] {
-    animation: studio-dialog-out 120ms ease-in;
   }
   .studio-tabs-indicator,
   .studio-segment-indicator {
@@ -404,26 +470,15 @@
   }
 }
 
+/* 弹窗缩放会改变内部触发器的测量宽度，使已打开的下拉层在每帧反复定位。 */
 @keyframes studio-dialog-in {
   from {
     opacity: 0;
-    scale: 0.98;
     transform: translateY(6px);
   }
   to {
     opacity: 1;
-    scale: 1;
     transform: translateY(0);
-  }
-}
-@keyframes studio-dialog-out {
-  from {
-    opacity: 1;
-    scale: 1;
-  }
-  to {
-    opacity: 0;
-    scale: 0.99;
   }
 }
 @keyframes studio-sheet-in {

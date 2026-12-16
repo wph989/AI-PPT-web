@@ -1,5 +1,69 @@
 import { expect, type Locator, type Page } from '@playwright/test'
 
+export async function expectGuestWorkbench(page: Page) {
+  // 访客与已登录用户共用页面外框，退出须清除私有工作区并恢复登录入口。
+  await expect(page.getByRole('button', { name: '登录', exact: true })).toBeVisible()
+  await expect(page.getByRole('heading', { name: '创建演示文稿', exact: true })).toBeVisible()
+  await expect(page.getByRole('button', { name: '账号菜单', exact: true })).toHaveCount(0)
+  await expect(page.locator('.conversation-workspace, .pptist-editor')).toHaveCount(0)
+}
+
+export async function checkWorkspaceFrame(page: Page) {
+  const frame = page.locator('#workspace-content > .workspace-page:visible')
+  const artwork = frame.locator('.workspace-heading:visible .page-scene img')
+  await expect(artwork).toHaveAttribute('alt', '')
+  await expect(artwork).toHaveCSS('pointer-events', 'none')
+  await artwork.evaluate((image: HTMLImageElement) => image.decode())
+  const layout = await frame.evaluate((element) => {
+    const bar = document.querySelector('.app-topbar')!
+    const heading = element.querySelector('.workspace-heading')!
+    const title = heading.querySelector('h1')!
+    const main = element.querySelector('.workspace-main')!
+    const sidebar = element.querySelector('.workspace-navigation')
+    const bounds = element.getBoundingClientRect()
+    const header = heading.getBoundingClientRect()
+    const content = main.getBoundingClientRect()
+    return {
+      gutterLeft: header.left - bounds.left,
+      gutterRight: bounds.right - header.right,
+      topbarHeight: bar.getBoundingClientRect().height,
+      left: header.left,
+      barLeft:
+        bar.getBoundingClientRect().left + Number.parseFloat(getComputedStyle(bar).paddingLeft),
+      top: header.top - bounds.top,
+      width: bounds.width,
+      height: header.height,
+      titleSize: getComputedStyle(title).fontSize,
+      titleIndent: title.getBoundingClientRect().left - header.left,
+      gap: content.top - header.bottom,
+      bodyLeft: sidebar ? sidebar.getBoundingClientRect().left : content.left,
+      right: content.right,
+      headerRight: header.right,
+      sidebarWidth: sidebar?.getBoundingClientRect().width,
+      scene: heading.getAttribute('data-scene'),
+      console: element.classList.contains('system-console'),
+      short: innerHeight <= 820,
+      viewport: innerWidth,
+    }
+  })
+  expect(layout.width).toBeCloseTo(Math.min(layout.viewport, 1680), 0)
+  expect(layout.gutterLeft).toBeCloseTo(Math.min(48, Math.max(24, layout.viewport * 0.03)), 0)
+  expect(layout.gutterRight).toBeCloseTo(layout.gutterLeft, 0)
+  expect(layout.topbarHeight).toBe(54)
+  expect(layout.titleSize).toBe('30px')
+  expect(layout.titleIndent).toBeCloseTo(28, 0)
+  expect(layout.top).toBe(layout.short ? 16 : 24)
+  expect(layout.gap).toBe(layout.short ? 16 : 20)
+  expect(layout.left).toBeCloseTo(layout.barLeft, 0)
+  expect(layout.bodyLeft).toBeCloseTo(layout.left, 0)
+  expect(layout.right).toBeCloseTo(layout.headerRight, 0)
+  if (layout.sidebarWidth !== undefined) expect(layout.sidebarWidth).toBe(208)
+  if (layout.scene !== 'creation') {
+    expect(layout.height).toBe(layout.console ? (layout.short ? 76 : 94) : layout.short ? 96 : 116)
+  }
+  return { artwork, right: layout.headerRight }
+}
+
 /** 文稿卡片把历史动作收进菜单，返回稳定菜单入口用于核对焦点恢复。 */
 export async function openDeckExports(page: Page) {
   const trigger = page
@@ -113,10 +177,18 @@ export async function navigate(page: Page, name: string) {
   }
 
   if (name === '团队成员' || name === '系统账号' || name === '角色与权限' || name === '管理设置') {
-    await page.getByRole('tab', { name: '团队与权限', exact: true }).click()
+    const settings = page.locator('.system-console')
+    await settings.waitFor()
+    if (await settings.locator('aside').isVisible()) {
+      await settings.getByRole('tab', { name: '团队与权限', exact: true }).click()
+    }
+    await settings.locator('.identity-settings').waitFor()
     if (name === '系统账号' || name === '角色与权限') {
       await page.getByRole('tab', { name, exact: true }).click()
-    } else if (name === '团队成员') {
+    } else if (
+      name === '团队成员' &&
+      (await settings.getByRole('tab', { name, exact: true }).isVisible())
+    ) {
       await page.getByRole('tab', { name: '团队成员', exact: true }).click()
     }
   }

@@ -1,6 +1,6 @@
 <template>
   <div class="inline-flex flex-wrap items-center gap-1.5">
-    <Button variant="ghost" size="sm" @click="emit('browse')">
+    <Button v-if="showBrowse" variant="ghost" size="sm" @click="emit('browse')">
       <AppIcon name="layout" />
       {{ translate('decks.browseTemplates') }}
       <AppIcon name="arrow" />
@@ -31,6 +31,7 @@ import AppIcon from '../ui/AppIcon.vue'
 import { asyncView } from '../ui/async-view'
 
 /** 工作台上的模板入口：去模板库挑选，或直接导入一份品牌模板。 */
+defineProps<{ showBrowse: boolean }>()
 const emit = defineEmits<{ browse: [] }>()
 const session = useSession()
 const allows = (actions: string[]) =>

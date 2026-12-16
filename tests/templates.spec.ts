@@ -1,9 +1,11 @@
-import { fixtureRecoveryKey, protocolResponse } from './protocol-fixture'
+import { fixtureRecoveryKey, protocolResponse, unloadFixturePage } from './protocol-fixture'
 import { expect, test } from '@playwright/test'
 import { chooseSelectOption, navigate } from './navigation'
 import { checkDesktopDialog } from './desktop-dialog'
 import { createHash } from 'node:crypto'
 import { draftFixture } from './page-draft-fixture'
+
+test.afterEach(unloadFixturePage)
 
 const owner = '00000000-0000-4000-8000-000000000001',
   a = '00000000-0000-4000-8000-000000000002',

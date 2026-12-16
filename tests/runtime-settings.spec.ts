@@ -131,6 +131,17 @@ test('运行设置保存未知先核对，修订冲突保留草稿，桌面可�
   await warning.fill('120')
   await setLanguage(page, 'en-US')
   await expect(page.getByLabel('Wait warning threshold seconds')).toHaveValue('120')
+  const fields = await page
+    .getByRole('spinbutton', { name: /^Wait .* seconds$/ })
+    .evaluateAll((inputs) =>
+      inputs.map((input) => {
+        const { y, height } = input.parentElement!.getBoundingClientRect()
+        return { y, height }
+      })
+    )
+  expect(fields).toHaveLength(2)
+  expect(fields[0]).toEqual(fields[1])
+  expect(fields[0].height).toBe(40)
   await captureLanguageLayouts(page, testInfo, 'runtime-waiting-en')
   await setLanguage(page, 'zh-CN')
   await expect(warning).toHaveValue('120')

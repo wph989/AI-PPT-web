@@ -1,4 +1,8 @@
 export default {
+  'authoring.tools':
+    '创作需要同时支持文本输入、文本输出和工具调用的模型。请检查模型能力或读取更多模型。',
+  'feature.primary': '首选可用模型 · {name}',
+  'feature.noPrimary': '暂无可用模型',
   技术详情: '技术详情',
   '更改用于新任务。': '更改用于新任务。',
   统计口径: '统计口径',

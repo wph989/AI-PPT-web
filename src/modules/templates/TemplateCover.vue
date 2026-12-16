@@ -27,7 +27,7 @@ import { translate } from './messages'
 
 import { computed, onBeforeUnmount, onMounted, ref, shallowRef, watch } from 'vue'
 import type { Template } from '@aippt/protocol/types'
-import useImport from '@/hooks/useImport'
+import { readPPTXFile } from '@/hooks/useImport'
 import ProposalPreviewSlide from '../authoring/ProposalPreviewSlide.vue'
 import { loadDocumentFonts } from '../editor/font-resources'
 import type { PptistDocument } from '../editor/pptist-adapter'
@@ -54,7 +54,6 @@ const props = defineProps<{
 }>()
 const session = useSession(),
   owner = session.me?.user.id
-const { readPPTXFile } = useImport()
 const host = ref<HTMLElement>(),
   view = shallowRef<PptistDocument>()
 const coverStyle = computed(() =>
@@ -121,8 +120,6 @@ async function load() {
       // 草稿版本要解析完成后才有预览样本：此前退回读取原件本身，封面不以解析或发布为前提。
       if (!draft || !valid()) throw failure
       const document = await readPPTXFile(await readTemplateFile(draft, props.workspaceId, valid))
-      if (!document.slides.length)
-        throw new Error(translate('templates.detail.noCover'), { cause: failure })
       if (valid()) view.value = document
     }
   } catch (failure) {

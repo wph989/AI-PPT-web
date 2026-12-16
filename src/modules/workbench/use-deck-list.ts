@@ -4,6 +4,7 @@ import type { Deck, DeckList } from '@aippt/protocol/types'
 import { api } from '../shared/api'
 import { useSession } from '../identity/session'
 import { pendingPurgeSnapshots } from './deck-lifecycle-recovery'
+import { readLocation as readPageLocation } from '../shared/page-location'
 
 /** 文稿状态的名称；也是状态筛选的可选值和顺序。 */
 export const deckStatusLabels: Record<Deck['status'], string> = {
@@ -61,15 +62,18 @@ export function useDeckList() {
     /** 来路：进入当前页之前各页的游标，上一页靠它退回。 */
     trail = ref<(string | null)[]>([])
   let active = true,
-    loadEpoch = 0
+    loadEpoch = 0,
+    displayedRequest = ''
 
-  function saveLocation(replace = false) {
-    const params = new URLSearchParams()
+  function listParams() {
+    const params = new URLSearchParams({ limit: String(limit.value) })
     if (query.value) params.set('q', query.value)
     if (status.value) params.set('status', status.value)
     if (cursor.value) params.set('cursor', cursor.value)
-    params.set('limit', String(limit.value))
-    const hash = `#/library?${params}`
+    return params.toString()
+  }
+  function saveLocation(replace = false) {
+    const hash = `#/library?${listParams()}`
     if (window.location.hash !== hash)
       window.history[replace ? 'replaceState' : 'pushState'](
         { library: { history: [...trail.value] } },
@@ -78,20 +82,29 @@ export function useDeckList() {
       )
   }
   function readLocation() {
-    if (!window.location.hash.startsWith('#/library')) return
-    const params = new URLSearchParams(window.location.hash.split('?')[1])
+    const params = new URLSearchParams(
+      readPageLocation().view === 'library' ? window.location.hash.split('?')[1] : ''
+    )
     query.value = (params.get('q') ?? '').slice(0, 200)
     draft.value = query.value
     const wanted = params.get('status') ?? ''
     status.value = isDeckStatus(wanted) ? wanted : ''
     const size = Number(params.get('limit'))
-    if ([10, 20, 50].includes(size)) limit.value = size
+    limit.value = [10, 20, 50].includes(size) ? size : 10
     cursor.value = params.get('cursor')
     const saved: unknown = window.history.state?.library?.history
     trail.value =
       Array.isArray(saved) && saved.every((item) => item === null || typeof item === 'string')
         ? saved
         : []
+  }
+
+  function clearResults() {
+    items.value = []
+    pendingPurges.value = []
+    nextCursor.value = null
+    total.value = null
+    displayedRequest = ''
   }
 
   /** 按当前条件和游标重读这一页。读取途中再次调用以后一次为准，在途的响应作废。 */
@@ -102,16 +115,15 @@ export function useDeckList() {
     const epoch = ++loadEpoch
     let emptied = false
     try {
-      // 服务端决定授权和总数；封面独立惰性读取当前权威正文。
-      const params = new URLSearchParams({ limit: String(limit.value) })
-      if (cursor.value) params.set('cursor', cursor.value)
-      if (query.value) params.set('q', query.value)
-      if (status.value) params.set('status', status.value)
+      // 同页刷新保留封面，换条件或翻页时立即移除旧结果及其批量操作。
+      const params = listParams()
+      if (displayedRequest !== params) clearResults()
       const { data } = await api.request<DeckList>(`/decks?${params}`, { schema: 'DeckList' })
       if (!active || epoch !== loadEpoch || !canRead.value) return
       // 删除已完成而原响应丢失时，服务器列表已无文稿，仍保留仅核对原请求的入口。
       const recovering =
         status.value === 'trashed' && ownerId ? pendingPurgeSnapshots(ownerId, data.items) : []
+      displayedRequest = params
       items.value = data.items
       pendingPurges.value = recovering
       nextCursor.value = data.nextCursor
@@ -120,10 +132,7 @@ export function useDeckList() {
     } catch (failure) {
       if (active && epoch === loadEpoch && canRead.value) {
         // 留着的旧列表对应的可能是上一页或上一组条件，读取失败后不能继续充当当前结果。
-        items.value = []
-        pendingPurges.value = []
-        nextCursor.value = null
-        total.value = null
+        clearResults()
         error.value = failure instanceof Error ? failure.message : translate('decks.listReadFailed')
       }
     } finally {
@@ -185,7 +194,8 @@ export function useDeckList() {
 
   // 浏览器前进后退：按地址里的条件和游标重读。
   function popstate() {
-    if (!window.location.hash.startsWith('#/library')) return
+    const { view } = readPageLocation()
+    if (view !== 'library' && view !== 'home') return
     readLocation()
     void load()
   }
@@ -209,10 +219,7 @@ export function useDeckList() {
     // 撤权后即使列表请求迟到，也不能恢复私有标题、分页或可操作的文稿快照。
     ++loadEpoch
     busy.value = false
-    items.value = []
-    pendingPurges.value = []
-    total.value = null
-    nextCursor.value = null
+    clearResults()
     trail.value = []
     error.value = ''
   })

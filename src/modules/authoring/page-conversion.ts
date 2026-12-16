@@ -664,7 +664,12 @@ export function convertPageDraft(draft: GeneratedPageDraft): ConvertedPage {
       reject('SEMANTIC_MISMATCH', 'viewBox', translate('修改SVG尺寸与固定环境不符。'))
     return nativeEditPage(draft, root)
   }
-  const vb = numbers(root.getAttribute('viewBox') ?? '', 'viewBox', null)
+  // 没有 viewBox 时，SVG 使用根元素的显式宽高作为坐标空间。缺少尺寸时不能猜测缩放比例。
+  const viewBox = root.getAttribute('viewBox')
+  const vb =
+    viewBox === null
+      ? [0, 0, number(root, 'width', null), number(root, 'height', null)]
+      : numbers(viewBox, 'viewBox', null)
   const { width, height } = draft.environment.pageSize
   // 先限制实际2倍PNG画布，避免渲染库缩小大画布后仍绑定原尺寸，或在DOM阶段分配无界内存。
   if (

@@ -1,8 +1,10 @@
-import { protocolResponse } from './protocol-fixture'
+import { protocolResponse, unloadFixturePage } from './protocol-fixture'
 import { test, expect } from '@playwright/test'
 import { readFile } from 'node:fs/promises'
 import { createHash } from 'node:crypto'
 import { draftFixture } from './page-draft-fixture'
+
+test.afterEach(unloadFixturePage)
 
 for (const workspaceId of [undefined, '00000000-0000-4000-8000-000000000099'])
   test(`${workspaceId ? '团队' : '个人'}固定字体实际字节由Chrome FontFace解码，重新授权共享及释放，损坏字体不注册`, async ({

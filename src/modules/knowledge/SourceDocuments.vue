@@ -12,7 +12,8 @@
             id="sources-title"
             ref="heading"
             tabindex="-1"
-            class="text-xl font-semibold tracking-tight text-foreground focus:not(:focus-visible):outline-none focus-visible:outline-2 focus-visible:outline-ring focus-visible:rounded-sm"
+            class="focus:not(:focus-visible):outline-none focus-visible:outline-2 focus-visible:outline-ring focus-visible:rounded-sm"
+            :class="standalone ? 'workspace-title' : 'workspace-section-title'"
           >
             {{ translate('knowledge.detail.sourceWorkspaceTitle', { title: knowledge.name }) }}
           </component>
@@ -111,20 +112,20 @@
         </dl>
       </section>
       <div v-show="activeTab === 'documents'" class="space-y-3">
-        <header class="flex flex-wrap items-start justify-between gap-4">
-          <div>
-            <h2 class="text-base font-semibold text-foreground">
-              {{ translate('knowledge.detail.documents') }}
-            </h2>
-          </div>
+        <header class="flex flex-wrap items-center justify-between gap-4">
+          <h2 class="text-title font-semibold text-foreground">
+            {{ translate('knowledge.detail.documents') }}
+          </h2>
           <Button
             aria-haspopup="dialog"
-            size="sm"
+            :aria-label="translate('knowledge.detail.addDocumentPlus')"
             :disabled="!!addBlock"
             :title="addBlock || undefined"
             @click="openUpload($event)"
           >
-            {{ translate('knowledge.detail.addDocumentPlus') }}
+            <Plus class="size-4" aria-hidden="true" />{{
+              translate('knowledge.detail.addDocument')
+            }}
           </Button>
         </header>
         <Alert v-if="canRead && uploadRestriction" tone="info" role="status">
@@ -271,6 +272,7 @@ import { translate } from './messages'
 
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, shallowRef, watch } from 'vue'
 import type { KnowledgeBase, SourceDocument } from '@aippt/protocol/types'
+import { Plus } from '@lucide/vue'
 import Alert from '@/components/ui/Alert.vue'
 import Button from '@/components/ui/Button.vue'
 import Card from '@/components/ui/Card.vue'

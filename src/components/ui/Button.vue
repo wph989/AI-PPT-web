@@ -28,7 +28,7 @@ const buttonVariants = cva(
         secondary:
           'bg-secondary text-foreground hover:not(:disabled):bg-accent disabled:bg-[var(--disabled-bg)] disabled:text-[var(--disabled-text)]',
         outline:
-          'border border-input bg-card text-foreground hover:not(:disabled):bg-accent hover:not(:disabled):border-[var(--outline-hover-border)] disabled:border-border disabled:bg-secondary/75 disabled:text-[var(--disabled-text)]',
+          'border border-[var(--outline-border)] bg-card text-foreground hover:not(:disabled):bg-accent hover:not(:disabled):border-[var(--outline-hover-border)] disabled:border-border disabled:bg-secondary/75 disabled:text-[var(--disabled-text)]',
         ghost:
           'text-[var(--text-secondary)] hover:not(:disabled):bg-accent hover:not(:disabled):text-foreground disabled:text-[var(--disabled-text)]',
         destructive:

@@ -3,7 +3,9 @@
     v-if="row.deck.status === 'trashed'"
     :class="[
       'deck-title max-w-full text-control font-medium text-foreground',
-      multiline ? 'line-clamp-2 break-words leading-[1.5]' : 'block truncate',
+      multiline
+        ? 'line-clamp-2 break-words text-body font-semibold leading-[1.5]'
+        : 'block truncate',
     ]"
     :title="row.deck.title"
   >
@@ -14,7 +16,9 @@
     type="button"
     :class="[
       'deck-title max-w-full bg-transparent border-0 p-0 text-left text-control font-medium text-foreground hover:text-primary transition-colors cursor-pointer disabled:cursor-not-allowed disabled:text-muted-foreground',
-      multiline ? 'line-clamp-2 break-words leading-[1.5]' : 'block truncate',
+      multiline
+        ? 'line-clamp-2 break-words text-body font-semibold leading-[1.5]'
+        : 'block truncate',
     ]"
     :title="row.openBlocked ? `${row.deck.title}（${row.openBlocked}）` : row.deck.title"
     :disabled="!!row.openBlocked"

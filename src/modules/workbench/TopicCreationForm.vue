@@ -1,16 +1,25 @@
 <template>
-  <div class="p-4 sm:p-5 space-y-3">
+  <div class="p-5 space-y-2">
+    <Alert v-if="guestTopic" tone="info">
+      <p>{{ translate('workbench.guestConflict') }}</p>
+      <p class="line-clamp-2 break-words">{{ guestTopic }}</p>
+      <Button size="sm" @click="creation.resolveGuest(true)">{{
+        translate('workbench.useGuest')
+      }}</Button>
+      <Button size="sm" variant="ghost" @click="creation.resolveGuest(false)">{{
+        translate('workbench.keepDraft')
+      }}</Button>
+    </Alert>
     <label class="sr-only" for="creation-topic">{{ translate('workbench.topicLabel') }}</label>
     <Textarea
       id="creation-topic"
       name="topic"
-      ref="topicInput"
       v-model="topic"
       :rows="3"
       :autosize="{ minRows: 3, maxRows: 7 }"
       :disabled="topicLocked"
       :maxlength="20000"
-      class="border-0 bg-transparent px-1 py-1 text-[16px] leading-relaxed shadow-none hover:border-0 focus-visible:ring-0 focus-visible:border-0 disabled:bg-transparent"
+      class="border-0 bg-transparent px-1 py-1 text-body leading-relaxed shadow-none hover:border-0 focus-visible:ring-0 focus-visible:border-0 disabled:bg-transparent"
       :placeholder="translate('workbench.topicPlaceholder')"
       @keydown="onTopicKeydown"
     />
@@ -41,6 +50,10 @@
       </p>
     </Alert>
 
+    <Alert v-if="teamConflict" tone="warning">{{ translate('workbench.differentTeams') }}</Alert>
+    <p v-else-if="teamSelected" class="text-supporting text-muted-foreground" role="status">
+      {{ translate('workbench.teamScope') }}
+    </p>
     <Alert v-if="error" tone="error" live-role="alert" class="my-2">
       {{ error }}
     </Alert>
@@ -94,7 +107,29 @@
           </Button>
         </div>
 
-        <TemplateEntry @browse="emit('browseTemplates')" />
+        <Button
+          v-if="session.me?.personalActions.includes('template.read')"
+          variant="outline"
+          size="sm"
+          :disabled="topicLocked"
+          @click="openTemplate"
+        >
+          <AppIcon name="layout" /><span class="max-w-44 truncate">{{
+            template?.name || translate('workbench.pickTemplate')
+          }}</span>
+        </Button>
+        <Button
+          v-if="template"
+          variant="link"
+          size="sm"
+          :disabled="topicLocked"
+          @click="template = undefined"
+          >{{ translate('workbench.removeTemplate') }}</Button
+        >
+        <TemplateEntry
+          :show-browse="!session.me?.personalActions.includes('template.read')"
+          @browse="emit('browseTemplates')"
+        />
       </div>
 
       <div class="flex items-center gap-3 shrink-0">
@@ -145,6 +180,13 @@
       }}
     </p>
 
+    <TemplateChangePicker
+      v-if="templateTrigger"
+      creating
+      :trigger="templateTrigger"
+      @close="templateTrigger = null"
+      @selected="selectTemplate"
+    />
     <SourceSelectionDialog
       v-if="sourceOpen"
       v-model:attachments="attachments"
@@ -156,14 +198,13 @@
   </div>
 </template>
 <script setup lang="ts">
-import { computed, nextTick, onMounted, ref, shallowRef, watch } from 'vue'
+import { computed, defineAsyncComponent, ref, shallowRef, watch } from 'vue'
 import Alert from '@/components/ui/Alert.vue'
 import Badge from '@/components/ui/Badge.vue'
 import Button from '@/components/ui/Button.vue'
 import Textarea from '@/components/ui/Textarea.vue'
 import { useLocale } from './messages'
 import AppIcon from '../ui/AppIcon.vue'
-import { consumeGuestDraft, saveGuestDraft } from '../identity/guest-draft'
 import { useSession } from '../identity/session'
 import SourceSelectionDialog from './SourceSelectionDialog.vue'
 import TemplateEntry from './TemplateEntry.vue'
@@ -184,6 +225,9 @@ const session = useSession()
 const creation = useTopicCreation((deckId) => emit('open', deckId))
 const {
   topic,
+  template,
+  teamConflict,
+  guestTopic,
   attachments,
   libraries,
   pending,
@@ -197,6 +241,11 @@ const {
   sourcesLocked,
   canStart,
 } = creation
+const teamSelected = computed(
+  () =>
+    template.value?.workspaceId ||
+    [...libraries.value, ...attachments.value].some((item) => item.workspaceId)
+)
 const sourceNames = computed(() =>
   [
     ...libraries.value.map((item) => item.name),
@@ -204,18 +253,11 @@ const sourceNames = computed(() =>
   ].join(' · ')
 )
 
-const topicInput = ref<InstanceType<typeof Textarea>>()
-defineExpose({
-  /** 把焦点交给主题输入框。 */
-  focus: () => topicInput.value?.focus(),
-})
-
 const sourceOpen = ref(false),
   sourceTrigger = shallowRef<HTMLElement | null>(null)
 
 function openSources(event: MouseEvent) {
   if (!session.me) {
-    saveGuestDraft({ topic: topic.value })
     emit('requestLogin', {
       trigger: event.currentTarget as HTMLElement,
       intentSummary: '登录后即可上传并挂接个人或团队知识库参考资料。',
@@ -229,10 +271,9 @@ function openSources(event: MouseEvent) {
 }
 function submit(event?: MouseEvent) {
   if (!session.me) {
-    saveGuestDraft({ topic: topic.value })
     emit('requestLogin', {
       trigger: (event?.currentTarget as HTMLElement | null) ?? null,
-      intentSummary: '登录后立即基于你的主题生成完整演示文稿与演讲备注。',
+      intentSummary: translate('workbench.nextStep'),
       preservedTopic: topic.value,
     })
     return
@@ -252,11 +293,15 @@ watch(canChooseSources, (allowed) => {
   if (!allowed) sourceOpen.value = false
 })
 
-onMounted(() => {
-  const guestDraft = consumeGuestDraft()
-  if (guestDraft?.topic && !topic.value.trim()) {
-    topic.value = guestDraft.topic
-    void nextTick(() => topicInput.value?.focus())
-  }
-})
+const TemplateChangePicker = defineAsyncComponent(
+  () => import('../templates/TemplateChangePicker.vue')
+)
+const templateTrigger = shallowRef<HTMLElement | null>(null)
+function openTemplate(event: MouseEvent) {
+  templateTrigger.value = event.currentTarget as HTMLElement
+}
+function selectTemplate(versionId: string, workspaceId?: string, name?: string) {
+  template.value = { versionId, workspaceId, name }
+  templateTrigger.value = null
+}
 </script>

@@ -14,4 +14,4 @@
 
 公开协议固定为 `vendor/aippt-protocol-0.5.2.tgz`，包括请求预算、运行环境握手、累计执行时长和文稿／导出规范化规则。前端与配套后端同步升级或回滚。
 
-端到端测试使用已安装的 Google Chrome；自定义路径通过 `PLAYWRIGHT_CHROME_EXECUTABLE` 指定，测试端口通过 `PLAYWRIGHT_PORT` 指定。契约夹具、真实业务集成和桌面视觉分别核验，测试产物放 `test-results/`。
+端到端测试使用已安装的 Google Chrome，自定义路径通过 `PLAYWRIGHT_CHROME_EXECUTABLE` 指定。契约回归启动独立服务，默认使用 45173 端口，可通过 `PLAYWRIGHT_PORT` 修改。未被测试夹具接管的 API 请求返回 404。Playwright 的默认输出位于 `test-results/playwright/`，桌面截图和真实业务联验证据可保存在 `test-results/` 下的其他目录。

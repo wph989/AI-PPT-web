@@ -1,5 +1,5 @@
 <template>
-  <div :class="cn('grid min-w-0 gap-1.5', props.class)">
+  <div :class="cn('grid min-w-0 content-start gap-1.5', props.class)">
     <label :for="id" class="block text-control font-medium text-foreground">
       {{ label }}
       <slot name="label-suffix" />

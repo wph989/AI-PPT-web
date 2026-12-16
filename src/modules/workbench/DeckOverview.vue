@@ -1,13 +1,17 @@
 <template>
   <div ref="overview" class="deck-overview space-y-5">
-    <div class="flex flex-wrap items-center justify-between gap-4">
+    <div class="flex flex-wrap items-center gap-x-6 gap-y-3">
       <div class="flex items-baseline gap-2.5 min-w-0">
         <slot name="heading" :status="status" :query="query"
-          ><h2 id="library-title" class="text-lg font-semibold">
+          ><h2 id="library-title" class="workspace-section-title">
             {{ translate('decks.all') }}
           </h2></slot
         >
-        <span v-if="!busy && !error && canRead" class="text-xs text-muted-foreground tabular-nums">
+        <span
+          v-if="!error && canRead && (items.length || total === 0 || busy)"
+          class="text-supporting text-muted-foreground tabular-nums"
+          :class="{ invisible: busy }"
+        >
           {{
             translate(total === null ? 'decks.count' : 'decks.total', {
               count: total ?? items.length,
@@ -16,26 +20,19 @@
         </span>
       </div>
 
-      <div class="flex flex-wrap items-center gap-3">
-        <div class="flex flex-wrap items-center gap-2">
-          <form class="deck-search flex items-center gap-1.5" @submit.prevent="list.search">
+      <div class="workspace-toolbar flex-1">
+        <div class="workspace-toolbar" role="search">
+          <form class="deck-search" @submit.prevent="list.search">
             <label class="sr-only" for="deck-search">{{ translate('decks.search') }}</label>
-            <Input
+            <SearchField
               id="deck-search"
               v-model="draft"
-              size="sm"
-              class="w-48 sm:w-56 bg-card"
               :disabled="!canRead"
-              clearable
               :maxlength="200"
+              :submit-label="translate('decks.searchAction')"
               :placeholder="translate('decks.searchPlaceholder')"
               @clear="list.search"
-            >
-              <template #prefix><AppIcon name="search" /></template>
-            </Input>
-            <Button type="submit" variant="outline" size="sm" :disabled="!canRead">{{
-              translate('decks.searchAction')
-            }}</Button>
+            />
           </form>
 
           <label class="sr-only" for="deck-status-filter">{{
@@ -44,30 +41,28 @@
           <Select
             id="deck-status-filter"
             :model-value="status"
-            size="sm"
-            class="deck-status-select w-36 sm:w-40"
+            class="deck-status-select w-40"
             :options="statusFilterOptions"
             :disabled="!canRead"
             :placeholder="translate('decks.allStatuses')"
             @change="list.selectStatus(String($event ?? ''))"
           />
           <Button
-            v-if="query || draft || status"
+            v-if="status || (query && !draft)"
             variant="ghost"
             size="sm"
             :disabled="!canRead"
-            @click="list.clearFilters"
+            @click="clearFilters"
           >
             {{ translate('decks.clearFilters') }}
           </Button>
         </div>
 
-        <span class="hidden lg:inline-block h-5 w-px bg-border" aria-hidden="true" />
-
-        <div class="flex flex-wrap items-center gap-1.5">
+        <div class="ml-auto flex flex-wrap items-center gap-2.5">
           <Button
-            variant="outline"
+            variant="ghost"
             size="icon"
+            class="size-10"
             :disabled="busy || !canRead"
             :aria-label="translate('decks.refresh')"
             :title="translate('decks.syncLatest')"
@@ -86,7 +81,7 @@
           </Button>
           <Button
             variant="outline"
-            size="sm"
+            class="min-h-10"
             :disabled="!canExportRead"
             :title="
               canExportRead ? translate('decks.downloadsHint') : translate('decks.exportPermission')
@@ -276,9 +271,9 @@
             />
           </div>
 
-          <div class="resource-card-body flex flex-1 flex-col px-1 pt-3 pb-1">
+          <div class="resource-card-body flex flex-1 flex-col px-1 pt-2 pb-1">
             <div class="flex items-start justify-between gap-2">
-              <h3 class="min-w-0 flex-1 m-0 min-h-[2.625rem]">
+              <h3 class="min-w-0 flex-1 m-0 pt-1">
                 <DeckTitle :row="row" multiline @open="emit('open', row.deck.id)" />
               </h3>
               <DropdownMenu
@@ -289,13 +284,10 @@
               />
             </div>
 
-            <div class="mt-1.5 flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
+            <div
+              class="mt-1 flex flex-wrap items-center gap-2 text-supporting text-muted-foreground"
+            >
               <Badge
-                v-if="
-                  row.deck.status === 'trashed' ||
-                  row.deck.status === 'needs_attention' ||
-                  row.deck.status === 'generating'
-                "
                 class="deck-status"
                 :data-status="row.deck.status"
                 :tone="deckStatusTone(row.deck.status)"
@@ -441,6 +433,18 @@
 
       <EmptyState
         v-else
+        class="catalog-empty"
+        role="status"
+        :visual="query || status ? 'no-match' : 'tray'"
+        :description="
+          query || status
+            ? undefined
+            : translate(
+                session.me?.personalActions.includes('deck.create')
+                  ? 'decks.getStarted'
+                  : 'decks.emptyReadOnly'
+              )
+        "
         :title="
           query
             ? translate('decks.noMatch')
@@ -449,33 +453,26 @@
               : translate('decks.empty')
         "
       >
-        <template v-if="!query && !status" #actions>
-          <Button
-            class="import-button"
-            variant="outline"
-            size="sm"
-            :disabled="!canRead"
-            :title="canRead ? undefined : translate('decks.readPermission')"
-            @click="emit('chooseImport', $event)"
-          >
-            {{ translate('decks.importEdited') }}
-          </Button>
+        <template v-if="query || status" #actions>
+          <Button variant="outline" @click="clearFilters">{{ translate('decks.showAll') }}</Button>
         </template>
       </EmptyState>
-
-      <CursorPager
-        id="deck-page-size"
-        :page="page"
-        :count="items.length"
-        :total="total"
-        :size="limit"
-        :has-next="!!nextCursor"
-        :disabled="busy"
-        @previous="list.previous"
-        @next="list.next"
-        @size="resize"
-      />
     </template>
+
+    <!-- 翻页时结果会清空，保留分页组件才能在新结果就绪后恢复键盘焦点。 -->
+    <CursorPager
+      v-if="canRead && !error"
+      id="deck-page-size"
+      :page="page"
+      :count="items.length"
+      :total="total"
+      :size="limit"
+      :has-next="!!nextCursor"
+      :disabled="busy"
+      @previous="list.previous"
+      @next="list.next"
+      @size="resize"
+    />
 
     <ExportHistory
       v-if="exporting"
@@ -526,7 +523,7 @@ import Card from '@/components/ui/Card.vue'
 import Checkbox from '@/components/ui/Checkbox.vue'
 import DropdownMenu from '@/components/ui/DropdownMenu.vue'
 import EmptyState from '@/components/ui/EmptyState.vue'
-import Input from '@/components/ui/Input.vue'
+import SearchField from '@/components/ui/SearchField.vue'
 import Select from '@/components/ui/Select.vue'
 import Skeleton from '@/components/ui/Skeleton.vue'
 import Table from '@/components/ui/Table.vue'
@@ -554,7 +551,6 @@ const emit = defineEmits<{
   downloads: []
   open: [deckId: string, saveVersion?: boolean]
   filterContext: [active: boolean]
-  chooseImport: [event: MouseEvent]
 }>()
 
 const DeckCover = defineAsyncComponent(() => import('./DeckCover.vue'))
@@ -604,9 +600,10 @@ const {
   nextCursor,
   page,
 } = list
+// 同一轮筛选中尊重用户手动展开的创作区，继续查找时保留输入位置。
 watch(
-  [query, status],
-  ([term, selectedStatus]) => emit('filterContext', !!term || !!selectedStatus),
+  () => Boolean(query.value || status.value),
+  (active) => emit('filterContext', active),
   { immediate: true }
 )
 const actions = useDeckActions({
@@ -649,12 +646,22 @@ const selectedPurgeEligible = computed(() =>
     (deck) => deck.status === 'trashed' && actions.canLifecycle(deck, 'purge')
   )
 )
+// 清空操作针对整个回收站，不能让它出现在关键词或勾选范围内。
 const canEmptyTrash = computed(
   () =>
     canRead.value &&
     !!session.me?.personalActions.includes('deck.delete') &&
-    (status.value === 'trashed' || items.value.some((deck) => deck.status === 'trashed'))
+    status.value === 'trashed' &&
+    !busy.value &&
+    !query.value &&
+    !draft.value.trim() &&
+    !selectedIds.value.length &&
+    items.value.some((deck) => deck.status === 'trashed')
 )
+function clearFilters() {
+  list.clearFilters()
+  overview.value?.querySelector<HTMLInputElement>('#deck-search')?.focus()
+}
 function toggleAllPage(checked: unknown) {
   selectedIds.value = checked === true ? rows.value.map((row) => row.deck.id) : []
 }
@@ -693,7 +700,10 @@ watch(busy, (reading) => {
   if (reading) notice.value = ''
 })
 watch(canRead, (allowed) => {
-  if (!allowed) notice.value = ''
+  if (!allowed) {
+    notice.value = ''
+    batchDialog.value = null
+  }
 })
 
 async function focusDeck(deckId: string | undefined) {

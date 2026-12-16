@@ -1,68 +1,66 @@
 <template>
-  <section
-    class="system-console mx-auto w-full max-w-[1680px] px-[var(--workspace-gutter)] py-5 space-y-4"
+  <WorkspacePage
+    class="system-console"
+    title-id="console-title"
+    compact
+    :scene="sectionArt[activeTab]"
+    :title="sectionTitle"
     aria-labelledby="console-title"
   >
-    <PageHeader class="mb-3" id="console-title" :title="translate('console.title')" />
-
-    <div class="grid grid-cols-1 items-start gap-6 lg:grid-cols-[224px_minmax(0,1fr)]">
-      <aside
-        class="rounded-2xl border border-border bg-card p-2 shadow-[0_2px_10px_-4px_rgba(15,23,42,0.06)] lg:sticky lg:top-[calc(var(--app-topbar-height)+20px)]"
+    <template v-if="showNavigation" #navigation>
+      <Tabs
+        :model-value="activeTab"
+        :items="consoleTabs"
+        variant="sidebar"
+        :aria-label="translate('console.sections')"
+        @tab-change="switchSection($event as ConsoleSection)"
       >
-        <Tabs
-          :model-value="activeTab"
-          :items="consoleTabs"
-          variant="sidebar"
-          :aria-label="translate('console.sections')"
-          @tab-change="switchSection($event as ConsoleSection)"
-        />
-      </aside>
-
-      <div class="console-body min-w-0">
-        <!-- 切换后台分区时保留内部缓存，收起的定时草稿仍可继续编辑。 -->
-        <div v-show="activeTab === 'tasks'" class="console-tasks-hub space-y-5">
-          <ToggleGroup
-            v-if="taskViews.length > 1"
-            :model-value="section"
-            :items="taskViews"
-            :label="translate('console.taskViews')"
-            @update:model-value="emit('navigate', $event as View)"
-          />
-          <TaskCenter v-if="section === 'tasks'" @open-deck="emit('openDeck', $event)" />
-          <KeepAlive>
-            <ScheduleCenter v-if="section === 'schedules'" />
-          </KeepAlive>
-        </div>
-
-        <KeepAlive>
-          <AiManagement
-            v-if="activeTab === 'ai' && canAiSection"
-            :view="aiTab"
-            @navigate="emit('navigateAi', $event)"
-          />
-        </KeepAlive>
-
-        <KeepAlive>
-          <IdentitySettings
-            v-if="activeTab === 'identity'"
-            :key="userId"
-            :view="identityTab"
-            @navigate="emit('navigateIdentity', $event)"
-          />
-        </KeepAlive>
-
-        <KeepAlive>
-          <DownloadRecords
-            v-if="activeTab === 'downloads' && (canDownloads || section === 'downloads')"
-            embedded
-            @back="emit('navigate', 'home')"
-          />
-        </KeepAlive>
-
-        <RuntimeSettings v-if="activeTab === 'runtime' && canRuntime" />
-      </div>
+        <template #icon="{ item }">
+          <AppIcon :name="sectionIcons[item.value]" />
+        </template>
+      </Tabs>
+    </template>
+    <!-- 切换后台分区时保留内部缓存，收起的定时草稿仍可继续编辑。 -->
+    <div v-show="activeTab === 'tasks'" class="console-tasks-hub space-y-5">
+      <ToggleGroup
+        v-if="taskViews.length > 1"
+        :model-value="section"
+        :items="taskViews"
+        :label="translate('console.taskViews')"
+        @update:model-value="emit('navigate', $event as View)"
+      />
+      <TaskCenter v-if="section === 'tasks'" @open-deck="emit('openDeck', $event)" />
+      <KeepAlive>
+        <ScheduleCenter v-if="section === 'schedules'" />
+      </KeepAlive>
     </div>
-  </section>
+
+    <KeepAlive>
+      <AiManagement
+        v-if="activeTab === 'ai' && canAiSection"
+        :view="aiTab"
+        @navigate="emit('navigateAi', $event)"
+      />
+    </KeepAlive>
+
+    <KeepAlive>
+      <IdentitySettings
+        v-if="activeTab === 'identity'"
+        :key="userId"
+        :view="identityTab"
+        @navigate="emit('navigateIdentity', $event)"
+      />
+    </KeepAlive>
+
+    <KeepAlive>
+      <DownloadRecords
+        v-if="activeTab === 'downloads' && (canDownloads || section === 'downloads')"
+        @back="emit('navigate', 'home')"
+      />
+    </KeepAlive>
+
+    <RuntimeSettings v-if="activeTab === 'runtime' && canRuntime" />
+  </WorkspacePage>
 </template>
 <script setup lang="ts">
 import { computed } from 'vue'
@@ -73,7 +71,8 @@ import { useSession } from '../identity/session'
 import type { View } from '../shared/page-location'
 import type { ConsoleSection } from '../ui/app-navigation'
 import { asyncView } from '../ui/async-view'
-import PageHeader from '../ui/PageHeader.vue'
+import AppIcon, { type AppIconName } from '../ui/AppIcon.vue'
+import WorkspacePage from '../ui/WorkspacePage.vue'
 
 type AiTab = 'providers' | 'models' | 'features' | 'logs' | 'policies' | 'budgets'
 type IdentityTab = 'teams' | 'users' | 'roles' | 'security'
@@ -107,6 +106,21 @@ const taskViews = computed(() => [
 ])
 
 const activeTab = computed(() => (props.section === 'schedules' ? 'tasks' : props.section))
+
+const sectionArt = {
+  tasks: 'organizer',
+  ai: 'controls',
+  identity: 'team',
+  downloads: 'downloads',
+  runtime: 'controls',
+} as const
+const sectionIcons: Record<string, AppIconName> = {
+  tasks: 'tasks',
+  ai: 'cpu',
+  identity: 'shield',
+  downloads: 'download',
+  runtime: 'settings',
+}
 
 const consoleTabs = computed<TabItem[]>(() => {
   const items: TabItem[] = []
@@ -147,6 +161,15 @@ const consoleTabs = computed<TabItem[]>(() => {
     })
   return items
 })
+
+const showNavigation = computed(
+  () => consoleTabs.value.length > 1 || activeTab.value !== 'identity'
+)
+const sectionTitle = computed(
+  () =>
+    consoleTabs.value.find((tab) => tab.value === activeTab.value)?.label ??
+    translate('console.title')
+)
 
 const TaskCenter = asyncView(() => import('../tasks/TaskCenter.vue'), {
   get label() {
@@ -193,9 +216,3 @@ function switchSection(target: ConsoleSection) {
   }
 }
 </script>
-<style scoped>
-.console-body :deep(.design-page) {
-  padding: 0;
-  max-width: none;
-}
-</style>

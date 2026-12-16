@@ -4,48 +4,51 @@ import { navigate } from './navigation'
 
 const deckImportRecoveryDatabase = fixtureRecoveryKey('aippt-deck-import-recovery')
 
-async function createPptx(page: Page, title = '外部修改后的中文标题') {
+async function createPptx(page: Page, title = '外部修改后的中文标题', font = 'Arial') {
   // 使用PPTist现有导出器生成真实PPTX容器，避免用任意字节冒充可解析Office文件。
-  const bytes = await page.evaluate(async (text) => {
-    const load = (path: string) => import(/* @vite-ignore */ path)
-    const { default: useExport } = await load('/src/hooks/useExport.ts')
-    const slides = [
-      {
-        id: 'page-one',
-        elements: [
-          {
-            id: 'title',
-            type: 'text',
-            left: 80,
-            top: 100,
-            width: 650,
-            height: 100,
-            rotate: 0,
-            content: `<p style="font-size:36px">${text}</p>`,
-            defaultFontName: 'Arial',
-            defaultColor: '#172949',
-          },
-        ],
-      },
-    ]
-    const exporter = useExport({
-      slides,
-      title: '外部文稿',
-      viewportSize: 1000,
-      pageSizePt: { width: 720, height: 405 },
-      sourceSha256: 'a'.repeat(64),
-      theme: {
-        themeColors: ['#3157d5'],
-        fontColor: '#172949',
-        fontName: 'Arial',
-        backgroundColor: '#ffffff',
-        shadow: { h: 0, v: 0, blur: 0, color: '#000000' },
-        outline: { width: 0, color: '#000000', style: 'solid' },
-      },
-    })
-    const blob = await exporter.exportPPTX(slides, false, false)
-    return Array.from(new Uint8Array(await blob.arrayBuffer()))
-  }, title)
+  const bytes = await page.evaluate(
+    async ([text, family]) => {
+      const load = (path: string) => import(/* @vite-ignore */ path)
+      const { default: useExport } = await load('/src/hooks/useExport.ts')
+      const slides = [
+        {
+          id: 'page-one',
+          elements: [
+            {
+              id: 'title',
+              type: 'text',
+              left: 80,
+              top: 100,
+              width: 650,
+              height: 100,
+              rotate: 0,
+              content: `<p style="font-size:36px">${text}</p>`,
+              defaultFontName: family,
+              defaultColor: '#172949',
+            },
+          ],
+        },
+      ]
+      const exporter = useExport({
+        slides,
+        title: '外部文稿',
+        viewportSize: 1000,
+        pageSizePt: { width: 720, height: 405 },
+        sourceSha256: 'a'.repeat(64),
+        theme: {
+          themeColors: ['#3157d5'],
+          fontColor: '#172949',
+          fontName: family,
+          backgroundColor: '#ffffff',
+          shadow: { h: 0, v: 0, blur: 0, color: '#000000' },
+          outline: { width: 0, color: '#000000', style: 'solid' },
+        },
+      })
+      const blob = await exporter.exportPPTX(slides, false, false)
+      return Array.from(new Uint8Array(await blob.arrayBuffer()))
+    },
+    [title, font]
+  )
   return Buffer.from(bytes)
 }
 
@@ -279,14 +282,23 @@ async function setup(
   return { writes, importInput: () => importInput }
 }
 
-test('只读账号从文稿列表共用入口本地打开PPTX，关闭后返回列表按钮', async ({ page }, info) => {
+test('只读账号从工作台共用入口本地打开PPTX，关闭后返回导入按钮', async ({ page }, info) => {
   const errors: string[] = []
   page.on('pageerror', (error) => errors.push(error.message))
   const { writes } = await setup(page)
   // 用现有PPTist导出器生成真实PPTX容器，再从业务入口导入；不模拟解析器或画布。
-  const bytes = await createPptx(page)
-  const trigger = page.getByRole('button', { name: '导入已修改的 PPTX', exact: true })
+  const customFont = 'AipptPrivateTypeface'
+  const remoteFonts: string[] = []
+  await page.route(/^https:\/\/fonts\.(googleapis|gstatic)\.com\//, (route) => {
+    remoteFonts.push(route.request().url())
+    return route.abort()
+  })
+  const bytes = await createPptx(page, '外部修改后的中文标题', customFont)
+  const trigger = page.getByRole('button', { name: '导入 PPTX', exact: true })
   await expect(page.getByRole('button', { name: '空白文稿', exact: true })).toBeDisabled()
+  await expect(page.getByRole('region', { name: '直接编辑' })).toContainText(
+    '当前账号没有创建文稿的权限'
+  )
   for (const [width, height] of [
     [1440, 1000],
     [1920, 1000],
@@ -314,6 +326,8 @@ test('只读账号从文稿列表共用入口本地打开PPTX，关闭后返回�
   const dialog = page.getByRole('dialog', { name: '外部修改.pptx' })
   await expect(dialog.getByRole('button', { name: '导出 PPTX' })).toBeEnabled({ timeout: 30000 })
   await expect(dialog.locator('.cloud-pptist')).toContainText('外部修改后的中文标题')
+  const imported = dialog.locator('.center-body').getByText('外部修改后的中文标题', { exact: true })
+  await expect(imported).toHaveCSS('font-family', customFont)
   await expect(dialog.getByRole('button', { name: '关闭本地文稿' })).toBeVisible()
   // 动画样式随编辑器延迟加载，打开本地文稿后仍应支持原生对象动画。
   const animation = await dialog.evaluate((node) => {
@@ -341,6 +355,7 @@ test('只读账号从文稿列表共用入口本地打开PPTX，关闭后返回�
   const download = page.waitForEvent('download')
   await dialog.getByRole('button', { name: '导出 PPTX' }).click()
   expect((await download).suggestedFilename()).toBe('外部修改.pptx')
+  expect(remoteFonts).toEqual([])
   await dialog.getByRole('button', { name: '关闭本地文稿' }).click()
   await expect(dialog).not.toBeVisible()
   await expect(trigger).toBeFocused()

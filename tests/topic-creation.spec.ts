@@ -2,10 +2,12 @@ import { fixtureRecoveryKey, protocolResponse } from './protocol-fixture'
 import { expect, test } from '@playwright/test'
 import { draftFixture, draftNow } from './page-draft-fixture'
 
-for (const invalid of [false, true])
-  test(`主题创建${invalid ? '无效' : '503'}响应刷新后原键核对，会话确认后才发送生成`, async ({
+for (const scenario of ['503', '无效', '422'] as const)
+  test(`主题创建${scenario}响应刷新后按受理状态恢复，会话确认后才发送生成`, async ({
     page,
   }, info) => {
+    const invalid = scenario === '无效'
+    const rejected = scenario === '422'
     const f = draftFixture(),
       owner = f.workspace.deck.ownerId,
       id = f.workspace.deck.id
@@ -53,6 +55,13 @@ for (const invalid of [false, true])
       if (path === '/workspaces') return route.fulfill(protocolResponse({ json: list([]) }))
       if (path === '/decks' && request.method() === 'POST') {
         creates.push({ key: request.headers()['idempotency-key'], body: request.postDataJSON() })
+        if (rejected && creates.length === 1)
+          return route.fulfill(
+            protocolResponse({
+              status: 422,
+              json: { code: 'VALIDATION_FAILED', message: '请修改主题' },
+            })
+          )
         if (creates.length === 1)
           return route.fulfill(
             protocolResponse({
@@ -90,7 +99,7 @@ for (const invalid of [false, true])
       )
     })
     await page.goto('/')
-    await page.getByLabel('演示主题').fill(topic)
+    await page.getByLabel('演示主题').fill(rejected ? '需要修改的主题' : topic)
     if (!invalid)
       for (const [width, height] of [
         [1440, 1000],
@@ -106,11 +115,19 @@ for (const invalid of [false, true])
         })
       }
     await page.getByRole('button', { name: '开始创作', exact: false }).click()
-    await expect(page.getByRole('button', { name: '核对上次创作', exact: false })).toBeEnabled()
-    await page.reload()
-    await expect(page.getByLabel('演示主题')).toBeDisabled()
-    expect(creates).toHaveLength(1)
-    await page.getByRole('button', { name: '核对上次创作', exact: false }).click()
+    if (rejected) {
+      await expect(page.getByText('请修改主题', { exact: true })).toBeVisible()
+      await page.reload()
+      await expect(page.getByLabel('演示主题')).toBeEnabled()
+      await page.getByLabel('演示主题').fill(topic)
+      await page.getByRole('button', { name: '开始创作', exact: true }).click()
+    } else {
+      await expect(page.getByRole('button', { name: '核对上次创作', exact: false })).toBeEnabled()
+      await page.reload()
+      await expect(page.getByLabel('演示主题')).toBeDisabled()
+      expect(creates).toHaveLength(1)
+      await page.getByRole('button', { name: '核对上次创作', exact: false }).click()
+    }
     await expect(page.getByRole('heading', { name: topic, exact: true })).toBeVisible()
     await expect(page.getByLabel('消息', { exact: true })).toHaveValue(topic)
     const handedOff = await page.evaluate(
@@ -126,7 +143,10 @@ for (const invalid of [false, true])
     expect(handedOff).not.toHaveProperty('intent')
     await expect(page.getByLabel('本次创作方式')).toHaveCount(0)
     expect(creates).toHaveLength(2)
-    expect(creates[1]).toEqual(creates[0])
+    if (rejected) {
+      expect(creates[1].key).not.toBe(creates[0].key)
+      expect(creates[1].body).toMatchObject({ title: topic })
+    } else expect(creates[1]).toEqual(creates[0])
     expect(messages).toHaveLength(0)
     await page.getByLabel('消息', { exact: true }).fill(`${topic}，先生成大纲`)
     await page.getByRole('button', { name: '发送消息', exact: true }).click()

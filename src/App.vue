@@ -39,7 +39,6 @@
       <WorkbenchHome
         v-if="workspace === 'home'"
         :key="session.me?.user.id ?? 'guest'"
-        ref="workbench"
         :revision="libraryRevision"
         @choose-import="choosePptxFile"
         @navigate="navigate"
@@ -75,6 +74,7 @@
       <KeepAlive>
         <KnowledgeCatalog
           v-if="workspace === 'knowledge'"
+          @compose="navigate('home')"
           :key="session.me?.user.id ?? 'guest'"
           @request-login="openGuestLogin"
           @sso-login="session.login"
@@ -120,6 +120,7 @@
       />
       <PptxImportWorkspace
         v-if="pendingImportFile"
+        ref="importWorkspace"
         :file="pendingImportFile"
         :trigger="importTrigger"
         @close="pendingImportFile = null"
@@ -134,11 +135,14 @@
       />
       <LocalEditorWorkspace
         v-if="localEditor"
+        ref="localWorkspace"
         :document="localEditor.document"
+        :recovered="localEditor.recovered"
         :title="localEditor.title"
         :trigger="localEditor.trigger"
         :guest="!session.me"
         @close="localEditor = null"
+        @imported="cloudImportCompleted"
         @request-login="
           openGuestLogin({
             trigger: $event,
@@ -148,12 +152,13 @@
         "
       />
       <LoginHandoffDialog
+        v-if="loginDialogOpen"
         :open="loginDialogOpen"
         :trigger="loginDialogTrigger"
         :intent-summary="loginIntentSummary"
         :preserved-topic="loginPreservedTopic"
         @dismiss="dismissGuestLogin"
-        @sso-login="session.login"
+        @sso-login="loginFromDialog"
       />
       <AccountSecurityDialog
         v-if="session.me && accountSecurityOpen"
@@ -218,7 +223,8 @@ import { primaryWorkspaceOf, type View } from './modules/shared/page-location'
 import type { PptistDocument } from './modules/editor/pptist-adapter'
 import { blankLocalPptistDocument } from './modules/exports/local-document'
 import LoginHandoffDialog from './modules/identity/LoginHandoffDialog.vue'
-import { clearGuestDraft } from './modules/identity/guest-draft'
+import { clearGuestDraft, readGuestDraft, saveGuestDraft } from './modules/identity/guest-draft'
+import { readLocalCanvas, clearLocalCanvas } from './modules/exports/local-canvas'
 import type { Deck } from '@aippt/protocol/types'
 import { rememberDeckCover } from './modules/ui/deck-entry-motion'
 import { loadEditorWorkspace } from './modules/editor/load-editor-workspace'
@@ -295,6 +301,7 @@ const PptxImportWorkspace = asyncView(() => import('./modules/exports/PptxImport
   },
 })
 const localEditor = shallowRef<{
+  recovered?: boolean
   document: PptistDocument
   title: string
   trigger: HTMLElement | null
@@ -332,20 +339,39 @@ const loginDialogOpen = ref(false)
 const loginDialogTrigger = ref<HTMLElement | null>(null)
 const loginIntentSummary = ref('')
 const loginPreservedTopic = ref('')
+const localWorkspace = ref<InstanceType<typeof LocalEditorWorkspace>>()
+const importWorkspace = ref<InstanceType<typeof PptxImportWorkspace>>()
 
+function loginFromDialog() {
+  const workspace = localWorkspace.value ?? importWorkspace.value
+  if (workspace && !workspace.preserve()) {
+    session.error = translate('guest.backupFailed')
+    return
+  }
+  void session.login()
+}
+
+let topicBeforeLogin = ''
 function openGuestLogin(payload: {
   trigger: HTMLElement | null
   intentSummary: string
   preservedTopic: string
 }) {
   loginDialogTrigger.value = payload.trigger
+  topicBeforeLogin = readGuestDraft()?.topic ?? ''
   loginIntentSummary.value = payload.intentSummary
-  loginPreservedTopic.value = payload.preservedTopic
+  loginPreservedTopic.value =
+    payload.preservedTopic && saveGuestDraft({ topic: payload.preservedTopic })
+      ? payload.preservedTopic
+      : ''
   loginDialogOpen.value = true
 }
 
 function dismissGuestLogin() {
+  if (loginPreservedTopic.value && !session.me) saveGuestDraft({ topic: topicBeforeLogin })
   loginDialogOpen.value = false
+  const trigger = loginDialogTrigger.value
+  void nextTick(() => trigger?.focus())
 }
 const view = ref<View>('home')
 const workspace = computed(() => primaryWorkspaceOf(view.value))
@@ -361,7 +387,6 @@ watch([view, conversationDeckId], ([target, deckId]) => {
 
 const importPicker = ref<HTMLInputElement>()
 const importPickerTrigger = ref<HTMLElement | null>(null)
-const workbench = ref<InstanceType<typeof WorkbenchHome>>()
 
 function choosePptxFile(trigger: Event | HTMLElement) {
   importPickerTrigger.value =
@@ -430,6 +455,8 @@ function startPptxImport(file: File, trigger: HTMLElement) {
   pendingImportFile.value = file
 }
 function cloudImportCompleted(deckId: string) {
+  localEditor.value = null
+  clearLocalCanvas()
   libraryReturn = null
   pendingImportFile.value = null
   libraryRevision.value++
@@ -565,6 +592,7 @@ async function navigate(target: View) {
   view.value = target
   if (primaryWorkspaceOf(target) === 'home' && libraryReturn) {
     window.history.pushState(libraryReturn.state, '', libraryReturn.hash)
+    libraryReturn = null
   } else {
     writeLocation(target, conversationDeckId.value)
     restoreRouteScroll({ view: target, deckId: conversationDeckId.value })
@@ -598,8 +626,12 @@ watch(
     saveVersionRequest.value = 0
     createTemplateVersionId.value = undefined
     createTemplateWorkspaceId.value = undefined
-    pendingImportFile.value = null
-    localEditor.value = null
+    // 访客登录时保留正在编辑的同一份作品，账号退出或切换时才清理。
+    if (previous) {
+      pendingImportFile.value = null
+      localEditor.value = null
+      clearLocalCanvas()
+    }
     if (!id || previous) writeLocation('home', null, true)
   }
 )
@@ -630,6 +662,7 @@ async function restoreLocation() {
   }
   authoringEditing.value = false
   saveVersionRequest.value = 0
+  if (primaryWorkspaceOf(location.view) === 'home') libraryReturn = null
   conversationDeckId.value = location.deckId
   view.value = location.view
 }
@@ -644,5 +677,10 @@ watch(
 
 onMounted(() => window.addEventListener('popstate', restoreLocation))
 onBeforeUnmount(() => window.removeEventListener('popstate', restoreLocation))
-onMounted(session.restore)
+onMounted(async () => {
+  await session.restore()
+  const draft = readLocalCanvas(session.me?.user.id)
+  if (draft && workspace.value !== 'authoring' && !pendingImportFile.value && !localEditor.value)
+    localEditor.value = { ...draft, trigger: null, recovered: true }
+})
 </script>

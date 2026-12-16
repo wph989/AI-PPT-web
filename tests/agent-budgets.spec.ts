@@ -1,6 +1,8 @@
-import { protocolResponse } from './protocol-fixture'
+import { protocolResponse, unloadFixturePage } from './protocol-fixture'
 import { test, expect } from '@playwright/test'
 import { navigate } from './navigation'
+
+test.afterEach(unloadFixturePage)
 
 const now = '2026-10-11T00:00:00Z'
 const values = {

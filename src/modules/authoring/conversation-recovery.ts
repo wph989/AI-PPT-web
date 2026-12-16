@@ -22,6 +22,7 @@ export interface ConversationRecovery {
   /** undefined表示任务的资源范围尚未核对；null才表示已确认的个人范围。 */
   taskWorkspaceId: string | null | undefined
   draft: string
+  pageId?: string
   attachments: ConversationAttachment[]
   pendingProposal: PendingProposal | null
   templateSelection: TemplateSelection | null
@@ -57,6 +58,7 @@ export function conversationRecovery(ownerId: string | undefined, deckId: string
         taskId: saved?.taskId ?? null,
         taskWorkspaceId: undefined,
         draft: saved?.draft ?? '',
+        pageId: isUuid(saved?.pageId) ? saved.pageId : undefined,
         attachments: restoreAttachments(saved?.attachments),
         pendingProposal: null,
         templateSelection: saved?.templateSelection ?? null,

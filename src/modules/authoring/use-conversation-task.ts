@@ -177,7 +177,7 @@ export function useConversationTask(options: ConversationTaskOptions) {
       void poll()
     },
     /** 新消息已受理：换成新一轮任务，上一轮的进度和待确认问题作废。 */
-    accept(taskId: string, workspaceId: string | null) {
+    accept(taskId: string, workspaceId: string | null | undefined) {
       acceptedTaskId.value = taskId
       taskWorkspaceId.value = workspaceId
       taskRound++
