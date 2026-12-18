@@ -222,7 +222,7 @@
 
       <div
         v-if="rows.length && renderedLayout === 'cards'"
-        class="deck-grid grid grid-cols-[repeat(auto-fill,minmax(240px,1fr))] gap-5"
+        class="deck-grid saas-stagger-grid grid grid-cols-[repeat(auto-fill,minmax(240px,1fr))] gap-5"
         :class="{ 'opacity-65 transition-opacity': busy }"
         :aria-busy="busy"
       >
@@ -232,10 +232,12 @@
           :data-deck-id="row.deck.id"
           :data-motion-id="row.deck.id"
           :data-status="row.deck.status"
-          class="resource-card deck-card group flex flex-col rounded-xl border-0 bg-transparent"
+          class="resource-card deck-card spotlight-surface spring-lift group flex flex-col overflow-hidden rounded-xl border border-border bg-card transition-[border-color,box-shadow] duration-[var(--motion-standard)] ease-[var(--ease-apple)] hover:border-primary/45 hover:shadow-[var(--shadow-bento)] focus-within:border-primary/60"
+          @pointermove="onSpotlightMove"
+          @pointerleave="onSpotlightLeave"
         >
           <div
-            class="recent-cover relative aspect-video w-full overflow-hidden rounded-xl bg-secondary ring-1 ring-inset ring-border transition-shadow duration-[var(--motion-standard)] group-hover:shadow-[var(--shadow-paper)] group-focus-within:shadow-[var(--shadow-paper)]"
+            class="recent-cover deck-paper-glint relative aspect-video w-full overflow-hidden border-b border-border bg-[var(--editor-stage)]"
           >
             <DeckCover
               :deck-id="row.deck.id"
@@ -271,9 +273,9 @@
             />
           </div>
 
-          <div class="resource-card-body flex flex-1 flex-col px-1 pt-2 pb-1">
+          <div class="resource-card-body flex flex-1 flex-col p-3.5">
             <div class="flex items-start justify-between gap-2">
-              <h3 class="min-w-0 flex-1 m-0 pt-1">
+              <h3 class="min-w-0 flex-1 m-0 pt-0.5">
                 <DeckTitle :row="row" multiline @open="emit('open', row.deck.id)" />
               </h3>
               <DropdownMenu
@@ -285,7 +287,7 @@
             </div>
 
             <div
-              class="mt-1 flex flex-wrap items-center gap-2 text-supporting text-muted-foreground"
+              class="mt-2.5 pt-2.5 border-t border-border/75 flex flex-wrap items-center gap-2 text-supporting text-muted-foreground"
             >
               <Badge
                 class="deck-status"
@@ -533,6 +535,7 @@ import TableHead from '@/components/ui/TableHead.vue'
 import TableHeader from '@/components/ui/TableHeader.vue'
 import TableRow from '@/components/ui/TableRow.vue'
 import ToggleGroup from '@/components/ui/ToggleGroup.vue'
+import { onSpotlightLeave, onSpotlightMove } from '@/lib/spotlight'
 import ExportHistory from '../exports/ExportHistory.vue'
 import { useSession } from '../identity/session'
 import { formatDate, formatDateTime } from '../shared/format'

@@ -5,12 +5,12 @@
     :aria-label="label"
     :class="
       cn(
-        'resource-table w-full overflow-x-auto rounded-xl border border-border bg-card text-control focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-ring',
+        'resource-table w-full overflow-x-auto rounded-xl border border-border bg-card text-body focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-ring',
         props.class
       )
     "
   >
-    <table class="w-full caption-bottom text-control text-left border-collapse">
+    <table class="w-full caption-bottom text-body text-left border-collapse">
       <slot />
     </table>
   </div>

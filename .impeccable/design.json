@@ -1,8 +1,10 @@
 {
   "schemaVersion": 2,
-  "generatedAt": "2026-12-07T23:22:23.8488282+08:00",
+  "generatedAt": "2026-12-17T01:05:00.0000000+08:00",
   "title": "Design System: 页序 PAGECRAFT",
   "extensions": {
+    "conceptSeed": "seed:91d51a17c30b010b",
+    "aesthetic": "Porcelain Daylight Studio & Electric Cobalt Precision",
     "colorMeta": {
       "primary": {
         "displayName": "Apple 经典蓝",
@@ -537,8 +539,8 @@
     }
   ],
   "narrative": {
-    "northStar": "Apple Studio 冷静工作室",
-    "overview": "页序围绕演示文稿创作的真实重心展开：一切产品界面材质退后一步，把视觉焦点完全交还给幻灯片画面与 AI 创作对话流。系统摒弃高饱和紫蓝渐变、营销徽章与层层叠套的圆角白盒，转而使用纯正冷瓷白与 Studio 浅冷灰的表面明度差、极细发丝线以及精准的几何比例构建类似 macOS / Keynote 的高阶桌面生产力体验。\n\n业务控件统一构建于固定版本的 Reka UI 与 Tailwind CSS v4 之上，业务功能图标使用 Lucide；全屏演示编辑器继续沿用固定 PPTist 画布内核、原生样式面板及 IconPark 图标。所有业务、权限、未知写入核对、草稿恢复与安全约束保持原有严谨契约。",
+    "northStar": "Porcelain Daylight SaaS Front-Door & High-Density Authoring Studio",
+    "overview": "页序采用「说服型开放前台 + 高密度创作工作室」双模态 SaaS 设计架构：未登录态以呼吸感昼光漫射舞台、三模式创作中枢（AI 主题与大纲 / 文档与本地 PPTX 导入 / 精选 16:9 母版起步）、1200px 全宽自动实景演播室、多页叠卡扇形展开画廊以及四套企业视觉体系实时切换舞台，完整呈现知识库段落溯源、单页提案比对与 100% 原生矢量 PPTX 交付核心能力；已登录态收敛为冷静高效的桌面工作台与三栏协同演播室。业务控件构建于 Reka UI 与 Tailwind CSS v4 之上，全屏画布严格复用固定 PPTist 内核与协议契约。",
     "keyCharacteristics": [
       "去框化表面分层：主内容面使用纯白（surface-primary），辅助侧栏与 Inspector 面板使用 Studio 浅冷灰（surface-secondary），以块面色差与 1px 发丝线替代边框盒子套边框盒子。",
       "克制且唯一高可信强调色：仅用 Apple 经典蓝（primary）承载核心提交、选中标记与焦点轮廓，禁用渐变紫蓝、发光阴影与装饰性营销徽标。",

@@ -10,10 +10,6 @@ export async function expectGuestWorkbench(page: Page) {
 
 export async function checkWorkspaceFrame(page: Page) {
   const frame = page.locator('#workspace-content > .workspace-page:visible')
-  const artwork = frame.locator('.workspace-heading:visible .page-scene img')
-  await expect(artwork).toHaveAttribute('alt', '')
-  await expect(artwork).toHaveCSS('pointer-events', 'none')
-  await artwork.evaluate((image: HTMLImageElement) => image.decode())
   const layout = await frame.evaluate((element) => {
     const bar = document.querySelector('.app-topbar')!
     const heading = element.querySelector('.workspace-heading')!
@@ -32,7 +28,7 @@ export async function checkWorkspaceFrame(page: Page) {
         bar.getBoundingClientRect().left + Number.parseFloat(getComputedStyle(bar).paddingLeft),
       top: header.top - bounds.top,
       width: bounds.width,
-      height: header.height,
+      borderBottom: getComputedStyle(heading).borderBottomWidth,
       titleSize: getComputedStyle(title).fontSize,
       titleIndent: title.getBoundingClientRect().left - header.left,
       gap: content.top - header.bottom,
@@ -40,8 +36,6 @@ export async function checkWorkspaceFrame(page: Page) {
       right: content.right,
       headerRight: header.right,
       sidebarWidth: sidebar?.getBoundingClientRect().width,
-      scene: heading.getAttribute('data-scene'),
-      console: element.classList.contains('system-console'),
       short: innerHeight <= 820,
       viewport: innerWidth,
     }
@@ -50,18 +44,16 @@ export async function checkWorkspaceFrame(page: Page) {
   expect(layout.gutterLeft).toBeCloseTo(Math.min(48, Math.max(24, layout.viewport * 0.03)), 0)
   expect(layout.gutterRight).toBeCloseTo(layout.gutterLeft, 0)
   expect(layout.topbarHeight).toBe(54)
-  expect(layout.titleSize).toBe('30px')
-  expect(layout.titleIndent).toBeCloseTo(28, 0)
+  expect(layout.borderBottom).toBe('1px')
+  expect(layout.titleSize).toBe('28px')
+  expect(layout.titleIndent).toBeCloseTo(0, 0)
   expect(layout.top).toBe(layout.short ? 16 : 24)
   expect(layout.gap).toBe(layout.short ? 16 : 20)
   expect(layout.left).toBeCloseTo(layout.barLeft, 0)
   expect(layout.bodyLeft).toBeCloseTo(layout.left, 0)
   expect(layout.right).toBeCloseTo(layout.headerRight, 0)
-  if (layout.sidebarWidth !== undefined) expect(layout.sidebarWidth).toBe(208)
-  if (layout.scene !== 'creation') {
-    expect(layout.height).toBe(layout.console ? (layout.short ? 76 : 94) : layout.short ? 96 : 116)
-  }
-  return { artwork, right: layout.headerRight }
+  if (layout.sidebarWidth !== undefined) expect(layout.sidebarWidth).toBe(216)
+  return { right: layout.headerRight }
 }
 
 /** 文稿卡片把历史动作收进菜单，返回稳定菜单入口用于核对焦点恢复。 */

@@ -1,7 +1,11 @@
 <template>
   <div
     ref="host"
-    class="w-full aspect-[16/9] overflow-hidden border-b border-border bg-secondary"
+    :class="
+      framed
+        ? 'w-full aspect-[16/9] overflow-hidden bg-white'
+        : 'w-full aspect-[16/9] overflow-hidden border-b border-border bg-secondary'
+    "
     :style="coverStyle"
     :aria-label="translate('templates.detail.coverLabel', { name: template.name })"
     :aria-busy="loading"
@@ -51,6 +55,7 @@ const props = defineProps<{
   workspaceId?: string
   canRead: boolean
   guest?: boolean
+  framed?: boolean
 }>()
 const session = useSession(),
   owner = session.me?.user.id

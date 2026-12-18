@@ -40,7 +40,7 @@
     </Button>
     <span
       v-if="pageCount !== null"
-      class="cover-page-count pointer-events-none absolute right-2.5 bottom-2 rounded-sm bg-[#1D1D1F]/76 px-2 py-0.5 text-supporting font-medium text-white backdrop-blur-sm tabular-nums"
+      class="cover-page-count pointer-events-none absolute right-2.5 bottom-2 rounded-md bg-foreground/86 px-2 py-0.5 text-[0.75rem] font-semibold text-card tabular-nums"
     >
       {{ pageCount }} {{ translate('workbench.pageCount') }}
     </span>
@@ -169,21 +169,17 @@ onBeforeUnmount(() => {
 </script>
 <style scoped>
 .blank-cover {
-  background:
-    radial-gradient(var(--paper-dot) 0.8px, transparent 1px) 0 0 / 13px 13px,
-    var(--paper-base);
-  box-shadow: inset 0 0 0 1px var(--paper-outline);
+  background: var(--editor-stage);
 }
 .blank-page {
-  width: 54px;
+  inline-size: 56px;
   aspect-ratio: 16 / 9;
-  border: 1px solid var(--status-brand-border);
-  border-radius: 4px;
-  background: linear-gradient(225deg, var(--brand-fold) 7px, #fff 7.5px);
+  border: 1px solid var(--border);
+  border-radius: 5px;
+  background: var(--card);
   box-shadow:
-    -4px 3px 0 var(--paper-fold),
-    -7px 6px 0 var(--brand-fold),
-    -3px 8px 12px rgb(28 68 49 / 14%);
-  transform: translateY(-3px) rotate(-6deg);
+    0 4px 0 -1px var(--secondary),
+    0 5px 0 -1px var(--border),
+    0 8px 16px -6px rgb(12 17 29 / 12%);
 }
 </style>

@@ -1,27 +1,18 @@
 <template>
-  <div :class="cn('flex flex-col items-center justify-center px-6 py-10 text-center', props.class)">
-    <img
-      v-if="visual === 'tray' || visual === 'no-match'"
-      :src="visual === 'tray' ? tray : noMatch"
-      class="pointer-events-none mb-3 select-none"
-      width="174"
-      height="104"
-      alt=""
-      draggable="false"
-    />
+  <div :class="cn('flex flex-col items-center justify-center px-6 py-12 text-center', props.class)">
     <div
-      v-else
-      class="mb-3 flex size-11 items-center justify-center rounded-xl bg-secondary text-muted-foreground"
+      class="mb-4 flex size-12 items-center justify-center rounded-xl border border-border bg-secondary text-[var(--text-secondary)]"
       aria-hidden="true"
     >
       <slot name="icon">
-        <Loader2 v-if="visual === 'loading'" class="size-5 animate-spin" />
+        <Loader2 v-if="visual === 'loading'" class="size-5 animate-spin text-primary" />
         <LockKeyhole v-else-if="visual === 'locked'" class="size-5" />
         <CircleAlert v-else-if="visual === 'error'" class="size-5 text-destructive" />
+        <SearchX v-else-if="visual === 'no-match'" class="size-5" />
         <FolderOpen v-else class="size-5" />
       </slot>
     </div>
-    <component :is="titleTag" class="text-base font-semibold text-foreground">
+    <component :is="titleTag" class="text-base font-semibold tracking-[-0.015em] text-foreground">
       {{ title }}
     </component>
     <p
@@ -37,9 +28,7 @@
 </template>
 <script setup lang="ts">
 import type { HTMLAttributes } from 'vue'
-import { CircleAlert, FolderOpen, Loader2, LockKeyhole } from '@lucide/vue'
-import tray from '@/assets/studio/empty-tray.svg'
-import noMatch from '@/assets/studio/empty-search.svg'
+import { CircleAlert, FolderOpen, Loader2, LockKeyhole, SearchX } from '@lucide/vue'
 import { cn } from '@/lib/utils'
 
 export type EmptyStateContent = {

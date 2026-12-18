@@ -1,9 +1,9 @@
 <template>
   <div
-    class="editor-side-header flex h-11 shrink-0 items-center justify-between border-b border-border bg-secondary px-2"
+    class="editor-side-header flex h-11 shrink-0 items-center justify-between border-b border-border bg-card px-2.5"
   >
     <div
-      class="relative isolate grid grid-flow-col auto-cols-fr flex-1 min-w-0 items-center rounded-lg border border-border bg-accent p-[3px]"
+      class="relative isolate grid grid-flow-col auto-cols-fr flex-1 min-w-0 items-center rounded-lg border border-border bg-secondary p-[3px]"
       role="tablist"
       :aria-label="translate('工作室侧面板')"
       :style="{

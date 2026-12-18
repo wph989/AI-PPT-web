@@ -35,6 +35,17 @@
         {{ translate('templates.import') }}
       </Button>
     </template>
+    <div
+      v-if="catalog.guest && browsing"
+      class="mb-5 flex flex-wrap items-center justify-between gap-3 rounded-xl bg-[var(--status-brand-bg)]/65 px-4 py-2.5 text-[0.8125rem]"
+    >
+      <span class="font-medium text-foreground">
+        {{ baseTranslate('guest.tplBannerTitle') }}
+      </span>
+      <span class="text-muted-foreground">
+        {{ baseTranslate('guest.tplBannerMeta') }}
+      </span>
+    </div>
     <Alert v-if="catalog.checking" tone="info" class="mb-4" role="status">
       {{ translate('templates.checkingAccess') }}
     </Alert>
@@ -127,6 +138,7 @@ import type { PptistDocument } from '../editor/pptist-adapter'
 import Alert from '@/components/ui/Alert.vue'
 import Button from '@/components/ui/Button.vue'
 import { useSession } from '../identity/session'
+import { useLocale as useRootLocale } from '../i18n'
 import { useLocale } from './messages'
 import { asyncView } from '../ui/async-view'
 import WorkspacePage from '../ui/WorkspacePage.vue'
@@ -164,6 +176,7 @@ const TemplateWorkspace = asyncView(() => import('./TemplateWorkspace.vue'), {
   },
 })
 const ownerId = useSession().me?.user.id
+const { translate: baseTranslate } = useRootLocale()
 const { translate } = useLocale()
 
 const browser = ref<InstanceType<typeof TemplateBrowser>>(),

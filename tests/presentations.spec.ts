@@ -166,38 +166,15 @@ test('P10六状态与标题搜索交集、清除筛选、三档卡片和列表�
   }
 })
 
-test('工作台使用纸面深松绿主题，搜索焦点和正文保持对比度', async ({ page }) => {
+test('工作台采用建筑单色与电钴蓝主题，搜索焦点和正文保持 WCAG AA 对比度', async ({ page }) => {
   await fixture(page)
-  const hasPurpleInScene = await page
-    .locator('.page-scene img')
-    .evaluate(async (image: HTMLImageElement) => {
-      const source = await fetch(image.src).then((response) => response.text())
-      const hues = Array.from(source.matchAll(/#[0-9a-fA-F]{6}\b/g), ([hex]) => {
-        const [red, green, blue] = hex
-          .match(/[0-9a-fA-F]{2}/g)!
-          .map((value) => Number.parseInt(value, 16))
-        const high = Math.max(red, green, blue) / 255
-        const low = Math.min(red, green, blue) / 255
-        if (high === low) return 0
-        const spread = high - low
-        const sector =
-          high === red / 255
-            ? ((green - blue) / 255 / spread + 6) % 6
-            : high === green / 255
-              ? (blue - red) / 255 / spread + 2
-              : (red - green) / 255 / spread + 4
-        return sector * 60
-      })
-      return hues.some((hue) => hue >= 228 && hue <= 300)
-    })
   const colors = await page.evaluate(() => {
     const style = getComputedStyle(document.documentElement)
     const surfaces = [
       style.getPropertyValue('--card').trim(),
       style.getPropertyValue('--background').trim(),
-      style.getPropertyValue('--paper-base').trim(),
-      style.getPropertyValue('--paper-mint').trim(),
-      style.getPropertyValue('--paper-sand').trim(),
+      style.getPropertyValue('--secondary').trim(),
+      style.getPropertyValue('--accent').trim(),
     ]
     const luminance = (hex: string) => {
       const channels = hex
@@ -212,17 +189,20 @@ test('工作台使用纸面深松绿主题，搜索焦点和正文保持对比�
       return (values[0] + 0.05) / (values[1] + 0.05)
     }
     return {
-      primary: style.getPropertyValue('--primary').trim(),
+      primary: style.getPropertyValue('--primary').trim().toLowerCase(),
+      foreground: style.getPropertyValue('--foreground').trim().toLowerCase(),
       ratios: surfaces.map((surface) => ({
         primary: ratio(style.getPropertyValue('--primary').trim(), surface),
+        foreground: ratio(style.getPropertyValue('--foreground').trim(), surface),
         muted: ratio(style.getPropertyValue('--muted-foreground').trim(), surface),
       })),
     }
   })
-  expect(colors.primary).toBe('#105c4b')
-  expect(hasPurpleInScene).toBe(false)
+  expect(colors.primary).toBe('#1d4ed8')
+  expect(colors.foreground).toBe('#0c111d')
   for (const ratio of colors.ratios) {
     expect(ratio.primary).toBeGreaterThanOrEqual(4.5)
+    expect(ratio.foreground).toBeGreaterThanOrEqual(12)
     expect(ratio.muted).toBeGreaterThanOrEqual(4.5)
   }
   const search = page.getByLabel('搜索文稿')
@@ -231,7 +211,7 @@ test('工作台使用纸面深松绿主题，搜索焦点和正文保持对比�
   // 边框有颜色过渡，等待实际焦点样式生效，避免读取首帧的默认颜色。
   await expect(page.locator('.search-field').filter({ has: search })).toHaveCSS(
     'border-top-color',
-    'rgb(16, 92, 75)'
+    'rgb(29, 78, 216)'
   )
 })
 

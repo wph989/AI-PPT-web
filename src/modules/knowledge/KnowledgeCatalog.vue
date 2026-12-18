@@ -19,32 +19,11 @@
         <Plus class="size-4" aria-hidden="true" />{{ translate('knowledge.create') }}
       </Button>
     </template>
-    <EmptyState
+    <GuestKnowledgeGuide
       v-if="!session.me"
-      class="rounded-2xl border border-border bg-card py-14 shadow-[var(--shadow-card)]"
-      :title="baseTranslate('guest.knowledgeTitle')"
-      :description="baseTranslate('guest.knowledgeDescription')"
-    >
-      <template #icon>
-        <BookOpen class="size-8 text-primary" aria-hidden="true" />
-      </template>
-      <template #actions>
-        <Button
-          @click="
-            emit('requestLogin', {
-              trigger: $event.currentTarget as HTMLElement,
-              intentSummary: baseTranslate('guest.knowledgeDescription'),
-              preservedTopic: '',
-            })
-          "
-        >
-          {{ baseTranslate('guest.knowledgeLoginButton') }}
-        </Button>
-        <Button variant="outline" @click="emit('ssoLogin')">
-          {{ baseTranslate('guest.ssoLogin') }}
-        </Button>
-      </template>
-    </EmptyState>
+      @request-login="emit('requestLogin', $event)"
+      @sso-login="emit('ssoLogin')"
+    />
     <div v-else v-show="!sourceKnowledge" ref="catalogRoot" class="space-y-5">
       <form role="search" class="workspace-toolbar" @submit.prevent="search">
         <label :for="scopeId" class="sr-only">{{ translate('knowledge.scope') }}</label>
@@ -146,8 +125,8 @@
           <div class="resource-card-body flex flex-1 flex-col p-4">
             <div class="mb-3.5 flex items-center justify-between">
               <span
-                class="inline-flex size-11 items-center justify-center rounded-xl bg-[var(--paper-mint)] text-[#216b69]"
-                ><BookOpen class="size-6" aria-hidden="true"
+                class="inline-flex size-10 items-center justify-center rounded-xl border border-[var(--status-brand-border)] bg-[var(--status-brand-bg)] text-primary"
+                ><BookOpen class="size-5" aria-hidden="true"
               /></span>
               <Badge :tone="item.visibility === 'private' ? 'neutral' : 'brand'">
                 {{
@@ -264,9 +243,9 @@
               <TableCell class="max-w-80">
                 <div class="flex min-w-0 items-center gap-3">
                   <span
-                    class="grid size-9 shrink-0 place-items-center rounded-lg bg-[var(--paper-mint)] text-[#216b69]"
+                    class="grid size-9 shrink-0 place-items-center rounded-lg border border-[var(--status-brand-border)] bg-[var(--status-brand-bg)] text-primary"
                   >
-                    <BookOpen class="size-5" aria-hidden="true" />
+                    <BookOpen class="size-4.5" aria-hidden="true" />
                   </span>
                   <button
                     type="button"
@@ -485,12 +464,12 @@ import {
   watch,
 } from 'vue'
 import type { KnowledgeBase, KnowledgeList, Workspace } from '@aippt/protocol/types'
-import { useLocale as useRootLocale } from '../i18n'
 import { useLocale } from './messages'
 import { api, isAccessDenied } from '../shared/api'
 import { managesResource } from '../shared/team-admin'
 import { useSession } from '../identity/session'
 import { useCursorList } from '../shared/cursor-list'
+import GuestKnowledgeGuide from './GuestKnowledgeGuide.vue'
 import KnowledgeEditor from './KnowledgeEditor.vue'
 import CursorPager from '../ui/CursorPager.vue'
 import SourceDocuments from './SourceDocuments.vue'
@@ -510,7 +489,6 @@ const emit = defineEmits<{
 }>()
 const session = useSession()
 const { translate } = useLocale()
-const { translate: baseTranslate } = useRootLocale()
 const scopeId = useId(),
   searchId = useId()
 const scopeOptions = computed(() => [

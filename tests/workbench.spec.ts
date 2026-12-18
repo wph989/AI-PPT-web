@@ -37,7 +37,7 @@ test.afterEach(unloadFixturePage)
         })
         expect(appearance).toEqual(
           view === '我的演示文稿'
-            ? { border: '0px', radius: '12px', padding: '4px', gap: '20px' }
+            ? { border: '1px', radius: '12px', padding: '14px', gap: '20px' }
             : { border: '1px', radius: '12px', padding: '16px', gap: '20px' }
         )
         const list = toggle.getByRole('button', { name: '列表', exact: true })
@@ -1364,19 +1364,15 @@ test('桌面内容按比例留白，顶栏对齐且分页控件不折行', async
     await page.setViewportSize({ width, height })
     for (const view of ['工作台', '模板与布局', '我的知识库']) {
       await navigate(page, view)
-      const { artwork, right } = await checkWorkspaceFrame(page)
-      await expect(artwork).toBeInViewport({ ratio: 1 })
+      const { right } = await checkWorkspaceFrame(page)
       if (view === '工作台') {
         const composer = (await page.locator('.creation-composer-card').boundingBox())!
         const manual = page.getByRole('region', { name: '直接编辑', exact: true })
         const column = (await manual.boundingBox())!
         const recent = (await page.getByRole('heading', { name: '最近文稿' }).boundingBox())!
         expect(column.x - composer.x - composer.width).toBeGreaterThan(24)
-        expect(column.x + column.width).toBeCloseTo(right - 28, 0)
+        expect(column.x + column.width).toBeCloseTo(right, 0)
         expect(composer.width).toBeGreaterThanOrEqual(720)
-        const flight = (await artwork.boundingBox())!
-        expect(flight.y + flight.height).toBeLessThan(composer.y)
-        expect(flight.x + flight.width).toBeLessThan(column.x)
         await expect(manual.getByRole('button', { name: '空白文稿', exact: true })).toBeVisible()
         await expect(manual.getByRole('button', { name: '导入 PPTX', exact: true })).toBeVisible()
         expect(recent.y + recent.height).toBeLessThan(height * 0.6)
@@ -1419,7 +1415,7 @@ test('桌面内容按比例留白，顶栏对齐且分页控件不折行', async
         expect(bounds!.height).toBe(40)
         if (library === 'templates') {
           await expect(page.getByText('当前暂无可用模板。', { exact: true })).toBeVisible()
-          await expect(page.locator('.template-browser [role="status"] img[alt=""]')).toBeVisible()
+          await expect(page.locator('.template-browser [role="status"] svg').first()).toBeVisible()
         }
         await page.screenshot({
           path: info.outputPath(`${library}-${width}x${height}.png`),

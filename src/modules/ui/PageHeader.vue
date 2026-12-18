@@ -1,6 +1,6 @@
 <template>
-  <header class="page-header flex flex-wrap items-center justify-between gap-4">
-    <div class="min-w-0 space-y-1.5">
+  <header class="page-header flex flex-wrap items-start justify-between gap-4">
+    <div class="min-w-0 space-y-1">
       <div class="flex flex-wrap items-baseline gap-3">
         <component
           :is="tag"
@@ -13,7 +13,7 @@
         </component>
         <slot name="summary" />
       </div>
-      <p v-if="description" class="max-w-2xl text-control leading-relaxed text-muted-foreground">
+      <p v-if="description" class="max-w-2xl text-body leading-relaxed text-muted-foreground">
         {{ description }}
       </p>
       <div
@@ -23,8 +23,7 @@
         <slot name="meta" />
       </div>
     </div>
-    <slot name="artwork" />
-    <div v-if="$slots.actions" class="flex flex-wrap items-center gap-2">
+    <div v-if="$slots.actions" class="flex flex-wrap items-center gap-2 shrink-0">
       <slot name="actions" />
     </div>
   </header>

@@ -206,7 +206,7 @@ test('权限设置按允许动作展示，桌面团队成员表与分区', async
         border: style.borderLeftWidth,
       }
     })
-    expect(metrics).toEqual({ padding: '24px', radius: '16px', border: '1px' })
+    expect(metrics).toEqual({ padding: '24px', radius: '12px', border: '1px' })
     await page.screenshot({
       path: testInfo.outputPath(`foundations-identity-${width}.png`),
       fullPage: true,

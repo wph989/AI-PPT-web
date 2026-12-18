@@ -1,15 +1,18 @@
 <template>
-  <div class="p-5 space-y-2">
+  <div class="flex flex-1 flex-col gap-2.5 p-4 sm:p-5">
     <Alert v-if="guestTopic" tone="info">
       <p>{{ translate('workbench.guestConflict') }}</p>
       <p class="line-clamp-2 break-words">{{ guestTopic }}</p>
-      <Button size="sm" @click="creation.resolveGuest(true)">{{
-        translate('workbench.useGuest')
-      }}</Button>
-      <Button size="sm" variant="ghost" @click="creation.resolveGuest(false)">{{
-        translate('workbench.keepDraft')
-      }}</Button>
+      <div class="mt-2 flex flex-wrap items-center gap-2">
+        <Button size="sm" @click="creation.resolveGuest(true)">{{
+          translate('workbench.useGuest')
+        }}</Button>
+        <Button size="sm" variant="ghost" @click="creation.resolveGuest(false)">{{
+          translate('workbench.keepDraft')
+        }}</Button>
+      </div>
     </Alert>
+
     <label class="sr-only" for="creation-topic">{{ translate('workbench.topicLabel') }}</label>
     <Textarea
       id="creation-topic"
@@ -19,10 +22,44 @@
       :autosize="{ minRows: 3, maxRows: 7 }"
       :disabled="topicLocked"
       :maxlength="20000"
-      class="border-0 bg-transparent px-1 py-1 text-body leading-relaxed shadow-none hover:border-0 focus-visible:ring-0 focus-visible:border-0 disabled:bg-transparent"
+      class="flex-1 border-0 bg-transparent px-1 py-1 text-[0.96875rem] leading-relaxed shadow-none hover:border-0 focus-visible:ring-0 focus-visible:border-0 disabled:bg-transparent"
       :placeholder="translate('workbench.topicPlaceholder')"
       @keydown="onTopicKeydown"
     />
+
+    <!-- 未登录且尚未输入时提供一键示例简报速填，轻巧胶囊不制造框套框噪音 -->
+    <div
+      v-if="!session.me && !topicLocked"
+      class="flex flex-wrap items-center justify-between gap-2 px-1 pt-0.5"
+    >
+      <div class="flex flex-wrap items-center gap-1.5">
+        <span class="text-[0.75rem] text-muted-foreground mr-0.5">{{
+          translate('workbench.presetLabel')
+        }}</span>
+        <button
+          v-for="preset in presets"
+          :key="preset.key"
+          type="button"
+          class="inline-flex items-center gap-1 rounded-full px-3 py-1 text-[0.75rem] font-medium transition-[background-color,color,transform,box-shadow] duration-150 ease-out active:scale-[0.97] cursor-pointer"
+          :class="
+            activePresetKey === preset.key && topic.trim() === preset.prompt.trim()
+              ? 'bg-[var(--status-brand-bg)] text-[var(--status-brand-fg)] ring-1 ring-[var(--status-brand-border)] font-semibold'
+              : 'bg-secondary/90 text-[var(--text-secondary)] hover:bg-[var(--status-brand-bg)] hover:text-[var(--status-brand-fg)]'
+          "
+          @click="applyPreset(preset.key, preset.prompt)"
+        >
+          <Sparkles class="size-3 text-primary" aria-hidden="true" />
+          <span>{{ preset.label }}</span>
+        </button>
+      </div>
+
+      <span
+        v-if="topic.trim()"
+        class="text-[0.75rem] font-medium text-muted-foreground tabular-nums transition-opacity"
+      >
+        {{ topicStatsLabel }}
+      </span>
+    </div>
 
     <p
       v-if="sourceCount"
@@ -66,7 +103,9 @@
       {{ translate('workbench.sourceRejected') }}
     </p>
 
-    <div class="flex flex-wrap items-center justify-between gap-3 pt-3 border-t border-border/70">
+    <div
+      class="-mx-4 -mb-4 sm:-mx-5 sm:-mb-5 mt-auto flex flex-wrap items-center justify-between gap-3 border-t border-border/80 bg-secondary/35 px-4 py-2.5 sm:px-5 sm:py-3 rounded-b-2xl"
+    >
       <div
         class="flex flex-wrap items-center gap-1.5 min-w-0"
         role="group"
@@ -144,7 +183,6 @@
           {{ translate('workbench.startShortcut') }}
         </span>
         <Button
-          pill
           size="default"
           :loading="busy"
           :disabled="!!session.me && !canStart"
@@ -198,7 +236,8 @@
   </div>
 </template>
 <script setup lang="ts">
-import { computed, defineAsyncComponent, ref, shallowRef, watch } from 'vue'
+import { computed, defineAsyncComponent, nextTick, ref, shallowRef, watch } from 'vue'
+import { Sparkles } from '@lucide/vue'
 import Alert from '@/components/ui/Alert.vue'
 import Badge from '@/components/ui/Badge.vue'
 import Button from '@/components/ui/Button.vue'
@@ -211,7 +250,7 @@ import TemplateEntry from './TemplateEntry.vue'
 import { useTopicCreation } from './use-topic-creation'
 
 /**
- * 极简焦点创作条：输入主题/粘贴大纲 + 一行顺手挂接资料与选模板，一键进入工作室。
+ * 焦点创作舱：输入主题或粘贴大纲 + 一行挂接资料与选模板，直达画布工作室。
  */
 const emit = defineEmits<{
   open: [deckId: string]
@@ -220,7 +259,8 @@ const emit = defineEmits<{
     payload: { trigger: HTMLElement | null; intentSummary: string; preservedTopic: string },
   ]
 }>()
-const { translate } = useLocale()
+const { locale, translate } = useLocale()
+const isEn = computed(() => locale.value === 'en-US')
 const session = useSession()
 const creation = useTopicCreation((deckId) => emit('open', deckId))
 const {
@@ -241,6 +281,43 @@ const {
   sourcesLocked,
   canStart,
 } = creation
+
+const presets = computed(() => [
+  {
+    key: 'qbr',
+    label: translate('workbench.presetQbr'),
+    prompt: translate('workbench.presetQbrPrompt'),
+  },
+  {
+    key: 'arch',
+    label: translate('workbench.presetArch'),
+    prompt: translate('workbench.presetArchPrompt'),
+  },
+  {
+    key: 'pitch',
+    label: translate('workbench.presetPitch'),
+    prompt: translate('workbench.presetPitchPrompt'),
+  },
+])
+
+const activePresetKey = ref<string>('')
+
+const topicStatsLabel = computed(() => {
+  const clean = topic.value.trim()
+  if (!clean) return ''
+  const lines = clean.split('\n').filter((line) => line.trim().length > 0).length
+  const chars = clean.length
+  return isEn.value
+    ? `${lines} outline ${lines === 1 ? 'line' : 'lines'} · ${chars} chars`
+    : `${lines} 行要点 · ${chars} 字`
+})
+
+function applyPreset(key: string, prompt: string) {
+  activePresetKey.value = key
+  topic.value = prompt
+  void nextTick(() => document.getElementById('creation-topic')?.focus())
+}
+
 const teamSelected = computed(
   () =>
     template.value?.workspaceId ||
@@ -280,7 +357,6 @@ function submit(event?: MouseEvent) {
   }
   void creation.start()
 }
-// 保留 Enter 换行以支持大纲粘贴，仅在 Ctrl/Cmd + Enter 且非输入法组词时直接提交。
 function onTopicKeydown(event: KeyboardEvent) {
   if (event.isComposing || event.keyCode === 229) return
   if (event.key === 'Enter' && (event.ctrlKey || event.metaKey)) {

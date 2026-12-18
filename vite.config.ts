@@ -81,6 +81,16 @@ export default defineConfig(({ mode }) => {
     ],
     server: {
       host: '127.0.0.1',
+      warmup: {
+        clientFiles: [
+          './src/App.vue',
+          './src/modules/workbench/WorkbenchHome.vue',
+          './src/modules/authoring/ConversationWorkspace.vue',
+          './src/modules/editor/EditorWorkspace.vue',
+          './src/modules/exports/LocalEditorWorkspace.vue',
+          './src/PptistWorkbench.vue',
+        ],
+      },
       // 截图、测试产物及损坏目录占位符不参与模块更新，防止 Windows EBUSY / 坏目录 scandir 报错。
       watch: {
         ignored: [

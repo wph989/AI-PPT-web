@@ -93,7 +93,7 @@
               <TableCell class="max-w-[440px]">
                 <div class="flex min-w-0 items-center gap-3">
                   <span
-                    class="grid size-9 shrink-0 place-items-center rounded-lg bg-[var(--paper-edge)] text-[#ae4619]"
+                    class="grid size-9 shrink-0 place-items-center rounded-lg border border-border bg-secondary text-primary"
                     aria-hidden="true"
                   >
                     <Presentation class="size-5" />

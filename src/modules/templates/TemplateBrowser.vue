@@ -22,7 +22,11 @@
       >
         {{ translate('templates.loadTeams') }}
       </LoadMoreButton>
-      <form role="search" class="workspace-toolbar" @submit.prevent="search">
+      <form
+        role="search"
+        class="flex flex-wrap items-center gap-2.5 shrink-0"
+        @submit.prevent="search"
+      >
         <SearchField
           :id="searchId"
           v-model="queryDraft"
@@ -289,27 +293,36 @@
     </Table>
     <div
       v-else-if="renderedLayout === 'cards' && catalog.items.length"
-      class="catalog-cards grid grid-cols-[repeat(auto-fill,minmax(280px,1fr))] gap-x-5 gap-y-0"
+      class="catalog-cards saas-stagger-grid grid grid-cols-[repeat(auto-fill,minmax(280px,1fr))] gap-x-5 gap-y-0"
     >
       <Card
         v-for="item in catalog.items"
         :key="item.id"
         :data-motion-id="item.id"
-        class="resource-card group mb-5 grid [grid-row:span_2] grid-rows-subgrid overflow-hidden rounded-xl border border-border bg-card transition-colors duration-[180ms] ease-[var(--ease-apple)] hover:border-[#C6C6CC]"
+        class="resource-card spotlight-surface spring-lift group mb-5 grid [grid-row:span_2] grid-rows-subgrid overflow-hidden rounded-xl border border-border bg-card transition-[border-color,box-shadow] duration-[var(--motion-standard)] ease-[var(--ease-apple)] hover:border-primary/45 hover:shadow-[var(--shadow-bento)]"
+        @pointermove="onSpotlightMove"
+        @pointerleave="onSpotlightLeave"
       >
         <button
           type="button"
-          class="block w-full text-left focus-visible:outline-2 focus-visible:outline-inset focus-visible:outline-ring disabled:cursor-not-allowed cursor-pointer"
+          class="deck-fan-stage relative block w-full bg-[#e9eef6] px-3.5 pt-4.5 pb-3 border-b border-border text-left focus-visible:outline-2 focus-visible:outline-inset focus-visible:outline-ring disabled:cursor-not-allowed cursor-pointer overflow-hidden"
           :disabled="!!lock"
           :aria-label="`${translate('templates.preview')}: ${item.name}`"
           @click="emit('preview', item, $event.currentTarget as HTMLElement)"
         >
-          <TemplateCover
-            :template="item"
-            :workspace-id="catalog.workspaceId"
-            :can-read="catalog.canRead"
-            :guest="catalog.guest"
-          />
+          <span class="deck-fan-sheet-back" aria-hidden="true" />
+          <span class="deck-fan-sheet-mid" aria-hidden="true" />
+          <div
+            class="deck-paper-glint relative z-10 overflow-hidden rounded-md bg-white shadow-[0_8px_20px_-6px_rgb(12_17_29/16%)] ring-1 ring-black/5 transition-transform duration-300 ease-[var(--ease-apple)] group-hover:-translate-y-0.5"
+          >
+            <TemplateCover
+              :template="item"
+              :workspace-id="catalog.workspaceId"
+              :can-read="catalog.canRead"
+              :guest="catalog.guest"
+              framed
+            />
+          </div>
         </button>
         <div class="resource-card-body flex flex-1 flex-col p-4">
           <h3 class="min-w-0 min-h-[2.625rem] m-0">
@@ -423,6 +436,7 @@ import TableHead from '@/components/ui/TableHead.vue'
 import TableHeader from '@/components/ui/TableHeader.vue'
 import TableRow from '@/components/ui/TableRow.vue'
 import ToggleGroup from '@/components/ui/ToggleGroup.vue'
+import { onSpotlightLeave, onSpotlightMove } from '@/lib/spotlight'
 import { useLocale } from './messages'
 import { useSession } from '../identity/session'
 import AppIcon from '../ui/AppIcon.vue'

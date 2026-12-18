@@ -4,40 +4,46 @@
     <meta charset="UTF-8" />
     <link rel="icon" href="/pagecraft.svg" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <meta name="description" content="整理资料、与 AI 协作，在清爽画布工作台完成演示文稿。" />
+    <meta
+      name="description"
+      content="页序 Pagecraft — 知识库可溯源 AI 演示文稿创作与原生 PPTX 在线编辑平台。"
+    />
     <title>页序 - 演示文稿创作工作室</title>
 
     <style>
       html,
       body {
         margin: 0;
-        background-color: #ffffff;
-        color: #192b25;
+        background-color: #f8f9fb;
+        color: #0c111d;
       }
       .first-screen-loading {
         position: fixed;
         inset: 0;
         margin: auto;
-        width: 220px;
-        height: 200px;
+        inline-size: 240px;
+        block-size: 180px;
         display: flex;
         flex-direction: column;
         justify-content: center;
         align-items: center;
       }
       .first-screen-loading-spinner {
-        width: 32px;
-        height: 32px;
-        border: 2.5px solid #105c4b;
-        border-top-color: transparent;
+        inline-size: 28px;
+        block-size: 28px;
+        border: 2px solid #e2e6ef;
+        border-top-color: #1d4ed8;
         border-radius: 50%;
         box-sizing: border-box;
-        animation: spinner 0.8s linear infinite;
+        animation: spinner 0.72s linear infinite;
       }
       .first-screen-loading-text {
-        margin-top: 16px;
-        color: #56655f;
-        font-size: 14px;
+        margin-block-start: 14px;
+        color: #4e5a6e;
+        font-family:
+          -apple-system, BlinkMacSystemFont, 'PingFang SC', 'Segoe UI', 'Microsoft YaHei',
+          sans-serif;
+        font-size: 0.875rem;
       }
       @keyframes spinner {
         to {

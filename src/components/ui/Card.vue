@@ -1,12 +1,7 @@
 <template>
   <component
     :is="as"
-    :class="
-      cn(
-        'rounded-2xl border border-border bg-card text-card-foreground shadow-[var(--shadow-card)]',
-        props.class
-      )
-    "
+    :class="cn('rounded-xl border border-border bg-card text-card-foreground', props.class)"
   >
     <slot />
   </component>

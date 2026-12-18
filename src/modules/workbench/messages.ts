@@ -247,6 +247,79 @@ export const translate = createTranslator({
     'workbench.showcaseOpenLocal': '在本地画布编辑',
     'workbench.showcaseUseAi': '登录并基于此创作',
     'workbench.showcasePages': '{count} 页',
+    'workbench.heroSubtitle':
+      '将私有知识库溯源、AI 单页提案对比与原生 16:9 PPTX 画布融为一体。免登录即可在线编辑与导出标准 PPTX，登录后无缝接续 AI 深度创作。',
+    'workbench.loggedSubtitle':
+      '输入主题或大纲即可挂接知识库与品牌母版进入工作室，也可直接新建空白画布或导入本地 PPTX。',
+    'workbench.blankDeckDesc': '直接进入 16:9 自由画布在线排版，随时导出标准 .pptx',
+    'workbench.importPptxDesc': '浏览器本地解析现有 .pptx 版式、图表与文本并继续精修',
+    'workbench.presetLabel': '快速填入示例主题：',
+    'workbench.presetQbr': '季度经营复盘',
+    'workbench.presetQbrPrompt':
+      '2026 Q4 核心业务经营复盘与下季度增长规划（10 页）：\n1. 核心营收、毛利与获客成本同比变化\n2. 重点产线交付效率与关键战役复盘\n3. 下季度三大增长抓手与资源预算配置',
+    'workbench.presetArch': '技术架构方案',
+    'workbench.presetArchPrompt':
+      '企业级知识库增强 AI 应用架构评审汇报（12 页）：\n1. 业务痛点与检索增强生成（RAG）总体架构\n2. 多源文档解析、权限隔离与段落级溯源机制\n3. 性能压测指标、安全合规与分阶段上线路线图',
+    'workbench.presetPitch': '客户解决方案',
+    'workbench.presetPitchPrompt':
+      '面向制造企业的数字化质检升级商业提案（8 页）：\n1. 传统人工质检漏检率与产线节拍瓶颈分析\n2. 视觉检测方案部署架构与产线改造成本测算\n3. 标杆客户落地成效与 6 个月投资回报率（ROI）评估',
+    'workbench.stageAria': '核心产品能力实证预览',
+    'workbench.stageTabCite': '知识库段落溯源',
+    'workbench.stageTabDiff': 'AI 单页提案精修',
+    'workbench.stageTabCanvas': '原生 PPTX 画布',
+    'workbench.stageCiteTitle': '每一页论点均可追溯至知识库原件段落',
+    'workbench.stageCiteDesc':
+      '勾选团队知识库或指定文档版本，AI 按章节检索真实依据并在侧栏保留页级引用定位。',
+    'workbench.stageDiffTitle': '候选提案同屏对照预览，不盲目覆盖手改内容',
+    'workbench.stageDiffDesc':
+      '支持限定整稿或当前单页发起修改，先预览版式与文案差异，确认后再写入正文版本。',
+    'workbench.stageCanvasTitle': '100% 原生矢量、图表与母版保护，免登录即刻可用',
+    'workbench.stageCanvasDesc':
+      '基于固定 PPTist 深度整合，文本、形状、表格与 ECharts 图表全程保持原生可编辑并导出标准 .pptx。',
+    'workbench.stageTryCanvas': '立即试用免登录空白画布',
+    'workbench.workflowHeading': '从原始资料到正式交付的完整创作闭环',
+    'workbench.workflowStep1Title': '挂接资料与品牌母版',
+    'workbench.workflowStep1Desc':
+      '自由组合个人/团队知识库、指定文档版本与已发布的 16:9 品牌 PPTX 母版，明确事实边界。',
+    'workbench.workflowStep2Title': 'AI 简报大纲与单页提案',
+    'workbench.workflowStep2Desc':
+      '先核对创作简报与逐页大纲，再在三栏工作室内按整稿或单页生成可视化提案，随时对比采用。',
+    'workbench.workflowStep3Title': '自由画布精修与多版本交付',
+    'workbench.workflowStep3Desc':
+      '在同一画布调整图表、排版与演讲备注，内置自动草稿保护、412 修订冲突对比与历史版本导出。',
+    'workbench.accessHeading': '开放体验与云端工作区能力一览',
+    'workbench.accessGuestTitle': '免登录即刻可用',
+    'workbench.accessGuestBadge': '零门槛开放',
+    'workbench.accessGuest1': '完整 16:9 本地自由画布编辑（文本、形状、图表、表格与演讲备注）',
+    'workbench.accessGuest2': '导入本地 .pptx 文件在线解析排版，并导出标准可编辑 .pptx',
+    'workbench.accessGuest3': '浏览全部公开示例文稿与公开母版库，支持多页在线预览与本地试用',
+    'workbench.accessGuest4': '浏览器本地自动暂存编辑进度与创作主题，登录时无缝接续不丢失',
+    'workbench.accessCloudTitle': '登录后解锁 AI 与团队协同',
+    'workbench.accessCloudBadge': '完整生产力',
+    'workbench.accessCloud1': '多轮 AI 对话起稿、创作简报与大纲编辑、单页/整稿可视化提案采用',
+    'workbench.accessCloud2': '个人与团队私有知识库管理、文档分块索引及按页溯源引用核验',
+    'workbench.accessCloud3': '上传企业品牌 PPTX 母版、锁定品牌保护元素并管理团队发布版本',
+    'workbench.accessCloud4': '云端文稿自动保存、历史版本回滚、导出记录归档与细粒度 RBAC 权限',
+    'workbench.accessCloudAction': '登录开启 AI 工作区',
+    'workbench.modeAria': '选择演示文稿创作方式',
+    'workbench.modeTopic': 'AI 主题与大纲生成',
+    'workbench.modeImport': '文档 / PPTX 导入解析',
+    'workbench.modeTemplate': '精选母版起步',
+    'workbench.importDropTitle': '解析本地 PPTX 或上传知识文档生成汇报',
+    'workbench.importDropSubtitle':
+      '免登录即可在浏览器本地解析现有 .pptx 的文字、矢量形状与图表；登录后更支持 PDF / Word / Markdown 段落溯源生成。',
+    'workbench.importLocalAction': '选择本地 .pptx 立即编辑',
+    'workbench.importRagAction': '登录上传 PDF / Word 知识文档',
+    'workbench.templateHubTitle': '从企业级 16:9 规范母版开始，告别从零调格式',
+    'workbench.templateHubSubtitle':
+      '所有公开母版均内置统一色板、字阶与品牌保护层，可免登录在线预览并在本地自由画布直接试用。',
+    'workbench.templateHubBrowse': '打开完整公开模板库',
+    'workbench.templateHubBlank': '打开 16:9 自由空白工作室',
+    'workbench.stagePlay': '播放演示',
+    'workbench.stagePause': '暂停演示',
+    'workbench.themeGalleryHeading': '多套专业汇报视觉体系，原生矢量级一键切换',
+    'workbench.themeGalleryDesc':
+      '不同于静态图片贴图，每一套风格均由标准 16:9 母版色板、高对比字阶与原生 ECharts 矢量图表构成，导出后在 PowerPoint 与 Keynote 中依然逐项可改。',
   },
   'en-US': {
     'workbench.sourceHint':
@@ -270,6 +343,89 @@ export const translate = createTranslator({
     'workbench.showcaseOpenLocal': 'Edit in local canvas',
     'workbench.showcaseUseAi': 'Sign in to adapt with AI',
     'workbench.showcasePages': '{count} slides',
+    'workbench.heroSubtitle':
+      'Unite source-cited knowledge bases, side-by-side AI slide proposals, and a native 16:9 PPTX studio. Edit and export standard PPTX files instantly without signing in.',
+    'workbench.loggedSubtitle':
+      'Enter a topic or outline with attached knowledge sources and brand masters, or jump straight into a blank canvas or local PPTX import.',
+    'workbench.blankDeckDesc':
+      'Open the 16:9 slide studio immediately and export standard .pptx files',
+    'workbench.importPptxDesc':
+      'Parse existing .pptx layouts, charts, and text locally in your browser',
+    'workbench.presetLabel': 'Try a sample brief:',
+    'workbench.presetQbr': 'Quarterly Business Review',
+    'workbench.presetQbrPrompt':
+      '2026 Q4 Business Review & Next-Quarter Growth Plan (10 slides):\n1. Revenue, gross margin, and CAC year-over-year performance\n2. Key delivery milestones and operational bottlenecks\n3. Top three growth initiatives and budget allocation for Q1',
+    'workbench.presetArch': 'Architecture Review',
+    'workbench.presetArchPrompt':
+      'Enterprise RAG & Knowledge-Grounded AI Architecture Briefing (12 slides):\n1. Business pain points and retrieval-augmented generation topology\n2. Multi-format document indexing, RBAC isolation, and passage citations\n3. Latency benchmarks, security compliance, and phased rollout plan',
+    'workbench.presetPitch': 'Client Solution Pitch',
+    'workbench.presetPitchPrompt':
+      'Automated Visual Quality Inspection Proposal for Manufacturing (8 slides):\n1. Defect-escape rate and throughput bottlenecks on manual lines\n2. Edge-vision deployment architecture and line retrofit cost breakdown\n3. Reference customer outcomes and 6-month ROI projection',
+    'workbench.stageAria': 'Interactive product capability preview',
+    'workbench.stageTabCite': 'Source-cited drafting',
+    'workbench.stageTabDiff': 'AI slide proposals',
+    'workbench.stageTabCanvas': 'Native PPTX studio',
+    'workbench.stageCiteTitle': 'Every slide claim traces back to an indexed source passage',
+    'workbench.stageCiteDesc':
+      'Attach team libraries or pinned file versions so AI grounds every outline point in verified passages with per-slide citation links.',
+    'workbench.stageDiffTitle': 'Preview AI slide proposals side by side before applying',
+    'workbench.stageDiffDesc':
+      'Scope revisions to a single slide or the whole deck, inspect layout diffs first, and apply without overwriting manual canvas work.',
+    'workbench.stageCanvasTitle': '100% native vectors, charts, and brand locks—free to try now',
+    'workbench.stageCanvasDesc':
+      'Powered by integrated PPTist so text, vector shapes, tables, and ECharts stay fully editable in exported .pptx files.',
+    'workbench.stageTryCanvas': 'Launch free blank canvas now',
+    'workbench.workflowHeading': 'Complete closed loop from raw documents to deliverable PPTX',
+    'workbench.workflowStep1Title': 'Attach sources and brand masters',
+    'workbench.workflowStep1Desc':
+      'Combine private or shared team knowledge bases, pinned document versions, and published 16:9 PPTX brand templates.',
+    'workbench.workflowStep2Title': 'Review briefs, outlines, and slide proposals',
+    'workbench.workflowStep2Desc':
+      'Confirm structured briefs and outlines first, then review visual AI proposals per slide or across the full presentation.',
+    'workbench.workflowStep3Title': 'Refine on canvas and deliver versioned PPTX',
+    'workbench.workflowStep3Desc':
+      'Polish charts, typography, and speaker notes with local draft recovery, 412 conflict comparison, and versioned exports.',
+    'workbench.accessHeading': 'Open guest studio vs. signed-in cloud workspace',
+    'workbench.accessGuestTitle': 'Available immediately without sign-in',
+    'workbench.accessGuestBadge': 'Zero barrier',
+    'workbench.accessGuest1':
+      'Full 16:9 local canvas editor with text, vector shapes, charts, tables, and notes',
+    'workbench.accessGuest2':
+      'Local .pptx file import, layout parsing, and standard editable .pptx export',
+    'workbench.accessGuest3':
+      'All public showcase decks and public master templates with live preview and local trial',
+    'workbench.accessGuest4':
+      'Automatic browser draft and topic preservation across sign-in handoff',
+    'workbench.accessCloudTitle': 'Unlocked after signing in',
+    'workbench.accessCloudBadge': 'Full workspace',
+    'workbench.accessCloud1':
+      'Multi-turn AI authoring, editable briefs & outlines, and visual slide proposal application',
+    'workbench.accessCloud2':
+      'Personal and team knowledge bases, semantic indexing, and per-slide citation verification',
+    'workbench.accessCloud3':
+      'Custom PPTX brand master uploads, brand-locked elements, and published team versions',
+    'workbench.accessCloud4':
+      'Cloud autosave, version rollback, export history archive, and granular RBAC permissions',
+    'workbench.accessCloudAction': 'Sign in to unlock AI workspace',
+    'workbench.modeAria': 'Choose presentation creation mode',
+    'workbench.modeTopic': 'AI Topic & Outline',
+    'workbench.modeImport': 'Import Docs / PPTX',
+    'workbench.modeTemplate': 'Start from Master',
+    'workbench.importDropTitle': 'Parse local .pptx files or generate from source documents',
+    'workbench.importDropSubtitle':
+      'Open and edit existing .pptx slides, shapes, and charts locally without signing in—or sign in to index PDF, Word, and Markdown sources.',
+    'workbench.importLocalAction': 'Choose local .pptx to edit now',
+    'workbench.importRagAction': 'Sign in to upload PDF / Word sources',
+    'workbench.templateHubTitle': 'Start with governed 16:9 masters instead of blank formatting',
+    'workbench.templateHubSubtitle':
+      'Every public master ships with calibrated color tokens, typography scale, and brand locks—ready for instant preview or local canvas trial.',
+    'workbench.templateHubBrowse': 'Explore full template gallery',
+    'workbench.templateHubBlank': 'Launch 16:9 blank studio',
+    'workbench.stagePlay': 'Play demo',
+    'workbench.stagePause': 'Pause demo',
+    'workbench.themeGalleryHeading': 'Curated executive visual systems with 100% native vectors',
+    'workbench.themeGalleryDesc':
+      'Every visual system combines calibrated 16:9 master tokens, architectural typography, and editable ECharts vectors that stay native in PowerPoint and Keynote.',
     'workbench.hideCreation': 'Hide creation',
     'workbench.library': 'My presentations',
     'workbench.showCreation': 'Create presentation',

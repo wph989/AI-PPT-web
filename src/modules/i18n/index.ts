@@ -118,6 +118,7 @@ const messages = defineMessages({
     'workbench.creationHelpAllowed': '输入主题后直接进入一体化的画布创作工作室。',
     'workbench.creationHelpDenied': '当前账号没有创建文稿权限。',
     'guest.ssoLogin': '使用组织账号登录',
+    'guest.openBadge': '免登录开放画布',
     'guest.loginAction': '登录',
     'guest.loginDialogTitle': '登录以使用 AI 创作与云端协同',
     'guest.loginDialogDescription':
@@ -128,6 +129,31 @@ const messages = defineMessages({
     'guest.knowledgeDescription':
       '知识库用于存放团队私有参考文档、建立语义检索索引，并在 AI 生成演示文稿时提供可溯源依据。',
     'guest.knowledgeLoginButton': '登录并管理知识库',
+    'guest.kbDemoHeading': '知识库如何驱动无幻觉演示文稿',
+    'guest.kbDemoSubtitle':
+      '切换下方典型业务资料库，查看原件解析、检索范围控制与幻灯片页级引用溯源的真实协作方式。',
+    'guest.kbScenarioProduct': '研发与架构文档库',
+    'guest.kbScenarioFinance': '季度经营与财务库',
+    'guest.kbScenarioMarket': '行业与客户案例库',
+    'guest.kbSourceListTitle': '已索引原件与启用范围',
+    'guest.kbSourceActive': '参与检索',
+    'guest.kbSourcePaused': '已停用',
+    'guest.kbSlideTraceTitle': '生成页面与段落级溯源对照',
+    'guest.kbPolicyStrict': '严格限定所选资料',
+    'guest.kbPolicyStrictDesc':
+      '开启后 AI 仅根据勾选的知识库与指定原件版本生成论点，杜绝外部无据编造。',
+    'guest.kbPolicyScope': '个人与团队空间隔离',
+    'guest.kbPolicyScopeDesc': '支持个人私密库与团队共享库分级授权，引用权限变更时自动标记待复核。',
+    'guest.kbPolicyAudit': '按页定位关联正文',
+    'guest.kbPolicyAuditDesc':
+      '工作室右侧资料面板按幻灯片页序列出全部引用，一键定位并核验原件出处。',
+    'guest.tplBannerTitle':
+      '无需登录即可在线预览全部公开母版，或一键载入本地自由画布直接排版导出。',
+    'guest.tplBannerMeta':
+      '支持 16:9 宽屏与 4:3 标准版式 · 保留母版品牌锁定元素 · 原生 PPTX 矢量导出',
+    'guest.dialogUnlockAi': 'AI 大纲与单页提案',
+    'guest.dialogUnlockKb': '私有知识库段落溯源',
+    'guest.dialogUnlockCloud': '云端版本历史与冲突保护',
     'guest.localCanvasTitle': '本地自由画布',
     'guest.backupFailed': '暂存失败。请先导出 PPTX，或用当前窗口的账号登录。',
     'guest.loginToSaveCloudHint':
@@ -509,6 +535,7 @@ const messages = defineMessages({
     'workbench.creationHelpAllowed': 'Enter a topic to continue to the integrated canvas studio.',
     'workbench.creationHelpDenied': 'Your account cannot create presentations.',
     'guest.ssoLogin': 'Sign in with your organization',
+    'guest.openBadge': 'Open Studio',
     'guest.loginAction': 'Sign in',
     'guest.loginDialogTitle': 'Sign in for AI creation & cloud workspace',
     'guest.loginDialogDescription':
@@ -520,6 +547,32 @@ const messages = defineMessages({
     'guest.knowledgeDescription':
       'Knowledge bases store your private materials, build semantic indexes, and provide traceable citations during AI deck generation.',
     'guest.knowledgeLoginButton': 'Sign in to access knowledge bases',
+    'guest.kbDemoHeading': 'How knowledge bases power citation-backed decks',
+    'guest.kbDemoSubtitle':
+      'Switch between sample business libraries below to inspect document indexing, retrieval scope locks, and slide-level source tracing.',
+    'guest.kbScenarioProduct': 'Engineering & Architecture',
+    'guest.kbScenarioFinance': 'Quarterly Business & Finance',
+    'guest.kbScenarioMarket': 'Market & Customer Cases',
+    'guest.kbSourceListTitle': 'Indexed documents and active scope',
+    'guest.kbSourceActive': 'Active in retrieval',
+    'guest.kbSourcePaused': 'Paused',
+    'guest.kbSlideTraceTitle': 'Generated slide and passage citation trace',
+    'guest.kbPolicyStrict': 'Selected-sources-only lock',
+    'guest.kbPolicyStrictDesc':
+      'Restricts AI claims strictly to your selected libraries and pinned document versions with zero external fabrication.',
+    'guest.kbPolicyScope': 'Personal and team RBAC isolation',
+    'guest.kbPolicyScopeDesc':
+      'Separates private libraries from shared team workspaces and flags citations whenever source permissions change.',
+    'guest.kbPolicyAudit': 'Per-slide citation inspector',
+    'guest.kbPolicyAuditDesc':
+      'Lists every source passage by slide order inside the studio side panel so authors can audit claims in one click.',
+    'guest.tplBannerTitle':
+      'Preview every public master layout online without signing in, or open any template directly in the free local canvas.',
+    'guest.tplBannerMeta':
+      '16:9 widescreen & 4:3 layouts · Brand-protected master elements · Native editable PPTX export',
+    'guest.dialogUnlockAi': 'AI outlines & slide proposals',
+    'guest.dialogUnlockKb': 'Private knowledge citations',
+    'guest.dialogUnlockCloud': 'Cloud version history & conflict guard',
     'guest.localCanvasTitle': 'Local free canvas',
     'guest.backupFailed': 'Cannot save a local copy. Export a PPTX first or sign in here.',
     'guest.loginToSaveCloudHint':
