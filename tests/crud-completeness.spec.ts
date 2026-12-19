@@ -1381,15 +1381,14 @@ test('知识库跨范围迁移、资料单行删除、版本设当前与删除�
 
   // 1. 知识库跨范围迁移：个人 -> 品牌团队
   await navigate(page, '我的知识库')
-  await page.getByRole('button', { name: '编辑知识库', exact: true }).click()
+  await page.getByRole('button', { name: '知识库设置', exact: true }).click()
   const kbDialog = page.getByRole('dialog', { name: '知识库详情' })
   await chooseSelectOption(page, kbDialog, '共享范围', '品牌团队')
   await kbDialog.getByRole('button', { name: '保存知识库', exact: true }).click()
   await chooseSelectOption(page, page, '知识库范围', '品牌团队')
-  await expect(page.getByRole('button', { name: '战略规划资料库' })).toBeVisible()
+  await expect(page.locator('#sources-title')).toHaveText('战略规划资料库')
 
   // 2. 资料版本设当前 + 删除 spare 版本 + 单行删除资料（受影响引用统计）
-  await page.getByRole('button', { name: '查看资料', exact: true }).click()
   await page.getByRole('button', { name: '查看版本', exact: true }).click()
   const verPanel = page.getByRole('region', { name: '财务白皮书 · 原件版本' })
   await verPanel
@@ -1416,7 +1415,10 @@ test('知识库跨范围迁移、资料单行删除、版本设当前与删除�
   await verPanel.getByRole('button', { name: '确认删除版本', exact: true }).click()
   await expect(verPanel.getByText('whitepaper-v1.pdf')).toHaveCount(0)
 
-  await page.getByRole('button', { name: '关闭版本列表', exact: true }).click()
+  await page
+    .getByRole('dialog', { name: '财务白皮书' })
+    .getByRole('button', { name: '关闭', exact: true })
+    .click()
   await page.getByRole('button', { name: '删除', exact: true }).click()
   const srcDelDialog = page.getByRole('dialog', { name: '删除资料' })
   await srcDelDialog.getByLabel('我确认删除此资料，并在既有引用处移除摘录内容').check()

@@ -6,10 +6,24 @@ import type {
   LoginRedirect,
   LocalLoginResult,
   Me,
+  Workspace,
   WorkspaceList,
 } from '@aippt/protocol/types'
-import { api, ApiError } from '../shared/api'
+import { api, ApiError, isForbidden } from '../shared/api'
+import { isUuid } from '../shared/identity'
+import { appendPage, cursorQuery } from './cursor-pages'
 import { clientRuntime } from '../shared/runtime-protocol'
+
+const scopeKey = 'pagecraft:active-workspace-scope'
+
+function readScope() {
+  try {
+    const value = window.sessionStorage.getItem(scopeKey)
+    return isUuid(value) ? value : 'personal'
+  } catch {
+    return 'personal'
+  }
+}
 
 export const useSession = defineStore('product-session', () => {
   const me = ref<Me | null>(null),
@@ -18,6 +32,15 @@ export const useSession = defineStore('product-session', () => {
     error = ref('')
   const workspaces = ref<WorkspaceList['items']>([])
   const workspaceCursor = ref<string | null>(null)
+  const activeScope = ref(readScope())
+  function setWorkspaceScope(next: string) {
+    activeScope.value = next || 'personal'
+    try {
+      window.sessionStorage.setItem(scopeKey, activeScope.value)
+    } catch {
+      // 存储不可用时仍保留当前页面的选择。
+    }
+  }
   let logoutKey: string | null = null
   let sessionRead = 0,
     teamRead = 0
@@ -27,9 +50,52 @@ export const useSession = defineStore('product-session', () => {
     if (!(failure instanceof ApiError) || failure.status !== 401)
       error.value = failure instanceof Error ? failure.message : translate('会话读取失败')
     me.value = null
+    if (failure instanceof ApiError && failure.status === 401) setWorkspaceScope('personal')
     workspaces.value = []
     workspaceCursor.value = null
     api.csrfToken = ''
+  }
+  async function readWorkspacePage(cursor: string | null) {
+    return (
+      await api.request<WorkspaceList>(`/workspaces${cursorQuery(cursor)}`, {
+        schema: 'WorkspaceList',
+      })
+    ).data
+  }
+  async function restoreWorkspace(available: WorkspaceList, current: () => boolean) {
+    // 首屏只补读已选团队；核对期间若用户另选了团队，按最新选择重新判断。
+    while (current() && activeScope.value !== 'personal') {
+      const selected = activeScope.value
+      if (available.items.some((team) => team.id === selected)) return
+      if (!available.nextCursor) {
+        setWorkspaceScope('personal')
+        return
+      }
+      try {
+        const { data: team } = await api.request<Workspace>(`/workspaces/${selected}`, {
+          workspaceId: selected,
+          schema: 'Workspace',
+        })
+        if (team.id !== selected) throw new Error(translate('团队列表读取失败'))
+        if (current() && selected === activeScope.value) available.items.push(team)
+      } catch (failure) {
+        if (!current() || activeScope.value !== selected) continue
+        if (isForbidden(failure)) {
+          setWorkspaceScope('personal')
+          return
+        }
+        if (failure instanceof ApiError && failure.status === 401) throw failure
+        // 单个团队详情暂不可用时，仍可由已授权的分页目录确认选择。
+        while (current() && selected === activeScope.value && available.nextCursor) {
+          const cursor: string = available.nextCursor
+          const page = await readWorkspacePage(cursor)
+          if (page.nextCursor === cursor) throw failure
+          available.items = appendPage(available.items, page.items, (item) => item.id)
+          available.nextCursor = page.nextCursor
+          if (page.items.some((item) => item.id === selected)) break
+        }
+      }
+    }
   }
   async function readSession(refreshTeams: boolean) {
     const request = ++sessionRead
@@ -42,6 +108,7 @@ export const useSession = defineStore('product-session', () => {
         data.user.id !== me.value?.user.id ||
         data.session.authorizationRevision !== me.value?.session.authorizationRevision
       if (changed) {
+        if (me.value && me.value.user.id !== data.user.id) setWorkspaceScope('personal')
         // 先撤下旧权限对应的团队，避免切换账号或撤权时同步监听器读到过期资源。
         workspaces.value = []
         workspaceCursor.value = null
@@ -50,10 +117,10 @@ export const useSession = defineStore('product-session', () => {
       api.csrfToken = data.csrfToken
       if (!changed && !refreshTeams) return
       teams = ++teamRead
-      const available = (
-        await api.request<WorkspaceList>('/workspaces', { schema: 'WorkspaceList' })
-      ).data
-      if (teams !== teamRead || me.value?.user.id !== data.user.id) return
+      const current = () => teams === teamRead && me.value?.user.id === data.user.id
+      const available = await readWorkspacePage(null)
+      await restoreWorkspace(available, current)
+      if (!current()) return
       workspaces.value = available.items
       workspaceCursor.value = available.nextCursor
     } catch (failure) {
@@ -75,13 +142,9 @@ export const useSession = defineStore('product-session', () => {
     busy.value = true
     error.value = ''
     try {
-      const page = (
-        await api.request<WorkspaceList>(`/workspaces?cursor=${encodeURIComponent(cursor)}`, {
-          schema: 'WorkspaceList',
-        })
-      ).data
+      const page = await readWorkspacePage(cursor)
       if (teams !== teamRead || cursor !== workspaceCursor.value) return
-      workspaces.value.push(...page.items)
+      workspaces.value = appendPage(workspaces.value, page.items, (item) => item.id)
       workspaceCursor.value = page.nextCursor
     } catch (failure) {
       if (teams === teamRead)
@@ -126,6 +189,7 @@ export const useSession = defineStore('product-session', () => {
       ).data
       sessionRead++
       teamRead++
+      setWorkspaceScope('personal')
       me.value = null
       workspaces.value = []
       workspaceCursor.value = null
@@ -242,6 +306,8 @@ export const useSession = defineStore('product-session', () => {
     busy,
     error,
     workspaces,
+    activeScope,
+    setWorkspaceScope,
     workspaceCursor,
     moreWorkspaces,
     restore,

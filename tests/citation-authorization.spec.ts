@@ -110,7 +110,7 @@ test('保留deck.read时撤销source.read清屏，迟到分页不能恢复引用
   await page.goto('/')
   await navigate(page, '我的演示文稿')
   await openConversation(page)
-  await page.getByRole('tab', { name: '资料来源', exact: true }).click()
+  await page.getByRole('button', { name: /^溯源与引用/ }).click()
   const panel = page.locator('.citation-panel')
   await panel.locator('button[aria-expanded]').first().focus()
   await page.keyboard.press('Enter')

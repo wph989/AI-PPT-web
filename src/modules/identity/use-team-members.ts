@@ -76,6 +76,7 @@ export function useTeamMembers(page: IdentityPage, directory: RoleDirectory) {
   }
   const memberPath = (teamId: string, userId: string) => `/workspaces/${teamId}/members/${userId}`
   function forget(id: string) {
+    if (session.activeScope === id) session.setWorkspaceScope('personal')
     workspaces.value = workspaces.value.filter((team) => team.id !== id)
     session.workspaces = session.workspaces.filter((team) => team.id !== id)
   }

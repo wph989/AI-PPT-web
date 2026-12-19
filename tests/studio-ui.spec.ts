@@ -36,6 +36,9 @@ test('失去编辑权限后可明确放弃草稿退出，取消和登出失败�
       return readEditorRecovery(id, id)
     }, draftIds.deck)
   const openLogout = async () => {
+    if (await page.locator('.conversation-workspace').isVisible()) {
+      await page.getByRole('button', { name: '返回工作台', exact: true }).click()
+    }
     await page.getByRole('button', { name: '账号菜单', exact: true }).click()
     await page.getByRole('menuitem', { name: '退出登录', exact: true }).click()
   }
@@ -45,10 +48,7 @@ test('失去编辑权限后可明确放弃草稿退出，取消和登出失败�
   await expect(shape).toBeVisible()
   await shape.click({ position: { x: 30, y: 30 } })
   await page.keyboard.press('ArrowRight')
-  await page
-    .getByRole('navigation', { name: '主工作区' })
-    .getByRole('button', { name: '工作台', exact: true })
-    .click()
+  await page.getByRole('button', { name: '返回工作台', exact: true }).click()
   await expect(page.locator('.deck-grid')).toBeVisible()
   const originalDraft = await readDraft()
   expect(originalDraft.edits).toHaveLength(1)
@@ -103,7 +103,9 @@ test('失去编辑权限后可明确放弃草稿退出，取消和登出失败�
   await expect.poll(readDraft).toBeNull()
 })
 
-test('编辑页保留项目框架，导航与返回仍保留同一文稿和消息草稿', async ({ page }, info) => {
+test('全屏三栏创作工作室在多视口保持对齐，导航往返仍保留同一文稿和消息草稿', async ({
+  page,
+}, info) => {
   await installWorkspace(page)
   await page.goto(`/#/authoring?deck=${draftIds.deck}`)
   await expect(page.locator('.pptist-editor')).toBeVisible({ timeout: 20000 })
@@ -118,7 +120,6 @@ test('编辑页保留项目框架，导航与返回仍保留同一文稿和消�
   await expect(notes).toBeFocused()
   const input = page.getByLabel('消息', { exact: true })
   await input.fill('在项目导航往返后继续创作')
-  const nav = page.getByRole('navigation', { name: '主工作区' })
   for (const { width, height } of [
     { width: 1440, height: 1000 },
     { width: 1920, height: 1000 },
@@ -126,35 +127,25 @@ test('编辑页保留项目框架，导航与返回仍保留同一文稿和消�
     { width: 1440, height: 800 },
   ]) {
     await page.setViewportSize({ width, height })
-    await expect(nav).toBeInViewport()
-    await expect(page.getByRole('button', { name: '设置与后台', exact: true })).toBeInViewport()
     await expect(input).toBeInViewport()
     expect((await page.locator('.conversation-composer').boundingBox())!.height).toBeLessThan(230)
-    const tools = page.locator('.conversation-composer')
-    const centers = await Promise.all(
-      ['选择知识库', '消息附件', '发送消息'].map((name) =>
-        tools.getByRole('button', { name, exact: true }).evaluate((button) => {
-          const rect = button.getBoundingClientRect()
-          return rect.top + rect.height / 2
-        })
-      )
-    )
-    expect(Math.max(...centers) - Math.min(...centers)).toBeLessThan(1)
     const bounds = await page.locator('.conversation-workspace').boundingBox()
-    expect(bounds!.y).toBe(54)
+    expect(bounds!.y).toBe(0)
     expect(bounds!.y + bounds!.height).toBe(height)
-    await expect(page.getByRole('button', { name: '侧面板', exact: true })).toHaveCount(1)
-    await expect(page.getByRole('tab', { name: 'AI 协作', exact: true })).toHaveCount(1)
+    await expect(page.locator('#editor-assistant-trigger')).toBeVisible()
     await page.screenshot({ path: info.outputPath(`studio-${width}x${height}.png`) })
   }
+  await page.getByRole('button', { name: '返回工作台', exact: true }).click()
+  const nav = page.getByRole('navigation', { name: '主工作区' })
   await nav.getByRole('button', { name: '模板库', exact: true }).click()
   await expect(page.getByRole('heading', { name: '模板与布局', exact: true })).toBeVisible()
+  await page.goBack()
   await page.goBack()
   await expect(page.locator('.pptist-editor')).toBeVisible({ timeout: 20000 })
   await expect(input).toHaveValue('在项目导航往返后继续创作')
   await page.getByRole('button', { name: '收起侧面板', exact: true }).click()
-  await expect(page.getByRole('button', { name: 'AI 协作', exact: true })).toBeFocused()
-  await page.getByRole('button', { name: 'AI 协作', exact: true }).click()
+  await expect(page.locator('#editor-assistant-trigger')).toBeFocused()
+  await page.locator('#editor-assistant-trigger').click()
   await expect(input).toHaveValue('在项目导航往返后继续创作')
 })
 

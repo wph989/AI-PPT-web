@@ -71,7 +71,7 @@
           variant="outline"
           :disabled="busy"
           :title="busy ? translate('templates.detail.busyReturn') : undefined"
-          @click="close"
+          @click="close()"
         >
           {{ translate('templates.detail.backToList') }}
         </Button>
@@ -113,12 +113,16 @@
       >
         <span>{{ translate('templates.detail.discardPrompt') }}</span>
         <div class="flex items-center gap-2">
-          <Button size="sm" @click="confirmClose = false">{{
+          <Button size="sm" @click="confirmClose = null">{{
             translate('templates.detail.keepEditing')
           }}</Button>
-          <Button variant="outline" size="sm" @click="emit('close')">{{
-            translate('templates.detail.discardAndClose')
-          }}</Button>
+          <Button
+            variant="outline"
+            size="sm"
+            :disabled="busy"
+            @click="emit('close', confirmClose.nextScope)"
+            >{{ translate('templates.detail.discardAndClose') }}</Button
+          >
         </div>
       </Alert>
     </div>
@@ -197,7 +201,7 @@ const props = defineProps<{
   actions: string[]
 }>()
 const emit = defineEmits<{
-  close: []
+  close: [nextScope?: string]
   /** 转到这个模板的版本区。 */
   versions: []
   saved: [Accepted]
@@ -209,7 +213,7 @@ const emit = defineEmits<{
 }>()
 const heading = ref<HTMLElement>(),
   workbench = ref<InstanceType<typeof PptistWorkbench>>(),
-  confirmClose = ref(false)
+  confirmClose = ref<{ nextScope?: string } | null>(null)
 const {
   guest,
   view,
@@ -251,11 +255,12 @@ const status = computed(() => {
 })
 
 /** 返回模板列表；有未保存的调整时先在页内确认。返回是否已经离开。 */
-function close() {
+function close(nextScope?: string) {
   if (busy.value) return false
   refreshDirty()
   if (dirty.value) {
-    confirmClose.value = true
+    // 仅在用户明确放弃本次修改后，才把目标空间交给目录。
+    confirmClose.value = { nextScope }
     return false
   }
   emit('close')

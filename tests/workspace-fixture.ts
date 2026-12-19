@@ -2,6 +2,40 @@ import { expect, type Page } from '@playwright/test'
 import { publicValidator } from '@aippt/protocol/validate'
 import { draftFixture, draftIds, draftNow } from './page-draft-fixture'
 import { protocolResponse } from './protocol-fixture'
+
+export function briefOrOutlineFixture(path: string) {
+  return path.endsWith('/brief')
+    ? {
+        deckId: draftIds.deck,
+        revision: 1,
+        planVersion: 1,
+        content: {
+          topic: '季度经营汇报',
+          audience: '管理团队',
+          goal: '梳理下一季度重点',
+          language: 'zh-CN',
+          pageCount: 1,
+          tone: '专业',
+          constraints: [],
+        },
+      }
+    : {
+        deckId: draftIds.deck,
+        revision: 1,
+        planVersion: 1,
+        content: {
+          pages: [
+            {
+              clientItemId: draftIds.slide,
+              title: '经营进展',
+              purpose: '梳理经营重点',
+              points: [],
+            },
+          ],
+        },
+      }
+}
+
 export async function installWorkspace(page: Page, omitActions: string[] = []) {
   const { workspace, envelope } = draftFixture()
   workspace.deck.title = '季度经营汇报 · 布局核验'
@@ -67,40 +101,11 @@ export async function installWorkspace(page: Page, omitActions: string[] = []) {
             ? workspace
             : path.endsWith('/source-policy')
               ? workspace.sourcePolicy
-              : path.endsWith('/brief')
-                ? {
-                    deckId: draftIds.deck,
-                    revision: 1,
-                    planVersion: 1,
-                    content: {
-                      topic: '季度经营汇报',
-                      audience: '管理团队',
-                      goal: '梳理下一季度重点',
-                      language: 'zh-CN',
-                      pageCount: 1,
-                      tone: '专业',
-                      constraints: [],
-                    },
-                  }
-                : path.endsWith('/outline')
-                  ? {
-                      deckId: draftIds.deck,
-                      revision: 1,
-                      planVersion: 1,
-                      content: {
-                        pages: [
-                          {
-                            clientItemId: draftIds.slide,
-                            title: '经营进展',
-                            purpose: '梳理经营重点',
-                            points: [],
-                          },
-                        ],
-                      },
-                    }
-                  : path.endsWith('/messages')
-                    ? list(messages)
-                    : list([])
+              : path.endsWith('/brief') || path.endsWith('/outline')
+                ? briefOrOutlineFixture(path)
+                : path.endsWith('/messages')
+                  ? list(messages)
+                  : list([])
     if (path.endsWith('/brief')) expect(publicValidator.check('BriefRevision', body)).toEqual([])
     if (path.endsWith('/outline'))
       expect(publicValidator.check('OutlineRevision', body)).toEqual([])

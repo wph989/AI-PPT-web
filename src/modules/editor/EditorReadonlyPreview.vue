@@ -1,10 +1,10 @@
 <template>
   <section
-    class="readonly-document grid h-full min-h-0 min-w-0 grid-cols-[176px_minmax(0,1fr)] overflow-y-auto bg-[var(--editor-stage)]"
+    class="readonly-document grid h-full min-h-0 min-w-0 grid-cols-[192px_minmax(0,1fr)] overflow-y-auto bg-[var(--editor-stage)]"
     :aria-label="translate('editor.readonlyDocument')"
   >
     <nav
-      class="sticky top-0 self-start max-h-full overflow-y-auto flex flex-col gap-1.5 border-r border-border bg-secondary p-3"
+      class="sticky top-0 self-start max-h-full h-full overflow-y-auto flex flex-col gap-1 border-r border-border bg-[var(--surface-panel)] p-2.5"
       :aria-label="translate('editor.readonlyNavigation')"
     >
       <button

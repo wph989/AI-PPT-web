@@ -9,11 +9,11 @@ import { cva, type VariantProps } from 'class-variance-authority'
 import { cn } from '@/lib/utils'
 
 const badgeVariants = cva(
-  'inline-flex items-center gap-1 rounded-sm border px-2 py-0.5 text-supporting font-medium whitespace-nowrap transition-colors',
+  'inline-flex items-center gap-1 rounded-md border px-2 py-0.5 text-[0.75rem] leading-4 font-medium whitespace-nowrap transition-colors',
   {
     variants: {
       tone: {
-        neutral: 'border-border bg-secondary/80 text-secondary-foreground',
+        neutral: 'border-border bg-secondary/90 text-[var(--text-secondary)]',
         brand:
           'border-[var(--status-brand-border)] bg-[var(--status-brand-bg)] text-[var(--status-brand-fg)]',
         success:

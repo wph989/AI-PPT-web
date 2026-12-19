@@ -6,24 +6,28 @@
           :is="tag"
           :id="id"
           tabindex="-1"
-          class="focus:not(:focus-visible):outline-none"
-          :class="tag === 'h1' ? 'workspace-title' : 'workspace-section-title'"
+          class="m-0 text-foreground focus:not(:focus-visible):outline-none"
+          :class="
+            tag === 'h1'
+              ? 'text-xl font-semibold tracking-[-0.02em]'
+              : 'text-base font-semibold tracking-[-0.015em]'
+          "
         >
           <slot>{{ title }}</slot>
         </component>
         <slot name="summary" />
       </div>
-      <p v-if="description" class="max-w-2xl text-body leading-relaxed text-muted-foreground">
+      <p v-if="description" class="m-0 max-w-2xl text-sm leading-relaxed text-muted-foreground">
         {{ description }}
       </p>
       <div
         v-if="$slots.meta"
-        class="flex flex-wrap items-center gap-x-4 gap-y-2 pt-1 text-supporting text-muted-foreground"
+        class="flex flex-wrap items-center gap-x-4 gap-y-2 pt-1 text-xs text-muted-foreground"
       >
         <slot name="meta" />
       </div>
     </div>
-    <div v-if="$slots.actions" class="flex flex-wrap items-center gap-2 shrink-0">
+    <div v-if="$slots.actions" class="flex shrink-0 flex-wrap items-center gap-2">
       <slot name="actions" />
     </div>
   </header>

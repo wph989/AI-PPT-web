@@ -3,6 +3,9 @@ import type { ComputedRef, InjectionKey } from 'vue'
 // 画布及本地动作复用PPTist；云端写入和已确认历史通过受控业务出口。
 export const cloudEditorKey: InjectionKey<boolean> = Symbol('cloud-editor')
 export const cloudOverlayKey: InjectionKey<() => Element> = Symbol('cloud-overlay')
+// 工作室切换视图时画布仍挂载，只有可见画布可以接管全局输入。
+export const canvasActiveKey: InjectionKey<ComputedRef<boolean>> = Symbol('canvas-active')
+
 // 业务保护不混入PPTist视图字段；原生解锁与功能区统一查询权威品牌资格。
 export const cloudBrandProtectionKey: InjectionKey<ComputedRef<ReadonlySet<string>>> =
   Symbol('cloud-brand-protection')

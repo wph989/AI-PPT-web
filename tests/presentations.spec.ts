@@ -166,53 +166,56 @@ test('P10六状态与标题搜索交集、清除筛选、三档卡片和列表�
   }
 })
 
-test('工作台采用建筑单色与电钴蓝主题，搜索焦点和正文保持 WCAG AA 对比度', async ({ page }) => {
+test('工作台明暗主题下的正文、辅助文字和搜索焦点保持可辨识', async ({ page }) => {
   await fixture(page)
-  const colors = await page.evaluate(() => {
-    const style = getComputedStyle(document.documentElement)
-    const surfaces = [
-      style.getPropertyValue('--card').trim(),
-      style.getPropertyValue('--background').trim(),
-      style.getPropertyValue('--secondary').trim(),
-      style.getPropertyValue('--accent').trim(),
-    ]
-    const luminance = (hex: string) => {
-      const channels = hex
-        .replace('#', '')
-        .match(/.{2}/g)!
-        .map((value) => Number.parseInt(value, 16) / 255)
-        .map((value) => (value <= 0.04045 ? value / 12.92 : ((value + 0.055) / 1.055) ** 2.4))
-      return channels[0] * 0.2126 + channels[1] * 0.7152 + channels[2] * 0.0722
+  for (const dark of [false, true]) {
+    if (dark) await page.getByRole('button', { name: '切换暗色主题' }).click()
+    const colors = await page.evaluate(() => {
+      const style = getComputedStyle(document.documentElement)
+      const surfaces = [
+        style.getPropertyValue('--card').trim(),
+        style.getPropertyValue('--background').trim(),
+        style.getPropertyValue('--secondary').trim(),
+        style.getPropertyValue('--accent').trim(),
+      ]
+      const luminance = (hex: string) => {
+        const channels = hex
+          .replace('#', '')
+          .match(/.{2}/g)!
+          .map((value) => Number.parseInt(value, 16) / 255)
+          .map((value) => (value <= 0.04045 ? value / 12.92 : ((value + 0.055) / 1.055) ** 2.4))
+        return channels[0] * 0.2126 + channels[1] * 0.7152 + channels[2] * 0.0722
+      }
+      const ratio = (foreground: string, background: string) => {
+        const values = [luminance(foreground), luminance(background)].sort((a, b) => b - a)
+        return (values[0] + 0.05) / (values[1] + 0.05)
+      }
+      return {
+        primary: style.getPropertyValue('--primary').trim().toLowerCase(),
+        foreground: style.getPropertyValue('--foreground').trim().toLowerCase(),
+        ratios: surfaces.map((surface) => ({
+          primary: ratio(style.getPropertyValue('--primary').trim(), surface),
+          foreground: ratio(style.getPropertyValue('--foreground').trim(), surface),
+          muted: ratio(style.getPropertyValue('--muted-foreground').trim(), surface),
+        })),
+      }
+    })
+    expect(colors.primary).toBe(dark ? '#f3f3f1' : '#171717')
+    expect(colors.foreground).toBe(dark ? '#f5f4f0' : '#141413')
+    for (const ratio of colors.ratios) {
+      expect(ratio.primary).toBeGreaterThanOrEqual(4.5)
+      expect(ratio.foreground).toBeGreaterThanOrEqual(12)
+      expect(ratio.muted).toBeGreaterThanOrEqual(4.5)
     }
-    const ratio = (foreground: string, background: string) => {
-      const values = [luminance(foreground), luminance(background)].sort((a, b) => b - a)
-      return (values[0] + 0.05) / (values[1] + 0.05)
-    }
-    return {
-      primary: style.getPropertyValue('--primary').trim().toLowerCase(),
-      foreground: style.getPropertyValue('--foreground').trim().toLowerCase(),
-      ratios: surfaces.map((surface) => ({
-        primary: ratio(style.getPropertyValue('--primary').trim(), surface),
-        foreground: ratio(style.getPropertyValue('--foreground').trim(), surface),
-        muted: ratio(style.getPropertyValue('--muted-foreground').trim(), surface),
-      })),
-    }
-  })
-  expect(colors.primary).toBe('#1d4ed8')
-  expect(colors.foreground).toBe('#0c111d')
-  for (const ratio of colors.ratios) {
-    expect(ratio.primary).toBeGreaterThanOrEqual(4.5)
-    expect(ratio.foreground).toBeGreaterThanOrEqual(12)
-    expect(ratio.muted).toBeGreaterThanOrEqual(4.5)
+    const search = page.getByLabel('搜索文稿')
+    await search.focus()
+    await expect(search).toBeFocused()
+    // 边框有颜色过渡，等待实际焦点样式生效，避免读取首帧的默认颜色。
+    await expect(page.locator('.search-field').filter({ has: search })).toHaveCSS(
+      'border-top-color',
+      dark ? 'rgb(45, 212, 191)' : 'rgb(15, 118, 110)'
+    )
   }
-  const search = page.getByLabel('搜索文稿')
-  await search.focus()
-  await expect(search).toBeFocused()
-  // 边框有颜色过渡，等待实际焦点样式生效，避免读取首帧的默认颜色。
-  await expect(page.locator('.search-field').filter({ has: search })).toHaveCSS(
-    'border-top-color',
-    'rgb(29, 78, 216)'
-  )
 })
 
 test('P10仅在未搜索且未勾选的回收站展示跨页清空入口', async ({ page }, info) => {
@@ -335,6 +338,8 @@ test('P10下载记录独立于当前页，返回保留筛选和键盘焦点', as
 })
 
 test('P10所有目录菜单模态逐项检查焦点和三档布局', async ({ page }, info) => {
+  // 11 个弹窗都要依次核对三档尺寸、截图与焦点归还。
+  test.setTimeout(90000)
   await fixture(page)
   await expect(page.locator('.deck-card')).toHaveCount(6)
   const card = page.locator('.deck-card').first(),

@@ -182,7 +182,10 @@ test('对话记录读取失败时单独说明并可重试，不显示成还没�
   await expect(page.getByText('对话服务暂时不可用')).toHaveCount(0)
   // 再次读取失败时保留上一次读到的内容，并说明它可能不是最新的。
   f.failing.messages = true
-  await page.getByRole('button', { name: '刷新会话', exact: true }).click()
+  await page
+    .locator('.conversation-panel')
+    .getByRole('button', { name: '刷新会话', exact: true })
+    .click()
   await expect(
     history.getByText('对话记录没有更新成功，下面是上一次读到的内容。', { exact: true })
   ).toBeVisible()

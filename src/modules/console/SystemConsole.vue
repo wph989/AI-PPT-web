@@ -1,56 +1,32 @@
 <template>
-  <WorkspacePage
-    class="system-console"
-    title-id="console-title"
-    compact
-    :scene="sectionArt[activeTab]"
-    :title="sectionTitle"
+  <section
+    class="system-console mx-auto w-full max-w-[1440px] px-6 py-7 xl:px-8 space-y-6"
     aria-labelledby="console-title"
   >
-    <template v-if="showNavigation" #navigation>
-      <Tabs
-        :model-value="activeTab"
-        :items="consoleTabs"
-        variant="sidebar"
-        :aria-label="translate('console.sections')"
-        @tab-change="switchSection($event as ConsoleSection)"
+    <div class="border-b border-border pb-4">
+      <PageHeader
+        id="console-title"
+        :title="sectionTitle"
+        :description="isOperationsSection ? undefined : translate('navigation.settingsDescription')"
       >
-        <template #icon="{ item }">
-          <AppIcon :name="sectionIcons[item.value]" />
+        <template v-if="activeTab === 'tasks' && taskViews.length > 1" #actions>
+          <ToggleGroup
+            :model-value="section"
+            :items="taskViews"
+            :label="translate('console.taskViews')"
+            @update:model-value="emit('navigate', $event as View)"
+          />
         </template>
-      </Tabs>
-    </template>
-    <!-- 切换后台分区时保留内部缓存，收起的定时草稿仍可继续编辑。 -->
+      </PageHeader>
+    </div>
+
+    <!-- 跨分区时保留 KeepAlive 实例，避免丢失未提交的定时草稿和待核对结果。 -->
     <div v-show="activeTab === 'tasks'" class="console-tasks-hub space-y-5">
-      <ToggleGroup
-        v-if="taskViews.length > 1"
-        :model-value="section"
-        :items="taskViews"
-        :label="translate('console.taskViews')"
-        @update:model-value="emit('navigate', $event as View)"
-      />
       <TaskCenter v-if="section === 'tasks'" @open-deck="emit('openDeck', $event)" />
       <KeepAlive>
         <ScheduleCenter v-if="section === 'schedules'" />
       </KeepAlive>
     </div>
-
-    <KeepAlive>
-      <AiManagement
-        v-if="activeTab === 'ai' && canAiSection"
-        :view="aiTab"
-        @navigate="emit('navigateAi', $event)"
-      />
-    </KeepAlive>
-
-    <KeepAlive>
-      <IdentitySettings
-        v-if="activeTab === 'identity'"
-        :key="userId"
-        :view="identityTab"
-        @navigate="emit('navigateIdentity', $event)"
-      />
-    </KeepAlive>
 
     <KeepAlive>
       <DownloadRecords
@@ -59,12 +35,59 @@
       />
     </KeepAlive>
 
-    <RuntimeSettings v-if="activeTab === 'runtime' && canRuntime" />
-  </WorkspacePage>
+    <div
+      v-show="!isOperationsSection"
+      :class="
+        cn(
+          'grid items-start gap-7',
+          settingsTabs.length > 1 ? 'grid-cols-1 lg:grid-cols-[220px_minmax(0,1fr)]' : 'grid-cols-1'
+        )
+      "
+    >
+      <aside
+        v-if="!isOperationsSection && settingsTabs.length > 1"
+        class="sticky top-6 rounded-2xl border border-border bg-[var(--surface-panel)] p-2"
+      >
+        <Tabs
+          :model-value="activeTab"
+          :items="settingsTabs"
+          variant="sidebar"
+          :aria-label="translate('console.sections')"
+          @tab-change="switchSection($event as ConsoleSection)"
+        >
+          <template #icon="{ item }">
+            <AppIcon :name="sectionIcons[item.value]" />
+          </template>
+        </Tabs>
+      </aside>
+
+      <div class="min-w-0">
+        <KeepAlive>
+          <AiManagement
+            v-if="activeTab === 'ai' && canAiSection"
+            :view="aiTab"
+            @navigate="emit('navigateAi', $event)"
+          />
+        </KeepAlive>
+
+        <KeepAlive>
+          <IdentitySettings
+            v-if="activeTab === 'identity'"
+            :key="userId"
+            :view="identityTab"
+            @navigate="emit('navigateIdentity', $event)"
+          />
+        </KeepAlive>
+
+        <RuntimeSettings v-if="activeTab === 'runtime' && canRuntime" />
+      </div>
+    </div>
+  </section>
 </template>
 <script setup lang="ts">
 import { computed } from 'vue'
 import ToggleGroup from '@/components/ui/ToggleGroup.vue'
+import { cn } from '@/lib/utils'
 import { translate } from '../i18n'
 import Tabs, { type TabItem } from '@/components/ui/Tabs.vue'
 import { useSession } from '../identity/session'
@@ -72,7 +95,7 @@ import type { View } from '../shared/page-location'
 import type { ConsoleSection } from '../ui/app-navigation'
 import { asyncView } from '../ui/async-view'
 import AppIcon, { type AppIconName } from '../ui/AppIcon.vue'
-import WorkspacePage from '../ui/WorkspacePage.vue'
+import PageHeader from '../ui/PageHeader.vue'
 
 type AiTab = 'providers' | 'models' | 'features' | 'logs' | 'policies' | 'budgets'
 type IdentityTab = 'teams' | 'users' | 'roles' | 'security'
@@ -82,7 +105,6 @@ const props = defineProps<{
   aiTab: AiTab
   identityTab: IdentityTab
   userId: string
-  canTasksSection: boolean
   canAiSection: boolean
   canDownloads?: boolean
   canRuntime: boolean
@@ -106,70 +128,52 @@ const taskViews = computed(() => [
 ])
 
 const activeTab = computed(() => (props.section === 'schedules' ? 'tasks' : props.section))
+const isOperationsSection = computed(
+  () => activeTab.value === 'tasks' || activeTab.value === 'downloads'
+)
 
-const sectionArt = {
-  tasks: 'organizer',
-  ai: 'controls',
-  identity: 'team',
-  downloads: 'downloads',
-  runtime: 'controls',
-} as const
 const sectionIcons: Record<string, AppIconName> = {
-  tasks: 'tasks',
   ai: 'cpu',
   identity: 'shield',
-  downloads: 'download',
   runtime: 'settings',
 }
 
-const consoleTabs = computed<TabItem[]>(() => {
-  const items: TabItem[] = []
-  if (props.canTasksSection)
-    items.push({
-      value: 'tasks',
+const settingsTabs = computed<TabItem[]>(() => {
+  const items: TabItem[] = [
+    {
+      value: 'identity',
       get label() {
-        return translate('console.tasksTab')
+        return translate('console.identity')
       },
-    })
-  if (props.canAiSection)
+    },
+  ]
+  if (props.canAiSection) {
     items.push({
       value: 'ai',
       get label() {
         return translate('console.ai')
       },
     })
-  items.push({
-    value: 'identity',
-    get label() {
-      return translate('console.identity')
-    },
-  })
-  if (props.canDownloads || props.section === 'downloads') {
-    items.push({
-      value: 'downloads',
-      get label() {
-        return translate('console.downloads')
-      },
-    })
   }
-  if (props.canRuntime)
+  if (props.canRuntime) {
     items.push({
       value: 'runtime',
       get label() {
         return translate('console.runtime')
       },
     })
+  }
   return items
 })
 
-const showNavigation = computed(
-  () => consoleTabs.value.length > 1 || activeTab.value !== 'identity'
-)
-const sectionTitle = computed(
-  () =>
-    consoleTabs.value.find((tab) => tab.value === activeTab.value)?.label ??
+const sectionTitle = computed(() => {
+  if (activeTab.value === 'tasks') return translate('console.tasksTab')
+  if (activeTab.value === 'downloads') return translate('console.downloads')
+  return (
+    settingsTabs.value.find((tab) => tab.value === activeTab.value)?.label ??
     translate('console.title')
-)
+  )
+})
 
 const TaskCenter = asyncView(() => import('../tasks/TaskCenter.vue'), {
   get label() {
@@ -203,12 +207,8 @@ const RuntimeSettings = asyncView(() => import('../settings/RuntimeSettings.vue'
 })
 
 function switchSection(target: ConsoleSection) {
-  if (target === 'tasks') {
-    emit('navigate', canTaskRead.value ? 'tasks' : 'schedules')
-  } else if (target === 'ai') {
+  if (target === 'ai') {
     emit('navigate', props.aiEntryView)
-  } else if (target === 'downloads') {
-    emit('navigate', 'downloads')
   } else if (target === 'runtime') {
     emit('navigate', 'runtime')
   } else {

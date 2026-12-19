@@ -105,6 +105,8 @@ export const translate = createTranslator({
     更换模板: '更换模板',
     刷新会话: '刷新会话',
     同步最新会话: '同步最新会话',
+    '编辑器尚未就绪，请稍后重试。': '编辑器尚未就绪，请稍后重试。',
+    '未找到该页，请刷新文稿后重试。': '未找到该页，请刷新文稿后重试。',
     文稿资料定位: '文稿资料定位',
     简报与大纲: '简报与大纲',
     资料来源: '资料来源',
@@ -457,6 +459,10 @@ export const translate = createTranslator({
     '原提案操作已应用。': '原提案操作已应用。',
     '提案缺少版本标识，请重新读取后再放弃。': '提案缺少版本标识，请重新读取后再放弃。',
     '会话请求失败，请刷新重试。': '会话请求失败，请刷新重试。',
+    进入幻灯片画布: '进入幻灯片画布',
+    查看页面: '查看页面',
+    返回画布: '返回画布',
+    只读视图: '只读视图',
   },
   'en-US': {
     'sources.coverage': 'Citations by slide',
@@ -571,6 +577,8 @@ export const translate = createTranslator({
     更换模板: 'Change template',
     刷新会话: 'Refresh session',
     同步最新会话: 'Sync latest session',
+    '编辑器尚未就绪，请稍后重试。': 'The editor is not ready. Try again shortly.',
+    '未找到该页，请刷新文稿后重试。': 'Slide not found. Refresh the presentation and try again.',
     文稿资料定位: 'Presentation sources and structure',
     简报与大纲: 'Brief and outline',
     资料来源: 'Sources',
@@ -960,5 +968,9 @@ export const translate = createTranslator({
     '提案缺少版本标识，请重新读取后再放弃。':
       'The proposal revision is missing. Reload it before discarding.',
     '会话请求失败，请刷新重试。': 'Session request failed. Refresh and try again.',
+    进入幻灯片画布: 'Open Slide Canvas',
+    查看页面: 'View slide',
+    返回画布: 'Back to canvas',
+    只读视图: 'Read-only',
   },
 })

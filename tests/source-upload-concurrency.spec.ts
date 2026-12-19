@@ -125,7 +125,7 @@ test('双标签上传冲突恢复原请求，旧结束按钮不删除未知登�
   const open = async (target: typeof page) => {
     await target.goto('/')
     await navigate(target, '我的知识库')
-    await target.getByRole('button', { name: '查看资料', exact: true }).click()
+    await expect(target.locator('#sources-title')).toHaveText('上传测试知识库')
     await target.getByRole('button', { name: '＋ 添加文档', exact: true }).click()
     await expect(target.getByLabel('原件文件')).toBeEnabled()
   }
@@ -175,7 +175,7 @@ test('双标签上传冲突恢复原请求，旧结束按钮不删除未知登�
   }
   await other.reload()
   await navigate(other, '我的知识库')
-  await other.getByRole('button', { name: '查看资料', exact: true }).click()
+  await expect(other.locator('#sources-title')).toHaveText('上传测试知识库')
   await expect(other.getByText('已恢复原件与原请求，请核对上次请求继续。')).toBeVisible()
   await other.getByRole('button', { name: '核对上次请求', exact: true }).click()
   await expect(other.getByText('资料解析已受理，刷新列表查看处理结果。')).toBeVisible()

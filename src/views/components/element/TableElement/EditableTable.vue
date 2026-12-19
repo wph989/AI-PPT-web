@@ -1,6 +1,9 @@
 <template>
   <div 
     class="editable-table"
+    ref="tableRef"
+    :tabindex="editable ? -1 : undefined"
+    @keydown="keydownListener"
     :style="{ width: totalWidth + 'px' }"
   >
     <div class="handler" v-if="editable">
@@ -62,7 +65,8 @@
 </template>
 
 <script lang="ts" setup>
-import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue'
+import { computed, inject, nextTick, onMounted, onUnmounted, ref, watch } from 'vue'
+import { canvasActiveKey } from '@/modules/editor/pptist-context'
 import { isEqual } from 'lodash'
 import { storeToRefs } from 'pinia'
 import { nanoid } from 'nanoid'
@@ -98,6 +102,8 @@ const emit = defineEmits<{
 }>()
 
 const { canvasScale } = storeToRefs(useMainStore())
+const canvasActive = inject(canvasActiveKey, null)
+const tableRef = ref<HTMLElement>()
     
 const isStartSelect = ref(false)
 const startCell = ref<number[]>([])
@@ -179,6 +185,10 @@ const selectedCells = computed(() => {
 
 watch(selectedCells, (value, oldValue) => {
   if (isEqual(value, oldValue)) return
+  // 多选后单元格输入框会卸载，焦点留在表格内才能继续用 Delete 清空选区。
+  if (value.length > 1 && props.editable && canvasActive?.value !== false) {
+    tableRef.value?.focus({ preventScroll: true })
+  }
   emit('changeSelectedCells', selectedCells.value)
 })
 
@@ -429,8 +439,7 @@ const clearSelectedCellText = () => {
 
 const focusActiveCell = () => {
   nextTick(() => {
-    const textRef = document.querySelector('.cell-text.active') as HTMLInputElement
-    if (textRef) textRef.focus()
+    tableRef.value?.querySelector<HTMLElement>('.cell-text.active')?.focus()
   })
 }
 
@@ -541,9 +550,10 @@ const getCaretPosition = (element: HTMLDivElement) => {
   return null
 }
 
-// 表格快捷键监听
+// 画布切换后仍保留选区，快捷键只响应可见表格内部冒泡的按键。
 const keydownListener = (e: KeyboardEvent) => {
-  if (!props.editable || !selectedCells.value.length) return
+  if (canvasActive?.value === false || !props.editable || !selectedCells.value.length) return
+  if (e.isComposing || e.defaultPrevented) return
 
   const key = e.key.toUpperCase()
   if (selectedCells.value.length < 2) {
@@ -600,13 +610,6 @@ const keydownListener = (e: KeyboardEvent) => {
     clearSelectedCellText()
   }
 }
-
-onMounted(() => {
-  document.addEventListener('keydown', keydownListener)
-})
-onUnmounted(() => {
-  document.removeEventListener('keydown', keydownListener)
-})
 
 // 单元格文字输入时更新表格数据
 // 单元格属于正文数据，保存可能在防抖窗口内触发；立即同步避免保存旧表格。

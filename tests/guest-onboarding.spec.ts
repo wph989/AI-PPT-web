@@ -278,7 +278,7 @@ test('统一工作台免登录可用本地画布与公开后端目录，触发�
 
   // 5. 访问知识库时展示诚实引导且不发起未登录私密列表请求
   await page.getByRole('button', { name: '知识库' }).click()
-  await expect(page.getByText('登录后管理个人与团队知识库')).toBeVisible()
+  await expect(page.getByRole('button', { name: '登录并管理知识库' })).toBeVisible()
   expect(blockedGuestPrivatePaths).toEqual([])
 
   // 6. 回到工作台，输入创作主题并触发登录弹窗，完成后平滑恢复同一主题

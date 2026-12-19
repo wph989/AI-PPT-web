@@ -1,7 +1,7 @@
 <template>
   <section
     ref="toolbarEl"
-    class="editor-ribbon flex h-[42px] min-w-0 items-center gap-1.5 overflow-x-auto border-b border-border bg-card px-3.5 text-control"
+    class="editor-ribbon flex h-10 min-w-0 shrink-0 items-center gap-1.5 overflow-x-auto border-b border-border bg-card px-3 text-control"
     role="toolbar"
     :aria-label="translate('editor.ribbon')"
     :inert="disabled || undefined"
@@ -218,17 +218,25 @@
       </DropdownMenuRoot>
     </div>
 
-    <div class="ml-auto flex shrink-0 items-center gap-2.5">
+    <div class="ml-auto flex shrink-0 items-center gap-2">
       <span
-        class="hidden lg:inline-block rounded-md bg-secondary px-2 py-0.5 text-[13px] font-medium text-muted-foreground tabular-nums"
+        class="hidden xl:inline-block rounded-md bg-secondary px-2 py-0.5 text-xs font-medium text-muted-foreground tabular-nums"
       >
         {{ selection }}
       </span>
       <button
         type="button"
-        class="inline-flex h-7 items-center gap-1 rounded-md px-2 text-control font-medium whitespace-nowrap text-[var(--text-secondary)] hover:bg-secondary hover:text-foreground transition-colors duration-[160ms] ease-[var(--ease-apple)] cursor-pointer"
+        :aria-pressed="!!inspectorOpen"
+        :class="
+          cn(
+            'inline-flex h-7 items-center gap-1 rounded-md px-2 text-control font-medium whitespace-nowrap transition-colors duration-[160ms] ease-[var(--ease-apple)] cursor-pointer',
+            inspectorOpen
+              ? 'bg-[var(--status-brand-bg)] text-[var(--status-brand-fg)] ring-1 ring-[var(--status-brand-border)]'
+              : 'text-[var(--text-secondary)] hover:bg-secondary hover:text-foreground'
+          )
+        "
         :title="translate('editor.openObjectDetails')"
-        @click="$emit('panel', '对象')"
+        @click="$emit('toggleInspector')"
       >
         <SlidersHorizontal class="size-3.5" aria-hidden="true" />
         <span>{{ translate('editor.objectProperties') }}</span>
@@ -273,8 +281,8 @@ import { cn } from '@/lib/utils'
 import { cloudEditorKey, cloudHistoryKey, cloudBrandProtectionKey } from './pptist-context'
 import { translate } from './messages'
 
-defineProps<{ disabled: boolean }>()
-defineEmits<{ panel: [name: '对象'] }>()
+defineProps<{ disabled: boolean; inspectorOpen?: boolean }>()
+defineEmits<{ toggleInspector: [] }>()
 
 usePptistDirectives()
 provide(cloudEditorKey, true)

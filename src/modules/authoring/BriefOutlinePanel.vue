@@ -1,13 +1,15 @@
 <template>
-  <section class="brief-outline-panel space-y-3" :aria-label="translate('authoring.briefOutline')">
-    <header class="flex items-center justify-between gap-2">
-      <h3
-        ref="heading"
-        tabindex="-1"
-        class="text-sm font-semibold text-foreground focus:outline-none"
-      >
-        {{ translate('authoring.briefOutline') }}
-      </h3>
+  <section class="brief-outline-panel space-y-5" :aria-label="translate('authoring.briefOutline')">
+    <header class="flex items-center justify-between gap-3">
+      <div>
+        <h3
+          ref="heading"
+          tabindex="-1"
+          class="text-base font-semibold tracking-[-0.01em] text-foreground focus:outline-none"
+        >
+          {{ translate('authoring.briefOutline') }}
+        </h3>
+      </div>
       <Button
         v-if="editing || pending || error || reloading"
         variant="outline"
@@ -139,25 +141,27 @@
               </div>
             </fieldset>
           </form>
-          <div v-else class="space-y-3 text-xs">
-            <p class="text-sm font-medium text-foreground">{{ brief.content.topic }}</p>
-            <dl class="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1.5 m-0">
-              <dt class="text-muted-foreground">{{ translate('authoring.audience') }}</dt>
-              <dd class="m-0 text-foreground">{{ brief.content.audience }}</dd>
-              <dt class="text-muted-foreground">{{ translate('authoring.goal') }}</dt>
-              <dd class="m-0 text-foreground">{{ brief.content.goal }}</dd>
-              <dt class="text-muted-foreground">{{ translate('authoring.briefSummary') }}</dt>
-              <dd class="m-0 text-foreground">
-                {{ brief.content.language }} · {{ brief.content.pageCount }} ·
-                {{ brief.content.tone }}
-              </dd>
-            </dl>
-            <ul
-              v-if="brief.content.constraints.length"
-              class="list-disc pl-4 space-y-0.5 text-muted-foreground"
-            >
-              <li v-for="(item, index) in brief.content.constraints" :key="index">{{ item }}</li>
-            </ul>
+          <div v-else class="space-y-4 text-sm">
+            <div class="rounded-xl bg-secondary/70 p-4 space-y-3">
+              <p class="text-[15px] font-semibold text-foreground m-0">{{ brief.content.topic }}</p>
+              <dl class="grid grid-cols-1 sm:grid-cols-[96px_1fr] gap-x-4 gap-y-2 m-0 text-[13px]">
+                <dt class="text-muted-foreground m-0">{{ translate('authoring.audience') }}</dt>
+                <dd class="m-0 text-foreground">{{ brief.content.audience }}</dd>
+                <dt class="text-muted-foreground m-0">{{ translate('authoring.goal') }}</dt>
+                <dd class="m-0 text-foreground">{{ brief.content.goal }}</dd>
+                <dt class="text-muted-foreground m-0">{{ translate('authoring.briefSummary') }}</dt>
+                <dd class="m-0 text-foreground">
+                  {{ brief.content.language }} · {{ brief.content.pageCount }} ·
+                  {{ brief.content.tone }}
+                </dd>
+              </dl>
+              <ul
+                v-if="brief.content.constraints.length"
+                class="list-disc pl-5 space-y-1 text-xs text-muted-foreground m-0"
+              >
+                <li v-for="(item, index) in brief.content.constraints" :key="index">{{ item }}</li>
+              </ul>
+            </div>
             <Button
               variant="outline"
               size="sm"
@@ -258,21 +262,35 @@
               </div>
             </fieldset>
           </form>
-          <div v-else class="space-y-3 text-xs">
-            <ol v-if="outline.content.pages.length" class="space-y-2.5">
+          <div v-else class="space-y-3.5 text-sm">
+            <ol v-if="outline.content.pages.length" class="space-y-2.5 list-none p-0 m-0">
               <li
-                v-for="item in outline.content.pages"
+                v-for="(item, pageIdx) in outline.content.pages"
                 :key="item.clientItemId"
-                class="rounded-lg bg-secondary px-3 py-2 space-y-1"
+                class="rounded-xl border border-border/80 bg-secondary/50 px-4 py-3.5 space-y-1.5"
               >
-                <strong class="block text-foreground font-medium">{{ item.title }}</strong>
-                <p class="text-muted-foreground">{{ item.purpose }}</p>
-                <ul class="list-disc pl-4 text-muted-foreground space-y-0.5">
+                <div class="flex items-center gap-2.5">
+                  <span
+                    class="inline-flex h-5 min-w-6 items-center justify-center rounded-md bg-[var(--status-brand-bg)] px-1.5 text-[11px] font-semibold tabular-nums text-[var(--status-brand-fg)]"
+                  >
+                    {{ String(pageIdx + 1).padStart(2, '0') }}
+                  </span>
+                  <strong class="block text-[14px] text-foreground font-semibold">
+                    {{ item.title }}
+                  </strong>
+                </div>
+                <p class="text-[13px] text-muted-foreground m-0">{{ item.purpose }}</p>
+                <ul
+                  v-if="item.points.length"
+                  class="list-disc pl-5 text-xs text-[var(--text-secondary)] space-y-1 m-0 pt-0.5"
+                >
                   <li v-for="(point, index) in item.points" :key="index">{{ point }}</li>
                 </ul>
               </li>
             </ol>
-            <p v-else class="text-muted-foreground">{{ translate('authoring.outlineEmpty') }}</p>
+            <p v-else class="text-xs text-muted-foreground">
+              {{ translate('authoring.outlineEmpty') }}
+            </p>
             <Button
               variant="outline"
               size="sm"
@@ -666,76 +684,10 @@ onBeforeUnmount(() => {
 })
 </script>
 <style scoped>
-.brief-outline-panel {
-  border-block: 1px solid var(--border);
-  padding-block: 16px;
-}
-.panel-heading,
-.row-actions {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-  flex-wrap: wrap;
-}
-.panel-heading h3 {
-  margin: 0;
-}
-.brief-outline-collapse {
-  margin-top: 16px;
-}
-.brief-outline-collapse :deep(.el-collapse-item__header) {
-  font-size: 16px;
-  font-weight: 600;
-}
-label {
-  display: grid;
-  gap: 6px;
-  margin-block: 12px;
-}
 fieldset {
   border: 0;
   padding: 0;
   margin: 0;
   min-width: 0;
-}
-.brief-grid {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 12px;
-}
-dl {
-  margin-block: 12px;
-}
-dt {
-  color: var(--muted-foreground);
-  font-size: 13px;
-  margin-top: 8px;
-}
-dd {
-  margin: 4px 0;
-  overflow-wrap: anywhere;
-}
-.brief-topic {
-  font-weight: 600;
-}
-.outline-item {
-  margin-block: 12px;
-  padding: 12px;
-  background: var(--secondary);
-  border: 1px solid var(--border);
-  border-radius: var(--radius-xl);
-}
-.outline-list {
-  padding-left: 24px;
-}
-.outline-list > li {
-  margin-block: 12px;
-}
-.outline-list p {
-  margin-block: 6px;
-}
-.outline-list ul {
-  padding-left: 20px;
 }
 </style>

@@ -1,5 +1,5 @@
 import { translate } from './messages'
-import { ref, type Ref } from 'vue'
+import { ref, toRaw, type Ref } from 'vue'
 import type {
   Message,
   MessageList,
@@ -93,28 +93,49 @@ export function useWorkspaceSync(options: WorkspaceSyncOptions) {
     return {
       workspace,
       // 调用方确认这一轮仍然有效后再落位；已有更晚发起的读取落位时返回false。
-      apply() {
-        if (order < workspaceApplied) return false
+      apply(replace = true) {
+        if (
+          order < workspaceApplied ||
+          workspace.documentModel.contentRevision <
+            (snapshot.value?.documentModel.contentRevision ?? 0)
+        )
+          return false
         workspaceApplied = order
-        snapshot.value = workspace
+        if (replace) snapshot.value = workspace
         return true
       },
     }
+  }
+  // 画布轮询和会话刷新共享请求顺序。无变化时保留原对象，避免每轮重建大纲与溯源。
+  async function readForEditor() {
+    const current = generation
+    const { workspace, apply } = await readWorkspaceSnapshot()
+    const previous = snapshot.value
+    if (
+      !active() ||
+      !canRead() ||
+      current !== generation ||
+      !previous ||
+      workspace.deck.id !== deckId ||
+      workspace.deck.ownerId !== previous.deck.ownerId
+    )
+      return workspace
+    const changed =
+      workspace.documentModel.contentRevision !== previous.documentModel.contentRevision ||
+      workspace.writeControl.revision !== previous.writeControl.revision ||
+      workspace.writeControl.mode !== previous.writeControl.mode ||
+      workspace.deck.revision !== previous.deck.revision ||
+      workspace.sourcePolicy.revision !== previous.sourcePolicy.revision
+    // 即使内容相同也要记录请求顺序，防止较早的只读状态迟到后覆盖当前状态。
+    return apply(changed) ? workspace : toRaw(previous)
   }
   /** 编辑器保存后单独更新正文快照：慢聊天记录不能使历史版本及导出信息一直停留在旧状态。 */
   async function refreshAfterEdit() {
     if (!active() || !canRead()) return
     const current = generation
     try {
-      const { workspace, apply } = await readWorkspaceSnapshot()
-      if (
-        active() &&
-        canRead() &&
-        current === generation &&
-        workspace.documentModel.contentRevision >=
-          (snapshot.value?.documentModel.contentRevision ?? 0)
-      )
-        apply()
+      const { apply } = await readWorkspaceSnapshot()
+      if (active() && canRead() && current === generation) apply()
     } catch (value) {
       if (active() && current === generation) readFailure(value)
     }
@@ -303,6 +324,7 @@ export function useWorkspaceSync(options: WorkspaceSyncOptions) {
     completedAt: () => completedAt,
     refresh,
     refreshQuietly,
+    readForEditor,
     refreshAfterEdit,
     retryWorkspace,
     resume,

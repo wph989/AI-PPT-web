@@ -334,15 +334,14 @@ test('首页主题框保留 Enter 换行并支持 Ctrl+Enter 提交，任务详�
   await page.setViewportSize({ width: 2560, height: 1000 })
   await page.goto('/')
   await expect(page.getByRole('heading', { name: '创建演示文稿' })).toBeVisible()
-  const headerAlign = await page.evaluate(() => {
-    const topbar = document.querySelector('.app-topbar')
-    const home = document.querySelector('#workspace-content > section')
-    return {
-      topbarLeft: topbar?.getBoundingClientRect().left ?? -1,
-      homeLeft: home?.getBoundingClientRect().left ?? -2,
-    }
-  })
-  expect(headerAlign.topbarLeft).toBeCloseTo(headerAlign.homeLeft, 1)
+  const title = (await page.locator('#workbench-title').boundingBox())!
+  const home = (await page.locator('.workbench-home').boundingBox())!
+  const main = (await page.locator('#workspace-content').boundingBox())!
+  const padding = await page
+    .locator('.workbench-home')
+    .evaluate((node) => parseFloat(getComputedStyle(node).paddingLeft))
+  expect(title.x).toBeCloseTo(home.x + padding, 1)
+  expect(home.x + home.width / 2).toBeCloseTo(main.x + main.width / 2, 0)
 
   await page.setViewportSize({ width: 1440, height: 800 })
   const topicInput = page.getByLabel('演示主题')

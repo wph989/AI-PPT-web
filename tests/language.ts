@@ -1,6 +1,15 @@
 import { expect, type Page, type TestInfo } from '@playwright/test'
 
 export async function setLanguage(page: Page, locale: 'zh-CN' | 'en-US') {
+  if (await page.locator('.conversation-workspace').isVisible()) {
+    if ((await page.locator('html').getAttribute('lang')) !== locale) {
+      await page.keyboard.press('Control+k')
+      const name = locale === 'en-US' ? 'Switch Language to English' : '切换界面语言为：简体中文'
+      await page.getByRole('button', { name, exact: true }).click()
+    }
+    await expect(page.locator('html')).toHaveAttribute('lang', locale)
+    return
+  }
   // 弹窗隔离了背景操作，直接触发语言控件事件，核对已打开表单的响应性。
   await page.locator('#application-language').evaluate((element: HTMLSelectElement, value) => {
     element.value = value

@@ -90,7 +90,9 @@ test('未登录统一工作台与按需登录弹窗在桌面视口可键盘操�
   }
 
   // 触发登录接续弹窗并验证语言切换后的完整本地登录表单控件。
-  const loginButton = page.getByRole('banner').getByRole('button', { name: '登录', exact: true })
+  const loginButton = page
+    .locator('.workspace-sidebar')
+    .getByRole('button', { name: '登录', exact: true })
   await loginButton.click()
   const dialog = page.getByRole('dialog')
   await expect(dialog).toBeVisible()
@@ -105,7 +107,10 @@ test('未登录统一工作台与按需登录弹窗在桌面视口可键盘操�
   await expect(page.getByRole('heading', { name: 'Create a new presentation' })).toBeVisible()
   await expect(page.getByRole('button', { name: 'Sign in with your organization' })).toBeVisible()
 
-  await page.getByRole('banner').getByRole('button', { name: 'Sign in', exact: true }).click()
+  await page
+    .locator('.workspace-sidebar')
+    .getByRole('button', { name: 'Sign in', exact: true })
+    .click()
   await expect(page.getByLabel('Account')).toBeVisible()
   await expect(page.getByRole('textbox', { name: 'Password' })).toBeVisible()
   await expect(dialog.getByRole('button', { name: 'Sign in', exact: true })).toBeVisible()

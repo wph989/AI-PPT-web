@@ -441,8 +441,7 @@ for (const workspaceId of [undefined, '00000000-0000-4000-8000-000000000099'])
         true
       )
       await page.screenshot({ path: info.outputPath(`authoring-${width}.png`) })
-      await page.locator('#conversation-title').scrollIntoViewIfNeeded()
-      await page.screenshot({ path: info.outputPath(`authoring-heading-${width}.png`) })
+      await expect(page.locator('#editor-title')).toBeInViewport()
     }
     await page.getByLabel('消息', { exact: true }).focus()
     await page.keyboard.press('Tab')

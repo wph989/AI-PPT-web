@@ -181,14 +181,14 @@ async function fixture(page: Page, denied = false) {
 
 test('资料批量未知刷新原键恢复、逐项结果与失败选择保留；三档桌面可见', async ({ page }, info) => {
   const f = await fixture(page)
-  await page.getByRole('button', { name: '查看资料', exact: true }).click()
+  await expect(page.locator('#sources-title')).toHaveText('经营知识库')
   for (const doc of f.docs)
     await page.getByRole('checkbox', { name: `选择资料：${doc.title}` }).check()
   await page.getByRole('button', { name: '执行批量操作', exact: true }).click()
   await expect(page.getByText('批量响应丢失', { exact: true })).toBeVisible()
   await page.reload()
   await navigate(page, '我的知识库')
-  await page.getByRole('button', { name: '查看资料', exact: true }).click()
+  await expect(page.locator('#sources-title')).toHaveText('经营知识库')
   await expect(page.getByRole('button', { name: '核对批量原请求' })).toBeVisible()
   expect(f.calls).toHaveLength(1)
   await page.getByRole('button', { name: '核对批量原请求' }).click()
@@ -207,7 +207,8 @@ test('资料批量未知刷新原键恢复、逐项结果与失败选择保留�
 
 test('知识库删除明确确认、未知刷新核对原ETag、受理与实际清理完成分开', async ({ page }, info) => {
   const f = await fixture(page)
-  await page.getByRole('button', { name: '删除知识库', exact: true }).click()
+  await page.getByRole('button', { name: '经营知识库的更多操作' }).click()
+  await page.getByRole('menuitem', { name: '删除知识库', exact: true }).click()
   await expect(page.getByRole('button', { name: '确认删除知识库' })).toBeDisabled()
   await page.getByRole('checkbox', { name: /我确认删除此知识库/ }).check()
   for (const width of [1440, 1920, 2560]) {
@@ -236,8 +237,10 @@ test('知识库删除明确确认、未知刷新核对原ETag、受理与实际�
 
 test('知识库只读不开放删除和批量；退出只清理当前账号原请求', async ({ page }) => {
   await fixture(page, true)
-  await expect(page.getByRole('button', { name: '删除知识库', exact: true })).toBeDisabled()
-  await page.getByRole('button', { name: '查看资料', exact: true }).click()
+  await page.getByRole('button', { name: '经营知识库的更多操作' }).click()
+  await expect(page.getByRole('menuitem', { name: '删除知识库', exact: true })).toBeDisabled()
+  await page.keyboard.press('Escape')
+  await expect(page.locator('#sources-title')).toHaveText('经营知识库')
   await expect(page.getByLabel('批量资料操作')).toHaveCount(0)
   const ownKey = fixtureRecoveryKey(`aippt:knowledge-command:${owner}:${kbId}:batch`)
   const otherKey = fixtureRecoveryKey('aippt:knowledge-command:other:kb:batch')

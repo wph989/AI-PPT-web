@@ -232,12 +232,10 @@
           :data-deck-id="row.deck.id"
           :data-motion-id="row.deck.id"
           :data-status="row.deck.status"
-          class="resource-card deck-card spotlight-surface spring-lift group flex flex-col overflow-hidden rounded-xl border border-border bg-card transition-[border-color,box-shadow] duration-[var(--motion-standard)] ease-[var(--ease-apple)] hover:border-primary/45 hover:shadow-[var(--shadow-bento)] focus-within:border-primary/60"
-          @pointermove="onSpotlightMove"
-          @pointerleave="onSpotlightLeave"
+          class="resource-card deck-card spring-lift group flex flex-col overflow-hidden rounded-xl border border-border/90 bg-card transition-[border-color,box-shadow] duration-[var(--motion-standard)] ease-[var(--ease-apple)] hover:border-[var(--outline-hover-border)] hover:shadow-[var(--shadow-raised)] focus-within:border-[var(--accent-teal)]"
         >
           <div
-            class="recent-cover deck-paper-glint relative aspect-video w-full overflow-hidden border-b border-border bg-[var(--editor-stage)]"
+            class="recent-cover relative aspect-video w-full overflow-hidden border-b border-border/80 bg-[var(--editor-stage)]"
           >
             <DeckCover
               :deck-id="row.deck.id"
@@ -535,7 +533,6 @@ import TableHead from '@/components/ui/TableHead.vue'
 import TableHeader from '@/components/ui/TableHeader.vue'
 import TableRow from '@/components/ui/TableRow.vue'
 import ToggleGroup from '@/components/ui/ToggleGroup.vue'
-import { onSpotlightLeave, onSpotlightMove } from '@/lib/spotlight'
 import ExportHistory from '../exports/ExportHistory.vue'
 import { useSession } from '../identity/session'
 import { formatDate, formatDateTime } from '../shared/format'

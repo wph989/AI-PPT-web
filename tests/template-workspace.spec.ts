@@ -421,6 +421,71 @@ test('PPTist在线调整模板并保存新版本，丢失回执刷新后复用�
   await page.screenshot({ path: info.outputPath('template-saved-1440.png') })
 })
 
+async function setupTeam(page: Page) {
+  await setup(page)
+  const team = { id: newVersionId, name: '设计团队', revision: 1, actions: ['template.read'] }
+  await page.route('**/api/v1/workspaces', (route) =>
+    route.fulfill(protocolResponse({ json: list([team]) }))
+  )
+  await page.route(`**/api/v1/workspaces/${team.id}`, (route) =>
+    route.fulfill(protocolResponse({ json: team }))
+  )
+  await page.reload()
+}
+
+test('模板预览模块仍在加载时可以通过命令切换空间，迟到的模块不再打开预览', async ({ page }) => {
+  await setupTeam(page)
+  let release!: () => void
+  const gate = new Promise<void>((resolve) => {
+    release = resolve
+  })
+  const preview = /\/src\/modules\/templates\/TemplateWorkspace\.vue(?:\?.*)?$/
+  await page.route(preview, async (route) => {
+    await gate
+    await route.continue()
+  })
+  let loaded: ReturnType<Page['waitForResponse']>
+  try {
+    await page.getByRole('button', { name: '在线预览: 年度经营品牌模板', exact: true }).click()
+    await expect(page.getByText('正在加载模板预览…')).toBeVisible()
+    await page.keyboard.press('Control+k')
+    await page.getByRole('button', { name: /切换到团队空间/ }).click()
+    await expect(page.getByRole('button', { name: '切换工作空间范围' })).toContainText('设计团队')
+    loaded = page.waitForResponse(preview)
+  } finally {
+    release()
+  }
+  await (await loaded).finished()
+  await expect(page.locator('#template-workspace-title')).toHaveCount(0)
+  expect(await page.pageErrors()).toEqual([])
+})
+
+test('未保存模板切换空间必须确认，取消保留原稿，放弃后进入目标团队', async ({ page }) => {
+  await setupTeam(page)
+  await page.getByRole('button', { name: '在线预览: 年度经营品牌模板', exact: true }).click()
+  await page.getByRole('button', { name: '编辑模板', exact: true }).click()
+  const text = page
+    .locator('.center-body .element-content')
+    .filter({ hasText: '年度经营与增长计划' })
+    .first()
+  await text.dblclick()
+  await text.locator('.ProseMirror').fill('切换前的模板草稿')
+  const switcher = page.getByRole('button', { name: '切换工作空间范围' })
+  await switcher.click()
+  await page.getByRole('menuitem', { name: /设计团队/ }).click()
+  await page.getByRole('button', { name: '继续编辑' }).click()
+  await expect(switcher).toContainText('个人工作空间')
+  await expect(page.locator('.center-body')).toContainText('切换前的模板草稿')
+  await page.keyboard.press('Control+k')
+  const commands = page.getByRole('dialog', { name: '全局命令面板' })
+  await expect(commands).toBeVisible()
+  await expect(commands.getByRole('button', { name: /导入本地/ })).toHaveCount(0)
+  await commands.getByRole('button', { name: /切换到团队空间/ }).click()
+  await page.getByRole('button', { name: '放弃调整并关闭' }).click()
+  await expect(switcher).toContainText('设计团队')
+  await expect(page.locator('.pptist-editor')).toHaveCount(0)
+})
+
 test('未保存调整关闭前提示，撤权后清空编辑工作区', async ({ page }) => {
   await setup(page)
   await page.getByRole('button', { name: '在线预览: 年度经营品牌模板', exact: true }).click()

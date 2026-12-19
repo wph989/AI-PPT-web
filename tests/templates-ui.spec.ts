@@ -269,6 +269,69 @@ test('模板目录可随界面语言切换中英文', async ({ page }) => {
   await expect(page.getByLabel('Display mode')).toBeVisible()
 })
 
+test('缓存期间切换团队，放弃原模板布局草稿后目录和导入跟随团队', async ({ page }) => {
+  await fixture(page)
+  await openReport(page)
+  const capacity = page.getByLabel('最大字数', { exact: true })
+  await capacity.fill('123')
+  await navigate(page, '创作工作台')
+  const switcher = page.getByRole('button', { name: '切换工作空间范围' })
+  await switcher.click()
+  await page.getByRole('menuitem', { name: /品牌团队/ }).click()
+  await navigate(page, '模板与布局')
+  await expect(capacity).toHaveValue('123')
+  const request = page.waitForRequest(
+    (req) =>
+      new URL(req.url()).pathname === '/api/v1/templates' &&
+      req.headers()['x-workspace-id'] === teamId
+  )
+  await page.getByRole('button', { name: '放弃未保存修改', exact: true }).click()
+  await expect(page.getByRole('combobox', { name: '模板范围' })).toHaveText('品牌团队')
+  await request
+  await expect(page.getByRole('button', { name: /导入模板/ })).toHaveAttribute(
+    'title',
+    '上传团队PPTX模板'
+  )
+  await expect(switcher).toContainText('品牌团队')
+})
+
+test('恢复第二页团队后继续分页不重复，确认失去访问权限后清除选择', async ({ page }) => {
+  await fixture(page)
+  const first = { id: secondVersionId, name: '首批团队', revision: 1, actions }
+  const selected = { ...first, id: teamId, name: '品牌团队' }
+  await page.route('**/api/v1/workspaces', (route) =>
+    route.fulfill(protocolResponse({ json: list([first], 'second-page', 2) }))
+  )
+  await page.route('**/api/v1/workspaces?cursor=second-page', (route) =>
+    route.fulfill(protocolResponse({ json: list([selected], null, 2) }))
+  )
+  await page.reload()
+  const switcher = page.getByRole('button', { name: '切换工作空间范围' })
+  const more = page.getByRole('menuitem', { name: /加载更多团队/ })
+  const team = page.getByRole('menuitem', { name: /品牌团队/ })
+  await switcher.click()
+  await more.click()
+  await team.click()
+  await expect(switcher).toContainText('品牌团队')
+  await page.reload()
+  await expect(switcher).toContainText('品牌团队')
+  await expect(page.getByRole('combobox', { name: '模板范围' })).toHaveText('品牌团队')
+  await switcher.click()
+  await more.click()
+  await expect(more).toHaveCount(0)
+  await expect(team).toHaveCount(1)
+  await page.route(`**/api/v1/workspaces/${teamId}`, (route) =>
+    route.fulfill(
+      protocolResponse({ status: 403, json: { code: 'FORBIDDEN', message: '团队不可用' } })
+    )
+  )
+  await page.reload()
+  await expect(switcher).toContainText('个人工作空间')
+  expect(
+    await page.evaluate(() => sessionStorage.getItem('pagecraft:active-workspace-scope'))
+  ).toBe('personal')
+})
+
 test('缓存返回团队模板核对权限，撤权只读且失败重试保留版本工作区', async ({ page }, info) => {
   const f = await fixture(page)
   let currentActions = [

@@ -1,17 +1,22 @@
 <template>
-  <section class="mt-6 space-y-4 border-t border-border pt-5" aria-labelledby="versions-title">
-    <header class="flex items-start justify-between gap-4">
+  <section class="space-y-4" aria-labelledby="versions-title">
+    <header class="flex items-center justify-between gap-4">
       <h3
         id="versions-title"
         ref="heading"
         tabindex="-1"
-        class="text-base font-semibold text-foreground focus:outline-none"
+        class="text-sm font-semibold text-foreground focus:outline-none"
       >
         {{ translate('knowledge.detail.versionHeader', { title: source.title }) }}
       </h3>
-      <Button variant="outline" size="sm" @click="emit('close')">{{
-        translate('knowledge.detail.closeVersions')
-      }}</Button>
+      <Button
+        variant="outline"
+        size="xs"
+        :disabled="versions.busy || !canRead"
+        @click="versions.reload()"
+      >
+        {{ translate('knowledge.detail.reloadVersions') }}
+      </Button>
     </header>
     <p v-if="versions.busy" class="text-sm text-muted-foreground" role="status">
       {{ translate('knowledge.detail.loadingVersions') }}
@@ -24,16 +29,6 @@
       v-if="!versions.busy && !versions.error && !versions.items.length"
       :title="translate('knowledge.detail.noVersions')"
     />
-    <div>
-      <Button
-        variant="outline"
-        size="sm"
-        :disabled="versions.busy || !canRead"
-        @click="versions.reload()"
-      >
-        {{ translate('knowledge.detail.reloadVersions') }}
-      </Button>
-    </div>
     <Alert v-if="canRead && !canDownload" tone="info" role="status">
       {{ translate('knowledge.detail.versionDownloadPermission') }}
     </Alert>

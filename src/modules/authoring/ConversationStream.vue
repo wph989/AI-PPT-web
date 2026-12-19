@@ -2,26 +2,24 @@
   <div
     ref="history"
     v-show="shown"
-    id="side-panel-AI助手"
-    :role="editing ? 'tabpanel' : 'region'"
-    :aria-labelledby="editing ? 'side-tab-AI助手' : undefined"
+    role="region"
     :aria-label="translate('消息记录')"
     tabindex="0"
-    :class="
-      cn(
-        'conversation-history flex-1 min-h-0 overflow-y-auto overscroll-contain focus-visible:outline-2 focus-visible:outline-offset-[-3px] focus-visible:outline-ring',
-        editing ? 'compact px-4 py-4' : 'px-[var(--workspace-gutter)] py-6'
-      )
-    "
+    class="conversation-history flex-1 min-h-0 overflow-y-auto overscroll-contain p-4 focus-visible:outline-2 focus-visible:outline-offset-[-3px] focus-visible:outline-ring"
     @scroll="trackScroll"
   >
-    <div ref="content" :class="cn('space-y-5', !editing && 'mx-auto w-full max-w-[740px]')">
+    <div ref="content" class="space-y-5">
       <div
         v-if="!visibleMessages.length && !loading && !messagesLoading"
-        class="rounded-xl border border-dashed border-border bg-secondary/60 px-5 py-6 text-center space-y-1.5"
+        class="rounded-xl border border-dashed border-border bg-secondary/50 px-5 py-7 text-center space-y-2"
       >
-        <h2 class="text-[15px] font-semibold text-foreground">{{ translate('AI 创作助手') }}</h2>
-        <p v-if="messagesLoaded && !outgoing" class="text-[13px] text-muted-foreground">
+        <div
+          class="mx-auto flex size-9 items-center justify-center rounded-xl bg-[var(--status-brand-bg)] text-[var(--status-brand-fg)]"
+        >
+          <Sparkles class="size-4" aria-hidden="true" />
+        </div>
+        <h2 class="text-sm font-semibold text-foreground">{{ translate('AI 创作助手') }}</h2>
+        <p v-if="messagesLoaded && !outgoing" class="text-xs leading-relaxed text-muted-foreground">
           {{ translate('描述你想创建或修改的内容。') }}
         </p>
       </div>
@@ -62,16 +60,8 @@
                 message.role,
                 'copy-host group max-w-full transition-colors',
                 message.role === 'user'
-                  ? cn(
-                      'rounded-2xl bg-secondary px-4 py-2.5 text-foreground',
-                      editing
-                        ? 'max-w-[90%] text-body leading-[1.6]'
-                        : 'max-w-[78%] text-body leading-[1.6]'
-                    )
-                  : cn(
-                      'w-full text-foreground',
-                      editing ? 'text-body leading-[1.6]' : 'text-body leading-[1.65]'
-                    )
+                  ? 'rounded-2xl border border-border/80 bg-secondary px-3.5 py-2.5 text-foreground max-w-[90%] text-[13.5px] leading-[1.6]'
+                  : 'w-full text-foreground text-[13.5px] leading-[1.65]'
               )
             "
           >
@@ -142,7 +132,7 @@
 import { translate } from './messages'
 
 import { computed, nextTick, ref, watch } from 'vue'
-import { ArrowDown } from '@lucide/vue'
+import { ArrowDown, Sparkles } from '@lucide/vue'
 import type { Message, Task } from '@aippt/protocol/types'
 import Alert from '@/components/ui/Alert.vue'
 import Button from '@/components/ui/Button.vue'
@@ -156,7 +146,6 @@ import { proposalStatusNames } from './use-proposal-application'
 
 const props = defineProps<{
   shown: boolean
-  editing: boolean
   messages: Message[]
   loading: boolean
   messagesLoading: boolean

@@ -128,7 +128,7 @@ async function fixture(page: Page, owned = false) {
   await page.goto('/')
   await navigate(page, '我的知识库')
   await chooseSelectOption(page, page, '知识库范围', '角色边界团队')
-  await page.getByRole('button', { name: '查看资料', exact: true }).click()
+  await expect(page.locator('#sources-title')).toHaveText('角色边界资料库')
   await expect(page.getByRole('button', { name: '重命名', exact: true })).toBeEnabled()
   return {
     setRole: (value: string[], responseStatus = 200) => {
@@ -151,6 +151,59 @@ async function fixture(page: Page, owned = false) {
     writes: () => writes,
   }
 }
+
+test('搜索结果在重命名期间返回，解锁后清除不在结果中的资料操作', async ({ page }) => {
+  const f = await fixture(page)
+  let release!: () => void
+  const gate = new Promise<void>((resolve) => {
+    release = resolve
+  })
+  const path = '**/api/v1/knowledge-bases?**'
+  await page.route(path, async (route) => {
+    await gate
+    await route.fulfill(
+      protocolResponse({
+        json: { items: [], totalCount: 0, nextCursor: null, snapshotAt: now },
+      })
+    )
+  })
+  const search = page.getByLabel('搜索知识库', { exact: true })
+  await search.fill('不存在')
+  const requested = page.waitForRequest(path)
+  await search.press('Enter')
+  const name = page.getByLabel('新的资料名称')
+  try {
+    await requested
+    await page.getByRole('button', { name: '重命名', exact: true }).click()
+    await name.fill('保留草稿')
+    await expect(search).toBeDisabled()
+  } finally {
+    release()
+  }
+  await expect(page.locator('[data-knowledge-id]')).toHaveCount(0)
+  await expect(name).toHaveValue('保留草稿')
+  await page.getByRole('button', { name: '取消重命名' }).click()
+  await expect(search).toBeEditable()
+  await expect(page.locator('#sources-title')).toHaveCount(0)
+  await expect(page.locator('.catalog-empty')).toBeVisible()
+  expect(f.writes()).toBe(0)
+})
+
+test('缓存期间切换到个人空间，取消资料重命名后退出原团队', async ({ page }) => {
+  const f = await fixture(page)
+  await page.getByRole('button', { name: '重命名', exact: true }).click()
+  const name = page.getByLabel('新的资料名称')
+  await name.fill('尚未保存')
+  await navigate(page, '创作工作台')
+  await page.getByRole('button', { name: '切换工作空间范围' }).click()
+  await page.getByRole('menuitem', { name: /个人工作空间/ }).click()
+  await navigate(page, '我的知识库')
+  await expect(name).toHaveValue('尚未保存')
+  await page.getByRole('button', { name: '取消重命名' }).click()
+  await expect(page.getByRole('combobox', { name: '知识库范围' })).toHaveText('我的知识库')
+  await expect(page.locator('#sources-title')).toHaveCount(0)
+  expect(f.writes()).toBe(0)
+})
 
 test('缓存返回重新核对团队权限，普通成员只读并保留资料工作区', async ({ page }) => {
   const f = await fixture(page)
@@ -175,9 +228,7 @@ for (const [name, actions] of [
     await navigate(page, '创作工作台')
     f.setRole([...actions])
     await navigate(page, '我的知识库')
-    await expect(
-      page.getByRole('heading', { name: '角色边界资料库 · 资料', exact: true })
-    ).toHaveCount(0)
+    await expect(page.locator('#sources-title')).toHaveCount(0)
     await expect(page.getByText('角色边界原件', { exact: true })).toHaveCount(0)
     expect(f.reads()).toBe(2)
     expect(f.writes()).toBe(0)
@@ -190,12 +241,10 @@ for (const status of [403, 503])
     f.setRole(reader, status)
     await navigate(page, '我的知识库')
     await expect(page.getByRole('alert')).toContainText('团队授权暂不可读')
-    await expect(
-      page.getByRole('heading', { name: '角色边界资料库 · 资料', exact: true })
-    ).toHaveCount(0)
+    await expect(page.locator('#sources-title')).toHaveCount(0)
     f.setRole(reader)
     await page.getByRole('button', { name: '重新核对团队权限', exact: true }).click()
-    await page.getByRole('button', { name: '查看资料', exact: true }).click()
+    await expect(page.locator('#sources-title')).toHaveText('角色边界资料库')
     await expect(page.getByRole('button', { name: '重命名', exact: true })).toBeDisabled()
     expect(f.writes()).toBe(0)
   })
@@ -212,7 +261,7 @@ test('降权关闭缓存中的重命名草稿，旧读取返回不能重新打�
     await expect(page.getByLabel('新的资料名称')).toHaveCount(0)
     f.releaseSource()
     await expect(page.getByRole('button', { name: '重命名', exact: true })).toBeDisabled()
-    await expect(page.getByRole('button', { name: '返回知识库', exact: true })).toBeEnabled()
+    await expect(page.locator('[data-knowledge-id]')).toBeEnabled()
     expect(f.writes()).toBe(0)
   } finally {
     f.releaseSource()
@@ -225,11 +274,8 @@ test('离开页面后旧授权迟到不覆盖新一轮权限，核对期间禁�
   f.holdTeam()
   await navigate(page, '我的知识库')
   try {
-    // 资料模式由唯一资料标题命名，授权核对仍须隔离整个外层页面。
-    await expect(page.locator('section[aria-labelledby="sources-title"]').first()).toHaveAttribute(
-      'inert',
-      ''
-    )
+    // 重新核对团队权限时，目录和资料详情必须一起禁止操作。
+    await expect(page.locator('.knowledge-studio')).toHaveAttribute('inert', '')
     await page
       .getByRole('navigation', { name: '主工作区' })
       .getByRole('button', { name: '工作台', exact: true })

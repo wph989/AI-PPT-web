@@ -132,10 +132,10 @@ usePasteEvent()
   height: 100%;
 }
 .office-layout .layout-content-left {
-  width: 178px;
+  width: 192px;
   display: flex;
   flex-direction: column;
-  background: var(--card);
+  background: var(--surface-panel, var(--card));
   border-right: 1px solid var(--border);
 }
 .thumbnail-pane { height: 100%; }
@@ -143,19 +143,19 @@ usePasteEvent()
 .page-navigation-tabs {
   display: flex;
   gap: 4px;
-  padding: 6px;
-  height: 44px;
+  padding: 5px;
+  height: 40px;
   flex-shrink: 0;
   border-bottom: 1px solid var(--border);
-  background: var(--secondary);
+  background: var(--surface-panel, var(--card));
 }
 .page-navigation-tabs button {
   flex: 1;
   border: 0;
-  border-radius: 8px;
+  border-radius: 6px;
   background: transparent;
   color: var(--text-secondary);
-  font-size: var(--text-control);
+  font-size: 12px;
   font-weight: 500;
   cursor: pointer;
   transition: background-color 0.15s ease, color 0.15s ease;
@@ -169,23 +169,24 @@ usePasteEvent()
   background: var(--status-brand-bg);
   font-weight: 600;
 }
-.page-outline { list-style: none; padding: 10px; overflow: auto; }
+.page-outline { list-style: none; padding: 10px; overflow: auto; margin: 0; }
 .page-outline button {
   width: 100%;
-  padding: 10px 12px;
+  padding: 9px 11px;
   border: 1px solid var(--border);
-  border-radius: 10px;
+  border-radius: 8px;
   background: var(--card);
   color: var(--foreground);
-  font-size: var(--text-control);
+  font-size: 12px;
   line-height: 1.5;
   text-align: left;
   margin-bottom: 8px;
+  cursor: pointer;
   overflow-wrap: anywhere;
   transition: border-color 0.15s ease, box-shadow 0.15s ease;
 }
 .page-outline button[aria-current='page'] {
-  border-color: var(--primary);
+  border-color: var(--status-brand-border);
   box-shadow: 0 0 0 2px var(--status-brand-bg);
 }
 .page-outline small { display: block; margin-bottom: 4px; color: var(--muted-foreground); }

@@ -1,76 +1,125 @@
 <template>
-  <div class="flex flex-1 flex-col gap-2.5 p-4 sm:p-5">
-    <Alert v-if="guestTopic" tone="info">
-      <p>{{ translate('workbench.guestConflict') }}</p>
-      <p class="line-clamp-2 break-words">{{ guestTopic }}</p>
-      <div class="mt-2 flex flex-wrap items-center gap-2">
-        <Button size="sm" @click="creation.resolveGuest(true)">{{
-          translate('workbench.useGuest')
-        }}</Button>
-        <Button size="sm" variant="ghost" @click="creation.resolveGuest(false)">{{
-          translate('workbench.keepDraft')
-        }}</Button>
+  <div class="flex flex-1 flex-col gap-3 p-4 sm:p-5">
+    <!-- 访客草稿与云端草稿冲突时的轻量接续提示 -->
+    <div
+      v-if="guestTopic"
+      role="status"
+      class="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[var(--status-brand-border)] bg-[var(--status-brand-bg)] px-3.5 py-2 text-supporting text-[var(--status-brand-fg)]"
+    >
+      <div class="min-w-0 flex-1">
+        <span class="font-semibold">{{ translate('workbench.guestConflict') }}</span>
+        <span class="ml-1.5 truncate opacity-85">“{{ guestTopic }}”</span>
       </div>
-    </Alert>
+      <div class="flex items-center gap-1.5 shrink-0">
+        <Button size="xs" variant="teal" @click="creation.resolveGuest(true)">
+          {{ translate('workbench.useGuest') }}
+        </Button>
+        <Button size="xs" variant="ghost" @click="creation.resolveGuest(false)">
+          {{ translate('workbench.keepDraft') }}
+        </Button>
+      </div>
+    </div>
 
+    <!-- 已挂载上下文胶囊栏（Context Pills Bar：知识库 / 参考资料 / 品牌母版） -->
+    <div
+      v-if="sourceCount || template"
+      class="flex flex-wrap items-center gap-1.5 px-0.5"
+      role="status"
+    >
+      <span
+        v-for="lib in libraries"
+        :key="`lib-${lib.id}`"
+        class="inline-flex items-center gap-1.5 rounded-full border border-[var(--accent-teal-border)] bg-[var(--accent-teal-soft)] px-2.5 py-0.5 text-[12px] font-medium text-[var(--accent-teal-fg)]"
+      >
+        <BookOpen class="size-3 shrink-0" aria-hidden="true" />
+        <span class="max-w-44 truncate">{{ lib.name }}</span>
+      </span>
+
+      <span
+        v-for="att in attachments"
+        :key="`att-${att.sourceVersionId}`"
+        class="inline-flex items-center gap-1.5 rounded-full border border-[var(--accent-teal-border)] bg-[var(--accent-teal-soft)] px-2.5 py-0.5 text-[12px] font-medium text-[var(--accent-teal-fg)]"
+      >
+        <FileText class="size-3 shrink-0" aria-hidden="true" />
+        <span class="max-w-44 truncate">{{ att.title || att.filename }}</span>
+      </span>
+
+      <button
+        v-if="sourceCount"
+        type="button"
+        :disabled="sourcesLocked"
+        class="inline-flex cursor-pointer items-center gap-0.5 rounded-full px-2 py-0.5 text-[11px] font-medium text-muted-foreground hover:bg-secondary hover:text-foreground disabled:pointer-events-none"
+        @click="creation.clearSources"
+      >
+        <X class="size-3" aria-hidden="true" />
+        {{ translate('workbench.clear') }}
+      </button>
+
+      <span
+        v-if="template"
+        class="inline-flex items-center gap-1.5 rounded-full border border-border bg-secondary px-2.5 py-0.5 text-[12px] font-medium text-foreground"
+      >
+        <LayoutTemplate class="size-3 shrink-0 text-[var(--accent-teal)]" aria-hidden="true" />
+        <span class="max-w-48 truncate">{{
+          template.name || translate('workbench.pickTemplate')
+        }}</span>
+        <button
+          type="button"
+          :disabled="topicLocked"
+          :aria-label="translate('workbench.removeTemplate')"
+          class="ml-0.5 inline-flex size-4 cursor-pointer items-center justify-center rounded-full text-muted-foreground hover:bg-card hover:text-foreground"
+          @click="template = undefined"
+        >
+          <X class="size-3" aria-hidden="true" />
+        </button>
+      </span>
+    </div>
+
+    <!-- 无边框沉浸式主题/大纲输入框 -->
     <label class="sr-only" for="creation-topic">{{ translate('workbench.topicLabel') }}</label>
     <Textarea
       id="creation-topic"
       name="topic"
       v-model="topic"
       :rows="3"
-      :autosize="{ minRows: 3, maxRows: 7 }"
+      :autosize="{ minRows: 3, maxRows: 8 }"
       :disabled="topicLocked"
       :maxlength="20000"
-      class="flex-1 border-0 bg-transparent px-1 py-1 text-[0.96875rem] leading-relaxed shadow-none hover:border-0 focus-visible:ring-0 focus-visible:border-0 disabled:bg-transparent"
+      class="flex-1 border-0 bg-transparent px-1 py-0.5 text-[0.96875rem] leading-relaxed shadow-none hover:border-0 focus-visible:ring-0 focus-visible:border-0 disabled:bg-transparent"
       :placeholder="translate('workbench.topicPlaceholder')"
       @keydown="onTopicKeydown"
     />
 
-    <!-- 未登录且尚未输入时提供一键示例简报速填，轻巧胶囊不制造框套框噪音 -->
-    <div
-      v-if="!session.me && !topicLocked"
-      class="flex flex-wrap items-center justify-between gap-2 px-1 pt-0.5"
-    >
+    <!-- 灵感预设胶囊与实时大纲行数统计（对所有用户在未锁定时开放一键填入） -->
+    <div v-if="!topicLocked" class="flex flex-wrap items-center justify-between gap-2 px-0.5">
       <div class="flex flex-wrap items-center gap-1.5">
-        <span class="text-[0.75rem] text-muted-foreground mr-0.5">{{
-          translate('workbench.presetLabel')
-        }}</span>
+        <span class="mr-0.5 text-[12px] text-muted-foreground">
+          {{ translate('workbench.presetLabel') }}
+        </span>
         <button
           v-for="preset in presets"
           :key="preset.key"
           type="button"
-          class="inline-flex items-center gap-1 rounded-full px-3 py-1 text-[0.75rem] font-medium transition-[background-color,color,transform,box-shadow] duration-150 ease-out active:scale-[0.97] cursor-pointer"
+          class="inline-flex cursor-pointer items-center gap-1 rounded-full px-2.5 py-0.5 text-[12px] font-medium transition-colors"
           :class="
             activePresetKey === preset.key && topic.trim() === preset.prompt.trim()
-              ? 'bg-[var(--status-brand-bg)] text-[var(--status-brand-fg)] ring-1 ring-[var(--status-brand-border)] font-semibold'
-              : 'bg-secondary/90 text-[var(--text-secondary)] hover:bg-[var(--status-brand-bg)] hover:text-[var(--status-brand-fg)]'
+              ? 'bg-[var(--accent-teal-soft)] text-[var(--accent-teal-fg)] ring-1 ring-[var(--accent-teal-border)] font-semibold'
+              : 'bg-secondary/85 text-[var(--text-secondary)] hover:bg-secondary hover:text-foreground'
           "
           @click="applyPreset(preset.key, preset.prompt)"
         >
-          <Sparkles class="size-3 text-primary" aria-hidden="true" />
+          <Sparkles class="size-3 text-[var(--accent-teal)]" aria-hidden="true" />
           <span>{{ preset.label }}</span>
         </button>
       </div>
 
-      <span
-        v-if="topic.trim()"
-        class="text-[0.75rem] font-medium text-muted-foreground tabular-nums transition-opacity"
-      >
+      <span v-if="topic.trim()" class="text-[12px] font-medium text-muted-foreground tabular-nums">
         {{ topicStatsLabel }}
       </span>
     </div>
 
-    <p
-      v-if="sourceCount"
-      :key="sourceNames"
-      class="studio-status-text truncate px-1 text-supporting text-muted-foreground"
-      :title="sourceNames"
-    >
-      {{ sourceNames }}
-    </p>
-
-    <Alert v-if="pending?.sourceConflict" tone="warning" live-role="status" class="my-2">
+    <!-- 异常、跨团队提示与原请求状态条 -->
+    <Alert v-if="pending?.sourceConflict" tone="warning" live-role="status" class="my-0">
       <p>{{ translate('workbench.sourceConflict') }}</p>
       <p v-if="conflictPolicy" class="mt-1">
         {{
@@ -87,34 +136,47 @@
       </p>
     </Alert>
 
-    <Alert v-if="teamConflict" tone="warning">{{ translate('workbench.differentTeams') }}</Alert>
-    <p v-else-if="teamSelected" class="text-supporting text-muted-foreground" role="status">
+    <Alert v-if="teamConflict" tone="warning" class="my-0">{{
+      translate('workbench.differentTeams')
+    }}</Alert>
+    <p
+      v-else-if="teamSelected"
+      class="m-0 px-1 text-supporting text-muted-foreground"
+      role="status"
+    >
       {{ translate('workbench.teamScope') }}
     </p>
-    <Alert v-if="error" tone="error" live-role="alert" class="my-2">
+
+    <Alert v-if="error" tone="error" live-role="alert" class="my-0">
       {{ error }}
     </Alert>
 
-    <Alert v-if="pending" tone="info" live-role="status" class="my-2">
-      {{ translate('workbench.pendingCreation') }}
-    </Alert>
+    <div
+      v-if="pending && !pending.sourceConflict"
+      role="status"
+      class="flex items-center gap-2 rounded-lg bg-secondary/80 px-3 py-1.5 text-supporting text-[var(--text-secondary)]"
+    >
+      <span class="size-1.5 rounded-full bg-[var(--accent-teal)]" aria-hidden="true" />
+      <span>{{ translate('workbench.pendingCreation') }}</span>
+    </div>
 
-    <p v-if="pending?.sourceRejected" class="text-xs text-muted-foreground" role="status">
+    <p v-if="pending?.sourceRejected" class="m-0 text-xs text-muted-foreground" role="status">
       {{ translate('workbench.sourceRejected') }}
     </p>
 
+    <!-- 底部一体化工具与发送坞 -->
     <div
-      class="-mx-4 -mb-4 sm:-mx-5 sm:-mb-5 mt-auto flex flex-wrap items-center justify-between gap-3 border-t border-border/80 bg-secondary/35 px-4 py-2.5 sm:px-5 sm:py-3 rounded-b-2xl"
+      class="-mx-4 -mb-4 sm:-mx-5 sm:-mb-5 mt-auto flex flex-wrap items-center justify-between gap-2.5 border-t border-border/75 bg-secondary/40 px-4 py-2.5 sm:px-5 rounded-b-2xl"
     >
       <div
-        class="flex flex-wrap items-center gap-1.5 min-w-0"
+        class="flex min-w-0 flex-wrap items-center gap-1.5"
         role="group"
         :aria-label="translate('workbench.creationSourceGroup')"
       >
         <Button
           variant="outline"
           size="sm"
-          class="source-picker-button"
+          class="source-picker-button bg-card"
           :aria-label="
             sourceCount
               ? translate('decks.addSourcesSelected', { count: sourceCount })
@@ -124,57 +186,37 @@
           aria-haspopup="dialog"
           @click="openSources"
         >
-          <AppIcon name="plus" />
-          {{ translate('workbench.attachSources') }}
+          <BookOpen class="size-3.5 text-[var(--accent-teal)]" aria-hidden="true" />
+          <span>{{ translate('workbench.attachSources') }}</span>
+          <Badge v-if="sourceCount" tone="brand" class="ml-0.5 px-1.5 py-0">
+            {{ sourceCount }}
+          </Badge>
         </Button>
-
-        <div v-if="sourceCount" class="flex flex-wrap items-center gap-1.5">
-          <span
-            :key="sourceCount"
-            role="status"
-            class="studio-status-text inline-flex items-center gap-1 tabular-nums"
-          >
-            <Badge tone="brand" effect="outline">{{
-              translate('decks.libraryCount', { count: libraries.length })
-            }}</Badge>
-            <Badge tone="brand" effect="outline">{{
-              translate('decks.sourceCount', { count: attachments.length })
-            }}</Badge>
-          </span>
-          <Button variant="link" size="sm" :disabled="sourcesLocked" @click="creation.clearSources">
-            {{ translate('workbench.clear') }}
-          </Button>
-        </div>
 
         <Button
           v-if="session.me?.personalActions.includes('template.read')"
           variant="outline"
           size="sm"
+          class="bg-card"
           :disabled="topicLocked"
           @click="openTemplate"
         >
-          <AppIcon name="layout" /><span class="max-w-44 truncate">{{
-            template?.name || translate('workbench.pickTemplate')
-          }}</span>
+          <LayoutTemplate class="size-3.5 text-[var(--accent-teal)]" aria-hidden="true" />
+          <span class="max-w-40 truncate">
+            {{ template?.name || translate('workbench.pickTemplate') }}
+          </span>
         </Button>
-        <Button
-          v-if="template"
-          variant="link"
-          size="sm"
-          :disabled="topicLocked"
-          @click="template = undefined"
-          >{{ translate('workbench.removeTemplate') }}</Button
-        >
+
         <TemplateEntry
           :show-browse="!session.me?.personalActions.includes('template.read')"
           @browse="emit('browseTemplates')"
         />
       </div>
 
-      <div class="flex items-center gap-3 shrink-0">
-        <span v-if="!canCreate && session.me" class="text-xs text-muted-foreground">{{
-          translate('workbench.needCreatePermission')
-        }}</span>
+      <div class="flex shrink-0 items-center gap-2.5">
+        <span v-if="!canCreate && session.me" class="text-xs text-muted-foreground">
+          {{ translate('workbench.needCreatePermission') }}
+        </span>
         <span
           v-else
           class="hidden sm:inline text-xs text-muted-foreground tabular-nums"
@@ -182,6 +224,7 @@
         >
           {{ translate('workbench.startShortcut') }}
         </span>
+
         <Button
           size="default"
           :loading="busy"
@@ -189,23 +232,25 @@
           aria-describedby="creation-availability"
           @click="submit"
         >
-          {{
-            !session.me
-              ? translate('guest.loginToStartAi')
-              : busy
-                ? translate('workbench.openingStudio')
-                : pending?.sourceConflict
-                  ? translate('workbench.confirmSources')
-                  : pending
-                    ? translate('workbench.reconcileCreation')
-                    : translate('workbench.startCreation')
-          }}
-          <AppIcon name="arrow" />
+          <span>
+            {{
+              !session.me
+                ? translate('guest.loginToStartAi')
+                : busy
+                  ? translate('workbench.openingStudio')
+                  : pending?.sourceConflict
+                    ? translate('workbench.confirmSources')
+                    : pending
+                      ? translate('workbench.reconcileCreation')
+                      : translate('workbench.startCreation')
+            }}
+          </span>
+          <ArrowRight class="size-3.5" aria-hidden="true" />
         </Button>
       </div>
     </div>
 
-    <p v-if="session.me && !canChooseSources" class="text-xs text-muted-foreground">
+    <p v-if="session.me && !canChooseSources" class="m-0 text-xs text-muted-foreground">
       {{ translate('workbench.needSourcePermission') }}
     </p>
     <p id="creation-availability" class="sr-only">
@@ -237,21 +282,17 @@
 </template>
 <script setup lang="ts">
 import { computed, defineAsyncComponent, nextTick, ref, shallowRef, watch } from 'vue'
-import { Sparkles } from '@lucide/vue'
+import { ArrowRight, BookOpen, FileText, LayoutTemplate, Sparkles, X } from '@lucide/vue'
 import Alert from '@/components/ui/Alert.vue'
 import Badge from '@/components/ui/Badge.vue'
 import Button from '@/components/ui/Button.vue'
 import Textarea from '@/components/ui/Textarea.vue'
 import { useLocale } from './messages'
-import AppIcon from '../ui/AppIcon.vue'
 import { useSession } from '../identity/session'
 import SourceSelectionDialog from './SourceSelectionDialog.vue'
 import TemplateEntry from './TemplateEntry.vue'
 import { useTopicCreation } from './use-topic-creation'
 
-/**
- * 焦点创作舱：输入主题或粘贴大纲 + 一行挂接资料与选模板，直达画布工作室。
- */
 const emit = defineEmits<{
   open: [deckId: string]
   browseTemplates: []
@@ -259,6 +300,7 @@ const emit = defineEmits<{
     payload: { trigger: HTMLElement | null; intentSummary: string; preservedTopic: string },
   ]
 }>()
+
 const { locale, translate } = useLocale()
 const isEn = computed(() => locale.value === 'en-US')
 const session = useSession()
@@ -323,12 +365,6 @@ const teamSelected = computed(
     template.value?.workspaceId ||
     [...libraries.value, ...attachments.value].some((item) => item.workspaceId)
 )
-const sourceNames = computed(() =>
-  [
-    ...libraries.value.map((item) => item.name),
-    ...attachments.value.map((item) => item.title || item.filename),
-  ].join(' · ')
-)
 
 const sourceOpen = ref(false),
   sourceTrigger = shallowRef<HTMLElement | null>(null)
@@ -337,7 +373,9 @@ function openSources(event: MouseEvent) {
   if (!session.me) {
     emit('requestLogin', {
       trigger: event.currentTarget as HTMLElement,
-      intentSummary: '登录后即可上传并挂接个人或团队知识库参考资料。',
+      intentSummary: isEn.value
+        ? 'Sign in to index and attach knowledge base documents.'
+        : '登录后即可上传并挂接个人或团队知识库参考资料。',
       preservedTopic: topic.value,
     })
     return
@@ -346,6 +384,7 @@ function openSources(event: MouseEvent) {
   sourceTrigger.value = event.currentTarget as HTMLElement
   sourceOpen.value = true
 }
+
 function submit(event?: MouseEvent) {
   if (!session.me) {
     emit('requestLogin', {
@@ -357,6 +396,7 @@ function submit(event?: MouseEvent) {
   }
   void creation.start()
 }
+
 function onTopicKeydown(event: KeyboardEvent) {
   if (event.isComposing || event.keyCode === 229) return
   if (event.key === 'Enter' && (event.ctrlKey || event.metaKey)) {
@@ -365,6 +405,7 @@ function onTopicKeydown(event: KeyboardEvent) {
     else if (canStart.value) void creation.start()
   }
 }
+
 watch(canChooseSources, (allowed) => {
   if (!allowed) sourceOpen.value = false
 })

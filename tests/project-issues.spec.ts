@@ -1,7 +1,7 @@
 import { fixtureRecoveryKey, protocolResponse, unloadFixturePage } from './protocol-fixture'
 import { expect, test, type Page, type Route } from '@playwright/test'
 import { publicValidator } from '@aippt/protocol/validate'
-import { chooseSelectOption, navigate, selectPageSize } from './navigation'
+import { chooseSelectOption, navigate } from './navigation'
 
 test.afterEach(unloadFixturePage)
 
@@ -137,8 +137,9 @@ async function fixture(
 }
 async function sources(page: Page) {
   await navigate(page, '我的知识库')
-  await page.getByRole('button', { name: '查看资料', exact: true }).click()
-  return page.getByRole('region', { name: '经营知识库 · 资料', exact: true })
+  const panel = page.getByRole('region', { name: '经营知识库', exact: true })
+  await expect(panel.locator('#sources-title')).toBeVisible()
+  return panel
 }
 
 test('知识库目录读取与创建、资料读取分开说明，空库不给无权账号创建指引', async ({ page }, info) => {
@@ -153,9 +154,8 @@ test('知识库目录读取与创建、资料读取分开说明，空库不给�
   await navigate(page, '我的知识库')
   await expect(page.getByText('当前范围可查看知识库，新建需要知识库创建权限。')).toBeVisible()
   await expect(page.getByText('查看库内资料还需要资料读取权限。')).toBeVisible()
-  await expect(page.getByRole('button', { name: '查看资料', exact: true })).toBeDisabled()
-  await page.getByRole('button', { name: '卡片', exact: true }).click()
-  await expect(page.getByRole('button', { name: '查看资料', exact: true })).toBeDisabled()
+  await expect(page.getByText('需要资料读取权限才能查看资料', { exact: true })).toBeVisible()
+  await expect(page.locator('#sources-title')).toHaveCount(0)
   empty = true
   await page.getByRole('button', { name: '刷新列表', exact: true }).click()
   await expect(page.getByText('当前范围暂无知识库。', { exact: true })).toBeVisible()
@@ -214,22 +214,23 @@ test('资料只读、下载限制和无解析产物可见，键盘仍可查看�
   const versions = panel.getByRole('button', { name: '查看版本', exact: true })
   await versions.focus()
   await page.keyboard.press('Enter')
-  await expect(panel.getByRole('heading', { name: /原件版本/ })).toBeFocused()
+  const sheet = page.getByRole('dialog', { name: source.title })
+  await expect(sheet.getByRole('heading', { name: /原件版本/ })).toBeFocused()
   await expect(
-    panel.getByText('当前账号可查看版本与就绪版本的解析片段，下载原件和解析产物需要资产下载权限。')
+    sheet.getByText('当前账号可查看版本与就绪版本的解析片段，下载原件和解析产物需要资产下载权限。')
   ).toBeVisible()
-  await panel.getByText('版本操作', { exact: true }).click()
-  await expect(panel.getByRole('button', { name: '下载原件', exact: true })).toBeDisabled()
-  await expect(panel.getByText('此版本暂无可下载的解析产物。')).toBeVisible()
-  await expect(panel.getByRole('button', { name: '预览解析片段', exact: true })).toBeEnabled()
+  await sheet.getByText('版本操作', { exact: true }).click()
+  await expect(sheet.getByRole('button', { name: '下载原件', exact: true })).toBeDisabled()
+  await expect(sheet.getByText('此版本暂无可下载的解析产物。')).toBeVisible()
+  await expect(sheet.getByRole('button', { name: '预览解析片段', exact: true })).toBeEnabled()
   for (const width of [1440, 1920, 2560]) {
     await page.setViewportSize({ width, height: 1000 })
-    const versionPanel = panel.getByRole('region', { name: /原件版本/ })
+    const versionPanel = sheet.getByRole('region', { name: /原件版本/ })
     expect(await versionPanel.evaluate((node) => node.scrollWidth <= node.clientWidth)).toBe(true)
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
     await page.screenshot({ path: info.outputPath(`source-readonly-${width}.png`), fullPage: true })
   }
-  await panel.getByRole('button', { name: '关闭版本列表', exact: true }).click()
+  await sheet.getByRole('button', { name: '关闭', exact: true }).click()
   await expect(versions).toBeFocused()
   empty = true
   await panel.getByRole('button', { name: '刷新资料', exact: true }).click()
@@ -337,12 +338,13 @@ test('片段在途切换版本会读取新版本，旧响应不能释放新请�
   })
   const panel = await sources(page)
   await panel.getByRole('button', { name: '查看版本', exact: true }).click()
-  const previews = panel.getByRole('button', { name: '预览解析片段', exact: true })
+  const sheet = page.getByRole('dialog', { name: source.title })
+  const previews = sheet.getByRole('button', { name: '预览解析片段', exact: true })
   await previews.nth(0).click()
   await expect.poll(() => held.length).toBe(1)
   await previews.nth(1).click()
   await expect.poll(() => held.length).toBe(2)
-  const preview = panel.getByRole('region', { name: '解析片段预览' })
+  const preview = sheet.getByRole('region', { name: '解析片段预览' })
   const oldFinished = page.waitForEvent('requestfinished', {
     predicate: (request) => request === held[0]!.request(),
   })
@@ -362,6 +364,7 @@ test('片段在途切换版本会读取新版本，旧响应不能释放新请�
     await page.screenshot({ path: info.outputPath(`source-version-switch-${width}.png`) })
   }
   await preview.getByRole('button', { name: '关闭片段预览' }).click()
+  await sheet.getByRole('button', { name: '关闭', exact: true }).click()
   // 页面按key重建可绕过组件的watch分支，另复用同一实例验证其版本更新契约。
   await page.evaluate(
     async ({ sourceId, first, second }) => {
@@ -616,8 +619,8 @@ test('检索首次策略冲突解除表单锁定，HTTP408核对保留原键和�
   await trial.getByRole('button', { name: '试用检索', exact: true }).click()
   await expect(trial.getByRole('alert')).toContainText('检索回执超时')
   await expect(trial.getByLabel('检索关键词', { exact: true })).toBeDisabled()
-  await expect(panel.getByRole('button', { name: '返回知识库', exact: true })).toBeDisabled()
-  await expect(page.getByRole('button', { name: '全部知识库', exact: true })).toHaveCount(0)
+  await expect(panel.getByRole('button', { name: '查看知识库设置', exact: true })).toBeDisabled()
+  await expect(page.getByLabel('知识库范围', { exact: true })).toBeDisabled()
   await panel.getByRole('tab', { name: '文档', exact: true }).click()
   await panel.getByRole('tab', { name: '检索测试', exact: true }).click()
   await expect(trial.getByRole('button', { name: '核对原检索请求' })).toBeVisible()
@@ -706,26 +709,27 @@ test('切换资料及关闭版本列表清除原解析片段，迟到版本响�
   const first = panel.getByRole('row').filter({ hasText: source.title })
   const second = panel.getByRole('row').filter({ hasText: other.title })
   await first.getByRole('button', { name: '查看版本', exact: true }).click()
-  await panel.getByRole('button', { name: '预览解析片段' }).click()
-  await expect(panel.getByText('仅属于第一份资料的正文', { exact: true })).toBeVisible()
+  const sheet = page.getByRole('dialog')
+  await sheet.getByRole('button', { name: '预览解析片段' }).click()
+  await expect(sheet.getByText('仅属于第一份资料的正文', { exact: true })).toBeVisible()
   delayOther = true
-  await panel.getByRole('button', { name: '文档', exact: true }).click()
+  await sheet.getByRole('button', { name: '关闭', exact: true }).click()
   await second.getByRole('button', { name: '查看版本', exact: true }).click()
   await expect.poll(() => !!pendingRoute).toBe(true)
-  await expect(panel.getByRole('region', { name: '解析片段预览' })).toHaveCount(0)
-  await panel.getByRole('button', { name: '关闭版本列表' }).click()
+  await expect(sheet.getByRole('region', { name: '解析片段预览' })).toHaveCount(0)
+  await sheet.getByRole('button', { name: '关闭', exact: true }).click()
   await pendingRoute!.fulfill(
     protocolResponse({ json: list([sourceVersion(other.id, other.currentVersionId)]) })
   )
   await expect(first.getByRole('button', { name: '查看版本', exact: true })).toBeEnabled()
   await first.getByRole('button', { name: '查看版本', exact: true }).click()
-  await expect(panel.getByRole('region', { name: '解析片段预览' })).toHaveCount(0)
-  await expect(panel.getByRole('row').filter({ hasText: '第 1 版' })).toHaveCount(1)
-  await panel.getByRole('button', { name: '预览解析片段' }).click()
-  await expect(panel.getByText('仅属于第一份资料的正文', { exact: true })).toBeVisible()
-  await panel.getByRole('button', { name: '关闭版本列表' }).click()
+  await expect(sheet.getByRole('region', { name: '解析片段预览' })).toHaveCount(0)
+  await expect(sheet.getByRole('row').filter({ hasText: '第 1 版' })).toHaveCount(1)
+  await sheet.getByRole('button', { name: '预览解析片段' }).click()
+  await expect(sheet.getByText('仅属于第一份资料的正文', { exact: true })).toBeVisible()
+  await sheet.getByRole('button', { name: '关闭', exact: true }).click()
   await first.getByRole('button', { name: '查看版本', exact: true }).click()
-  await expect(panel.getByRole('region', { name: '解析片段预览' })).toHaveCount(0)
+  await expect(sheet.getByRole('region', { name: '解析片段预览' })).toHaveCount(0)
 })
 
 test('资料条件变化失败清空快照，状态和类型传到接口，索引管理不依赖上传', async ({ page }) => {
@@ -1204,20 +1208,21 @@ test('解析预览读取确切版本并定位，检索试用区分空结果、�
     const heading = await panel.locator('.source-workspace-heading').boundingBox()
     const content = await panel.locator('.source-workspace-content').boundingBox()
     expect(nav && heading && content).toBeTruthy()
-    // 主导航位于顶栏，资料工作区在其下方；不再沿用旧左侧导航的水平位置断言。
-    expect(nav!.y + nav!.height).toBeLessThan(heading!.y)
+    expect(nav!.x + nav!.width).toBeLessThan(heading!.x)
     expect(heading!.y + heading!.height).toBeLessThan(content!.y)
     expect(Math.abs(heading!.x - content!.x)).toBeLessThanOrEqual(1)
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
     await page.screenshot({ path: info.outputPath(`knowledge-workspace-${width}.png`) })
-    await panel.getByRole('tab', { name: '库总览', exact: true }).click()
-    await expect(panel.getByRole('region', { name: '当前知识库总览' })).toBeVisible()
-    await page.screenshot({ path: info.outputPath(`knowledge-overview-${width}.png`) })
-    await panel.getByRole('tab', { name: '文档', exact: true }).click()
+    await expect(panel.locator('.source-workspace-heading')).toContainText(knowledge.description)
+    await expect(panel.getByRole('tab', { name: '文档', exact: true })).toHaveAttribute(
+      'aria-selected',
+      'true'
+    )
   }
   await panel.getByRole('button', { name: '查看版本', exact: true }).click()
-  await panel.getByRole('button', { name: '预览解析片段' }).click()
-  const preview = panel.getByRole('region', { name: '解析片段预览' })
+  const sheet = page.getByRole('dialog', { name: source.title })
+  await sheet.getByRole('button', { name: '预览解析片段' }).click()
+  const preview = sheet.getByRole('region', { name: '解析片段预览' })
   await expect(preview.getByText('收入100万元', { exact: true })).toBeVisible()
   await expect(preview.getByRole('heading', { name: '第 3 页 · 经营分析' })).toBeVisible()
   for (const width of [1440, 1920, 2560]) {
@@ -1227,14 +1232,14 @@ test('解析预览读取确切版本并定位，检索试用区分空结果、�
   }
   chunkDenied = true
   await preview.getByRole('button', { name: '关闭片段预览' }).click()
-  await panel.getByRole('button', { name: '预览解析片段' }).click()
+  await sheet.getByRole('button', { name: '预览解析片段' }).click()
   // 撤权后版本区连同片段预览一起收起，原因留在工作区顶部。
   await expect(preview).toHaveCount(0)
   await expect(panel.getByRole('alert')).toContainText('访问已撤销')
   await expect(panel.getByText('收入100万元', { exact: true })).toHaveCount(0)
   // 撤权会收起资料工作区；恢复读取后重新加载资料，检索页签才会回来。
   chunkDenied = false
-  await panel.getByRole('button', { name: '文档', exact: true }).click()
+  await panel.getByRole('tab', { name: '文档', exact: true }).click()
   await panel.getByRole('button', { name: '刷新资料', exact: true }).click()
   await expect(panel.getByRole('alert')).toHaveCount(0)
   await panel.getByRole('tab', { name: '检索测试', exact: true }).click()
@@ -1351,7 +1356,7 @@ test('资料关联任务不在首批列表也能查看确切详情，已清理�
   await expect(panel.getByText('关联任务已清理或不可访问', { exact: true })).toBeVisible()
 })
 
-test('知识库分页和卡片视图保留身份、说明及管理入口', async ({ page }, info) => {
+test('知识库目录分页保留身份、说明及管理入口', async ({ page }, info) => {
   const queries: URLSearchParams[] = []
   await fixture(
     page,
@@ -1376,23 +1381,19 @@ test('知识库分页和卡片视图保留身份、说明及管理入口', async
     }
   )
   await navigate(page, '我的知识库')
-  await expect(page.getByRole('combobox', { name: '每页条数', exact: true }).last()).toHaveText(
-    '10 条'
-  )
-  await page.getByRole('button', { name: '下一页', exact: true }).click()
-  await expect(page.getByText('下一页知识库', { exact: true })).toBeVisible()
-  await page.getByRole('button', { name: '上一页', exact: true }).click()
-  await selectPageSize(page, '50')
+  const catalog = page.locator('.knowledge-studio aside')
+  await expect(catalog.getByRole('combobox', { name: '每页条数', exact: true })).toHaveText('10 条')
+  await catalog.getByRole('button', { name: '下一页', exact: true }).click()
+  await expect(catalog.getByText('下一页知识库', { exact: true })).toBeVisible()
+  await catalog.getByRole('button', { name: '上一页', exact: true }).click()
+  await chooseSelectOption(page, catalog, '每页条数', '50 条')
   await expect.poll(() => queries[queries.length - 1]?.get('limit')).toBe('50')
-  await page.getByRole('button', { name: '卡片', exact: true }).click()
   await expect(page.getByRole('heading', { name: knowledge.name, exact: true })).toBeVisible()
   await expect(page.getByText(knowledge.description, { exact: true })).toBeVisible()
   for (const width of [1440, 1920, 2560]) {
     await page.setViewportSize({ width, height: 1000 })
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
-    expect(
-      (await page.locator('.catalog-cards article').first().boundingBox())!.width
-    ).toBeLessThan(500)
+    expect((await catalog.boundingBox())!.width).toBeLessThan(500)
     await page.screenshot({ path: info.outputPath(`knowledge-cards-${width}.png`), fullPage: true })
   }
   const menu = page.getByRole('button', { name: /的更多操作$/ }).first()

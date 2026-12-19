@@ -13,7 +13,7 @@
         :disabled="!!lock || importing"
         :title="lock || undefined"
         class="w-48 sm:w-52"
-        @change="catalog.changeScope($event)"
+        @change="onScopeChange($event)"
       />
       <LoadMoreButton
         v-if="session.workspaceCursor"
@@ -299,21 +299,17 @@
         v-for="item in catalog.items"
         :key="item.id"
         :data-motion-id="item.id"
-        class="resource-card spotlight-surface spring-lift group mb-5 grid [grid-row:span_2] grid-rows-subgrid overflow-hidden rounded-xl border border-border bg-card transition-[border-color,box-shadow] duration-[var(--motion-standard)] ease-[var(--ease-apple)] hover:border-primary/45 hover:shadow-[var(--shadow-bento)]"
-        @pointermove="onSpotlightMove"
-        @pointerleave="onSpotlightLeave"
+        class="resource-card group mb-5 grid [grid-row:span_2] grid-rows-subgrid overflow-hidden rounded-2xl border border-border bg-card transition-[border-color,box-shadow] duration-150 hover:border-[var(--status-brand-border)] hover:shadow-[var(--shadow-card-hover)]"
       >
         <button
           type="button"
-          class="deck-fan-stage relative block w-full bg-[#e9eef6] px-3.5 pt-4.5 pb-3 border-b border-border text-left focus-visible:outline-2 focus-visible:outline-inset focus-visible:outline-ring disabled:cursor-not-allowed cursor-pointer overflow-hidden"
+          class="relative block w-full bg-[var(--surface-canvas)] p-3.5 border-b border-border text-left focus-visible:outline-2 focus-visible:outline-inset focus-visible:outline-ring disabled:cursor-not-allowed cursor-pointer overflow-hidden"
           :disabled="!!lock"
           :aria-label="`${translate('templates.preview')}: ${item.name}`"
           @click="emit('preview', item, $event.currentTarget as HTMLElement)"
         >
-          <span class="deck-fan-sheet-back" aria-hidden="true" />
-          <span class="deck-fan-sheet-mid" aria-hidden="true" />
           <div
-            class="deck-paper-glint relative z-10 overflow-hidden rounded-md bg-white shadow-[0_8px_20px_-6px_rgb(12_17_29/16%)] ring-1 ring-black/5 transition-transform duration-300 ease-[var(--ease-apple)] group-hover:-translate-y-0.5"
+            class="relative z-10 overflow-hidden rounded-lg bg-white shadow-[0_6px_16px_-6px_rgba(20,20,19,0.14)] ring-1 ring-black/6 transition-transform duration-200 group-hover:-translate-y-0.5"
           >
             <TemplateCover
               :template="item"
@@ -436,7 +432,6 @@ import TableHead from '@/components/ui/TableHead.vue'
 import TableHeader from '@/components/ui/TableHeader.vue'
 import TableRow from '@/components/ui/TableRow.vue'
 import ToggleGroup from '@/components/ui/ToggleGroup.vue'
-import { onSpotlightLeave, onSpotlightMove } from '@/lib/spotlight'
 import { useLocale } from './messages'
 import { useSession } from '../identity/session'
 import AppIcon from '../ui/AppIcon.vue'
@@ -467,6 +462,7 @@ const emit = defineEmits<{
   preview: [template: Template, trigger: HTMLElement]
   versions: [template: Template, trigger: HTMLElement]
   delete: [template: Template, trigger: HTMLElement]
+  scopeChange: [scope: string]
 }>()
 const session = useSession()
 const { translate } = useLocale()
@@ -597,6 +593,11 @@ const deleteTitle = (item: Template) => {
   if (props.lock) return props.lock
   if (props.catalog.canManageTemplate(item)) return translate('templates.detail.delete')
   return translate('templates.deletePermission')
+}
+
+function onScopeChange(next: string) {
+  emit('scopeChange', next)
+  void props.catalog.changeScope(next)
 }
 
 defineExpose({

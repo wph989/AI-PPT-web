@@ -1,4 +1,5 @@
-import { onMounted, onUnmounted } from 'vue'
+import { canvasActiveKey } from '@/modules/editor/pptist-context'
+import { inject, onMounted, onUnmounted } from 'vue'
 import { storeToRefs } from 'pinia'
 import { useMainStore, useSlidesStore, useKeyboardStore } from '@/store'
 import { ElementOrderCommands } from '@/types/edit'
@@ -17,6 +18,7 @@ import useScreening from './useScreening'
 import useScaleCanvas from './useScaleCanvas'
 
 export default () => {
+  const canvasActive = inject(canvasActiveKey, null)
   const mainStore = useMainStore()
   const keyboardStore = useKeyboardStore()
   const {
@@ -126,6 +128,7 @@ export default () => {
   }
 
   const keydownListener = (e: KeyboardEvent) => {
+    if (canvasActive?.value === false) return
     const { ctrlKey, shiftKey, altKey, metaKey } = e
     const ctrlOrMetaKeyActive = ctrlKey || metaKey
     // 修饰键属于当前按键状态，先记录再过滤控件命令，才能从属性按钮或输入框直接回画布多选。

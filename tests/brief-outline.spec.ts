@@ -201,6 +201,7 @@ async function fixture(
   await page.goto('/')
   await navigate(page, '我的演示文稿')
   await openConversation(page)
+  await page.getByRole('button', { name: /^大纲与简报/ }).click()
   const panel = page.getByRole('region', { name: '创作简报与大纲' })
   if (options.initialReadFailure) {
     await expect(panel.getByRole('button', { name: '读取最新' })).toBeVisible()
@@ -235,6 +236,7 @@ test('简报未知写入刷新后核对原正文与ETag，大纲顺序编辑不�
   await page.reload()
   await navigate(page, '我的演示文稿')
   await openConversation(page)
+  await page.getByRole('button', { name: /^大纲与简报/ }).click()
   await expect(panel.getByLabel('主题', { exact: true })).toHaveValue('下一季度经营重点')
   await panel.getByRole('button', { name: '核对原保存请求' }).click()
   await expect(panel.getByText('已保存并读取当前内容。')).toBeVisible()

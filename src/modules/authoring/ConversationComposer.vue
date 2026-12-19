@@ -2,10 +2,7 @@
   <div
     :class="
       cn(
-        'conversation-composer flex flex-[0_1_auto] min-h-0 max-h-full flex-col',
-        compact
-          ? 'compact border-t border-border bg-secondary px-3 py-2.5'
-          : 'bg-gradient-to-t from-card via-card/95 to-transparent px-[var(--workspace-gutter)] pb-5 pt-3'
+        'conversation-composer flex flex-[0_1_auto] min-h-0 max-h-full flex-col border-t border-border bg-[var(--surface-panel)] px-3 py-2.5'
       )
     "
   >
@@ -61,7 +58,7 @@
           :aria-label="translate('scope.label')"
         >
           <Button
-            size="sm"
+            size="xs"
             :variant="pageId ? 'ghost' : 'secondary'"
             :aria-pressed="!pageId"
             :disabled="locked"
@@ -70,8 +67,8 @@
           >
           <Button
             v-if="pageId"
-            size="sm"
-            variant="secondary"
+            size="xs"
+            variant="teal"
             aria-pressed="true"
             :disabled="locked"
             @click="emit('update:pageId', pageId)"
@@ -83,7 +80,7 @@
           >
           <Button
             v-if="compact && (!pageId || currentPage !== pageId)"
-            size="sm"
+            size="xs"
             variant="ghost"
             aria-pressed="false"
             :disabled="locked || unsettled || !currentPage || !!templateSelection"
@@ -118,9 +115,9 @@
           <div class="flex min-w-0 flex-wrap items-center gap-1">
             <Button
               id="conversation-knowledge-trigger"
-              variant="ghost"
-              size="sm"
-              :class="cn('max-w-full whitespace-normal text-left', compact && 'px-1.5')"
+              :variant="knowledgeCount ? 'teal' : 'ghost'"
+              size="xs"
+              class="max-w-full whitespace-normal text-left"
               :disabled="locked || !canEditDocument || taskRunning"
               :title="
                 taskRunning
@@ -137,9 +134,8 @@
               }}</span>
             </Button>
             <Button
-              variant="ghost"
-              size="sm"
-              :class="compact ? 'px-1.5' : undefined"
+              :variant="attachments.length ? 'secondary' : 'ghost'"
+              size="xs"
               :disabled="locked"
               :aria-expanded="attachmentsOpen"
               :aria-controls="attachmentsId"

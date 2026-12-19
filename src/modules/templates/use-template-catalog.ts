@@ -33,7 +33,9 @@ export const emptyTemplateFilters = () =>
   Object.fromEntries(filterKeys.map((key) => [key, ''])) as TemplateFilters
 
 interface CatalogHooks {
-  /** 版本区还有未保存的修改或未结束的操作：此时不换范围。 */
+  /** 文稿内选择模板时，目录范围独立于侧栏。 */
+  targetScope(): string | null
+  /** 保留草稿和未结束的操作，直到可以安全切换范围。 */
   locked(): boolean
   /**
    * 当前范围下打开的版本和预览不再可信，需要收起。
@@ -312,13 +314,22 @@ export function useTemplateCatalog(hooks: CatalogHooks) {
     }
   }
 
-  // 页面被缓存：首次进入由挂载读取，之后每次回到页面都重新核对。
+  // 缓存和操作锁都可能推迟范围切换，恢复时只读取最新目标的权限和目录。
+  function syncWorkspaceScope() {
+    const target = hooks.targetScope()
+    if (!visible || !target || target === scope.value || hooks.locked()) return false
+    void changeScope(target)
+    return true
+  }
+  watch([hooks.targetScope, hooks.locked], syncWorkspaceScope)
   let firstActivation = true
-  onMounted(() => void load())
+  onMounted(() => {
+    if (!syncWorkspaceScope()) void load()
+  })
   onActivated(() => {
     visible = true
     if (firstActivation) firstActivation = false
-    else void recheck()
+    else if (!syncWorkspaceScope()) void recheck()
   })
   onDeactivated(() => {
     visible = false

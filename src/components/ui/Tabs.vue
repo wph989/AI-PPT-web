@@ -11,10 +11,10 @@
       :class="
         cn(
           variant === 'pill'
-            ? 'relative isolate inline-flex w-fit items-center gap-0.5 rounded-lg border border-border bg-secondary p-[3px] text-[var(--text-secondary)]'
+            ? 'relative isolate inline-flex w-fit items-center gap-0.5 rounded-lg bg-secondary p-[3px] text-[var(--text-secondary)]'
             : variant === 'sidebar'
-              ? 'relative isolate flex w-full flex-col gap-1'
-              : 'relative isolate flex items-center gap-6 border-b border-border',
+              ? 'relative isolate flex w-full flex-col gap-0.5'
+              : 'relative isolate flex items-center gap-5 border-b border-border',
           listClass
         )
       "
@@ -39,10 +39,10 @@
         :class="
           cn(
             variant === 'pill'
-              ? 'relative z-10 inline-flex items-center justify-center gap-1.5 rounded-sm px-3 py-1 text-control font-medium whitespace-nowrap transition-colors duration-[var(--motion-fast)] cursor-pointer disabled:pointer-events-none disabled:text-[var(--disabled-text)] data-[state=active]:text-foreground hover:not(:disabled):text-foreground'
+              ? 'relative z-10 inline-flex items-center justify-center gap-1.5 rounded-md px-2.5 py-1 text-control font-medium whitespace-nowrap transition-colors duration-[var(--motion-fast)] cursor-pointer disabled:pointer-events-none disabled:text-[var(--disabled-text)] data-[state=active]:text-foreground data-[state=active]:font-semibold hover:not(:disabled):text-foreground'
               : variant === 'sidebar'
-                ? 'relative z-10 flex w-full items-center justify-start gap-2.5 rounded-lg px-3 py-2.5 text-left text-control font-medium text-[var(--text-secondary)] leading-snug transition-colors duration-[var(--motion-fast)] cursor-pointer disabled:pointer-events-none disabled:text-[var(--disabled-text)] hover:not(:disabled):bg-accent/70 hover:not(:disabled):text-foreground data-[state=active]:bg-[var(--status-brand-bg)] data-[state=active]:text-primary data-[state=active]:font-semibold'
-                : 'relative z-10 pb-2.5 text-control font-medium text-muted-foreground whitespace-nowrap transition-colors duration-[var(--motion-fast)] cursor-pointer disabled:pointer-events-none disabled:text-[var(--disabled-text)] hover:not(:disabled):text-foreground data-[state=active]:text-primary'
+                ? 'relative z-10 flex w-full items-center justify-start gap-2.5 rounded-lg px-3 py-2 text-left text-control font-medium text-[var(--text-secondary)] leading-snug transition-colors duration-[var(--motion-fast)] cursor-pointer disabled:pointer-events-none disabled:text-[var(--disabled-text)] hover:not(:disabled):bg-secondary hover:not(:disabled):text-foreground data-[state=active]:bg-card data-[state=active]:text-foreground data-[state=active]:font-semibold data-[state=active]:shadow-[var(--shadow-xs)]'
+                : 'relative z-10 pb-2.5 text-control font-medium text-muted-foreground whitespace-nowrap transition-colors duration-[var(--motion-fast)] cursor-pointer disabled:pointer-events-none disabled:text-[var(--disabled-text)] hover:not(:disabled):text-foreground data-[state=active]:text-foreground data-[state=active]:font-semibold'
           )
         "
       >

@@ -1,393 +1,461 @@
 <template>
-  <WorkspacePage
-    title-id="knowledge-title"
-    scene="knowledge"
-    :detail="!!sourceKnowledge"
-    :title="translate('knowledge.title')"
-    :description="session.me ? translate('knowledge.description') : undefined"
-    :aria-labelledby="sourceKnowledge ? 'sources-title' : 'knowledge-title'"
+  <section
+    class="knowledge-studio flex min-h-[calc(100dvh-16px)] flex-col bg-background"
+    aria-labelledby="knowledge-title"
     :aria-busy="busy || checkingAuthorization"
-    :inert="checkingAuthorization"
+    :inert="checkingAuthorization || undefined"
   >
-    <template v-if="session.me" #actions>
-      <Button
-        :aria-label="`＋ ${translate('knowledge.create')}`"
-        :disabled="!!createReason"
-        :title="createReason || translate('knowledge.create')"
-        @click="open(null, $event)"
-      >
-        <Plus class="size-4" aria-hidden="true" />{{ translate('knowledge.create') }}
-      </Button>
-    </template>
-    <GuestKnowledgeGuide
-      v-if="!session.me"
-      @request-login="emit('requestLogin', $event)"
-      @sso-login="emit('ssoLogin')"
-    />
-    <div v-else v-show="!sourceKnowledge" ref="catalogRoot" class="space-y-5">
-      <form role="search" class="workspace-toolbar" @submit.prevent="search">
-        <label :for="scopeId" class="sr-only">{{ translate('knowledge.scope') }}</label>
-        <Select
-          :id="scopeId"
-          v-model="scope"
-          :options="scopeOptions"
-          :disabled="busy || editorOpen || !!sourceKnowledge"
-          class="w-48 sm:w-52"
-          @change="changeScope"
-        />
-        <LoadMoreButton
-          v-if="session.workspaceCursor"
-          :disabled="session.busy || editorOpen || !!sourceKnowledge"
-          @click="session.moreWorkspaces"
-        >
-          {{ translate('knowledge.loadTeams') }}
-        </LoadMoreButton>
-        <Button v-if="authorizationFailed" variant="outline" size="sm" @click="refreshCurrentScope">
-          {{ translate('knowledge.recheckAccess') }}
-        </Button>
-        <label :for="searchId" class="sr-only">{{ translate('knowledge.search') }}</label>
-        <SearchField
-          :id="searchId"
-          v-model="queryDraft"
-          :clear-label="translate('knowledge.clearSearch')"
-          :disabled="editorOpen || !!sourceKnowledge || !canRead"
-          :readonly="busy"
-          maxlength="200"
-          :placeholder="translate('knowledge.searchPlaceholder')"
-          :submit-label="translate('knowledge.searchAction')"
-          @clear="clearSearch"
-        />
-        <Button
-          v-if="!queryDraft && query"
-          variant="ghost"
-          :disabled="busy || editorOpen"
-          @click="clearSearch"
-        >
-          {{ translate('knowledge.clearSearch') }}
-        </Button>
-        <span
-          v-if="canRead && !busy && !listError && (items.length || total === 0)"
-          class="text-sm tabular-nums text-muted-foreground"
-          aria-live="polite"
-        >
-          {{
-            total === null
-              ? translate('knowledge.pageCount', { count: items.length })
-              : translate('knowledge.totalCount', { count: total })
-          }}
-        </span>
-        <Button
-          class="ml-auto"
-          variant="ghost"
-          :disabled="busy || !canRead || editorOpen"
-          @click="load()"
-        >
-          <AppIcon name="refresh" />
-          {{ translate('knowledge.refresh') }}
-        </Button>
-        <ToggleGroup
-          :model-value="layout"
-          :items="layoutOptions"
-          :label="translate('knowledge.displayMode')"
-          @update:model-value="changeLayout"
-        >
-          <template #item="{ item }">
-            <AppIcon :name="item.value === 'list' ? 'list' : 'grid'" />
-            <span>{{ item.label }}</span>
-          </template>
-        </ToggleGroup>
-      </form>
-      <p
-        v-if="canRead && (!canCreate || !actions.includes('source.read'))"
-        class="text-supporting text-muted-foreground"
-        role="status"
-      >
-        <span v-if="!canCreate">{{ translate('knowledge.createAccess') }}</span>
-        <span v-if="!actions.includes('source.read')">{{
-          translate('knowledge.readSourceAccess')
-        }}</span>
-      </p>
-      <Alert v-if="listError" tone="error">
-        {{ listError }}{{ items.length ? translate('knowledge.snapshot') : '' }}
-      </Alert>
-      <Alert v-if="error" tone="error">{{ error }}</Alert>
-      <p v-if="notice" class="text-sm text-muted-foreground" role="status">{{ notice }}</p>
-      <div
-        v-if="renderedLayout === 'cards' && items.length"
-        class="catalog-cards grid grid-cols-[repeat(auto-fill,minmax(260px,1fr))] gap-5"
-      >
-        <Card
-          v-for="item in items"
-          :key="item.id"
-          :data-motion-id="item.id"
-          class="resource-card flex flex-col overflow-hidden rounded-xl transition-colors duration-[180ms] ease-[var(--ease-apple)] hover:border-primary/40"
-        >
-          <div class="resource-card-body flex flex-1 flex-col p-4">
-            <div class="mb-3.5 flex items-center justify-between">
-              <span
-                class="inline-flex size-10 items-center justify-center rounded-xl border border-[var(--status-brand-border)] bg-[var(--status-brand-bg)] text-primary"
-                ><BookOpen class="size-5" aria-hidden="true"
-              /></span>
-              <Badge :tone="item.visibility === 'private' ? 'neutral' : 'brand'">
-                {{
-                  translate(
-                    item.visibility === 'private' ? 'knowledge.personal' : 'knowledge.teamShared'
-                  )
-                }}
-              </Badge>
-            </div>
-            <h2 class="min-h-[2.75rem]">
-              <button
-                type="button"
-                class="line-clamp-2 text-left text-base font-semibold leading-snug text-foreground hover:text-primary disabled:text-muted-foreground disabled:cursor-not-allowed cursor-pointer"
-                :title="item.name"
-                :disabled="editorOpen || !!sourceKnowledge || !actions.includes('source.read')"
-                @click="openSources(item, $event)"
-              >
-                {{ item.name }}
-              </button>
-            </h2>
-            <p
-              v-if="item.description"
-              class="mt-2 line-clamp-3 whitespace-pre-wrap break-words text-body text-[var(--text-secondary)]"
-            >
-              {{ item.description }}
-            </p>
-            <p class="mt-auto pt-4 text-supporting text-muted-foreground tabular-nums">
-              {{
-                item.documentCount === 0
-                  ? translate('knowledge.detail.noDocuments')
-                  : translate('knowledge.documentsEnabled')
-                      .replace('{count}', String(item.documentCount))
-                      .replace('{enabled}', String(item.enabledDocumentCount ?? '…'))
-              }}
-            </p>
-            <div class="mt-3.5 flex flex-wrap items-center gap-2 border-t border-border pt-3">
-              <Button
-                v-if="canCompose"
-                size="sm"
-                :disabled="!!composeReason(item)"
-                :title="composeReason(item) || undefined"
-                @click="compose(item)"
-                >{{ translate('knowledge.compose') }}</Button
-              >
-              <Button
-                variant="secondary"
-                size="sm"
-                :disabled="editorOpen || !!sourceKnowledge || !actions.includes('source.read')"
-                :title="
-                  actions.includes('source.read')
-                    ? translate('knowledge.viewSources')
-                    : translate('knowledge.needSourceRead')
-                "
-                @click="openSources(item, $event)"
-              >
-                {{ translate('knowledge.viewSources') }}
-              </Button>
-              <DropdownMenu
-                :label="translate('knowledge.moreActions', { name: item.name })"
-                :items="[
-                  {
-                    key: 'edit',
-                    label: translate(manages(item) ? 'knowledge.edit' : 'knowledge.view'),
-                    disabled: editorOpen || !!sourceKnowledge,
-                  },
-                  {
-                    key: 'delete',
-                    label: translate('knowledge.delete'),
-                    danger: true,
-                    title:
-                      manages(item) && managesSources(item)
-                        ? undefined
-                        : translate('knowledge.needDeleteAccess'),
-                    disabled:
-                      editorOpen || !!sourceKnowledge || !manages(item) || !managesSources(item),
-                  },
-                ]"
-                @select="
-                  (key, trigger) =>
-                    key === 'edit'
-                      ? openFromMenu(item.id, trigger)
-                      : openDeleteFromMenu(item, trigger)
-                "
-              />
-            </div>
+    <!-- 访客态：单屏精炼 RAG 价值说明与登录入口（零旧版营销水词） -->
+    <div v-if="!session.me" class="mx-auto w-full max-w-4xl px-6 py-12 xl:py-16 space-y-8">
+      <div class="rounded-2xl border border-border bg-card p-8 xl:p-10 space-y-6">
+        <div class="space-y-3">
+          <div
+            class="inline-flex size-11 items-center justify-center rounded-xl border border-[var(--status-brand-border)] bg-[var(--status-brand-bg)] text-[var(--status-brand-fg)]"
+          >
+            <BookOpenCheck class="size-5" aria-hidden="true" />
           </div>
-        </Card>
+          <h1
+            id="knowledge-title"
+            class="text-2xl font-semibold tracking-[-0.02em] text-foreground"
+          >
+            {{ translate('knowledge.guestTitle') }}
+          </h1>
+          <p class="max-w-2xl text-sm leading-relaxed text-muted-foreground">
+            {{ translate('knowledge.guestSubtitle') }}
+          </p>
+        </div>
+
+        <div class="grid grid-cols-1 gap-4 md:grid-cols-3">
+          <div class="rounded-xl border border-border/80 bg-secondary/45 p-4 space-y-1.5">
+            <strong class="block text-sm font-semibold text-foreground">
+              {{ translate('knowledge.guestStep1Title') }}
+            </strong>
+            <p class="m-0 text-xs leading-relaxed text-muted-foreground">
+              {{ translate('knowledge.guestStep1Desc') }}
+            </p>
+          </div>
+          <div class="rounded-xl border border-border/80 bg-secondary/45 p-4 space-y-1.5">
+            <strong class="block text-sm font-semibold text-foreground">
+              {{ translate('knowledge.guestStep2Title') }}
+            </strong>
+            <p class="m-0 text-xs leading-relaxed text-muted-foreground">
+              {{ translate('knowledge.guestStep2Desc') }}
+            </p>
+          </div>
+          <div class="rounded-xl border border-border/80 bg-secondary/45 p-4 space-y-1.5">
+            <strong class="block text-sm font-semibold text-foreground">
+              {{ translate('knowledge.guestStep3Title') }}
+            </strong>
+            <p class="m-0 text-xs leading-relaxed text-muted-foreground">
+              {{ translate('knowledge.guestStep3Desc') }}
+            </p>
+          </div>
+        </div>
+
+        <div class="flex flex-wrap items-center gap-3 pt-1">
+          <Button
+            @click="
+              emit('requestLogin', {
+                trigger: $event.currentTarget as HTMLElement,
+                intentSummary: translate('knowledge.guestTitle'),
+                preservedTopic: '',
+              })
+            "
+          >
+            {{ translate('knowledge.guestLoginCta') }}
+          </Button>
+          <Button variant="outline" @click="emit('ssoLogin')">
+            {{ translate('login.organization') }}
+          </Button>
+        </div>
       </div>
-      <div v-if="renderedLayout === 'list' || !items.length">
-        <Table
-          v-if="renderedLayout === 'list' && items.length"
-          :label="translate('knowledge.title')"
-        >
-          <TableHeader>
-            <TableRow>
-              <TableHead class="min-w-[200px]">{{ translate('knowledge.nameColumn') }}</TableHead>
-              <TableHead class="min-w-[180px]">{{
-                translate('knowledge.descriptionColumn')
-              }}</TableHead>
-              <TableHead class="min-w-[140px]">{{
-                translate('knowledge.documentsColumn')
-              }}</TableHead>
-              <TableHead class="min-w-[120px]">{{ translate('knowledge.scopeColumn') }}</TableHead>
-              <TableHead class="min-w-[240px]">{{ translate('knowledge.actions') }}</TableHead>
-            </TableRow>
-          </TableHeader>
-          <TableBody>
-            <TableRow
-              v-for="item in items"
-              :key="item.id"
-              :data-motion-id="item.id"
-              :data-selected="(editorOpen && editingId === item.id) || undefined"
+    </div>
+
+    <!-- 登录态：Dify 风格左目录 + 右详情主从式知识库工作台 -->
+    <div v-else class="flex flex-1 min-h-0 flex-col lg:flex-row">
+      <!-- 左侧知识库主目录栏（288px） -->
+      <aside
+        class="flex w-full shrink-0 flex-col border-b border-border bg-[var(--surface-panel)] lg:w-[288px] xl:w-[308px] lg:border-b-0 lg:border-r"
+        :aria-label="translate('knowledge.title')"
+      >
+        <div class="flex items-center justify-between gap-2 border-b border-border px-4 py-3.5">
+          <div class="flex min-w-0 items-center gap-2">
+            <h1
+              id="knowledge-title"
+              tabindex="-1"
+              class="m-0 truncate text-[15px] font-semibold tracking-[-0.015em] text-foreground focus:outline-none"
             >
-              <TableCell class="max-w-80">
-                <div class="flex min-w-0 items-center gap-3">
-                  <span
-                    class="grid size-9 shrink-0 place-items-center rounded-lg border border-[var(--status-brand-border)] bg-[var(--status-brand-bg)] text-primary"
-                  >
-                    <BookOpen class="size-4.5" aria-hidden="true" />
-                  </span>
-                  <button
-                    type="button"
-                    class="line-clamp-2 min-w-0 break-words text-left font-medium text-foreground hover:text-primary disabled:text-muted-foreground disabled:cursor-not-allowed cursor-pointer"
-                    :title="item.name"
-                    :disabled="editorOpen || !!sourceKnowledge || !actions.includes('source.read')"
-                    @click="openSources(item, $event)"
-                  >
-                    {{ item.name }}
-                  </button>
-                </div>
-              </TableCell>
-              <TableCell class="max-w-96 break-words text-muted-foreground">
-                <span class="line-clamp-2" :title="item.description || undefined">
-                  {{ item.description || translate('knowledge.noDescription') }}
-                </span>
-              </TableCell>
-              <TableCell class="whitespace-nowrap">
-                <span class="font-medium">{{
-                  translate('knowledge.documents').replace('{count}', String(item.documentCount))
-                }}</span>
-                <small class="block text-xs text-muted-foreground">
-                  {{
-                    item.enabledDocumentCount === null || item.enabledDocumentCount === undefined
-                      ? translate('knowledge.enabledCountPending')
-                      : translate('knowledge.enabledCount').replace(
-                          '{count}',
-                          String(item.enabledDocumentCount)
-                        )
-                  }}
-                </small>
-              </TableCell>
-              <TableCell class="whitespace-nowrap">
-                <Badge :tone="item.visibility === 'private' ? 'neutral' : 'brand'">
-                  {{
-                    translate(
-                      item.visibility === 'private' ? 'knowledge.personal' : 'knowledge.teamShared'
-                    )
-                  }}
-                </Badge>
-              </TableCell>
-              <TableCell class="whitespace-nowrap">
-                <div class="flex flex-wrap items-center gap-1.5">
-                  <Button
-                    v-if="canCompose"
-                    size="sm"
-                    :disabled="!!composeReason(item)"
-                    :title="composeReason(item) || undefined"
-                    @click="compose(item)"
-                    >{{ translate('knowledge.compose') }}</Button
-                  >
-                  <Button
-                    variant="outline"
-                    size="sm"
-                    :disabled="editorOpen || !!sourceKnowledge || !actions.includes('source.read')"
-                    :title="
-                      actions.includes('source.read')
-                        ? translate('knowledge.viewSources')
-                        : translate('knowledge.needSourceRead')
-                    "
-                    @click="openSources(item, $event)"
-                  >
-                    {{ translate('knowledge.viewSources') }}
-                  </Button>
-                  <Button
-                    variant="ghost"
-                    size="sm"
-                    :disabled="editorOpen || !!sourceKnowledge"
-                    @click="open(item.id, $event)"
-                  >
-                    {{ translate(manages(item) ? 'knowledge.edit' : 'knowledge.view') }}
-                  </Button>
-                  <Button
-                    variant="ghost"
-                    size="sm"
-                    class="text-destructive hover:bg-destructive/10 hover:text-destructive"
-                    :disabled="
-                      editorOpen || !!sourceKnowledge || !manages(item) || !managesSources(item)
-                    "
-                    :title="
-                      manages(item) && managesSources(item)
-                        ? translate('knowledge.delete')
-                        : translate('knowledge.needDeleteAccess')
-                    "
-                    @click="openDelete(item, $event)"
-                  >
-                    {{ translate('knowledge.delete') }}
-                  </Button>
-                </div>
-              </TableCell>
-            </TableRow>
-          </TableBody>
-        </Table>
-        <EmptyState v-if="!items.length" v-bind="emptyState" role="status" class="catalog-empty">
-          <template v-if="emptyState.visual === 'no-match'" #actions>
-            <Button variant="outline" :disabled="editorOpen" @click="clearSearch">{{
-              translate('knowledge.showAll')
-            }}</Button>
-          </template>
-          <template v-else-if="emptyState.visual === 'tray' && canCreate" #actions>
+              {{ translate('knowledge.title') }}
+            </h1>
+            <span
+              v-if="canRead && !busy && !listError && (items.length || total === 0)"
+              class="rounded-full bg-secondary px-2 py-0.5 text-[11px] font-medium tabular-nums text-muted-foreground"
+              aria-live="polite"
+            >
+              {{ total === null ? items.length : total }}
+            </span>
+          </div>
+
+          <Button
+            size="xs"
+            :aria-label="`＋ ${translate('knowledge.create')}`"
+            :disabled="!!createReason"
+            :title="createReason || translate('knowledge.create')"
+            @click="open(null, $event)"
+          >
+            <Plus class="size-3.5" aria-hidden="true" />
+            <span>{{ translate('knowledge.create') }}</span>
+          </Button>
+        </div>
+
+        <!-- 范围与搜索栏 -->
+        <form role="search" class="space-y-2.5 border-b border-border p-3" @submit.prevent="search">
+          <div class="flex items-center gap-1.5">
+            <label :for="scopeId" class="sr-only">{{ translate('knowledge.scope') }}</label>
+            <Select
+              :id="scopeId"
+              v-model="scope"
+              :options="scopeOptions"
+              size="sm"
+              :disabled="busy || editorOpen || sourceLocked"
+              class="flex-1 min-w-0"
+              @change="onManualScopeChange"
+            />
             <Button
-              variant="outline"
-              :disabled="!!createReason"
-              :title="createReason || undefined"
-              @click="open(null, $event)"
+              variant="ghost"
+              size="icon-sm"
+              :disabled="busy || !canRead || scopeLocked"
+              :aria-label="translate('knowledge.refresh')"
+              :title="translate('knowledge.refresh')"
+              @click="load()"
             >
-              <Plus class="size-4" aria-hidden="true" />{{ translate('knowledge.firstCreate') }}
+              <RefreshCw class="size-3.5" aria-hidden="true" />
+            </Button>
+          </div>
+
+          <div v-if="session.workspaceCursor || authorizationFailed" class="flex flex-wrap gap-1.5">
+            <LoadMoreButton
+              v-if="session.workspaceCursor"
+              :disabled="session.busy || editorOpen || sourceLocked"
+              @click="session.moreWorkspaces"
+            >
+              {{ translate('knowledge.loadTeams') }}
+            </LoadMoreButton>
+            <Button
+              v-if="authorizationFailed"
+              variant="outline"
+              size="xs"
+              @click="refreshCurrentScope"
+            >
+              {{ translate('knowledge.recheckAccess') }}
+            </Button>
+          </div>
+
+          <label :for="searchId" class="sr-only">{{ translate('knowledge.search') }}</label>
+          <SearchField
+            :id="searchId"
+            v-model="queryDraft"
+            class="w-full max-w-none"
+            :clear-label="translate('knowledge.clearSearch')"
+            :disabled="scopeLocked || !canRead"
+            :title="sourceLocked ? translate('knowledge.switchLocked') : undefined"
+            :readonly="busy"
+            maxlength="200"
+            :placeholder="translate('knowledge.searchPlaceholder')"
+            :submit-label="translate('knowledge.searchAction')"
+            @clear="clearSearch"
+          />
+          <Button
+            v-if="!queryDraft && query"
+            variant="ghost"
+            size="xs"
+            class="w-full"
+            :disabled="busy || scopeLocked"
+            @click="clearSearch"
+          >
+            {{ translate('knowledge.clearSearch') }}
+          </Button>
+        </form>
+
+        <!-- 知识库目录列表 -->
+        <div class="flex-1 min-h-0 overflow-y-auto p-2.5 space-y-1.5">
+          <div
+            v-for="item in items"
+            :key="item.id"
+            :class="
+              cn(
+                'group relative flex items-start justify-between gap-2 rounded-xl border p-3 transition-colors',
+                selectedKnowledge?.id === item.id
+                  ? 'border-[var(--status-brand-border)] bg-[var(--status-brand-bg)]/75 shadow-[0_1px_2px_rgba(20,20,19,0.04)]'
+                  : 'border-border/70 bg-card hover:border-border hover:bg-secondary/50'
+              )
+            "
+          >
+            <button
+              type="button"
+              :data-knowledge-id="item.id"
+              class="flex min-w-0 flex-1 items-start gap-2.5 text-left disabled:cursor-not-allowed disabled:opacity-60 cursor-pointer"
+              :disabled="editorOpen || (sourceLocked && selectedKnowledge?.id !== item.id)"
+              :title="
+                sourceLocked && selectedKnowledge?.id !== item.id
+                  ? translate('knowledge.switchLocked')
+                  : item.name
+              "
+              @click="openSources(item, $event)"
+            >
+              <span
+                :class="
+                  cn(
+                    'mt-0.5 inline-flex size-8 shrink-0 items-center justify-center rounded-lg border',
+                    selectedKnowledge?.id === item.id
+                      ? 'border-[var(--status-brand-border)] bg-card text-[var(--status-brand-fg)]'
+                      : 'border-border bg-secondary text-muted-foreground'
+                  )
+                "
+              >
+                <BookOpen class="size-4" aria-hidden="true" />
+              </span>
+              <span class="min-w-0 flex-1 space-y-1">
+                <span class="line-clamp-1 block text-[13.5px] font-semibold text-foreground">
+                  {{ item.name }}
+                </span>
+                <span class="block text-xs text-muted-foreground tabular-nums">
+                  {{
+                    item.documentCount === 0
+                      ? translate('knowledge.detail.noDocuments')
+                      : translate('knowledge.documentsEnabled')
+                          .replace('{count}', String(item.documentCount))
+                          .replace('{enabled}', String(item.enabledDocumentCount ?? '…'))
+                  }}
+                </span>
+              </span>
+            </button>
+
+            <DropdownMenu
+              :label="translate('knowledge.moreActions', { name: item.name })"
+              :items="[
+                {
+                  key: 'edit',
+                  label: translate(manages(item) ? 'knowledge.edit' : 'knowledge.view'),
+                  disabled: editorOpen || sourceLocked,
+                },
+                {
+                  key: 'delete',
+                  label: translate('knowledge.delete'),
+                  danger: true,
+                  title:
+                    manages(item) && managesSources(item)
+                      ? undefined
+                      : translate('knowledge.needDeleteAccess'),
+                  disabled: editorOpen || sourceLocked || !manages(item) || !managesSources(item),
+                },
+              ]"
+              @select="
+                (key, menuTrigger) =>
+                  key === 'edit'
+                    ? openFromMenu(item.id, menuTrigger)
+                    : openDeleteFromMenu(item, menuTrigger)
+              "
+            />
+          </div>
+        </div>
+
+        <!-- 分页底栏 -->
+        <div
+          v-if="items.length || pageIndex > 0"
+          class="border-t border-border bg-card/70 px-3 py-2"
+        >
+          <CursorPager
+            id="knowledge-page-size"
+            :page="pageIndex + 1"
+            :count="items.length"
+            :total="total"
+            v-model:size="limit"
+            :has-next="!!nextCursor"
+            :disabled="busy || editorOpen || sourceLocked"
+            @previous="previous"
+            @next="next"
+            @size="resetPage"
+          />
+        </div>
+      </aside>
+
+      <!-- 右侧知识库详情与流水线主工作区 -->
+      <div class="flex-1 min-w-0 p-6 xl:p-8 space-y-5">
+        <p
+          v-if="canRead && (!canCreate || !actions.includes('source.read'))"
+          class="text-xs text-muted-foreground"
+          role="status"
+        >
+          <span v-if="!canCreate">{{ translate('knowledge.createAccess') }}</span>
+          <span v-if="!actions.includes('source.read')">{{
+            translate('knowledge.readSourceAccess')
+          }}</span>
+        </p>
+
+        <Alert v-if="listError" tone="error">
+          {{ listError }}{{ items.length ? translate('knowledge.snapshot') : '' }}
+        </Alert>
+        <Alert v-if="error" tone="error">{{ error }}</Alert>
+        <p v-if="notice" class="text-sm text-[var(--status-success-fg)]" role="status">
+          {{ notice }}
+        </p>
+
+        <Alert
+          v-if="
+            pendingDeletions.length &&
+            actions.includes('knowledge.manage') &&
+            actions.includes('source.manage')
+          "
+          tone="warning"
+          class="space-y-2"
+          :aria-label="translate('knowledge.deletionPending')"
+        >
+          <h2 class="text-sm font-semibold">{{ translate('knowledge.deletionPending') }}</h2>
+          <div v-for="item in pendingDeletions" :key="item.id" class="flex items-center gap-3">
+            <span>{{ item.name }}</span>
+            <Button variant="outline" size="sm" @click="openDelete(item, $event)">
+              {{ translate('knowledge.originalDelete') }}
+            </Button>
+          </div>
+        </Alert>
+
+        <SourceDocuments
+          v-if="sourceKnowledge"
+          :key="sourceKnowledge.id"
+          standalone
+          master-detail
+          :knowledge="sourceKnowledge"
+          :actions="actions"
+          :can-manage="managesSources(sourceKnowledge)"
+          @close="closeSources"
+          @changed="refreshWorkspace"
+          @locked="sourceLocked = $event"
+        >
+          <template #compose>
+            <Button
+              v-if="canCompose"
+              variant="teal"
+              size="sm"
+              :disabled="!!composeReason(sourceKnowledge)"
+              :title="composeReason(sourceKnowledge) || undefined"
+              @click="compose(sourceKnowledge)"
+            >
+              <Sparkles class="size-3.5" aria-hidden="true" />
+              <span>{{ translate('knowledge.compose') }}</span>
             </Button>
           </template>
-        </EmptyState>
+          <template #settings>
+            <Button
+              variant="outline"
+              size="sm"
+              :disabled="sourceLocked || editorOpen"
+              @click="open(sourceKnowledge.id, $event)"
+            >
+              {{
+                translate(
+                  manages(sourceKnowledge) ? 'knowledge.settings' : 'knowledge.viewSettings'
+                )
+              }}
+            </Button>
+          </template>
+        </SourceDocuments>
+
+        <!-- 具备知识库读取/管理权限但缺少原件读取权限时的详情概览卡 -->
+        <section
+          v-else-if="selectedKnowledge"
+          class="rounded-2xl border border-border bg-card p-6 space-y-5"
+          :aria-label="selectedKnowledge.name"
+        >
+          <div class="flex flex-wrap items-start justify-between gap-4">
+            <div class="min-w-0 flex-1 space-y-2">
+              <div class="flex flex-wrap items-center gap-2.5">
+                <h2 class="m-0 text-lg font-semibold tracking-[-0.015em] text-foreground">
+                  {{ selectedKnowledge.name }}
+                </h2>
+                <Badge
+                  :tone="selectedKnowledge.visibility === 'private' ? 'neutral' : 'brand'"
+                  effect="soft"
+                >
+                  {{
+                    selectedKnowledge.visibility === 'private'
+                      ? translate('knowledge.personal')
+                      : translate('knowledge.teamShared')
+                  }}
+                </Badge>
+              </div>
+              <p class="m-0 text-sm leading-relaxed text-muted-foreground">
+                {{ selectedKnowledge.description || translate('knowledge.noDescription') }}
+              </p>
+            </div>
+
+            <div class="flex shrink-0 flex-wrap items-center gap-2">
+              <Button
+                variant="outline"
+                size="sm"
+                :disabled="editorOpen"
+                @click="open(selectedKnowledge.id, $event)"
+              >
+                {{ translate(manages(selectedKnowledge) ? 'knowledge.edit' : 'knowledge.view') }}
+              </Button>
+              <Button
+                variant="outline"
+                size="sm"
+                :disabled="
+                  editorOpen || !manages(selectedKnowledge) || !managesSources(selectedKnowledge)
+                "
+                :title="
+                  manages(selectedKnowledge) && managesSources(selectedKnowledge)
+                    ? undefined
+                    : translate('knowledge.needDeleteAccess')
+                "
+                @click="openDelete(selectedKnowledge, $event)"
+              >
+                {{ translate('knowledge.delete') }}
+              </Button>
+            </div>
+          </div>
+
+          <div
+            class="flex flex-wrap items-center gap-4 border-t border-border/80 pt-4 text-xs text-muted-foreground tabular-nums"
+          >
+            <span>
+              {{
+                selectedKnowledge.documentCount === 0
+                  ? translate('knowledge.detail.noDocuments')
+                  : translate('knowledge.documentsEnabled')
+                      .replace('{count}', String(selectedKnowledge.documentCount))
+                      .replace('{enabled}', String(selectedKnowledge.enabledDocumentCount ?? '…'))
+              }}
+            </span>
+            <span aria-hidden="true">·</span>
+            <span>{{ translate('knowledge.needSourceRead') }}</span>
+          </div>
+        </section>
+
+        <!-- 无选中知识库或空目录态 -->
+        <div v-else class="py-8">
+          <EmptyState v-bind="emptyState" role="status" class="catalog-empty">
+            <template v-if="emptyState.visual === 'no-match'" #actions>
+              <Button variant="outline" :disabled="editorOpen" @click="clearSearch">
+                {{ translate('knowledge.showAll') }}
+              </Button>
+            </template>
+            <template v-else-if="emptyState.visual === 'tray' && canCreate" #actions>
+              <Button
+                :disabled="!!createReason"
+                :title="createReason || undefined"
+                @click="open(null, $event)"
+              >
+                <Plus class="size-4" aria-hidden="true" />
+                <span>{{ translate('knowledge.firstCreate') }}</span>
+              </Button>
+            </template>
+          </EmptyState>
+        </div>
       </div>
-      <CursorPager
-        id="knowledge-page-size"
-        :page="pageIndex + 1"
-        :count="items.length"
-        :total="total"
-        v-model:size="limit"
-        :has-next="!!nextCursor"
-        :disabled="busy || editorOpen || !!sourceKnowledge"
-        @previous="previous"
-        @next="next"
-        @size="resetPage"
-      />
     </div>
-    <Alert
-      v-if="
-        pendingDeletions.length &&
-        actions.includes('knowledge.manage') &&
-        actions.includes('source.manage')
-      "
-      tone="warning"
-      class="mt-5 space-y-2"
-      :aria-label="translate('knowledge.deletionPending')"
-    >
-      <h2 class="text-sm font-semibold">{{ translate('knowledge.deletionPending') }}</h2>
-      <div v-for="item in pendingDeletions" :key="item.id" class="flex items-center gap-3">
-        <span>{{ item.name }}</span>
-        <Button variant="outline" size="sm" @click="openDelete(item, $event)">
-          {{ translate('knowledge.originalDelete') }}
-        </Button>
-      </div>
-    </Alert>
+
     <KnowledgeDeleteDialog
       v-if="deleting"
       :knowledge="deleting"
@@ -396,31 +464,6 @@
       @close="closeDelete"
       @changed="deletionChanged"
     />
-    <div v-if="sourceKnowledge" class="min-w-0">
-      <SourceDocuments
-        :key="sourceKnowledge.id"
-        standalone
-        :knowledge="sourceKnowledge"
-        :actions="actions"
-        :can-manage="managesSources(sourceKnowledge)"
-        @close="closeSources"
-        @changed="refreshWorkspace"
-        @locked="sourceLocked = $event"
-      >
-        <template #settings>
-          <Button
-            variant="outline"
-            size="sm"
-            :disabled="sourceLocked || editorOpen"
-            @click="open(sourceKnowledge.id, $event)"
-          >
-            {{
-              translate(manages(sourceKnowledge) ? 'knowledge.settings' : 'knowledge.viewSettings')
-            }}
-          </Button>
-        </template>
-      </SourceDocuments>
-    </div>
     <KnowledgeEditor
       v-if="editorOpen"
       :knowledge-id="editingId"
@@ -429,29 +472,19 @@
       @close="close"
       @changed="changed"
     />
-  </WorkspacePage>
+  </section>
 </template>
 <script setup lang="ts">
-import { BookOpen, Plus } from '@lucide/vue'
+import { BookOpen, BookOpenCheck, Plus, RefreshCw, Sparkles } from '@lucide/vue'
 import Alert from '@/components/ui/Alert.vue'
 import Badge from '@/components/ui/Badge.vue'
 import Button from '@/components/ui/Button.vue'
-import Card from '@/components/ui/Card.vue'
 import DropdownMenu from '@/components/ui/DropdownMenu.vue'
 import EmptyState, { type EmptyStateContent } from '@/components/ui/EmptyState.vue'
 import SearchField from '@/components/ui/SearchField.vue'
 import Select from '@/components/ui/Select.vue'
-import Table from '@/components/ui/Table.vue'
-import TableBody from '@/components/ui/TableBody.vue'
-import TableCell from '@/components/ui/TableCell.vue'
-import TableHead from '@/components/ui/TableHead.vue'
-import TableHeader from '@/components/ui/TableHeader.vue'
-import TableRow from '@/components/ui/TableRow.vue'
-import ToggleGroup from '@/components/ui/ToggleGroup.vue'
-import WorkspacePage from '../ui/WorkspacePage.vue'
-import AppIcon from '../ui/AppIcon.vue'
+import { cn } from '@/lib/utils'
 import LoadMoreButton from '../ui/LoadMoreButton.vue'
-import { useResourceLayout } from '../ui/view-transition'
 
 import {
   computed,
@@ -469,7 +502,7 @@ import { api, isAccessDenied } from '../shared/api'
 import { managesResource } from '../shared/team-admin'
 import { useSession } from '../identity/session'
 import { useCursorList } from '../shared/cursor-list'
-import GuestKnowledgeGuide from './GuestKnowledgeGuide.vue'
+import { useWorkspaceScope } from '../shell/workspace-scope'
 import KnowledgeEditor from './KnowledgeEditor.vue'
 import CursorPager from '../ui/CursorPager.vue'
 import SourceDocuments from './SourceDocuments.vue'
@@ -480,6 +513,7 @@ import {
   readWorkbenchDraft,
   saveWorkbenchDraft,
 } from '../workbench/topic-creation-recovery'
+
 const emit = defineEmits<{
   compose: []
   requestLogin: [
@@ -487,26 +521,25 @@ const emit = defineEmits<{
   ]
   ssoLogin: []
 }>()
+
 const session = useSession()
+const { activeScope, setWorkspaceScope } = useWorkspaceScope()
 const { translate } = useLocale()
 const scopeId = useId(),
   searchId = useId()
+
 const scopeOptions = computed(() => [
   { label: translate('knowledge.myLibraries'), value: 'personal' },
   ...session.workspaces.map((team) => ({ label: team.name, value: team.id })),
 ])
+
 function openDeleteFromMenu(item: KnowledgeBase, source: HTMLElement) {
   trigger = source
   deleting.value = item
 }
+
 const sourceLocked = ref(false)
-const catalogRoot = ref<HTMLElement>()
-const { layout, renderedLayout, changeLayout } = useResourceLayout('list', catalogRoot)
-const layoutOptions = computed(() => [
-  { value: 'cards', label: translate('knowledge.cards') },
-  { value: 'list', label: translate('knowledge.list') },
-])
-const scope = ref('personal'),
+const scope = ref(activeScope.value || 'personal'),
   teamActions = ref<string[]>([]),
   checkingAuthorization = ref(false),
   authorizationFailed = ref(false),
@@ -514,6 +547,7 @@ const scope = ref('personal'),
   notice = ref(''),
   query = ref(''),
   queryDraft = ref('')
+
 let noticeTimer: ReturnType<typeof setTimeout> | undefined
 watch(
   () => notice.value,
@@ -525,11 +559,15 @@ watch(
       }, 4000)
   }
 )
+
 const editorOpen = ref(false),
   editingId = ref<string | null>(null)
+const selectedKnowledge = ref<KnowledgeBase | null>(null)
 const sourceKnowledge = ref<KnowledgeBase | null>(null)
 const deleting = ref<KnowledgeBase | null>(null),
   pendingDeletions = ref<KnowledgeBase[]>([])
+const scopeLocked = computed(() => sourceLocked.value || editorOpen.value || !!deleting.value)
+defineExpose({ scopeLocked })
 const workspaceId = computed(() => (scope.value === 'personal' ? null : scope.value))
 const actions = computed(() =>
   workspaceId.value ? teamActions.value : (session.me?.personalActions ?? [])
@@ -547,6 +585,7 @@ let trigger: HTMLElement | null = null,
   active = true,
   requestEpoch = 0,
   scopeEpoch = 0
+
 const owner = computed(() => session.me?.user.id ?? '')
 const canCompose = computed(
   () =>
@@ -564,12 +603,14 @@ const canCompose = computed(
       'asset.read',
     ].every((action) => session.me?.personalActions.includes(action))
 )
+
 function composeReason(item: KnowledgeBase) {
-  if (editorOpen.value || sourceKnowledge.value) return translate('knowledge.closeEditor')
+  if (editorOpen.value || sourceLocked.value) return translate('knowledge.closeEditor')
   return (item.enabledDocumentCount ?? item.documentCount)
     ? ''
     : translate('knowledge.emptyForCreation')
 }
+
 function compose(item: KnowledgeBase) {
   if (!canCompose.value || composeReason(item)) return
   try {
@@ -597,6 +638,7 @@ function compose(item: KnowledgeBase) {
       failure instanceof Error ? failure.message : translate('knowledge.pendingCreation')
   }
 }
+
 const {
   items,
   busy,
@@ -611,7 +653,6 @@ const {
   previous,
   next,
 } = useCursorList<KnowledgeBase>({
-  // 缓存页面停用期间不读取；回到页面时 onActivated 会重新核对授权再读。
   canRead: () => active && canRead.value,
   read: async (cursor, size) => {
     const epoch = requestEpoch
@@ -627,7 +668,6 @@ const {
         })
       ).data
     } catch (failure) {
-      // 列表自己会清空；这里收起依附于这个范围的资料工作区、编辑和删除窗口。
       if (epoch === requestEpoch && isAccessDenied(failure)) clearPrivateState()
       throw failure
     }
@@ -637,14 +677,33 @@ const {
   },
   keepOnFailure: (failure) => !isAccessDenied(failure),
 })
-// 资料工作区显示的是列表里那一项：列表重读后换成最新的记录。
-watch(items, (list) => {
-  const selected = list.find((item) => item.id === sourceKnowledge.value?.id)
-  if (selected) sourceKnowledge.value = selected
+
+// 在途查询可能在资料编辑开始后才返回，保留草稿直到解锁，再与最新目录对齐。
+watch([items, sourceLocked], ([list, locked]) => {
+  const matched = list.find((item) => item.id === selectedKnowledge.value?.id)
+  if (!matched && locked) return
+  const selected = matched ?? list[0] ?? null
+  selectedKnowledge.value = selected
+  sourceKnowledge.value = actions.value.includes('source.read') ? selected : null
 })
-/** 撤下依附于当前账号和范围的工作区、窗口及待核对记录；列表由调用方另行重读或清空。 */
+
+// 缓存期间可能切换过空间，待原操作结束后再按最新范围重新授权。
+function syncWorkspaceScope() {
+  if (!active || scopeLocked.value || activeScope.value === scope.value) return false
+  scope.value = activeScope.value
+  void changeScope()
+  return true
+}
+watch([activeScope, scopeLocked], syncWorkspaceScope)
+
+function onManualScopeChange() {
+  setWorkspaceScope(scope.value)
+  void changeScope()
+}
+
 function clearPrivateState() {
   requestEpoch++
+  selectedKnowledge.value = null
   sourceKnowledge.value = null
   sourceLocked.value = false
   editorOpen.value = false
@@ -652,6 +711,7 @@ function clearPrivateState() {
   pendingDeletions.value = []
   notice.value = ''
 }
+
 watch(
   owner,
   () => {
@@ -660,13 +720,14 @@ watch(
     authorizationFailed.value = false
     clearPrivateState()
     teamActions.value = []
-    scope.value = 'personal'
+    scope.value = activeScope.value || 'personal'
     query.value = ''
     queryDraft.value = ''
     restart()
   },
   { flush: 'sync' }
 )
+
 watch(
   canRead,
   (allowed) => {
@@ -676,22 +737,29 @@ watch(
   },
   { flush: 'sync' }
 )
+
 watch(
   () => actions.value.includes('source.read'),
   (allowed) => {
     if (!allowed) {
       sourceKnowledge.value = null
       sourceLocked.value = false
+    } else if (!sourceKnowledge.value) {
+      const target = selectedKnowledge.value ?? items.value[0] ?? null
+      selectedKnowledge.value = target
+      sourceKnowledge.value = target
     }
   },
   { flush: 'sync' }
 )
+
 const manages = (item: KnowledgeBase) =>
   actions.value.includes('knowledge.manage') &&
   managesResource(item, actions.value, session.me?.user.id)
 const managesSources = (item: KnowledgeBase) =>
   actions.value.includes('source.manage') &&
   managesResource(item, actions.value, session.me?.user.id)
+
 function readPendingDeletions() {
   try {
     pendingDeletions.value = session.me
@@ -704,49 +772,54 @@ function readPendingDeletions() {
         : translate('knowledge.detail.deleteRecoveryFailed')
   }
 }
+
 function openDelete(item: KnowledgeBase, event: Event) {
   trigger = event.currentTarget as HTMLElement
   deleting.value = item
 }
+
 async function closeDelete() {
   deleting.value = null
   readPendingDeletions()
   await nextTick()
   trigger?.focus()
 }
+
 async function deletionChanged() {
   readPendingDeletions()
   await load()
 }
+
 function openSources(item: KnowledgeBase, event: Event) {
-  if (
-    sourceLocked.value ||
-    editorOpen.value ||
-    !canRead.value ||
-    !actions.value.includes('source.read')
-  )
-    return
-  // 工作区入口与设置弹窗入口分开保存，返回目录时不能聚焦已卸载的设置按钮。
-  if (!sourceKnowledge.value) sourceTrigger = event.currentTarget as HTMLElement
-  sourceKnowledge.value = item
+  if (sourceLocked.value || editorOpen.value || !canRead.value) return
+  sourceTrigger = event.currentTarget as HTMLElement
+  selectedKnowledge.value = item
+  sourceKnowledge.value = actions.value.includes('source.read') ? item : null
 }
+
 async function closeSources() {
   if (sourceLocked.value) return
-  sourceKnowledge.value = null
-  sourceLocked.value = false
+  const prevId = selectedKnowledge.value?.id
   await nextTick()
-  if (sourceTrigger?.isConnected) sourceTrigger.focus()
+  if (sourceTrigger?.isConnected) {
+    sourceTrigger.focus()
+    return
+  }
+  const railBtn = prevId
+    ? document.querySelector<HTMLButtonElement>(`button[data-knowledge-id="${prevId}"]`)
+    : null
+  if (railBtn && !railBtn.disabled) railBtn.focus()
   else focusHeading()
 }
+
 async function refreshWorkspace() {
-  const selected = sourceKnowledge.value
+  const selected = selectedKnowledge.value
   await load()
-  // 搜索/分页可能不再包含当前库，设置保存后仍需单独核对当前工作区的权威信息。
   if (
     !selected ||
     !active ||
     !canRead.value ||
-    sourceKnowledge.value?.id !== selected.id ||
+    selectedKnowledge.value?.id !== selected.id ||
     items.value.some((item) => item.id === selected.id)
   )
     return
@@ -762,15 +835,17 @@ async function refreshWorkspace() {
       epoch !== requestEpoch ||
       actor !== owner.value ||
       !canRead.value ||
-      sourceKnowledge.value?.id !== selected.id
+      selectedKnowledge.value?.id !== selected.id
     )
       return
     if (result.data.id !== selected.id || result.data.workspaceId !== selected.workspaceId)
       throw new Error(translate('knowledge.detail.knowledgeReceiptMismatch'))
-    sourceKnowledge.value = result.data
+    selectedKnowledge.value = result.data
+    sourceKnowledge.value = actions.value.includes('source.read') ? result.data : null
   } catch (failure) {
     if (!active || epoch !== requestEpoch || actor !== owner.value) return
     if (isAccessDenied(failure)) {
+      selectedKnowledge.value = null
       sourceKnowledge.value = null
       sourceLocked.value = false
     }
@@ -780,7 +855,7 @@ async function refreshWorkspace() {
         : translate('knowledge.detail.knowledgeRefreshFailed')
   }
 }
-// 团队权限正在核对或没有核对成功时，不能显示成“没有权限”。
+
 const emptyState = computed<EmptyStateContent>(() => {
   if (checkingAuthorization.value)
     return { title: translate('templates.checkingAccess'), visual: 'loading' }
@@ -796,8 +871,12 @@ const emptyState = computed<EmptyStateContent>(() => {
     visual: 'tray',
   }
 })
+
 async function changeScope() {
   scopeEpoch++
+  // 旧团队的请求已失效，切回个人空间时没有后续授权请求来解除 inert。
+  checkingAuthorization.value = false
+  authorizationFailed.value = false
   clearPrivateState()
   teamActions.value = []
   query.value = ''
@@ -806,6 +885,7 @@ async function changeScope() {
   restart()
   if (workspaceId.value) await refreshCurrentScope()
 }
+
 async function refreshCurrentScope() {
   const generation = ++scopeEpoch,
     actor = owner.value,
@@ -817,7 +897,6 @@ async function refreshCurrentScope() {
     workspaceIdAtRequest === workspaceId.value
   authorizationFailed.value = false
   if (workspaceIdAtRequest) {
-    // 缓存目录可读不代表仍有管理权限。核对期间用inert暂停操作，保留原工作区及待核对请求。
     checkingAuthorization.value = true
     try {
       const workspace = (
@@ -830,7 +909,6 @@ async function refreshCurrentScope() {
       teamActions.value = workspace.actions
     } catch (failure) {
       if (!current()) return
-      // 无法取得当前授权时不沿用旧管理员资格；持久化原请求仍可在授权恢复后核对。
       teamActions.value = []
       authorizationFailed.value = true
       error.value =
@@ -844,45 +922,54 @@ async function refreshCurrentScope() {
   }
   if (current()) await load()
 }
+
 function search() {
-  if (busy.value || !canRead.value || editorOpen.value) return
+  if (busy.value || !canRead.value || scopeLocked.value) return
   query.value = queryDraft.value.trim()
   resetPage()
 }
+
 function clearSearch() {
+  if (busy.value || !canRead.value || scopeLocked.value) return
   queryDraft.value = ''
   document.getElementById(searchId)?.focus()
   search()
 }
+
 function open(id: string | null, event: Event) {
   openFromMenu(id, event.currentTarget as HTMLElement)
 }
+
 function openFromMenu(id: string | null, source: HTMLElement) {
   trigger = source
   editingId.value = id
   editorOpen.value = true
   notice.value = ''
 }
+
 async function close() {
   editorOpen.value = false
   await nextTick()
   trigger?.focus()
 }
+
 async function changed() {
   notice.value = translate('knowledge.detail.knowledgeSaved')
   await refreshWorkspace()
 }
+
 onActivated(() => {
   active = true
-  // 缓存返回时刷新授权和目录，正在核对的工作区实例继续保留。
-  void refreshCurrentScope()
+  if (!syncWorkspaceScope()) void refreshCurrentScope()
 })
+
 onDeactivated(() => {
   active = false
   requestEpoch++
   scopeEpoch++
   checkingAuthorization.value = false
 })
+
 onBeforeUnmount(() => {
   clearTimeout(noticeTimer)
   active = false

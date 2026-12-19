@@ -1,153 +1,194 @@
 <template>
-  <section
-    class="mt-6 space-y-4 border-t border-border pt-5"
-    :aria-label="translate('knowledge.detail.sourceSearchTrial')"
-  >
-    <div>
-      <h3 class="text-base font-semibold text-foreground">
-        {{ translate('knowledge.detail.searchTrial') }}
-      </h3>
-    </div>
+  <section class="space-y-4" :aria-label="translate('knowledge.detail.sourceSearchTrial')">
     <p v-if="!allowed" class="text-sm text-muted-foreground" role="status">
       {{ translate('knowledge.detail.searchPermission') }}
     </p>
-    <template v-else>
-      <Button
-        variant="outline"
-        size="sm"
-        :disabled="busy || decks.busy || !!command"
-        :title="command ? translate('knowledge.detail.waitToRefreshDecks') : undefined"
-        @click="decks.reload()"
-      >
-        {{ translate('knowledge.detail.refreshDecks') }}
-      </Button>
-      <p
-        v-if="decksLoaded && !decks.items.length"
-        class="text-sm text-muted-foreground"
-        role="status"
-      >
-        {{ translate('knowledge.detail.noSearchDecks') }}
-      </p>
-      <form class="flex flex-wrap items-end gap-4" @submit.prevent="search">
-        <FormField
-          class="min-w-[200px] flex-1 space-y-1.5"
-          :id="deckSelectId"
-          :label="translate('knowledge.detail.searchDeck')"
-        >
-          <Select
-            :id="deckSelectId"
-            :model-value="deckId || undefined"
-            :options="deckOptions"
-            :placeholder="translate('knowledge.detail.selectDeck')"
-            :disabled="busy || !!command"
-            class="w-full"
-            @update:model-value="deckId = String($event ?? '')"
-          />
-        </FormField>
-        <LoadMoreButton
-          v-if="decks.nextCursor"
-          :disabled="busy || decks.busy || !!command"
-          @click="decks.more()"
-        >
-          {{ translate('knowledge.detail.moreDecks') }}
-        </LoadMoreButton>
-        <FormField
-          class="min-w-[180px] flex-1 space-y-1.5"
-          :id="kindSelectId"
-          :label="translate('knowledge.detail.searchChannel')"
-        >
-          <Select
-            :id="kindSelectId"
-            v-model="kind"
-            :options="kindOptions"
-            :disabled="busy || !!command"
-            class="w-full"
-          />
-        </FormField>
-        <FormField
-          class="min-w-[260px] flex-[2] space-y-1.5"
-          :id="queryInputId"
-          :label="translate('knowledge.detail.searchQuery')"
-        >
-          <Input
-            :id="queryInputId"
-            v-model="query"
-            maxlength="2000"
-            :disabled="busy || !!command"
-          />
-        </FormField>
-        <Button :disabled="busy || !!searchBlock" :title="searchBlock || undefined" type="submit">
-          {{ translate('knowledge.detail.trySearch') }}
-        </Button>
-      </form>
-      <div class="flex flex-wrap items-center gap-2">
-        <Button v-if="command" variant="secondary" size="sm" :disabled="busy" @click="reconcile">
-          {{
-            command.taskId
-              ? translate('knowledge.detail.refreshSearch')
-              : translate('knowledge.detail.verifySearch')
-          }}
-        </Button>
-        <Button
-          v-if="result && !['queued', 'running'].includes(result.status)"
-          variant="outline"
-          size="sm"
-          :disabled="busy"
-          @click="reset"
-        >
-          {{ translate('knowledge.detail.newSearch') }}
-        </Button>
-      </div>
-      <p v-if="busy || decks.busy" class="text-sm text-muted-foreground" role="status">
-        {{ busy ? busyText : translate('knowledge.detail.loadingDecks') }}
-      </p>
-      <Alert v-if="error || decks.error" tone="error">{{ error || decks.error }}</Alert>
-      <template v-if="result">
-        <p v-if="result.outcome === 'empty'" class="text-sm text-muted-foreground" role="status">
-          {{ translate('knowledge.detail.noSearchResults') }}
-        </p>
-        <p v-if="result.outcome === 'pending'" class="text-sm text-muted-foreground" role="status">
-          {{ translate('knowledge.detail.searchPending') }}
-        </p>
-        <Alert v-if="result.failure" tone="error">{{ result.failure.message }}</Alert>
-        <Alert v-if="result.degradedStages.length" tone="warning">
-          {{ translate('knowledge.detail.degradedSearch') }}{{ result.degradedStages.join('、') }}
-        </Alert>
-        <Alert v-for="warning in result.warnings" :key="warning" tone="warning">
-          {{ warning }}
-        </Alert>
-        <article
-          v-for="hit in result.hits"
-          :key="hit.id"
-          class="space-y-2 rounded-xl border border-border bg-background/70 p-4 break-words"
-        >
-          <strong class="block text-sm font-semibold text-foreground">{{ hit.title }}</strong>
-          <p class="text-sm leading-relaxed text-foreground">{{ hit.excerpt }}</p>
-          <small v-if="hit.kind === 'web'" class="block text-xs text-muted-foreground">
-            <a
-              v-if="externalLink(hit.url, true)"
-              :href="externalLink(hit.url, true)"
-              target="_blank"
-              rel="noopener noreferrer"
-              class="font-medium text-primary hover:underline"
-              >{{ translate('knowledge.detail.openWebSource') }}</a
-            >
-            <span v-else>{{ translate('knowledge.detail.missingWebUrl') }}</span>
-            {{
-              translate('knowledge.detail.crawlMetadata', {
-                license: licenseNames[hit.licenseStatus],
-                date: formatDateTime(hit.fetchedAt, translate('knowledge.detail.unknownTime')),
-              })
-            }}
-          </small>
-          <small v-else class="block text-xs text-muted-foreground"
-            >{{ hit.location || translate('knowledge.detail.missingLocation') }}
-            {{ translate('knowledge.detail.externalVersion') }}
-            {{ hit.sourceVersionId || translate('knowledge.detail.externalSource') }}</small
+    <div v-else class="grid grid-cols-1 gap-6 xl:grid-cols-[340px_minmax(0,1fr)] items-start">
+      <!-- 左栏：检索测试参数与输入（参考 Dify Hit Testing 布局） -->
+      <div class="rounded-xl border border-border bg-secondary/40 p-4 space-y-4">
+        <div class="flex items-center justify-between gap-2">
+          <h3 class="text-sm font-semibold text-foreground">
+            {{ translate('knowledge.detail.searchTrial') }}
+          </h3>
+          <Button
+            variant="ghost"
+            size="xs"
+            :disabled="busy || decks.busy || !!command"
+            :title="command ? translate('knowledge.detail.waitToRefreshDecks') : undefined"
+            @click="decks.reload()"
           >
-        </article>
-      </template>
-    </template>
+            {{ translate('knowledge.detail.refreshDecks') }}
+          </Button>
+        </div>
+
+        <p
+          v-if="decksLoaded && !decks.items.length"
+          class="text-xs text-muted-foreground"
+          role="status"
+        >
+          {{ translate('knowledge.detail.noSearchDecks') }}
+        </p>
+
+        <form class="space-y-3.5" @submit.prevent="search">
+          <FormField
+            class="space-y-1.5"
+            :id="deckSelectId"
+            :label="translate('knowledge.detail.searchDeck')"
+          >
+            <Select
+              :id="deckSelectId"
+              :model-value="deckId || undefined"
+              :options="deckOptions"
+              :placeholder="translate('knowledge.detail.selectDeck')"
+              :disabled="busy || !!command"
+              size="sm"
+              class="w-full"
+              @update:model-value="deckId = String($event ?? '')"
+            />
+          </FormField>
+
+          <LoadMoreButton
+            v-if="decks.nextCursor"
+            :disabled="busy || decks.busy || !!command"
+            @click="decks.more()"
+          >
+            {{ translate('knowledge.detail.moreDecks') }}
+          </LoadMoreButton>
+
+          <FormField
+            class="space-y-1.5"
+            :id="kindSelectId"
+            :label="translate('knowledge.detail.searchChannel')"
+          >
+            <Select
+              :id="kindSelectId"
+              v-model="kind"
+              :options="kindOptions"
+              :disabled="busy || !!command"
+              size="sm"
+              class="w-full"
+            />
+          </FormField>
+
+          <FormField
+            class="space-y-1.5"
+            :id="queryInputId"
+            :label="translate('knowledge.detail.searchQuery')"
+          >
+            <Textarea
+              :id="queryInputId"
+              v-model="query"
+              :rows="4"
+              :maxlength="2000"
+              :disabled="busy || !!command"
+            />
+          </FormField>
+
+          <div class="flex flex-wrap items-center gap-2 pt-1">
+            <Button
+              class="w-full"
+              :disabled="busy || !!searchBlock"
+              :title="searchBlock || undefined"
+              type="submit"
+            >
+              {{ translate('knowledge.detail.trySearch') }}
+            </Button>
+            <Button
+              v-if="command"
+              variant="secondary"
+              size="sm"
+              class="w-full"
+              :disabled="busy"
+              @click="reconcile"
+            >
+              {{
+                command.taskId
+                  ? translate('knowledge.detail.refreshSearch')
+                  : translate('knowledge.detail.verifySearch')
+              }}
+            </Button>
+            <Button
+              v-if="result && !['queued', 'running'].includes(result.status)"
+              variant="outline"
+              size="sm"
+              class="w-full"
+              :disabled="busy"
+              @click="reset"
+            >
+              {{ translate('knowledge.detail.newSearch') }}
+            </Button>
+          </div>
+        </form>
+      </div>
+
+      <!-- 右栏：召回分块命中结果 -->
+      <div class="min-w-0 space-y-3">
+        <p v-if="busy || decks.busy" class="text-sm text-muted-foreground" role="status">
+          {{ busy ? busyText : translate('knowledge.detail.loadingDecks') }}
+        </p>
+        <Alert v-if="error || decks.error" tone="error">{{ error || decks.error }}</Alert>
+
+        <div
+          v-if="!result && !busy && !error"
+          class="rounded-xl border border-dashed border-border bg-secondary/30 px-6 py-12 text-center text-sm text-muted-foreground"
+        >
+          {{ translate('knowledge.detail.enterSearchQuery') }}
+        </div>
+
+        <template v-if="result">
+          <p v-if="result.outcome === 'empty'" class="text-sm text-muted-foreground" role="status">
+            {{ translate('knowledge.detail.noSearchResults') }}
+          </p>
+          <p
+            v-if="result.outcome === 'pending'"
+            class="text-sm text-muted-foreground"
+            role="status"
+          >
+            {{ translate('knowledge.detail.searchPending') }}
+          </p>
+          <Alert v-if="result.failure" tone="error">{{ result.failure.message }}</Alert>
+          <Alert v-if="result.degradedStages.length" tone="warning">
+            {{ translate('knowledge.detail.degradedSearch') }}{{ result.degradedStages.join('、') }}
+          </Alert>
+          <Alert v-for="warning in result.warnings" :key="warning" tone="warning">
+            {{ warning }}
+          </Alert>
+          <article
+            v-for="(hit, idx) in result.hits"
+            :key="hit.id"
+            class="space-y-2 rounded-xl border border-border bg-card p-4 break-words transition-colors hover:border-[var(--status-brand-border)]"
+          >
+            <div class="flex items-center justify-between gap-2">
+              <strong class="text-sm font-semibold text-foreground">{{ hit.title }}</strong>
+              <Badge tone="brand" effect="soft" class="tabular-nums"> #{{ idx + 1 }} </Badge>
+            </div>
+            <p class="text-[13.5px] leading-relaxed text-foreground">{{ hit.excerpt }}</p>
+            <small v-if="hit.kind === 'web'" class="block text-xs text-muted-foreground">
+              <a
+                v-if="externalLink(hit.url, true)"
+                :href="externalLink(hit.url, true)"
+                target="_blank"
+                rel="noopener noreferrer"
+                class="font-medium text-primary hover:underline"
+                >{{ translate('knowledge.detail.openWebSource') }}</a
+              >
+              <span v-else>{{ translate('knowledge.detail.missingWebUrl') }}</span>
+              {{
+                translate('knowledge.detail.crawlMetadata', {
+                  license: licenseNames[hit.licenseStatus],
+                  date: formatDateTime(hit.fetchedAt, translate('knowledge.detail.unknownTime')),
+                })
+              }}
+            </small>
+            <small v-else class="block text-xs text-muted-foreground">
+              {{ hit.location || translate('knowledge.detail.missingLocation') }}
+              {{ translate('knowledge.detail.externalVersion') }}
+              {{ hit.sourceVersionId || translate('knowledge.detail.externalSource') }}
+            </small>
+          </article>
+        </template>
+      </div>
+    </div>
   </section>
 </template>
 <script setup lang="ts">
@@ -156,9 +197,10 @@ import { translate } from './messages'
 
 import { computed, onBeforeUnmount, reactive, ref, useId, watch } from 'vue'
 import Alert from '@/components/ui/Alert.vue'
+import Badge from '@/components/ui/Badge.vue'
 import Button from '@/components/ui/Button.vue'
-import Input from '@/components/ui/Input.vue'
 import Select from '@/components/ui/Select.vue'
+import Textarea from '@/components/ui/Textarea.vue'
 import type {
   KnowledgeBase,
   Deck,
@@ -174,7 +216,7 @@ import { formatDateTime } from '../shared/format'
 import { useSession } from '../identity/session'
 import LoadMoreButton from '../ui/LoadMoreButton.vue'
 import { externalLink, licenseNames } from './source-links'
-// shown：检索页签当前是否显示；面板随工作区一起创建，第一次显示时才读取可用文稿。
+
 const props = defineProps<{ knowledge: KnowledgeBase; actions: string[]; shown: boolean }>()
 const emit = defineEmits<{ locked: [boolean] }>()
 const session = useSession()
@@ -199,7 +241,6 @@ const kindOptions: { label: string; value: SearchInput['kind'] }[] = [
     value: 'web',
   },
 ]
-// 可用文稿是否已经读到；没读到时回到页签或点“重新检索”会再读一次。
 const decksLoaded = ref(false),
   deckId = ref(''),
   query = ref(''),
@@ -217,7 +258,6 @@ const command = ref<{
   taskId?: string
   attempted?: boolean
 } | null>(null)
-// “试用检索”置灰时的原因；读取中另有可见状态。
 const searchBlock = computed(() => {
   if (command.value)
     return command.value.taskId
@@ -229,7 +269,6 @@ const searchBlock = computed(() => {
 let epoch = 0
 const ownerId = session.me?.user.id ?? ''
 const denied = (failure: unknown) => isAccessDenied(failure)
-// 检索要选一份文稿；文稿列表的读取状态独立于检索请求。
 const decks = reactive(
   useAppendList<Deck>({
     canRead: () => allowed.value,
@@ -251,7 +290,6 @@ const decks = reactive(
     },
   })
 )
-// 读取被拒：已读到的文稿和当前选择一并作废，失败说明保留。
 function forgetDecks() {
   decks.items = []
   decks.nextCursor = null
@@ -263,7 +301,6 @@ watch(
   () => {
     epoch++
     if (!allowed.value) {
-      // 权限收回时连同在途的读取一起作废。
       decks.clear()
       forgetDecks()
       command.value = null
@@ -273,7 +310,6 @@ watch(
   },
   { flush: 'sync' }
 )
-// 尚无任务身份的检索不能随切库销毁，否则未知受理只能换键重发；读取文稿和结果不占用工作区。
 watch(
   () => !!command.value && !command.value.taskId,
   (locked) => emit('locked', locked),
@@ -323,7 +359,6 @@ async function perform() {
         })
       ).data
     } catch (failure) {
-      // 首次发送且结果明确（被拒绝或没有发出）才能重新编辑；重放失败不能证明原检索没有受理。
       if (active && !replaying && !isOutcomeUnknown(failure)) command.value = null
       throw failure
     }
@@ -343,7 +378,6 @@ async function search() {
   const generation = epoch,
     actor = session.me?.user.id
   await run(async () => {
-    // 现有检索受文稿策略约束；先核对当前渠道已启用，不能暗改策略或伪造独立检索渠道。
     const policy = (
       await api.request<SourcePolicyRevision>(`/decks/${deckId.value}/source-policy`, {
         schema: 'SourcePolicyRevision',
@@ -374,7 +408,6 @@ function reset() {
   error.value = ''
   if (!decksLoaded.value) void decks.reload()
 }
-// 页签显示出来而文稿还没读到时自动读一次，不用先点按钮。
 watch(
   () => props.shown && allowed.value,
   (ready) => {
@@ -384,7 +417,6 @@ watch(
 )
 onBeforeUnmount(() => {
   active = false
-  // 检索命令只在这个面板里；面板卸载后没有可核对的请求，不能让工作区继续被它占着。
   emit('locked', false)
 })
 </script>

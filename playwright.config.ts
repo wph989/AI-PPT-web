@@ -31,6 +31,6 @@ export default defineConfig({
     command: `pnpm dev --mode e2e --port ${port} --bypass-lock`,
     env: { VITE_APP_ORIGIN: baseURL },
     url: baseURL,
-    reuseExistingServer: false,
+    reuseExistingServer: !process.env.CI,
   },
 })

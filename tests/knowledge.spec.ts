@@ -140,7 +140,7 @@ test('知识库创建丢响应原键核对、CAS草稿、焦点和三档桌面�
   await expect(editor.getByRole('alert')).toContainText('尚未确认')
   await expect(editor.getByRole('button', { name: '关闭', exact: true })).toBeDisabled()
   await editor.getByRole('button', { name: '核对知识库保存结果' }).click()
-  await expect(page.getByRole('cell', { name: /年度经营资料/ })).toBeVisible()
+  await expect(page.getByRole('heading', { name: '年度经营资料' })).toBeVisible()
   expect(creates).toBe(2)
   await page.getByLabel('界面语言').selectOption('en-US')
   await page.getByRole('button', { name: 'Edit knowledge base', exact: true }).click()
@@ -163,7 +163,6 @@ test('知识库创建丢响应原键核对、CAS草稿、焦点和三档桌面�
   await expect(detail.getByRole('status')).toContainText('已保存')
   await detail.getByLabel('知识库名称').press('Escape')
   await expect(edit).toBeFocused()
-  await page.getByRole('button', { name: '卡片', exact: true }).click()
   await page.getByRole('heading', { name: '知识库', exact: true }).click()
   await page.evaluate(() => window.scrollTo(0, 0))
   for (const width of [1440, 1920, 2560]) {

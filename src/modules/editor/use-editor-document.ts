@@ -5,7 +5,7 @@ import { diffDocumentModels } from '@aippt/protocol/diff'
 import { applyDocumentChanges } from '@aippt/protocol/operations'
 import { useSlidesStore } from '@/store'
 import { useSession } from '../identity/session'
-import { api, ApiError } from '../shared/api'
+import { ApiError } from '../shared/api'
 import { loadDocumentResources } from './document-resources'
 import { editorRecoveryStore, readEditorRecovery, removeEditorRecovery } from './editor-recovery'
 import {
@@ -24,6 +24,7 @@ import {
 
 interface EditorDocumentOptions {
   deckId: string
+  readWorkspace(): Promise<WorkspaceSnapshot>
   /** 取画布当前的画面；画布没有挂载（读取中、只读或无权限）时没有。 */
   capture(): PptistDocument | undefined
 }
@@ -34,7 +35,7 @@ interface EditorDocumentOptions {
  * 服务器上的新结果只在没有未确认编辑时才换进画布。须在组件 setup 中调用。
  */
 export function useEditorDocument(options: EditorDocumentOptions) {
-  const { deckId } = options
+  const { deckId, readWorkspace } = options
   const session = useSession(),
     ownerId = session.me!.user.id
   const slides = useSlidesStore()
@@ -243,13 +244,6 @@ export function useEditorDocument(options: EditorDocumentOptions) {
       resources.release()
     }
   }
-
-  const readWorkspace = async () =>
-    (
-      await api.request<WorkspaceSnapshot>(`/decks/${deckId}/workspace`, {
-        schema: 'WorkspaceSnapshot',
-      })
-    ).data
 
   /**
    * 服务器拒绝了访问（会话失效或权限被收回）：不能当成断网继续显示私密正文。

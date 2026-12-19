@@ -413,6 +413,18 @@ async function fixture(
   await expect(page.getByRole('region', { name: '定时定义列表', exact: true })).toBeVisible()
 }
 
+test('仅具备定时读取权限时，侧栏与快捷命令都直达定时规则', async ({ page }) => {
+  await fixture(page, async () => false, false)
+  await navigate(page, '工作台')
+  await page.getByRole('button', { name: '任务与定时', exact: true }).click()
+  await expect(page).toHaveURL(/#\/schedules$/)
+  await navigate(page, '工作台')
+  await page.keyboard.press('Control+k')
+  await page.getByRole('button', { name: '后台任务与定时自动化' }).click()
+  await expect(page).toHaveURL(/#\/schedules$/)
+  await expect(page.getByRole('region', { name: '定时定义列表', exact: true })).toBeVisible()
+})
+
 test('定时创建响应丢失重放原命令，桌面历史表格分页与DST诊断', async ({ page }, testInfo) => {
   const requests: { key: string | undefined; body: unknown }[] = []
   const occurrence = {

@@ -1,446 +1,218 @@
 <template>
-  <!-- 未登录旗舰级互联网 SaaS 产品前台：多模式创作中枢 + 1200px 全宽动态实景演播室 + 叠卡画廊 -->
-  <section v-if="!session.me" class="saas-guest-frontdoor w-full" aria-labelledby="workbench-title">
-    <!-- 第一屏：大留白昼光漫射舞台 + 三入口创作中枢（Omnibox Hub） + 全宽动态演播室 -->
-    <div class="saas-hero-backdrop border-b border-border/80 pt-10 pb-16 sm:pt-14 sm:pb-20">
-      <div class="saas-ambient-orb" aria-hidden="true" />
-      <div class="relative z-10 mx-auto max-w-[1220px] px-6 sm:px-10">
-        <!-- 居中产品主标题与主张：零冗余眉标，纯靠字重对比与呼吸感立住调性 -->
-        <header class="mx-auto max-w-[800px] text-center space-y-3.5">
+  <section
+    class="workbench-home workspace-frame py-6 sm:py-8 space-y-8"
+    aria-labelledby="workbench-title"
+  >
+    <!-- 顶部清爽工作区标题栏 -->
+    <header class="flex flex-wrap items-center justify-between gap-4">
+      <div class="space-y-1">
+        <div class="flex flex-wrap items-center gap-2.5">
           <h1
             id="workbench-title"
             tabindex="-1"
-            class="m-0 text-[2.375rem] sm:text-[3.125rem] font-extrabold tracking-[-0.036em] leading-[1.14] text-foreground focus:not(:focus-visible):outline-none text-balance"
+            class="workspace-title m-0 focus:not(:focus-visible):outline-none"
           >
-            {{ translate('workbench.createTitle') }}
+            {{
+              session.me
+                ? translate(creationExpanded ? 'workbench.createTitle' : 'workbench.library')
+                : translate('workbench.createTitle')
+            }}
           </h1>
-          <p
-            class="m-0 mx-auto max-w-[660px] text-[1rem] sm:text-[1.0625rem] leading-[1.68] text-muted-foreground text-pretty"
-          >
-            {{ translate('workbench.heroSubtitle') }}
-          </p>
-        </header>
-
-        <!-- 居中多入口创作中枢（AI 主题生成 / 文档与 PPTX 导入 / 精选母版起步） -->
-        <div ref="hubRoot" :id="creationId" class="mx-auto mt-7 max-w-[850px]">
-          <div class="flex justify-center mb-3.5">
-            <div
-              role="tablist"
-              :aria-label="translate('workbench.modeAria')"
-              class="relative isolate inline-grid grid-flow-col auto-cols-fr items-center rounded-full border border-border/85 bg-white/85 backdrop-blur-md p-1 shadow-2xs min-w-[340px] sm:min-w-[510px]"
-              :style="{
-                '--mode-count': creationModes.length,
-                '--mode-index': activeModeIndex,
-              }"
-            >
-              <span class="hub-mode-pill" aria-hidden="true" />
-              <button
-                v-for="(mode, mIdx) in creationModes"
-                :key="mode.id"
-                :id="`${creationId}-mode-tab-${mode.id}`"
-                type="button"
-                role="tab"
-                :aria-selected="guestMode === mode.id"
-                :aria-controls="`${creationId}-mode-panel-${mode.id}`"
-                :tabindex="guestMode === mode.id ? 0 : -1"
-                class="relative z-10 inline-flex min-h-8 items-center justify-center gap-1.5 rounded-full px-3.5 py-1.5 text-[0.8125rem] font-semibold transition-colors cursor-pointer truncate"
-                :class="
-                  guestMode === mode.id
-                    ? 'text-foreground'
-                    : 'text-muted-foreground hover:text-foreground'
-                "
-                @click="switchGuestMode(mode.id)"
-                @keydown="onModeKeydown($event, mIdx)"
-              >
-                <component
-                  :is="mode.icon"
-                  class="size-3.5 shrink-0 transition-colors"
-                  :class="guestMode === mode.id ? 'text-primary' : ''"
-                  aria-hidden="true"
-                />
-                <span class="truncate">{{ mode.label }}</span>
-              </button>
-            </div>
-          </div>
-
-          <!-- 模式 1（默认激活）：AI 主题与大纲指令舱，保持 TopicCreationForm 常驻挂载以保留输入态 -->
-          <section
-            v-show="guestMode === 'topic'"
-            :id="`${creationId}-mode-panel-topic`"
-            role="tabpanel"
-            :aria-labelledby="`${creationId}-mode-tab-topic`"
-            class="stage-reveal"
-          >
-            <h2 :id="`${creationId}-ai`" class="sr-only">
-              {{ translate('workbench.quickCreate') }}
-            </h2>
-            <div
-              class="saas-omnibox spotlight-surface creation-composer-card rounded-2xl"
-              @pointermove="onSpotlightMove"
-              @pointerleave="onSpotlightLeave"
-            >
-              <TopicCreationForm
-                @open="emit('open', $event)"
-                @browse-templates="emit('navigate', 'templates')"
-                @request-login="emit('requestLogin', $event)"
-              />
-            </div>
-          </section>
-
-          <!-- 模式 2：文档 / 本地 PPTX 双通道导入舱 -->
-          <section
-            v-if="guestMode === 'import'"
-            :id="`${creationId}-mode-panel-import`"
-            role="tabpanel"
-            :aria-labelledby="`${creationId}-mode-tab-import`"
-            class="stage-reveal saas-omnibox spotlight-surface rounded-2xl p-6 sm:p-7"
-            @pointermove="onSpotlightMove"
-            @pointerleave="onSpotlightLeave"
-          >
-            <div class="grid grid-cols-1 md:grid-cols-[1.15fr_0.85fr] gap-6 items-center">
-              <div class="space-y-3">
-                <div class="flex flex-wrap items-center gap-1.5">
-                  <span
-                    v-for="ext in ['.pptx', '.pdf', '.docx', '.md']"
-                    :key="ext"
-                    class="rounded-md bg-secondary px-2 py-0.5 font-mono text-[0.72rem] font-semibold text-foreground"
-                  >
-                    {{ ext }}
-                  </span>
-                </div>
-                <h2 class="m-0 text-lg font-bold tracking-tight text-foreground">
-                  {{ translate('workbench.importDropTitle') }}
-                </h2>
-                <p class="m-0 text-[0.875rem] leading-relaxed text-muted-foreground">
-                  {{ translate('workbench.importDropSubtitle') }}
-                </p>
-              </div>
-
-              <div class="flex flex-col gap-2.5 rounded-xl bg-[#f6f8fb] p-4 ring-1 ring-border/75">
-                <Button class="w-full justify-between" @click="emit('chooseImport', $event)">
-                  <span class="inline-flex items-center gap-2">
-                    <FolderUp class="size-4" aria-hidden="true" />
-                    {{ translate('workbench.importLocalAction') }}
-                  </span>
-                  <ArrowUpRight class="size-4" aria-hidden="true" />
-                </Button>
-                <Button
-                  variant="outline"
-                  class="w-full justify-between bg-white"
-                  @click="
-                    emit('requestLogin', {
-                      trigger: $event.currentTarget as HTMLElement,
-                      intentSummary: isEn
-                        ? 'Sign in to index PDF, Word, or Markdown documents into cited slides.'
-                        : '登录后即可上传 PDF / Word / Markdown 资料并按段落溯源生成幻灯片。',
-                      preservedTopic: '',
-                    })
-                  "
-                >
-                  <span class="inline-flex items-center gap-2">
-                    <FileText class="size-4 text-primary" aria-hidden="true" />
-                    {{ translate('workbench.importRagAction') }}
-                  </span>
-                  <ArrowUpRight class="size-4 text-muted-foreground" aria-hidden="true" />
-                </Button>
-              </div>
-            </div>
-          </section>
-
-          <!-- 模式 3：精选 16:9 母版起步舱 -->
-          <section
-            v-if="guestMode === 'template'"
-            :id="`${creationId}-mode-panel-template`"
-            role="tabpanel"
-            :aria-labelledby="`${creationId}-mode-tab-template`"
-            class="stage-reveal saas-omnibox spotlight-surface rounded-2xl p-6 sm:p-7 space-y-5"
-            @pointermove="onSpotlightMove"
-            @pointerleave="onSpotlightLeave"
-          >
-            <div class="flex flex-wrap items-start justify-between gap-4">
-              <div class="space-y-1 max-w-xl">
-                <h2 class="m-0 text-lg font-bold tracking-tight text-foreground">
-                  {{ translate('workbench.templateHubTitle') }}
-                </h2>
-                <p class="m-0 text-[0.84375rem] leading-relaxed text-muted-foreground">
-                  {{ translate('workbench.templateHubSubtitle') }}
-                </p>
-              </div>
-              <div class="flex flex-wrap items-center gap-2">
-                <Button size="sm" @click="emit('navigate', 'templates')">
-                  <LayoutTemplate class="size-3.5" aria-hidden="true" />
-                  {{ translate('workbench.templateHubBrowse') }}
-                </Button>
-                <Button variant="outline" size="sm" @click="emit('createBlank', $event)">
-                  {{ translate('workbench.templateHubBlank') }}
-                  <ArrowUpRight class="size-3.5" aria-hidden="true" />
-                </Button>
-              </div>
-            </div>
-
-            <div class="grid grid-cols-1 sm:grid-cols-3 gap-3.5">
-              <button
-                v-for="starter in templateStarters"
-                :key="starter.id"
-                type="button"
-                class="spring-lift group rounded-xl border border-border/85 bg-[#f7f9fc] p-3 text-left hover:border-primary/45 hover:bg-white cursor-pointer"
-                @click="emit('navigate', 'templates')"
-              >
-                <div
-                  class="aspect-[16/9] rounded-lg p-3 flex flex-col justify-between shadow-2xs ring-1 ring-black/5 deck-paper-glint overflow-hidden"
-                  :class="starter.canvasClass"
-                >
-                  <div class="flex items-center justify-between">
-                    <span class="h-1.5 w-8 rounded-full" :class="starter.accentClass" />
-                    <span class="text-[0.625rem] font-bold opacity-70 tabular-nums">16:9</span>
-                  </div>
-                  <div class="space-y-1">
-                    <div class="h-2 w-3/4 rounded-full" :class="starter.barClass" />
-                    <div class="h-1.5 w-1/2 rounded-full opacity-55" :class="starter.barClass" />
-                  </div>
-                </div>
-                <div class="mt-2.5 flex items-center justify-between gap-2">
-                  <span class="text-[0.8125rem] font-semibold text-foreground truncate">{{
-                    starter.name
-                  }}</span>
-                  <span class="text-[0.6875rem] font-medium text-primary shrink-0">{{
-                    starter.tag
-                  }}</span>
-                </div>
-              </button>
-            </div>
-          </section>
-
-          <!-- 免登录零门槛本地画布直通条：保持“空白文稿”与“导入 PPTX”唯一语义按钮始终可达 -->
-          <section
-            class="mt-4 flex flex-wrap items-center justify-center gap-x-3 gap-y-2"
-            :aria-labelledby="`${creationId}-manual-guest`"
-          >
-            <h2 :id="`${creationId}-manual-guest`" class="sr-only">
-              {{ translate('workbench.directEdit') }}
-            </h2>
-            <span class="text-[0.8125rem] text-muted-foreground">
-              {{
-                isEn ? 'Or launch local studio without sign-in:' : '或免登录直达本地画布工作室：'
-              }}
-            </span>
-
-            <button
-              type="button"
-              class="spring-lift group inline-flex items-center gap-2 rounded-full border border-border bg-card px-4 py-1.5 text-[0.8125rem] font-semibold text-foreground shadow-2xs hover:border-primary/45 hover:text-primary cursor-pointer"
-              :aria-labelledby="`${creationId}-guest-blank-label`"
-              :aria-describedby="`${creationId}-guest-blank-desc`"
-              @click="emit('createBlank', $event)"
-            >
-              <FilePlus2 class="size-3.5 text-primary" aria-hidden="true" />
-              <span :id="`${creationId}-guest-blank-label`">{{
-                translate('workbench.blankDeck')
-              }}</span>
-              <span
-                :id="`${creationId}-guest-blank-desc`"
-                class="hidden sm:inline font-normal text-muted-foreground"
-              >
-                · {{ isEn ? '16:9 Free Canvas' : '16:9 自由排版导出' }}
-              </span>
-              <ArrowUpRight
-                class="size-3.5 text-muted-foreground transition-transform group-hover:translate-x-0.5 group-hover:-translate-y-0.5 group-hover:text-primary"
-                aria-hidden="true"
-              />
-            </button>
-
-            <button
-              type="button"
-              class="spring-lift group inline-flex items-center gap-2 rounded-full border border-border bg-card px-4 py-1.5 text-[0.8125rem] font-semibold text-foreground shadow-2xs hover:border-primary/45 hover:text-primary cursor-pointer"
-              :aria-labelledby="`${creationId}-guest-import-label`"
-              :aria-describedby="`${creationId}-guest-import-desc`"
-              @click="emit('chooseImport', $event)"
-            >
-              <FolderUp class="size-3.5 text-primary" aria-hidden="true" />
-              <span :id="`${creationId}-guest-import-label`">{{
-                translate('workbench.importPptx')
-              }}</span>
-              <span
-                :id="`${creationId}-guest-import-desc`"
-                class="hidden sm:inline font-normal text-muted-foreground"
-              >
-                · {{ isEn ? 'Local .pptx Parser' : '本地解析与二次编辑' }}
-              </span>
-              <ArrowUpRight
-                class="size-3.5 text-muted-foreground transition-transform group-hover:translate-x-0.5 group-hover:-translate-y-0.5 group-hover:text-primary"
-                aria-hidden="true"
-              />
-            </button>
-          </section>
+          <Badge v-if="!session.me" tone="brand">
+            {{ translate('guest.openBadge') }}
+          </Badge>
+          <Badge v-else-if="currentWorkspace" tone="brand">
+            {{ currentWorkspace.name }}
+          </Badge>
         </div>
-
-        <!-- 1200px 全宽桌面级三栏动态实景演播室交互窗口 -->
-        <div class="mt-10 sm:mt-12">
-          <GuestProductStage @create-blank="emit('createBlank', $event)" />
-        </div>
+        <p v-if="!session.me || creationExpanded" class="m-0 text-control text-muted-foreground">
+          {{
+            isEn
+              ? 'Draft from prompts & RAG knowledge bases, or launch the 16:9 canvas studio directly.'
+              : '通过自然语言与知识库溯源生成大纲及幻灯片，或直接开启 16:9 在线画布精修导出。'
+          }}
+        </p>
       </div>
-    </div>
 
-    <!-- 第二屏：冷瓷灰画廊带 —— 多页叠卡扇形展开的公开示例文稿画廊 -->
-    <div class="bg-[#f6f8fb] border-b border-border/80 py-16 sm:py-20">
-      <div class="saas-scroll-reveal mx-auto max-w-[1220px] px-6 sm:px-10">
-        <PublicShowcaseOverview
-          @open-local="emit('openLocal', $event)"
-          @request-login="emit('requestLogin', $event)"
-        />
+      <div v-if="session.me && filtering" class="flex items-center gap-2">
+        <Button
+          :variant="creationExpanded ? 'outline' : 'default'"
+          size="sm"
+          :aria-expanded="creationExpanded"
+          :aria-controls="creationId"
+          @click="creationExpanded = !creationExpanded"
+        >
+          <ChevronUp v-if="creationExpanded" class="size-3.5" aria-hidden="true" />
+          <Plus v-else class="size-3.5" aria-hidden="true" />
+          {{ translate(creationExpanded ? 'workbench.hideCreation' : 'workbench.showCreation') }}
+        </Button>
       </div>
-    </div>
+    </header>
 
-    <!-- 第三屏：纯净白产品架构带 —— 交互式四风格版式切换器 + 动态数据流三步闭环 + 能力规格表 -->
-    <div class="bg-card py-16 sm:py-20">
-      <div class="saas-scroll-reveal mx-auto max-w-[1220px] px-6 sm:px-10">
-        <GuestCapabilityMatrix
-          @create-blank="emit('createBlank', $event)"
+    <!-- 核心创作指挥舱：AI 指令输入框 + Gamma 式四宫格快速启动矩阵 -->
+    <div v-show="!session.me || creationExpanded" :id="creationId" class="space-y-4">
+      <Card
+        class="creation-composer-card rounded-2xl border-border/90 bg-card shadow-[var(--shadow-raised)] focus-within:border-[var(--accent-teal)] focus-within:ring-[3px] focus-within:ring-[var(--accent-teal)]/12 transition-[border-color,box-shadow]"
+      >
+        <TopicCreationForm
+          @open="emit('open', $event)"
           @browse-templates="emit('navigate', 'templates')"
           @request-login="emit('requestLogin', $event)"
         />
+      </Card>
+
+      <!-- 四宫格快速入口矩阵 -->
+      <div
+        class="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4"
+        role="region"
+        :aria-label="translate('workbench.directEdit')"
+      >
+        <!-- 入口 1：空白 16:9 画布 -->
+        <button
+          type="button"
+          class="saas-surface-card spring-lift group flex items-center gap-3.5 px-4 py-3.5 text-left enabled:cursor-pointer disabled:cursor-not-allowed disabled:bg-[var(--disabled-bg)] disabled:text-[var(--disabled-text)]"
+          :disabled="!!session.me && !canCreateDeck"
+          :aria-labelledby="`${creationId}-blank-label`"
+          :aria-describedby="
+            session.me && !canCreateDeck
+              ? `${creationId}-blank-desc ${creationId}-blank-hint`
+              : `${creationId}-blank-desc`
+          "
+          @click="emit('createBlank', $event)"
+        >
+          <span
+            class="inline-flex size-9 shrink-0 items-center justify-center rounded-lg bg-secondary text-foreground transition-colors group-enabled:group-hover:bg-primary group-enabled:group-hover:text-primary-foreground"
+            aria-hidden="true"
+          >
+            <FilePlus2 class="size-4" />
+          </span>
+          <span class="min-w-0 flex-1">
+            <span
+              :id="`${creationId}-blank-label`"
+              class="block truncate text-control font-semibold text-foreground"
+            >
+              {{ translate('workbench.blankDeck') }}
+            </span>
+            <span
+              :id="`${creationId}-blank-desc`"
+              class="mt-0.5 block truncate text-[12px] text-muted-foreground"
+            >
+              {{
+                !session.me
+                  ? isEn
+                    ? 'Instant 16:9 Local Studio'
+                    : '免登录直达 16:9 本地画布'
+                  : translate('workbench.blankDeckDesc')
+              }}
+            </span>
+          </span>
+          <ArrowUpRight
+            class="size-4 shrink-0 text-muted-foreground transition-transform group-enabled:group-hover:translate-x-0.5 group-enabled:group-hover:-translate-y-0.5 group-enabled:group-hover:text-foreground"
+            aria-hidden="true"
+          />
+        </button>
+
+        <!-- 入口 2：导入本地 PPTX -->
+        <button
+          type="button"
+          class="saas-surface-card spring-lift group flex cursor-pointer items-center gap-3.5 px-4 py-3.5 text-left"
+          :aria-labelledby="`${creationId}-import-label`"
+          :aria-describedby="`${creationId}-import-desc`"
+          @click="emit('chooseImport', $event)"
+        >
+          <span
+            class="inline-flex size-9 shrink-0 items-center justify-center rounded-lg bg-secondary text-foreground transition-colors group-hover:bg-primary group-hover:text-primary-foreground"
+            aria-hidden="true"
+          >
+            <FolderUp class="size-4" />
+          </span>
+          <span class="min-w-0 flex-1">
+            <span
+              :id="`${creationId}-import-label`"
+              class="block truncate text-control font-semibold text-foreground"
+            >
+              {{ translate('workbench.importPptx') }}
+            </span>
+            <span
+              :id="`${creationId}-import-desc`"
+              class="mt-0.5 block truncate text-[12px] text-muted-foreground"
+            >
+              {{ translate('workbench.importPptxDesc') }}
+            </span>
+          </span>
+          <ArrowUpRight
+            class="size-4 shrink-0 text-muted-foreground transition-transform group-hover:translate-x-0.5 group-hover:-translate-y-0.5 group-hover:text-foreground"
+            aria-hidden="true"
+          />
+        </button>
+
+        <!-- 入口 3：资料切片与溯源 -->
+        <button
+          type="button"
+          class="saas-surface-card spring-lift group flex cursor-pointer items-center gap-3.5 px-4 py-3.5 text-left"
+          @click="emit('navigate', 'knowledge')"
+        >
+          <span
+            class="inline-flex size-9 shrink-0 items-center justify-center rounded-lg bg-[var(--accent-teal-soft)] text-[var(--accent-teal-fg)] transition-colors group-hover:bg-[var(--accent-teal)] group-hover:text-white"
+            aria-hidden="true"
+          >
+            <BookOpen class="size-4" />
+          </span>
+          <span class="min-w-0 flex-1">
+            <span class="block truncate text-control font-semibold text-foreground">
+              {{ isEn ? 'RAG Document Studio' : '资料切片与溯源' }}
+            </span>
+            <span class="mt-0.5 block truncate text-[12px] text-muted-foreground">
+              {{ isEn ? 'PDF / Word / MD indexing & RAG' : '管理 PDF / Word 切片与检索测试' }}
+            </span>
+          </span>
+          <ArrowUpRight
+            class="size-4 shrink-0 text-muted-foreground transition-transform group-hover:translate-x-0.5 group-hover:-translate-y-0.5 group-hover:text-foreground"
+            aria-hidden="true"
+          />
+        </button>
+
+        <!-- 入口 4：品牌母版画廊 -->
+        <button
+          type="button"
+          class="saas-surface-card spring-lift group flex cursor-pointer items-center gap-3.5 px-4 py-3.5 text-left"
+          @click="emit('navigate', 'templates')"
+        >
+          <span
+            class="inline-flex size-9 shrink-0 items-center justify-center rounded-lg bg-secondary text-foreground transition-colors group-hover:bg-primary group-hover:text-primary-foreground"
+            aria-hidden="true"
+          >
+            <LayoutTemplate class="size-4" />
+          </span>
+          <span class="min-w-0 flex-1">
+            <span class="block truncate text-control font-semibold text-foreground">
+              {{ isEn ? 'Brand Template Gallery' : '品牌母版画廊' }}
+            </span>
+            <span class="mt-0.5 block truncate text-[12px] text-muted-foreground">
+              {{ isEn ? '16:9 corporate layouts & slots' : '浏览与导入 16:9 标准版式槽位' }}
+            </span>
+          </span>
+          <ArrowUpRight
+            class="size-4 shrink-0 text-muted-foreground transition-transform group-hover:translate-x-0.5 group-hover:-translate-y-0.5 group-hover:text-foreground"
+            aria-hidden="true"
+          />
+        </button>
+        <p
+          v-if="session.me && !canCreateDeck"
+          :id="`${creationId}-blank-hint`"
+          class="col-span-full m-0 text-supporting text-muted-foreground"
+        >
+          {{ translate('workbench.noCreatePermission') }}
+        </p>
       </div>
     </div>
-  </section>
 
-  <!-- 已登录高密度工作台：严格保持创作指挥台与首屏可见最近文稿的高效布局 -->
-  <WorkspacePage
-    v-else
-    class="workbench-home"
-    title-id="workbench-title"
-    :title="translate(creationExpanded ? 'workbench.createTitle' : 'workbench.library')"
-    :compact="!creationExpanded"
-    aria-labelledby="workbench-title"
-  >
-    <template v-if="filtering" #actions>
-      <Button
-        :variant="creationExpanded ? 'outline' : 'default'"
-        :aria-expanded="creationExpanded"
-        :aria-controls="creationId"
-        @click="creationExpanded = !creationExpanded"
-      >
-        <ChevronUp v-if="creationExpanded" class="size-4" aria-hidden="true" />
-        <Plus v-else class="size-4" aria-hidden="true" />
-        {{ translate(creationExpanded ? 'workbench.hideCreation' : 'workbench.showCreation') }}
-      </Button>
-    </template>
-
-    <template #stage>
-      <div v-show="creationExpanded" :id="creationId" class="creation-options">
-        <section class="min-w-0 space-y-2" :aria-labelledby="`${creationId}-ai`">
-          <h2
-            :id="`${creationId}-ai`"
-            class="text-control font-semibold text-foreground flex items-center gap-2 m-0"
-          >
-            <Sparkles class="size-4 text-primary" aria-hidden="true" />
-            {{ translate('workbench.quickCreate') }}
-          </h2>
-          <Card
-            class="creation-composer-card spotlight-surface rounded-2xl border-border shadow-[var(--shadow-card)] focus-within:border-primary focus-within:ring-[3px] focus-within:ring-primary/14 transition-[border-color,box-shadow]"
-            @pointermove="onSpotlightMove"
-            @pointerleave="onSpotlightLeave"
-          >
-            <TopicCreationForm
-              @open="emit('open', $event)"
-              @browse-templates="emit('navigate', 'templates')"
-              @request-login="emit('requestLogin', $event)"
-            />
-          </Card>
-        </section>
-
-        <section class="manual-creation min-w-0" :aria-labelledby="`${creationId}-manual`">
-          <h2
-            :id="`${creationId}-manual`"
-            class="text-control font-semibold text-foreground flex items-center gap-2 m-0"
-          >
-            <Layers class="size-4 text-primary" aria-hidden="true" />
-            {{ translate('workbench.directEdit') }}
-          </h2>
-          <div class="mt-2 grid flex-1 auto-rows-fr gap-2.5">
-            <button
-              type="button"
-              class="manual-action spotlight-surface spring-lift group flex items-center gap-3.5 rounded-xl border border-border bg-card px-4 py-3 text-left enabled:hover:border-primary/50 enabled:hover:shadow-[var(--shadow-raised)] enabled:cursor-pointer disabled:cursor-not-allowed disabled:bg-[var(--disabled-bg)] disabled:text-[var(--disabled-text)]"
-              :disabled="!canCreateDeck"
-              :aria-labelledby="`${creationId}-blank-label`"
-              :aria-describedby="
-                !canCreateDeck
-                  ? `${creationId}-blank-desc ${creationId}-blank-hint`
-                  : `${creationId}-blank-desc`
-              "
-              @pointermove="onSpotlightMove"
-              @pointerleave="onSpotlightLeave"
-              @click="emit('createBlank', $event)"
-            >
-              <span
-                class="inline-flex size-10 shrink-0 items-center justify-center rounded-lg border border-border bg-secondary text-foreground transition-colors group-enabled:group-hover:border-primary group-enabled:group-hover:bg-primary group-enabled:group-hover:text-primary-foreground"
-                aria-hidden="true"
-              >
-                <FilePlus2 class="size-4.5" />
-              </span>
-              <span class="min-w-0 flex-1">
-                <span
-                  :id="`${creationId}-blank-label`"
-                  class="block text-control font-semibold text-foreground"
-                  >{{ translate('workbench.blankDeck') }}</span
-                >
-                <span
-                  :id="`${creationId}-blank-desc`"
-                  class="mt-0.5 block text-[0.75rem] leading-snug text-muted-foreground line-clamp-1"
-                >
-                  {{ translate('workbench.blankDeckDesc') }}
-                </span>
-              </span>
-              <ArrowUpRight
-                class="ml-auto size-4 shrink-0 text-muted-foreground transition-transform group-enabled:group-hover:translate-x-0.5 group-enabled:group-hover:-translate-y-0.5 group-enabled:group-hover:text-primary"
-                aria-hidden="true"
-              />
-            </button>
-
-            <button
-              type="button"
-              class="manual-action spotlight-surface spring-lift group flex items-center gap-3.5 rounded-xl border border-border bg-card px-4 py-3 text-left hover:border-primary/50 hover:shadow-[var(--shadow-raised)] cursor-pointer"
-              :aria-labelledby="`${creationId}-import-label`"
-              :aria-describedby="`${creationId}-import-desc`"
-              @pointermove="onSpotlightMove"
-              @pointerleave="onSpotlightLeave"
-              @click="emit('chooseImport', $event)"
-            >
-              <span
-                class="inline-flex size-10 shrink-0 items-center justify-center rounded-lg border border-border bg-secondary text-foreground transition-colors group-hover:border-primary group-hover:bg-primary group-hover:text-primary-foreground"
-                aria-hidden="true"
-              >
-                <FolderUp class="size-4.5" />
-              </span>
-              <span class="min-w-0 flex-1">
-                <span
-                  :id="`${creationId}-import-label`"
-                  class="block text-control font-semibold text-foreground"
-                  >{{ translate('workbench.importPptx') }}</span
-                >
-                <span
-                  :id="`${creationId}-import-desc`"
-                  class="mt-0.5 block text-[0.75rem] leading-snug text-muted-foreground line-clamp-1"
-                >
-                  {{ translate('workbench.importPptxDesc') }}
-                </span>
-              </span>
-              <ArrowUpRight
-                class="ml-auto size-4 shrink-0 text-muted-foreground transition-transform group-hover:translate-x-0.5 group-hover:-translate-y-0.5 group-hover:text-primary"
-                aria-hidden="true"
-              />
-            </button>
-          </div>
-          <p
-            v-if="!canCreateDeck"
-            :id="`${creationId}-blank-hint`"
-            class="mt-2 text-supporting text-muted-foreground m-0"
-          >
-            {{ translate('workbench.noCreatePermission') }}
-          </p>
-        </section>
-      </div>
-    </template>
-
-    <section class="library-wall recent-section space-y-10" aria-labelledby="library-title">
+    <!-- 已登录：文稿资产库；未登录：清爽单屏精选公开母版速览（无冗长营销页） -->
+    <section
+      v-if="session.me"
+      class="library-wall recent-section pt-2"
+      aria-labelledby="library-title"
+    >
       <DeckOverview
         :key="revision"
         @filter-context="setFilterContext"
@@ -448,7 +220,7 @@
         @open="(deckId, saveVersion) => emit('open', deckId, saveVersion)"
       >
         <template #heading="{ status, query }">
-          <h2 id="library-title" class="workspace-section-title">
+          <h2 id="library-title" class="workspace-section-title m-0">
             {{
               status === 'trashed'
                 ? translate('workbench.trashTitle')
@@ -462,40 +234,211 @@
         </template>
       </DeckOverview>
     </section>
-  </WorkspacePage>
+
+    <section
+      v-else
+      class="public-showcase space-y-5 border-t border-border/80 pt-6"
+      aria-labelledby="library-title"
+    >
+      <div class="flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <div class="flex items-center gap-2.5">
+            <h2 id="library-title" class="workspace-section-title m-0">
+              {{ translate('workbench.showcaseTitle') }}
+            </h2>
+            <Badge v-if="showcaseCards.length && !showcaseBusy" tone="neutral">
+              {{ translate('decks.count', { count: showcaseCards.length }) }}
+            </Badge>
+          </div>
+          <p class="m-0 mt-0.5 text-supporting text-muted-foreground">
+            {{ translate('workbench.showcaseSubtitle') }}
+          </p>
+        </div>
+        <Button variant="ghost" size="sm" :disabled="showcaseBusy" @click="loadShowcase">
+          <RefreshCw class="size-3.5" aria-hidden="true" />
+          {{ translate('decks.refresh') }}
+        </Button>
+      </div>
+
+      <div v-if="showcaseBusy" class="space-y-3">
+        <div class="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
+          <div
+            v-for="n in 3"
+            :key="n"
+            class="rounded-xl border border-border bg-card p-3.5 space-y-3"
+          >
+            <Skeleton class="aspect-video w-full rounded-lg" />
+            <Skeleton class="h-4 w-2/3" />
+            <Skeleton class="h-3 w-full" />
+          </div>
+        </div>
+        <p role="status" class="m-0 text-supporting text-muted-foreground">
+          {{ translate('workbench.showcaseLoading') }}
+        </p>
+      </div>
+
+      <Alert v-else-if="showcaseError" tone="error">
+        <div class="flex flex-wrap items-center justify-between gap-3">
+          <span>{{ showcaseError }}</span>
+          <Button variant="outline" size="sm" @click="loadShowcase">
+            {{ translate('workbench.showcaseRetry') }}
+          </Button>
+        </div>
+      </Alert>
+
+      <EmptyState
+        v-else-if="!showcaseCards.length"
+        visual="tray"
+        role="status"
+        class="catalog-empty"
+        :title="translate('workbench.showcaseEmpty')"
+        :description="translate('workbench.showcaseStart')"
+      />
+
+      <ul
+        v-else
+        class="saas-stagger-grid grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-3 list-none m-0 p-0"
+      >
+        <li
+          v-for="item in showcaseCards"
+          :key="item.deck.id"
+          class="saas-surface-card spring-lift group flex flex-col overflow-hidden"
+        >
+          <button
+            type="button"
+            class="relative w-full cursor-pointer overflow-hidden border-b border-border/75 bg-[var(--surface-stage)] p-3.5 text-left"
+            :aria-label="`${item.deck.title} · ${translate('workbench.showcaseOpenLocal')}`"
+            @pointermove="onScrubSlide($event, item)"
+            @pointerleave="resetScrubSlide(item.deck.id)"
+            @click="openShowcaseLocal(item, $event.currentTarget as HTMLElement)"
+          >
+            <div
+              class="aspect-[16/9] w-full overflow-hidden rounded-lg bg-white shadow-[var(--shadow-paper)] ring-1 ring-black/6 transition-transform duration-200 group-hover:-translate-y-0.5"
+            >
+              <ProposalPreviewSlide
+                v-if="currentSlideOf(item)"
+                :key="`${item.deck.id}-${scrubIndexOf(item)}`"
+                :slide="currentSlideOf(item)!"
+                :width="item.view.width"
+                :height="item.view.height"
+                :fit-height="true"
+              />
+            </div>
+
+            <div
+              v-if="item.view.slides.length > 1"
+              class="pointer-events-none absolute left-5 bottom-5 flex items-center gap-1 rounded-full bg-neutral-900/75 px-2 py-1 backdrop-blur-xs"
+              aria-hidden="true"
+            >
+              <span
+                v-for="(_, sIdx) in item.view.slides.slice(0, 6)"
+                :key="sIdx"
+                class="h-1 rounded-full transition-all duration-150"
+                :class="scrubIndexOf(item) === sIdx ? 'w-3.5 bg-white' : 'w-1.5 bg-white/45'"
+              />
+            </div>
+
+            <span
+              class="pointer-events-none absolute right-5 bottom-5 rounded-full bg-neutral-900/82 px-2.5 py-0.5 text-[11px] font-medium text-white tabular-nums backdrop-blur-xs"
+            >
+              {{ item.view.slides.length }}P
+            </span>
+          </button>
+
+          <div class="flex flex-1 flex-col justify-between gap-3 p-4">
+            <div class="space-y-1.5">
+              <div class="flex items-center justify-between gap-2">
+                <h3 class="m-0 line-clamp-1 text-control font-semibold text-foreground">
+                  {{ item.deck.title }}
+                </h3>
+                <Badge tone="neutral" class="shrink-0">{{ item.deck.category }}</Badge>
+              </div>
+              <p class="m-0 line-clamp-2 text-[12.5px] leading-relaxed text-muted-foreground">
+                {{ item.deck.summary }}
+              </p>
+            </div>
+
+            <div class="flex flex-wrap items-center gap-2 pt-1">
+              <Button
+                size="sm"
+                variant="secondary"
+                class="flex-1 font-semibold"
+                @click="openShowcaseLocal(item, $event.currentTarget as HTMLElement)"
+              >
+                {{ translate('workbench.showcaseOpenLocal') }}
+              </Button>
+              <Button
+                variant="ghost"
+                size="sm"
+                class="text-[var(--text-secondary)] hover:text-foreground"
+                @click="
+                  emit('requestLogin', {
+                    trigger: $event.currentTarget as HTMLElement,
+                    intentSummary: `登录后可基于“${item.deck.title}”结构发起 AI 创作并保存至云端。`,
+                    preservedTopic: showcaseTopic(item.deck),
+                  })
+                "
+              >
+                {{ translate('workbench.showcaseUseAi') }}
+              </Button>
+            </div>
+          </div>
+        </li>
+      </ul>
+    </section>
+  </section>
 </template>
 <script setup lang="ts">
-import { computed, ref, useId } from 'vue'
+import {
+  computed,
+  nextTick,
+  onBeforeUnmount,
+  onMounted,
+  reactive,
+  ref,
+  shallowRef,
+  useId,
+  watch,
+} from 'vue'
 import {
   ArrowUpRight,
+  BookOpen,
   ChevronUp,
   FilePlus2,
-  FileText,
   FolderUp,
-  Layers,
   LayoutTemplate,
   Plus,
-  Sparkles,
+  RefreshCw,
 } from '@lucide/vue'
+import type { PublicShowcaseDeck, PublicShowcaseList } from '@aippt/protocol/types'
+import Alert from '@/components/ui/Alert.vue'
+import Badge from '@/components/ui/Badge.vue'
 import Button from '@/components/ui/Button.vue'
 import Card from '@/components/ui/Card.vue'
-import { onSpotlightLeave, onSpotlightMove, runStageTransition } from '@/lib/spotlight'
-import { useLocale } from './messages'
+import EmptyState from '@/components/ui/EmptyState.vue'
+import Skeleton from '@/components/ui/Skeleton.vue'
+import ProposalPreviewSlide from '../authoring/ProposalPreviewSlide.vue'
+import { pageTexts } from '../authoring/page-text'
+import { toPptistDocument, type PptistDocument } from '../editor/pptist-adapter'
 import { useSession } from '../identity/session'
-import WorkspacePage from '../ui/WorkspacePage.vue'
+import { api } from '../shared/api'
+import type { View } from '../shared/page-location'
+import { useWorkspaceScope } from '../shell/workspace-scope'
 import DeckOverview from './DeckOverview.vue'
-import GuestCapabilityMatrix from './GuestCapabilityMatrix.vue'
-import GuestProductStage from './GuestProductStage.vue'
-import PublicShowcaseOverview from './PublicShowcaseOverview.vue'
+import { useLocale } from './messages'
 import TopicCreationForm from './TopicCreationForm.vue'
-import type { PptistDocument } from '../editor/pptist-adapter'
+
+interface ShowcaseCard {
+  deck: PublicShowcaseDeck
+  view: PptistDocument
+}
 
 defineProps<{ revision?: number }>()
 
 const emit = defineEmits<{
   createBlank: [event: MouseEvent]
   chooseImport: [event: MouseEvent]
-  navigate: [view: 'templates' | 'downloads']
+  navigate: [view: View]
   open: [deckId: string, saveVersion?: boolean]
   openLocal: [payload: { document: PptistDocument; title: string; trigger: HTMLElement | null }]
   requestLogin: [
@@ -504,73 +447,103 @@ const emit = defineEmits<{
 }>()
 
 const session = useSession()
+const { currentWorkspace } = useWorkspaceScope()
 const { locale, translate } = useLocale()
 const isEn = computed(() => locale.value === 'en-US')
 const canCreateDeck = computed(() => !!session.me?.personalActions.includes('deck.create'))
 
 const creationId = useId()
-const hubRoot = ref<HTMLElement | null>(null)
 
-type GuestMode = 'topic' | 'import' | 'template'
-const guestMode = ref<GuestMode>('topic')
+const showcaseCards = shallowRef<ShowcaseCard[]>([])
+const scrubMap = reactive<Record<string, number | undefined>>({})
+const showcaseBusy = ref(false)
+const showcaseError = ref('')
+let active = true
 
-const creationModes = computed(() => [
-  { id: 'topic' as const, label: translate('workbench.modeTopic'), icon: Sparkles },
-  { id: 'import' as const, label: translate('workbench.modeImport'), icon: FolderUp },
-  { id: 'template' as const, label: translate('workbench.modeTemplate'), icon: LayoutTemplate },
-])
+function showcaseTopic(deck: PublicShowcaseDeck) {
+  const outline = [...pageTexts(deck.document).values()]
+    .map((text) => text.trim().split('\n')[0]?.slice(0, 100))
+    .filter(Boolean)
+  return [`请参考《${deck.title}》的结构，帮我撰写一份主题演示文稿`, ...outline]
+    .join('\n')
+    .slice(0, 20000)
+}
 
-const activeModeIndex = computed(() =>
-  Math.max(
-    0,
-    creationModes.value.findIndex((item) => item.id === guestMode.value)
-  )
+function scrubIndexOf(item: ShowcaseCard) {
+  const total = item.view.slides.length
+  if (total <= 1) return 0
+  const idx = scrubMap[item.deck.id] ?? 0
+  return Math.max(0, Math.min(total - 1, idx))
+}
+
+function currentSlideOf(item: ShowcaseCard) {
+  return item.view.slides[scrubIndexOf(item)] ?? item.view.slides[0]
+}
+
+function onScrubSlide(event: PointerEvent, item: ShowcaseCard) {
+  const count = Math.min(item.view.slides.length, 6)
+  if (count <= 1) return
+  const target = event.currentTarget
+  if (!(target instanceof HTMLElement)) return
+  const rect = target.getBoundingClientRect()
+  if (rect.width <= 0) return
+  const ratio = Math.max(0, Math.min(0.999, (event.clientX - rect.left) / rect.width))
+  const nextIdx = Math.floor(ratio * count)
+  if (scrubMap[item.deck.id] !== nextIdx) {
+    scrubMap[item.deck.id] = nextIdx
+  }
+}
+
+function resetScrubSlide(deckId: string) {
+  delete scrubMap[deckId]
+}
+
+async function loadShowcase() {
+  if (session.me) return
+  showcaseBusy.value = true
+  showcaseError.value = ''
+  try {
+    const { data } = await api.request<PublicShowcaseList>('/public/showcase', {
+      schema: 'PublicShowcaseList',
+    })
+    if (!active) return
+    showcaseCards.value = data.items.map((deck) => ({
+      deck,
+      view: toPptistDocument(deck.document),
+    }))
+  } catch (failure) {
+    if (active)
+      showcaseError.value =
+        failure instanceof Error ? failure.message : translate('workbench.showcaseRetry')
+  } finally {
+    if (active) showcaseBusy.value = false
+  }
+}
+
+function openShowcaseLocal(item: ShowcaseCard, trigger: HTMLElement | null) {
+  emit('openLocal', {
+    document: JSON.parse(JSON.stringify(item.view)) as PptistDocument,
+    title: item.deck.title,
+    trigger,
+  })
+}
+
+watch(
+  () => !!session.me,
+  (signedIn) => {
+    if (!signedIn && !showcaseCards.value.length && !showcaseBusy.value) {
+      void loadShowcase()
+    }
+  }
 )
 
-const templateStarters = computed(() => [
-  {
-    id: 'cobalt',
-    name: isEn.value ? 'Executive Cobalt Briefing' : '商务电光钴蓝 · 经营汇报',
-    tag: isEn.value ? 'Strategy' : '高管复盘',
-    canvasClass: 'bg-white text-slate-900',
-    accentClass: 'bg-primary',
-    barClass: 'bg-slate-800',
-  },
-  {
-    id: 'obsidian',
-    name: isEn.value ? 'Obsidian Keynote Stage' : '曜石发布会 · 架构与产品',
-    tag: isEn.value ? 'Keynote' : '产品发布',
-    canvasClass: 'bg-[#0f172a] text-white',
-    accentClass: 'bg-sky-400',
-    barClass: 'bg-slate-100',
-  },
-  {
-    id: 'swiss',
-    name: isEn.value ? 'Swiss Consulting Grid' : '瑞士咨询极简 · 客户提案',
-    tag: isEn.value ? 'Advisory' : '商业提案',
-    canvasClass: 'bg-[#f8fafc] text-slate-900',
-    accentClass: 'bg-emerald-600',
-    barClass: 'bg-slate-800',
-  },
-])
+onMounted(() => {
+  if (!session.me) void loadShowcase()
+})
 
-function switchGuestMode(next: GuestMode) {
-  if (guestMode.value === next) return
-  runStageTransition(() => {
-    guestMode.value = next
-  }, hubRoot.value)
-}
-
-function onModeKeydown(event: KeyboardEvent, index: number) {
-  if (event.key !== 'ArrowRight' && event.key !== 'ArrowLeft') return
-  event.preventDefault()
-  const delta = event.key === 'ArrowRight' ? 1 : -1
-  const nextIndex = (index + delta + creationModes.value.length) % creationModes.value.length
-  const next = creationModes.value[nextIndex]
-  if (!next) return
-  switchGuestMode(next.id)
-  document.getElementById(`${creationId}-mode-tab-${next.id}`)?.focus()
-}
+onBeforeUnmount(() => {
+  active = false
+})
 
 const filtering = ref(false),
   creationExpanded = ref(true)
@@ -578,44 +551,12 @@ function setFilterContext(value: boolean) {
   filtering.value = value
   creationExpanded.value = !value
 }
+
+async function focusPrompt() {
+  creationExpanded.value = true
+  await nextTick()
+  document.getElementById('creation-topic')?.focus()
+}
+
+defineExpose({ focusPrompt })
 </script>
-<style scoped>
-.hub-mode-pill {
-  position: absolute;
-  inset-block: 4px;
-  inset-inline-start: 4px;
-  inline-size: calc((100% - 8px) / var(--mode-count));
-  border-radius: 999px;
-  background: var(--status-brand-bg);
-  box-shadow: inset 0 0 0 1px var(--status-brand-border);
-  translate: calc(var(--mode-index) * 100%) 0;
-  transition: translate 320ms var(--ease-spring);
-  pointer-events: none;
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .hub-mode-pill {
-    transition: none;
-  }
-}
-
-.creation-options {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(300px, 0.38fr);
-  gap: clamp(25px, 2vw, 32px);
-  margin-block-start: 1rem;
-  align-items: stretch;
-}
-.manual-creation {
-  display: flex;
-  flex-direction: column;
-}
-.manual-action {
-  min-block-size: 4.5rem;
-}
-@media (max-width: 1180px) {
-  .creation-options {
-    grid-template-columns: minmax(0, 1fr);
-  }
-}
-</style>

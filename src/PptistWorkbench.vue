@@ -13,21 +13,26 @@
       :ribbon-target="ribbonTarget"
       :disabled="disabled"
     />
-    <p v-else-if="ready">正文尚无页面，请返回会话生成页面。</p>
+    <div v-else-if="ready" class="empty-canvas-stage">
+      <div class="empty-canvas-card">
+        <strong>当前文稿尚无幻灯片页面</strong>
+        <p>可在右侧 AI 创作助手描述创作目标，或切换到顶部「大纲与简报」先行规划页面结构。</p>
+      </div>
+    </div>
     <div ref="overlays" class="pptist-overlays"></div>
   </div>
 </template>
 <script setup lang="ts">
 // 对象动画仅用于编辑时预览和放映，样式随工作台加载。
 import 'animate.css'
-import { onMounted, onBeforeUnmount, ref, watch, provide } from 'vue'
+import { inject, onMounted, onBeforeUnmount, ref, watch, provide } from 'vue'
 import { storeToRefs } from 'pinia'
 import { useMainStore, useScreenStore, useSnapshotStore, useSlidesStore } from '@/store'
 import useImport from '@/hooks/useImport'
 import { usePptistDirectives } from '@/directive'
 import type { PptistDocument } from './modules/editor/pptist-adapter'
 import { clearPptistStorage } from './utils/database'
-import { cloudEditorKey, cloudOverlayKey } from './modules/editor/pptist-context'
+import { canvasActiveKey, cloudEditorKey, cloudOverlayKey } from './modules/editor/pptist-context'
 import Editor from './views/Editor/index.vue'
 import Screen from './views/Screen/index.vue'
 const props = defineProps<{ document: PptistDocument; disabled?: boolean; local?: boolean; toolbarTarget?: string; ribbonTarget?: string; initialSlideId?: string }>()
@@ -115,7 +120,9 @@ function contextMenu(event: MouseEvent) {
   event.preventDefault()
   event.stopPropagation()
 }
+const canvasActive = inject(canvasActiveKey, null)
 function keys(event: KeyboardEvent) {
+  if (canvasActive?.value === false) return
   if ((event.ctrlKey || event.metaKey) && ['s', 'p'].includes(event.key.toLowerCase())) {
     // 云端保存与正式导出须经过确切版本，不能让上游快捷键打开活动store的本地导出。
     event.preventDefault()
@@ -167,7 +174,10 @@ defineExpose({
     if (index < 0) return false
     slidesStore.updateSlideIndex(index)
     mainStore.setActiveElementIdList(objectIds)
-    host.value?.querySelector<HTMLElement>('.canvas')?.focus()
+    // 延迟定位只更新页码和选区，保留用户已经转入的输入框焦点。
+    if (!document.activeElement?.matches('input, textarea, select, [contenteditable="true"]')) {
+      host.value?.querySelector<HTMLElement>('.canvas')?.focus()
+    }
     return true
   },
   importPptx(file: File) {
@@ -178,7 +188,32 @@ defineExpose({
 <style scoped>
 .cloud-pptist {
   height: 100%;
-  min-height: min(600px, calc(100vh - 140px));
+  min-height: 0;
+}
+.empty-canvas-stage {
+  height: 100%;
+  display: grid;
+  place-items: center;
+  padding: 32px;
+  background: var(--editor-stage);
+}
+.empty-canvas-card {
+  max-width: 420px;
+  padding: 28px 32px;
+  border-radius: 16px;
+  border: 1px dashed var(--border);
+  background: var(--card);
+  text-align: center;
+  color: var(--muted-foreground);
+  font-size: 13px;
+  line-height: 1.65;
+}
+.empty-canvas-card strong {
+  display: block;
+  margin-bottom: 6px;
+  color: var(--foreground);
+  font-size: 15px;
+  font-weight: 600;
 }
 /* 产品层接管入口及保存状态，PPTist仍负责全部画布、工具栏、缩略图和撤销交互。 */
 .cloud-pptist :deep([aria-disabled='true']) {

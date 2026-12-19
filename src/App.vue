@@ -1,6 +1,8 @@
 <template>
-  <div class="product-app min-h-dvh bg-background text-foreground">
+  <div class="product-app min-h-dvh bg-[var(--surface-app)] text-foreground">
     <ProtocolNotice />
+    <ToastViewport />
+
     <main v-if="!session.ready" class="mx-auto max-w-lg px-6 py-32 space-y-4">
       <div class="space-y-2.5">
         <Skeleton class="h-5 w-1/3" />
@@ -11,19 +13,22 @@
       <p role="status" class="text-sm text-muted-foreground">{{ translate('session.loading') }}</p>
     </main>
 
-    <ApplicationShell
+    <!-- 异步占位没有返回按钮，等工作室提供离开操作后再收起侧栏。 -->
+    <WorkspaceShell
       v-else
       :active="activeGroup"
+      :current-view="view"
       :title="currentTitle"
       :items="navItems"
       :user-name="session.me?.user.displayName ?? ''"
       :guest="!session.me"
       :login-busy="session.busy"
       :management="managementMode"
+      :task-entry-view="taskEntryView"
       :can-downloads="canDownloads"
       :busy="session.busy || preparingLogout"
       :inert="preparingLogout || undefined"
-      :editing="authoringEditing"
+      :editing="workspace === 'authoring' && !!conversationWorkspace?.requestLeave"
       @navigate="navigate"
       @intent="prefetchView"
       @sso-login="session.login"
@@ -35,9 +40,12 @@
         }
       "
       @logout="logout"
+      @open-command="openCommandPalette"
+      @change-scope="changeWorkspaceScope"
     >
       <WorkbenchHome
         v-if="workspace === 'home'"
+        ref="workbenchHome"
         :key="session.me?.user.id ?? 'guest'"
         :revision="libraryRevision"
         @choose-import="choosePptxFile"
@@ -56,7 +64,6 @@
           :deck-id="conversationDeckId"
           :save-version-request="saveVersionRequest"
           @close="navigate('home')"
-          @editing="authoringEditing = $event"
         />
       </KeepAlive>
 
@@ -74,8 +81,9 @@
       <KeepAlive>
         <KnowledgeCatalog
           v-if="workspace === 'knowledge'"
-          @compose="navigate('home')"
+          ref="knowledgeCatalog"
           :key="session.me?.user.id ?? 'guest'"
+          @compose="navigate('home')"
           @request-login="openGuestLogin"
           @sso-login="session.login"
         />
@@ -88,7 +96,6 @@
           :ai-tab="aiTab"
           :identity-tab="identityTab"
           :user-id="session.me.user.id"
-          :can-tasks-section="canTasksSection"
           :can-ai-section="canAiSection"
           :can-downloads="canDownloads"
           :can-runtime="canRuntime"
@@ -109,6 +116,22 @@
         @change="pickImport"
         @cancel="importPickerTrigger = null"
       />
+
+      <CommandPalette
+        :open="commandOpen"
+        :trigger="commandTrigger"
+        :task-entry-view="taskEntryView"
+        :can-downloads="canDownloads"
+        :can-start-deck="canStartDeck"
+        @close="commandOpen = false"
+        @logout="logout(commandTrigger)"
+        @navigate="navigate"
+        @create-blank="openBlankDeck(commandTrigger)"
+        @choose-import="choosePptxFile(commandTrigger)"
+        @focus-prompt="focusHomePrompt"
+        @change-scope="changeWorkspaceScope"
+      />
+
       <DeckCreateDialog
         v-if="session.me && createDeckOpen"
         :key="session.me.user.id"
@@ -205,7 +228,7 @@
           >
         </div>
       </Dialog>
-    </ApplicationShell>
+    </WorkspaceShell>
   </div>
 </template>
 <script setup lang="ts">
@@ -218,6 +241,7 @@ import {
   writeLocation,
 } from './modules/core/router'
 import { useSession } from './modules/identity/session'
+import { useWorkspaceScope } from './modules/shell/workspace-scope'
 import ProtocolNotice from './modules/shared/ProtocolNotice.vue'
 import { primaryWorkspaceOf, type View } from './modules/shared/page-location'
 import type { PptistDocument } from './modules/editor/pptist-adapter'
@@ -231,13 +255,14 @@ import { loadEditorWorkspace } from './modules/editor/load-editor-workspace'
 import { asyncView } from './modules/ui/async-view'
 import Alert from '@/components/ui/Alert.vue'
 import Button from '@/components/ui/Button.vue'
+import CommandPalette from '@/components/ui/CommandPalette.vue'
 import Dialog from '@/components/ui/Dialog.vue'
 import Skeleton from '@/components/ui/Skeleton.vue'
+import ToastViewport from '@/components/ui/ToastViewport.vue'
 import { useLocale } from './modules/i18n'
 import { aiViewOf, identityViewOf, isAiView, useAppNavigation } from './modules/ui/app-navigation'
 
-// 登录界面不使用账号菜单与工作区导航，取得会话后再加载其交互依赖。
-const ApplicationShell = asyncView(() => import('./modules/ui/ApplicationShell.vue'), {
+const WorkspaceShell = asyncView(() => import('./modules/shell/WorkspaceShell.vue'), {
   get label() {
     return translate('navigation.home')
   },
@@ -266,6 +291,14 @@ const AccountSecurityDialog = asyncView(
 )
 const accountSecurityOpen = ref(false)
 const accountSecurityTrigger = ref<HTMLElement | null>(null)
+const commandOpen = ref(false)
+const commandTrigger = ref<HTMLElement | null>(null)
+
+function openCommandPalette(trigger: HTMLElement | null) {
+  commandTrigger.value = trigger
+  commandOpen.value = true
+}
+
 const TemplateCatalog = asyncView(loadTemplateCatalog, {
   get label() {
     return translate('navigation.templates')
@@ -334,6 +367,7 @@ function prefetchView(target: View) {
 }
 
 const session = useSession()
+const { activeScope, setWorkspaceScope } = useWorkspaceScope()
 const { translate } = useLocale()
 const loginDialogOpen = ref(false)
 const loginDialogTrigger = ref<HTMLElement | null>(null)
@@ -343,8 +377,8 @@ const localWorkspace = ref<InstanceType<typeof LocalEditorWorkspace>>()
 const importWorkspace = ref<InstanceType<typeof PptxImportWorkspace>>()
 
 function loginFromDialog() {
-  const workspace = localWorkspace.value ?? importWorkspace.value
-  if (workspace && !workspace.preserve()) {
+  const activeLocal = localWorkspace.value ?? importWorkspace.value
+  if (activeLocal && !activeLocal.preserve()) {
     session.error = translate('guest.backupFailed')
     return
   }
@@ -373,11 +407,33 @@ function dismissGuestLogin() {
   const trigger = loginDialogTrigger.value
   void nextTick(() => trigger?.focus())
 }
+
 const view = ref<View>('home')
 const workspace = computed(() => primaryWorkspaceOf(view.value))
+const workbenchHome = ref<InstanceType<typeof WorkbenchHome>>()
+const promptRequested = ref(false)
+
+async function focusHomePrompt() {
+  if (workspace.value !== 'home') await navigate('home')
+  promptRequested.value = workspace.value === 'home'
+}
+
+// 工作台按需加载，等组件挂载后再聚焦，离开页面时取消待处理的请求。
+watch(
+  [workspace, workbenchHome, promptRequested],
+  ([current, home, requested]) => {
+    if (!requested) return
+    if (current === 'home') {
+      if (!home?.focusPrompt) return
+      void home.focusPrompt()
+    }
+    promptRequested.value = false
+  },
+  { flush: 'post' }
+)
+
 const conversationDeckId = ref<string | null>(null)
 const saveVersionRequest = ref(0)
-const authoringEditing = ref(false)
 
 watch([view, conversationDeckId], ([target, deckId]) => {
   if (target === 'authoring' && deckId && session.me?.personalActions.includes('deck.edit')) {
@@ -388,9 +444,14 @@ watch([view, conversationDeckId], ([target, deckId]) => {
 const importPicker = ref<HTMLInputElement>()
 const importPickerTrigger = ref<HTMLElement | null>(null)
 
-function choosePptxFile(trigger: Event | HTMLElement) {
+function choosePptxFile(trigger?: Event | HTMLElement | null) {
+  if (!canStartDeck.value) return
   importPickerTrigger.value =
-    trigger instanceof HTMLElement ? trigger : (trigger.currentTarget as HTMLElement)
+    trigger instanceof HTMLElement
+      ? trigger
+      : trigger
+        ? (trigger.currentTarget as HTMLElement)
+        : null
   importPicker.value?.click()
 }
 
@@ -407,9 +468,28 @@ const createTemplateVersionId = ref<string>()
 const createTemplateWorkspaceId = ref<string>()
 const libraryRevision = ref(0)
 const templateCatalog = ref<InstanceType<typeof TemplateCatalog>>()
+const knowledgeCatalog = ref<InstanceType<typeof KnowledgeCatalog>>()
 const conversationWorkspace = ref<InstanceType<typeof ConversationWorkspace>>()
 let libraryReturn: { hash: string; state: unknown } | null = null
 const canCreateDeck = computed(() => session.me?.personalActions.includes('deck.create'))
+const preparingLogout = ref(false)
+// PPTist 共用幻灯片和撤销栈，打开第二个工作区会替换正在编辑的正文。
+const canStartDeck = computed(
+  () =>
+    workspace.value !== 'authoring' &&
+    !templateCatalog.value?.previewing?.() &&
+    !localEditor.value &&
+    !pendingImportFile.value &&
+    !createDeckOpen.value &&
+    !preparingLogout.value
+)
+
+function changeWorkspaceScope(next: string) {
+  if (next === activeScope.value) return
+  if (templateCatalog.value?.requestScopeChange?.(next) === false) return
+  if (knowledgeCatalog.value?.scopeLocked) return
+  setWorkspaceScope(next)
+}
 
 function openCreateDeck(event: Event) {
   openBlankDeck(event.currentTarget as HTMLElement)
@@ -421,7 +501,8 @@ function openLocalEditor(payload: {
 }) {
   localEditor.value = payload
 }
-function openBlankDeck(trigger: HTMLElement) {
+function openBlankDeck(trigger: HTMLElement | null) {
+  if (!canStartDeck.value) return
   if (!session.me) {
     openLocalEditor({
       document: blankLocalPptistDocument(),
@@ -450,7 +531,7 @@ function deckCreated(deck: Deck) {
   else void navigate('home')
 }
 function startPptxImport(file: File, trigger: HTMLElement) {
-  if (!file.name.toLowerCase().endsWith('.pptx')) return
+  if (!canStartDeck.value || !file.name.toLowerCase().endsWith('.pptx')) return
   importTrigger.value = trigger
   pendingImportFile.value = file
 }
@@ -467,7 +548,7 @@ function cloudImportCompleted(deckId: string) {
 const {
   lastAiView,
   managementMode,
-  canTasksSection,
+  taskEntryView,
   canAiSection,
   canDownloads,
   canRuntime,
@@ -483,13 +564,13 @@ const {
 
 const navigateAi = (tab: string) => void navigate(aiViewOf(tab))
 const navigateIdentity = (tab: string) => void navigate(identityViewOf(tab))
-const preparingLogout = ref(false)
 const logoutBlocked = shallowRef<{
   deckId?: string
   message: string
   trigger: HTMLElement | null
   error?: string
 } | null>(null)
+
 async function logout(trigger: HTMLElement | null) {
   const ownerId = session.me?.user.id
   if (!ownerId || preparingLogout.value || session.busy) return
@@ -497,7 +578,7 @@ async function logout(trigger: HTMLElement | null) {
   try {
     if (
       view.value === 'authoring' &&
-      (await conversationWorkspace.value?.requestLogout()) === false
+      (await conversationWorkspace.value?.requestLogout?.()) === false
     )
       return
     const { findPendingEditorRecovery } = await import('./modules/editor/editor-recovery')
@@ -507,7 +588,6 @@ async function logout(trigger: HTMLElement | null) {
       logoutBlocked.value = { deckId, message: translate('session.pendingDraftLogout'), trigger }
       return
     }
-    // 核对和登出期间应用壳保持 inert，避免保存确认后又接收一次输入而被清理。
     await session.logout()
   } catch {
     logoutBlocked.value = { message: translate('session.draftCheckFailed'), trigger }
@@ -515,13 +595,13 @@ async function logout(trigger: HTMLElement | null) {
     preparingLogout.value = false
   }
 }
+
 async function discardDraftsAndLogout() {
   const blocked = logoutBlocked.value
   const ownerId = session.me?.user.id
   if (!blocked || !ownerId || preparingLogout.value || session.busy) return
   preparingLogout.value = true
   try {
-    // 用户明确放弃后只绕过草稿检查；沿用登出成功后的账号清理，失败时保留全部恢复记录。
     await session.logout()
     if (session.me?.user.id === ownerId)
       logoutBlocked.value = {
@@ -532,12 +612,13 @@ async function discardDraftsAndLogout() {
     preparingLogout.value = false
   }
 }
+
 function openPendingLogoutDraft() {
   const deckId = logoutBlocked.value?.deckId
   logoutBlocked.value = null
   if (!deckId) return
   if (view.value === 'authoring' && conversationDeckId.value === deckId)
-    conversationWorkspace.value?.openEditor()
+    conversationWorkspace.value?.openEditor?.()
   else openConversation(deckId)
 }
 
@@ -588,7 +669,6 @@ async function navigate(target: View) {
   if (target === 'ai' && !isAiView(view.value)) target = lastAiView.value
   if (target !== 'authoring') saveVersionRequest.value = 0
 
-  authoringEditing.value = false
   view.value = target
   if (primaryWorkspaceOf(target) === 'home' && libraryReturn) {
     window.history.pushState(libraryReturn.state, '', libraryReturn.hash)
@@ -619,14 +699,12 @@ watch(
     libraryReturn = null
     const restored = id && !previous ? readLocation() : { view: 'home' as View, deckId: null }
     view.value = restored.view
-    authoringEditing.value = false
     conversationDeckId.value = restored.deckId
     createDeckOpen.value = false
     importPickerTrigger.value = null
     saveVersionRequest.value = 0
     createTemplateVersionId.value = undefined
     createTemplateWorkspaceId.value = undefined
-    // 访客登录时保留正在编辑的同一份作品，账号退出或切换时才清理。
     if (previous) {
       pendingImportFile.value = null
       localEditor.value = null
@@ -660,7 +738,6 @@ async function restoreLocation() {
     writeLocation(view.value, null, true)
     return
   }
-  authoringEditing.value = false
   saveVersionRequest.value = 0
   if (primaryWorkspaceOf(location.view) === 'home') libraryReturn = null
   conversationDeckId.value = location.deckId

@@ -1,7 +1,7 @@
 import { unloadFixturePage, fixtureRecoveryKey, protocolResponse } from './protocol-fixture'
 import { expect, test, type Page } from '@playwright/test'
 import { publicValidator } from '@aippt/protocol/validate'
-import { navigate, openConversation } from './navigation'
+import { logoutFromStudio, navigate, openConversation } from './navigation'
 import { draftFixture, draftIds, draftNow, hash, updateDraftHashes } from './page-draft-fixture'
 
 test.afterEach(unloadFixturePage)
@@ -413,8 +413,7 @@ for (const expired of [false, true]) {
     )
     expect(result).toEqual({ isolated: [null, null, null, null], rejected: true })
     expect(await recoveryCount(page)).toBe(2)
-    await page.getByRole('button', { name: '账号菜单', exact: true }).click()
-    await page.getByRole('menuitem', { name: '退出登录', exact: true }).click()
+    await logoutFromStudio(page)
     await expect.poll(() => recoveryCount(page)).toBe(1)
     expect(
       await page.evaluate(

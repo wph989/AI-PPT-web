@@ -645,6 +645,17 @@ export const translate = createTranslator({
     'knowledge.detail.uploadRecoveryFailed':
       '本地上传记录{reason}没有读取成功。为避免重复登记，暂时不能在这个知识库上传或替换原件。',
     '· 片段': '· 片段',
+    'knowledge.guestTitle': '连接自有知识库，生成可溯源的演示文稿',
+    'knowledge.guestSubtitle':
+      '上传企业报告、技术文档或研究材料，自动完成解析分块与向量索引，让每一页结论都有明确出处。',
+    'knowledge.guestStep1Title': '多格式原件流水线',
+    'knowledge.guestStep1Desc': '支持 PDF、DOCX、PPTX 与 Markdown 多版本管理与解析状态追踪。',
+    'knowledge.guestStep2Title': '检索命中实时测试',
+    'knowledge.guestStep2Desc': '在引用前直接测试召回片段与排名，验证知识库命中质量。',
+    'knowledge.guestStep3Title': '逐页引用可核验',
+    'knowledge.guestStep3Desc': '生成文稿自动附带来源定位，原件更新后即时提示复核。',
+    'knowledge.guestLoginCta': '登录并管理知识库',
+    'knowledge.switchLocked': '当前知识库存在未完成的上传或操作，完成后可切换知识库',
   },
   'en-US': {
     'knowledge.compose': 'Create with library',
@@ -1365,6 +1376,20 @@ export const translate = createTranslator({
     'knowledge.detail.uploadRecoveryFailed':
       'Could not read the local upload record{reason}. Uploads and replacements are paused in this knowledge base to prevent duplicate records.',
     '· 片段': '· Chunk',
+    'knowledge.guestTitle': 'Connect your knowledge base for grounded presentations',
+    'knowledge.guestSubtitle':
+      'Upload reports, specs, and research documents for automatic chunking, vector indexing, and slide-level citations.',
+    'knowledge.guestStep1Title': 'Multi-format pipeline',
+    'knowledge.guestStep1Desc':
+      'Upload PDF, DOCX, PPTX, and Markdown files with versioned parsing.',
+    'knowledge.guestStep2Title': 'Live hit testing',
+    'knowledge.guestStep2Desc': 'Test recalled chunks and ranking before grounding a presentation.',
+    'knowledge.guestStep3Title': 'Verifiable slide citations',
+    'knowledge.guestStep3Desc':
+      'Track claims back to source passages and review updates automatically.',
+    'knowledge.guestLoginCta': 'Sign in to manage knowledge bases',
+    'knowledge.switchLocked':
+      'Finish the active upload or operation in the current knowledge base before switching',
   },
 })
 

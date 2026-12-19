@@ -63,11 +63,7 @@ const titles: Record<View, MessageKey> = {
   runtime: 'view.runtime',
 }
 
-/**
- * 极简日常三入口 + 角落设置后台模型：
- * 顶部日常导航只保留「工作台 / 模板库 / 知识库」；
- * 低频的任务调度、AI 配置、权限管理与下载记录全部下沉到右上角「设置与后台」。
- */
+/** 侧栏和命令面板共用入口权限，避免跳到无法切换分区的独立页面。 */
 export function useAppNavigation(view: Ref<View>) {
   const session = useSession()
   const personal = (action: string) => !!session.me?.personalActions.includes(action)
@@ -75,15 +71,11 @@ export function useAppNavigation(view: Ref<View>) {
     actions.some((action) => session.me?.platformActions.includes(action))
 
   const lastAiView = ref<AiView>('ai')
-  const lastConsoleView = ref<View>('tasks')
 
   watch(
     view,
     (value) => {
       if (isAiView(value)) lastAiView.value = value
-      if (primaryWorkspaceOf(value) === 'console' && value !== 'console') {
-        lastConsoleView.value = value
-      }
     },
     { immediate: true }
   )
@@ -104,32 +96,24 @@ export function useAppNavigation(view: Ref<View>) {
       personal('ai.read') || platform('platform.ai.read', 'platform.ai.manage', 'platform.manage')
   )
   const canAiSection = computed(() => canScopedAi.value || canPolicyAi.value)
-  const canTasksSection = computed(() => personal('task.read') || personal('schedule.read'))
+  const taskEntryView = computed(() =>
+    personal('task.read') ? 'tasks' : personal('schedule.read') ? 'schedules' : undefined
+  )
   const canDownloads = computed(() => personal('deck.read') && personal('export.read'))
 
   const aiEntryView = computed<View>(() => (canScopedAi.value ? 'ai' : 'ai-policies'))
   const consoleEntryView = computed<View>(() => {
-    if (canTasksSection.value) return personal('task.read') ? 'tasks' : 'schedules'
     if (canAiSection.value) return aiEntryView.value
-    if (canDownloads.value) return 'downloads'
     if (canRuntime.value) return 'runtime'
     return 'settings'
   })
 
   const consoleSection = computed<ConsoleSection>(() => {
-    if (view.value === 'schedules') return 'schedules'
-    if (view.value === 'tasks') return 'tasks'
-    if (view.value === 'downloads') return 'downloads'
-    if (isAiView(view.value)) return 'ai'
-    if (view.value === 'runtime') return 'runtime'
-    if (isIdentityView(view.value)) return 'identity'
-    const entry = consoleEntryView.value
-    if (entry === 'schedules') return 'schedules'
-    if (entry === 'downloads') return 'downloads'
+    const entry = view.value === 'console' ? consoleEntryView.value : view.value
     if (isAiView(entry)) return 'ai'
-    if (entry === 'runtime') return 'runtime'
-    if (isIdentityView(entry)) return 'identity'
-    return 'tasks'
+    if (entry === 'tasks' || entry === 'schedules' || entry === 'downloads' || entry === 'runtime')
+      return entry
+    return 'identity'
   })
 
   const navItems = computed<NavItem[]>(() => [
@@ -173,9 +157,8 @@ export function useAppNavigation(view: Ref<View>) {
 
   return {
     lastAiView,
-    lastConsoleView,
     managementMode,
-    canTasksSection,
+    taskEntryView,
     canAiSection,
     canScopedAi,
     canDownloads,

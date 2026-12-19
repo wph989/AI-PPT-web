@@ -54,7 +54,8 @@ async function setup(page: Page) {
       closed = false
       constructor(readonly url: string) {
         super()
-        instances.push(this)
+        // 工作室还会订阅文稿更新，任务通知与终态断言只针对任务连接。
+        if (new URL(url, location.href).pathname.includes('/tasks/')) instances.push(this)
         queueMicrotask(() => this.onopen?.(new Event('open')))
       }
       close() {
@@ -223,6 +224,7 @@ test('自然语言发送、执行结束前持续回复与工具反馈、断线�
   await input.fill('用产品资料库生成五页产品介绍PPT')
   await input.press('Shift+Enter')
   await expect(input).toHaveValue('用产品资料库生成五页产品介绍PPT\n')
+  await expect(page.getByRole('button', { name: '发送消息', exact: true })).toBeEnabled()
   await input.press('Enter')
   await expect.poll(() => f.submissions.length).toBe(1)
   expect(f.submissions[0]).toMatchObject({ intentHint: 'auto', target: { scope: 'deck' } })
@@ -312,13 +314,16 @@ test('自然语言发送、执行结束前持续回复与工具反馈、断线�
   await f.notify()
   await input.fill('继续完善这份PPT')
   await expect(page.getByRole('button', { name: '发送消息', exact: true })).toBeEnabled()
-  expect(
-    await page.evaluate(() =>
-      (
-        window as unknown as { conversationEvents: Array<{ closed: boolean }> }
-      ).conversationEvents.every((event) => event.closed)
+  // 发送入口与事件流清理分别更新，等待终态监听真正释放。
+  await expect
+    .poll(() =>
+      page.evaluate(() =>
+        (
+          window as unknown as { conversationEvents: Array<{ closed: boolean }> }
+        ).conversationEvents.every((event) => event.closed)
+      )
     )
-  ).toBe(true)
+    .toBe(true)
 })
 
 test('输入区选择知识库保存原来源规则，关闭后恢复焦点并用于自然语言创作', async ({ page }, info) => {

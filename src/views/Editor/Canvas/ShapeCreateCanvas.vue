@@ -18,7 +18,8 @@
 </template>
 
 <script lang="ts" setup>
-import { computed, onMounted, onUnmounted, ref, useTemplateRef, nextTick } from 'vue'
+import { computed, inject, onMounted, onUnmounted, ref, useTemplateRef, nextTick } from 'vue'
+import { canvasActiveKey } from '@/modules/editor/pptist-context'
 import { storeToRefs } from 'pinia'
 import { useKeyboardStore, useMainStore, useSlidesStore } from '@/store'
 import type { CreateCustomShapeData } from '@/types/edit'
@@ -176,7 +177,14 @@ const create = () => {
   close()
 }
 
+const canvasActive = inject(canvasActiveKey, null)
 const keydownListener = (e: KeyboardEvent) => {
+  // 捕获阶段早于命令面板和输入框，隐藏画布必须保留笔迹并让出按键。
+  if (canvasActive?.value === false || e.isComposing) return
+  const target = e.target instanceof Element ? e.target : null
+  if (target?.closest('input, textarea, select, button, a[href], [contenteditable="true"]')) return
+  const dialog = target?.closest('[role="dialog"], [role="alertdialog"], dialog')
+  if (dialog && !dialog.contains(shapeCanvasRef.value)) return
   const key = e.key.toUpperCase()
   if (key !== KEYS.ESC && key !== KEYS.ENTER) return
   e.preventDefault()

@@ -14,45 +14,48 @@ test.afterEach(unloadFixturePage)
       await page.setViewportSize({ width, height: 1000 })
       for (const view of ['我的演示文稿', '我的知识库']) {
         await navigate(page, view)
-        const toggle = page.getByRole('group', {
-          name: view === '我的演示文稿' ? '文稿显示方式' : '知识库显示方式',
-        })
-        const cards = toggle.getByRole('button', { name: '卡片', exact: true })
-        await cards.focus()
-        await cards.press('Enter')
-        await expect(cards).toHaveAttribute('aria-pressed', 'true')
-        await expect(cards).toBeFocused()
-        const card = page.locator('.resource-card').first()
-        await expect(card).toBeVisible()
-        const appearance = await card.evaluate((element) => {
-          const style = getComputedStyle(element)
-          const body = getComputedStyle(element.querySelector('.resource-card-body')!)
-          const grid = getComputedStyle(element.parentElement!)
-          return {
-            border: style.borderLeftWidth,
-            radius: style.borderRadius,
-            padding: body.paddingLeft,
-            gap: grid.gap,
-          }
-        })
-        expect(appearance).toEqual(
-          view === '我的演示文稿'
-            ? { border: '1px', radius: '12px', padding: '14px', gap: '20px' }
-            : { border: '1px', radius: '12px', padding: '16px', gap: '20px' }
-        )
-        const list = toggle.getByRole('button', { name: '列表', exact: true })
-        await list.focus()
-        await list.press('Space')
-        await expect(list).toHaveAttribute('aria-pressed', 'true')
-        await expect(list).toBeFocused()
-        const table = page.locator('.resource-table:visible').first()
-        await expect(
-          table
-            .getByRole('row')
-            .filter({ hasText: view === '我的演示文稿' ? deck.title : '年度经营知识库' })
-        ).toBeVisible()
-        expect(await table.evaluate((element) => getComputedStyle(element).fontSize)).toBe('15px')
-        await expect(page.locator('.cursor-pager')).toBeVisible()
+        if (view === '我的演示文稿') {
+          const toggle = page.getByRole('group', { name: '文稿显示方式' })
+          const cards = toggle.getByRole('button', { name: '卡片', exact: true })
+          await cards.focus()
+          await cards.press('Enter')
+          await expect(cards).toHaveAttribute('aria-pressed', 'true')
+          await expect(cards).toBeFocused()
+          const card = page.locator('.resource-card').first()
+          await expect(card).toBeVisible()
+          const appearance = await card.evaluate((element) => {
+            const style = getComputedStyle(element)
+            const body = getComputedStyle(element.querySelector('.resource-card-body')!)
+            const grid = getComputedStyle(element.parentElement!)
+            return {
+              border: style.borderLeftWidth,
+              radius: style.borderRadius,
+              padding: body.paddingLeft,
+              gap: grid.gap,
+            }
+          })
+          expect(appearance).toEqual({
+            border: '1px',
+            radius: '12px',
+            padding: '14px',
+            gap: '20px',
+          })
+          const list = toggle.getByRole('button', { name: '列表', exact: true })
+          await list.focus()
+          await list.press('Space')
+          await expect(list).toHaveAttribute('aria-pressed', 'true')
+          await expect(list).toBeFocused()
+          const table = page.locator('.resource-table:visible').first()
+          await expect(table.getByRole('row').filter({ hasText: deck.title })).toBeVisible()
+          expect(await table.evaluate((element) => getComputedStyle(element).fontSize)).toBe('15px')
+          await expect(page.locator('.cursor-pager')).toBeVisible()
+        } else {
+          const rail = page.getByRole('complementary', { name: '知识库', exact: true })
+          await expect(rail).toBeVisible()
+          await expect(rail.getByRole('button', { name: /年度经营知识库/ }).first()).toBeVisible()
+          await expect(page.getByRole('heading', { name: '年度经营知识库' })).toBeVisible()
+          await expect(page.locator('.cursor-pager')).toBeVisible()
+        }
         expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(
           true
         )
@@ -1224,7 +1227,7 @@ test('所有文稿卡片显示实际封面，不同比例完整呈现，失败�
   failedCover = false
   await first.getByRole('button', { name: '重试封面', exact: true }).focus()
   await page.keyboard.press('Enter')
-  await expect(page).toHaveURL(/#\/(home|library)/)
+  await expect(page).not.toHaveURL(/#\/authoring/)
   await expect(page.locator('.deck-card .proposal-canvas')).toHaveCount(3)
   for (const width of [1440, 1920, 2560]) {
     await page.setViewportSize({ width, height: 1000 })
@@ -1364,18 +1367,19 @@ test('桌面内容按比例留白，顶栏对齐且分页控件不折行', async
     await page.setViewportSize({ width, height })
     for (const view of ['工作台', '模板与布局', '我的知识库']) {
       await navigate(page, view)
-      const { right } = await checkWorkspaceFrame(page)
+      await checkWorkspaceFrame(page)
       if (view === '工作台') {
         const composer = (await page.locator('.creation-composer-card').boundingBox())!
         const manual = page.getByRole('region', { name: '直接编辑', exact: true })
         const column = (await manual.boundingBox())!
         const recent = (await page.getByRole('heading', { name: '最近文稿' }).boundingBox())!
-        expect(column.x - composer.x - composer.width).toBeGreaterThan(24)
-        expect(column.x + column.width).toBeCloseTo(right, 0)
+        expect(column.y).toBeGreaterThan(composer.y + composer.height)
+        expect(Math.abs(column.x - composer.x)).toBeLessThanOrEqual(2)
+        expect(Math.abs(column.width - composer.width)).toBeLessThanOrEqual(2)
         expect(composer.width).toBeGreaterThanOrEqual(720)
         await expect(manual.getByRole('button', { name: '空白文稿', exact: true })).toBeVisible()
         await expect(manual.getByRole('button', { name: '导入 PPTX', exact: true })).toBeVisible()
-        expect(recent.y + recent.height).toBeLessThan(height * 0.6)
+        expect(recent.y).toBeLessThan(height * 0.78)
         const input = (await page.locator('#deck-search').boundingBox())!
         const search = (await page
           .locator('.deck-search')
@@ -1384,9 +1388,10 @@ test('桌面内容按比例留白，顶栏对齐且分页控件不折行', async
         expect(Math.abs(input.y + input.height / 2 - search.y - search.height / 2)).toBeLessThan(2)
         const status = (await page.locator('.deck-status-select').boundingBox())!
         const field = (await page.locator('.deck-search .search-field').boundingBox())!
-        expect(field.width).toBe(320)
+        expect(field.width).toBeGreaterThanOrEqual(280)
+        expect(field.width).toBeLessThanOrEqual(320)
         expect(field.height).toBe(40)
-        expect(field.x - recent.x - recent.width).toBeLessThan(110)
+        expect(field.x).toBeGreaterThan(recent.x + recent.width)
         expect(search.x).toBeGreaterThanOrEqual(input.x + input.width)
         expect(search.x + search.width).toBeLessThan(field.x + field.width)
         expect(status.height).toBe(field.height)
@@ -1411,11 +1416,16 @@ test('桌面内容按比例留白，顶栏对齐且分页控件不折行', async
         await expect(field).toBeVisible()
         await expect(field).toBeEnabled()
         const bounds = await field.locator('..').boundingBox()
-        expect(bounds!.width).toBe(320)
-        expect(bounds!.height).toBe(40)
         if (library === 'templates') {
+          expect(bounds!.width).toBeGreaterThanOrEqual(280)
+          expect(bounds!.width).toBeLessThanOrEqual(320)
+          expect(bounds!.height).toBe(40)
           await expect(page.getByText('当前暂无可用模板。', { exact: true })).toBeVisible()
           await expect(page.locator('.template-browser [role="status"] svg').first()).toBeVisible()
+        } else {
+          expect(bounds!.width).toBeGreaterThanOrEqual(240)
+          expect(bounds!.width).toBeLessThanOrEqual(288)
+          expect(bounds!.height).toBeGreaterThanOrEqual(34)
         }
         await page.screenshot({
           path: info.outputPath(`${library}-${width}x${height}.png`),

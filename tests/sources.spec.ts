@@ -261,7 +261,10 @@ test('资料上传丢响应原键核对、版本与启停、撤权清屏和桌�
   })
   await page.goto('/')
   await navigate(page, '我的知识库')
-  const open = page.getByRole('button', { name: '查看资料', exact: true })
+  const open = page
+    .getByRole('complementary', { name: '知识库', exact: true })
+    .getByRole('button', { name: /年度经营知识库/ })
+    .first()
   await open.click()
   await page.getByRole('button', { name: '＋ 添加文档', exact: true }).click()
   await page.getByLabel('原件文件').setInputFiles({
@@ -288,7 +291,7 @@ test('资料上传丢响应原键核对、版本与启停、撤权清屏和桌�
   }
   await page.setViewportSize({ width: 1440, height: 1000 })
   await page.getByRole('button', { name: '关闭上传', exact: true }).click()
-  await expect(page.getByRole('button', { name: '返回知识库', exact: true })).toBeDisabled()
+  await expect(page.getByRole('button', { name: /知识库设置$/ })).toBeDisabled()
   await page.getByRole('button', { name: '核对上次请求', exact: true }).click()
   await expect.poll(() => sourceCreates).toBe(1)
   await expect(page.getByRole('button', { name: '核对上次请求', exact: true })).toBeEnabled()
@@ -296,7 +299,6 @@ test('资料上传丢响应原键核对、版本与启停、撤权清屏和桌�
   await expect(discard).toHaveCount(0)
   await page.reload()
   await navigate(page, '我的知识库')
-  await page.getByRole('button', { name: '查看资料', exact: true }).click()
   await expect(page.getByText('已恢复原件与原请求，请核对上次请求继续。')).toBeVisible()
   for (let attempt = 0; attempt < 3; attempt++) {
     await expect(page.getByLabel('原件文件')).toBeDisabled()
@@ -321,10 +323,11 @@ test('资料上传丢响应原键核对、版本与启停、撤权清屏和桌�
     await page.screenshot({ path: info.outputPath(`formal-sources-${width}.png`), fullPage: true })
   }
   revoked = true
-  await page.getByRole('button', { name: '文档', exact: true }).click()
+  await page.keyboard.press('Escape')
+  await expect(page.getByRole('heading', { name: '经营资料 · 原件版本' })).toHaveCount(0)
   await page.getByRole('button', { name: '刷新资料', exact: true }).click()
   await expect(page.getByRole('cell', { name: /经营资料 经营\.md$/ })).toHaveCount(0)
   await expect(page.getByRole('button', { name: '下载原件', exact: true })).toHaveCount(0)
-  await page.getByRole('heading', { name: '年度经营知识库 · 资料' }).press('Escape')
+  await page.getByRole('heading', { name: '年度经营知识库', exact: true }).press('Escape')
   await expect(open).toBeFocused()
 })

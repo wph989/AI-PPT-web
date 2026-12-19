@@ -1,17 +1,17 @@
 @use 'sass:color';
 
-// PPTist 的 Sass 颜色运算需要编译期值，与新版电光钴蓝与建筑级冷调灰阶令牌对齐，正文主题仍由文稿决定。
-$themeColor: #1d4ed8;
+// PPTist 编译期颜色：选区手柄与强调态统一为森林松青，中性表面对齐宣纸石白色阶。
+$themeColor: #0f766e;
 $themeHoverColor: color.adjust($themeColor, $lightness: 7%);
-$textColor: #0c111d;
-$borderColor: #e2e6ef;
-$lightGray: #f1f3f7;
+$textColor: #141413;
+$borderColor: #e3e0d8;
+$lightGray: #f2f0eb;
 
-$boxShadow: 0 8px 22px -6px rgba(12, 17, 29, 0.10), 0 2px 6px -2px rgba(12, 17, 29, 0.05);
+$boxShadow: 0 8px 22px -6px rgba(20, 20, 19, 0.11), 0 2px 6px -2px rgba(20, 20, 19, 0.05);
 
-$transitionDelay: .18s;
+$transitionDelay: .16s;
 $transitionDelayFast: .1s;
-$transitionDelaySlow: .26s;
+$transitionDelaySlow: .24s;
 
 $borderRadius: 8px;
 
