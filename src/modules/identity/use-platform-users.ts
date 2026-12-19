@@ -2,36 +2,70 @@ import { translate } from './messages'
 import { computed, reactive, ref } from 'vue'
 import type { PlatformUserStatus, PlatformUserStatusList } from '@aippt/protocol/types'
 import { api, isOutcomeUnknown } from '../shared/api'
-import { appendPage, cursorQuery } from './cursor-pages'
 import { useSession } from './session'
 import type { IdentityPage } from './use-identity-page'
 
-/** 系统账号列表与账号启停。只对有账号查看权限的账号读取，失去权限即清空。 */
 export function usePlatformUsers(page: IdentityPage) {
   const session = useSession()
   const has = (action: string) => !!session.me?.platformActions.includes(action)
-  const canRead = computed(() => has('platform.identity.read')),
-    canManage = computed(() => has('platform.identity.manage')),
-    /** 给账号分配角色，还要能读到角色目录。 */
-    canAssignRoles = computed(() => has('platform.users.manage') && has('platform.roles.manage'))
-  const items = ref<PlatformUserStatus[]>([]),
-    cursor = ref<string | null>(null)
+  const canRead = computed(() => has('platform.identity.read'))
+  const canManage = computed(() => has('platform.identity.manage'))
+  const canAssignRoles = computed(
+    () => has('platform.users.manage') && has('platform.roles.manage')
+  )
+
+  const items = ref<PlatformUserStatus[]>([])
+  const cursor = ref<string | null>(null)
+  const total = ref<number | null>(null)
+  const pageIndex = ref(0)
+  const limit = ref(10)
+  const query = ref('')
+  const status = ref('')
+  let cursors: (string | null)[] = [null]
 
   function clear() {
     items.value = []
     cursor.value = null
+    total.value = null
+    pageIndex.value = 0
+    cursors = [null]
   }
+
+  function buildQuery(from: string | null) {
+    const params = new URLSearchParams({ limit: String(limit.value) })
+    if (query.value.trim()) params.set('query', query.value.trim())
+    if (status.value) params.set('status', status.value)
+    if (from) params.set('cursor', from)
+    return `?${params}`
+  }
+
   const readPage = async (from: string | null = null) =>
     (
-      await api.request<PlatformUserStatusList>(`/platform/users${cursorQuery(from)}`, {
+      await api.request<PlatformUserStatusList>(`/platform/users${buildQuery(from)}`, {
         schema: 'PlatformUserStatusList',
       })
     ).data
+
   const readUser = (id: string) =>
     api.request<PlatformUserStatus>(`/platform/users/${id}`, { schema: 'PlatformUserStatus' })
+
   function replace(user: PlatformUserStatus) {
     items.value = items.value.map((item) => (item.id === user.id ? user : item))
   }
+
+  async function loadCurrentPage() {
+    const activeCursor = cursors[pageIndex.value] ?? null
+    const data = await readPage(activeCursor)
+    if (!data.items.length && pageIndex.value > 0) {
+      pageIndex.value = 0
+      cursors = [null]
+      return loadCurrentPage()
+    }
+    items.value = data.items
+    cursor.value = data.nextCursor
+    total.value = data.totalCount ?? null
+  }
+
   page.watchAccess({
     clear,
     async read(current) {
@@ -40,10 +74,12 @@ export function usePlatformUsers(page: IdentityPage) {
         return
       }
       try {
-        const first = await readPage()
+        const activeCursor = cursors[pageIndex.value] ?? null
+        const first = await readPage(activeCursor)
         if (!current()) return
         items.value = first.items
         cursor.value = first.nextCursor
+        total.value = first.totalCount ?? null
       } catch (failure) {
         if (current()) clear()
         throw failure
@@ -51,37 +87,56 @@ export function usePlatformUsers(page: IdentityPage) {
     },
   })
 
-  async function more() {
-    const from = cursor.value
-    if (!from) return
-    await page.run(async () => {
-      const next = await readPage(from)
-      items.value = appendPage(items.value, next.items, (user) => user.id)
-      cursor.value = next.nextCursor
-    })
+  async function search(nextQuery: string, nextStatus: string) {
+    query.value = nextQuery.trim()
+    status.value = nextStatus
+    pageIndex.value = 0
+    cursors = [null]
+    await page.run(loadCurrentPage)
   }
-  /**
-   * 启用或停用账号，提交前核对原状态与当前修订。
-   * 结果未知时不重发：留下待核对的变更，由用户先读当前状态。
-   */
+
+  async function resize(nextLimit: number) {
+    limit.value = nextLimit
+    pageIndex.value = 0
+    cursors = [null]
+    await page.run(loadCurrentPage)
+  }
+
+  async function firstPage() {
+    if (pageIndex.value === 0) return
+    pageIndex.value = 0
+    await page.run(loadCurrentPage)
+  }
+
+  async function previous() {
+    if (pageIndex.value === 0) return
+    pageIndex.value--
+    await page.run(loadCurrentPage)
+  }
+
+  async function next() {
+    if (!cursor.value) return
+    cursors[pageIndex.value + 1] = cursor.value
+    pageIndex.value++
+    await page.run(loadCurrentPage)
+  }
+
   async function toggle(user: PlatformUserStatus, reason: string) {
     if (page.uncertain || !reason) return
     await page.run(async () => {
       const latest = await readUser(user.id)
-      // 列表里的状态已经过期时让用户重新确认目标，不能把新版本和过期列表上的反向动作拼在一起提交。
       if (latest.data.status !== user.status) {
         replace(latest.data)
         throw new Error(translate('identity.accountChanged'))
       }
       if (!latest.etag) throw new Error(translate('identity.accountRevisionMissing'))
-      const status = user.status === 'active' ? 'disabled' : 'active'
+      const nextStatus = user.status === 'active' ? 'disabled' : 'active'
       let updated: PlatformUserStatus
       try {
         updated = (
           await api.request<PlatformUserStatus>(`/platform/users/${user.id}`, {
             method: 'PATCH',
-            // 原因来自管理员本次填写，不用固定文案代替。
-            body: { status, reason },
+            body: { status: nextStatus, reason },
             etag: latest.etag,
             schema: 'PlatformUserStatus',
           })
@@ -96,7 +151,7 @@ export function usePlatformUsers(page: IdentityPage) {
             async verify() {
               const now = (await readUser(user.id)).data
               replace(now)
-              if (now.status !== status) return translate('identity.accountStatusDifferent')
+              if (now.status !== nextStatus) return translate('identity.accountStatusDifferent')
               return translate('identity.accountStatusConfirmed')
             },
           }
@@ -106,6 +161,7 @@ export function usePlatformUsers(page: IdentityPage) {
       page.setNotice(() => translate('identity.accountStatusUpdated'))
     })
   }
+
   async function rename(user: PlatformUserStatus, displayName: string) {
     const trimmed = displayName.trim()
     if (page.uncertain || !trimmed) return
@@ -125,6 +181,24 @@ export function usePlatformUsers(page: IdentityPage) {
     })
   }
 
-  return reactive({ canRead, canManage, canAssignRoles, items, cursor, more, toggle, rename })
+  return reactive({
+    canRead,
+    canManage,
+    canAssignRoles,
+    items,
+    cursor,
+    total,
+    pageIndex,
+    limit,
+    query,
+    status,
+    search,
+    resize,
+    firstPage,
+    previous,
+    next,
+    toggle,
+    rename,
+  })
 }
 export type PlatformUsers = ReturnType<typeof usePlatformUsers>

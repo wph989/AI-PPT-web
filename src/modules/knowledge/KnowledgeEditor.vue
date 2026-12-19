@@ -75,40 +75,15 @@
         </FormField>
         <div v-if="knowledgeId && canManage" class="space-y-1.5">
           <FormField :id="scopeId" :label="translate('knowledge.detail.sharing')">
-            <div class="flex flex-wrap items-center gap-2">
-              <Select
-                :id="scopeId"
-                v-model="draft.scope"
-                :options="scopeOptions"
-                :disabled="busy || unknown"
-                class="min-w-[200px] flex-1"
-              />
-              <LoadMoreButton
-                v-if="session.workspaceCursor"
-                :disabled="session.busy || busy || unknown"
-                @click="session.moreWorkspaces"
-              >
-                {{ translate('knowledge.detail.moreTeams') }}
-              </LoadMoreButton>
-            </div>
+            <Select
+              :id="scopeId"
+              v-model="draft.scope"
+              :options="scopeOptions"
+              :disabled="busy || unknown"
+              class="min-w-[200px] w-full"
+            />
           </FormField>
-          <p class="text-xs text-muted-foreground">
-            {{
-              canReturnToPersonal
-                ? translate('knowledge.detail.ownerSharingHint')
-                : translate('knowledge.detail.teamSharingHint')
-            }}
-          </p>
         </div>
-        <p v-if="current" class="break-words text-xs text-muted-foreground">
-          {{
-            translate('knowledge.detail.editorResource', {
-              id: current.id,
-              revision: current.revision,
-              count: current.documentCount,
-            })
-          }}
-        </p>
         <Alert v-if="conflict" tone="warning">
           {{
             needsRefresh
@@ -155,7 +130,6 @@ import Select from '@/components/ui/Select.vue'
 import Sheet from '@/components/ui/Sheet.vue'
 import Dialog from '@/components/ui/Dialog.vue'
 import Textarea from '@/components/ui/Textarea.vue'
-import LoadMoreButton from '../ui/LoadMoreButton.vue'
 import { api, ApiError, isForbidden, isOutcomeUnknown, isAccessDenied } from '../shared/api'
 import { managesResource } from '../shared/team-admin'
 import { useSession } from '../identity/session'

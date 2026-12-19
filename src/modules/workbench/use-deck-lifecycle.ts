@@ -106,7 +106,17 @@ export function useDeckLifecycle(
 
   const versions = useAppendList<DeckVersion>({
     canRead: eligible,
-    read: (cursor) => readDeckVersions(props.deck.id, cursor),
+    async read(cursor) {
+      const merged: DeckVersion[] = []
+      let next: string | null = cursor ?? null
+      for (let pageIndex = 0; pageIndex < 10; pageIndex += 1) {
+        const page = await readDeckVersions(props.deck.id, next)
+        merged.push(...page.items)
+        next = page.nextCursor ?? null
+        if (!next) break
+      }
+      return { items: merged, nextCursor: next }
+    },
     key: (version) => version.id,
     get failureText() {
       return translate('decks.versionsReadFailed')

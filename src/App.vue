@@ -13,13 +13,15 @@
       <p role="status" class="text-sm text-muted-foreground">{{ translate('session.loading') }}</p>
     </main>
 
-    <!-- 异步占位没有返回按钮，等工作室提供离开操作后再收起侧栏。 -->
     <WorkspaceShell
       v-else
       :active="activeGroup"
       :current-view="view"
       :title="currentTitle"
       :items="navItems"
+      :settings-scope-items="settingsScopeItems"
+      :settings-platform-items="settingsPlatformItems"
+      :settings-mode="settingsMode"
       :user-name="session.me?.user.displayName ?? ''"
       :guest="!session.me"
       :login-busy="session.busy"
@@ -30,6 +32,7 @@
       :inert="preparingLogout || undefined"
       :editing="workspace === 'authoring' && !!conversationWorkspace?.requestLeave"
       @navigate="navigate"
+      @back-workspace="navigate(lastWorkspaceView)"
       @intent="prefetchView"
       @sso-login="session.login"
       @request-login="openGuestLogin({ trigger: $event, intentSummary: '', preservedTopic: '' })"
@@ -89,22 +92,54 @@
         />
       </KeepAlive>
 
+      <!-- 交付与任务：全宽无嵌套直达视图 -->
+      <section
+        v-if="session.me && (view === 'tasks' || view === 'schedules')"
+        class="tasks-hub flex flex-1 flex-col min-h-0"
+        aria-labelledby="tasks-hub-title"
+      >
+        <WorkspaceTopbar id="tasks-hub-title" :title="translate('console.tasksTab')">
+          <template v-if="taskViews.length > 1" #actions>
+            <ToggleGroup
+              :model-value="view"
+              :items="taskViews"
+              :label="translate('console.taskViews')"
+              @update:model-value="navigate($event as View)"
+            />
+          </template>
+        </WorkspaceTopbar>
+        <div class="workspace-frame py-5 flex-1">
+          <TaskCenter v-if="view === 'tasks'" @open-deck="openConversation" />
+          <KeepAlive>
+            <ScheduleCenter v-if="view === 'schedules'" />
+          </KeepAlive>
+        </div>
+      </section>
+
       <KeepAlive>
-        <SystemConsole
-          v-if="session.me && workspace === 'console'"
-          :section="consoleSection"
-          :ai-tab="aiTab"
-          :identity-tab="identityTab"
-          :user-id="session.me.user.id"
-          :can-ai-section="canAiSection"
-          :can-downloads="canDownloads"
-          :can-runtime="canRuntime"
-          :ai-entry-view="aiEntryView"
-          @navigate="navigate"
-          @navigate-ai="navigateAi"
-          @navigate-identity="navigateIdentity"
-          @open-deck="openConversation"
+        <DownloadRecords v-if="session.me && view === 'downloads'" @back="navigate('home')" />
+      </KeepAlive>
+
+      <!-- 设置态全宽直达视图（无二级侧栏） -->
+      <KeepAlive>
+        <AiManagement
+          v-if="session.me && isAiView(view) && canAiSection"
+          :view="aiTab"
+          @navigate="navigateAi"
         />
+      </KeepAlive>
+
+      <KeepAlive>
+        <IdentitySettings
+          v-if="session.me && isIdentityView(view)"
+          :key="session.me.user.id"
+          :view="identityTab"
+          @navigate="navigateIdentity"
+        />
+      </KeepAlive>
+
+      <KeepAlive>
+        <RuntimeSettings v-if="session.me && view === 'runtime' && canRuntime" />
       </KeepAlive>
 
       <input
@@ -253,14 +288,22 @@ import type { Deck } from '@aippt/protocol/types'
 import { rememberDeckCover } from './modules/ui/deck-entry-motion'
 import { loadEditorWorkspace } from './modules/editor/load-editor-workspace'
 import { asyncView } from './modules/ui/async-view'
+import WorkspaceTopbar from './modules/ui/WorkspaceTopbar.vue'
 import Alert from '@/components/ui/Alert.vue'
 import Button from '@/components/ui/Button.vue'
 import CommandPalette from '@/components/ui/CommandPalette.vue'
 import Dialog from '@/components/ui/Dialog.vue'
 import Skeleton from '@/components/ui/Skeleton.vue'
 import ToastViewport from '@/components/ui/ToastViewport.vue'
+import ToggleGroup from '@/components/ui/ToggleGroup.vue'
 import { useLocale } from './modules/i18n'
-import { aiViewOf, identityViewOf, isAiView, useAppNavigation } from './modules/ui/app-navigation'
+import {
+  aiViewOf,
+  identityViewOf,
+  isAiView,
+  isIdentityView,
+  useAppNavigation,
+} from './modules/ui/app-navigation'
 
 const WorkspaceShell = asyncView(() => import('./modules/shell/WorkspaceShell.vue'), {
   get label() {
@@ -270,7 +313,13 @@ const WorkspaceShell = asyncView(() => import('./modules/shell/WorkspaceShell.vu
 
 const loadTemplateCatalog = () => import('./modules/templates/TemplateCatalog.vue')
 const loadKnowledgeCatalog = () => import('./modules/knowledge/KnowledgeCatalog.vue')
-const loadSystemConsole = () => import('./modules/console/SystemConsole.vue')
+const loadTaskCenter = () => import('./modules/tasks/TaskCenter.vue')
+const loadScheduleCenter = () => import('./modules/tasks/ScheduleCenter.vue')
+const loadDownloadRecords = () => import('./modules/exports/DownloadRecords.vue')
+const loadAiManagement = () => import('./modules/settings/AiManagement.vue')
+const loadIdentitySettings = () => import('./modules/identity/IdentitySettings.vue')
+const loadRuntimeSettings = () => import('./modules/settings/RuntimeSettings.vue')
+
 const WorkbenchHome = asyncView(() => import('./modules/workbench/WorkbenchHome.vue'), {
   get label() {
     return translate('navigation.home')
@@ -309,11 +358,37 @@ const KnowledgeCatalog = asyncView(loadKnowledgeCatalog, {
     return translate('navigation.knowledge')
   },
 })
-const SystemConsole = asyncView(loadSystemConsole, {
+const TaskCenter = asyncView(loadTaskCenter, {
   get label() {
-    return translate('navigation.settingsAndAdmin')
+    return translate('console.tasks')
   },
 })
+const ScheduleCenter = asyncView(loadScheduleCenter, {
+  get label() {
+    return translate('console.schedules')
+  },
+})
+const DownloadRecords = asyncView(loadDownloadRecords, {
+  get label() {
+    return translate('console.downloads')
+  },
+})
+const AiManagement = asyncView(loadAiManagement, {
+  get label() {
+    return translate('console.ai')
+  },
+})
+const IdentitySettings = asyncView(loadIdentitySettings, {
+  get label() {
+    return translate('console.identity')
+  },
+})
+const RuntimeSettings = asyncView(loadRuntimeSettings, {
+  get label() {
+    return translate('console.runtime')
+  },
+})
+
 const ConversationWorkspace = asyncView(
   () => import('./modules/authoring/ConversationWorkspace.vue'),
   {
@@ -354,13 +429,21 @@ const viewLoaders: Partial<Record<View, () => Promise<unknown>>> = {
   templates: loadTemplateCatalog,
   knowledge: loadKnowledgeCatalog,
   assets: loadKnowledgeCatalog,
-  downloads: loadSystemConsole,
-  console: loadSystemConsole,
-  tasks: loadSystemConsole,
-  schedules: loadSystemConsole,
-  runtime: loadSystemConsole,
-  ai: loadSystemConsole,
-  settings: loadSystemConsole,
+  downloads: loadDownloadRecords,
+  tasks: loadTaskCenter,
+  schedules: loadScheduleCenter,
+  runtime: loadRuntimeSettings,
+  ai: loadAiManagement,
+  'ai-models': loadAiManagement,
+  'ai-features': loadAiManagement,
+  'ai-logs': loadAiManagement,
+  'ai-policies': loadAiManagement,
+  'ai-budgets': loadAiManagement,
+  console: loadAiManagement,
+  settings: loadIdentitySettings,
+  'settings-users': loadIdentitySettings,
+  'settings-roles': loadIdentitySettings,
+  'settings-security': loadIdentitySettings,
 }
 function prefetchView(target: View) {
   void viewLoaders[target]?.().catch(() => {})
@@ -375,6 +458,13 @@ const loginIntentSummary = ref('')
 const loginPreservedTopic = ref('')
 const localWorkspace = ref<InstanceType<typeof LocalEditorWorkspace>>()
 const importWorkspace = ref<InstanceType<typeof PptxImportWorkspace>>()
+
+const canTaskRead = computed(() => !!session.me?.personalActions.includes('task.read'))
+const canScheduleRead = computed(() => !!session.me?.personalActions.includes('schedule.read'))
+const taskViews = computed(() => [
+  ...(canTaskRead.value ? [{ value: 'tasks', label: translate('console.tasks') }] : []),
+  ...(canScheduleRead.value ? [{ value: 'schedules', label: translate('console.schedules') }] : []),
+])
 
 function loginFromDialog() {
   const activeLocal = localWorkspace.value ?? importWorkspace.value
@@ -418,7 +508,6 @@ async function focusHomePrompt() {
   promptRequested.value = workspace.value === 'home'
 }
 
-// 工作台按需加载，等组件挂载后再聚焦，离开页面时取消待处理的请求。
 watch(
   [workspace, workbenchHome, promptRequested],
   ([current, home, requested]) => {
@@ -473,7 +562,6 @@ const conversationWorkspace = ref<InstanceType<typeof ConversationWorkspace>>()
 let libraryReturn: { hash: string; state: unknown } | null = null
 const canCreateDeck = computed(() => session.me?.personalActions.includes('deck.create'))
 const preparingLogout = ref(false)
-// PPTist 共用幻灯片和撤销栈，打开第二个工作区会替换正在编辑的正文。
 const canStartDeck = computed(
   () =>
     workspace.value !== 'authoring' &&
@@ -547,15 +635,17 @@ function cloudImportCompleted(deckId: string) {
 
 const {
   lastAiView,
+  lastWorkspaceView,
+  settingsMode,
   managementMode,
   taskEntryView,
   canAiSection,
   canDownloads,
   canRuntime,
-  aiEntryView,
   consoleEntryView,
-  consoleSection,
   navItems,
+  settingsScopeItems,
+  settingsPlatformItems,
   activeGroup,
   currentTitle,
   aiTab,
@@ -666,7 +756,8 @@ async function navigate(target: View) {
 
   if (target === 'assets') target = 'knowledge'
   if (target === 'console') target = consoleEntryView.value
-  if (target === 'ai' && !isAiView(view.value)) target = lastAiView.value
+  if (target === 'ai' && !isAiView(view.value) && lastAiView.value === 'ai-models')
+    target = 'ai-models'
   if (target !== 'authoring') saveVersionRequest.value = 0
 
   view.value = target
@@ -698,7 +789,7 @@ watch(
     logoutBlocked.value = null
     libraryReturn = null
     const restored = id && !previous ? readLocation() : { view: 'home' as View, deckId: null }
-    view.value = restored.view
+    view.value = restored.view === 'console' ? consoleEntryView.value : restored.view
     conversationDeckId.value = restored.deckId
     createDeckOpen.value = false
     importPickerTrigger.value = null
@@ -741,7 +832,7 @@ async function restoreLocation() {
   saveVersionRequest.value = 0
   if (primaryWorkspaceOf(location.view) === 'home') libraryReturn = null
   conversationDeckId.value = location.deckId
-  view.value = location.view
+  view.value = location.view === 'console' ? consoleEntryView.value : location.view
 }
 
 watch(

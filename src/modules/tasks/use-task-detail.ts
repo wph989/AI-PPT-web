@@ -48,15 +48,18 @@ export function useTaskDetail(options: TaskDetailOptions) {
     },
     dropOnFailure: isAccessDenied,
     async read(cursor) {
-      const page = (
-        await api.request<TaskStepList>(
-          `/tasks/${id}/steps${cursor ? `?cursor=${encodeURIComponent(cursor)}` : ''}`,
-          { schema: 'TaskStepList' }
-        )
-      ).data
-      if (page.items.some((step) => step.taskId !== id))
-        throw new Error(translate('task.message.stepTaskMismatch'))
-      return page
+      const merged: TaskStep[] = []
+      let next: string | null = cursor ?? null
+      for (let pageIndex = 0; pageIndex < 10; pageIndex += 1) {
+        const path = `/tasks/${id}/steps${next ? `?cursor=${encodeURIComponent(next)}` : ''}`
+        const page = (await api.request<TaskStepList>(path, { schema: 'TaskStepList' })).data
+        if (page.items.some((step) => step.taskId !== id))
+          throw new Error(translate('task.message.stepTaskMismatch'))
+        merged.push(...page.items)
+        next = page.nextCursor ?? null
+        if (!next) break
+      }
+      return { items: merged, nextCursor: next }
     },
   })
 

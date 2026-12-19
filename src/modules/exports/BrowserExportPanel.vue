@@ -64,13 +64,6 @@
         <Button variant="outline" size="sm" :disabled="model.busy" @click="model.reloadVersions">
           {{ translate('exports.refreshVersions') }}
         </Button>
-        <LoadMoreButton
-          v-if="model.hasMoreVersions"
-          :disabled="model.busy"
-          @click="model.moreVersions"
-        >
-          {{ translate('exports.moreVersions') }}
-        </LoadMoreButton>
         <Button
           size="sm"
           :disabled="model.busy || !model.selected"
@@ -201,7 +194,6 @@ import Alert from '@/components/ui/Alert.vue'
 import Button from '@/components/ui/Button.vue'
 import Select from '@/components/ui/Select.vue'
 import { cn } from '@/lib/utils'
-import LoadMoreButton from '../ui/LoadMoreButton.vue'
 import { useBrowserExport } from './use-browser-export'
 
 const props = defineProps<{ deck: Deck }>()

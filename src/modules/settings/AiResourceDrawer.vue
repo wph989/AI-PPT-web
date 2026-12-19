@@ -10,7 +10,7 @@
   >
     <template #header>
       <header
-        class="flex shrink-0 items-center justify-between gap-4 border-b border-border bg-white/88 px-6 py-4 backdrop-blur-xl backdrop-saturate-180"
+        class="flex shrink-0 items-center justify-between gap-4 border-b border-border bg-card px-5 py-3.5"
       >
         <DialogTitle
           :id="titleId"

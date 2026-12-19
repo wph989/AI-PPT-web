@@ -1,57 +1,94 @@
 <template>
   <footer
-    v-if="count > 0 || page > 1 || hasNext"
-    class="cursor-pager flex flex-wrap items-center justify-end gap-x-6 gap-y-3 border-t border-border pt-4 text-sm text-muted-foreground"
+    v-if="count > 0 || page > 1 || hasNext || (total ?? 0) > 0"
+    class="cursor-pager flex flex-wrap items-center justify-between gap-x-6 gap-y-2.5 border-t border-border pt-3.5 text-supporting text-muted-foreground"
   >
-    <span class="cursor-pager-summary tabular-nums">
-      {{ translate('pager.page', { page }) }} ·
-      {{
-        total === null || total === undefined
-          ? translate('pager.count', { count })
-          : translate('pager.total', { total })
-      }}
-    </span>
-    <div class="cursor-pager-actions flex items-center gap-2.5 whitespace-nowrap">
-      <label :for="id" class="text-supporting font-medium text-muted-foreground">{{
-        translate('pager.perPage')
-      }}</label>
-      <Select
-        :id="id"
-        :model-value="String(size)"
-        :disabled="disabled"
-        :options="pageSizeOptions"
-        :aria-label="translate('pager.pageSize')"
-        size="sm"
-        class="w-28"
-        @update:model-value="changeSize"
-      />
-      <Button
-        ref="previousButton"
-        variant="outline"
-        size="sm"
-        :disabled="disabled || page <= 1"
-        @click="move('previous')"
+    <div class="cursor-pager-summary flex items-center gap-2 tabular-nums">
+      <span
+        v-if="selectedCount !== undefined && selectedCount > 0"
+        class="font-medium text-foreground"
       >
-        <ArrowLeft class="size-3.5" aria-hidden="true" />
-        {{ translate('pager.previous') }}
-      </Button>
-      <Button
-        ref="nextButton"
-        variant="outline"
-        size="sm"
-        :disabled="disabled || !hasNext"
-        @click="move('next')"
-      >
-        {{ translate('pager.next') }}
-        <ArrowRight class="size-3.5" aria-hidden="true" />
-      </Button>
+        {{ isEn ? `${selectedCount} selected ·` : `已选 ${selectedCount} 项 ·` }}
+      </span>
+      <span>
+        {{
+          total !== null && total !== undefined
+            ? translate('pager.total', { total })
+            : translate('pager.count', { count })
+        }}
+      </span>
+    </div>
+
+    <div class="cursor-pager-actions flex flex-wrap items-center gap-3 whitespace-nowrap">
+      <div class="flex items-center gap-2">
+        <label :for="id" class="text-supporting font-medium text-muted-foreground">{{
+          translate('pager.perPage')
+        }}</label>
+        <Select
+          :id="id"
+          :model-value="String(size)"
+          :disabled="disabled"
+          :options="pageSizeOptions"
+          :aria-label="translate('pager.pageSize')"
+          size="sm"
+          class="w-[92px]"
+          @update:model-value="changeSize"
+        />
+      </div>
+
+      <span class="min-w-[72px] text-center font-medium text-foreground tabular-nums">
+        <template v-if="totalPages !== null">
+          {{ isEn ? `Page ${page} of ${totalPages}` : `第 ${page} / ${totalPages} 页` }}
+        </template>
+        <template v-else>
+          {{ translate('pager.page', { page }) }}
+        </template>
+      </span>
+
+      <div class="flex items-center gap-1">
+        <Button
+          v-if="hasFirstListener"
+          variant="outline"
+          size="icon-sm"
+          :aria-label="isEn ? 'First page' : '第一页'"
+          :title="isEn ? 'First page' : '第一页'"
+          :disabled="disabled || page <= 1"
+          @click="emit('first')"
+        >
+          <ChevronsLeft class="size-3.5" aria-hidden="true" />
+        </Button>
+        <Button
+          ref="previousButton"
+          variant="outline"
+          size="sm"
+          class="h-8 px-2.5"
+          :aria-label="translate('pager.previous')"
+          :disabled="disabled || page <= 1"
+          @click="move('previous')"
+        >
+          <ChevronLeft class="size-3.5" aria-hidden="true" />
+          <span>{{ translate('pager.previous') }}</span>
+        </Button>
+        <Button
+          ref="nextButton"
+          variant="outline"
+          size="sm"
+          class="h-8 px-2.5"
+          :aria-label="translate('pager.next')"
+          :disabled="disabled || !hasNext"
+          @click="move('next')"
+        >
+          <span>{{ translate('pager.next') }}</span>
+          <ChevronRight class="size-3.5" aria-hidden="true" />
+        </Button>
+      </div>
     </div>
   </footer>
 </template>
 <script setup lang="ts">
-import { computed, nextTick, ref, watch } from 'vue'
-import { translate } from '../i18n'
-import { ArrowLeft, ArrowRight } from '@lucide/vue'
+import { computed, getCurrentInstance, nextTick, ref, watch } from 'vue'
+import { useLocale } from '../i18n'
+import { ChevronLeft, ChevronRight, ChevronsLeft } from '@lucide/vue'
 import Button from '@/components/ui/Button.vue'
 import Select from '@/components/ui/Select.vue'
 
@@ -60,18 +97,29 @@ const props = defineProps<{
   page: number
   count: number
   total?: number | null
+  selectedCount?: number
   size: number
   hasNext: boolean
   disabled?: boolean
 }>()
 
-// API 的游标只支持相邻翻页，不能把组件库的任意跳页伪装成已支持能力。
 const emit = defineEmits<{
+  first: []
   previous: []
   next: []
   size: [value: number]
   'update:size': [value: number]
 }>()
+
+const { locale, translate } = useLocale()
+const isEn = computed(() => locale.value === 'en-US')
+const instance = getCurrentInstance()
+const hasFirstListener = computed(() => Boolean(instance?.vnode.props?.onFirst))
+
+const totalPages = computed(() => {
+  if (props.total === null || props.total === undefined) return null
+  return Math.max(1, Math.ceil(props.total / Math.max(1, props.size)))
+})
 
 const pageSizeOptions = computed(() =>
   [10, 20, 50].map((size) => ({

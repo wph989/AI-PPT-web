@@ -216,7 +216,7 @@ importers:
 packages:
 
   '@aippt/protocol@file:vendor/aippt-protocol-0.5.4.tgz':
-    resolution: {integrity: sha512-4UqrczSF1k3DWgFNRfEAvppDAJYs90RYGBuNKakSlP+205zUTrZLOCuS5KnJNqiWRbNDMqNC4shQpLWFpVl3ZQ==, tarball: file:vendor/aippt-protocol-0.5.4.tgz}
+    resolution: {integrity: sha512-O8wPt8JwDERdsMawhjP4c9LXt3DXAqEb6ky2ebhkXlIA7x+zn8gVvgZ2pSKhy66fqdbipQEBPOWyk4rgeyQKzA==, tarball: file:vendor/aippt-protocol-0.5.4.tgz}
     version: 0.5.4
 
   '@antfu/install-pkg@1.1.0':

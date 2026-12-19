@@ -26,9 +26,6 @@
         >
           {{ translate('查询模型') }}
         </Button>
-        <LoadMoreButton v-if="nextCursor" :disabled="disabled || busy" @click="more">
-          {{ translate('读取更多模型') }}
-        </LoadMoreButton>
       </div>
     </div>
 
@@ -80,7 +77,6 @@ import Input from '@/components/ui/Input.vue'
 import Select from '@/components/ui/Select.vue'
 import { api } from '../shared/api'
 import { useAppendList } from '../shared/cursor-list'
-import LoadMoreButton from '../ui/LoadMoreButton.vue'
 
 /** 给功能挑候选模型：按名称查询当前范围里配置可用的模型，选一个加到候选末尾。 */
 const props = defineProps<{
@@ -107,7 +103,6 @@ const {
   error,
   nextCursor,
   reload,
-  more,
   clear,
 } = useAppendList<AiModel>({
   canRead: () => true,
@@ -119,7 +114,7 @@ const {
     const params = new URLSearchParams({
       kind: props.kind,
       availability: 'available',
-      limit: '20',
+      limit: '100',
       ...(submitted.value ? { query: submitted.value } : {}),
     })
     if (cursor) params.set('cursor', cursor)

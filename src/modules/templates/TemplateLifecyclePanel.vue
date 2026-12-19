@@ -53,13 +53,15 @@
         >
           {{ translate('templates.detail.saveSharing') }}
         </Button>
-        <LoadMoreButton
+        <Button
           v-if="session.workspaceCursor"
+          variant="ghost"
+          size="sm"
           :disabled="session.busy || busy || !!pending"
           @click="session.moreWorkspaces"
         >
           {{ translate('templates.detail.moreTeams') }}
-        </LoadMoreButton>
+        </Button>
         <Button
           variant="outline"
           size="sm"
@@ -141,7 +143,6 @@ import Input from '@/components/ui/Input.vue'
 import Select from '@/components/ui/Select.vue'
 import { useSession } from '../identity/session'
 import { api, isAccessDenied, isForbidden, isOutcomeUnknown } from '../shared/api'
-import LoadMoreButton from '../ui/LoadMoreButton.vue'
 
 /**
  * 模板本身的管理操作：改名、调整共享范围、停用、重新启用、删除、从发布版建立新草稿。

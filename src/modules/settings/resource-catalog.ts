@@ -12,6 +12,7 @@ export interface ResourceCatalog<Item, Mode extends string> {
   readonly limit: number
   readonly nextCursor: string | null
   readonly pageIndex: number
+  readonly total: number | null
   /** 当前带着搜索词或筛选条件。 */
   readonly filtered: boolean
   readonly editorOpen: boolean
@@ -21,10 +22,11 @@ export interface ResourceCatalog<Item, Mode extends string> {
   load(): Promise<void>
   resetPage(): void
   resize(limit: number): void
+  first(): void
   previous(): void
   next(): void
   search(): void
-  open(id: string | null, event: Event, mode?: Mode): void
+  open(id: string | null, origin: Event | HTMLElement | null, mode?: Mode): void
   close(): Promise<void>
   /** 编辑器里的内容已经保存或删除。 */
   changed(): void
@@ -70,7 +72,7 @@ export function useResourceCatalog<Item extends { id: string }, Mode extends str
       if (cursor) params.set('cursor', cursor)
       const workspaceId = options.workspaceId()
       return (
-        await api.request<{ items: Item[]; nextCursor: string | null }>(
+        await api.request<{ items: Item[]; nextCursor: string | null; totalCount?: number | null }>(
           `${options.path}?${params}`,
           { schema: options.schema, ...(workspaceId ? { workspaceId } : {}) }
         )
@@ -87,9 +89,13 @@ export function useResourceCatalog<Item extends { id: string }, Mode extends str
     list.limit.value = limit
     list.resetPage()
   }
-  function open(id: string | null, event: Event, mode: Mode = options.defaultMode) {
+  function open(
+    id: string | null,
+    origin: Event | HTMLElement | null,
+    mode: Mode = options.defaultMode
+  ) {
     if (editorOpen.value) return
-    trigger = event.currentTarget as HTMLElement
+    trigger = origin instanceof Event ? (origin.currentTarget as HTMLElement | null) : origin
     editingId.value = id
     editorMode.value = mode
     editorOpen.value = true
@@ -147,6 +153,7 @@ export function useResourceCatalog<Item extends { id: string }, Mode extends str
     limit: list.limit,
     nextCursor: list.nextCursor,
     pageIndex: list.pageIndex,
+    total: list.total,
     filtered,
     editorOpen,
     editingId,
@@ -154,6 +161,7 @@ export function useResourceCatalog<Item extends { id: string }, Mode extends str
     load: list.load,
     resetPage: list.resetPage,
     resize,
+    first: list.first,
     previous: list.previous,
     next: list.next,
     search,

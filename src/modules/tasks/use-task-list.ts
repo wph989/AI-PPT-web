@@ -88,6 +88,7 @@ export function useTaskList(canRead: () => boolean) {
     resize,
     replace,
     refresh: list.load,
+    first: list.first,
     previous: list.previous,
     next: list.next,
   })

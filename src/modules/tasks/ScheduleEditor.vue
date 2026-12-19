@@ -85,9 +85,6 @@
                   class="w-full"
                 />
               </FormField>
-              <LoadMoreButton v-if="decks.nextCursor" :disabled="decks.busy" @click="decks.more">{{
-                translate('task.scheduleForm.moreDecks')
-              }}</LoadMoreButton>
               <p v-if="!canReadDecks" class="text-xs text-muted-foreground">
                 {{ translate('task.scheduleForm.cannotSelectDeck') }}
               </p>
@@ -522,7 +519,6 @@ import Sheet from '@/components/ui/Sheet.vue'
 import Textarea from '@/components/ui/Textarea.vue'
 import { holdFocus } from '../shared/focus'
 import { useLocale } from './messages'
-import LoadMoreButton from '../ui/LoadMoreButton.vue'
 import type { ScheduleCreation } from './schedule-create-recovery'
 import { browserTimezone, describeRule, repeatLabels, scheduleCapabilities } from './schedule-rule'
 import ScheduleHistory from './ScheduleHistory.vue'

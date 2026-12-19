@@ -63,7 +63,7 @@
             <span class="flex min-w-0 items-center gap-2.5">
               <component
                 :is="cmd.icon"
-                class="size-4 shrink-0 text-[var(--accent-teal)]"
+                class="size-4 shrink-0 text-muted-foreground"
                 aria-hidden="true"
               />
               <span class="truncate font-medium">{{ cmd.label }}</span>
@@ -87,8 +87,11 @@
 import { computed, ref, useId, watch, type Component } from 'vue'
 import { DialogTitle } from 'reka-ui'
 import {
+  Activity,
   BookOpen,
+  Bot,
   Building2,
+  Cpu,
   Download,
   FilePlus2,
   FolderUp,
@@ -98,11 +101,14 @@ import {
   ListChecks,
   LogOut,
   Moon,
+  ScrollText,
   Search,
-  Settings,
+  ShieldCheck,
+  SlidersHorizontal,
   Sparkles,
   Sun,
   User,
+  Users,
 } from '@lucide/vue'
 import Dialog from './Dialog.vue'
 import { useLocale } from '@/modules/i18n'
@@ -163,6 +169,7 @@ watch(
 const allCommands = computed<CommandAction[]>(() => {
   const catCreate = isEn.value ? 'Create' : '快速创作'
   const catNav = isEn.value ? 'Workspaces' : '工作区导航'
+  const catSettings = isEn.value ? 'Settings & Platform' : '设置与平台管理'
   const catScope = isEn.value ? 'Scope & Preferences' : '空间与界面偏好'
 
   const items: CommandAction[] = [
@@ -244,13 +251,82 @@ const allCommands = computed<CommandAction[]>(() => {
         run: () => emit('navigate', 'downloads'),
       })
     }
-    items.push({
-      id: 'nav-console',
-      category: catNav,
-      label: isEn.value ? 'Settings, AI Engine & Team Access' : '设置、AI 模型引擎与团队权限',
-      icon: Settings,
-      run: () => emit('navigate', 'console'),
-    })
+    items.push(
+      {
+        id: 'nav-ai-providers',
+        category: catSettings,
+        label: isEn.value ? 'Model Providers & Catalog' : '模型服务商与目录拉取',
+        icon: Cpu,
+        run: () => emit('navigate', 'ai'),
+      },
+      {
+        id: 'nav-ai-features',
+        category: catSettings,
+        label: isEn.value ? 'Default Capability Models' : '默认功能模型绑定',
+        icon: Bot,
+        run: () => emit('navigate', 'ai-features'),
+      },
+      {
+        id: 'nav-ai-logs',
+        category: catSettings,
+        label: isEn.value ? 'AI Call Logs' : 'AI 调用记录与耗时',
+        icon: ScrollText,
+        run: () => emit('navigate', 'ai-logs'),
+      },
+      {
+        id: 'nav-teams',
+        category: catSettings,
+        label: isEn.value ? 'Teams & Members' : '团队与成员权限',
+        icon: Users,
+        run: () => emit('navigate', 'settings'),
+      }
+    )
+    if (session.me.platformActions.includes('platform.identity.read')) {
+      items.push({
+        id: 'nav-users',
+        category: catSettings,
+        label: isEn.value ? 'Platform Users' : '系统账号管理',
+        icon: User,
+        run: () => emit('navigate', 'settings-users'),
+      })
+    }
+    if (session.me.platformActions.includes('platform.roles.manage')) {
+      items.push({
+        id: 'nav-roles',
+        category: catSettings,
+        label: isEn.value ? 'Roles & Permissions' : '角色与权限矩阵',
+        icon: ShieldCheck,
+        run: () => emit('navigate', 'settings-roles'),
+      })
+    }
+    if (
+      session.me.personalActions.includes('ai.read') ||
+      session.me.platformActions.includes('platform.ai.read') ||
+      session.me.platformActions.includes('platform.ai.manage') ||
+      session.me.platformActions.includes('platform.manage')
+    ) {
+      items.push({
+        id: 'nav-ai-policies',
+        category: catSettings,
+        label: isEn.value ? 'AI Policies & Agent Budgets' : 'AI 策略与 Agent 预算',
+        icon: SlidersHorizontal,
+        run: () => emit('navigate', 'ai-policies'),
+      })
+    }
+    if (
+      session.me.platformActions.includes('runtime.read') ||
+      session.me.platformActions.includes('platform.status.read') ||
+      session.me.platformActions.includes('queue.read') ||
+      session.me.platformActions.includes('platform.manage')
+    ) {
+      items.push({
+        id: 'nav-runtime',
+        category: catSettings,
+        label: isEn.value ? 'Runtime & Quotas' : '运行监控与配额',
+        icon: Activity,
+        run: () => emit('navigate', 'runtime'),
+      })
+    }
 
     if (activeScope.value !== 'personal') {
       items.push({
@@ -280,11 +356,11 @@ const allCommands = computed<CommandAction[]>(() => {
       category: catScope,
       label: isDark.value
         ? isEn.value
-          ? 'Switch to Light Paper Theme'
-          : '切换为：暖白宣纸浅色主题'
+          ? 'Switch to Cold Zinc Light Theme'
+          : '切换为：冷锌极简浅色主题'
         : isEn.value
           ? 'Switch to Obsidian Dark Theme'
-          : '切换为：曜石深墨暗色主题',
+          : '切换为：深曜暗色主题',
       icon: isDark.value ? Sun : Moon,
       run: () => toggleTheme(),
     },

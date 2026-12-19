@@ -313,6 +313,12 @@ export const translate = createTranslator({
     '已退出登录，但本地页面预览缓存未能完全清理，请检查浏览器存储。':
       '已退出登录，但本地页面预览缓存未能完全清理，请检查浏览器存储。',
     '{value1}当前账号已无此团队访问权限。': '{value1}当前账号已无此团队访问权限。',
+    设置: '设置',
+    团队协作: '团队协作',
+    平台全局: '平台全局',
+    账号与安全策略切换: '账号与安全策略切换',
+    内置: '内置',
+    全部状态: '全部状态',
   },
   'en-US': {
     'identity.personalSecurity': 'Personal settings and security',
@@ -653,5 +659,11 @@ export const translate = createTranslator({
       'Signed out, but some local preview data could not be cleared. Check browser storage.',
     '{value1}当前账号已无此团队访问权限。':
       '{value1} Your account no longer has access to this team.',
+    设置: 'Settings',
+    团队协作: 'Team Collaboration',
+    平台全局: 'Platform Global',
+    账号与安全策略切换: 'Account and security sections',
+    内置: 'Built-in',
+    全部状态: 'All statuses',
   },
 })

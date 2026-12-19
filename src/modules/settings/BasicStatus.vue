@@ -1,78 +1,74 @@
 <template>
-  <Card as="article" class="space-y-4 p-6" aria-labelledby="basic-status-heading">
-    <PanelHeading id="basic-status-heading" :title="translate('基本运行状态')">
-      <Button variant="outline" size="sm" :disabled="busy" @click="load">{{
-        translate('刷新运行状态')
-      }}</Button>
-    </PanelHeading>
-    <p v-if="busy" class="text-sm text-muted-foreground" role="status">
+  <section class="space-y-3" aria-labelledby="basic-status-heading">
+    <div class="flex flex-wrap items-center justify-between gap-3">
+      <div class="flex items-center gap-2.5">
+        <h2 id="basic-status-heading" class="text-[14px] font-semibold text-foreground">
+          {{ translate('核心基础设施状态') }}
+        </h2>
+        <span v-if="observedAt" class="font-mono text-[11px] text-muted-foreground tabular-nums">
+          {{ observedAt }}
+        </span>
+      </div>
+      <Button variant="outline" size="sm" :disabled="busy" @click="load">
+        <RefreshCw :class="['size-3.5', busy ? 'animate-spin' : '']" aria-hidden="true" />
+        {{ translate('刷新状态') }}
+      </Button>
+    </div>
+
+    <Alert v-if="error" tone="error" class="my-0">{{ error }}</Alert>
+
+    <div v-if="status" class="grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
+      <BentoMetricCard
+        v-for="row in tableRows"
+        :key="row.key"
+        :label="row.label"
+        :value="row.stateLabel"
+        :badge="row.rawState.toUpperCase()"
+        :badge-tone="row.tone"
+      />
+    </div>
+    <p v-else-if="busy" class="text-[13px] text-muted-foreground" role="status">
       {{ translate('正在核对各项服务…') }}
     </p>
-    <Alert v-if="error" tone="error">{{ error }}</Alert>
-    <template v-if="status">
-      <p class="text-xs text-muted-foreground" role="status">
-        {{
-          error ? translate('以下为上次结果，当前状态尚未确认。') : translate('已核对服务状态。')
-        }}
-        {{ translate('读取时间：') }}{{ observedAt }}
-      </p>
-      <Table>
-        <TableHeader>
-          <TableRow>
-            <TableHead>{{ translate('服务') }}</TableHead>
-            <TableHead>{{ translate('状态') }}</TableHead>
-          </TableRow>
-        </TableHeader>
-        <TableBody>
-          <TableRow v-for="row in tableRows" :key="row.label">
-            <TableCell class="font-medium text-foreground">{{ row.label }}</TableCell>
-            <TableCell class="whitespace-nowrap text-muted-foreground">{{ row.state }}</TableCell>
-          </TableRow>
-        </TableBody>
-      </Table>
-    </template>
-  </Card>
+  </section>
 </template>
-<script setup lang="ts">
-import { translate } from './messages'
 
+<script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { RefreshCw } from '@lucide/vue'
 import type { BasicStatus } from '@aippt/protocol/types'
 import Alert from '@/components/ui/Alert.vue'
+import type { BadgeTone } from '@/components/ui/Badge.vue'
 import Button from '@/components/ui/Button.vue'
-import Card from '@/components/ui/Card.vue'
-import Table from '@/components/ui/Table.vue'
-import TableBody from '@/components/ui/TableBody.vue'
-import TableCell from '@/components/ui/TableCell.vue'
-import TableHead from '@/components/ui/TableHead.vue'
-import TableHeader from '@/components/ui/TableHeader.vue'
-import TableRow from '@/components/ui/TableRow.vue'
 import { useSession } from '../identity/session'
 import { api, ApiError } from '../shared/api'
 import { formatDateTime } from '../shared/format'
+import BentoMetricCard from '../ui/BentoMetricCard.vue'
 import { usePlatformAccess } from './access'
-import PanelHeading from './PanelHeading.vue'
+import { translate } from './messages'
 
-const session = useSession(),
-  owner = session.me?.user.id
+const session = useSession()
+const owner = session.me?.user.id
 const access = usePlatformAccess()
-const status = ref<BasicStatus | null>(null),
-  busy = ref(false),
-  error = ref(''),
-  observedAt = ref('')
+const status = ref<BasicStatus | null>(null)
+const busy = ref(false)
+const error = ref('')
+const observedAt = ref('')
+
 const labels = {
-  api: 'API',
-  worker: 'Worker',
+  api: 'API 服务',
+  worker: '后台 Worker',
   get database() {
     return translate('数据库')
   },
   get queue() {
-    return translate('队列')
+    return translate('消息队列')
   },
   get minio() {
     return translate('对象存储')
   },
 }
+
 const states = {
   get healthy() {
     return translate('可用')
@@ -84,21 +80,36 @@ const states = {
     return translate('不可用')
   },
 }
+
+const tones: Record<'healthy' | 'degraded' | 'unavailable', BadgeTone> = {
+  healthy: 'success',
+  degraded: 'warning',
+  unavailable: 'danger',
+}
+
 const tableRows = computed(() =>
-  Object.entries(labels).map(([key, label]) => ({
-    label,
-    state: status.value ? states[status.value[key as keyof typeof labels]] : '',
-  }))
+  Object.entries(labels).map(([key, label]) => {
+    const raw = status.value ? status.value[key as keyof typeof labels] : 'unavailable'
+    return {
+      key,
+      label,
+      rawState: raw,
+      stateLabel: states[raw],
+      tone: tones[raw],
+    }
+  })
 )
+
 let active = true
 const allowed = () => active && session.me?.user.id === owner && access.statusRead.value
-// 换了账号或被收回权限后，不能继续展示先前读到的平台状态。
+
 watch([() => session.me?.user.id, access.statusRead], () => {
   if (!allowed()) {
     status.value = null
     observedAt.value = ''
   }
 })
+
 async function load() {
   if (busy.value || !allowed()) return
   busy.value = true
@@ -116,6 +127,7 @@ async function load() {
     if (active) busy.value = false
   }
 }
+
 onMounted(load)
 onBeforeUnmount(() => {
   active = false

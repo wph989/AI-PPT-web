@@ -11,8 +11,12 @@ export function useEditorReturn(busy: () => boolean) {
     waiting: Element | null = null
 
   /** 记住打开编辑区的入口。 */
-  function remember(event: Event) {
-    if (event.currentTarget instanceof HTMLElement) trigger = event.currentTarget
+  function remember(origin: Event | HTMLElement | null) {
+    if (origin instanceof Event) {
+      if (origin.currentTarget instanceof HTMLElement) trigger = origin.currentTarget
+    } else {
+      trigger = origin
+    }
   }
   function restore() {
     const key = trigger?.dataset.editorTrigger

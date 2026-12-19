@@ -92,6 +92,12 @@ export function useCursorList<T>(options: CursorListOptions<T>) {
     empty()
     resetPage()
   }
+  function first() {
+    if (pageIndex.value > 0) {
+      pageIndex.value = 0
+      void load()
+    }
+  }
   function previous() {
     if (pageIndex.value > 0) {
       pageIndex.value--
@@ -116,6 +122,7 @@ export function useCursorList<T>(options: CursorListOptions<T>) {
     load,
     resetPage,
     restart,
+    first,
     previous,
     next,
   }

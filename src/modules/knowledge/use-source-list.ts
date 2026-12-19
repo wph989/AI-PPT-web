@@ -105,6 +105,7 @@ export function useSourceList(options: SourceListOptions) {
     selected,
     load: list.load,
     resetPage: list.resetPage,
+    first: list.first,
     previous: list.previous,
     next: list.next,
     apply,

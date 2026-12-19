@@ -3,19 +3,13 @@ import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import type { Template, TemplateVersion, TemplateVersionList } from '@aippt/protocol/types'
 import { useSession } from '../identity/session'
 import { api, isAccessDenied } from '../shared/api'
-import { useAppendList } from '../shared/cursor-list'
+import { useCursorList } from '../shared/cursor-list'
 
 interface VersionsEvents {
-  /** 模板本身有了新状态：例如版本发布后模板随之变为可选。 */
   updated(template: Template): void
-  /** 当前账号已读不到这个模板。 */
   denied(): void
 }
 
-/**
- * 一个模板的版本区：版本列表、正在查看的版本，以及各子面板上报的占用状态。
- * 每次打开版本区都是新的实例；离开或换范围时整体丢弃，不需要逐项清理。
- */
 export function useTemplateVersions(
   props: Readonly<{
     template: Template
@@ -27,32 +21,36 @@ export function useTemplateVersions(
 ) {
   const session = useSession()
   let active = true
-  const list = useAppendList<TemplateVersion>({
+  const list = useCursorList<TemplateVersion>({
     canRead: () => props.canRead,
-    read: async (cursor) =>
-      (
-        await api.request<TemplateVersionList>(
-          `/templates/${props.template.id}/versions?limit=20${cursor ? `&cursor=${encodeURIComponent(cursor)}` : ''}`,
-          { schema: 'TemplateVersionList', workspaceId: props.workspaceId }
-        )
-      ).data,
-    key: (version) => version.id,
+    keepOnFailure: (failure) => !isAccessDenied(failure),
+    async read(cursor, limit) {
+      try {
+        const params = new URLSearchParams({ limit: String(limit) })
+        if (cursor) params.set('cursor', cursor)
+        return (
+          await api.request<TemplateVersionList>(
+            `/templates/${props.template.id}/versions?${params}`,
+            { schema: 'TemplateVersionList', workspaceId: props.workspaceId }
+          )
+        ).data
+      } catch (failure) {
+        if (isAccessDenied(failure)) on.denied()
+        throw failure
+      }
+    },
     get failureText() {
       return translate('templates.detail.versionsReadFailed')
     },
-    onFailure: (failure) => {
-      if (isAccessDenied(failure)) on.denied()
-    },
   })
-  /** 正在查看报告与布局的版本。 */
+  list.limit.value = 20
+
   const detail = ref<TemplateVersion | null>(null)
 
-  // 各子面板同步上报的占用状态：版本操作、未保存的布局、模板管理操作、目录信息。
   const versionPending = ref(false),
     detailDirty = ref(false),
     lifecyclePending = ref(false),
     metadataPending = ref(false)
-  /** 离开版本区、换一个版本查看或打开预览之前，要先处理哪一处；空串表示没有。 */
   const lock = computed(() => {
     if (detailDirty.value) return translate('templates.detail.resolveLayoutFirst')
     if (metadataPending.value) return translate('templates.detail.resolveCatalogFirst')
@@ -60,7 +58,6 @@ export function useTemplateVersions(
     return versionPending.value ? translate('templates.detail.resolveVersionFirst') : ''
   })
 
-  /** 版本详情读到了新状态：同步到列表；发布后还要读回模板，模板可能随之变为可选。 */
   async function updateVersion(value: TemplateVersion) {
     if (detail.value?.id !== value.id || value.templateId !== props.template.id) return
     list.items.value = list.items.value.map((version) =>
@@ -70,7 +67,6 @@ export function useTemplateVersions(
     if (value.status !== 'published') return
     const { id } = props.template
     try {
-      // 版本已发布不等于目录里的模板已经可选，以服务端的模板状态为准。
       const { data } = await api.request<Template>(`/templates/${id}`, {
         schema: 'Template',
         workspaceId: props.workspaceId,
@@ -86,7 +82,12 @@ export function useTemplateVersions(
   function removeVersion(versionId: string) {
     if (detail.value?.id === versionId) detail.value = null
     list.items.value = list.items.value.filter((version) => version.id !== versionId)
-    void list.reload()
+    void list.load()
+  }
+
+  function resize(nextLimit: number) {
+    list.limit.value = nextLimit
+    list.resetPage()
   }
 
   function canStart(version: TemplateVersion) {
@@ -100,7 +101,7 @@ export function useTemplateVersions(
       version.generationReadiness.state === 'ready'
     )
   }
-  /** “使用此版本”的说明：置灰时分别指出待处理的操作、模板或版本的状态、缺少的权限。 */
+
   function startTitle(version: TemplateVersion) {
     if (lock.value) return lock.value
     const change = props.selectionMode === 'change'
@@ -120,20 +121,25 @@ export function useTemplateVersions(
       : translate('templates.detail.createDeckPermission')
   }
 
-  onMounted(() => void list.reload())
+  onMounted(() => void list.load())
   onBeforeUnmount(() => {
     active = false
-    list.clear()
+    list.restart()
   })
 
   return {
     versions: list.items,
     busy: list.busy,
     error: list.error,
-    hasMore: computed(() => !!list.nextCursor.value),
-    /** 重读版本列表；正在查看的版本保持打开。 */
-    reload: list.reload,
-    more: list.more,
+    limit: list.limit,
+    pageIndex: list.pageIndex,
+    total: list.total,
+    nextCursor: list.nextCursor,
+    reload: list.load,
+    first: list.first,
+    previous: list.previous,
+    next: list.next,
+    resize,
     detail,
     versionPending,
     detailDirty,

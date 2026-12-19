@@ -32,23 +32,24 @@
 
     <template v-if="current">
       <div
-        class="flex flex-wrap items-center gap-3 rounded-xl bg-accent p-4 text-sm text-foreground"
+        class="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-border bg-secondary/45 px-3.5 py-2.5 text-[13px] text-foreground"
       >
-        <strong class="text-base">{{
+        <strong class="font-medium">{{
           primaryModel
             ? translate('feature.primary', { name: primaryModel.modelName })
             : translate('feature.noPrimary')
         }}</strong>
-        <Badge tone="brand">{{ translate('已保存 v') }}{{ current.revision }}</Badge>
-        <span>{{ current.bindings.length }} {{ translate('个候选模型') }}</span>
+        <Badge tone="neutral" class="tabular-nums">
+          {{ current.bindings.length }} {{ translate('个候选模型') }}
+        </Badge>
       </div>
 
       <form class="feature-bindings space-y-4 pt-2" @submit.prevent="saveBindings">
-        <div class="space-y-1">
-          <h3 class="text-sm font-semibold text-foreground">{{ translate('候选模型顺序') }}</h3>
-          <p class="text-[13px] text-muted-foreground">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <h3 class="text-[13px] font-semibold text-foreground">{{ translate('候选模型顺序') }}</h3>
+          <span class="text-[12px] text-muted-foreground">
             {{ translate('bindings.limit', { count: maxBindings }) }}
-          </p>
+          </span>
         </div>
 
         <fieldset
@@ -175,9 +176,6 @@
             {{ translate('保存调用上限') }}
           </Button>
         </div>
-        <p class="text-supporting text-muted-foreground sm:col-span-2">
-          {{ translate('更改用于新任务。') }}
-        </p>
       </form>
 
       <p

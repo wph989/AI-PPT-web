@@ -1,10 +1,13 @@
 <template>
-  <section class="download-records space-y-5" aria-labelledby="download-records-title">
-    <PageHeader id="download-records-title" tag="h2" :title="translate('downloads.title')">
-      <template #summary>
+  <section
+    class="download-records flex flex-1 flex-col min-h-0 bg-background"
+    aria-labelledby="download-records-title"
+  >
+    <WorkspaceTopbar id="download-records-title" :title="translate('downloads.title')">
+      <template #badge>
         <span
           v-if="canRead && !list.busy && !list.error && (list.items.length || list.total === 0)"
-          class="text-sm text-muted-foreground tabular-nums"
+          class="rounded-md border border-border bg-secondary px-2 py-0.5 text-xs font-medium text-muted-foreground tabular-nums"
           aria-live="polite"
         >
           {{
@@ -15,17 +18,17 @@
         </span>
       </template>
       <template #actions>
-        <Button variant="ghost" size="sm" :disabled="locked" @click="refresh">
+        <Button variant="outline" size="sm" :disabled="locked" @click="refresh">
           <AppIcon name="refresh" />{{ translate('downloads.refresh') }}
         </Button>
       </template>
-    </PageHeader>
+    </WorkspaceTopbar>
 
-    <div class="space-y-4">
+    <div class="workspace-frame py-5 flex-1 space-y-4">
       <form
         role="search"
         :aria-label="translate('downloads.searchRecords')"
-        class="download-toolbar workspace-toolbar"
+        class="download-toolbar flex flex-wrap items-center gap-2 rounded-lg border border-border bg-card p-2.5"
         @submit.prevent="search"
       >
         <label class="sr-only" for="download-search">{{
@@ -34,6 +37,7 @@
         <SearchField
           id="download-search"
           v-model="draft"
+          class="min-w-[240px] flex-1"
           :disabled="!canRead"
           :readonly="list.busy"
           :maxlength="200"
@@ -51,11 +55,11 @@
         {{ translate('downloads.readDenied') }}
       </Alert>
 
-      <div v-else-if="list.busy" class="space-y-3 py-4">
-        <Skeleton class="h-10 w-full" />
-        <Skeleton class="h-14 w-full" />
-        <Skeleton class="h-14 w-full" />
-        <p role="status" class="text-sm text-muted-foreground">
+      <div v-else-if="list.busy" class="space-y-2.5 py-2">
+        <Skeleton class="h-9 w-full" />
+        <Skeleton class="h-12 w-full" />
+        <Skeleton class="h-12 w-full" />
+        <p role="status" class="text-xs text-muted-foreground">
           {{ translate('downloads.loading') }}
         </p>
       </div>
@@ -73,94 +77,97 @@
         <Alert v-if="downloadError" tone="error">{{ downloadError }}</Alert>
         <Alert v-if="notice" tone="success" live-role="status">{{ notice }}</Alert>
 
-        <Table
-          v-if="list.items.length"
-          class="download-table"
-          :label="translate('downloads.fileAndDeck')"
-        >
-          <TableHeader>
-            <TableRow>
-              <TableHead class="min-w-[280px]">{{ translate('downloads.fileAndDeck') }}</TableHead>
-              <TableHead class="w-24">{{ translate('downloads.contents') }}</TableHead>
-              <TableHead class="w-28">{{ translate('downloads.version') }}</TableHead>
-              <TableHead class="w-44">{{ translate('downloads.publishedAt') }}</TableHead>
-              <TableHead class="w-24">{{ translate('downloads.size') }}</TableHead>
-              <TableHead class="w-36 text-right">{{ translate('downloads.actions') }}</TableHead>
-            </TableRow>
-          </TableHeader>
-          <TableBody>
-            <TableRow v-for="row in list.items" :key="row.id">
-              <TableCell class="max-w-[440px]">
-                <div class="flex min-w-0 items-center gap-3">
-                  <span
-                    class="grid size-9 shrink-0 place-items-center rounded-lg border border-border bg-secondary text-primary"
-                    aria-hidden="true"
-                  >
-                    <Presentation class="size-5" />
-                  </span>
-                  <div class="min-w-0">
-                    <strong
-                      class="download-filename line-clamp-2 break-words text-control font-medium text-foreground"
-                      :title="row.filename"
+        <div v-if="list.items.length" class="data-table-frame">
+          <Table
+            class="download-table data-table rounded-none border-0"
+            :label="translate('downloads.fileAndDeck')"
+          >
+            <TableHeader>
+              <TableRow>
+                <TableHead class="min-w-[280px]">{{
+                  translate('downloads.fileAndDeck')
+                }}</TableHead>
+                <TableHead class="w-24">{{ translate('downloads.contents') }}</TableHead>
+                <TableHead class="w-28">{{ translate('downloads.version') }}</TableHead>
+                <TableHead class="w-44">{{ translate('downloads.publishedAt') }}</TableHead>
+                <TableHead class="w-24">{{ translate('downloads.size') }}</TableHead>
+                <TableHead class="w-36 text-right">{{ translate('downloads.actions') }}</TableHead>
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              <TableRow v-for="row in list.items" :key="row.id">
+                <TableCell class="max-w-[440px]">
+                  <div class="flex min-w-0 items-center gap-2.5">
+                    <span
+                      class="grid size-8 shrink-0 place-items-center rounded-md border border-border bg-secondary text-foreground"
+                      aria-hidden="true"
                     >
-                      {{ row.filename }}
-                    </strong>
-                    <small
-                      class="download-deck-title mt-0.5 line-clamp-2 break-words text-supporting text-muted-foreground leading-snug"
-                      :title="row.deckTitle"
-                    >
-                      {{ row.deckTitle }}
-                    </small>
+                      <Presentation class="size-4" />
+                    </span>
+                    <div class="min-w-0">
+                      <strong
+                        class="download-filename block truncate text-[13px] font-semibold text-foreground"
+                        :title="row.filename"
+                      >
+                        {{ row.filename }}
+                      </strong>
+                      <small
+                        class="download-deck-title block truncate text-xs text-muted-foreground"
+                        :title="row.deckTitle"
+                      >
+                        {{ row.deckTitle }}
+                      </small>
+                    </div>
                   </div>
-                </div>
-              </TableCell>
-              <TableCell class="whitespace-nowrap tabular-nums text-muted-foreground">
-                {{ translate('downloads.pageCount', { count: row.pageCount }) }}
-              </TableCell>
-              <TableCell class="whitespace-nowrap">
-                <Badge :tone="row.isHistorical ? 'warning' : 'success'" effect="soft">
-                  {{
-                    row.isHistorical
-                      ? translate('downloads.historical')
-                      : translate('downloads.current')
-                  }}
-                </Badge>
-              </TableCell>
-              <TableCell class="whitespace-nowrap tabular-nums text-muted-foreground">
-                {{ formatDateTime(row.publishedAt) }}
-              </TableCell>
-              <TableCell class="whitespace-nowrap tabular-nums text-muted-foreground">
-                {{ formatSize(row.sizeBytes) }}
-              </TableCell>
-              <TableCell class="whitespace-nowrap text-right">
-                <Button
-                  variant="outline"
-                  size="sm"
-                  :disabled="!row.downloadEligible || !!downloading"
-                  :title="
-                    !row.downloadEligible ? translate('downloads.needScopePermission') : undefined
-                  "
-                  :aria-label="translate('downloads.downloadFile', { filename: row.filename })"
-                  :data-export-id="row.id"
-                  @click="download(row)"
-                >
-                  <AppIcon name="download" />
-                  {{
-                    downloading === row.id
-                      ? translate('downloads.gettingLink')
-                      : translate('downloads.downloadPptx')
-                  }}
-                </Button>
-                <small
-                  v-if="!row.downloadEligible"
-                  class="mt-1 block text-supporting text-muted-foreground"
-                >
-                  {{ translate('downloads.needPermission') }}
-                </small>
-              </TableCell>
-            </TableRow>
-          </TableBody>
-        </Table>
+                </TableCell>
+                <TableCell class="whitespace-nowrap tabular-nums text-xs text-muted-foreground">
+                  {{ translate('downloads.pageCount', { count: row.pageCount }) }}
+                </TableCell>
+                <TableCell class="whitespace-nowrap">
+                  <Badge :tone="row.isHistorical ? 'warning' : 'success'" effect="soft">
+                    {{
+                      row.isHistorical
+                        ? translate('downloads.historical')
+                        : translate('downloads.current')
+                    }}
+                  </Badge>
+                </TableCell>
+                <TableCell class="whitespace-nowrap tabular-nums text-xs text-muted-foreground">
+                  {{ formatDateTime(row.publishedAt) }}
+                </TableCell>
+                <TableCell class="whitespace-nowrap tabular-nums text-xs text-muted-foreground">
+                  {{ formatSize(row.sizeBytes) }}
+                </TableCell>
+                <TableCell class="whitespace-nowrap text-right">
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    :disabled="!row.downloadEligible || !!downloading"
+                    :title="
+                      !row.downloadEligible ? translate('downloads.needScopePermission') : undefined
+                    "
+                    :aria-label="translate('downloads.downloadFile', { filename: row.filename })"
+                    :data-export-id="row.id"
+                    @click="download(row)"
+                  >
+                    <AppIcon name="download" />
+                    {{
+                      downloading === row.id
+                        ? translate('downloads.gettingLink')
+                        : translate('downloads.downloadPptx')
+                    }}
+                  </Button>
+                  <small
+                    v-if="!row.downloadEligible"
+                    class="mt-0.5 block text-[11px] text-muted-foreground"
+                  >
+                    {{ translate('downloads.needPermission') }}
+                  </small>
+                </TableCell>
+              </TableRow>
+            </TableBody>
+          </Table>
+        </div>
 
         <EmptyState
           v-else
@@ -169,10 +176,10 @@
           :title="query ? translate('downloads.noMatch') : translate('downloads.empty')"
         >
           <template #actions>
-            <Button v-if="query" variant="outline" @click="clear">{{
+            <Button v-if="query" variant="outline" size="sm" @click="clear">{{
               translate('downloads.clearSearch')
             }}</Button>
-            <Button v-else variant="outline" @click="emit('back')">{{
+            <Button v-else variant="outline" size="sm" @click="emit('back')">{{
               translate('downloads.viewDecks')
             }}</Button>
           </template>
@@ -186,6 +193,7 @@
           :total="list.total"
           :has-next="!!list.nextCursor"
           :disabled="list.busy"
+          @first="list.first"
           @previous="list.previous"
           @next="list.next"
           @size="refresh"
@@ -216,7 +224,7 @@ import { useCursorList } from '../shared/cursor-list'
 import { formatDateTime, formatSize } from '../shared/format'
 import AppIcon from '../ui/AppIcon.vue'
 import CursorPager from '../ui/CursorPager.vue'
-import PageHeader from '../ui/PageHeader.vue'
+import WorkspaceTopbar from '../ui/WorkspaceTopbar.vue'
 import { downloadExport } from './export-download'
 import { useLocale } from './messages'
 
@@ -234,7 +242,6 @@ const canRead = computed(
 const saved = new URLSearchParams(window.location.hash.split('?')[1])
 const draft = ref(saved.get('q')?.slice(0, 200) ?? ''),
   query = ref(draft.value.trim())
-/** 上一次读取失败是因为翻页位置已经失效：只能从第一页重读。 */
 const expired = ref(false)
 const downloading = ref(''),
   downloadError = ref(''),
@@ -242,7 +249,6 @@ const downloading = ref(''),
 let active = true,
   downloadTurn = 0
 
-/** 眼前的记录即将换掉：在途的下载和上一次下载的结果都不再算数。 */
 function dropDownload() {
   downloadTurn++
   downloading.value = ''
@@ -277,7 +283,6 @@ const savedSize = Number(saved.get('limit'))
 if ([10, 20, 50].includes(savedSize)) list.limit = savedSize
 const locked = computed(() => list.busy || !canRead.value)
 
-/** 按当前的搜索词和每页条数从第一页重读，并把它们记进地址。 */
 function refresh() {
   const params = new URLSearchParams({ limit: String(list.limit) })
   if (query.value) params.set('q', query.value)
@@ -325,7 +330,6 @@ async function download(item: ExportDownloadItem) {
 watch(
   () => JSON.stringify([session.me?.user.id, session.me?.personalActions, session.workspaces]),
   () => {
-    // 账号或权限变了：先收起已读到的记录和在途的下载，再按新的资格从第一页重读。
     dropDownload()
     list.restart()
   }

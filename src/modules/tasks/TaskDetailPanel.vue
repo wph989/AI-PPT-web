@@ -212,16 +212,20 @@
           >
             {{ translate('task.label.noExecutions') }}
           </p>
-          <ol v-if="detail.steps.length" class="divide-y divide-border/80">
+          <ol
+            v-if="pagedSteps.length"
+            class="divide-y divide-border/80 rounded-lg border border-border bg-card px-4"
+          >
             <li
-              v-for="(step, index) in detail.steps"
+              v-for="(step, index) in pagedSteps"
               :key="step.id"
               class="flex flex-wrap items-center justify-between gap-4 py-2.5 text-sm"
             >
-              <span class="font-medium text-foreground"
-                >{{ translate('task.label.executionRecords') }} {{ index + 1 }}</span
+              <span class="font-medium text-foreground tabular-nums"
+                >{{ translate('task.label.executionRecords') }}
+                {{ (stepPage - 1) * stepPageSize + index + 1 }}</span
               >
-              <span class="text-muted-foreground">
+              <span class="text-xs font-medium text-muted-foreground">
                 {{
                   step.state === 'invalidated'
                     ? translate('task.label.invalidated')
@@ -233,13 +237,14 @@
               </small>
             </li>
           </ol>
-          <LoadMoreButton
-            v-if="detail.stepsCursor"
+          <ClientPager
+            v-if="detail.steps.length > stepPageSize"
+            id="task-steps-page-size"
+            v-model:page="stepPage"
+            v-model:size="stepPageSize"
+            :total="detail.steps.length"
             :disabled="detail.stepsBusy || detail.loading"
-            @click="detail.moreSteps"
-          >
-            {{ translate('task.label.moreExecutions') }}
-          </LoadMoreButton>
+          />
         </div>
         <div class="space-y-2 pt-2">
           <h3 class="text-sm font-semibold text-foreground">
@@ -347,7 +352,7 @@ import Dialog from '@/components/ui/Dialog.vue'
 import Progress from '@/components/ui/Progress.vue'
 import { holdFocus } from '../shared/focus'
 import { formatDateTime } from '../shared/format'
-import LoadMoreButton from '../ui/LoadMoreButton.vue'
+import ClientPager from '../ui/ClientPager.vue'
 import { useTaskAccess } from './task-access'
 import {
   taskActionLabels,
@@ -422,6 +427,12 @@ const task = computed(() => detail.task)
 
 const idExpanded = ref<string[]>([])
 const diagExpanded = ref<string[]>([])
+const stepPage = ref(1)
+const stepPageSize = ref(10)
+const pagedSteps = computed(() => {
+  const start = (stepPage.value - 1) * stepPageSize.value
+  return detail.steps.slice(start, start + stepPageSize.value)
+})
 const progressPercentage = computed(() => {
   const current = task.value?.progress.completedUnits ?? 0
   const total = task.value?.progress.totalUnits

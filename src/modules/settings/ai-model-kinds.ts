@@ -60,3 +60,82 @@ export const manualModes = (legacyImage: boolean): Mode[] => [
 /** 能力测试默认测这个种类的基础能力。 */
 export const testCapabilityOf = (kind: Kind | undefined) =>
   kind === 'embedding' ? 'embedding' : kind === 'rerank' ? 'rerank' : 'text'
+
+const EMBEDDING_KEY_RE =
+  /(?:^|[-_/.:])(embed|embeddings|text-embedding|bge-(?:large|base|small|m3)|gte-|e5-|m3e|jina-embeddings|voyage)(?:$|[-_/.:\d])/i
+const VISION_KEY_RE =
+  /(?:gpt-4o|gpt-4\.1|gpt-5|claude-3|claude-4|gemini-|vl|vision|pixtral|omni|glm-4v|qvq|multimodal)/i
+const RERANK_KEY_RE = /(?:rerank|bge-reranker|jina-reranker)/i
+
+/**
+ * 远程目录拉取时的前端智能预设：严格遵循协议允许的种类与模式边界，
+ * 让用户勾选模型后即可一键启用导入，同时保留按行微调能力。
+ */
+export function inferCatalogDraft(
+  protocol: Protocol,
+  modelKey: string,
+  displayName?: string | null
+): {
+  displayName: string
+  kind: Kind
+  apiMode: Mode
+  capabilities: Capability[]
+  hintCategory: 'chat' | 'vision' | 'embedding' | 'rerank'
+} {
+  const cleanName = (displayName?.trim() || modelKey).slice(0, 100)
+  const combined = `${modelKey} ${displayName ?? ''}`
+  if (protocol === 'rerank_http') {
+    return {
+      displayName: cleanName,
+      kind: 'rerank',
+      apiMode: 'rerank',
+      capabilities: ['text_input', 'rerank'],
+      hintCategory: 'rerank',
+    }
+  }
+  if (
+    (protocol === 'openai' || protocol === 'openai_compatible' || protocol === 'gemini') &&
+    EMBEDDING_KEY_RE.test(combined) &&
+    !RERANK_KEY_RE.test(combined)
+  ) {
+    return {
+      displayName: cleanName,
+      kind: 'embedding',
+      apiMode: 'embeddings',
+      capabilities: ['text_input', 'embedding'],
+      hintCategory: 'embedding',
+    }
+  }
+  const apiMode: Mode =
+    protocol === 'anthropic'
+      ? 'messages'
+      : protocol === 'gemini'
+        ? 'generate_content'
+        : 'chat_completions'
+  const hasVision = VISION_KEY_RE.test(combined)
+  const capabilities: Capability[] = [
+    'text_input',
+    'text_output',
+    ...(hasVision ? (['image_input'] as const) : []),
+    'structured_output',
+    'tool_calling',
+    'streaming',
+  ]
+  return {
+    displayName: cleanName,
+    kind: 'language',
+    apiMode,
+    capabilities,
+    hintCategory: hasVision ? 'vision' : 'chat',
+  }
+}
+
+/** 根据供应商协议与根地址生成单行接口端点预览。 */
+export function buildEndpointPreview(protocol: Protocol, baseUrl: string): string {
+  const trimmed = baseUrl.trim().replace(/\/+$/, '')
+  if (!trimmed) return ''
+  if (protocol === 'anthropic') return `${trimmed}/messages`
+  if (protocol === 'gemini') return `${trimmed}/models/{model}:generateContent`
+  if (protocol === 'rerank_http') return `${trimmed}/rerank`
+  return `${trimmed}/chat/completions`
+}

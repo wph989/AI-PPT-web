@@ -241,6 +241,7 @@ export function useDeckList() {
     start,
     load,
     refresh,
+    first: refresh,
     search,
     selectStatus,
     clearFilters,

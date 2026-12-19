@@ -57,13 +57,6 @@
                   class="min-w-[160px]"
                   @change="changeLibraryScope"
                 />
-                <LoadMoreButton
-                  v-if="session.workspaceCursor"
-                  :disabled="session.busy || libraries.busy"
-                  @click="session.moreWorkspaces"
-                >
-                  {{ translate('knowledge.detail.moreTeams') }}
-                </LoadMoreButton>
               </FormField>
               <p v-if="activeTeamConstraint" class="text-xs text-muted-foreground">
                 {{ translate('knowledge.detail.teamSelectionHint') }}
@@ -215,13 +208,6 @@
                   </span>
                 </div>
               </div>
-              <LoadMoreButton
-                v-if="libraries.nextCursor"
-                :disabled="libraries.busy"
-                @click="libraries.more()"
-              >
-                {{ translate('knowledge.detail.moreKnowledge') }}
-              </LoadMoreButton>
             </fieldset>
             <fieldset
               v-if="!factsOnly"
@@ -321,7 +307,6 @@ import Button from '@/components/ui/Button.vue'
 import Checkbox from '@/components/ui/Checkbox.vue'
 import Select from '@/components/ui/Select.vue'
 import { recoverySession } from '../shared/recovery-storage'
-import LoadMoreButton from '../ui/LoadMoreButton.vue'
 import { api, ApiError, isOutcomeUnknown } from '../shared/api'
 import { useAppendList } from '../shared/cursor-list'
 import { useSession } from '../identity/session'
@@ -518,15 +503,21 @@ const libraries = reactive(
     get failureText() {
       return translate('knowledge.detail.knowledgeLoadFailed')
     },
-    async read(cursor) {
+    async read() {
       const workspaceId = libraryScope.value === 'personal' ? undefined : libraryScope.value
-      const { data } = await api.request<KnowledgeList>(
-        `/knowledge-bases?limit=50${cursor ? `&cursor=${encodeURIComponent(cursor)}` : ''}`,
-        { schema: 'KnowledgeList', ...(workspaceId ? { workspaceId } : {}) }
-      )
-      for (const item of data.items) knownLibraries.set(item.id, item)
+      const items: KnowledgeBase[] = []
+      let cur: string | null = null
+      do {
+        const { data }: { data: KnowledgeList } = await api.request<KnowledgeList>(
+          `/knowledge-bases?limit=100${cur ? `&cursor=${encodeURIComponent(cur)}` : ''}`,
+          { schema: 'KnowledgeList', ...(workspaceId ? { workspaceId } : {}) }
+        )
+        for (const item of data.items) knownLibraries.set(item.id, item)
+        items.push(...data.items)
+        cur = data.nextCursor
+      } while (cur && items.length < 500)
       librariesLoaded.value = true
-      return data
+      return { items, nextCursor: null }
     },
   })
 )

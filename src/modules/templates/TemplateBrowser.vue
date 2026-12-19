@@ -1,35 +1,41 @@
 <template>
-  <div ref="browser" class="template-browser space-y-5">
-    <div class="template-browse-heading workspace-toolbar">
-      <Badge v-if="catalog.guest" tone="brand" effect="outline" class="h-8 px-3">
+  <div ref="browser" class="template-browser space-y-4">
+    <div
+      class="template-browse-heading flex flex-wrap items-center gap-2 rounded-lg border border-border bg-card p-2.5"
+    >
+      <Badge v-if="catalog.guest" tone="brand" effect="outline" class="h-8 px-2.5">
         {{ translate('templates.publicScope') }}
       </Badge>
       <Select
         v-else
         :aria-label="translate('templates.scope')"
         ref="scopeSelect"
+        size="sm"
         :model-value="catalog.scope"
         :options="scopeOptions"
         :disabled="!!lock || importing"
         :title="lock || undefined"
-        class="w-48 sm:w-52"
+        class="w-44"
         @change="onScopeChange($event)"
       />
-      <LoadMoreButton
+      <Button
         v-if="session.workspaceCursor"
+        variant="ghost"
+        size="sm"
         :disabled="session.busy || !!lock || importing"
         @click="session.moreWorkspaces"
       >
         {{ translate('templates.loadTeams') }}
-      </LoadMoreButton>
+      </Button>
       <form
         role="search"
-        class="flex flex-wrap items-center gap-2.5 shrink-0"
+        class="flex flex-wrap items-center gap-2 flex-1 min-w-[240px]"
         @submit.prevent="search"
       >
         <SearchField
           :id="searchId"
           v-model="queryDraft"
+          class="min-w-[200px] flex-1 max-w-sm"
           :aria-label="translate('templates.search')"
           :clear-label="
             hasFilters || hasDraftFilters ? undefined : translate('templates.clearSearch')
@@ -44,6 +50,7 @@
         <Button
           v-if="(catalog.criteria.query && !queryDraft) || hasFilters || hasDraftFilters"
           variant="ghost"
+          size="sm"
           :disabled="catalog.busy"
           @click="clearSearch"
         >
@@ -52,12 +59,12 @@
         <Button
           ref="filterButton"
           variant="outline"
-          class="min-h-10"
+          size="sm"
           :aria-expanded="filtersExpanded"
           aria-controls="template-catalog-filters"
           @click="filtersExpanded = !filtersExpanded"
         >
-          <SlidersHorizontal class="size-4" aria-hidden="true" />
+          <SlidersHorizontal class="size-3.5" aria-hidden="true" />
           {{ translate('templates.filter')
           }}{{ hasFilters ? ` · ${translate('templates.applied')}` : '' }}
         </Button>
@@ -69,7 +76,7 @@
           !catalog.error &&
           (catalog.items.length || catalog.total === 0)
         "
-        class="text-sm tabular-nums text-muted-foreground"
+        class="text-xs font-medium tabular-nums text-muted-foreground"
         aria-live="polite"
       >
         {{
@@ -78,7 +85,13 @@
             : translate('templates.totalCount', { count: catalog.total })
         }}
       </span>
-      <Button variant="ghost" class="ml-auto" :disabled="catalog.busy" @click="catalog.refresh">
+      <Button
+        variant="outline"
+        size="sm"
+        class="ml-auto"
+        :disabled="catalog.busy"
+        @click="catalog.refresh"
+      >
         <AppIcon name="refresh" />{{ translate('templates.refresh') }}
       </Button>
       <ToggleGroup
@@ -217,99 +230,98 @@
     <p v-if="catalog.notice" class="text-sm text-muted-foreground" role="status">
       {{ catalog.notice }}
     </p>
-    <Table
-      v-if="renderedLayout === 'list' && catalog.items.length"
-      :label="translate('templates.heading')"
-    >
-      <TableHeader>
-        <TableRow>
-          <TableHead class="min-w-[200px]">{{ translate('templates.template') }}</TableHead>
-          <TableHead class="min-w-[120px]">{{ translate('templates.status') }}</TableHead>
-          <TableHead class="min-w-[120px]">{{ translate('templates.scopeColumn') }}</TableHead>
-          <TableHead class="min-w-[180px]">{{ translate('templates.purposeStyle') }}</TableHead>
-          <TableHead class="min-w-[260px]">{{ translate('templates.actions') }}</TableHead>
-        </TableRow>
-      </TableHeader>
-      <TableBody>
-        <TableRow v-for="item in catalog.items" :key="item.id" :data-motion-id="item.id">
-          <TableCell>
-            <button
-              type="button"
-              class="text-left font-medium text-foreground hover:text-primary disabled:text-muted-foreground disabled:cursor-not-allowed cursor-pointer transition-colors"
-              :title="item.name"
-              :disabled="!!lock"
-              @click="emit('preview', item, $event.currentTarget as HTMLElement)"
-            >
-              {{ item.name }}
-            </button>
-          </TableCell>
-          <TableCell class="whitespace-nowrap">
-            <Badge :tone="templateStatusTones[item.status]">
-              {{ statusLabels[item.status] }}
-            </Badge>
-          </TableCell>
-          <TableCell class="whitespace-nowrap text-muted-foreground">
-            {{ visibilityLabel(item) }}
-          </TableCell>
-          <TableCell>
-            <span class="text-muted-foreground" :title="catalogLabels(item)">
-              {{ catalogLabels(item) || translate('templates.notProvided') }}
-            </span>
-          </TableCell>
-          <TableCell class="whitespace-nowrap">
-            <div class="flex items-center gap-2">
-              <Button
-                variant="outline"
-                size="sm"
+    <div v-if="renderedLayout === 'list' && catalog.items.length" class="data-table-frame">
+      <Table class="data-table rounded-none border-0" :label="translate('templates.heading')">
+        <TableHeader>
+          <TableRow>
+            <TableHead class="min-w-[200px]">{{ translate('templates.template') }}</TableHead>
+            <TableHead class="min-w-[120px]">{{ translate('templates.status') }}</TableHead>
+            <TableHead class="min-w-[120px]">{{ translate('templates.scopeColumn') }}</TableHead>
+            <TableHead class="min-w-[180px]">{{ translate('templates.purposeStyle') }}</TableHead>
+            <TableHead class="min-w-[260px]">{{ translate('templates.actions') }}</TableHead>
+          </TableRow>
+        </TableHeader>
+        <TableBody>
+          <TableRow v-for="item in catalog.items" :key="item.id" :data-motion-id="item.id">
+            <TableCell>
+              <button
+                type="button"
+                class="text-left font-medium text-foreground hover:text-primary disabled:text-muted-foreground disabled:cursor-not-allowed cursor-pointer transition-colors"
+                :title="item.name"
                 :disabled="!!lock"
                 @click="emit('preview', item, $event.currentTarget as HTMLElement)"
               >
-                {{ translate('templates.preview') }}
-              </Button>
-              <Button
-                v-if="!catalog.guest"
-                variant="ghost"
-                size="sm"
-                :disabled="!!lock"
-                @click="emit('versions', item, $event.currentTarget as HTMLElement)"
-              >
-                {{ translate('templates.versions') }}
-              </Button>
-              <Button
-                v-if="!catalog.guest"
-                variant="ghost"
-                size="sm"
-                class="text-[var(--status-danger-fg)] hover:bg-[var(--status-danger-bg)] hover:text-[var(--status-danger-fg)]"
-                :disabled="!!lock || !catalog.canManageTemplate(item)"
-                :title="deleteTitle(item)"
-                @click="emit('delete', item, $event.currentTarget as HTMLElement)"
-              >
-                {{ translate('templates.delete') }}
-              </Button>
-            </div>
-          </TableCell>
-        </TableRow>
-      </TableBody>
-    </Table>
+                {{ item.name }}
+              </button>
+            </TableCell>
+            <TableCell class="whitespace-nowrap">
+              <Badge :tone="templateStatusTones[item.status]">
+                {{ statusLabels[item.status] }}
+              </Badge>
+            </TableCell>
+            <TableCell class="whitespace-nowrap text-muted-foreground">
+              {{ visibilityLabel(item) }}
+            </TableCell>
+            <TableCell>
+              <span class="text-muted-foreground" :title="catalogLabels(item)">
+                {{ catalogLabels(item) || translate('templates.notProvided') }}
+              </span>
+            </TableCell>
+            <TableCell class="whitespace-nowrap">
+              <div class="flex items-center gap-2">
+                <Button
+                  variant="outline"
+                  size="sm"
+                  :disabled="!!lock"
+                  @click="emit('preview', item, $event.currentTarget as HTMLElement)"
+                >
+                  {{ translate('templates.preview') }}
+                </Button>
+                <Button
+                  v-if="!catalog.guest"
+                  variant="ghost"
+                  size="sm"
+                  :disabled="!!lock"
+                  @click="emit('versions', item, $event.currentTarget as HTMLElement)"
+                >
+                  {{ translate('templates.versions') }}
+                </Button>
+                <Button
+                  v-if="!catalog.guest"
+                  variant="ghost"
+                  size="sm"
+                  class="text-[var(--status-danger-fg)] hover:bg-[var(--status-danger-bg)] hover:text-[var(--status-danger-fg)]"
+                  :disabled="!!lock || !catalog.canManageTemplate(item)"
+                  :title="deleteTitle(item)"
+                  @click="emit('delete', item, $event.currentTarget as HTMLElement)"
+                >
+                  {{ translate('templates.delete') }}
+                </Button>
+              </div>
+            </TableCell>
+          </TableRow>
+        </TableBody>
+      </Table>
+    </div>
     <div
       v-else-if="renderedLayout === 'cards' && catalog.items.length"
-      class="catalog-cards saas-stagger-grid grid grid-cols-[repeat(auto-fill,minmax(280px,1fr))] gap-x-5 gap-y-0"
+      class="catalog-cards grid grid-cols-[repeat(auto-fill,minmax(272px,1fr))] gap-x-4 gap-y-0"
     >
       <Card
         v-for="item in catalog.items"
         :key="item.id"
         :data-motion-id="item.id"
-        class="resource-card group mb-5 grid [grid-row:span_2] grid-rows-subgrid overflow-hidden rounded-2xl border border-border bg-card transition-[border-color,box-shadow] duration-150 hover:border-[var(--status-brand-border)] hover:shadow-[var(--shadow-card-hover)]"
+        class="resource-card group mb-4 grid [grid-row:span_2] grid-rows-subgrid overflow-hidden rounded-xl border border-border bg-card transition-colors hover:border-foreground/25"
       >
         <button
           type="button"
-          class="relative block w-full bg-[var(--surface-canvas)] p-3.5 border-b border-border text-left focus-visible:outline-2 focus-visible:outline-inset focus-visible:outline-ring disabled:cursor-not-allowed cursor-pointer overflow-hidden"
+          class="relative block w-full bg-[var(--surface-stage)] p-3 border-b border-border text-left focus-visible:outline-2 focus-visible:outline-inset focus-visible:outline-ring disabled:cursor-not-allowed cursor-pointer overflow-hidden"
           :disabled="!!lock"
           :aria-label="`${translate('templates.preview')}: ${item.name}`"
           @click="emit('preview', item, $event.currentTarget as HTMLElement)"
         >
           <div
-            class="relative z-10 overflow-hidden rounded-lg bg-white shadow-[0_6px_16px_-6px_rgba(20,20,19,0.14)] ring-1 ring-black/6 transition-transform duration-200 group-hover:-translate-y-0.5"
+            class="relative z-10 overflow-hidden rounded-md bg-white ring-1 ring-black/8 transition-transform duration-200 group-hover:scale-[1.01]"
           >
             <TemplateCover
               :template="item"
@@ -406,6 +418,7 @@
       :has-next="catalog.hasNext"
       :disabled="catalog.busy"
       @size="catalog.resize"
+      @first="catalog.resetPage"
       @previous="catalog.previousPage"
       @next="catalog.nextPage"
     />
@@ -436,7 +449,6 @@ import { useLocale } from './messages'
 import { useSession } from '../identity/session'
 import AppIcon from '../ui/AppIcon.vue'
 import CursorPager from '../ui/CursorPager.vue'
-import LoadMoreButton from '../ui/LoadMoreButton.vue'
 import { templateStatusTones } from './template-labels'
 import TemplateCover from './TemplateCover.vue'
 import {

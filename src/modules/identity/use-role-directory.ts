@@ -2,35 +2,63 @@ import { translate } from './messages'
 import { computed, reactive, ref } from 'vue'
 import type { Permission, PermissionList, Role, RoleInput, RoleList } from '@aippt/protocol/types'
 import { api } from '../shared/api'
-import { appendPage, cursorQuery, readAllPages } from './cursor-pages'
+import { cursorQuery, readAllPages } from './cursor-pages'
 import { useSession } from './session'
 import type { IdentityPage } from './use-identity-page'
 
-/**
- * 平台的角色列表与权限目录。角色按页读取；权限目录要完整才能用来勾选和显示名称，一次读完。
- * 只对有角色管理权限的账号读取，失去权限即清空。
- */
 export function useRoleDirectory(page: IdentityPage) {
   const session = useSession()
   const canManage = computed(() => !!session.me?.platformActions.includes('platform.roles.manage'))
-  const roles = ref<Role[]>([]),
-    roleCursor = ref<string | null>(null),
-    permissions = ref<Permission[]>([]),
-    /** 角色第一页和完整的权限目录都已读到。 */
-    ready = ref(false)
+  const roles = ref<Role[]>([])
+  const roleCursor = ref<string | null>(null)
+  const total = ref<number | null>(null)
+  const pageIndex = ref(0)
+  const limit = ref(10)
+  const query = ref('')
+  const scope = ref('')
+  let cursors: (string | null)[] = [null]
+
+  const permissions = ref<Permission[]>([])
+  const ready = ref(false)
 
   function clear() {
     roles.value = []
     roleCursor.value = null
+    total.value = null
+    pageIndex.value = 0
+    cursors = [null]
     permissions.value = []
     ready.value = false
   }
-  const readRoles = async (cursor: string | null = null) =>
-    (await api.request<RoleList>(`/roles${cursorQuery(cursor)}`, { schema: 'RoleList' })).data
-  function showFirstPage(first: RoleList) {
-    roles.value = first.items
-    roleCursor.value = first.nextCursor
+
+  function buildRolesQuery(cursor: string | null) {
+    const params = new URLSearchParams({ limit: String(limit.value) })
+    if (query.value.trim()) params.set('query', query.value.trim())
+    if (scope.value) params.set('scope', scope.value)
+    if (cursor) params.set('cursor', cursor)
+    return `?${params}`
   }
+
+  const readRoles = async (cursor: string | null = null) =>
+    (await api.request<RoleList>(`/roles${buildRolesQuery(cursor)}`, { schema: 'RoleList' })).data
+
+  function applyRolePage(data: RoleList) {
+    roles.value = data.items
+    roleCursor.value = data.nextCursor
+    total.value = data.totalCount ?? null
+  }
+
+  async function loadCurrentPage() {
+    const activeCursor = cursors[pageIndex.value] ?? null
+    const data = await readRoles(activeCursor)
+    if (!data.items.length && pageIndex.value > 0) {
+      pageIndex.value = 0
+      cursors = [null]
+      return loadCurrentPage()
+    }
+    applyRolePage(data)
+  }
+
   page.watchAccess({
     clear,
     async read(current) {
@@ -39,8 +67,9 @@ export function useRoleDirectory(page: IdentityPage) {
         return
       }
       try {
+        const activeCursor = cursors[pageIndex.value] ?? null
         const [first, catalog] = await Promise.all([
-          readRoles(),
+          readRoles(activeCursor),
           readAllPages<Permission>(
             async (cursor) =>
               (
@@ -51,7 +80,7 @@ export function useRoleDirectory(page: IdentityPage) {
           ),
         ])
         if (!current()) return
-        showFirstPage(first)
+        applyRolePage(first)
         permissions.value = catalog
         ready.value = true
       } catch (failure) {
@@ -61,20 +90,44 @@ export function useRoleDirectory(page: IdentityPage) {
     },
   })
 
-  async function more() {
-    const cursor = roleCursor.value
-    if (!cursor) return
-    await page.run(async () => {
-      const next = await readRoles(cursor)
-      roles.value = appendPage(roles.value, next.items, (role) => role.id)
-      roleCursor.value = next.nextCursor
-    })
+  async function search(nextQuery: string, nextScope: string) {
+    query.value = nextQuery.trim()
+    scope.value = nextScope
+    pageIndex.value = 0
+    cursors = [null]
+    await page.run(loadCurrentPage)
   }
-  /** 创建自定义角色。created 在创建确认后调用（包括结果未知后的重试），用来清空表单。 */
+
+  async function resize(nextLimit: number) {
+    limit.value = nextLimit
+    pageIndex.value = 0
+    cursors = [null]
+    await page.run(loadCurrentPage)
+  }
+
+  async function firstPage() {
+    if (pageIndex.value === 0) return
+    pageIndex.value = 0
+    await page.run(loadCurrentPage)
+  }
+
+  async function previous() {
+    if (pageIndex.value === 0) return
+    pageIndex.value--
+    await page.run(loadCurrentPage)
+  }
+
+  async function next() {
+    if (!roleCursor.value) return
+    cursors[pageIndex.value + 1] = roleCursor.value
+    pageIndex.value++
+    await page.run(loadCurrentPage)
+  }
+
   async function create(input: RoleInput, created: () => void) {
     if (!ready.value) return
-    const body: RoleInput = { ...input, permissionIds: [...input.permissionIds] },
-      key = crypto.randomUUID()
+    const body: RoleInput = { ...input, permissionIds: [...input.permissionIds] }
+    const key = crypto.randomUUID()
     await page.create({
       blocked: () => (canManage.value ? '' : translate('identity.roleCreateDenied')),
       send: () =>
@@ -87,31 +140,43 @@ export function useRoleDirectory(page: IdentityPage) {
       async done() {
         created()
         page.setNotice(() => translate('identity.roleCreated'))
-        showFirstPage(await readRoles())
+        pageIndex.value = 0
+        cursors = [null]
+        applyRolePage(await readRoles())
       },
     })
   }
 
   const permissionNames = computed(
-      () => new Map(permissions.value.map((permission) => [permission.id, permission.name]))
-    ),
-    actionNames = computed(
-      () => new Map(permissions.value.map((permission) => [permission.code, permission.name]))
-    )
+    () => new Map(permissions.value.map((permission) => [permission.id, permission.name]))
+  )
+  const actionNames = computed(
+    () => new Map(permissions.value.map((permission) => [permission.code, permission.name]))
+  )
 
   return reactive({
     canManage,
     roles,
     roleCursor,
+    total,
+    pageIndex,
+    limit,
+    query,
+    scope,
     permissions,
     ready,
-    /** 已经读到全部角色时就是完整的角色目录，否则为 null。 */
-    allRoles: computed(() => (ready.value && !roleCursor.value ? roles.value : null)),
-    more,
+    allRoles: computed(() =>
+      ready.value && !roleCursor.value && !query.value && !scope.value && pageIndex.value === 0
+        ? roles.value
+        : null
+    ),
+    search,
+    resize,
+    firstPage,
+    previous,
+    next,
     create,
-    /** 权限标识对应的名称；目录里没有时原样显示标识。 */
     permissionName: (id: string) => permissionNames.value.get(id) ?? id,
-    /** 权限代码对应的名称；目录里没有时原样显示代码。 */
     actionLabel: (code: string) => actionNames.value.get(code) ?? code,
   })
 }

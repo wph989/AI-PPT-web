@@ -1,248 +1,222 @@
 <template>
-  <div class="min-w-0 space-y-4">
-    <Alert v-if="list.error || error" tone="error">{{ list.error || error }}</Alert>
-    <p v-if="notice" class="text-sm text-muted-foreground" role="status">{{ notice }}</p>
-    <form role="search" class="workspace-toolbar" @submit.prevent="search">
-      <SearchField
-        :id="searchId"
-        v-model="draft.query"
-        :aria-label="translate('knowledge.detail.searchSources')"
-        :disabled="!!writeLock || !canRead"
-        maxlength="200"
-        :placeholder="translate('knowledge.detail.sourceSearchPlaceholder')"
-        @clear="search"
-      />
-      <Select
-        v-model="draft.state"
-        :aria-label="translate('knowledge.detail.sourceStatus')"
-        :options="stateOptions"
-        :placeholder="translate('knowledge.detail.allStatuses')"
-        :disabled="!!writeLock"
-        class="w-40"
-      />
-      <Select
-        v-model="draft.fileType"
-        :aria-label="translate('knowledge.detail.fileType')"
-        :options="fileTypeOptions"
-        :placeholder="translate('knowledge.detail.allTypes')"
-        :disabled="!!writeLock"
-        class="w-40"
-      />
-      <div class="flex flex-wrap items-center gap-2">
-        <Button
-          :disabled="!!writeLock || !canRead"
-          :title="
-            canRead
-              ? lockedTitle(translate('knowledge.detail.querySources'))
-              : translate('knowledge.detail.querySourcePermission')
-          "
-          type="submit"
-          variant="outline"
-          class="min-h-10"
-        >
-          {{ translate('knowledge.detail.querySources') }}
-        </Button>
-        <Button
-          variant="ghost"
-          :disabled="!!writeLock || !canRead"
-          :title="
-            canRead
-              ? lockedTitle(translate('knowledge.detail.refreshSources'))
-              : translate('knowledge.detail.refreshSourcePermission')
-          "
-          @click="refresh"
-        >
-          <RefreshCw class="size-4" aria-hidden="true" />
-          {{ translate('knowledge.detail.refreshSources') }}
-        </Button>
+  <div class="min-w-0 space-y-3">
+    <Alert v-if="list.error || error" tone="error" class="my-0">{{ list.error || error }}</Alert>
+    <p v-if="notice" class="text-[13px] text-muted-foreground" role="status">{{ notice }}</p>
+
+    <DataToolbar>
+      <template #search>
+        <form role="search" class="flex items-center gap-2" @submit.prevent="search">
+          <div class="relative min-w-[200px] flex-1">
+            <Search
+              class="pointer-events-none absolute top-1/2 left-2.5 size-3.5 -translate-y-1/2 text-muted-foreground"
+              aria-hidden="true"
+            />
+            <Input
+              :id="searchId"
+              v-model="draft.query"
+              size="sm"
+              clearable
+              maxlength="200"
+              class="pl-8"
+              :aria-label="translate('knowledge.detail.searchSources')"
+              :disabled="!!writeLock || !canRead"
+              :placeholder="translate('knowledge.detail.sourceSearchPlaceholder')"
+              @clear="search"
+            />
+          </div>
+          <Button variant="outline" size="sm" type="submit" :disabled="!!writeLock || !canRead">
+            {{ translate('knowledge.detail.querySources') }}
+          </Button>
+        </form>
+      </template>
+
+      <template #filters>
+        <Select
+          v-model="draft.state"
+          size="sm"
+          class="w-[132px]"
+          :aria-label="translate('knowledge.detail.sourceStatus')"
+          :options="stateOptions"
+          :disabled="!!writeLock"
+          @change="search"
+        />
+        <Select
+          v-model="draft.fileType"
+          size="sm"
+          class="w-[120px]"
+          :aria-label="translate('knowledge.detail.fileType')"
+          :options="fileTypeOptions"
+          :disabled="!!writeLock"
+          @change="search"
+        />
+      </template>
+
+      <template #actions>
         <Button
           v-if="Object.values(draft).some(Boolean) || Object.values(list.filters).some(Boolean)"
           variant="ghost"
+          size="sm"
+          type="button"
           :disabled="!!writeLock"
           @click="clearFilters"
         >
           {{ translate('knowledge.detail.clearFilters') }}
         </Button>
-        <span class="text-sm tabular-nums text-muted-foreground" aria-live="polite">{{
-          translate('knowledge.detail.documentLoadedCount', { count: list.items.length })
-        }}</span>
-      </div>
-    </form>
-    <Table v-if="list.items.length">
-      <TableHeader>
-        <TableRow>
-          <TableHead v-if="canManageSources" class="w-12">
-            <Checkbox
-              :model-value="allSelected"
-              :indeterminate="list.selectedIds.length > 0 && !allSelected"
-              :disabled="locked || !selectable.length"
-              @update:model-value="selectPage"
-            >
-              <span class="sr-only">{{ translate('knowledge.detail.selectPageSources') }}</span>
-            </Checkbox>
-          </TableHead>
-          <TableHead class="min-w-[220px]">{{ translate('knowledge.detail.source') }}</TableHead>
-          <TableHead class="min-w-[130px]">{{ translate('knowledge.detail.status') }}</TableHead>
-          <TableHead class="min-w-[130px]">{{ translate('knowledge.detail.version') }}</TableHead>
-          <TableHead class="min-w-[260px]">{{ translate('knowledge.detail.actions') }}</TableHead>
-        </TableRow>
-      </TableHeader>
-      <TableBody>
-        <TableRow v-for="item in list.items" :key="item.id">
-          <TableCell v-if="canManageSources" class="w-12">
-            <Checkbox
-              :model-value="list.selectedIds.includes(item.id)"
-              :disabled="locked || item.status === 'deleting'"
-              @update:model-value="toggleItem(item.id, $event)"
-            >
-              <span class="sr-only"
-                >{{ translate('knowledge.detail.selectSourceLabel') }}{{ item.title }}</span
+        <Button
+          variant="outline"
+          size="sm"
+          type="button"
+          :disabled="!!writeLock || !canRead"
+          @click="refresh"
+        >
+          <RefreshCw :class="['size-3.5', list.busy ? 'animate-spin' : '']" aria-hidden="true" />
+          {{ translate('knowledge.detail.refreshSources') }}
+        </Button>
+      </template>
+    </DataToolbar>
+
+    <div class="data-table-frame">
+      <table v-if="list.items.length" class="data-table">
+        <thead>
+          <tr>
+            <th v-if="canManageSources" class="w-10">
+              <Checkbox
+                :model-value="allSelected"
+                :indeterminate="list.selectedIds.length > 0 && !allSelected"
+                :disabled="locked || !selectable.length"
+                @update:model-value="selectPage"
               >
-            </Checkbox>
-          </TableCell>
-          <TableCell>
-            <div class="space-y-1">
-              <span
-                class="inline-block rounded-sm bg-[var(--status-brand-bg)] px-1.5 py-0.5 text-supporting font-semibold text-[var(--status-brand-fg)]"
+                <span class="sr-only">{{ translate('knowledge.detail.selectPageSources') }}</span>
+              </Checkbox>
+            </th>
+            <th class="w-[38%]">{{ translate('knowledge.detail.source') }}</th>
+            <th class="w-[18%]">{{ translate('knowledge.detail.status') }}</th>
+            <th class="w-[16%]">{{ translate('knowledge.detail.version') }}</th>
+            <th v-if="canManageSources" class="w-[84px] text-right">{{ translate('启用') }}</th>
+            <th class="w-[150px] text-right">{{ translate('knowledge.detail.actions') }}</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr v-for="item in list.items" :key="item.id">
+            <td v-if="canManageSources" class="w-10">
+              <Checkbox
+                :model-value="list.selectedIds.includes(item.id)"
+                :disabled="locked || item.status === 'deleting'"
+                @update:model-value="toggleItem(item.id, $event)"
               >
-                {{ item.fileType?.toUpperCase() ?? translate('knowledge.detail.file') }}
-              </span>
-              <strong class="block text-sm font-semibold text-foreground">{{ item.title }}</strong>
-              <small class="block text-xs text-muted-foreground">{{ item.assetName }}</small>
-              <small v-if="item.failureCode" class="block text-xs text-destructive">
-                {{ item.failureCode }} ·
-                {{
-                  item.currentVersionId
-                    ? translate('knowledge.detail.previousVersionKept')
-                    : translate('knowledge.detail.noActiveVersionYet')
-                }}
-              </small>
-            </div>
-          </TableCell>
-          <TableCell class="whitespace-nowrap">
-            <Badge :tone="stateTones[item.status]">{{ stateNames[item.status] }}</Badge>
-            <small v-if="item.pendingVersionId" class="mt-1 block text-xs text-muted-foreground">
-              {{ translate('knowledge.detail.newVersion')
-              }}{{
-                item.activeTaskId
-                  ? translate('knowledge.detail.processing')
-                  : translate('knowledge.detail.processingFailed')
+                <span class="sr-only">
+                  {{ translate('knowledge.detail.selectSourceLabel') }}{{ item.title }}
+                </span>
+              </Checkbox>
+            </td>
+            <td class="max-w-0">
+              <div class="flex items-center gap-2 min-w-0">
+                <span
+                  class="shrink-0 rounded border border-border bg-secondary px-1.5 py-0.5 font-mono text-[10px] font-semibold text-muted-foreground"
+                >
+                  {{ item.fileType?.toUpperCase() ?? 'DOC' }}
+                </span>
+                <strong
+                  class="truncate font-medium text-foreground cursor-pointer hover:underline"
+                  :title="item.title"
+                  @click="!locked && emit('versions', item, $event.currentTarget as HTMLElement)"
+                >
+                  {{ item.title }}
+                </strong>
+                <span
+                  v-if="item.failureCode"
+                  class="shrink-0 text-[11px] font-medium text-destructive"
+                >
+                  {{ item.failureCode }}
+                </span>
+              </div>
+            </td>
+            <td class="whitespace-nowrap">
+              <div class="inline-flex items-center gap-1.5">
+                <Badge :tone="stateTones[item.status]">{{ stateNames[item.status] }}</Badge>
+                <TaskLink
+                  v-if="item.activeTaskId"
+                  :task-id="item.activeTaskId"
+                  :can-read="actions.includes('task.read')"
+                />
+              </div>
+            </td>
+            <td class="whitespace-nowrap text-[12px] text-muted-foreground">
+              {{
+                item.currentVersionId
+                  ? translate('knowledge.detail.hasActiveVersion')
+                  : translate('knowledge.detail.noActiveVersion')
               }}
-            </small>
-          </TableCell>
-          <TableCell class="whitespace-nowrap text-muted-foreground">
-            {{
-              item.currentVersionId
-                ? translate('knowledge.detail.hasActiveVersion')
-                : translate('knowledge.detail.noActiveVersion')
-            }}
-          </TableCell>
-          <TableCell class="whitespace-nowrap">
-            <div class="flex flex-wrap items-center gap-1.5">
-              <TaskLink
-                v-if="item.activeTaskId"
-                :task-id="item.activeTaskId"
-                :can-read="actions.includes('task.read')"
-              />
-              <Button
-                variant="outline"
-                size="sm"
-                :disabled="locked"
-                :title="lockedTitle(translate('knowledge.detail.viewVersions'))"
-                @click="emit('versions', item, $event.currentTarget as HTMLElement)"
-              >
-                {{ translate('knowledge.detail.viewVersions') }}
-              </Button>
-              <Button
-                variant="ghost"
-                size="sm"
-                :disabled="locked || !canManageSources || item.status === 'deleting'"
-                :title="
-                  !canManageSources
-                    ? translate('knowledge.detail.manageSourcePermission')
-                    : item.status === 'deleting'
-                      ? translate('knowledge.detail.sourceDeleting')
-                      : lockedTitle(translate('knowledge.detail.rename'))
-                "
-                @click="rename(item, $event)"
-              >
-                {{ translate('knowledge.detail.rename') }}
-              </Button>
-              <Button
-                variant="ghost"
-                size="sm"
-                :disabled="
-                  locked || !!replaceBlock || !!item.activeTaskId || item.status === 'deleting'
-                "
-                :title="
-                  replaceBlock ||
-                  (item.activeTaskId
-                    ? translate('knowledge.detail.waitToReplace')
-                    : item.status === 'deleting'
-                      ? translate('knowledge.detail.sourceDeleting')
-                      : lockedTitle(translate('knowledge.detail.replaceOriginal')))
-                "
-                @click="emit('replace', item, $event.currentTarget as HTMLElement)"
-              >
-                {{ translate('knowledge.detail.replaceOriginal') }}
-              </Button>
-              <Button
-                variant="ghost"
-                size="sm"
-                :disabled="locked || !canManageSources || item.status === 'deleting'"
-                :title="
-                  !canManageSources
-                    ? translate('knowledge.detail.statePermission')
-                    : item.status === 'deleting'
-                      ? translate('knowledge.detail.sourceDeleting')
-                      : lockedTitle(translate('knowledge.detail.toggleSource'))
-                "
-                @click="toggle(item)"
-              >
-                {{
-                  item.enabled === false
-                    ? translate('knowledge.detail.enable')
-                    : translate('knowledge.detail.disable')
-                }}
-              </Button>
-              <Button
-                v-if="item.failureCode || item.status === 'failed'"
-                variant="outline"
-                size="sm"
-                :disabled="locked || !canManageSources || !canRetry"
-                :title="
-                  !canManageSources
-                    ? translate('knowledge.detail.retryManagePermission')
-                    : !canRetry
-                      ? translate('knowledge.detail.retryTaskPermission')
-                      : lockedTitle(translate('knowledge.detail.retryParsing'))
-                "
-                @click="rowRetry(item)"
-              >
-                {{ translate('knowledge.detail.retryParsing') }}
-              </Button>
-              <Button
-                variant="ghost"
-                size="sm"
-                class="text-destructive hover:bg-destructive/10 hover:text-destructive"
-                :disabled="locked || !canManageSources || item.status === 'deleting'"
-                :title="
-                  !canManageSources
-                    ? translate('knowledge.detail.manageSourcePermission')
-                    : item.status === 'deleting'
-                      ? translate('knowledge.detail.sourceDeleting')
-                      : lockedTitle(translate('knowledge.detail.delete')) ||
-                        translate('knowledge.detail.deleteImpactHint')
-                "
-                @click="openDelete(item, $event)"
-              >
-                {{ translate('knowledge.detail.delete') }}
-              </Button>
-            </div>
-          </TableCell>
-        </TableRow>
-      </TableBody>
-    </Table>
+            </td>
+            <td v-if="canManageSources" class="whitespace-nowrap text-right">
+              <div class="inline-flex justify-end">
+                <Switch
+                  :model-value="item.enabled !== false"
+                  :disabled="locked || item.status === 'deleting'"
+                  :aria-label="`${translate('knowledge.detail.toggleSource')} ${item.title}`"
+                  @update:model-value="toggle(item)"
+                />
+              </div>
+            </td>
+            <td class="whitespace-nowrap text-right">
+              <div class="inline-flex items-center justify-end gap-1">
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  class="h-7 px-2 text-[12px]"
+                  :disabled="locked"
+                  :title="lockedTitle(translate('knowledge.detail.viewVersions'))"
+                  @click="emit('versions', item, $event.currentTarget as HTMLElement)"
+                >
+                  {{ translate('分块与版本') }}
+                </Button>
+                <RowActionMenu
+                  v-if="canManageSources"
+                  :label="`${item.title} ${translate('knowledge.detail.actions')}`"
+                  :items="docMenuItems(item)"
+                  @select="(key, ev) => onDocMenuSelect(item, key, ev)"
+                />
+              </div>
+            </td>
+          </tr>
+        </tbody>
+      </table>
+      <EmptyState v-else role="status" v-bind="emptyState" class="border-0 py-10">
+        <template v-if="emptyState.visual === 'no-match'" #actions>
+          <Button variant="outline" size="sm" :disabled="!!writeLock" @click="clearFilters">
+            {{ translate('knowledge.detail.showAllSources') }}
+          </Button>
+        </template>
+      </EmptyState>
+    </div>
+
+    <SourceBatchPanel
+      v-if="canManageSources"
+      :knowledge="knowledge"
+      :selected="list.selected"
+      :can-manage="canManageSources"
+      :can-retry="canRetry"
+      :can-read-task="actions.includes('task.read')"
+      :disabled="!!lockReason || toggling || list.busy || !!renaming"
+      @locked="batchLocked = $event"
+      @completed="batchCompleted"
+    />
+
+    <CursorPager
+      id="sourcedocuments-page-size"
+      :page="list.pageIndex + 1"
+      :count="list.items.length"
+      :total="list.total"
+      :selected-count="list.selectedIds.length"
+      v-model:size="list.limit"
+      :has-next="!!list.nextCursor"
+      :disabled="locked"
+      @size="list.resetPage()"
+      @first="list.first()"
+      @previous="list.previous()"
+      @next="list.next()"
+    />
+
     <SourceDeleteDialog
       v-if="deleting"
       :key="deleting.id"
@@ -263,43 +237,12 @@
       @changed="renamed"
       @denied="renameDenied"
     />
-    <SourceBatchPanel
-      v-if="canManageSources"
-      :knowledge="knowledge"
-      :selected="list.selected"
-      :can-manage="canManageSources"
-      :can-retry="canRetry"
-      :can-read-task="actions.includes('task.read')"
-      :disabled="!!lockReason || toggling || list.busy || !!renaming"
-      @locked="batchLocked = $event"
-      @completed="batchCompleted"
-    />
-    <EmptyState v-if="!list.items.length" role="status" v-bind="emptyState">
-      <template v-if="emptyState.visual === 'no-match'" #actions>
-        <Button variant="outline" :disabled="!!writeLock" @click="clearFilters">{{
-          translate('knowledge.detail.showAllSources')
-        }}</Button>
-      </template>
-    </EmptyState>
-    <CursorPager
-      id="sourcedocuments-page-size"
-      :page="list.pageIndex + 1"
-      :count="list.items.length"
-      :total="list.total"
-      v-model:size="list.limit"
-      :has-next="!!list.nextCursor"
-      :disabled="locked"
-      @size="list.resetPage()"
-      @previous="list.previous()"
-      @next="list.next()"
-    />
   </div>
 </template>
-<script setup lang="ts">
-import { RefreshCw } from '@lucide/vue'
-import { translate } from './messages'
 
+<script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, useId, watch } from 'vue'
+import { RefreshCw, Search } from '@lucide/vue'
 import type {
   KnowledgeBase,
   SourceBatchResult,
@@ -311,50 +254,41 @@ import Badge, { type BadgeTone } from '@/components/ui/Badge.vue'
 import Button from '@/components/ui/Button.vue'
 import Checkbox from '@/components/ui/Checkbox.vue'
 import EmptyState, { type EmptyStateContent } from '@/components/ui/EmptyState.vue'
-import SearchField from '@/components/ui/SearchField.vue'
+import Input from '@/components/ui/Input.vue'
 import Select from '@/components/ui/Select.vue'
-import Table from '@/components/ui/Table.vue'
-import TableBody from '@/components/ui/TableBody.vue'
-import TableCell from '@/components/ui/TableCell.vue'
-import TableHead from '@/components/ui/TableHead.vue'
-import TableHeader from '@/components/ui/TableHeader.vue'
-import TableRow from '@/components/ui/TableRow.vue'
+import Switch from '@/components/ui/Switch.vue'
 import { api, ApiError } from '../shared/api'
-import CursorPager from '../ui/CursorPager.vue'
 import TaskLink from '../tasks/TaskLink.vue'
+import CursorPager from '../ui/CursorPager.vue'
+import DataToolbar from '../ui/DataToolbar.vue'
+import RowActionMenu, { type RowActionItem } from '../ui/RowActionMenu.vue'
+import { translate } from './messages'
+import { patchSource, readSource } from './source-requests'
 import SourceBatchPanel from './SourceBatchPanel.vue'
 import SourceDeleteDialog from './SourceDeleteDialog.vue'
 import SourceRenamePanel from './SourceRenamePanel.vue'
-import { patchSource, readSource } from './source-requests'
 import { useSourceList } from './use-source-list'
 
-// 知识库的文档列表：筛选、分页、勾选，以及逐份的重命名、启停和批量操作。
 const props = defineProps<{
   knowledge: KnowledgeBase
   actions: string[]
   canRead: boolean
   readDenied: boolean
-  /** 可以重命名、启停和删除资料。 */
   canManageSources: boolean
-  /** 可以添加原件；只影响空列表时的引导文字。 */
   canUpload: boolean
-  /** 不能替换原件的原因（权限或上传状态）；空串表示可以。 */
   replaceBlock: string
-  /** 工作区里别处有写入在进行或等待核对时的原因；空串表示没有。 */
   lockReason: string
 }>()
 const emit = defineEmits<{
-  /** 本列表自己的写入或待核对（启停、批量、重命名）；空串表示没有。 */
   locked: [reason: string]
   changed: []
-  /** 列表读取成功。 */
   loaded: []
-  /** 读取或写入失败；是否属于撤权由工作区判断。 */
   failed: [failure: unknown]
   replace: [item: SourceDocument, trigger: HTMLElement]
   versions: [item: SourceDocument, trigger: HTMLElement]
   renamed: [item: SourceDocument]
 }>()
+
 const stateNames: Record<SourceDocument['status'], string> = {
   get processing() {
     return translate('knowledge.detail.sourceProcessing')
@@ -379,7 +313,6 @@ const stateTones: Record<SourceDocument['status'], BadgeTone> = {
   disabled: 'neutral',
   deleting: 'warning',
 }
-// 筛选状态来自公开契约；新版失败与旧有效版可用可以同时成立。
 const filterStateNames = {
   get ready() {
     return translate('knowledge.detail.searchable')
@@ -416,6 +349,7 @@ const fileTypeOptions = [
     value: type,
   })),
 ]
+
 const list = reactive(
   useSourceList({
     knowledge: () => props.knowledge,
@@ -425,17 +359,18 @@ const list = reactive(
   })
 )
 const draft = reactive({ query: '', state: '', fileType: '' })
-const error = ref(''),
-  notice = ref(''),
-  toggling = ref(false),
-  retrying = ref(false),
-  batchLocked = ref(false),
-  renaming = ref<SourceDocument | null>(null),
-  deleting = ref<SourceDocument | null>(null)
-let active = true,
-  renameTrigger: HTMLElement | null = null
+const error = ref('')
+const notice = ref('')
+const toggling = ref(false)
+const retrying = ref(false)
+const batchLocked = ref(false)
+const renaming = ref<SourceDocument | null>(null)
+const deleting = ref<SourceDocument | null>(null)
+let active = true
+let renameTrigger: HTMLElement | null = null
 const deleteTrigger = ref<HTMLElement | null>(null)
 const canRetry = computed(() => props.actions.includes('task.control'))
+
 const emptyState = computed<EmptyStateContent>(() => {
   if (!props.canRead || props.readDenied)
     return { title: translate('knowledge.detail.sourceListDenied'), visual: 'locked' }
@@ -451,6 +386,7 @@ const emptyState = computed<EmptyStateContent>(() => {
     visual: 'tray',
   }
 })
+
 const ownLock = computed(() => {
   if (toggling.value) return translate('knowledge.detail.changingSourceState')
   if (retrying.value) return translate('knowledge.detail.retryingSource')
@@ -458,17 +394,14 @@ const ownLock = computed(() => {
   if (deleting.value) return translate('knowledge.detail.deleteDialogOpen')
   return renaming.value ? translate('knowledge.detail.renameUnsettled') : ''
 })
-// 有写入在进行或等待核对：筛选和逐行操作都先停下，避免在途请求对应的资料被换掉。
 const writeLock = computed(() => props.lockReason || ownLock.value)
-// 逐行操作和翻页在重读期间也先停下，读到新内容再继续。
 const locked = computed(() => !!writeLock.value || list.busy)
 const lockedTitle = (action: string) =>
   writeLock.value
     ? translate('knowledge.detail.actionLocked', { action, reason: writeLock.value })
     : undefined
-// 分区切换不卸载批量和重命名面板；切库则须等待原操作完成，避免丢失未确认请求。
+
 watch(ownLock, (reason) => emit('locked', reason), { immediate: true, flush: 'sync' })
-// 失去资料管理资格时销毁管理面板，使其在途响应失效，并解除它留下的锁。
 watch(
   () => props.canManageSources,
   (allowed) => {
@@ -480,12 +413,54 @@ watch(
   },
   { flush: 'sync' }
 )
+
 const selectable = computed(() => list.items.filter((item) => item.status !== 'deleting'))
 const allSelected = computed(
   () =>
     !!selectable.value.length &&
     selectable.value.every((item) => list.selectedIds.includes(item.id))
 )
+
+function docMenuItems(item: SourceDocument): RowActionItem[] {
+  const deletingRow = item.status === 'deleting'
+  return [
+    {
+      key: 'rename',
+      label: translate('knowledge.detail.rename'),
+      disabled: locked.value || deletingRow,
+    },
+    {
+      key: 'replace',
+      label: translate('knowledge.detail.replaceOriginal'),
+      disabled: locked.value || !!props.replaceBlock || !!item.activeTaskId || deletingRow,
+    },
+    ...(item.failureCode || item.status === 'failed'
+      ? [
+          {
+            key: 'retry',
+            label: translate('knowledge.detail.retryParsing'),
+            disabled: locked.value || !canRetry.value,
+          },
+        ]
+      : []),
+    {
+      key: 'delete',
+      label: translate('knowledge.detail.delete'),
+      danger: true,
+      separatorBefore: true,
+      disabled: locked.value || deletingRow,
+    },
+  ]
+}
+
+function onDocMenuSelect(item: SourceDocument, key: string, origin: Event | HTMLElement | null) {
+  const el = origin instanceof Event ? (origin.currentTarget as HTMLElement | null) : origin
+  if (key === 'rename') rename(item, origin)
+  else if (key === 'replace' && el) emit('replace', item, el)
+  else if (key === 'retry') void rowRetry(item)
+  else if (key === 'delete') openDelete(item, origin)
+}
+
 function selectPage(checked: unknown) {
   list.selectedIds = checked === true ? selectable.value.map((item) => item.id) : []
 }
@@ -515,9 +490,9 @@ function fail(failure: unknown) {
     failure instanceof Error ? failure.message : translate('knowledge.detail.sourceOperationFailed')
   emit('failed', failure)
 }
-function rename(item: SourceDocument, event: Event) {
+function rename(item: SourceDocument, origin: Event | HTMLElement | null) {
   if (locked.value || !props.canManageSources) return
-  renameTrigger = event.currentTarget as HTMLElement
+  renameTrigger = origin instanceof Event ? (origin.currentTarget as HTMLElement | null) : origin
   renaming.value = item
 }
 async function closeRename() {
@@ -536,10 +511,11 @@ async function renameDenied() {
   await closeRename()
   await list.load()
 }
-function openDelete(item: SourceDocument, event: Event) {
+function openDelete(item: SourceDocument, origin: Event | HTMLElement | null) {
   if (locked.value || !props.canManageSources || item.status === 'deleting') return
   error.value = ''
-  deleteTrigger.value = event.currentTarget as HTMLElement
+  deleteTrigger.value =
+    origin instanceof Event ? (origin.currentTarget as HTMLElement | null) : origin
   deleting.value = item
 }
 function closeDelete() {
@@ -617,7 +593,6 @@ async function toggle(item: SourceDocument) {
       })
     } catch (failure) {
       if (failure instanceof ApiError) throw failure
-      // 没有收到回执时读回当前状态：已经是目标状态就算成功，否则提示核对。
       const actual = (await readSource(item.id, props.knowledge.workspaceId)).data
       if (actual.enabled !== (item.enabled === false))
         throw new Error(translate('knowledge.detail.sourceStateUnknown'), { cause: failure })
@@ -641,9 +616,7 @@ onBeforeUnmount(() => {
   emit('locked', '')
 })
 defineExpose({
-  /** 重读当前页。 */
   reload: () => list.load(),
-  /** 读取被拒后立即清空已读内容。 */
   clear: () => list.clear(),
 })
 </script>

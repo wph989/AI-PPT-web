@@ -8,7 +8,7 @@
       :aria-label="ariaLabel"
       :class="
         cn(
-          'inline-flex min-h-10 items-center justify-between gap-2 rounded-md border border-input bg-card px-3 text-control text-foreground transition-[border-color,box-shadow] duration-[140ms] ease-[var(--ease-apple)] hover:border-[var(--field-border-hover)] focus:not(:focus-visible):outline-none focus-visible:outline-2 focus-visible:outline-ring focus-visible:outline-offset-2 focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/15 disabled:cursor-not-allowed disabled:border-border disabled:bg-[var(--disabled-bg)] disabled:text-[var(--disabled-text)] cursor-pointer data-[placeholder]:text-muted-foreground',
+          'inline-flex min-h-9 items-center justify-between gap-2 rounded-lg border border-input bg-card px-3 text-control text-foreground shadow-[var(--shadow-xs)] transition-[border-color,box-shadow] duration-[140ms] ease-[var(--ease-apple)] hover:border-[var(--field-border-hover)] focus:not(:focus-visible):outline-none focus-visible:outline-2 focus-visible:outline-ring focus-visible:outline-offset-2 focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/12 disabled:cursor-not-allowed disabled:border-border disabled:bg-[var(--disabled-bg)] disabled:text-[var(--disabled-text)] disabled:shadow-none cursor-pointer data-[placeholder]:text-muted-foreground',
           size === 'sm' && 'min-h-8 text-supporting px-2.5',
           props.class
         )

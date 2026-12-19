@@ -56,8 +56,16 @@ export function useScheduleDecks(canRead: () => boolean) {
     },
     dropOnFailure: isAccessDenied,
     async read(cursor) {
-      const path = `/decks${cursor ? `?cursor=${encodeURIComponent(cursor)}` : ''}`
-      return (await api.request<DeckList>(path, { schema: 'DeckList' })).data
+      const merged: Deck[] = []
+      let next: string | null = cursor ?? null
+      for (let pageIndex = 0; pageIndex < 10; pageIndex += 1) {
+        const path = `/decks${next ? `?cursor=${encodeURIComponent(next)}` : ''}`
+        const page = (await api.request<DeckList>(path, { schema: 'DeckList' })).data
+        merged.push(...page.items)
+        next = page.nextCursor ?? null
+        if (!next) break
+      }
+      return { items: merged, nextCursor: next }
     },
   })
   /** 当前规则指向的列表外文稿；刷新后重新核对其可见性。 */

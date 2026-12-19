@@ -10,12 +10,15 @@
     :notice="notice"
     @close="close"
   >
-    <div class="space-y-5">
-      <p v-if="current" class="text-[13px] text-muted-foreground">
-        {{ translate('修订') }} {{ current.revision }} ·
-        {{ availabilityLabels[current.availability] }} ·
-        {{ current.workspaceId ? translate('团队共享') : translate('个人空间') }}
-      </p>
+    <div class="space-y-4">
+      <div v-if="current" class="flex flex-wrap items-center gap-2">
+        <Badge :tone="availabilityTones[current.availability]">
+          {{ availabilityLabels[current.availability] }}
+        </Badge>
+        <Badge tone="neutral">
+          {{ current.workspaceId ? translate('团队共享') : translate('个人空间') }}
+        </Badge>
+      </div>
 
       <Accordion v-if="current && notice" type="multiple">
         <AccordionItem value="compare" :title="translate('比较当前保存配置')">
@@ -83,24 +86,27 @@
 
             <template v-if="!current">
               <div
-                v-if="providerCursor || providerError || !providers.length"
-                class="sm:col-span-2 space-y-2"
+                v-if="providerError || !providers.length"
+                class="sm:col-span-2 flex flex-wrap items-center gap-2"
               >
-                <LoadMoreButton
-                  v-if="providerCursor || providerError"
-                  :disabled="providerBusy"
-                  @click="providerCursor ? moreProviders() : reloadProviders()"
-                >
-                  {{ providerCursor ? translate('读取更多供应商') : translate('重试读取供应商') }}
-                </LoadMoreButton>
-                <Alert v-if="providerError" tone="error" class="my-0">
+                <Alert v-if="providerError" tone="error" class="my-0 flex-1">
                   {{ providerError }}
                 </Alert>
+                <Button
+                  v-if="providerError"
+                  variant="outline"
+                  size="sm"
+                  type="button"
+                  :disabled="providerBusy"
+                  @click="reloadProviders()"
+                >
+                  {{ translate('重试读取') }}
+                </Button>
                 <p v-else-if="!providers.length" class="text-xs text-muted-foreground">
                   {{
                     providerBusy
-                      ? translate('正在读取供应商…')
-                      : translate('暂无可管理供应商，请先在供应商页配置连接。')
+                      ? translate('正在读取服务商…')
+                      : translate('暂无可管理服务商，请先新增服务商连接。')
                   }}
                 </p>
               </div>
@@ -248,10 +254,6 @@
               />
             </FormField>
 
-            <p class="text-xs text-muted-foreground sm:col-span-2">
-              {{ translate('当前使用有安全余量的保守 Token 估计，未登记精确计数器。') }}
-            </p>
-
             <FormField
               class="grid gap-1.5 sm:col-span-2"
               :id="parametersId"
@@ -260,7 +262,7 @@
               <Textarea
                 :id="parametersId"
                 v-model="draft.parameters"
-                :rows="4"
+                :rows="3"
                 class="font-mono text-xs"
                 spellcheck="false"
                 aria-describedby="model-parameter-help"
@@ -270,19 +272,12 @@
 
             <p id="model-parameter-help" class="text-xs text-muted-foreground sm:col-span-2">
               {{
-                translate(
-                  '语言模型可设置 topP；文本向量可设置 dimensions；生图可设置 imageSize、quality、outputFormat。不适用的参数请删除，服务器会拒绝不支持的组合。'
-                )
+                translate('支持 topP、dimensions、imageSize、quality、outputFormat 等协议允许项。')
               }}
             </p>
 
             <p v-if="current?.embeddingSpaceId" class="text-xs text-muted-foreground sm:col-span-2">
-              {{ translate('向量空间：') }}{{ current.embeddingSpaceId
-              }}{{
-                translate(
-                  '。未验证兼容时保持独立空间，修改维度会创建新空间；有索引引用时须先解除。'
-                )
-              }}
+              {{ translate('向量空间：') }}{{ current.embeddingSpaceId }}
             </p>
 
             <div class="sm:col-span-2">
@@ -380,6 +375,7 @@ import type {
 import Accordion from '@/components/ui/Accordion.vue'
 import AccordionItem from '@/components/ui/AccordionItem.vue'
 import Alert from '@/components/ui/Alert.vue'
+import Badge from '@/components/ui/Badge.vue'
 import Button from '@/components/ui/Button.vue'
 import Checkbox from '@/components/ui/Checkbox.vue'
 import CheckboxGroup from '@/components/ui/CheckboxGroup.vue'
@@ -388,9 +384,14 @@ import Select from '@/components/ui/Select.vue'
 import Textarea from '@/components/ui/Textarea.vue'
 import { api } from '../shared/api'
 import { useAppendList } from '../shared/cursor-list'
-import LoadMoreButton from '../ui/LoadMoreButton.vue'
 import { useAiAccess } from './ai-access'
-import { activeKindLabels, availabilityLabels, capabilityLabels, kindLabels } from './ai-labels'
+import {
+  activeKindLabels,
+  availabilityLabels,
+  availabilityTones,
+  capabilityLabels,
+  kindLabels,
+} from './ai-labels'
 import { kindDefaults, manualModes } from './ai-model-kinds'
 import AiDeleteConfirm from './AiDeleteConfirm.vue'
 import AiResourceDrawer from './AiResourceDrawer.vue'
@@ -400,6 +401,7 @@ import { useResourceEditor } from './resource-editor'
 const props = defineProps<{
   mode: 'config' | 'test' | 'delete'
   modelId: string | null
+  defaultProviderId?: string | null
   workspaceId: string | null
   actions: string[]
 }>()
@@ -411,7 +413,7 @@ type Optional = number | ''
 const access = useAiAccess(() => props.actions)
 const testPending = ref(false)
 const draft = reactive({
-  providerId: '',
+  providerId: props.defaultProviderId ?? '',
   modelKey: '',
   displayName: '',
   kind: 'language' as AiModel['kind'],
@@ -545,25 +547,36 @@ const {
   items: providers,
   busy: providerBusy,
   error: providerError,
-  nextCursor: providerCursor,
   reload: reloadProviders,
-  more: moreProviders,
 } = useAppendList<AiProvider>({
   canRead: () => true,
   key: (provider) => provider.id,
   get failureText() {
     return translate('供应商读取失败')
   },
-  async read(cursor) {
-    const params = new URLSearchParams({ limit: '100' })
-    if (cursor) params.set('cursor', cursor)
-    const page = (
-      await api.request<AiProviderList>(`/ai/providers?${params}`, {
-        schema: 'AiProviderList',
-        ...scope(),
-      })
-    ).data
-    return { items: page.items.filter(access.manages), nextCursor: page.nextCursor }
+  async read() {
+    const items: AiProvider[] = []
+    let cursor: string | null = null
+    do {
+      const params = new URLSearchParams({ limit: '100' })
+      if (cursor) params.set('cursor', cursor)
+      const page = (
+        await api.request<AiProviderList>(`/ai/providers?${params}`, {
+          schema: 'AiProviderList',
+          ...scope(),
+        })
+      ).data
+      items.push(...page.items.filter(access.manages))
+      cursor = page.nextCursor
+    } while (cursor && items.length < 500)
+    if (
+      !draft.providerId &&
+      props.defaultProviderId &&
+      items.some((p) => p.id === props.defaultProviderId)
+    ) {
+      draft.providerId = props.defaultProviderId
+    }
+    return { items, nextCursor: null }
   },
 })
 

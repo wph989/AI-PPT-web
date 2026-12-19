@@ -51,6 +51,7 @@ export function useScheduleList(canRead: () => boolean) {
     search,
     resize,
     refresh: list.load,
+    first: list.first,
     previous: list.previous,
     next: list.next,
   })

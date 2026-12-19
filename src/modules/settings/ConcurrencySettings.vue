@@ -20,45 +20,43 @@
     <p v-if="error && rows.length" class="text-xs text-muted-foreground" role="status">
       {{ translate('当前为上次读取的配置与占用，请刷新后核对。') }}
     </p>
-    <Table v-if="rows.length">
-      <TableHeader>
-        <TableRow>
-          <TableHead class="min-w-[200px]">{{ translate('作用域') }}</TableHead>
-          <TableHead class="min-w-[110px]">{{ translate('保存上限') }}</TableHead>
-          <TableHead class="min-w-[110px]">{{ translate('当前占用') }}</TableHead>
-          <TableHead class="min-w-[110px]">{{ translate('配置版本') }}</TableHead>
-          <TableHead class="min-w-[140px]">{{ translate('操作') }}</TableHead>
-        </TableRow>
-      </TableHeader>
-      <TableBody>
-        <TableRow
-          v-for="row in rows"
-          :key="row.config.id"
-          :data-selected="row.config.id === shownId || undefined"
-        >
-          <TableCell class="font-medium text-foreground">{{ name(row.config) }}</TableCell>
-          <TableCell class="whitespace-nowrap tabular-nums">{{
-            row.config.value.maxConcurrency
-          }}</TableCell>
-          <TableCell class="whitespace-nowrap tabular-nums">{{ row.config.occupancy }}</TableCell>
-          <TableCell class="whitespace-nowrap text-muted-foreground tabular-nums"
-            >v{{ row.config.revision }}</TableCell
+    <div v-if="rows.length" class="data-table-frame">
+      <table class="data-table">
+        <thead>
+          <tr>
+            <th class="w-[40%]">{{ translate('作用域') }}</th>
+            <th class="w-[20%] text-right">{{ translate('保存上限') }}</th>
+            <th class="w-[20%] text-right">{{ translate('当前占用') }}</th>
+            <th class="w-[140px] text-right">{{ translate('操作') }}</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr
+            v-for="row in rows"
+            :key="row.config.id"
+            :data-selected="row.config.id === shownId || undefined"
           >
-          <TableCell class="whitespace-nowrap">
-            <Button variant="outline" size="sm" @click="selectRow(row.config.id)">{{
-              translate('查看与调整')
-            }}</Button>
-          </TableCell>
-        </TableRow>
-      </TableBody>
-    </Table>
-    <p class="text-xs text-muted-foreground">
-      {{
-        translate(
-          '此处显示已保存的执行限额与有效执行占用。队列取件状态另需队列读取权限，与并发配置分别核对。'
-        )
-      }}
-    </p>
+            <td class="font-medium text-foreground">{{ name(row.config) }}</td>
+            <td class="whitespace-nowrap text-right font-mono tabular-nums">
+              {{ row.config.value.maxConcurrency }}
+            </td>
+            <td class="whitespace-nowrap text-right font-mono tabular-nums">
+              {{ row.config.occupancy }}
+            </td>
+            <td class="whitespace-nowrap text-right">
+              <Button
+                variant="ghost"
+                size="sm"
+                class="h-7 px-2 text-[12px]"
+                @click="selectRow(row.config.id)"
+              >
+                {{ translate('查看与调整') }}
+              </Button>
+            </td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
     <section
       v-for="row in rows"
       v-show="row.config.id === shownId"
@@ -75,8 +73,7 @@
       </h3>
       <p class="text-xs text-muted-foreground">
         {{ translate('当前占用') }} {{ row.config.occupancy }} {{ translate('· 保存上限') }}
-        {{ row.config.value.maxConcurrency }} {{ translate('· 版本') }}
-        {{ row.config.revision }}
+        {{ row.config.value.maxConcurrency }}
       </p>
       <form class="flex flex-wrap items-end gap-3" @submit.prevent="save(row)">
         <FormField
@@ -134,9 +131,6 @@
       <Alert v-if="row.message" tone="info" role="status">{{ row.message }}</Alert>
       <Alert v-if="row.error" tone="error">{{ row.error }}</Alert>
     </section>
-    <LoadMoreButton v-if="cursor" :disabled="loading" @click="load(true)">
-      {{ translate('加载更多配置') }}
-    </LoadMoreButton>
   </Card>
 </template>
 <script setup lang="ts">
@@ -149,15 +143,8 @@ import Alert from '@/components/ui/Alert.vue'
 import Button from '@/components/ui/Button.vue'
 import Card from '@/components/ui/Card.vue'
 import Input from '@/components/ui/Input.vue'
-import Table from '@/components/ui/Table.vue'
-import TableBody from '@/components/ui/TableBody.vue'
-import TableCell from '@/components/ui/TableCell.vue'
-import TableHead from '@/components/ui/TableHead.vue'
-import TableHeader from '@/components/ui/TableHeader.vue'
-import TableRow from '@/components/ui/TableRow.vue'
 import { useSession } from '../identity/session'
 import { api, ApiError, isOutcomeUnknown, isAccessDenied } from '../shared/api'
-import LoadMoreButton from '../ui/LoadMoreButton.vue'
 import { usePlatformAccess } from './access'
 import PanelHeading from './PanelHeading.vue'
 
@@ -217,21 +204,28 @@ watch(
   { flush: 'sync' }
 )
 const revoked = (failure: unknown) => isAccessDenied(failure)
-async function load(more = false) {
+async function load() {
   if (loading.value || !valid() || rows.value.some((row) => row.busy)) return
   const generation = epoch
   loading.value = true
   error.value = ''
   try {
-    const result = await api.request<ConfigList>(
-      `/runtime-configs${more && cursor.value ? `?cursor=${encodeURIComponent(cursor.value)}` : ''}`,
-      { schema: 'ConfigList' }
-    )
-    if (!valid(generation)) return
+    const allItems: RuntimeConfig[] = []
+    let nextCur: string | null = null
+    do {
+      const params = new URLSearchParams({ limit: '100' })
+      if (nextCur) params.set('cursor', nextCur)
+      const result = await api.request<ConfigList>(`/runtime-configs?${params}`, {
+        schema: 'ConfigList',
+      })
+      if (!valid(generation)) return
+      allItems.push(...result.data.items)
+      nextCur = result.data.nextCursor
+    } while (nextCur && allItems.length < 500)
+
     const existing = new Map(rows.value.map((row) => [row.config.id, row]))
-    const loaded = result.data.items.map((config) => {
+    const loaded = allItems.map((config) => {
       const row = existing.get(config.id)
-      // 占用刷新不能覆盖未保存草稿或解除未知状态；解除必须显式读取该项的持久值。
       if (row) {
         const preserveDraft =
           row.busy || row.unknown || row.stale || row.draft !== row.config.value.maxConcurrency
@@ -239,7 +233,6 @@ async function load(more = false) {
           row.stale = true
           row.message = translate('保存配置已变化，草稿已保留，请读取当前值后比较。')
         }
-        // 未编辑的输入随保存值一起更新，不能把旧上限与刷新后的新修订拼接提交。
         if (!preserveDraft) row.draft = config.value.maxConcurrency
         row.config = config
         return row
@@ -256,17 +249,15 @@ async function load(more = false) {
         error: '',
       }
     })
-    rows.value = more
-      ? [...rows.value, ...loaded.filter((row) => !existing.has(row.config.id))]
-      : [
-          ...loaded,
-          ...rows.value.filter(
-            (row) =>
-              !result.data.items.some((item) => item.id === row.config.id) &&
-              (row.unknown || row.draft !== row.config.value.maxConcurrency)
-          ),
-        ]
-    cursor.value = result.data.nextCursor
+    rows.value = [
+      ...loaded,
+      ...rows.value.filter(
+        (row) =>
+          !allItems.some((item) => item.id === row.config.id) &&
+          (row.unknown || row.draft !== row.config.value.maxConcurrency)
+      ),
+    ]
+    cursor.value = null
     if (!rows.value.some((row) => row.config.id === selectedConfig.value))
       selectedConfig.value = rows.value[0]?.config.id ?? null
   } catch (failure) {

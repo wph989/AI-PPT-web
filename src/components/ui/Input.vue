@@ -3,9 +3,9 @@
     :style="props.style"
     :class="
       cn(
-        'relative flex min-h-10 items-center w-full rounded-md border border-input bg-card text-control text-foreground transition-[border-color,box-shadow] duration-[140ms] ease-[var(--ease-apple)] hover:border-[var(--field-border-hover)] focus-within:border-ring focus-within:ring-[3px] focus-within:ring-ring/15',
+        'relative flex min-h-9 items-center w-full rounded-lg border border-input bg-card text-control text-foreground shadow-[var(--shadow-xs)] transition-[border-color,box-shadow] duration-[140ms] ease-[var(--ease-apple)] hover:border-[var(--field-border-hover)] focus-within:border-ring focus-within:ring-[3px] focus-within:ring-ring/12',
         disabled &&
-          'bg-[var(--disabled-bg)] text-[var(--disabled-text)] hover:border-input cursor-not-allowed',
+          'bg-[var(--disabled-bg)] text-[var(--disabled-text)] hover:border-input cursor-not-allowed shadow-none',
         size === 'sm' && 'min-h-8',
         props.class
       )

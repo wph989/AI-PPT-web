@@ -80,20 +80,22 @@
               @update:model-value="changeScope"
             />
           </FormField>
-          <LoadMoreButton
+          <Button
             v-if="session.workspaceCursor"
+            variant="ghost"
+            size="sm"
             :disabled="session.busy || busy || disabled || uploadLocked"
             @click="session.moreWorkspaces"
           >
             {{ translate('加载更多团队') }}
-          </LoadMoreButton>
+          </Button>
         </div>
         <div class="flex flex-wrap items-center gap-2">
           <Button
             variant="outline"
             size="sm"
             :disabled="busy || disabled || !canRead || uploadLocked"
-            @click="loadLibraries(false)"
+            @click="loadLibraries()"
           >
             {{ translate('刷新知识库') }}
           </Button>
@@ -135,14 +137,6 @@
           />
         </FormField>
 
-        <LoadMoreButton
-          v-if="libraryCursor"
-          :disabled="busy || disabled || uploadLocked"
-          @click="loadLibraries(true)"
-        >
-          {{ translate('加载更多知识库') }}
-        </LoadMoreButton>
-
         <template v-if="library">
           <Checkbox
             v-if="selectedLibraries"
@@ -155,12 +149,7 @@
           </Checkbox>
 
           <div class="flex flex-wrap items-center gap-2">
-            <Button
-              variant="outline"
-              size="sm"
-              :disabled="disabled || busy"
-              @click="loadSources(false)"
-            >
+            <Button variant="outline" size="sm" :disabled="disabled || busy" @click="loadSources()">
               {{ translate('刷新解析状态') }}
             </Button>
             <Button
@@ -198,13 +187,19 @@
               </Button>
             </li>
           </ul>
-          <LoadMoreButton
-            v-if="sourceCursor"
+          <CursorPager
+            id="attachment-sources-page-size"
+            :page="sourcePageIndex + 1"
+            :count="sources.length"
+            :total="sourceTotal"
+            :size="sourceLimit"
+            :has-next="!!sourceCursor"
             :disabled="disabled || busy"
-            @click="loadSources(true)"
-          >
-            {{ translate('加载更多资料') }}
-          </LoadMoreButton>
+            @size="resizeSources"
+            @first="firstSources"
+            @previous="previousSources"
+            @next="nextSources"
+          />
           <p v-if="!sources.length && !busy" class="text-xs text-muted-foreground">
             {{ translate('暂无资料，可先上传并完成解析。') }}
           </p>
@@ -238,13 +233,19 @@
               </Button>
             </li>
           </ul>
-          <LoadMoreButton
-            v-if="versionCursor"
+          <CursorPager
+            id="attachment-versions-page-size"
+            :page="versionPageIndex + 1"
+            :count="versions.length"
+            :total="versionTotal"
+            :size="versionLimit"
+            :has-next="!!versionCursor"
             :disabled="disabled || busy"
-            @click="loadVersions(versionSource, true)"
-          >
-            {{ translate('加载更多版本') }}
-          </LoadMoreButton>
+            @size="resizeVersions"
+            @first="firstVersions"
+            @previous="previousVersions"
+            @next="nextVersions"
+          />
         </div>
 
         <p v-if="error" class="text-xs text-destructive" role="alert">{{ error }}</p>
@@ -260,7 +261,7 @@
       :actions="actions"
       :can-manage="canManage"
       @close="closeUpload"
-      @changed="loadSources(false)"
+      @changed="loadSources()"
       @locked="uploadLocked = $event"
     />
     <KnowledgeEditor
@@ -280,7 +281,7 @@ import { translate } from './messages'
 import Button from '@/components/ui/Button.vue'
 import Checkbox from '@/components/ui/Checkbox.vue'
 import Select from '@/components/ui/Select.vue'
-import LoadMoreButton from '../ui/LoadMoreButton.vue'
+import CursorPager from '../ui/CursorPager.vue'
 
 import {
   computed,
@@ -304,7 +305,7 @@ import type {
   Workspace,
 } from '@aippt/protocol/types'
 import { api } from '../shared/api'
-import { useAppendList } from '../shared/cursor-list'
+import { useAppendList, useCursorList } from '../shared/cursor-list'
 import { useSession } from '../identity/session'
 import type { ConversationAttachment } from './conversation-attachments'
 
@@ -388,7 +389,7 @@ async function closeKnowledge() {
   // 创建后列表读取会暂时禁用触发按钮，等待刷新结束再恢复焦点。
   if (knowledgeChanged) {
     knowledgeChanged = false
-    await loadLibraries(false)
+    await loadLibraries()
   }
   await nextTick()
   knowledgeTrigger?.focus()
@@ -433,28 +434,32 @@ const page = (cursor: string | null) => {
 }
 const {
   items: libraries,
-  nextCursor: libraryCursor,
   busy: librariesBusy,
   error: librariesError,
   reload: reloadLibraries,
-  more: moreLibraries,
   clear: clearLibraries,
 } = useAppendList<KnowledgeBase>({
   canRead: readable,
   read: async (cursor) => {
     const scopeId = workspaceId.value
-    const { data } = await api.request<KnowledgeList>(`/knowledge-bases?${page(cursor)}`, {
-      schema: 'KnowledgeList',
-      ...(scopeId ? { workspaceId: scopeId } : {}),
-    })
-    return {
-      ...data,
-      items: data.items.filter((item) =>
-        scopeId
-          ? item.visibility === 'workspace' && item.workspaceId === scopeId
-          : item.visibility === 'private' && item.workspaceId === null
-      ),
+    const merged: KnowledgeBase[] = []
+    let next: string | null = cursor ?? null
+    for (let pageIdx = 0; pageIdx < 10; pageIdx += 1) {
+      const { data } = await api.request<KnowledgeList>(`/knowledge-bases?${page(next)}`, {
+        schema: 'KnowledgeList',
+        ...(scopeId ? { workspaceId: scopeId } : {}),
+      })
+      merged.push(
+        ...data.items.filter((item) =>
+          scopeId
+            ? item.visibility === 'workspace' && item.workspaceId === scopeId
+            : item.visibility === 'private' && item.workspaceId === null
+        )
+      )
+      next = data.nextCursor ?? null
+      if (!next) break
     }
+    return { items: merged, nextCursor: next }
   },
   key: (item) => item.id,
   get failureText() {
@@ -463,25 +468,29 @@ const {
 })
 const {
   items: sources,
+  limit: sourceLimit,
+  pageIndex: sourcePageIndex,
+  total: sourceTotal,
   nextCursor: sourceCursor,
   busy: sourcesBusy,
   error: sourcesError,
-  reload: reloadSources,
-  more: moreSources,
-  clear: clearSources,
-} = useAppendList<SourceDocument>({
+  resetPage: reloadSources,
+  restart: clearSources,
+  first: firstSources,
+  previous: previousSources,
+  next: nextSources,
+} = useCursorList<SourceDocument>({
   canRead: () => readable() && !!library.value,
-  read: async (cursor) =>
-    (
-      await api.request<SourceList>(
-        `/knowledge-bases/${library.value!.id}/documents?${page(cursor)}`,
-        {
-          schema: 'SourceList',
-          ...(library.value!.workspaceId ? { workspaceId: library.value!.workspaceId } : {}),
-        }
-      )
-    ).data,
-  key: (item) => item.id,
+  read: async (cursor, limit) => {
+    const params = new URLSearchParams({ limit: String(limit) })
+    if (cursor) params.set('cursor', cursor)
+    return (
+      await api.request<SourceList>(`/knowledge-bases/${library.value!.id}/documents?${params}`, {
+        schema: 'SourceList',
+        ...(library.value!.workspaceId ? { workspaceId: library.value!.workspaceId } : {}),
+      })
+    ).data
+  },
   get failureText() {
     return translate('附件读取失败。')
   },
@@ -489,29 +498,45 @@ const {
 const versionSource = ref<SourceDocument | null>(null)
 const {
   items: versions,
+  limit: versionLimit,
+  pageIndex: versionPageIndex,
+  total: versionTotal,
   nextCursor: versionCursor,
   busy: versionsBusy,
   error: versionsError,
-  reload: reloadVersions,
-  more: moreVersions,
-  clear: clearVersions,
-} = useAppendList<SourceVersion>({
+  resetPage: reloadVersions,
+  restart: clearVersions,
+  first: firstVersions,
+  previous: previousVersions,
+  next: nextVersions,
+} = useCursorList<SourceVersion>({
   canRead: () => readable() && !!versionSource.value,
-  read: async (cursor) =>
-    (
+  read: async (cursor, limit) => {
+    const params = new URLSearchParams({ limit: String(limit) })
+    if (cursor) params.set('cursor', cursor)
+    return (
       await api.request<SourceVersionList>(
-        `/source-documents/${versionSource.value!.id}/versions?${page(cursor)}`,
+        `/source-documents/${versionSource.value!.id}/versions?${params}`,
         {
           schema: 'SourceVersionList',
           ...(library.value?.workspaceId ? { workspaceId: library.value.workspaceId } : {}),
         }
       )
-    ).data,
-  key: (item) => item.id,
+    ).data
+  },
   get failureText() {
     return translate('附件读取失败。')
   },
 })
+
+function resizeSources(nextLimit: number) {
+  sourceLimit.value = nextLimit
+  reloadSources()
+}
+function resizeVersions(nextLimit: number) {
+  versionLimit.value = nextLimit
+  reloadVersions()
+}
 // 三份列表逐级依附：任何一份在读时整块暂停操作，免得读到一半又切换了上一级。
 const busy = computed(() => librariesBusy.value || sourcesBusy.value || versionsBusy.value)
 const error = computed(
@@ -531,7 +556,7 @@ async function changeScope(value: string | number) {
   uploadOpen.value = false
   if (next === 'personal') {
     scopeChecking.value = false
-    if (opened.value) await loadLibraries(false)
+    if (opened.value) await loadLibraries()
     return
   }
   scopeChecking.value = true
@@ -543,7 +568,7 @@ async function changeScope(value: string | number) {
     if (!active || request !== scopeRequest || scope.value !== next) return
     teamActions.value = data.actions
     scopeChecking.value = false
-    if (opened.value && canRead.value) await loadLibraries(false)
+    if (opened.value && canRead.value) await loadLibraries()
   } catch (failure) {
     if (!active || request !== scopeRequest) return
     scopeChecking.value = false
@@ -558,18 +583,18 @@ function openUpload(event: Event) {
 async function closeUpload() {
   if (uploadLocked.value) return
   uploadOpen.value = false
-  await loadSources(false)
+  loadSources()
   await nextTick()
   uploadTrigger?.focus()
 }
 async function toggle() {
   if (props.disabled || uploadLocked.value || !canRead.value) return
   opened.value = !opened.value
-  if (opened.value && !libraries.value.length) await loadLibraries(false)
+  if (opened.value && !libraries.value.length) await loadLibraries()
 }
-async function loadLibraries(append = false) {
+async function loadLibraries() {
   if (!canRead.value || busy.value || uploadLocked.value) return
-  await (append ? moreLibraries() : reloadLibraries())
+  await reloadLibraries()
 }
 function closeVersions() {
   versionSource.value = null
@@ -584,20 +609,18 @@ function changeLibrary() {
   closeVersions()
   clearSources()
   uploadOpen.value = false
-  void reloadSources()
+  reloadSources()
 }
-async function loadSources(append = false) {
+function loadSources() {
   if (!library.value || !canRead.value || busy.value) return
-  if (append) return moreSources()
   closeVersions()
-  await reloadSources()
+  reloadSources()
 }
-async function loadVersions(source: SourceDocument, append = false) {
+function loadVersions(source: SourceDocument) {
   if (!canRead.value || busy.value) return
-  if (append && versionSource.value?.id === source.id) return moreVersions()
   clearVersions()
   versionSource.value = source
-  await reloadVersions()
+  reloadVersions()
 }
 /** 这个版本现在不能附加的原因；可以附加时为空。 */
 function attachReason(version: SourceVersion) {
@@ -670,7 +693,7 @@ onActivated(() => {
 onMounted(() => {
   if (props.initiallyOpen) {
     opened.value = true
-    void loadLibraries(false)
+    void loadLibraries()
   }
 })
 // 缓存停用期间不再发起读取；已读内容留着，回来时接着用。

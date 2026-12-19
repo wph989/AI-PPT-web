@@ -14,27 +14,25 @@ import { useSession } from './session'
 import type { CreateCommand, IdentityPage } from './use-identity-page'
 import type { RoleDirectory } from './use-role-directory'
 
-/**
- * 团队列表上的操作，以及选中团队的成员快照（成员和这个团队允许分配的角色）。
- * 表单填写、候选查找和成员编辑属于成员面板自己，这里只保留随授权核对重读的内容。
- */
 export function useTeamMembers(page: IdentityPage, directory: RoleDirectory) {
   const session = useSession()
   const workspaces = ref<Workspace[]>([])
-  const workspaceCursor = ref<string | null>(null)
   const current = shallowRef<Workspace | null>(null)
-  /** 每次选中团队加一：成员面板随之换成新实例，面板里的表单、候选和成员编辑一并丢弃。 */
   const opening = ref(0)
-  const members = ref<Membership[]>([]),
-    memberCursor = ref<string | null>(null),
-    assignableRoles = ref<Role[]>([]),
-    loading = ref(false),
-    /** 成员和可分配角色都已读到，可以进行成员操作。 */
-    ready = ref(false),
-    /** 快照没有读到的原因：显示在成员面板里，并提供原位重读。 */
-    loadError = ref(''),
-    /** 成员面板里有结果待核对的修改时，不能换团队的原因。 */
-    lock = ref('')
+  const members = ref<Membership[]>([])
+  const memberCursor = ref<string | null>(null)
+  const memberTotal = ref<number | null>(null)
+  const memberPageIndex = ref(0)
+  const memberLimit = ref(10)
+  const memberQuery = ref('')
+  const memberStatus = ref('')
+  let memberCursors: (string | null)[] = [null]
+
+  const assignableRoles = ref<Role[]>([])
+  const loading = ref(false)
+  const ready = ref(false)
+  const loadError = ref('')
+  const lock = ref('')
   const addCommand = shallowRef<CreateCommand<unknown> | null>(null)
   let request = 0
 
@@ -50,7 +48,6 @@ export function useTeamMembers(page: IdentityPage, directory: RoleDirectory) {
     () =>
       new Map([...assignableRoles.value, ...directory.roles].map((role) => [role.id, role.name]))
   )
-  /** 现在不能换团队的原因；可以换时为空。 */
   const switchReason = computed(() => {
     if (lock.value) return lock.value
     if (page.pendingCreate) return translate('identity.pendingCreateReason')
@@ -62,43 +59,61 @@ export function useTeamMembers(page: IdentityPage, directory: RoleDirectory) {
       workspaceId: id,
       schema: 'Workspace',
     })
-  async function fetchAllWorkspaces(cursor: string | null = null) {
-    return (
-      await api.request<WorkspaceList>(
-        `/workspaces?includeDisabled=true${cursor ? `&cursor=${encodeURIComponent(cursor)}` : ''}`,
-        { schema: 'WorkspaceList' }
-      )
-    ).data
+
+  function fetchAllWorkspaces(): Promise<Workspace[]> {
+    return readAllPages<Workspace>(
+      async (cursor) =>
+        (
+          await api.request<WorkspaceList>(
+            `/workspaces?includeDisabled=true&limit=100${cursor ? `&cursor=${encodeURIComponent(cursor)}` : ''}`,
+            { schema: 'WorkspaceList' }
+          )
+        ).data
+    )
   }
+
   async function readWorkspaceAny(id: string): Promise<{ data: Workspace; etag: string }> {
     const response = await readWorkspace(id)
     return { data: response.data, etag: response.etag ?? `"${response.data.revision}"` }
   }
+
   const memberPath = (teamId: string, userId: string) => `/workspaces/${teamId}/members/${userId}`
+
   function forget(id: string) {
     if (session.activeScope === id) session.setWorkspaceScope('personal')
     workspaces.value = workspaces.value.filter((team) => team.id !== id)
     session.workspaces = session.workspaces.filter((team) => team.id !== id)
   }
+
   function clearSnapshot() {
     members.value = []
     memberCursor.value = null
+    memberTotal.value = null
+    memberPageIndex.value = 0
+    memberCursors = [null]
     assignableRoles.value = []
     ready.value = false
   }
-  /** 收起选中的团队，作废在途读取。 */
+
   function close() {
     request++
     current.value = null
+    memberQuery.value = ''
+    memberStatus.value = ''
     clearSnapshot()
     loading.value = false
     loadError.value = ''
     lock.value = ''
   }
-  /**
-   * 读取团队的成员和可分配角色。两者属于同一份快照：迟到的旧响应不能覆盖新的选择。
-   * keep 为 true 时读到之前保留已经显示的成员。返回是否读到；读不到时抛出。
-   */
+
+  function buildMembersQuery(cursor: string | null) {
+    const params = new URLSearchParams({ limit: String(memberLimit.value) })
+    if (memberQuery.value.trim()) params.set('query', memberQuery.value.trim())
+    if (memberStatus.value) params.set('status', memberStatus.value)
+    if (cursor) params.set('cursor', cursor)
+    return `?${params}`
+  }
+
   async function readSnapshot(team: Workspace, keep = false) {
     const turn = ++request
     current.value = team
@@ -110,17 +125,18 @@ export function useTeamMembers(page: IdentityPage, directory: RoleDirectory) {
     }
     loading.value = true
     try {
+      const cursor = memberCursors[memberPageIndex.value] ?? null
       const [list, roles] = await Promise.all([
-        api.request<MembershipList>(`/workspaces/${team.id}/members`, {
+        api.request<MembershipList>(`/workspaces/${team.id}/members${buildMembersQuery(cursor)}`, {
           workspaceId: team.id,
           schema: 'MembershipList',
         }),
         team.actions.includes('workspace.roles.assign')
           ? readAllPages<Role>(
-              async (cursor) =>
+              async (roleCur) =>
                 (
                   await api.request<RoleList>(
-                    `/workspaces/${team.id}/assignable-roles${cursorQuery(cursor)}`,
+                    `/workspaces/${team.id}/assignable-roles${cursorQuery(roleCur)}`,
                     { workspaceId: team.id, schema: 'RoleList' }
                   )
                 ).data
@@ -128,8 +144,14 @@ export function useTeamMembers(page: IdentityPage, directory: RoleDirectory) {
           : [],
       ])
       if (turn !== request) return false
+      if (!list.data.items.length && memberPageIndex.value > 0) {
+        memberPageIndex.value = 0
+        memberCursors = [null]
+        return readSnapshot(team, true)
+      }
       members.value = list.data.items
       memberCursor.value = list.data.nextCursor
+      memberTotal.value = list.data.totalCount ?? null
       assignableRoles.value = roles
       ready.value = true
       loadError.value = ''
@@ -142,7 +164,7 @@ export function useTeamMembers(page: IdentityPage, directory: RoleDirectory) {
       if (turn === request) loading.value = false
     }
   }
-  /** 读取快照；读不到时把原因留在成员面板里，由用户原位重读。 */
+
   async function load(team: Workspace, keep = false) {
     loadError.value = ''
     try {
@@ -153,22 +175,20 @@ export function useTeamMembers(page: IdentityPage, directory: RoleDirectory) {
       return false
     }
   }
+
   page.watchAccess({
     clear() {
       clearSnapshot()
       workspaces.value = []
-      workspaceCursor.value = null
     },
     async read(valid) {
       try {
-        const first = await fetchAllWorkspaces()
+        const all = await fetchAllWorkspaces()
         if (!valid()) return
-        workspaces.value = first.items
-        workspaceCursor.value = first.nextCursor
+        workspaces.value = all
       } catch (failure) {
         if (!valid()) return
         workspaces.value = [...session.workspaces]
-        workspaceCursor.value = session.workspaceCursor
         if (isForbidden(failure)) return
       }
       const team = current.value
@@ -179,30 +199,68 @@ export function useTeamMembers(page: IdentityPage, directory: RoleDirectory) {
       } catch (failure) {
         if (!valid()) return
         if (!isForbidden(failure)) throw failure
-        // 团队已对当前账号不可见：收起面板，并从团队列表里去掉。
         close()
         forget(team.id)
         return
       }
-      // 只换授权快照；面板里的草稿、版本和待核对的请求留在原处继续。
       if (valid() && current.value?.id === team.id) await readSnapshot(fresh, true)
     },
   })
 
-  /** 选中团队；再选一次同一个团队即重新打开。 */
   async function select(team: Workspace) {
     if (page.blocked || switchReason.value) return
     opening.value++
+    memberQuery.value = ''
+    memberStatus.value = ''
+    memberPageIndex.value = 0
+    memberCursors = [null]
     await load(team)
   }
+
   async function reload() {
-    if (current.value && !loading.value) await load(current.value)
+    if (current.value && !loading.value) await load(current.value, true)
   }
-  /** 新建团队。created 在创建确认后调用（包括结果未知后的重试），用来清空表单。 */
+
+  async function searchMembers(query: string, status: string) {
+    if (!current.value || loading.value) return
+    memberQuery.value = query.trim()
+    memberStatus.value = status
+    memberPageIndex.value = 0
+    memberCursors = [null]
+    await load(current.value, true)
+  }
+
+  async function resizeMembers(size: number) {
+    if (!current.value || loading.value) return
+    memberLimit.value = size
+    memberPageIndex.value = 0
+    memberCursors = [null]
+    await load(current.value, true)
+  }
+
+  async function firstMemberPage() {
+    if (!current.value || loading.value || memberPageIndex.value === 0) return
+    memberPageIndex.value = 0
+    await load(current.value, true)
+  }
+
+  async function prevMemberPage() {
+    if (!current.value || loading.value || memberPageIndex.value === 0) return
+    memberPageIndex.value--
+    await load(current.value, true)
+  }
+
+  async function nextMemberPage() {
+    if (!current.value || loading.value || !memberCursor.value) return
+    memberCursors[memberPageIndex.value + 1] = memberCursor.value
+    memberPageIndex.value++
+    await load(current.value, true)
+  }
+
   async function create(name: string, created: () => void) {
     if (!name) return
-    const body = { name },
-      key = crypto.randomUUID()
+    const body = { name }
+    const key = crypto.randomUUID()
     await page.create({
       blocked: () => (canCreate.value ? '' : translate('identity.teamCreateDenied')),
       send: () =>
@@ -218,20 +276,15 @@ export function useTeamMembers(page: IdentityPage, directory: RoleDirectory) {
         await session.restore()
         workspaces.value = appendPage(workspaces.value, [result.data], (item) => item.id)
         opening.value++
+        memberQuery.value = ''
+        memberStatus.value = ''
+        memberPageIndex.value = 0
+        memberCursors = [null]
         await load(result.data)
       },
     })
   }
-  async function moreWorkspaces() {
-    const cursor = workspaceCursor.value
-    if (!cursor) return
-    await page.run(async () => {
-      const next = await fetchAllWorkspaces(cursor)
-      workspaces.value = appendPage(workspaces.value, next.items, (item) => item.id)
-      workspaceCursor.value = next.nextCursor
-    })
-  }
-  /** 修改选中团队的名称；返回是否已保存。 */
+
   function rename(name: string) {
     const team = current.value
     if (!team || !name) return Promise.resolve(false)
@@ -254,6 +307,7 @@ export function useTeamMembers(page: IdentityPage, directory: RoleDirectory) {
       page.setNotice(() => translate('identity.teamNameSaved'))
     })
   }
+
   function toggleStatus(targetStatus: 'disabled' | 'active') {
     const team = current.value
     if (!team || !canManageTeam.value) return Promise.resolve(false)
@@ -281,6 +335,7 @@ export function useTeamMembers(page: IdentityPage, directory: RoleDirectory) {
       )
     })
   }
+
   function removeTeam() {
     const team = current.value
     if (!team || !canManageTeam.value) return Promise.resolve(false)
@@ -296,29 +351,12 @@ export function useTeamMembers(page: IdentityPage, directory: RoleDirectory) {
       page.setNotice(() => translate('identity.emptyTeamDeleted'))
     })
   }
-  async function more() {
-    const team = current.value,
-      cursor = memberCursor.value
-    if (!team || !cursor) return
-    const turn = request
-    await page.run(async () => {
-      const next = (
-        await api.request<MembershipList>(`/workspaces/${team.id}/members${cursorQuery(cursor)}`, {
-          workspaceId: team.id,
-          schema: 'MembershipList',
-        })
-      ).data
-      if (turn !== request) return
-      members.value = appendPage(members.value, next.items, (member) => member.userId)
-      memberCursor.value = next.nextCursor
-    })
-  }
-  /** 把已有账号加入选中的团队。added 在添加确认后调用（包括结果未知后的重试），用来清空表单。 */
+
   async function add(userId: string, roleIds: string[], added: () => void) {
     const team = current.value
     if (!team || !ready.value || !canManageMembers.value || !userId) return
-    const body = { userId, roleIds: [...roleIds] },
-      key = crypto.randomUUID()
+    const body = { userId, roleIds: [...roleIds] }
+    const key = crypto.randomUUID()
     const command: CreateCommand<unknown> = {
       blocked() {
         if (current.value?.id !== team.id) return translate('identity.addTeamUnavailable')
@@ -341,10 +379,7 @@ export function useTeamMembers(page: IdentityPage, directory: RoleDirectory) {
     addCommand.value = command
     await page.create(command)
   }
-  /**
-   * 把成员移出选中的团队；返回是否已确认移除。
-   * 结果未知时不重发：留下待核对的变更，由用户先读当前状态。
-   */
+
   function remove(member: Membership) {
     const team = current.value
     if (!team || page.uncertain || !ready.value || member.workspaceId !== team.id)
@@ -389,17 +424,12 @@ export function useTeamMembers(page: IdentityPage, directory: RoleDirectory) {
       }
     })
   }
-  /**
-   * 当前账号在这个团队里的成员身份变了（换了角色、被停用或被移除）：
-   * 先收起按旧授权读到的内容，再重读会话和团队；仍能访问就重新打开，否则从团队列表里去掉。
-   * 须在占用页面的操作里调用。
-   */
+
   async function selfChanged(workspaceId: string, message: string) {
     const ownerId = session.me?.user.id
     close()
     page.setNotice(() => message)
     await nextTick()
-    // 面板连同刚才操作的控件一起收起了：让键盘用户落在页标题上。
     if (document.activeElement === document.body) document.getElementById('identity-title')?.focus()
     await session.restore()
     if (!ownerId || session.me?.user.id !== ownerId) return
@@ -407,7 +437,6 @@ export function useTeamMembers(page: IdentityPage, directory: RoleDirectory) {
     try {
       team = (await readWorkspace(workspaceId)).data
     } catch (failure) {
-      // 写入已经确认；之后的权限读取失败不能改报成变更结果未知，也不恢复旧的管理入口。
       if (isForbidden(failure)) {
         forget(workspaceId)
         page.setNotice(() => translate('{value1}当前账号已无此团队访问权限。', { value1: message }))
@@ -429,11 +458,15 @@ export function useTeamMembers(page: IdentityPage, directory: RoleDirectory) {
 
   return reactive({
     workspaces,
-    workspaceCursor,
     current,
     opening,
     members,
     memberCursor,
+    memberTotal,
+    memberPageIndex,
+    memberLimit,
+    memberQuery,
+    memberStatus,
     assignableRoles,
     loading,
     ready,
@@ -442,26 +475,25 @@ export function useTeamMembers(page: IdentityPage, directory: RoleDirectory) {
     canManageTeam,
     canCreate,
     switchReason,
-    /** 这次添加成员的结果还没有确认。 */
     addPending: computed(() => !!addCommand.value && page.pendingCreate === addCommand.value),
-    /** 角色标识对应的名称；读不到时原样显示标识。 */
     roleName: (id: string) => roleNames.value.get(id) ?? id,
-    /** 成员面板上报不能换团队的原因；空串表示可以换。 */
     hold: (reason: string) => {
       lock.value = reason
     },
-    /** 列表里的某位成员有了新状态：原位替换，不重读。 */
     replaceMember: (member: Membership) => {
       members.value = members.value.map((item) => (item.userId === member.userId ? member : item))
     },
     select,
     reload,
+    searchMembers,
+    resizeMembers,
+    firstMemberPage,
+    prevMemberPage,
+    nextMemberPage,
     create,
-    moreWorkspaces,
     rename,
     toggleStatus,
     removeTeam,
-    more,
     add,
     remove,
     selfChanged,

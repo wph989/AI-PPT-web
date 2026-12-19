@@ -1,18 +1,18 @@
 <template>
   <Dialog
     open
-    class="export-history w-[min(880px,calc(100vw-96px))] max-w-none"
+    class="export-history w-[min(860px,calc(100vw-64px))] max-w-none"
     labelledby="export-history-title"
     :trigger="trigger"
     @dismiss="emit('close')"
   >
-    <header class="flex shrink-0 items-start justify-between gap-4 pb-4 border-b border-border">
+    <header class="flex shrink-0 items-start justify-between gap-4 border-b border-border pb-3.5">
       <div class="min-w-0">
         <DialogTitle
           as="h2"
           id="export-history-title"
           tabindex="-1"
-          class="text-lg font-semibold text-foreground focus:outline-none"
+          class="text-base font-semibold tracking-tight text-foreground focus:outline-none"
         >
           {{ translate('exports.history') }}
         </DialogTitle>
@@ -35,7 +35,9 @@
       </p>
 
       <div class="flex items-center justify-between gap-2">
-        <h3 class="text-subtitle font-semibold">{{ translate('exports.history') }}</h3>
+        <h3 class="m-0 text-sm font-semibold text-foreground">
+          {{ translate('exports.history') }}
+        </h3>
         <Button variant="outline" size="sm" :disabled="records.busy" @click="refresh">{{
           translate('exports.refreshHistory')
         }}</Button>
@@ -59,86 +61,83 @@
         {{ translate('exports.noHistory') }}
       </p>
 
-      <ol v-if="records.items.length" class="space-y-3">
+      <ol v-if="records.items.length" class="space-y-2.5">
         <li
           v-for="item in records.items"
           :key="item.id"
           :data-export-id="item.id"
-          class="rounded-xl border border-border bg-card p-4 space-y-3"
+          class="rounded-lg border border-border bg-card p-3.5 space-y-2.5"
         >
-          <div class="flex items-center justify-between gap-3">
-            <strong class="text-sm font-semibold text-foreground">{{
-              exportStateNames[item.state]
-            }}</strong>
-            <Badge :tone="item.isHistorical ? 'warning' : 'success'" effect="soft">
-              {{
-                item.isHistorical
-                  ? translate('exports.historicalVersion')
-                  : translate('exports.currentSavedVersion')
-              }}
-            </Badge>
-          </div>
-          <dl class="grid grid-cols-2 sm:grid-cols-3 gap-3 text-xs">
-            <div>
-              <dt class="text-muted-foreground">{{ translate('exports.contents') }}</dt>
-              <dd class="mt-0.5 tabular-nums text-foreground">
+          <div class="flex flex-wrap items-center justify-between gap-3">
+            <div class="flex items-center gap-2">
+              <strong class="text-[13px] font-semibold text-foreground">{{
+                exportStateNames[item.state]
+              }}</strong>
+              <Badge :tone="item.isHistorical ? 'warning' : 'success'" effect="soft">
+                {{
+                  item.isHistorical
+                    ? translate('exports.historicalVersion')
+                    : translate('exports.currentSavedVersion')
+                }}
+              </Badge>
+              <span class="text-xs text-muted-foreground tabular-nums">
+                ·
                 {{
                   translate('exports.pageCount', {
                     count: inputOf(item)?.pageIds.length ?? translate('exports.unconfirmed'),
                   })
                 }}
-              </dd>
+              </span>
+              <span v-if="item.manifest" class="text-xs text-[var(--status-success-fg)]">
+                · {{ translate('exports.verified') }}
+              </span>
             </div>
-            <div v-if="item.manifest">
-              <dt class="text-muted-foreground">{{ translate('exports.fileVerification') }}</dt>
-              <dd class="mt-0.5 text-[var(--status-success-fg)]">
-                {{ translate('exports.verified') }}
-              </dd>
+
+            <div class="flex flex-wrap items-center gap-1.5">
+              <Button
+                variant="outline"
+                size="sm"
+                :disabled="!!downloadReason(item) || attemptOf(item)?.state === 'pending'"
+                :title="downloadReason(item) || undefined"
+                @click="save(item)"
+              >
+                {{
+                  attemptOf(item)?.state === 'pending'
+                    ? translate('exports.gettingLink')
+                    : translate('exports.downloadPptx')
+                }}
+              </Button>
+              <Button
+                v-if="['waiting_browser', 'verifying'].includes(item.state) && canControlTask"
+                variant="outline"
+                size="sm"
+                class="text-destructive hover:bg-destructive/10 hover:text-destructive"
+                :disabled="cancellingId === item.id"
+                @click="cancelExport(item)"
+              >
+                {{
+                  cancellingId === item.id
+                    ? translate('exports.canceling')
+                    : translate('exports.cancelExport')
+                }}
+              </Button>
             </div>
-          </dl>
-          <p v-if="item.error" class="text-xs text-destructive">{{ item.error.message }}</p>
-          <p v-if="item.state === 'waiting_browser'" class="text-xs text-muted-foreground">
+          </div>
+
+          <p v-if="item.error" class="m-0 text-xs text-destructive">{{ item.error.message }}</p>
+          <p v-if="item.state === 'waiting_browser'" class="m-0 text-xs text-muted-foreground">
             {{ translate('exports.waitingFileHint') }}
           </p>
-          <div class="flex flex-wrap items-center gap-2">
-            <Button
-              variant="outline"
-              size="sm"
-              :disabled="!!downloadReason(item) || attemptOf(item)?.state === 'pending'"
-              :title="downloadReason(item) || undefined"
-              @click="save(item)"
-            >
-              {{
-                attemptOf(item)?.state === 'pending'
-                  ? translate('exports.gettingLink')
-                  : translate('exports.downloadPptx')
-              }}
-            </Button>
-            <Button
-              v-if="['waiting_browser', 'verifying'].includes(item.state) && canControlTask"
-              variant="outline"
-              size="sm"
-              class="text-destructive hover:bg-destructive/10 hover:text-destructive"
-              :disabled="cancellingId === item.id"
-              @click="cancelExport(item)"
-            >
-              {{
-                cancellingId === item.id
-                  ? translate('exports.canceling')
-                  : translate('exports.cancelExport')
-              }}
-            </Button>
-            <span
-              v-if="attemptOf(item)?.state === 'done'"
-              role="status"
-              class="text-xs text-[var(--status-success-fg)]"
-            >
-              {{ translate('exports.downloadStarted') }}
-            </span>
-          </div>
+          <span
+            v-if="attemptOf(item)?.state === 'done'"
+            role="status"
+            class="block text-xs text-[var(--status-success-fg)]"
+          >
+            {{ translate('exports.downloadStarted') }}
+          </span>
           <p
             v-if="attemptOf(item)?.state === 'failed'"
-            class="text-xs text-destructive"
+            class="m-0 text-xs text-destructive"
             role="alert"
           >
             {{ attemptOf(item)?.message }}
@@ -147,20 +146,24 @@
       </ol>
     </div>
 
-    <footer class="flex items-center justify-between gap-3 pt-3 border-t border-border">
-      <span class="text-xs text-muted-foreground tabular-nums">{{
-        translate('exports.recordCount', { count: records.items.length })
-      }}</span>
-      <LoadMoreButton v-if="records.nextCursor" :disabled="records.busy" @click="records.more()">
-        {{ translate('exports.loadMore') }}
-      </LoadMoreButton>
-    </footer>
+    <CursorPager
+      id="export-history-page-size"
+      :page="records.pageIndex + 1"
+      :count="records.items.length"
+      :total="records.total"
+      :size="records.limit"
+      :has-next="!!records.nextCursor"
+      :disabled="records.busy"
+      @size="resize"
+      @first="records.first"
+      @previous="records.previous"
+      @next="records.next"
+    />
   </Dialog>
 </template>
 <script setup lang="ts">
 import { DialogTitle } from 'reka-ui'
 import { translate } from './messages'
-
 import { computed, defineAsyncComponent, onBeforeUnmount, reactive, ref } from 'vue'
 import type { Deck, ExportList, ExportRun, Task } from '@aippt/protocol/types'
 import Alert from '@/components/ui/Alert.vue'
@@ -169,12 +172,11 @@ import Button from '@/components/ui/Button.vue'
 import Dialog from '@/components/ui/Dialog.vue'
 import { useSession } from '../identity/session'
 import { api } from '../shared/api'
-import { useAppendList } from '../shared/cursor-list'
-import LoadMoreButton from '../ui/LoadMoreButton.vue'
+import { useCursorList } from '../shared/cursor-list'
+import CursorPager from '../ui/CursorPager.vue'
 import { downloadExport } from './export-download'
 import { exportCreateActions, exportStateNames } from './export-state'
 
-// 导出面板带着整套生成与上传逻辑，只有能导出的账号才需要加载。
 const BrowserExportPanel = defineAsyncComponent(() => import('./BrowserExportPanel.vue'))
 
 interface DownloadAttempt {
@@ -183,15 +185,12 @@ interface DownloadAttempt {
   message: string
 }
 
-/** 一份文稿的导出历史：有导出权限时上方是导出面板，下方是已有的导出记录和下载入口。 */
 const props = defineProps<{
   deck: Deck
-  /** 打开窗口的按钮：关闭后焦点回到它上面。 */
   trigger: HTMLElement | null
 }>()
 const emit = defineEmits<{
   close: []
-  /** 还没有保存版本：请外面带用户去保存一份历史版本。 */
   saveVersion: []
 }>()
 const session = useSession()
@@ -209,37 +208,38 @@ const cancelNotice = ref('')
 let active = true
 
 const records = reactive(
-  useAppendList<ExportRun>({
+  useCursorList<ExportRun>({
     canRead: () => true,
-    async read(cursor) {
-      const query = new URLSearchParams({ limit: '10' })
+    async read(cursor, limit) {
+      const query = new URLSearchParams({ limit: String(limit) })
       if (cursor) query.set('cursor', cursor)
       const { data } = await api.request<ExportList>(`/decks/${props.deck.id}/exports?${query}`, {
         schema: 'ExportList',
       })
       return data
     },
-    key: (item) => item.id,
     get failureText() {
       return translate('exports.historyReadFailed')
     },
   })
 )
-/** 最近一次下载是哪条记录、结果如何。 */
+
+function resize(nextLimit: number) {
+  records.limit = nextLimit
+  records.resetPage()
+}
+
 const download = ref<DownloadAttempt | null>(null)
 const attemptOf = (item: ExportRun) => (download.value?.id === item.id ? download.value : null)
-/** 发布完成后记录里才有固定的导出输入；之前先用受理时的那份。 */
 const inputOf = (item: ExportRun) => item.manifest?.input ?? item.inputSnapshot
 function downloadReason(item: ExportRun) {
   if (item.state !== 'completed') return translate('exports.waitUntilPublished')
   return item.downloadEligible ? '' : translate('exports.downloadDenied')
 }
 
-/** 跟进记录的变化：已经展开的后续页留着，上一次下载的结果不再显示。 */
 function refresh() {
-  // 还在取链接的下载不受影响：重读列表不会让它失去归属。
   if (download.value?.state !== 'pending') download.value = null
-  void records.refresh()
+  void records.load()
 }
 async function cancelExport(item: ExportRun) {
   if (cancellingId.value || !canControlTask.value || !item.taskId) return
@@ -258,7 +258,7 @@ async function cancelExport(item: ExportRun) {
     })
     if (!active) return
     cancelNotice.value = translate('exports.cancelRequested')
-    await records.refresh()
+    await records.load()
   } catch (failure) {
     if (active)
       cancelError.value =
@@ -270,7 +270,6 @@ async function cancelExport(item: ExportRun) {
 async function save(item: ExportRun) {
   download.value = { id: item.id, state: 'pending', message: '' }
   const attempt = download.value
-  // 关闭窗口，或者又点了另一条记录的下载，这一次就不再算数。
   const current = () => active && download.value === attempt
   try {
     const started = await downloadExport(
@@ -291,7 +290,7 @@ async function save(item: ExportRun) {
   }
 }
 
-void records.reload()
+void records.load()
 onBeforeUnmount(() => {
   active = false
 })

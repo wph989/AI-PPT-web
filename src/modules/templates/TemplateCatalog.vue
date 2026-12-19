@@ -3,141 +3,157 @@
     :class="
       cn(
         'template-catalog min-w-0',
-        selectionMode ? 'space-y-5' : 'mx-auto w-full max-w-[1440px] px-6 py-7 xl:px-8 space-y-6'
+        selectionMode ? 'space-y-4' : 'flex flex-1 flex-col min-h-0 bg-background'
       )
     "
     :aria-label="translate('navigation.templates')"
   >
-    <div v-show="browsing" class="border-b border-border pb-4">
-      <PageHeader
-        id="template-title"
-        :title="translate('templates.heading')"
-        :description="
-          translate(catalog.guest ? 'templates.publicDescription' : 'templates.description')
-        "
-      >
-        <template #actions>
-          <Button
-            v-if="!catalog.guest"
-            :aria-label="`＋ ${translate('templates.import')}`"
-            :disabled="!catalog.canCreate || catalog.busy"
-            :title="importTitle"
-            @click="openImport"
-          >
-            <Upload class="size-4" aria-hidden="true" />
-            <span>{{ translate('templates.import') }}</span>
-          </Button>
-          <Button
-            v-else
-            variant="outline"
-            @click="
-              emit('requestLogin', {
-                trigger: $event.currentTarget as HTMLElement,
-                intentSummary: translate('templates.loginImport'),
-                preservedTopic: '',
-              })
-            "
-          >
-            <Upload class="size-4" aria-hidden="true" />
-            <span>{{ translate('templates.import') }}</span>
-          </Button>
-        </template>
-      </PageHeader>
-    </div>
-
-    <div
-      v-if="catalog.guest && browsing"
-      class="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[var(--status-brand-border)]/50 bg-[var(--status-brand-bg)]/60 px-4 py-2.5 text-[13px]"
+    <WorkspaceTopbar
+      v-if="!selectionMode"
+      v-show="browsing"
+      id="template-title"
+      :title="translate('templates.heading')"
     >
-      <span class="font-medium text-foreground">
-        {{ baseTranslate('guest.tplBannerTitle') }}
-      </span>
-      <span class="text-muted-foreground">
-        {{ baseTranslate('guest.tplBannerMeta') }}
-      </span>
-    </div>
-
-    <Alert v-if="catalog.checking" tone="info" role="status">
-      {{ translate('templates.checkingAccess') }}
-    </Alert>
-    <Alert v-if="catalog.authorizationError" tone="error">
-      <div class="flex flex-wrap items-center justify-between gap-3">
-        <span>{{ catalog.authorizationError }}</span>
-        <Button variant="outline" size="sm" @click="catalog.recheck">
-          {{ translate('templates.recheckAccess') }}
+      <template v-if="catalog.guest" #badge>
+        <Badge tone="brand">{{ translate('templates.publicScope') }}</Badge>
+      </template>
+      <template #actions>
+        <Button
+          v-if="!catalog.guest"
+          size="sm"
+          :aria-label="`＋ ${translate('templates.import')}`"
+          :disabled="!catalog.canCreate || catalog.busy"
+          :title="importTitle"
+          @click="openImport"
+        >
+          <Upload class="size-3.5" aria-hidden="true" />
+          <span>{{ translate('templates.import') }}</span>
         </Button>
-      </div>
-    </Alert>
+        <Button
+          v-else
+          variant="outline"
+          size="sm"
+          @click="
+            emit('requestLogin', {
+              trigger: $event.currentTarget as HTMLElement,
+              intentSummary: translate('templates.loginImport'),
+              preservedTopic: '',
+            })
+          "
+        >
+          <Upload class="size-3.5" aria-hidden="true" />
+          <span>{{ translate('templates.import') }}</span>
+        </Button>
+      </template>
+    </WorkspaceTopbar>
+
+    <header
+      v-else-if="browsing"
+      class="flex flex-wrap items-center justify-between gap-3 border-b border-border pb-3"
+    >
+      <h2 id="template-title" class="m-0 text-sm font-semibold text-foreground">
+        {{ translate('templates.heading') }}
+      </h2>
+      <Button
+        v-if="!catalog.guest"
+        size="sm"
+        :aria-label="`＋ ${translate('templates.import')}`"
+        :disabled="!catalog.canCreate || catalog.busy"
+        :title="importTitle"
+        @click="openImport"
+      >
+        <Upload class="size-3.5" aria-hidden="true" />
+        <span>{{ translate('templates.import') }}</span>
+      </Button>
+    </header>
 
     <div
-      v-show="!authorizationBlocked"
-      class="template-catalog-content"
-      :inert="authorizationBlocked || undefined"
+      :class="
+        cn(!selectionMode && 'workspace-frame py-5 flex-1 space-y-4', selectionMode && 'space-y-4')
+      "
     >
-      <TemplateBrowser
-        v-show="browsing"
-        ref="browser"
-        :catalog="catalog"
-        :lock="versionsLock"
-        :importing="!!importTrigger"
-        @import="openImport"
-        @preview="openPreview"
-        @versions="openVersions"
-        @delete="openDelete"
-        @scope-change="onBrowserScopeChange"
-      />
-      <TemplateImportPanel
-        v-if="importTrigger"
-        :trigger="importTrigger"
-        :workspace-id="catalog.workspaceId ?? null"
-        :actions="catalog.actions"
-        @close="importTrigger = null"
-        @accepted="importAccepted"
-      />
-      <TemplateWorkspace
-        v-if="previewTemplate"
-        ref="previewWorkspace"
-        :key="`${catalog.workspaceId ?? 'personal'}:${previewTemplate.id}`"
-        :template="previewTemplate"
-        :workspace-id="catalog.workspaceId"
-        :can-manage="catalog.canManageTemplate(previewTemplate)"
-        :actions="catalog.actions"
-        @close="closePreview"
-        @versions="previewVersions"
-        @saved="templateSaved"
-        @pending="previewBusy = $event"
-        @denied="catalog.lose"
-        @use-local="usePreviewLocally"
-        @request-login="requestAiFromPreview"
-      />
-      <TemplateVersionsPanel
-        v-if="selected"
-        v-show="!previewTemplate"
-        :key="versionsOpening"
-        :template="selected"
-        :workspace-id="catalog.workspaceId"
-        :actions="catalog.actions"
-        :can-read="catalog.canRead"
-        :can-manage="catalog.canManageTemplate(selected)"
-        :selection-mode="selectionMode"
-        @updated="templateUpdated"
-        @deleted="templateDeleted(selected?.id)"
-        @locked="versionsLock = $event"
-        @denied="catalog.lose"
-        @preview="openPreview(selected, $event)"
-        @close="closeVersions"
-        @start="startFrom"
-      />
-      <TemplateDeleteDialog
-        v-if="deleteTarget"
-        :template="deleteTarget"
-        :workspace-id="catalog.workspaceId"
-        :can-manage="catalog.canManageTemplate(deleteTarget)"
-        :trigger="deleteTrigger"
-        @close="closeDelete"
-        @deleted="templateDeleted"
-        @denied="catalog.lose"
-      />
+      <Alert v-if="catalog.checking" tone="info" role="status">
+        {{ translate('templates.checkingAccess') }}
+      </Alert>
+      <Alert v-if="catalog.authorizationError" tone="error">
+        <div class="flex flex-wrap items-center justify-between gap-3">
+          <span>{{ catalog.authorizationError }}</span>
+          <Button variant="outline" size="sm" @click="catalog.recheck">
+            {{ translate('templates.recheckAccess') }}
+          </Button>
+        </div>
+      </Alert>
+
+      <div
+        v-show="!authorizationBlocked"
+        class="template-catalog-content"
+        :inert="authorizationBlocked || undefined"
+      >
+        <TemplateBrowser
+          v-show="browsing"
+          ref="browser"
+          :catalog="catalog"
+          :lock="versionsLock"
+          :importing="!!importTrigger"
+          @import="openImport"
+          @preview="openPreview"
+          @versions="openVersions"
+          @delete="openDelete"
+          @scope-change="onBrowserScopeChange"
+        />
+        <TemplateImportPanel
+          v-if="importTrigger"
+          :trigger="importTrigger"
+          :workspace-id="catalog.workspaceId ?? null"
+          :actions="catalog.actions"
+          @close="importTrigger = null"
+          @accepted="importAccepted"
+        />
+        <TemplateWorkspace
+          v-if="previewTemplate"
+          ref="previewWorkspace"
+          :key="`${catalog.workspaceId ?? 'personal'}:${previewTemplate.id}`"
+          :template="previewTemplate"
+          :workspace-id="catalog.workspaceId"
+          :can-manage="catalog.canManageTemplate(previewTemplate)"
+          :actions="catalog.actions"
+          @close="closePreview"
+          @versions="previewVersions"
+          @saved="templateSaved"
+          @pending="previewBusy = $event"
+          @denied="catalog.lose"
+          @use-local="usePreviewLocally"
+          @request-login="requestAiFromPreview"
+        />
+        <TemplateVersionsPanel
+          v-if="selected"
+          v-show="!previewTemplate"
+          :key="versionsOpening"
+          :template="selected"
+          :workspace-id="catalog.workspaceId"
+          :actions="catalog.actions"
+          :can-read="catalog.canRead"
+          :can-manage="catalog.canManageTemplate(selected)"
+          :selection-mode="selectionMode"
+          @updated="templateUpdated"
+          @deleted="templateDeleted(selected?.id)"
+          @locked="versionsLock = $event"
+          @denied="catalog.lose"
+          @preview="openPreview(selected, $event)"
+          @close="closeVersions"
+          @start="startFrom"
+        />
+        <TemplateDeleteDialog
+          v-if="deleteTarget"
+          :template="deleteTarget"
+          :workspace-id="catalog.workspaceId"
+          :can-manage="catalog.canManageTemplate(deleteTarget)"
+          :trigger="deleteTrigger"
+          @close="closeDelete"
+          @deleted="templateDeleted"
+          @denied="catalog.lose"
+        />
+      </div>
     </div>
   </section>
 </template>
@@ -147,14 +163,14 @@ import { Upload } from '@lucide/vue'
 import type { Accepted, Template } from '@aippt/protocol/types'
 import type { PptistDocument } from '../editor/pptist-adapter'
 import Alert from '@/components/ui/Alert.vue'
+import Badge from '@/components/ui/Badge.vue'
 import Button from '@/components/ui/Button.vue'
 import { cn } from '@/lib/utils'
 import { useSession } from '../identity/session'
-import { useLocale as useRootLocale } from '../i18n'
 import { useWorkspaceScope } from '../shell/workspace-scope'
 import { useLocale } from './messages'
 import { asyncView } from '../ui/async-view'
-import PageHeader from '../ui/PageHeader.vue'
+import WorkspaceTopbar from '../ui/WorkspaceTopbar.vue'
 import { removeTemplateEdit } from './template-edit-save'
 import TemplateBrowser from './TemplateBrowser.vue'
 import TemplateDeleteDialog from './TemplateDeleteDialog.vue'
@@ -182,7 +198,6 @@ const TemplateWorkspace = asyncView(() => import('./TemplateWorkspace.vue'), {
 const session = useSession()
 const ownerId = session.me?.user.id
 const { activeScope, setWorkspaceScope } = useWorkspaceScope()
-const { translate: baseTranslate } = useRootLocale()
 const { translate } = useLocale()
 
 const browser = ref<InstanceType<typeof TemplateBrowser>>(),
@@ -350,7 +365,6 @@ function requestAiFromPreview(trigger: HTMLElement | null) {
 watch(scopeLocked, (value) => emit('locked', value), { flush: 'sync' })
 function requestLeave(nextScope?: string) {
   if (previewWorkspace.value?.requestClose) return previewWorkspace.value.requestClose(nextScope)
-  // 异步加载时引用可能指向占位组件，此时尚无草稿，直接取消预览。
   if (previewTemplate.value) closePreview()
   return true
 }

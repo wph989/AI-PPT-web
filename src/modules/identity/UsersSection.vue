@@ -1,149 +1,170 @@
 <template>
-  <Card as="section" class="space-y-4 p-6" aria-labelledby="users-title">
-    <div class="flex flex-wrap items-start justify-between gap-4">
-      <h2 id="users-title" class="text-title font-semibold text-foreground">
-        {{ translate('identity.accountsTitle') }}
-      </h2>
-      <Button
-        v-if="users.canManage"
-        data-editor-trigger="credential:new"
-        size="sm"
-        :disabled="page.busy"
-        :title="page.busy ? busyReason : undefined"
-        @click="openCredential(undefined, $event)"
+  <section class="space-y-3" aria-labelledby="users-title">
+    <h2 id="users-title" class="sr-only">{{ translate('identity.accountsTitle') }}</h2>
+
+    <DataToolbar>
+      <template #search>
+        <form class="flex items-center gap-2" @submit.prevent="submitSearch">
+          <div class="relative min-w-[220px] flex-1">
+            <Search
+              class="pointer-events-none absolute top-1/2 left-2.5 size-3.5 -translate-y-1/2 text-muted-foreground"
+              aria-hidden="true"
+            />
+            <Input
+              v-model="draftQuery"
+              size="sm"
+              clearable
+              maxlength="120"
+              class="pl-8"
+              :aria-label="translate('identity.filterAccounts')"
+              :placeholder="translate('identity.filterAccountsPlaceholder')"
+              :disabled="page.busy"
+              @clear="submitSearch"
+            />
+          </div>
+          <Button variant="outline" size="sm" type="submit" :disabled="page.busy">
+            {{ translate('identity.search') }}
+          </Button>
+        </form>
+      </template>
+
+      <template #filters>
+        <Select
+          v-model="draftStatus"
+          size="sm"
+          class="w-[120px]"
+          :aria-label="translate('identity.status')"
+          :options="statusOptions"
+          :disabled="page.busy"
+          @change="submitSearch"
+        />
+      </template>
+
+      <template #actions>
+        <Button
+          v-if="users.canManage"
+          data-editor-trigger="credential:new"
+          size="sm"
+          :disabled="page.busy"
+          :title="page.busy ? busyReason : undefined"
+          @click="openCredential(undefined, $event)"
+        >
+          <Plus class="size-3.5" aria-hidden="true" />
+          {{ translate('identity.createLocalAccountTitle') }}
+        </Button>
+        <Badge v-else tone="neutral">{{ translate('identity.readOnly') }}</Badge>
+      </template>
+    </DataToolbar>
+
+    <div class="data-table-frame">
+      <table
+        v-if="users.items.length"
+        class="data-table"
+        :aria-label="translate('identity.accountsTable')"
       >
-        {{ translate('identity.createLocalAccountTitle') }}
-      </Button>
-      <Badge v-else tone="neutral">{{ translate('identity.readOnly') }}</Badge>
-    </div>
-    <IdentityFilter
-      v-model="filter"
-      :label="translate('identity.filterAccounts')"
-      :placeholder="translate('identity.filterAccountsPlaceholder')"
-      :loaded="translate('identity.loadedAccounts', { count: users.items.length })"
-      :total="users.items.length"
-      :matches="visibleUsers.length"
-    />
-    <Table v-if="visibleUsers.length" :label="translate('identity.accountsTable')">
-      <TableHeader>
-        <TableRow>
-          <TableHead class="min-w-[180px]">{{ translate('identity.account') }}</TableHead>
-          <TableHead class="min-w-[150px]">{{ translate('identity.userId') }}</TableHead>
-          <TableHead class="min-w-[120px]">{{ translate('identity.status') }}</TableHead>
-          <TableHead class="min-w-[180px]">{{
-            translate('identity.platformPermissions')
-          }}</TableHead>
-          <TableHead
-            v-if="users.canManage || users.canAssignRoles"
-            class="min-w-[220px] text-right"
-          >
-            {{ translate('identity.actions') }}
-          </TableHead>
-        </TableRow>
-      </TableHeader>
-      <TableBody>
-        <TableRow v-for="user in visibleUsers" :key="user.id">
-          <TableCell>
-            <div class="flex items-center gap-2.5 min-w-[140px]">
-              <Avatar :fallback="user.displayName.slice(0, 1)" size="sm" />
-              <strong class="font-semibold text-foreground">{{ user.displayName }}</strong>
-            </div>
-          </TableCell>
-          <TableCell class="font-mono text-xs text-muted-foreground">
-            <div class="copy-host flex items-center gap-1.5">
-              <span>{{ user.id }}</span>
-              <CopyButton :text="user.id" :target="translate('identity.userId')" reveal-on-hover />
-            </div>
-          </TableCell>
-          <TableCell class="whitespace-nowrap">
-            <Badge :tone="user.status === 'active' ? 'success' : 'neutral'">
-              {{
-                user.status === 'active'
-                  ? translate('identity.enabled')
-                  : translate('identity.disabled')
-              }}
-            </Badge>
-          </TableCell>
-          <TableCell>
-            <Accordion v-if="user.platformActions.length">
-              <AccordionItem
-                value="perms"
-                :title="
-                  translate('identity.permissionsCount', { count: user.platformActions.length })
-                "
-              >
-                <ul class="space-y-1 pl-4 text-xs text-muted-foreground list-disc">
-                  <li v-for="action in user.platformActions" :key="action">
-                    {{ directory.actionLabel(action) }}
-                  </li>
-                </ul>
-              </AccordionItem>
-            </Accordion>
-            <span v-else class="text-xs text-muted-foreground">{{
-              translate('identity.noPlatformPermissions')
-            }}</span>
-          </TableCell>
-          <TableCell v-if="users.canManage || users.canAssignRoles" class="whitespace-nowrap">
-            <div class="flex flex-wrap items-center justify-end gap-1.5">
-              <Button
-                v-if="users.canManage"
-                variant="outline"
-                size="sm"
-                aria-haspopup="dialog"
-                :data-editor-trigger="'status:' + user.id"
-                :disabled="!!toggleReason"
-                :title="toggleReason || undefined"
-                @click="openStatus(user, $event)"
-              >
+        <thead>
+          <tr>
+            <th class="w-[28%]">{{ translate('identity.account') }}</th>
+            <th class="w-[18%]">{{ translate('identity.userId') }}</th>
+            <th class="w-[14%]">{{ translate('identity.status') }}</th>
+            <th class="w-[24%]">{{ translate('identity.platformPermissions') }}</th>
+            <th v-if="users.canManage || users.canAssignRoles" class="w-[150px] text-right">
+              {{ translate('identity.actions') }}
+            </th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr v-for="user in users.items" :key="user.id">
+            <td class="max-w-0">
+              <div class="flex items-center gap-2.5 min-w-0">
+                <Avatar :fallback="user.displayName.slice(0, 1)" size="sm" />
+                <strong class="truncate font-medium text-foreground">{{ user.displayName }}</strong>
+              </div>
+            </td>
+            <td class="whitespace-nowrap font-mono text-xs text-muted-foreground">
+              <div class="copy-host inline-flex items-center gap-1.5">
+                <span :title="user.id">{{ user.id.slice(0, 8) }}…</span>
+                <CopyButton
+                  :text="user.id"
+                  :target="translate('identity.userId')"
+                  reveal-on-hover
+                />
+              </div>
+            </td>
+            <td class="whitespace-nowrap">
+              <Badge :tone="user.status === 'active' ? 'success' : 'neutral'">
                 {{
                   user.status === 'active'
-                    ? translate('identity.disable')
-                    : translate('identity.enable')
+                    ? translate('identity.enabled')
+                    : translate('identity.disabled')
                 }}
-              </Button>
-              <Button
-                v-if="users.canAssignRoles"
-                variant="outline"
-                size="sm"
-                :data-editor-trigger="'user:' + user.id"
-                :disabled="page.busy"
-                :title="page.busy ? busyReason : undefined"
-                @click="openRoles(user.id, $event)"
-              >
-                {{ translate('identity.bindingTitle') }}
-              </Button>
-              <Button
-                v-if="users.canManage"
-                variant="ghost"
-                size="sm"
-                :disabled="page.busy || !!page.uncertain"
-                @click="openRename(user, $event)"
-              >
-                {{ translate('identity.editName') }}
-              </Button>
-              <Button
-                v-if="users.canManage"
-                variant="ghost"
-                size="sm"
-                :data-editor-trigger="'credential:' + user.id"
-                :disabled="page.busy"
-                :title="page.busy ? busyReason : undefined"
-                @click="openCredential(user.id, $event)"
-              >
-                {{ translate('identity.localLogin') }}
-              </Button>
-            </div>
-          </TableCell>
-        </TableRow>
-      </TableBody>
-    </Table>
-    <EmptyState
-      v-if="!visibleUsers.length && !page.busy"
-      :title="translate('identity.noMatchingAccountsLoaded')"
+              </Badge>
+            </td>
+            <td class="max-w-0">
+              <template v-if="user.platformActions.length">
+                <div class="flex flex-nowrap items-center gap-1 overflow-hidden">
+                  <Badge
+                    v-for="action in user.platformActions.slice(0, 2)"
+                    :key="action"
+                    tone="neutral"
+                  >
+                    {{ directory.actionLabel(action) }}
+                  </Badge>
+                  <Badge v-if="user.platformActions.length > 2" tone="neutral">
+                    +{{ user.platformActions.length - 2 }}
+                  </Badge>
+                </div>
+              </template>
+              <span v-else class="text-xs text-muted-foreground">
+                {{ translate('identity.noPlatformPermissions') }}
+              </span>
+            </td>
+            <td v-if="users.canManage || users.canAssignRoles" class="whitespace-nowrap text-right">
+              <div class="inline-flex items-center justify-end gap-1">
+                <Button
+                  v-if="users.canAssignRoles"
+                  variant="ghost"
+                  size="sm"
+                  class="h-7 px-2 text-[12px]"
+                  :data-editor-trigger="'user:' + user.id"
+                  :disabled="page.busy"
+                  :title="page.busy ? busyReason : undefined"
+                  @click="openRoles(user.id, $event)"
+                >
+                  {{ translate('identity.bindingTitle') }}
+                </Button>
+                <RowActionMenu
+                  v-if="users.canManage"
+                  :label="`${user.displayName} ${translate('identity.actions')}`"
+                  :items="userMenuItems(user)"
+                  @select="(key, ev) => onUserMenuSelect(user, key, ev)"
+                />
+              </div>
+            </td>
+          </tr>
+        </tbody>
+      </table>
+      <EmptyState
+        v-else-if="!page.busy"
+        :title="translate('identity.noMatchingAccountsLoaded')"
+        class="border-0 py-10"
+      />
+    </div>
+
+    <CursorPager
+      id="users-page-size"
+      :page="users.pageIndex + 1"
+      :count="users.items.length"
+      :total="users.total"
+      :size="users.limit"
+      :has-next="!!users.cursor"
+      :disabled="page.busy"
+      @size="users.resize"
+      @first="users.firstPage()"
+      @previous="users.previous()"
+      @next="users.next()"
     />
-    <LoadMoreButton v-if="users.cursor" :disabled="page.busy" @click="users.more">
-      {{ translate('identity.loadMoreAccounts') }}
-    </LoadMoreButton>
+
     <UserRoleEditor
       v-if="assigning && users.canAssignRoles"
       :key="assigning"
@@ -197,9 +218,9 @@
         </FormField>
         <Alert v-if="statusError" tone="error">{{ statusError }}</Alert>
         <div class="flex justify-end gap-2">
-          <Button variant="outline" :disabled="page.busy" @click="closeStatus">{{
-            translate('identity.cancel')
-          }}</Button>
+          <Button variant="outline" type="button" :disabled="page.busy" @click="closeStatus">
+            {{ translate('identity.cancel') }}
+          </Button>
           <Button
             type="submit"
             :variant="statusUser.status === 'active' ? 'destructive' : 'default'"
@@ -210,6 +231,7 @@
         </div>
       </form>
     </Dialog>
+
     <Dialog
       v-if="renamingUser && users.canManage"
       open
@@ -221,9 +243,9 @@
         <DialogTitle as="h3" id="user-rename-title" class="text-base font-semibold text-foreground">
           {{ translate('identity.editAccountName') }}
         </DialogTitle>
-        <Button variant="outline" size="sm" :disabled="page.busy" @click="closeRename">{{
-          translate('identity.close')
-        }}</Button>
+        <Button variant="outline" size="sm" :disabled="page.busy" @click="closeRename">
+          {{ translate('identity.close') }}
+        </Button>
       </header>
       <form class="space-y-4 pt-4" @submit.prevent="submitRename">
         <FormField
@@ -241,7 +263,13 @@
           />
         </FormField>
         <div class="flex items-center justify-end gap-2">
-          <Button variant="outline" size="sm" :disabled="page.busy" @click="closeRename">
+          <Button
+            variant="outline"
+            size="sm"
+            type="button"
+            :disabled="page.busy"
+            @click="closeRename"
+          >
             {{ translate('identity.cancel') }}
           </Button>
           <Button
@@ -256,72 +284,105 @@
         </div>
       </form>
     </Dialog>
-  </Card>
+  </section>
 </template>
+
 <script setup lang="ts">
-import { DialogTitle } from 'reka-ui'
-import { translate } from './messages'
 import { computed, ref, useId, watch } from 'vue'
+import { DialogTitle } from 'reka-ui'
+import { Plus, Search } from '@lucide/vue'
 import type { PlatformUserStatus } from '@aippt/protocol/types'
-import Accordion from '@/components/ui/Accordion.vue'
-import AccordionItem from '@/components/ui/AccordionItem.vue'
 import Alert from '@/components/ui/Alert.vue'
 import Avatar from '@/components/ui/Avatar.vue'
 import Badge from '@/components/ui/Badge.vue'
 import Button from '@/components/ui/Button.vue'
-import Card from '@/components/ui/Card.vue'
 import CopyButton from '@/components/ui/CopyButton.vue'
 import Dialog from '@/components/ui/Dialog.vue'
 import EmptyState from '@/components/ui/EmptyState.vue'
-import Input from '@/components/ui/Input.vue'
 import FormField from '@/components/ui/FormField.vue'
-import Table from '@/components/ui/Table.vue'
-import TableBody from '@/components/ui/TableBody.vue'
-import TableCell from '@/components/ui/TableCell.vue'
-import TableHead from '@/components/ui/TableHead.vue'
-import TableHeader from '@/components/ui/TableHeader.vue'
-import TableRow from '@/components/ui/TableRow.vue'
-import LoadMoreButton from '../ui/LoadMoreButton.vue'
+import Input from '@/components/ui/Input.vue'
+import Select from '@/components/ui/Select.vue'
+import CursorPager from '../ui/CursorPager.vue'
+import DataToolbar from '../ui/DataToolbar.vue'
+import RowActionMenu, { type RowActionItem } from '../ui/RowActionMenu.vue'
 import { useEditorReturn } from './editor-return'
-import IdentityFilter from './IdentityFilter.vue'
 import LocalCredentialEditor from './LocalCredentialEditor.vue'
-import UserRoleEditor from './UserRoleEditor.vue'
+import { translate } from './messages'
 import type { IdentityPage } from './use-identity-page'
 import type { PlatformUsers } from './use-platform-users'
 import type { RoleDirectory } from './use-role-directory'
+import UserRoleEditor from './UserRoleEditor.vue'
 
-/** “系统账号”分区：账号列表、启用与停用、角色分配和本地登录设置。 */
 const props = defineProps<{ page: IdentityPage; users: PlatformUsers; directory: RoleDirectory }>()
 const busyReason = computed(() => translate('identity.busy'))
 
-const filter = ref(''),
-  reasonId = useId(),
-  statusUser = ref<PlatformUserStatus | null>(null),
-  statusError = ref(''),
-  reason = ref('')
-const assigning = ref<string | null>(null),
-  credential = ref<{ userId?: string } | null>(null),
-  renamingUser = ref<PlatformUserStatus | null>(null),
-  renameDraft = ref('')
-const rolesReturn = useEditorReturn(() => props.page.busy),
-  statusReturn = useEditorReturn(() => props.page.busy),
-  credentialReturn = useEditorReturn(() => props.page.busy),
-  renameReturn = useEditorReturn(() => props.page.busy)
+const draftQuery = ref(props.users.query)
+const draftStatus = ref(props.users.status)
+const reasonId = useId()
+const statusUser = ref<PlatformUserStatus | null>(null)
+const statusError = ref('')
+const reason = ref('')
+const assigning = ref<string | null>(null)
+const credential = ref<{ userId?: string } | null>(null)
+const renamingUser = ref<PlatformUserStatus | null>(null)
+const renameDraft = ref('')
 
-// 只筛选已经加载的账号：游标的第一页不能冒充全量搜索。
-const visibleUsers = computed(() => {
-  const keyword = filter.value.trim().toLocaleLowerCase()
-  return props.users.items.filter((user) =>
-    `${user.displayName} ${user.id}`.toLocaleLowerCase().includes(keyword)
-  )
-})
+const rolesReturn = useEditorReturn(() => props.page.busy)
+const statusReturn = useEditorReturn(() => props.page.busy)
+const credentialReturn = useEditorReturn(() => props.page.busy)
+const renameReturn = useEditorReturn(() => props.page.busy)
+
+const statusOptions = computed(() => [
+  { label: translate('全部状态'), value: '' },
+  { label: translate('identity.enabled'), value: 'active' },
+  { label: translate('identity.disabled'), value: 'disabled' },
+])
+
+function submitSearch() {
+  void props.users.search(draftQuery.value, draftStatus.value)
+}
+
 const toggleReason = computed(() => {
   if (props.page.busy) return busyReason.value
   if (props.page.uncertain)
     return translate('identity.verifyChangeReason', { label: props.page.uncertain.label })
   return ''
 })
-function openStatus(user: PlatformUserStatus, event: Event) {
+
+function userMenuItems(user: PlatformUserStatus): RowActionItem[] {
+  return [
+    {
+      key: 'rename',
+      label: translate('identity.editName'),
+      disabled: props.page.busy || !!props.page.uncertain,
+    },
+    {
+      key: 'credential',
+      label: translate('identity.localLogin'),
+      disabled: props.page.busy,
+    },
+    {
+      key: 'status',
+      label:
+        user.status === 'active' ? translate('identity.disable') : translate('identity.enable'),
+      danger: user.status === 'active',
+      separatorBefore: true,
+      disabled: !!toggleReason.value,
+    },
+  ]
+}
+
+function onUserMenuSelect(
+  user: PlatformUserStatus,
+  key: string,
+  event: Event | HTMLElement | null
+) {
+  if (key === 'rename') openRename(user, event)
+  else if (key === 'credential') openCredential(user.id, event)
+  else if (key === 'status') openStatus(user, event)
+}
+
+function openStatus(user: PlatformUserStatus, event: Event | HTMLElement | null) {
   statusReturn.remember(event)
   statusUser.value = user
 }
@@ -337,7 +398,6 @@ async function submitStatus() {
   statusError.value = ''
   await props.users.toggle(user, reason.value.trim())
   if (statusUser.value !== user) return
-  // 结果待核对或目标状态已变时，回到列表显示最新状态和核对入口。
   const current = props.users.items.find((item) => item.id === user.id)
   if (!props.page.error || props.page.uncertain || current?.status !== user.status) closeStatus()
   else statusError.value = props.page.error
@@ -348,7 +408,7 @@ watch(
     if (blocked && statusUser.value) closeStatus()
   }
 )
-function openRoles(userId: string, event: Event) {
+function openRoles(userId: string, event: Event | HTMLElement | null) {
   rolesReturn.remember(event)
   assigning.value = userId
 }
@@ -356,7 +416,7 @@ function closeRoles() {
   assigning.value = null
   void rolesReturn.closed()
 }
-function openCredential(userId: string | undefined, event: Event) {
+function openCredential(userId: string | undefined, event: Event | HTMLElement | null) {
   credentialReturn.remember(event)
   credential.value = { userId }
 }
@@ -364,7 +424,7 @@ function closeCredential() {
   credential.value = null
   void credentialReturn.closed()
 }
-function openRename(user: PlatformUserStatus, event: Event) {
+function openRename(user: PlatformUserStatus, event: Event | HTMLElement | null) {
   renameReturn.remember(event)
   renamingUser.value = user
   renameDraft.value = user.displayName

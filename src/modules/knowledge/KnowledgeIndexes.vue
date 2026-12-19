@@ -1,5 +1,5 @@
 <template>
-  <section class="mt-6 space-y-4 border-t border-border pt-6" aria-labelledby="index-title">
+  <section class="space-y-4" aria-labelledby="index-title">
     <header class="flex items-start justify-between gap-4">
       <div>
         <h3 id="index-title" class="text-base font-semibold text-foreground">
@@ -50,61 +50,59 @@
     >
       {{ translate('knowledge.detail.noEmbeddingBinding') }}
     </p>
-    <Table v-if="list.items.length">
-      <TableHeader>
-        <TableRow>
-          <TableHead class="min-w-[160px]">{{
-            translate('knowledge.detail.generation')
-          }}</TableHead>
-          <TableHead class="min-w-[120px]">{{ translate('knowledge.detail.status') }}</TableHead>
-          <TableHead class="min-w-[160px]">{{
-            translate('knowledge.detail.spaceDimensions')
-          }}</TableHead>
-          <TableHead class="min-w-[120px]">{{ translate('knowledge.detail.chunks') }}</TableHead>
-          <TableHead class="min-w-[220px]">{{
-            translate('knowledge.detail.description')
-          }}</TableHead>
-        </TableRow>
-      </TableHeader>
-      <TableBody>
-        <TableRow v-for="index in list.items" :key="index.id">
-          <TableCell class="whitespace-nowrap font-medium">
-            {{ index.generation
-            }}{{
-              index.generation === activeGeneration
-                ? translate('knowledge.detail.currentlyActive')
-                : ''
-            }}
-          </TableCell>
-          <TableCell class="whitespace-nowrap">
-            <Badge :tone="indexStateTones[index.state]">{{ states[index.state] }}</Badge>
-          </TableCell>
-          <TableCell class="whitespace-nowrap text-muted-foreground">
-            {{
-              translate('knowledge.detail.embeddingRevision', {
-                dimensions: index.dimensions,
-                revision: index.modelRevision,
-              })
-            }}
-          </TableCell>
-          <TableCell class="whitespace-nowrap tabular-nums">
-            {{ index.completedChunkCount }} / {{ index.chunkCount }}
-          </TableCell>
-          <TableCell class="text-muted-foreground">
-            {{
-              index.failure?.message ??
-              formatDateTime(index.activatedAt, translate('knowledge.detail.awaitingBuild'))
-            }}
-          </TableCell>
-        </TableRow>
-      </TableBody>
-    </Table>
-    <p v-else-if="!reading && !error && !list.error" class="text-sm text-muted-foreground">
-      {{ translate('knowledge.detail.noIndexes') }}
-    </p>
-    <LoadMoreButton v-if="list.nextCursor" :disabled="reading" @click="more">
-      {{ translate('knowledge.detail.moreIndexes') }}
-    </LoadMoreButton>
+    <div class="data-table-frame">
+      <table v-if="pagedIndexes.length" class="data-table">
+        <thead>
+          <tr>
+            <th class="w-[18%]">{{ translate('knowledge.detail.generation') }}</th>
+            <th class="w-[16%]">{{ translate('knowledge.detail.status') }}</th>
+            <th class="w-[24%]">{{ translate('knowledge.detail.spaceDimensions') }}</th>
+            <th class="w-[16%] text-right">{{ translate('knowledge.detail.chunks') }}</th>
+            <th class="w-[26%]">{{ translate('knowledge.detail.description') }}</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr v-for="index in pagedIndexes" :key="index.id">
+            <td class="whitespace-nowrap font-medium text-foreground">
+              <span>#{{ index.generation }}</span>
+              <Badge v-if="index.generation === activeGeneration" tone="brand" class="ml-1.5">
+                {{ translate('当前生效') }}
+              </Badge>
+            </td>
+            <td class="whitespace-nowrap">
+              <Badge :tone="indexStateTones[index.state]">{{ states[index.state] }}</Badge>
+            </td>
+            <td class="whitespace-nowrap font-mono text-xs text-muted-foreground tabular-nums">
+              {{ index.dimensions }} dim
+            </td>
+            <td class="whitespace-nowrap text-right font-mono text-xs tabular-nums">
+              {{ index.completedChunkCount }} / {{ index.chunkCount }}
+            </td>
+            <td class="max-w-0">
+              <span class="block truncate text-xs text-muted-foreground">
+                {{
+                  index.failure?.message ??
+                  formatDateTime(index.activatedAt, translate('knowledge.detail.awaitingBuild'))
+                }}
+              </span>
+            </td>
+          </tr>
+        </tbody>
+      </table>
+      <EmptyState
+        v-else-if="!reading && !error && !list.error"
+        :title="translate('knowledge.detail.noIndexes')"
+        class="border-0 py-10"
+      />
+    </div>
+    <ClientPager
+      v-if="list.items.length"
+      id="knowledgeindexes-page-size"
+      v-model:page="page"
+      v-model:size="pageSize"
+      :total="list.items.length"
+      :disabled="reading"
+    />
   </section>
 </template>
 <script setup lang="ts">
@@ -123,19 +121,14 @@ import type {
 import Alert from '@/components/ui/Alert.vue'
 import Badge, { type BadgeTone } from '@/components/ui/Badge.vue'
 import Button from '@/components/ui/Button.vue'
+import EmptyState from '@/components/ui/EmptyState.vue'
 import Select from '@/components/ui/Select.vue'
-import Table from '@/components/ui/Table.vue'
-import TableBody from '@/components/ui/TableBody.vue'
-import TableCell from '@/components/ui/TableCell.vue'
-import TableHead from '@/components/ui/TableHead.vue'
-import TableHeader from '@/components/ui/TableHeader.vue'
-import TableRow from '@/components/ui/TableRow.vue'
 import { useSession } from '../identity/session'
 import { api, isOutcomeUnknown, isAccessDenied } from '../shared/api'
 import { useBackgroundPolling } from '../shared/background-polling'
 import { useAppendList } from '../shared/cursor-list'
 import { formatDateTime } from '../shared/format'
-import LoadMoreButton from '../ui/LoadMoreButton.vue'
+import ClientPager from '../ui/ClientPager.vue'
 import type { KnowledgeCommand } from './knowledge-command-recovery'
 import { usePendingCommand } from './use-pending-command'
 type RebuildCommand = Extract<KnowledgeCommand, { kind: 'rebuild' }>
@@ -151,7 +144,13 @@ const session = useSession(),
   // 正在读取索引第一页和可用模型。
   loading = ref(false),
   busy = ref(false),
-  followFailed = ref(false)
+  followFailed = ref(false),
+  page = ref(1),
+  pageSize = ref(10)
+const pagedIndexes = computed(() => {
+  const start = (page.value - 1) * pageSize.value
+  return list.items.slice(start, start + pageSize.value)
+})
 const states: Record<KnowledgeIndex['state'], string> = {
   get building() {
     return translate('knowledge.detail.indexBuilding')
@@ -337,11 +336,6 @@ async function follow() {
         failure instanceof Error ? failure.message : translate('knowledge.detail.indexDenied')
     } else followFailed.value = true
   }
-}
-function more() {
-  if (reading.value) return
-  follows++
-  void list.more()
 }
 async function rebuild() {
   if (busy.value || !props.canManage || !ownerId) return

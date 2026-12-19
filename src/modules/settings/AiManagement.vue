@@ -1,154 +1,129 @@
 <template>
-  <section class="space-y-4" aria-labelledby="ai-management-title">
-    <PageHeader class="mb-3" id="ai-management-title" tag="h2" :title="translate('AI 引擎配置')">
+  <div class="flex min-h-full flex-col">
+    <WorkspaceTopbar :title="topbarTitle" :breadcrumb="topbarBreadcrumb">
       <template #actions>
-        <div class="flex flex-wrap items-center gap-3">
-          <FormField
-            v-if="scoped"
-            class="flex items-center gap-2"
-            :id="scopeId"
-            :label="translate('管理范围')"
+        <div
+          v-if="!scoped && canManageBudgets"
+          class="inline-flex items-center rounded-lg border border-border bg-secondary/70 p-0.5"
+          role="group"
+          :aria-label="translate('策略与预算切换')"
+        >
+          <button
+            type="button"
+            :aria-pressed="tab === 'policies'"
+            :disabled="navigationLocked"
+            :class="[
+              'h-7 cursor-pointer rounded-md px-2.5 text-[12px] font-medium transition-colors disabled:opacity-50',
+              tab === 'policies'
+                ? 'bg-card text-foreground shadow-2xs'
+                : 'text-muted-foreground hover:text-foreground',
+            ]"
+            @click="changeTab('policies')"
           >
-            <Select
-              :id="scopeId"
-              v-model="scope"
-              size="sm"
-              class="min-w-[180px]"
-              :options="scopeOptions"
-              :disabled="navigationLocked"
-              @change="changeScope"
-            />
-          </FormField>
-          <span v-else class="text-[13px] font-medium text-muted-foreground">
-            {{ policyScopeName }}
-          </span>
-          <div class="flex items-center gap-2">
-            <span v-if="scoped" class="sr-only">{{ scopeName }}</span>
-            <Badge :tone="canManage ? 'success' : 'neutral'">{{ accessLabel }}</Badge>
-          </div>
+            {{ translate('运行策略') }}
+          </button>
+          <button
+            type="button"
+            :aria-pressed="tab === 'budgets'"
+            :disabled="navigationLocked"
+            :class="[
+              'h-7 cursor-pointer rounded-md px-2.5 text-[12px] font-medium transition-colors disabled:opacity-50',
+              tab === 'budgets'
+                ? 'bg-card text-foreground shadow-2xs'
+                : 'text-muted-foreground hover:text-foreground',
+            ]"
+            @click="changeTab('budgets')"
+          >
+            {{ translate('Agent 预算') }}
+          </button>
+        </div>
+        <Badge :tone="canManage ? 'success' : 'neutral'">{{ accessLabel }}</Badge>
+      </template>
+    </WorkspaceTopbar>
+
+    <div class="flex-1 px-6 py-5 space-y-4">
+      <template v-if="scoped">
+        <Alert v-if="scopeError" tone="error" class="my-0">{{ scopeError }}</Alert>
+        <p v-if="checkingAuthorization" class="text-[13px] text-muted-foreground" role="status">
+          {{ translate('正在核对当前团队权限…') }}
+        </p>
+        <div v-if="authorizationFailed || !canReadScope" class="flex flex-wrap items-center gap-3">
+          <Button variant="outline" size="sm" @click="checkTeamAuthorization">
+            {{ translate('重新核对权限') }}
+          </Button>
+          <p
+            v-if="!checkingAuthorization && !authorizationFailed && !canReadScope"
+            class="text-[13px] text-muted-foreground"
+            role="status"
+          >
+            {{ translate('当前团队没有 AI 配置读取权限。') }}
+          </p>
         </div>
       </template>
-    </PageHeader>
 
-    <nav :aria-label="translate('AI 管理模块')">
-      <Tabs
-        :model-value="tab"
-        :items="managementTabs"
-        variant="pill"
-        :aria-label="translate('AI 管理模块')"
-        @tab-change="changeTab"
-      />
-    </nav>
+      <Alert v-if="session.error" tone="error" class="my-0">{{ session.error }}</Alert>
 
-    <template v-if="scoped">
-      <Alert v-if="scopeError" tone="error" class="my-0">{{ scopeError }}</Alert>
-      <p v-if="checkingAuthorization" class="text-sm text-muted-foreground" role="status">
-        {{ translate('正在核对当前团队权限…') }}
-      </p>
-      <div v-if="authorizationFailed || !canReadScope" class="flex flex-wrap items-center gap-3">
-        <Button variant="outline" size="sm" @click="checkTeamAuthorization">{{
-          translate('重新核对权限')
-        }}</Button>
-        <p
-          v-if="!checkingAuthorization && !authorizationFailed && !canReadScope"
-          class="text-sm text-muted-foreground"
-          role="status"
-        >
-          {{ translate('当前团队没有 AI 配置读取权限。') }}
-        </p>
+      <div
+        v-show="!authorizationBlocked"
+        class="ai-resource-workspace space-y-4"
+        :inert="authorizationBlocked"
+      >
+        <KeepAlive>
+          <AiPolicySettings v-if="panel === 'policies'" />
+          <AgentBudgetSettings v-else-if="panel === 'budgets'" />
+          <AiProviders
+            v-else-if="panel === 'providers' || panel === 'models'"
+            :initial-selection="tab === 'models' ? 'all' : 'provider'"
+            v-bind="scopeProps"
+            @select-mode="changeTab"
+          />
+          <AiFeatures v-else-if="panel === 'features'" v-bind="scopeProps" />
+          <AiCallLogs v-else-if="panel === 'logs'" v-bind="scopeProps" />
+        </KeepAlive>
       </div>
-    </template>
-
-    <LoadMoreButton
-      v-if="session.workspaceCursor"
-      :disabled="editing || session.busy"
-      @click="session.moreWorkspaces"
-    >
-      {{ translate('读取更多团队') }}
-    </LoadMoreButton>
-    <Alert v-if="session.error" tone="error" class="my-0">{{ session.error }}</Alert>
-
-    <div
-      v-show="!authorizationBlocked"
-      class="ai-resource-workspace space-y-4"
-      :inert="authorizationBlocked"
-    >
-      <KeepAlive>
-        <AiPolicySettings v-if="panel === 'policies'" />
-        <AgentBudgetSettings v-else-if="panel === 'budgets'" />
-        <AiProviders v-else-if="panel === 'providers'" v-bind="scopeProps" />
-        <AiModels v-else-if="panel === 'models'" v-bind="scopeProps" />
-        <AiFeatures v-else-if="panel === 'features'" v-bind="scopeProps" />
-        <AiCallLogs v-else-if="panel === 'logs'" v-bind="scopeProps" />
-      </KeepAlive>
     </div>
-  </section>
+  </div>
 </template>
-<script setup lang="ts">
-import FormField from '@/components/ui/FormField.vue'
-import { translate } from './messages'
 
-import {
-  computed,
-  onActivated,
-  onBeforeUnmount,
-  onDeactivated,
-  provide,
-  ref,
-  useId,
-  watch,
-} from 'vue'
+<script setup lang="ts">
+import { computed, onActivated, onBeforeUnmount, onDeactivated, provide, ref, watch } from 'vue'
 import type { Workspace } from '@aippt/protocol/types'
 import Alert from '@/components/ui/Alert.vue'
 import Badge from '@/components/ui/Badge.vue'
 import Button from '@/components/ui/Button.vue'
-import Select from '@/components/ui/Select.vue'
-import Tabs from '@/components/ui/Tabs.vue'
 import { useSession } from '../identity/session'
 import { api } from '../shared/api'
-import LoadMoreButton from '../ui/LoadMoreButton.vue'
-import PageHeader from '../ui/PageHeader.vue'
+import { useWorkspaceScope } from '../shell/workspace-scope'
+import WorkspaceTopbar from '../ui/WorkspaceTopbar.vue'
 import AgentBudgetSettings from './AgentBudgetSettings.vue'
 import AiCallLogs from './AiCallLogs.vue'
 import AiFeatures from './AiFeatures.vue'
-import AiModels from './AiModels.vue'
 import AiPolicySettings from './AiPolicySettings.vue'
 import AiProviders from './AiProviders.vue'
 import { aiWorkspaceBlockedKey } from './ai-workspace-context'
+import { translate } from './messages'
 
 type Tab = 'providers' | 'models' | 'features' | 'logs' | 'policies' | 'budgets'
 const props = defineProps<{ view: Tab }>()
 const emit = defineEmits<{ navigate: [tab: Tab] }>()
 
-const session = useSession(),
-  scopeId = useId()
-const tab = ref<Tab>(props.view),
-  scope = ref('personal'),
-  listBusy = ref(false),
-  editing = ref(false),
-  scopeBusy = ref(false),
-  scopeError = ref('')
-const teamActions = ref<string[]>([])
-const scopeOptions = computed(() => [
-  {
-    get label() {
-      return translate('个人空间')
-    },
-    value: 'personal',
-  },
-  ...session.workspaces.map((team) => ({
-    get label() {
-      return translate('团队 · {value1}', { value1: team.name })
-    },
-    value: team.id,
-  })),
-])
-const checkingAuthorization = ref(false),
-  authorizationFailed = ref(false)
+const session = useSession()
+const { activeScope } = useWorkspaceScope()
 
+const tab = ref<Tab>(props.view)
+const listBusy = ref(false)
+const editing = ref(false)
+const scopeBusy = ref(false)
+const scopeError = ref('')
+const teamActions = ref<string[]>([])
+const checkingAuthorization = ref(false)
+const authorizationFailed = ref(false)
+
+const scope = computed(() => activeScope.value || 'personal')
 const scoped = computed(() => tab.value !== 'policies' && tab.value !== 'budgets')
 const navigationLocked = computed(() => editing.value || scopeBusy.value || listBusy.value)
 const platformActions = computed(() => session.me?.platformActions ?? [])
+const canManageBudgets = computed(() => platformActions.value.includes('platform.manage'))
 const scopeActions = computed(() =>
   scope.value === 'personal' ? (session.me?.personalActions ?? []) : teamActions.value
 )
@@ -157,11 +132,20 @@ const scopeName = computed(() =>
     ? translate('个人空间')
     : (session.workspaces.find((team) => team.id === scope.value)?.name ?? translate('团队空间'))
 )
-const policyScopeName = computed(() =>
-  tab.value === 'budgets' || platformActions.value.includes('platform.ai.read')
-    ? translate('平台策略')
-    : translate('公共策略')
+
+const topbarTitle = computed(() => {
+  if (tab.value === 'features') return translate('默认功能模型')
+  if (tab.value === 'logs') return translate('调用记录')
+  if (tab.value === 'policies' || tab.value === 'budgets') return translate('AI 策略与预算')
+  return translate('模型服务商')
+})
+
+const topbarBreadcrumb = computed(() =>
+  scoped.value
+    ? `${translate('设置')} · ${scopeName.value}`
+    : `${translate('设置')} · ${translate('平台全局')}`
 )
+
 const canReadScope = computed(
   () =>
     !scoped.value ||
@@ -174,6 +158,7 @@ const authorizationBlocked = computed(
     (checkingAuthorization.value || authorizationFailed.value || !canReadScope.value)
 )
 provide(aiWorkspaceBlockedKey, authorizationBlocked)
+
 const canManage = computed(() =>
   tab.value === 'budgets'
     ? platformActions.value.includes('platform.manage')
@@ -191,18 +176,11 @@ const accessLabel = computed(() =>
         : translate('只读')
 )
 
-const managementTabs = computed(() => [
-  { value: 'providers', label: translate('供应商'), disabled: navigationLocked.value },
-  { value: 'models', label: translate('模型'), disabled: navigationLocked.value },
-  { value: 'features', label: translate('功能绑定'), disabled: navigationLocked.value },
-  { value: 'logs', label: translate('调用记录'), disabled: navigationLocked.value },
-  { value: 'policies', label: translate('运行策略'), disabled: navigationLocked.value },
-  ...(platformActions.value.includes('platform.manage')
-    ? [{ value: 'budgets', label: translate('Agent 预算'), disabled: navigationLocked.value }]
-    : []),
-])
+const panel = computed(() => {
+  if (scoped.value && scopeBusy.value) return null
+  return tab.value
+})
 
-const panel = computed(() => (scoped.value && scopeBusy.value ? null : tab.value))
 const setEditing = (value: boolean) => {
   editing.value = value
 }
@@ -216,11 +194,12 @@ const scopeProps = computed(() => ({
   onLoading: setListBusy,
 }))
 
-function changeTab(value: string | number) {
-  if (navigationLocked.value) return
-  tab.value = value as Tab
+function changeTab(value: Tab) {
+  if (navigationLocked.value || value === tab.value) return
+  tab.value = value
   emit('navigate', tab.value)
 }
+
 watch(
   () => props.view,
   (value) => {
@@ -232,11 +211,18 @@ watch(
   }
 )
 
-let authorizationEpoch = 0,
-  active = true
+let authorizationEpoch = 0
+let active = true
+
 async function checkTeamAuthorization() {
   const workspace = scope.value
-  if (workspace === 'personal') return
+  if (workspace === 'personal') {
+    checkingAuthorization.value = false
+    authorizationFailed.value = false
+    scopeError.value = ''
+    scopeBusy.value = false
+    return
+  }
   const epoch = ++authorizationEpoch
   const current = () => active && epoch === authorizationEpoch && scope.value === workspace
   checkingAuthorization.value = true
@@ -260,15 +246,22 @@ async function checkTeamAuthorization() {
     }
   }
 }
-async function changeScope() {
-  authorizationEpoch++
-  checkingAuthorization.value = false
-  authorizationFailed.value = false
-  scopeError.value = ''
-  teamActions.value = []
-  scopeBusy.value = scope.value !== 'personal'
-  await checkTeamAuthorization()
-}
+
+watch(
+  scope,
+  (nextScope, prevScope) => {
+    if (nextScope === prevScope) return
+    authorizationEpoch++
+    checkingAuthorization.value = false
+    authorizationFailed.value = false
+    scopeError.value = ''
+    teamActions.value = []
+    scopeBusy.value = nextScope !== 'personal'
+    void checkTeamAuthorization()
+  },
+  { immediate: true }
+)
+
 function suspend() {
   active = false
   authorizationEpoch++

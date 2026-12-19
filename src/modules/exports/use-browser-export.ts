@@ -75,7 +75,17 @@ export function useBrowserExport(options: BrowserExportOptions) {
 
   const versions = useAppendList<DeckVersion>({
     canRead: valid,
-    read: (cursor) => readDeckVersions(deckId(), cursor),
+    async read(cursor) {
+      const merged: DeckVersion[] = []
+      let next: string | null = cursor ?? null
+      for (let pageIndex = 0; pageIndex < 10; pageIndex += 1) {
+        const page = await readDeckVersions(deckId(), next)
+        merged.push(...page.items)
+        next = page.nextCursor ?? null
+        if (!next) break
+      }
+      return { items: merged, nextCursor: next }
+    },
     key: (version) => version.id,
     get failureText() {
       return translate('exports.versionsReadFailed')

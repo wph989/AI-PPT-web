@@ -1,205 +1,311 @@
 <template>
-  <section class="mt-5 space-y-4 border-t border-border pt-5" aria-labelledby="catalog-title">
-    <div class="space-y-1">
-      <h3 id="catalog-title" class="text-sm font-semibold text-foreground">
-        {{ translate('拉取模型') }}
-      </h3>
-      <p class="text-[13px] leading-relaxed text-muted-foreground">
-        {{
-          translate(
-            '供应商列表只提供模型标识。先勾选，再明确种类、API 模式和允许能力；新模型默认停用，不自动绑定。列表不可用时可到模型分区手动登记。'
-          )
-        }}
-      </p>
+  <section class="space-y-3.5" aria-labelledby="catalog-title">
+    <div class="flex flex-wrap items-center justify-between gap-2">
+      <div class="flex items-center gap-2">
+        <h3 id="catalog-title" class="text-[14px] font-semibold text-foreground">
+          {{ translate('远程模型目录') }}
+        </h3>
+        <Badge v-if="loaded" tone="neutral" class="tabular-nums">
+          {{ candidates.length }} {{ translate('项') }}
+        </Badge>
+        <Badge v-if="selected.length" tone="brand" class="tabular-nums">
+          {{ translate('已选') }} {{ selected.length }}
+        </Badge>
+      </div>
+      <div class="flex items-center gap-2">
+        <Button
+          v-if="canManage && pagedCandidates.length"
+          variant="ghost"
+          size="sm"
+          type="button"
+          :disabled="candidatesDisabled"
+          @click="toggleCurrentPage"
+        >
+          {{ allPageSelected ? translate('取消本页') : translate('全选本页') }}
+        </Button>
+        <Button
+          v-if="selected.length"
+          variant="ghost"
+          size="sm"
+          type="button"
+          :disabled="halted"
+          @click="clearSelection"
+        >
+          {{ translate('清空已选') }}
+        </Button>
+        <Button
+          variant="outline"
+          size="sm"
+          :disabled="halted || !provider.enabled"
+          :title="blocked ? translate('服务商配置正在保存，完成后可拉取') : undefined"
+          type="button"
+          @click="pull"
+        >
+          <RefreshCw :class="['size-3.5', pulling ? 'animate-spin' : '']" aria-hidden="true" />
+          {{ pulling ? translate('拉取中…') : translate('重新拉取') }}
+        </Button>
+      </div>
     </div>
 
     <Alert v-if="error || pullError" tone="error" class="my-0">{{ error || pullError }}</Alert>
     <Alert v-if="notice" tone="info" live-role="status" class="my-0">{{ notice }}</Alert>
-    <p v-if="!provider.enabled" class="text-[13px] text-muted-foreground">
-      {{ translate('供应商已停用，启用并保存后才能拉取模型。') }}
-    </p>
+    <Alert v-if="!provider.enabled" tone="warning" class="my-0">
+      {{ translate('当前服务商已停用，启用后即可拉取远程模型。') }}
+    </Alert>
 
-    <div>
-      <Button
-        variant="outline"
-        size="sm"
-        :disabled="halted || !provider.enabled"
-        :title="blocked ? translate('供应商配置正在保存或等待核对，完成后才能拉取') : undefined"
-        type="button"
-        @click="pull"
-      >
-        {{
-          pulling ? translate('正在拉取…') : loaded ? translate('重新拉取') : translate('拉取模型')
-        }}
-      </Button>
-    </div>
-
-    <div v-if="loaded" class="space-y-4">
-      <p class="text-xs text-muted-foreground">
-        {{ translate('catalog.loaded', { count: candidates.length }) }}
-      </p>
-
-      <FormField class="grid max-w-md gap-1.5" :id="filterId" :label="translate('筛选已拉取列表')">
-        <Input
-          :id="filterId"
-          v-model="query"
-          size="sm"
-          clearable
-          :disabled="halted"
-          :placeholder="translate('模型标识或名称')"
-        />
-      </FormField>
-
-      <fieldset
-        class="catalog-candidates max-h-[min(42vh,400px)] divide-y divide-border overflow-y-auto rounded-xl border border-border bg-card p-0 m-0"
-        :disabled="candidatesDisabled"
-      >
-        <div
-          v-for="candidate in filtered"
-          :key="candidate.modelKey"
-          class="catalog-choice px-3.5 py-2.5 transition-colors hover:bg-secondary focus-within:bg-secondary"
-        >
-          <Checkbox
-            class="w-full items-start"
-            :model-value="drafts.has(candidate.modelKey)"
-            :disabled="candidatesDisabled"
-            @update:model-value="toggle(candidate)"
-          >
-            <span class="choice-title block min-w-0 break-words leading-snug">
-              <span class="block text-sm font-medium text-foreground">
-                {{ candidate.displayName ?? candidate.modelKey }}
-              </span>
-              <span
-                v-if="candidate.displayName && candidate.displayName !== candidate.modelKey"
-                class="mt-0.5 block font-mono text-xs text-muted-foreground break-all"
-              >
-                {{ candidate.modelKey }}
-              </span>
-            </span>
-          </Checkbox>
+    <div v-if="loaded || pulling" class="space-y-3">
+      <div class="flex flex-wrap items-center justify-between gap-2.5">
+        <div class="relative min-w-[220px] flex-1 max-w-[360px]">
+          <Search
+            class="pointer-events-none absolute top-1/2 left-2.5 size-3.5 -translate-y-1/2 text-muted-foreground"
+            aria-hidden="true"
+          />
+          <Input
+            :id="filterId"
+            v-model="query"
+            size="sm"
+            clearable
+            class="pl-8"
+            :disabled="halted"
+            :aria-label="translate('搜索远程模型')"
+            :placeholder="translate('搜索模型 ID 或名称…')"
+          />
         </div>
-      </fieldset>
+        <div
+          class="flex flex-wrap items-center gap-1 rounded-lg border border-border bg-secondary/60 p-0.5"
+          role="group"
+          :aria-label="translate('模型分类筛选')"
+        >
+          <button
+            v-for="pill in categoryPills"
+            :key="pill.value"
+            type="button"
+            :aria-pressed="category === pill.value"
+            :class="[
+              'inline-flex h-7 cursor-pointer items-center gap-1 rounded-md px-2.5 text-[12px] font-medium transition-colors',
+              category === pill.value
+                ? 'bg-card text-foreground shadow-2xs'
+                : 'text-muted-foreground hover:text-foreground',
+            ]"
+            @click="setCategory(pill.value)"
+          >
+            <span>{{ pill.label }}</span>
+            <span class="font-mono text-[11px] text-muted-foreground tabular-nums">
+              {{ pill.count }}
+            </span>
+          </button>
+        </div>
+      </div>
 
-      <p v-if="!filtered.length" class="text-xs text-muted-foreground" role="status">
-        {{ candidates.length ? translate('没有匹配的模型。') : translate('供应商尚未返回模型。') }}
-      </p>
-
-      <LoadMoreButton v-if="cursor" :disabled="halted" @click="more">{{
-        translate('拉取更多')
-      }}</LoadMoreButton>
-
-      <form v-if="canManage && selected.length" class="space-y-4" @submit.prevent="submit">
-        <fieldset class="space-y-4 border-0 p-0 m-0" :disabled="halted">
-          <Accordion v-model="expandedDrafts" type="multiple">
-            <AccordionItem
-              v-for="(draft, draftIndex) in selected"
-              :key="draft.modelKey"
-              :value="draft.modelKey"
-              :title="draft.modelKey"
-              class="catalog-config"
-            >
-              <div class="space-y-4 pt-1">
-                <div class="grid gap-3 sm:grid-cols-3">
-                  <FormField
-                    class="grid gap-1.5"
-                    :id="draftFieldId(draftIndex, 'name')"
-                    :label="translate('展示名称')"
-                  >
-                    <Input
-                      :id="draftFieldId(draftIndex, 'name')"
-                      v-model="draft.displayName"
-                      size="sm"
-                      required
-                      maxlength="100"
-                      :disabled="halted"
-                    />
-                  </FormField>
-                  <FormField
-                    class="grid gap-1.5"
-                    :id="draftFieldId(draftIndex, 'kind')"
-                    :label="translate('模型种类')"
-                  >
-                    <Select
-                      :id="draftFieldId(draftIndex, 'kind')"
-                      v-model="draft.kind"
-                      size="sm"
-                      class="w-full"
-                      :options="kindOptions"
-                      :placeholder="translate('请选择，不按名称推断')"
-                      :disabled="halted"
-                      @change="resetKind(draft)"
-                    />
-                  </FormField>
-                  <FormField
-                    class="grid gap-1.5"
-                    :id="draftFieldId(draftIndex, 'mode')"
-                    :label="translate('API 模式')"
-                  >
-                    <Select
-                      :id="draftFieldId(draftIndex, 'mode')"
-                      v-model="draft.apiMode"
-                      size="sm"
-                      class="w-full"
-                      :options="modeOptions(draft.kind)"
-                      :placeholder="translate('请选择模式')"
-                      :disabled="halted"
-                    />
-                  </FormField>
-                </div>
-                <CheckboxGroup
-                  :model-value="draft.capabilities"
-                  :options="capabilityOptions(draft.kind)"
-                  :aria-label="translate('{value1} 允许能力', { value1: draft.modelKey })"
-                  :disabled="halted"
-                  class="flex-row flex-wrap gap-x-4 gap-y-2"
-                  @update:model-value="draft.capabilities = $event as Draft['capabilities']"
+      <div class="overflow-hidden rounded-lg border border-border bg-card">
+        <div
+          v-if="pulling && !candidates.length"
+          class="px-4 py-10 text-center text-[13px] text-muted-foreground"
+          role="status"
+        >
+          {{ translate('正在拉取全量远程模型列表…') }}
+        </div>
+        <div
+          v-else-if="!filtered.length"
+          class="px-4 py-10 text-center text-[13px] text-muted-foreground"
+          role="status"
+        >
+          {{
+            candidates.length ? translate('没有匹配的模型。') : translate('服务商未返回可用模型。')
+          }}
+        </div>
+        <div v-else class="divide-y divide-border">
+          <div
+            v-for="entry in pagedCandidates"
+            :key="entry.candidate.modelKey"
+            class="transition-colors hover:bg-secondary/50"
+          >
+            <div class="flex items-center justify-between gap-3 px-3.5 py-2.5">
+              <div class="flex min-w-0 flex-1 items-center gap-3">
+                <Checkbox
+                  :model-value="drafts.has(entry.candidate.modelKey)"
+                  :disabled="candidatesDisabled || entry.alreadyImported"
+                  :aria-label="entry.candidate.modelKey"
+                  @update:model-value="toggle(entry.candidate)"
                 />
-                <p class="text-xs text-muted-foreground">
-                  {{
-                    translate(
-                      '所选能力只登记允许声明，保存不会发起收费测试；参数可在模型分区继续设置。'
-                    )
-                  }}
-                </p>
+                <div
+                  class="min-w-0 flex-1 cursor-pointer select-none"
+                  @click="!candidatesDisabled && !entry.alreadyImported && toggle(entry.candidate)"
+                >
+                  <div class="flex flex-wrap items-center gap-2">
+                    <span class="font-mono text-[13px] font-medium break-all text-foreground">
+                      {{ entry.candidate.modelKey }}
+                    </span>
+                    <span
+                      v-if="
+                        entry.candidate.displayName &&
+                        entry.candidate.displayName !== entry.candidate.modelKey
+                      "
+                      class="truncate text-[12px] text-muted-foreground"
+                    >
+                      {{ entry.candidate.displayName }}
+                    </span>
+                  </div>
+                </div>
               </div>
-            </AccordionItem>
-          </Accordion>
 
-          <Checkbox v-model="confirmed" :disabled="halted">
-            {{ translate('已核对所选模型的种类、API 模式和允许能力') }}
-          </Checkbox>
-        </fieldset>
+              <div class="flex shrink-0 items-center gap-1.5">
+                <Badge v-if="entry.alreadyImported" tone="neutral">
+                  {{ translate('已添加') }}
+                </Badge>
+                <template v-else>
+                  <Badge tone="neutral">{{ kindLabels[activeDraftOf(entry).kind] }}</Badge>
+                  <Badge
+                    v-if="activeDraftOf(entry).capabilities.includes('image_input')"
+                    tone="brand"
+                  >
+                    {{ translate('视觉') }}
+                  </Badge>
+                  <Badge
+                    v-if="activeDraftOf(entry).capabilities.includes('tool_calling')"
+                    tone="neutral"
+                  >
+                    {{ translate('工具') }}
+                  </Badge>
+                  <Button
+                    v-if="canManage && drafts.has(entry.candidate.modelKey)"
+                    variant="ghost"
+                    size="icon-xs"
+                    type="button"
+                    :aria-expanded="expandedKey === entry.candidate.modelKey"
+                    :aria-label="
+                      translate('微调 {value1} 参数', { value1: entry.candidate.modelKey })
+                    "
+                    :title="translate('微调种类与能力')"
+                    @click="toggleExpand(entry.candidate.modelKey)"
+                  >
+                    <SlidersHorizontal class="size-3.5" aria-hidden="true" />
+                  </Button>
+                </template>
+              </div>
+            </div>
 
-        <div>
-          <Button :disabled="halted || !confirmed || !activeEtag" type="submit" size="sm">
-            {{ translate('导入所选模型（默认停用）') }}
+            <div
+              v-if="
+                expandedKey === entry.candidate.modelKey && drafts.get(entry.candidate.modelKey)
+              "
+              class="border-t border-border/70 bg-secondary/40 px-4 py-3 space-y-3"
+            >
+              <div class="grid gap-3 sm:grid-cols-3">
+                <FormField
+                  class="grid gap-1"
+                  :id="`${fieldIdPrefix}-name`"
+                  :label="translate('展示名称')"
+                >
+                  <Input
+                    :id="`${fieldIdPrefix}-name`"
+                    v-model="drafts.get(entry.candidate.modelKey)!.displayName"
+                    size="sm"
+                    maxlength="100"
+                    :disabled="halted"
+                  />
+                </FormField>
+                <FormField
+                  class="grid gap-1"
+                  :id="`${fieldIdPrefix}-kind`"
+                  :label="translate('模型种类')"
+                >
+                  <Select
+                    :id="`${fieldIdPrefix}-kind`"
+                    v-model="drafts.get(entry.candidate.modelKey)!.kind"
+                    size="sm"
+                    class="w-full"
+                    :options="kindOptions"
+                    :disabled="halted"
+                    @change="onDraftKindChange(drafts.get(entry.candidate.modelKey)!)"
+                  />
+                </FormField>
+                <FormField
+                  class="grid gap-1"
+                  :id="`${fieldIdPrefix}-mode`"
+                  :label="translate('API 模式')"
+                >
+                  <Select
+                    :id="`${fieldIdPrefix}-mode`"
+                    v-model="drafts.get(entry.candidate.modelKey)!.apiMode"
+                    size="sm"
+                    class="w-full"
+                    :options="modeOptions(drafts.get(entry.candidate.modelKey)!.kind)"
+                    :disabled="halted"
+                  />
+                </FormField>
+              </div>
+              <CheckboxGroup
+                :model-value="drafts.get(entry.candidate.modelKey)!.capabilities"
+                :options="capabilityOptions(drafts.get(entry.candidate.modelKey)!.kind)"
+                :aria-label="translate('{value1} 允许能力', { value1: entry.candidate.modelKey })"
+                :disabled="halted"
+                class="flex-row flex-wrap gap-x-4 gap-y-1.5"
+                @update:model-value="
+                  drafts.get(entry.candidate.modelKey)!.capabilities =
+                    $event as Draft['capabilities']
+                "
+              />
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <ClientPager
+        v-if="filtered.length"
+        id="aicatalog-page-size"
+        v-model:page="page"
+        v-model:size="pageSize"
+        :total="filtered.length"
+        :selected-count="selected.length"
+        :disabled="halted"
+      />
+
+      <div
+        v-if="canManage"
+        class="flex flex-wrap items-center justify-between gap-3 border-t border-border pt-3"
+      >
+        <label class="inline-flex cursor-pointer items-center gap-2 text-[13px] text-foreground">
+          <Switch v-model="importEnabled" :disabled="halted" />
+          <span>{{ translate('导入后立即启用') }}</span>
+        </label>
+        <div class="flex flex-wrap items-center gap-2">
+          <Button
+            v-if="unknown || conflict"
+            variant="outline"
+            size="sm"
+            :disabled="busy || blocked"
+            type="button"
+            @click="unknown ? replay() : refreshProvider()"
+          >
+            {{ unknown ? translate('核对原导入结果') : translate('同步最新状态') }}
+          </Button>
+          <Button
+            size="sm"
+            :disabled="halted || !selected.length || !activeEtag"
+            type="button"
+            @click="submit"
+          >
+            {{
+              importing
+                ? translate('正在导入…')
+                : importEnabled
+                  ? translate('导入并启用 ({count})', { count: selected.length })
+                  : translate('导入所选 ({count})', { count: selected.length })
+            }}
           </Button>
         </div>
-      </form>
-
-      <p v-if="!canManage" class="text-xs text-muted-foreground">
-        {{ translate('当前可拉取模型列表，没有导入权限。') }}
+      </div>
+      <p v-else class="text-xs text-muted-foreground">
+        {{ translate('当前账号仅可浏览模型目录，无导入权限。') }}
       </p>
-    </div>
-
-    <div v-if="unknown || conflict" class="flex flex-wrap items-center gap-2 pt-1">
-      <Button
-        variant="outline"
-        size="sm"
-        :disabled="busy || blocked"
-        type="button"
-        @click="unknown ? replay() : refreshProvider()"
-      >
-        {{ unknown ? translate('核对原导入结果') : translate('读取供应商并保留勾选') }}
-      </Button>
     </div>
   </section>
 </template>
-<script setup lang="ts">
-import FormField from '@/components/ui/FormField.vue'
-import { translate } from './messages'
 
+<script setup lang="ts">
 import { computed, onMounted, ref, useId, watch } from 'vue'
+import { RefreshCw, Search, SlidersHorizontal } from '@lucide/vue'
 import { publicValidator } from '@aippt/protocol/validate'
 import type {
   AiImportInput,
@@ -209,180 +315,342 @@ import type {
   AiRemoteModel,
   AiRemoteModelList,
 } from '@aippt/protocol/types'
-import Accordion from '@/components/ui/Accordion.vue'
-import AccordionItem from '@/components/ui/AccordionItem.vue'
 import Alert from '@/components/ui/Alert.vue'
+import Badge from '@/components/ui/Badge.vue'
 import Button from '@/components/ui/Button.vue'
 import Checkbox from '@/components/ui/Checkbox.vue'
 import CheckboxGroup from '@/components/ui/CheckboxGroup.vue'
+import FormField from '@/components/ui/FormField.vue'
 import Input from '@/components/ui/Input.vue'
 import Select from '@/components/ui/Select.vue'
+import Switch from '@/components/ui/Switch.vue'
 import { api } from '../shared/api'
-import { useAppendList } from '../shared/cursor-list'
-import LoadMoreButton from '../ui/LoadMoreButton.vue'
-import { activeKindLabels, capabilityLabels } from './ai-labels'
-import { importCapabilities, importModesFor } from './ai-model-kinds'
+import ClientPager from '../ui/ClientPager.vue'
+import { activeKindLabels, capabilityLabels, kindLabels } from './ai-labels'
+import {
+  importCapabilities,
+  importModesFor,
+  inferCatalogDraft,
+  kindDefaults,
+} from './ai-model-kinds'
 import { useGuardedWrite } from './guarded-write'
+import { translate } from './messages'
 
-const props = defineProps<{
-  provider: AiProvider
-  etag: string | null
-  workspaceId: string | null
-  canManage: boolean
-  /** 宿主的配置正在保存或待核对：期间不拉取也不导入。 */
-  blocked: boolean
-}>()
+type CategoryFilter = 'all' | 'unimported' | 'chat' | 'vision' | 'embedding' | 'rerank' | 'selected'
+
+const props = withDefaults(
+  defineProps<{
+    provider: AiProvider
+    etag: string | null
+    workspaceId: string | null
+    canManage: boolean
+    blocked: boolean
+    existingKeys?: readonly string[]
+  }>(),
+  {
+    existingKeys: () => [],
+  }
+)
+
 const emit = defineEmits<{
-  /** 导入请求在途或结果待核对：宿主据此锁住关闭。拉取目录、重读供应商是只读请求，不算。 */
   pending: [boolean]
   imported: []
   refreshed: [AiProvider, string | null]
 }>()
+
 interface Draft {
   modelKey: string
   displayName: string
-  kind: AiImportModel['kind'] | ''
-  apiMode: AiImportModel['apiMode'] | ''
+  kind: AiImportModel['kind']
+  apiMode: AiImportModel['apiMode']
   capabilities: AiImportModel['capabilities']
 }
+
+interface EnrichedCandidate {
+  candidate: AiRemoteModel
+  inferred: ReturnType<typeof inferCatalogDraft>
+  alreadyImported: boolean
+}
+
 interface ImportCommand {
   body: AiImportInput
   key: string
   etag: string
 }
 
-const unknownText = () =>
-  translate('导入结果尚未确认。请用原请求核对；权限拒绝不能证明原导入没有提交。')
-// 代理超时或限流时导入仍可能已经提交：核对沿用原来的键、版本和正文。
+const unknownText = () => translate('导入结果尚未确认，请点击核对原导入结果。')
 const writes = useGuardedWrite<ImportCommand>({
   get unknown() {
     return unknownText()
   },
   get conflict() {
-    return translate('供应商已修改，勾选和配置保留。读取当前供应商后再确认。')
+    return translate('服务商配置已变更，已保留当前勾选，请先同步最新状态。')
   },
   get denied() {
     return unknownText()
   },
 })
+
 const { saving: importing, unknown, error } = writes
-const refreshing = ref(false),
-  conflict = ref(false),
-  loaded = ref(false),
-  notice = ref(''),
-  query = ref(''),
-  confirmed = ref(false)
-const drafts = ref(new Map<string, Draft>()),
-  activeEtag = ref(props.etag)
+const candidates = ref<AiRemoteModel[]>([])
+const pulling = ref(false)
+const pullError = ref('')
+const refreshing = ref(false)
+const conflict = ref(false)
+const loaded = ref(false)
+const notice = ref('')
+const query = ref('')
+const category = ref<CategoryFilter>('all')
+const page = ref(1)
+const pageSize = ref(10)
+const importEnabled = ref(true)
+const expandedKey = ref<string | null>(null)
+const drafts = ref(new Map<string, Draft>())
+const localImportedKeys = ref(new Set<string>())
+const activeEtag = ref(props.etag)
+
+const filterId = useId()
+const fieldIdPrefix = useId()
 const scope = () => (props.workspaceId ? { workspaceId: props.workspaceId } : {})
-const {
-  items: candidates,
-  busy: pulling,
-  error: pullError,
-  nextCursor: cursor,
-  reload,
-  more: readMore,
-} = useAppendList<AiRemoteModel>({
-  canRead: () => true,
-  key: (candidate) => candidate.modelKey,
-  get failureText() {
-    return translate('拉取模型失败')
-  },
-  async read(after) {
-    const params = new URLSearchParams({ limit: '20' })
-    if (after) params.set('cursor', after)
-    return (
-      await api.request<AiRemoteModelList>(
-        `/ai/providers/${props.provider.id}/remote-models?${params}`,
-        { schema: 'AiRemoteModelList', ...scope() }
-      )
-    ).data
-  },
-})
-const filterId = useId(),
-  fieldIdPrefix = useId(),
-  draftFieldId = (index: number, field: string) => `${fieldIdPrefix}-${index}-${field}`,
-  expandedDrafts = ref<string[]>([])
+
 const busy = computed(() => pulling.value || refreshing.value || importing.value)
-/** 此刻不能操作目录和勾选：有请求在途、导入结果待核对，或宿主占用。 */
 const halted = computed(() => busy.value || unknown.value || props.blocked)
 const candidatesDisabled = computed(() => halted.value || !props.canManage)
 const selected = computed(() => [...drafts.value.values()])
-const kindOptions = computed(() =>
-  Object.entries(activeKindLabels).map(([value, label]) => ({
-    label,
-    value: value as AiImportModel['kind'],
+
+const importedKeySet = computed(() => {
+  const set = new Set(props.existingKeys)
+  for (const key of localImportedKeys.value) set.add(key)
+  return set
+})
+
+const enriched = computed<EnrichedCandidate[]>(() =>
+  candidates.value.map((candidate) => ({
+    candidate,
+    inferred: inferCatalogDraft(props.provider.protocol, candidate.modelKey, candidate.displayName),
+    alreadyImported: importedKeySet.value.has(candidate.modelKey),
   }))
 )
-const modeOptions = (kind: Draft['kind']) =>
+
+const categoryPills = computed<Array<{ value: CategoryFilter; label: string; count: number }>>(
+  () => {
+    const list = enriched.value
+    const pills: Array<{ value: CategoryFilter; label: string; count: number }> = [
+      { value: 'all', label: translate('全部'), count: list.length },
+      {
+        value: 'unimported',
+        label: translate('未添加'),
+        count: list.filter((item) => !item.alreadyImported).length,
+      },
+    ]
+    const chatCount = list.filter((item) => item.inferred.kind === 'language').length
+    const visionCount = list.filter((item) =>
+      item.inferred.capabilities.includes('image_input')
+    ).length
+    const embeddingCount = list.filter((item) => item.inferred.kind === 'embedding').length
+    const rerankCount = list.filter((item) => item.inferred.kind === 'rerank').length
+    if (chatCount) pills.push({ value: 'chat', label: translate('对话'), count: chatCount })
+    if (visionCount) pills.push({ value: 'vision', label: translate('视觉'), count: visionCount })
+    if (embeddingCount)
+      pills.push({ value: 'embedding', label: translate('向量'), count: embeddingCount })
+    if (rerankCount) pills.push({ value: 'rerank', label: translate('重排'), count: rerankCount })
+    if (selected.value.length) {
+      pills.push({ value: 'selected', label: translate('已选'), count: selected.value.length })
+    }
+    return pills
+  }
+)
+
+const filtered = computed(() => {
+  const keyword = query.value.trim().toLowerCase()
+  return enriched.value.filter((item) => {
+    if (
+      keyword &&
+      !`${item.candidate.displayName ?? ''} ${item.candidate.modelKey}`
+        .toLowerCase()
+        .includes(keyword)
+    ) {
+      return false
+    }
+    if (category.value === 'unimported') return !item.alreadyImported
+    if (category.value === 'chat') return item.inferred.kind === 'language'
+    if (category.value === 'vision') return item.inferred.capabilities.includes('image_input')
+    if (category.value === 'embedding') return item.inferred.kind === 'embedding'
+    if (category.value === 'rerank') return item.inferred.kind === 'rerank'
+    if (category.value === 'selected') return drafts.value.has(item.candidate.modelKey)
+    return true
+  })
+})
+
+const pagedCandidates = computed(() => {
+  const start = (page.value - 1) * pageSize.value
+  return filtered.value.slice(start, start + pageSize.value)
+})
+
+const selectableOnPage = computed(() =>
+  pagedCandidates.value.filter((entry) => !entry.alreadyImported)
+)
+
+const allPageSelected = computed(
+  () =>
+    selectableOnPage.value.length > 0 &&
+    selectableOnPage.value.every((entry) => drafts.value.has(entry.candidate.modelKey))
+)
+
+const kindOptions = computed(() =>
+  Object.entries(activeKindLabels)
+    .filter(
+      ([kind]) => importModesFor(props.provider.protocol, kind as AiImportModel['kind']).length
+    )
+    .map(([value, label]) => ({
+      label,
+      value: value as AiImportModel['kind'],
+    }))
+)
+
+const modeOptions = (kind: AiImportModel['kind']) =>
   importModesFor(props.provider.protocol, kind).map((mode) => ({
     label: mode,
-    value: mode as AiImportModel['apiMode'],
+    value: mode,
   }))
-const capabilityOptions = (kind: Draft['kind']) =>
+
+const capabilityOptions = (kind: AiImportModel['kind']) =>
   importCapabilities(kind).map((capability) => ({
     label: capabilityLabels[capability],
     value: capability,
   }))
-const filtered = computed(() => {
-  const keyword = query.value.trim().toLowerCase()
-  return candidates.value.filter((candidate) =>
-    ((candidate.displayName ?? '') + candidate.modelKey).toLowerCase().includes(keyword)
+
+function activeDraftOf(entry: EnrichedCandidate): Draft {
+  return (
+    drafts.value.get(entry.candidate.modelKey) ?? {
+      modelKey: entry.candidate.modelKey,
+      displayName: entry.inferred.displayName,
+      kind: entry.inferred.kind,
+      apiMode: entry.inferred.apiMode,
+      capabilities: entry.inferred.capabilities,
+    }
   )
+}
+
+function setCategory(next: CategoryFilter) {
+  category.value = next
+  page.value = 1
+}
+
+watch(query, () => {
+  page.value = 1
 })
+
 watch([importing, unknown], () => emit('pending', importing.value || unknown.value))
 watch(
   () => props.etag,
   (value) => {
-    if (!unknown.value) activeEtag.value = value
+    if (!unknown.value && value) activeEtag.value = value
   }
 )
-// 勾选或配置一有改动，上一次的“已核对”就不再成立。
-watch(
-  drafts,
-  () => {
-    confirmed.value = false
-  },
-  { deep: true }
-)
-function resetKind(draft: Draft) {
-  draft.apiMode = ''
-  draft.capabilities = []
+
+function buildDraft(candidate: AiRemoteModel): Draft {
+  const inferred = inferCatalogDraft(
+    props.provider.protocol,
+    candidate.modelKey,
+    candidate.displayName
+  )
+  return {
+    modelKey: candidate.modelKey,
+    displayName: inferred.displayName,
+    kind: inferred.kind,
+    apiMode: inferred.apiMode,
+    capabilities: [...inferred.capabilities],
+  }
 }
+
+function onDraftKindChange(draft: Draft) {
+  const modes = importModesFor(props.provider.protocol, draft.kind)
+  const defaults = kindDefaults(draft.kind)
+  draft.apiMode = modes[0] ?? defaults.apiMode
+  draft.capabilities = [...defaults.capabilities]
+}
+
+function toggleExpand(modelKey: string) {
+  expandedKey.value = expandedKey.value === modelKey ? null : modelKey
+}
+
 function toggle(candidate: AiRemoteModel) {
-  if (drafts.value.has(candidate.modelKey)) {
-    drafts.value.delete(candidate.modelKey)
-    expandedDrafts.value = expandedDrafts.value.filter((key) => key !== candidate.modelKey)
-  } else if (selected.value.length < 100) {
-    drafts.value.set(candidate.modelKey, {
-      modelKey: candidate.modelKey,
-      displayName: (candidate.displayName ?? candidate.modelKey).slice(0, 100),
-      kind: '',
-      apiMode: '',
-      capabilities: [],
-    })
-    if (!expandedDrafts.value.includes(candidate.modelKey)) {
-      expandedDrafts.value.push(candidate.modelKey)
+  if (importedKeySet.value.has(candidate.modelKey)) return
+  const next = new Map(drafts.value)
+  if (next.has(candidate.modelKey)) {
+    next.delete(candidate.modelKey)
+    if (expandedKey.value === candidate.modelKey) expandedKey.value = null
+  } else if (next.size < 100) {
+    next.set(candidate.modelKey, buildDraft(candidate))
+  } else {
+    error.value = translate('单次最多批量导入 100 个模型。')
+    return
+  }
+  drafts.value = next
+}
+
+function toggleCurrentPage() {
+  const next = new Map(drafts.value)
+  if (allPageSelected.value) {
+    for (const entry of selectableOnPage.value) {
+      next.delete(entry.candidate.modelKey)
     }
-  } else error.value = translate('一次最多勾选100个模型。')
+  } else {
+    for (const entry of selectableOnPage.value) {
+      if (next.size >= 100) {
+        error.value = translate('单次最多批量导入 100 个模型。')
+        break
+      }
+      if (!next.has(entry.candidate.modelKey)) {
+        next.set(entry.candidate.modelKey, buildDraft(entry.candidate))
+      }
+    }
+  }
+  drafts.value = next
 }
+
+function clearSelection() {
+  drafts.value = new Map()
+  expandedKey.value = null
+}
+
+async function ensureFreshEtag() {
+  if (activeEtag.value) return
+  try {
+    const saved = await api.request<AiProvider>(`/ai/providers/${props.provider.id}`, {
+      schema: 'AiProvider',
+      ...scope(),
+    })
+    activeEtag.value = saved.etag
+    emit('refreshed', saved.data, saved.etag)
+  } catch {
+    // 交由主读取提示处理
+  }
+}
+
 async function pull() {
-  if (halted.value) return
+  if (halted.value || !props.provider.enabled) return
   error.value = ''
+  pullError.value = ''
   notice.value = ''
-  await reload()
-  if (pullError.value) return
-  loaded.value = true
-  query.value = ''
-  // 手填的配置保留，但新目录不能沿用上一次确认。
-  confirmed.value = false
+  pulling.value = true
+  try {
+    await ensureFreshEtag()
+    const response = await api.request<AiRemoteModelList>(
+      `/ai/providers/${props.provider.id}/remote-models?all=true`,
+      { schema: 'AiRemoteModelList', ...scope() }
+    )
+    candidates.value = response.data.items
+    loaded.value = true
+    page.value = 1
+  } catch (failure) {
+    pullError.value = failure instanceof Error ? failure.message : translate('拉取远程模型失败')
+  } finally {
+    pulling.value = false
+  }
 }
-async function more() {
-  if (halted.value) return
-  error.value = ''
-  notice.value = ''
-  await readMore()
-}
+
 async function refreshProvider() {
   if (busy.value || props.blocked) return
   refreshing.value = true
@@ -396,14 +664,14 @@ async function refreshProvider() {
     activeEtag.value = saved.etag
     conflict.value = false
     emit('refreshed', saved.data, saved.etag)
-    notice.value = translate('已读取供应商，勾选和配置保留。请重新核对后再导入。')
-    confirmed.value = false
+    notice.value = translate('已同步服务商最新状态，可直接提交导入。')
   } catch (failure) {
-    error.value = failure instanceof Error ? failure.message : translate('供应商读取失败')
+    error.value = failure instanceof Error ? failure.message : translate('服务商读取失败')
   } finally {
     refreshing.value = false
   }
 }
+
 async function send(command: ImportCommand) {
   if (busy.value || props.blocked || !props.canManage) return
   notice.value = ''
@@ -423,39 +691,56 @@ async function send(command: ImportCommand) {
   )
   if (outcome.state === 'done') {
     const { created, skippedModelKeys } = outcome.result.data
-    notice.value = translate(
-      '已确认导入：新建 {value1} 个停用模型，跳过 {value2} 个已有标识。未自动绑定。',
-      { value1: created.length, value2: skippedModelKeys.length }
-    )
+    const nextImported = new Set(localImportedKeys.value)
+    for (const model of created) nextImported.add(model.modelKey)
+    for (const skipped of skippedModelKeys) nextImported.add(skipped)
+    localImportedKeys.value = nextImported
+    notice.value = importEnabled.value
+      ? translate('已导入并启用 {value1} 个模型（跳过已有 {value2} 个）。', {
+          value1: created.length,
+          value2: skippedModelKeys.length,
+        })
+      : translate('已导入 {value1} 个停用模型（跳过已有 {value2} 个）。', {
+          value1: created.length,
+          value2: skippedModelKeys.length,
+        })
     conflict.value = false
-    confirmed.value = false
     drafts.value = new Map()
-    expandedDrafts.value = []
+    expandedKey.value = null
+    if (category.value === 'selected') category.value = 'all'
+    // 导入成功后重读供应商以刷新 ETag，支持连续下一批导入。
+    await refreshProvider()
     emit('imported')
   } else if (outcome.state === 'rejected') {
     conflict.value = outcome.status === 412
-    if (conflict.value) {
-      activeEtag.value = null
-      confirmed.value = false
-    }
+    if (conflict.value) activeEtag.value = null
   }
 }
+
 async function submit() {
-  if (halted.value || !props.canManage || !confirmed.value || !activeEtag.value) return
-  const body = {
-    models: selected.value.map((draft) => ({ ...draft, capabilities: [...draft.capabilities] })),
+  if (halted.value || !props.canManage || !selected.value.length || !activeEtag.value) return
+  const body: AiImportInput = {
+    models: selected.value.map((draft) => ({
+      modelKey: draft.modelKey,
+      displayName: draft.displayName.trim() || draft.modelKey.slice(0, 100),
+      kind: draft.kind,
+      apiMode: draft.apiMode,
+      capabilities: [...draft.capabilities],
+      enabled: importEnabled.value,
+    })),
   }
   if (publicValidator.check('AiImportInput', body).length) {
-    error.value = translate('请为每个模型明确种类、模式和完整的必需能力。')
+    error.value = translate('所选模型参数不符合当前服务商协议约束，请展开微调核查。')
     return
   }
-  await send({ body: body as AiImportInput, key: crypto.randomUUID(), etag: activeEtag.value })
+  await send({ body, key: crypto.randomUUID(), etag: activeEtag.value })
 }
+
 async function replay() {
   const held = writes.pending.value
   if (held) await send(held)
 }
-// 列表里的入口就是拉取动作：打开后直接读取，失败时在同一面板重试。停用的供应商服务端不允许拉取，不发请求。
+
 onMounted(() => {
   if (props.provider.enabled) void pull()
 })

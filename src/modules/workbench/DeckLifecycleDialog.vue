@@ -45,13 +45,6 @@
           >
             {{ translate('decks.refreshVersions') }}
           </Button>
-          <LoadMoreButton
-            v-if="versionsCursor"
-            :disabled="busy || versionsBusy || !!pending"
-            @click="moreVersions"
-          >
-            {{ translate('decks.moreVersions') }}
-          </LoadMoreButton>
         </div>
         <Checkbox v-if="!pending" v-model="confirmRestore" :disabled="busy">
           {{ translate('decks.confirmVersionReady') }}
@@ -152,7 +145,6 @@ import FormField from '@/components/ui/FormField.vue'
 import Input from '@/components/ui/Input.vue'
 import Select from '@/components/ui/Select.vue'
 import { formatDateTime } from '../shared/format'
-import LoadMoreButton from '../ui/LoadMoreButton.vue'
 import DeckDialog from './DeckDialog.vue'
 import { lifecycleLabels, type LifecycleAction } from './deck-lifecycle'
 import { useDeckLifecycle } from './use-deck-lifecycle'
@@ -233,7 +225,6 @@ const {
   versions,
   versionsBusy,
   versionsError,
-  versionsCursor,
   unreadable,
   pending,
   selected,
@@ -241,7 +232,6 @@ const {
   pendingNotice,
   reload,
   reloadVersions,
-  moreVersions,
   reconcile,
   submit,
 } = useDeckLifecycle(props, {

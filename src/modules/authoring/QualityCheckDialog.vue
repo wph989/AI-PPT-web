@@ -45,7 +45,7 @@
               :key="item.value"
               :model-value="checks.includes(item.value)"
               :disabled="busy || !!pending || !canSubmit"
-              class="items-start rounded-xl border border-border p-3 hover:bg-background/80 hover:border-[#bfdbfe] transition-colors"
+              class="items-start rounded-lg border border-border p-3 hover:bg-secondary/45 hover:border-foreground/25 transition-colors"
               @update:model-value="toggleCheck(item.value, Boolean($event))"
             >
               <span class="grid gap-0.5">
@@ -86,7 +86,7 @@
               variant="ghost"
               size="sm"
               :disabled="history.busy || !canAccess"
-              @click="history.reload()"
+              @click="history.load()"
             >
               {{ translate('quality.refreshHistory') }}
             </Button>
@@ -102,7 +102,7 @@
             <li
               v-for="entry in history.items"
               :key="entry.id"
-              class="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-border bg-background/70 px-3 py-2"
+              class="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-border bg-card px-3 py-2"
             >
               <div class="space-y-0.5">
                 <span class="font-medium text-foreground">
@@ -125,13 +125,19 @@
               </Button>
             </li>
           </ul>
-          <LoadMoreButton
-            v-if="history.nextCursor"
+          <CursorPager
+            id="quality-history-page-size"
+            :page="history.pageIndex + 1"
+            :count="history.items.length"
+            :total="history.total"
+            :size="history.limit"
+            :has-next="!!history.nextCursor"
             :disabled="history.busy"
-            @click="history.more()"
-          >
-            {{ translate('quality.loadMoreHistory') }}
-          </LoadMoreButton>
+            @size="resizeHistory"
+            @first="history.first"
+            @previous="history.previous"
+            @next="history.next"
+          />
         </section>
       </form>
 
@@ -283,9 +289,9 @@ import type {
 import { findingLocation } from './finding-location'
 import { api, ApiError, isAccessDenied, isDefinitiveRejection } from '../shared/api'
 import { useBackgroundPolling } from '../shared/background-polling'
-import { useAppendList } from '../shared/cursor-list'
+import { useCursorList } from '../shared/cursor-list'
 import { formatDateTime } from '../shared/format'
-import LoadMoreButton from '../ui/LoadMoreButton.vue'
+import CursorPager from '../ui/CursorPager.vue'
 import { useSession } from '../identity/session'
 import {
   readQualityCheckRequest,
@@ -404,22 +410,27 @@ const canSubmit = computed(
   () => canAccess.value && !!session.me?.personalActions.includes('quality.run')
 )
 const history = reactive(
-  useAppendList<QualityCheck>({
+  useCursorList<QualityCheck>({
     canRead: () => canAccess.value,
-    key: (item) => item.id,
     get failureText() {
       return translate('quality.historyReadFailed')
     },
-    dropOnFailure: isAccessDenied,
-    async read(cursor) {
+    keepOnFailure: (failure) => !isAccessDenied(failure),
+    async read(cursor, limit) {
+      const params = new URLSearchParams({ limit: String(limit) })
+      if (cursor) params.set('cursor', cursor)
       const { data } = await api.request<QualityCheckList>(
-        `/decks/${props.deckId}/quality-checks?limit=10${cursor ? `&cursor=${encodeURIComponent(cursor)}` : ''}`,
+        `/decks/${props.deckId}/quality-checks?${params}`,
         { schema: 'QualityCheckList' }
       )
       return data
     },
   })
 )
+function resizeHistory(nextLimit: number) {
+  history.limit = nextLimit
+  history.resetPage()
+}
 function openHistoryCheck(entry: QualityCheck) {
   // 原请求的结果待核对时，保留它的表单和原幂等键。
   if (!canAccess.value || busy.value || pending.value) return
@@ -448,7 +459,7 @@ function returnToSetup() {
   showAllFindings.value = false
   notice.value = ''
   error.value = ''
-  if (canAccess.value) void history.reload()
+  if (canAccess.value) void history.load()
 }
 const submitReason = computed(() => {
   if (!canSubmit.value) return translate('quality.permission')
@@ -501,7 +512,7 @@ watch(canAccess, (allowed) => {
   // 撤权后清除私有结果；保留原任务和未知请求身份，恢复时只能显式核对。
   generation++
   polling.stop()
-  history.clear()
+  history.restart()
   following = false
   result.value = null
   showAllFindings.value = false
@@ -534,7 +545,7 @@ async function readResult(quiet = false) {
       if (isAccessDenied(failure)) {
         // 明确失去访问资格后不能继续展示旧详情；临时服务故障仍保留已读结果。
         result.value = null
-        history.clear()
+        history.restart()
         showAllFindings.value = false
         notice.value = ''
         following = false
@@ -639,7 +650,7 @@ function close() {
 }
 
 onMounted(() => {
-  if (canAccess.value) void history.reload()
+  if (canAccess.value) void history.load()
   try {
     const saved = readQualityCheckRequest(ownerId, props.deckId, props.deckVersionId)
     if (!saved) return
@@ -654,7 +665,7 @@ onMounted(() => {
 
 onBeforeUnmount(() => {
   active.value = false
-  history.clear()
+  history.restart()
   generation++
 })
 </script>

@@ -1,15 +1,18 @@
 <template>
-  <div ref="overview" class="deck-overview space-y-5">
-    <div class="flex flex-wrap items-center gap-x-6 gap-y-3">
-      <div class="flex items-baseline gap-2.5 min-w-0">
+  <div ref="overview" class="deck-overview space-y-4">
+    <div class="flex flex-wrap items-center justify-between gap-3">
+      <div class="flex items-center gap-2.5 min-w-0">
         <slot name="heading" :status="status" :query="query"
-          ><h2 id="library-title" class="workspace-section-title">
+          ><h2
+            id="library-title"
+            class="m-0 text-[15px] font-semibold tracking-[-0.015em] text-foreground"
+          >
             {{ translate('decks.all') }}
           </h2></slot
         >
         <span
           v-if="!error && canRead && (items.length || total === 0 || busy)"
-          class="text-supporting text-muted-foreground tabular-nums"
+          class="rounded-md border border-border bg-secondary px-2 py-0.5 text-xs font-medium text-muted-foreground tabular-nums"
           :class="{ invisible: busy }"
         >
           {{
@@ -19,91 +22,93 @@
           }}
         </span>
       </div>
+    </div>
 
-      <div class="workspace-toolbar flex-1">
-        <div class="workspace-toolbar" role="search">
-          <form class="deck-search" @submit.prevent="list.search">
-            <label class="sr-only" for="deck-search">{{ translate('decks.search') }}</label>
-            <SearchField
-              id="deck-search"
-              v-model="draft"
-              :disabled="!canRead"
-              :maxlength="200"
-              :submit-label="translate('decks.searchAction')"
-              :placeholder="translate('decks.searchPlaceholder')"
-              @clear="list.search"
-            />
-          </form>
-
-          <label class="sr-only" for="deck-status-filter">{{
-            translate('decks.filterStatus')
-          }}</label>
-          <Select
-            id="deck-status-filter"
-            :model-value="status"
-            class="deck-status-select w-40"
-            :options="statusFilterOptions"
+    <div
+      class="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-border bg-card p-2.5"
+    >
+      <div class="flex flex-wrap items-center gap-2 flex-1 min-w-[240px]" role="search">
+        <form class="deck-search flex-1 min-w-[220px] max-w-sm" @submit.prevent="list.search">
+          <label class="sr-only" for="deck-search">{{ translate('decks.search') }}</label>
+          <SearchField
+            id="deck-search"
+            v-model="draft"
             :disabled="!canRead"
-            :placeholder="translate('decks.allStatuses')"
-            @change="list.selectStatus(String($event ?? ''))"
+            :maxlength="200"
+            :submit-label="translate('decks.searchAction')"
+            :placeholder="translate('decks.searchPlaceholder')"
+            @clear="list.search"
           />
-          <Button
-            v-if="status || (query && !draft)"
-            variant="ghost"
-            size="sm"
-            :disabled="!canRead"
-            @click="clearFilters"
-          >
-            {{ translate('decks.clearFilters') }}
-          </Button>
-        </div>
+        </form>
 
-        <div class="ml-auto flex flex-wrap items-center gap-2.5">
-          <Button
-            variant="ghost"
-            size="icon"
-            class="size-10"
-            :disabled="busy || !canRead"
-            :aria-label="translate('decks.refresh')"
-            :title="translate('decks.syncLatest')"
-            @click="list.refresh"
-          >
-            <AppIcon name="refresh" />
-          </Button>
-          <Button
-            v-if="canEmptyTrash"
-            variant="outline"
-            size="sm"
-            class="text-destructive border-destructive/40 hover:bg-destructive/10 hover:text-destructive"
-            @click="openBatch('purge_all', $event)"
-          >
-            {{ translate('decks.emptyTrash') }}
-          </Button>
-          <Button
-            variant="outline"
-            class="min-h-10"
-            :disabled="!canExportRead"
-            :title="
-              canExportRead ? translate('decks.downloadsHint') : translate('decks.exportPermission')
-            "
-            data-downloads-trigger
-            @click="emit('downloads')"
-          >
-            <AppIcon name="download" />
-            {{ translate('decks.downloads') }}
-          </Button>
-          <ToggleGroup
-            :model-value="layout"
-            :label="translate('decks.layout')"
-            :items="layoutOptions"
-            @update:model-value="changeLayout"
-          >
-            <template #item="{ item }">
-              <AppIcon :name="item.icon === 'list' ? 'list' : 'grid'" />
-              <span>{{ item.label }}</span>
-            </template>
-          </ToggleGroup>
-        </div>
+        <label class="sr-only" for="deck-status-filter">{{
+          translate('decks.filterStatus')
+        }}</label>
+        <Select
+          id="deck-status-filter"
+          :model-value="status"
+          size="sm"
+          class="deck-status-select w-36"
+          :options="statusFilterOptions"
+          :disabled="!canRead"
+          :placeholder="translate('decks.allStatuses')"
+          @change="list.selectStatus(String($event ?? ''))"
+        />
+        <Button
+          v-if="status || (query && !draft)"
+          variant="ghost"
+          size="sm"
+          :disabled="!canRead"
+          @click="clearFilters"
+        >
+          {{ translate('decks.clearFilters') }}
+        </Button>
+      </div>
+
+      <div class="flex flex-wrap items-center gap-2">
+        <Button
+          variant="outline"
+          size="icon-sm"
+          :disabled="busy || !canRead"
+          :aria-label="translate('decks.refresh')"
+          :title="translate('decks.syncLatest')"
+          @click="list.refresh"
+        >
+          <AppIcon name="refresh" />
+        </Button>
+        <Button
+          v-if="canEmptyTrash"
+          variant="outline"
+          size="sm"
+          class="text-destructive border-destructive/40 hover:bg-destructive/10 hover:text-destructive"
+          @click="openBatch('purge_all', $event)"
+        >
+          {{ translate('decks.emptyTrash') }}
+        </Button>
+        <Button
+          variant="outline"
+          size="sm"
+          :disabled="!canExportRead"
+          :title="
+            canExportRead ? translate('decks.downloadsHint') : translate('decks.exportPermission')
+          "
+          data-downloads-trigger
+          @click="emit('downloads')"
+        >
+          <AppIcon name="download" />
+          {{ translate('decks.downloads') }}
+        </Button>
+        <ToggleGroup
+          :model-value="layout"
+          :label="translate('decks.layout')"
+          :items="layoutOptions"
+          @update:model-value="changeLayout"
+        >
+          <template #item="{ item }">
+            <AppIcon :name="item.icon === 'list' ? 'list' : 'grid'" />
+            <span>{{ item.label }}</span>
+          </template>
+        </ToggleGroup>
       </div>
     </div>
 
@@ -334,102 +339,103 @@
         </Card>
       </div>
 
-      <Table
-        v-else-if="rows.length"
-        class="resource-table deck-table"
-        :class="{ 'opacity-65 transition-opacity': busy }"
-        :aria-busy="busy"
-      >
-        <TableHeader>
-          <TableRow>
-            <TableHead class="w-10">
-              <Checkbox
-                :model-value="allPageSelected"
-                :indeterminate="selectedIds.length > 0 && !allPageSelected"
-                @update:model-value="toggleAllPage"
-              >
-                <span class="sr-only">{{ translate('decks.selectAllPage') }}</span>
-              </Checkbox>
-            </TableHead>
-            <TableHead class="min-w-[260px]">{{ translate('decks.presentation') }}</TableHead>
-            <TableHead class="w-28">{{ translate('decks.status') }}</TableHead>
-            <TableHead class="w-44">{{ translate('decks.updatedAt') }}</TableHead>
-            <TableHead class="w-64 text-right">{{ translate('decks.actions') }}</TableHead>
-          </TableRow>
-        </TableHeader>
-        <TableBody>
-          <TableRow
-            v-for="row in rows"
-            :key="row.deck.id"
-            :data-deck-id="row.deck.id"
-            :data-motion-id="row.deck.id"
-            class="deck-table-row"
-          >
-            <TableCell class="w-10">
-              <Checkbox
-                :model-value="selectedIds.includes(row.deck.id)"
-                @update:model-value="toggleDeckSelection(row.deck.id, $event)"
-              >
-                <span class="sr-only">{{
-                  translate('decks.selectName', { title: row.deck.title })
-                }}</span>
-              </Checkbox>
-            </TableCell>
-            <TableCell>
-              <div class="flex items-center gap-2.5 min-w-0">
-                <DeckTitle :row="row" @open="emit('open', row.deck.id)" />
-                <Badge v-if="row.deck.favorite" tone="warning" effect="soft">{{
-                  translate('decks.favorited')
-                }}</Badge>
-              </div>
-              <p
-                v-if="row.deck.status === 'trashed' && row.deck.purgeAfter"
-                class="mt-1 text-xs text-muted-foreground tabular-nums"
-              >
-                {{ translate('decks.purgeAt', { date: formatDateTime(row.deck.purgeAfter) }) }}
-              </p>
-              <p
-                v-else-if="row.deck.status === 'needs_attention'"
-                class="mt-1 text-xs text-[var(--status-warning-fg)]"
-              >
-                {{ translate('decks.attentionHint') }}
-              </p>
-            </TableCell>
-            <TableCell class="whitespace-nowrap">
-              <Badge :data-status="row.deck.status" :tone="deckStatusTone(row.deck.status)">
-                {{ deckStatusLabels[row.deck.status] }}
-              </Badge>
-            </TableCell>
-            <TableCell class="whitespace-nowrap text-muted-foreground tabular-nums">
-              {{ formatDateTime(row.deck.updatedAt) }}
-            </TableCell>
-            <TableCell class="whitespace-nowrap text-right">
-              <div class="inline-flex items-center justify-end gap-1.5">
-                <DeckRowActions
-                  :row="row"
-                  :can-export="canExportRead"
-                  link
-                  @open="emit('open', row.deck.id)"
-                  @exports="actions.openExports(row.deck, $event)"
-                  @restore="actions.openLifecycle(row.deck, 'restore', $event)"
-                />
-                <DropdownMenu
-                  :data-deck-id="row.deck.id"
-                  :label="translate('decks.actionsName', { title: row.deck.title })"
-                  :items="row.menu"
-                  @select="(key, trigger) => actions.selectMenu(row.deck, key, trigger)"
-                />
-                <span
-                  v-if="row.deck.status === 'trashed' && !row.canRestore"
-                  class="text-xs text-muted-foreground"
+      <div v-else-if="rows.length" class="data-table-frame">
+        <Table
+          class="resource-table deck-table data-table rounded-none border-0"
+          :class="{ 'opacity-65 transition-opacity': busy }"
+          :aria-busy="busy"
+        >
+          <TableHeader>
+            <TableRow>
+              <TableHead class="w-10">
+                <Checkbox
+                  :model-value="allPageSelected"
+                  :indeterminate="selectedIds.length > 0 && !allPageSelected"
+                  @update:model-value="toggleAllPage"
                 >
-                  {{ translate('decks.noRestorePermission') }}
-                </span>
-              </div>
-            </TableCell>
-          </TableRow>
-        </TableBody>
-      </Table>
+                  <span class="sr-only">{{ translate('decks.selectAllPage') }}</span>
+                </Checkbox>
+              </TableHead>
+              <TableHead class="min-w-[260px]">{{ translate('decks.presentation') }}</TableHead>
+              <TableHead class="w-28">{{ translate('decks.status') }}</TableHead>
+              <TableHead class="w-44">{{ translate('decks.updatedAt') }}</TableHead>
+              <TableHead class="w-64 text-right">{{ translate('decks.actions') }}</TableHead>
+            </TableRow>
+          </TableHeader>
+          <TableBody>
+            <TableRow
+              v-for="row in rows"
+              :key="row.deck.id"
+              :data-deck-id="row.deck.id"
+              :data-motion-id="row.deck.id"
+              class="deck-table-row"
+            >
+              <TableCell class="w-10">
+                <Checkbox
+                  :model-value="selectedIds.includes(row.deck.id)"
+                  @update:model-value="toggleDeckSelection(row.deck.id, $event)"
+                >
+                  <span class="sr-only">{{
+                    translate('decks.selectName', { title: row.deck.title })
+                  }}</span>
+                </Checkbox>
+              </TableCell>
+              <TableCell>
+                <div class="flex items-center gap-2.5 min-w-0">
+                  <DeckTitle :row="row" @open="emit('open', row.deck.id)" />
+                  <Badge v-if="row.deck.favorite" tone="warning" effect="soft">{{
+                    translate('decks.favorited')
+                  }}</Badge>
+                </div>
+                <p
+                  v-if="row.deck.status === 'trashed' && row.deck.purgeAfter"
+                  class="mt-1 text-xs text-muted-foreground tabular-nums"
+                >
+                  {{ translate('decks.purgeAt', { date: formatDateTime(row.deck.purgeAfter) }) }}
+                </p>
+                <p
+                  v-else-if="row.deck.status === 'needs_attention'"
+                  class="mt-1 text-xs text-[var(--status-warning-fg)]"
+                >
+                  {{ translate('decks.attentionHint') }}
+                </p>
+              </TableCell>
+              <TableCell class="whitespace-nowrap">
+                <Badge :data-status="row.deck.status" :tone="deckStatusTone(row.deck.status)">
+                  {{ deckStatusLabels[row.deck.status] }}
+                </Badge>
+              </TableCell>
+              <TableCell class="whitespace-nowrap text-muted-foreground tabular-nums">
+                {{ formatDateTime(row.deck.updatedAt) }}
+              </TableCell>
+              <TableCell class="whitespace-nowrap text-right">
+                <div class="inline-flex items-center justify-end gap-1.5">
+                  <DeckRowActions
+                    :row="row"
+                    :can-export="canExportRead"
+                    link
+                    @open="emit('open', row.deck.id)"
+                    @exports="actions.openExports(row.deck, $event)"
+                    @restore="actions.openLifecycle(row.deck, 'restore', $event)"
+                  />
+                  <DropdownMenu
+                    :data-deck-id="row.deck.id"
+                    :label="translate('decks.actionsName', { title: row.deck.title })"
+                    :items="row.menu"
+                    @select="(key, trigger) => actions.selectMenu(row.deck, key, trigger)"
+                  />
+                  <span
+                    v-if="row.deck.status === 'trashed' && !row.canRestore"
+                    class="text-xs text-muted-foreground"
+                  >
+                    {{ translate('decks.noRestorePermission') }}
+                  </span>
+                </div>
+              </TableCell>
+            </TableRow>
+          </TableBody>
+        </Table>
+      </div>
 
       <EmptyState
         v-else
@@ -466,9 +472,11 @@
       :page="page"
       :count="items.length"
       :total="total"
+      :selected-count="selectedIds.length"
       :size="limit"
       :has-next="!!nextCursor"
       :disabled="busy"
+      @first="list.first"
       @previous="list.previous"
       @next="list.next"
       @size="resize"

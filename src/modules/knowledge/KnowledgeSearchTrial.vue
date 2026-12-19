@@ -47,14 +47,6 @@
             />
           </FormField>
 
-          <LoadMoreButton
-            v-if="decks.nextCursor"
-            :disabled="busy || decks.busy || !!command"
-            @click="decks.more()"
-          >
-            {{ translate('knowledge.detail.moreDecks') }}
-          </LoadMoreButton>
-
           <FormField
             class="space-y-1.5"
             :id="kindSelectId"
@@ -214,7 +206,6 @@ import { api, isOutcomeUnknown, isAccessDenied } from '../shared/api'
 import { useAppendList } from '../shared/cursor-list'
 import { formatDateTime } from '../shared/format'
 import { useSession } from '../identity/session'
-import LoadMoreButton from '../ui/LoadMoreButton.vue'
 import { externalLink, licenseNames } from './source-links'
 
 const props = defineProps<{ knowledge: KnowledgeBase; actions: string[]; shown: boolean }>()
@@ -276,12 +267,18 @@ const decks = reactive(
     get failureText() {
       return translate('knowledge.detail.searchDecksFailed')
     },
-    async read(cursor) {
-      const params = new URLSearchParams({ limit: '20' })
-      if (cursor) params.set('cursor', cursor)
-      const { data } = await api.request<DeckList>(`/decks?${params}`, { schema: 'DeckList' })
+    async read() {
+      const items: Deck[] = []
+      let cur: string | null = null
+      do {
+        const params = new URLSearchParams({ limit: '100' })
+        if (cur) params.set('cursor', cur)
+        const { data } = await api.request<DeckList>(`/decks?${params}`, { schema: 'DeckList' })
+        items.push(...data.items)
+        cur = data.nextCursor
+      } while (cur && items.length < 500)
       decksLoaded.value = true
-      return data
+      return { items, nextCursor: null }
     },
     onFailure(failure) {
       if (!denied(failure)) return

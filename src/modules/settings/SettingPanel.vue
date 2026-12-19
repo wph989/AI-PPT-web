@@ -1,12 +1,6 @@
 <template>
   <Card as="article" class="space-y-4 p-6" :aria-labelledby="headingId">
-    <PanelHeading :id="headingId" :title="title" :description="description">
-      <Badge v-if="setting.data" tone="neutral">
-        <slot name="revision" :data="setting.data"
-          >{{ translate('版本') }} {{ setting.data.revision }}</slot
-        >
-      </Badge>
-    </PanelHeading>
+    <PanelHeading :id="headingId" :title="title" :description="description" />
     <p v-if="!setting.readable" class="text-control text-muted-foreground" role="status">
       {{ translate('当前账号没有读取') }}{{ setting.noun }}{{ translate('的权限。') }}
     </p>
@@ -27,10 +21,7 @@
         class="flex min-h-0 flex-col gap-4"
         @submit.prevent="setting.save()"
       >
-        <fieldset
-          :disabled="!setting.editable"
-          class="min-w-0 max-h-[max(200px,calc(100dvh-560px))] overflow-y-auto overscroll-contain space-y-4 pr-3 pb-2"
-        >
+        <fieldset :disabled="!setting.editable" class="min-w-0 space-y-4 pb-1">
           <legend class="sr-only">{{ legend }}</legend>
           <slot
             :draft="setting.draft"
@@ -89,7 +80,6 @@
 import { translate } from './messages'
 import { computed } from 'vue'
 import Alert from '@/components/ui/Alert.vue'
-import Badge from '@/components/ui/Badge.vue'
 import Button from '@/components/ui/Button.vue'
 import Card from '@/components/ui/Card.vue'
 import PanelHeading from './PanelHeading.vue'

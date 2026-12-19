@@ -64,9 +64,17 @@
             >
               {{ translate('knowledge.detail.refreshCitations') }}
             </Button>
-            <LoadMoreButton v-if="list.nextCursor" :aria-disabled="list.busy" @click="more">
+            <Button
+              v-if="list.nextCursor"
+              variant="outline"
+              size="sm"
+              type="button"
+              :aria-disabled="list.busy"
+              :class="list.busy ? 'cursor-progress opacity-65' : ''"
+              @click="more"
+            >
               {{ translate('knowledge.detail.moreCitations') }}
-            </LoadMoreButton>
+            </Button>
           </div>
         </div>
       </AccordionItem>
@@ -95,7 +103,6 @@ import { api } from '../shared/api'
 import { useAppendList } from '../shared/cursor-list'
 import { formatClock } from '../shared/format'
 import { useSession } from '../identity/session'
-import LoadMoreButton from '../ui/LoadMoreButton.vue'
 
 const props = defineProps<{ deckId: string; revision: number; workspaceId?: string }>()
 const session = useSession()
