@@ -84,10 +84,10 @@ export default defineConfig(({ mode }) => {
       warmup: {
         clientFiles: [
           './src/App.vue',
-          './src/modules/workbench/WorkbenchHome.vue',
-          './src/modules/authoring/ConversationWorkspace.vue',
-          './src/modules/editor/EditorWorkspace.vue',
-          './src/modules/exports/LocalEditorWorkspace.vue',
+          './src/studio/shell/StudioShell.vue',
+          './src/studio/home/StudioHomeView.vue',
+          './src/studio/settings/SettingsModal.vue',
+          './src/studio/knowledge/KnowledgeStudioView.vue',
           './src/PptistWorkbench.vue',
         ],
       },

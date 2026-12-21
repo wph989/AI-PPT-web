@@ -514,7 +514,7 @@ describe('PPTist权威模型适配', () => {
     const expanded = cloneJson(view)
     const shape = expanded.slides[0].elements[0]
     if (shape.type === 'shape') shape.pattern = 'https://example.test/image.png'
-    expect(() => fromPptistDocument(model, expanded)).toThrow('尚未映射')
+    expect(() => fromPptistDocument(model, expanded)).toThrow('重新上传素材')
   })
   it('文字、备注及HTML特殊字符正确转义，文稿不是PPTist私有持久格式', () => {
     expect(notesToHtml('<script>"&\n中文')).toBe('<p>&lt;script&gt;&quot;&amp;<br>中文</p>')

@@ -1,3 +1,4 @@
+import { elementBase, imageCrop } from './element-geometry'
 import { translate } from './messages'
 import type {
   DocWriteColor,
@@ -85,6 +86,7 @@ class PptistAdapterError extends Error {
 const fail = (message: string, id?: string): never => {
   throw new PptistAdapterError(message, id)
 }
+export const pptistAdapterFail = fail
 const equal = (a: unknown, b: unknown) => {
   if (a === undefined || b === undefined) return a === b
   // PPTist可选视图属性可能含undefined；仅视图比较按JSON交换规则省略，永久模型仍严格校验。
@@ -120,7 +122,7 @@ function color(value: DocWriteColor, model: DocumentModel): string {
   }
   return tinycolor(value.value).setAlpha(value.alpha).toRgbString()
 }
-function storedColor(value: string): DocWriteSrgbColor {
+export function storedColor(value: string): DocWriteSrgbColor {
   const parsed = tinycolor(value)
   if (!parsed.isValid()) return fail(translate('编辑器颜色无效，未保存。'))
   return { kind: 'srgb', value: parsed.toHexString(), alpha: parsed.getAlpha() }
@@ -227,10 +229,42 @@ function sourcePath(element: Extract<DocWriteElement, { kind: 'shape' }>): {
     return { viewBox: [100, 100], path: 'M0 50A50 50 0 1 0 100 50A50 50 0 1 0 0 50Z' }
   return fail(translate('此预设形状尚未完成往返映射。'), element.elementId)
 }
-function background(page: DocumentPage, model: DocumentModel) {
-  if (!page.background) return undefined
-  if (page.background.kind !== 'solid')
-    return fail(translate('页面背景尚未完成可逆映射。'), page.slideId)
+export function storedGradient(value: NonNullable<PPTShapeElement['gradient']>): DocWriteFill {
+  if (value.type !== 'linear') return fail('径向渐变尚不能保存。')
+  return {
+    kind: 'gradient',
+    angle: value.rotate ?? 0,
+    stops: value.colors.map((stop) => ({
+      position: stop.pos / 100,
+      color: storedColor(stop.color),
+    })),
+  }
+}
+
+function gradientView(value: Extract<DocWriteFill, { kind: 'gradient' }>, model: DocumentModel) {
+  return {
+    type: 'linear' as const,
+    rotate: value.angle,
+    colors: value.stops.map((stop) => ({
+      pos: stop.position * 100,
+      color: color(stop.color, model),
+    })),
+  }
+}
+
+function background(
+  page: DocumentPage,
+  model: DocumentModel,
+  images: ReadonlyMap<string, string>
+): Slide['background'] {
+  if (!page.background || page.background.kind === 'none') return undefined
+  if (page.background.kind === 'image') {
+    const src = images.get(page.background.assetId)
+    if (!src) return fail('页面背景图片尚未完成校验。', page.slideId)
+    return { type: 'image', image: { src, size: page.background.fit } }
+  }
+  if (page.background.kind === 'gradient')
+    return { type: 'gradient', gradient: gradientView(page.background, model) }
   return { type: 'solid' as const, color: color(page.background.color, model) }
 }
 function projectElement(
@@ -259,28 +293,7 @@ function projectElement(
     if (!src) return fail(translate('图片需要先按当前授权读取并核对摘要。'), element.elementId)
     if (element.style.fill && element.style.fill.kind !== 'none')
       return fail(translate('图片填充尚未接通。'), element.elementId)
-    const { sourceWidth, sourceHeight, crop, fit } = element.content
-    const visibleWidth = sourceWidth * (1 - crop.left - crop.right)
-    const visibleHeight = sourceHeight * (1 - crop.top - crop.bottom)
-    const sourceRatio = visibleWidth / visibleHeight
-    const frameRatio = geometry.width / geometry.height
-    let left = crop.left,
-      right = crop.right,
-      top = crop.top,
-      bottom = crop.bottom
-    if (Math.abs(sourceRatio - frameRatio) > 1e-8) {
-      if (fit === 'contain')
-        return fail(translate('留白式图片适配尚未接通，不能拉伸原图。'), element.elementId)
-      if (sourceRatio > frameRatio) {
-        const trim = (visibleWidth - visibleHeight * frameRatio) / sourceWidth / 2
-        left += trim
-        right += trim
-      } else {
-        const trim = (visibleHeight - visibleWidth / frameRatio) / sourceHeight / 2
-        top += trim
-        bottom += trim
-      }
-    }
+    const { left, right, top, bottom } = imageCrop(element, fail)
     return {
       ...common,
       type: 'image',
@@ -413,7 +426,16 @@ function projectElement(
     type: 'shape',
     ...sourcePath(element),
     fixedRatio: false,
-    fill: fill(element.style.fill, model),
+    ...(element.style.fill?.kind === 'image'
+      ? {
+          fill: '',
+          pattern:
+            images.get(element.style.fill.assetId) ??
+            fail('形状图片尚未完成校验。', element.elementId),
+        }
+      : element.style.fill?.kind === 'gradient'
+        ? { fill: '', gradient: gradientView(element.style.fill, model) }
+        : { fill: fill(element.style.fill, model) }),
     outline: outline(element.style.line, model, scale),
     flipH: geometry.flipX,
     flipV: geometry.flipY,
@@ -523,7 +545,7 @@ export function toPptistDocument(
         }),
         remark: notesToHtml(page.notes),
       }
-      const value = background(page, model)
+      const value = background(page, model, images)
       if (value) slide.background = value
       return slide
     }),
@@ -540,7 +562,10 @@ function changedStyle(
   // PPTist用空字符串、透明色或缺省透明度表达同一视觉状态，比较前须归一化，否则新增对象会丢样式或产生伪差异。
   const currentFill = fillStyleKey(current.fill),
     expectedFill = fillStyleKey(expected.fill)
-  if (currentFill !== expectedFill)
+  if (current.pattern !== expected.pattern) return fail('更换图片填充需要重新上传素材。')
+  if (current.gradient && !equal(current.gradient, expected.gradient))
+    style.fill = storedGradient(current.gradient)
+  else if (!current.gradient && (currentFill !== expectedFill || expected.gradient))
     style.fill =
       currentFill === 'transparent'
         ? { kind: 'none' }
@@ -914,6 +939,8 @@ function normalizeElementFromView(
     'name',
     'text',
     'pathFormula',
+    'gradient',
+    'pattern',
     'keypoints',
   ])
   for (const key of Object.keys(current))
@@ -1201,12 +1228,16 @@ export function fromPptistDocument(
     }
     if (slide.remark !== old.remark) page.notes = notesFromHtml(slide.remark ?? '')
     if (!equal(slide.background, old.background)) {
-      if (slide.background?.type !== 'solid')
+      if (!slide.background) page.background = null
+      else if (slide.background.type === 'gradient' && slide.background.gradient)
+        page.background = storedGradient(slide.background.gradient)
+      else if (slide.background.type !== 'solid')
         return fail(translate('此页面背景尚未接通。'), slide.id)
-      page.background = {
-        kind: 'solid',
-        color: storedColor(slide.background.color ?? 'transparent'),
-      }
+      else
+        page.background = {
+          kind: 'solid',
+          color: storedColor(slide.background.color ?? 'transparent'),
+        }
     }
     return page
   })
@@ -1221,37 +1252,12 @@ export function fromPptistDocument(
   return result
 }
 
-function newElement(
+export function newElement(
   view: PPTElement,
   scale: number,
   identity: DataIdentity = () => crypto.randomUUID()
 ): DocWriteElement {
-  const common = {
-    elementId: view.id,
-    elementRevision: 1,
-    parentId: null,
-    geometry: {
-      x: view.left / scale,
-      y: view.top / scale,
-      width: view.width / scale,
-      height: 'height' in view ? view.height / scale : 1,
-      rotation: 'rotate' in view ? view.rotate : 0,
-      flipX: false,
-      flipY: false,
-    },
-    style: {},
-    protection: {
-      content: false,
-      style: false,
-      geometry: false,
-      structure: false,
-      brandPolicyRef: null,
-      revision: 1,
-    },
-    overrides: { content: false, style: false, geometry: false, layout: false },
-    originRef: null,
-    sourceBindings: [],
-  }
+  const common = elementBase(view, scale)
   if (view.type === 'text') {
     const base: DocWriteElement = {
       ...common,
@@ -1313,6 +1319,7 @@ function newElement(
       {
         ...view,
         path: '',
+        gradient: undefined,
         fill: '',
         outline: undefined,
         opacity: undefined,
@@ -1468,3 +1475,5 @@ export function documentFromPptistImport(view: PptistDocument, deckId: string): 
     return fail(translate('PPTist导入结果未通过权威文稿模型校验，未保存。'))
   return model
 }
+
+export { normalizePptistImportForCloud, type LossyCloudImportResult } from './pptist-cloud-import'

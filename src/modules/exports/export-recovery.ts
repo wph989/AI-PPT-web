@@ -7,6 +7,7 @@ import { fileSha256, type AssetUpload } from '../shared/asset-upload'
 
 export interface ExportRecovery {
   ownerId: string
+  resourceWorkspaceId?: string
   deckId: string
   versionId: string
   versionSha256: string

@@ -44,6 +44,8 @@ export interface PendingProposal {
 interface ProposalApplicationOptions {
   deckId(): string
   canApply(): boolean
+  scopeParam(): { workspaceId?: string }
+  beforeApply(): Promise<void>
   /** 待核对的操作身份随会话恢复记录一起保存。 */
   persist(): void
   notice: Ref<string>
@@ -74,9 +76,38 @@ export function useProposalApplication(options: ProposalApplicationOptions) {
     (
       await api.request<DocumentOperationReceipt>(
         `/document-operations/${command.body.operationId}`,
-        { schema: 'DocumentOperationReceipt' }
+        { schema: 'DocumentOperationReceipt', ...options.scopeParam() }
       )
     ).data
+  function verify(command: PendingProposal, receipt: DocumentOperationReceipt) {
+    if (
+      receipt.deckId !== options.deckId() ||
+      receipt.operationId !== command.body.operationId ||
+      receipt.origin !== 'userAi' ||
+      !receipt.manualContext ||
+      receipt.manualContext.clientInstanceId !== command.body.manualContext?.clientInstanceId ||
+      receipt.manualContext.clientSequence !== command.body.manualContext?.clientSequence
+    )
+      throw new Error('提案回执与原操作不一致。')
+    settleSequence(command)
+    pendingProposal.value = null
+    options.persist()
+  }
+
+  // 应用成功但响应丢失时，提案已从待确认列表消失，仍须核对并推进本标签页序号。
+  async function reconcileProposal() {
+    const command = pendingProposal.value
+    if (!command) return
+    try {
+      const receipt = await readReceipt(command)
+      if (pendingProposal.value !== command) return
+      verify(command, receipt)
+      if (receipt.status === 'rejected') options.error.value = receipt.error.message
+    } catch (failure) {
+      if (!(failure instanceof ApiError && failure.status === 404)) options.failure(failure)
+    }
+  }
+
   async function applyProposal(proposal: Proposal) {
     if (
       proposalBusy.value ||
@@ -87,7 +118,10 @@ export function useProposalApplication(options: ProposalApplicationOptions) {
     proposalBusy.value = proposal.id
     options.error.value = ''
     let created = false
+    const deckId = options.deckId()
     try {
+      await options.beforeApply()
+      if (!options.canApply() || deckId !== options.deckId()) return
       if (!pendingProposal.value) {
         const preview = proposalPreviews.value[proposal.id]
         let etag = preview?.etag
@@ -96,10 +130,12 @@ export function useProposalApplication(options: ProposalApplicationOptions) {
             (
               await api.request<Proposal>(`/messages/${proposal.messageId}/proposal`, {
                 schema: 'Proposal',
+                ...options.scopeParam(),
               })
             ).etag ?? undefined
         }
         if (!etag) throw new Error(translate('提案缺少版本标识，请重新读取后再确认。'))
+        if (options.deckId() !== deckId || !options.canApply()) return
         const body: ProposalApplicationInput = {
           operationId: crypto.randomUUID(),
           confirmed: true,
@@ -130,11 +166,13 @@ export function useProposalApplication(options: ProposalApplicationOptions) {
         // 旧恢复记录先查回执；确实未受理时补读版本，仍保留原摘要、正文与操作身份。
         const { etag } = await api.request<Proposal>(`/messages/${command.messageId}/proposal`, {
           schema: 'Proposal',
+          ...options.scopeParam(),
         })
         if (!etag) throw new Error(translate('提案缺少版本标识，请重新读取后再确认。'))
         command.etag = etag
         options.persist()
       }
+      if (options.deckId() !== deckId || !options.canApply()) return
       receipt ??= (
         await api.request<DocumentOperationReceipt>(
           `/messages/${proposal.messageId}/proposal/applications`,
@@ -144,25 +182,27 @@ export function useProposalApplication(options: ProposalApplicationOptions) {
             idempotencyKey: command.key,
             etag: command.etag,
             schema: 'DocumentOperationReceipt',
+            ...options.scopeParam(),
           }
         )
       ).data
-      settleSequence(command)
-      pendingProposal.value = null
-      options.persist()
+      if (options.deckId() !== deckId || command !== pendingProposal.value) return
+      verify(command, receipt)
       options.notice.value =
         receipt.status === 'committed'
           ? translate('提案已应用。')
           : translate('提案未应用：{value1}', { value1: receipt.error.message })
       await options.refresh()
     } catch (value) {
+      if (options.deckId() !== deckId) return
       if (!isOutcomeUnknown(value)) {
         // 409可能已持久拒绝并消耗序号，仍先查询回执后再释放原操作身份。
         const command = pendingProposal.value
         if (command) {
           try {
             const receipt = await readReceipt(command)
-            settleSequence(command)
+            if (options.deckId() !== deckId || command !== pendingProposal.value) return
+            verify(command, receipt)
             options.notice.value =
               receipt.status === 'committed'
                 ? translate('原提案操作已应用。')
@@ -175,6 +215,7 @@ export function useProposalApplication(options: ProposalApplicationOptions) {
         options.persist()
       }
       options.failure(value)
+      if (isOutcomeUnknown(value) && pendingProposal.value) await reconcileProposal()
       await options.loadProposals()
     } finally {
       proposalBusy.value = null
@@ -186,11 +227,13 @@ export function useProposalApplication(options: ProposalApplicationOptions) {
     try {
       const { etag } = await api.request<Proposal>(`/messages/${proposal.messageId}/proposal`, {
         schema: 'Proposal',
+        ...options.scopeParam(),
       })
       if (!etag) throw new Error(translate('提案缺少版本标识，请重新读取后再放弃。'))
       await api.request(`/messages/${proposal.messageId}/proposal/dismissals`, {
         method: 'POST',
         body: {},
+        ...options.scopeParam(),
         idempotencyKey: `dismiss-${proposal.id}-${crypto.randomUUID()}`,
         etag,
       })
@@ -201,5 +244,12 @@ export function useProposalApplication(options: ProposalApplicationOptions) {
       proposalBusy.value = null
     }
   }
-  return { pendingProposal, proposalPreviews, proposalBusy, applyProposal, dismissProposal }
+  return {
+    pendingProposal,
+    reconcileProposal,
+    proposalPreviews,
+    proposalBusy,
+    applyProposal,
+    dismissProposal,
+  }
 }

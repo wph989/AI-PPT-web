@@ -1,13 +1,13 @@
 @use 'sass:color';
 
-// PPTist 编译期颜色：选区手柄与强调态统一为森林松青，中性表面对齐宣纸石白色阶。
-$themeColor: #0f766e;
-$themeHoverColor: color.adjust($themeColor, $lightness: 7%);
-$textColor: #141413;
-$borderColor: #e3e0d8;
-$lightGray: #f2f0eb;
+// PPTist 编译期颜色：选区手柄与强调态统一为深海流光青，中性表面对齐冷瓷极光色阶。
+$themeColor: #0d9488;
+$themeHoverColor: color.adjust($themeColor, $lightness: 6%);
+$textColor: #0b1324;
+$borderColor: #dce4f0;
+$lightGray: #eef3fa;
 
-$boxShadow: 0 8px 22px -6px rgba(20, 20, 19, 0.11), 0 2px 6px -2px rgba(20, 20, 19, 0.05);
+$boxShadow: 0 10px 28px -8px rgba(11, 19, 36, 0.14), 0 2px 6px -2px rgba(11, 19, 36, 0.06);
 
 $transitionDelay: .16s;
 $transitionDelayFast: .1s;

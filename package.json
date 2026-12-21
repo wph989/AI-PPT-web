@@ -11,8 +11,8 @@
     "typecheck": "vue-tsc --build --force",
     "lint": "eslint src",
     "check": "pnpm format:check && pnpm lint && pnpm typecheck && pnpm test",
-    "format": "prettier --write src/components/ui src/lib src/styles src/modules src/App.vue tests *.ts *.mjs *.json *.md .github",
-    "format:check": "prettier --check src/components/ui src/lib src/styles src/modules src/App.vue tests *.ts *.mjs *.json *.md .github",
+    "format": "prettier --write src/components/ui src/lib src/styles src/modules src/studio src/App.vue tests *.ts *.mjs *.json *.md .github",
+    "format:check": "prettier --check src/components/ui src/lib src/styles src/modules src/studio src/App.vue tests *.ts *.mjs *.json *.md .github",
     "test": "vitest run",
     "test:e2e": "playwright test"
   },

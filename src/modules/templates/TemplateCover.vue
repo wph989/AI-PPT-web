@@ -19,10 +19,60 @@
     />
     <div
       v-else
-      class="flex h-full flex-col items-center justify-center gap-2 p-4 text-center text-xs text-muted-foreground"
+      :class="[
+        'relative flex h-full w-full flex-col justify-between overflow-hidden p-4 select-none',
+        fallbackPalette.canvas,
+      ]"
     >
-      <LayoutTemplate class="size-7 text-muted-foreground/75" aria-hidden="true" />
-      <span>{{ loading ? translate('templates.detail.loadingCover') : message }}</span>
+      <div
+        :class="[
+          'pointer-events-none absolute -top-10 -right-10 size-32 rounded-full blur-2xl',
+          fallbackPalette.orb,
+        ]"
+        aria-hidden="true"
+      />
+      <!-- Top Master Header Bar -->
+      <div class="relative z-10 flex items-center justify-between gap-2">
+        <span
+          :class="[
+            'inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-semibold tracking-wide',
+            fallbackPalette.pill,
+          ]"
+        >
+          {{ template.catalogMetadata?.purpose || '16:9 MASTER' }}
+        </span>
+        <span :class="['font-mono text-[9.5px] opacity-75', fallbackPalette.muted]">
+          {{ loading ? translate('templates.detail.loadingCover') : message }}
+        </span>
+      </div>
+
+      <!-- Center Miniature Slide Wireframe -->
+      <div class="relative z-10 my-auto space-y-2 pt-1" aria-hidden="true">
+        <div :class="['text-[13px] font-bold tracking-tight line-clamp-1', fallbackPalette.title]">
+          {{ template.name }}
+        </div>
+        <div class="grid grid-cols-3 gap-2 pt-0.5">
+          <div :class="['col-span-2 rounded-lg border p-2 space-y-1.5', fallbackPalette.card]">
+            <div :class="['h-1.5 w-16 rounded-full', fallbackPalette.accentBar]" />
+            <div :class="['h-1.5 w-24 rounded-full opacity-45', fallbackPalette.lineBar]" />
+            <div class="flex items-end gap-1 pt-1">
+              <span :class="['h-3 w-2 rounded-xs opacity-55', fallbackPalette.accentBar]" />
+              <span :class="['h-4.5 w-2 rounded-xs opacity-75', fallbackPalette.accentBar]" />
+              <span :class="['h-6 w-2 rounded-xs', fallbackPalette.accentBar]" />
+              <span :class="['h-5 w-2 rounded-xs opacity-85', fallbackPalette.accentBar]" />
+            </div>
+          </div>
+          <div
+            :class="['rounded-lg border p-2 flex flex-col justify-between', fallbackPalette.card]"
+          >
+            <LayoutTemplate :class="['size-3.5', fallbackPalette.icon]" aria-hidden="true" />
+            <div class="space-y-1">
+              <div :class="['h-1.5 w-full rounded-full opacity-55', fallbackPalette.lineBar]" />
+              <div :class="['h-1.5 w-2/3 rounded-full opacity-35', fallbackPalette.lineBar]" />
+            </div>
+          </div>
+        </div>
+      </div>
     </div>
   </div>
 </template>
@@ -64,6 +114,48 @@ const host = ref<HTMLElement>(),
 const coverStyle = computed(() =>
   view.value ? { aspectRatio: `${view.value.width} / ${view.value.height}` } : undefined
 )
+const fallbackPalette = computed(() => {
+  const hint = `${props.template.name} ${props.template.catalogMetadata?.style ?? ''}`
+  if (/黑|暗|dark|曜石/i.test(hint)) {
+    return {
+      canvas: 'bg-gradient-to-br from-slate-950 via-slate-900 to-cyan-950',
+      orb: 'bg-teal-400/25',
+      pill: 'bg-teal-400/18 text-teal-200 border border-teal-400/30',
+      title: 'text-slate-50',
+      muted: 'text-slate-400',
+      card: 'border-white/10 bg-white/6',
+      accentBar: 'bg-teal-400',
+      lineBar: 'bg-slate-300',
+      icon: 'text-teal-300',
+    }
+  }
+  if (/蓝|晴空|sky|路演/i.test(hint)) {
+    return {
+      canvas:
+        'bg-gradient-to-br from-sky-50 via-white to-cyan-50/90 dark:from-slate-900 dark:via-sky-950/60 dark:to-slate-900',
+      orb: 'bg-sky-400/25',
+      pill: 'bg-sky-600/12 text-sky-700 border border-sky-600/20 dark:text-sky-300',
+      title: 'text-slate-900 dark:text-slate-50',
+      muted: 'text-slate-500 dark:text-slate-400',
+      card: 'border-sky-200/80 bg-white/85 dark:border-sky-500/20 dark:bg-slate-900/75',
+      accentBar: 'bg-sky-600 dark:bg-sky-400',
+      lineBar: 'bg-slate-400',
+      icon: 'text-sky-600 dark:text-sky-300',
+    }
+  }
+  return {
+    canvas:
+      'bg-gradient-to-br from-teal-50/90 via-white to-emerald-50/75 dark:from-slate-900 dark:via-teal-950/60 dark:to-slate-900',
+    orb: 'bg-teal-400/25',
+    pill: 'bg-teal-700/12 text-teal-800 border border-teal-700/20 dark:text-teal-300',
+    title: 'text-slate-900 dark:text-slate-50',
+    muted: 'text-slate-500 dark:text-slate-400',
+    card: 'border-teal-200/80 bg-white/85 dark:border-teal-500/20 dark:bg-slate-900/75',
+    accentBar: 'bg-teal-600 dark:bg-teal-400',
+    lineBar: 'bg-slate-400',
+    icon: 'text-teal-700 dark:text-teal-300',
+  }
+})
 const loading = ref(false),
   message = ref(translate('templates.detail.awaitingPreview'))
 let observer: IntersectionObserver | undefined,

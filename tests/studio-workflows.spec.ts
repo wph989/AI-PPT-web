@@ -1,0 +1,2432 @@
+import { createHash } from 'node:crypto'
+import { browserExportFixture } from './browser-export-fixture'
+import { blankLocalPptistDocument } from '../src/modules/exports/local-document'
+import { mkdirSync } from 'node:fs'
+import { resolve } from 'node:path'
+import { expect, test, type Page } from '@playwright/test'
+import PptxGenJS from 'pptxgenjs'
+import type {
+  AgentPolicy,
+  AiCallLog,
+  AiFeature,
+  AiModel,
+  Citation,
+  Deck,
+  DeckImportInput,
+  DeckVersion,
+  DocumentModel,
+  ExportDownloadItem,
+  Finding,
+  KnowledgeBase,
+  KnowledgeIndex,
+  ManualDocumentOperationInput,
+  Message,
+  MessageInput,
+  Proposal,
+  QualityCheck,
+  Schedule,
+  SourceDocument,
+  SourceInput,
+  SourcePolicyRevision,
+  Task,
+  TaskStep,
+  Template,
+  TemplateInput,
+  UploadInput,
+  WorkspaceSnapshot,
+} from '@aippt/protocol/types'
+import { applyDocumentChanges } from '@aippt/protocol/operations'
+import { publicValidator } from '@aippt/protocol/validate'
+import { draftFixture, draftIds, draftNow } from './page-draft-fixture'
+import { protocolResponse, unloadFixturePage } from './protocol-fixture'
+
+test.afterEach(unloadFixturePage)
+
+const screenDir = resolve(process.cwd(), 'test-results/flagship-screens')
+
+async function installWorkflowFixtures(
+  page: Page,
+  options: { guest?: boolean; teamWorkspaceId?: string; canExport?: boolean } = {}
+) {
+  const ownerId = draftIds.deck
+  const { workspace: baseWorkspace, task: baseTask } = draftFixture()
+
+  const deckId = '00000000-0000-4000-8000-000000000101'
+  const importedDeckId = '00000000-0000-4000-8000-000000000109'
+  const versionId = '00000000-0000-4000-8000-000000000201'
+  const tplVersionId = '00000000-0000-4000-8000-000000000301'
+
+  let importedTitle = '人工智能'
+  let importedModel: DocumentModel | null = null
+  const importedMessages: Message[] = []
+  const importedProposals: Proposal[] = []
+
+  const uploadSessions = new Map<
+    string,
+    {
+      pagePreview?: UploadInput['pagePreview']
+      purpose: UploadInput['purpose']
+      sizeBytes: number
+      sha256: string
+      stage: 'uploading' | 'verifying' | 'ready'
+      readsAfterComplete: number
+      assetId: string
+    }
+  >()
+  let uploadSeq = 1
+
+  let deckTitle = '2026 集团 AI 原生战略与经营路线图'
+  let deckFavorite = true
+
+  const getDeck = (): Deck => ({
+    id: deckId,
+    workspaceId: null,
+    title: deckTitle,
+    revision: 3,
+    status: 'completed',
+    currentVersionId: versionId,
+    templateVersionId: null,
+    favorite: deckFavorite,
+    updatedAt: '2026-12-20T08:00:00Z',
+    trashedAt: null,
+    ownerId,
+  })
+
+  const templates: Template[] = [
+    {
+      id: '00000000-0000-4000-8000-000000000311',
+      name: '深海青 · 董事会高管战略汇报母版',
+      revision: 2,
+      status: 'published',
+      publishedVersionId: tplVersionId,
+      ownerId,
+      workspaceId: null,
+      visibility: 'private',
+      catalogMetadata: { purpose: '战略汇报', style: '深海流光' },
+    },
+    {
+      id: '00000000-0000-4000-8000-000000000312',
+      name: '晴空蓝 · A 轮商业融资路演 Deck',
+      revision: 1,
+      status: 'published',
+      publishedVersionId: '00000000-0000-4000-8000-000000000302',
+      ownerId,
+      workspaceId: null,
+      visibility: 'private',
+      catalogMetadata: { purpose: '商业路演', style: '现代极简' },
+    },
+    {
+      id: '00000000-0000-4000-8000-000000000313',
+      name: '曜石黑 · 企业级多模态架构白皮书',
+      revision: 1,
+      status: 'published',
+      publishedVersionId: '00000000-0000-4000-8000-000000000303',
+      ownerId,
+      workspaceId: null,
+      visibility: 'private',
+      catalogMetadata: { purpose: '技术白皮书', style: '暗夜精密' },
+    },
+  ]
+
+  const knowledgeBases: KnowledgeBase[] = [
+    {
+      id: '00000000-0000-4000-8000-000000000601',
+      name: '2026 战略研报与经营资料库',
+      description: '年度财务指引、行业白皮书与核心经营数据。',
+      revision: 4,
+      documentCount: 6,
+      enabledDocumentCount: 6,
+      ownerId,
+      updatedAt: '2026-12-20T07:30:00Z',
+      workspaceId: null,
+      visibility: 'private',
+    },
+  ]
+
+  const sourceDocs: SourceDocument[] = [
+    {
+      id: '00000000-0000-4000-8000-000000000701',
+      knowledgeBaseId: knowledgeBases[0]!.id,
+      title: '2026 集团 AI 原生产品战略规划白皮书',
+      assetName: '2026-AI-Strategy.pdf',
+      fileType: 'pdf',
+      revision: 2,
+      status: 'available',
+      enabled: true,
+      currentVersionId: '00000000-0000-4000-8000-000000000801',
+      indexGeneration: 3,
+      activeTaskId: null,
+      updatedAt: '2026-12-20T07:20:00Z',
+      permissionVersion: 1,
+      deletionRevision: 0,
+      excerptPolicy: null,
+      cleanupTaskId: null,
+    },
+  ]
+
+  const kbIndexes: KnowledgeIndex[] = [
+    {
+      id: '00000000-0000-4000-8000-000000000891',
+      knowledgeBaseId: knowledgeBases[0]!.id,
+      generation: 3,
+      state: 'active',
+      modelId: '00000000-0000-4000-8000-000000000504',
+      modelRevision: 1,
+      vectorSpaceId: 'bge-m3-1024',
+      dimensions: 1024,
+      embeddingInputType: 'text',
+      adapterVersion: 'v1',
+      preprocessVersion: 'v2',
+      taskId: null,
+      activatedAt: draftNow,
+      sourceSetHash: 'b'.repeat(64),
+      manifestHash: 'a'.repeat(64),
+      chunkCount: 42,
+      completedChunkCount: 42,
+      configVersion: 1,
+      configHash: 'c'.repeat(64),
+      permissionVersion: 1,
+      failure: null,
+      algorithmVersion: 'hybrid-rrf-v1',
+      lexicalTokenizerVersion: 'jieba-v1',
+      lexicalDictionaryHash: 'd'.repeat(64),
+    },
+  ]
+
+  const sourcePolicy: SourcePolicyRevision = {
+    deckId,
+    version: 2,
+    revision: 2,
+    policy: {
+      mode: 'selected_only',
+      knowledgeBaseIds: [knowledgeBases[0]!.id],
+      sourceVersionIds: [],
+      webSearch: false,
+      knowledgeBaseImages: false,
+      imageSearch: false,
+      priority: ['user_material'],
+    },
+    affectedCitationCount: 0,
+  }
+
+  let taskState: Task['state'] = 'running'
+  const getTasks = (): Task[] => [
+    {
+      ...baseTask,
+      id: '00000000-0000-4000-8000-000000000901',
+      revision: 2,
+      capability: 'ppt.author',
+      state: taskState,
+      deckId,
+      ownerId,
+      workspaceId: null,
+      waitReason: null,
+      progress: {
+        phase: 'compose_slide',
+        completedUnits: 4,
+        totalUnits: 10,
+        message: '正在合成第 4/10 页图表排版',
+        pageProgress: null,
+      },
+      allowedActions: taskState === 'running' ? ['pause', 'cancel'] : ['resume', 'cancel'],
+    },
+  ]
+
+  const taskSteps: TaskStep[] = [
+    {
+      id: '00000000-0000-4000-8000-000000000921',
+      taskId: '00000000-0000-4000-8000-000000000901',
+      stepKey: 'plan.outline_grounding',
+      stepGeneration: 1,
+      handlerVersion: 'v1',
+      inputHash: 'c'.repeat(64),
+      state: 'succeeded',
+      waitReason: null,
+      executionEpoch: 1,
+      nextAttemptAt: null,
+      checkpoint: null,
+      artifactIds: [],
+      operationId: null,
+      invocationIds: [],
+      error: null,
+      updatedAt: draftNow,
+      planVersion: 1,
+    },
+  ]
+
+  const schedules: Schedule[] = [
+    {
+      id: '00000000-0000-4000-8000-000000000951',
+      revision: 1,
+      name: '每周一高管经营周报自动刷新',
+      kind: 'cron',
+      cron: '0 9 * * 1',
+      timezone: 'Asia/Shanghai',
+      enabled: true,
+      overlapPolicy: 'skip',
+      misfirePolicy: 'skip',
+      dstPolicy: 'once_skip_missing',
+      nextPlannedAt: '2026-12-21T01:00:00Z',
+      calculation: {
+        algorithmVersion: 'cron-v1',
+        parserVersion: 'v1',
+        timezoneDataVersion: '2026a',
+        effectiveFrom: draftNow,
+        scanCursorAt: draftNow,
+        nextLocalTime: '2026-12-21T09:00:00+08:00',
+      },
+      payload: {
+        capability: 'ppt.author',
+        deckId,
+        prompt: '基于最新周度财务快报更新营收趋势页',
+        target: { scope: 'deck' },
+        sourcePolicyMode: 'current_at_trigger',
+      },
+    },
+  ]
+
+  const exportsItems: ExportDownloadItem[] = [
+    {
+      id: '00000000-0000-4000-8000-000000000971',
+      deckId,
+      deckTitle: '2026 集团 AI 原生战略与经营路线图',
+      deckVersionId: versionId,
+      filename: '2026-AI-Strategy-Roadmap.pptx',
+      sizeBytes: 2457600,
+      pageCount: 12,
+      contentRevision: 3,
+      publishedAt: '2026-12-20T06:30:00Z',
+      isHistorical: false,
+      finalAssetId: '00000000-0000-4000-8000-000000000981',
+      finalSha256: 'd'.repeat(64),
+      resourceWorkspaceId: null,
+      downloadEligible: true,
+    },
+  ]
+
+  const citations: Citation[] = [
+    {
+      id: '00000000-0000-4000-8000-000000000441',
+      deckId,
+      target: { scope: 'deck' },
+      claim: '2026 Q4 亚太区订阅 ARR 同比增长 142%，净金额留存率达 124%。',
+      sourceVersionId: '00000000-0000-4000-8000-000000000801',
+      location: 'P4 · §2.1 核心指标',
+      excerpt: '第四季度亚太区企业订阅年经常性收入（ARR）同比增长 142%，NDR 稳定在 124%。',
+      status: 'valid',
+      sourceChunkId: '00000000-0000-4000-8000-000000000851',
+      generation: 3,
+      excerptSha256: 'e'.repeat(64),
+      excerptRetained: true,
+      deletionRevision: 0,
+      retentionPolicyVersion: 1,
+      sourceMetadata: {
+        title: '2026 集团 AI 原生产品战略规划白皮书',
+        originUrl: null,
+        publishedAt: null,
+      },
+    },
+  ]
+
+  const qualityChecks: QualityCheck[] = [
+    {
+      id: '00000000-0000-4000-8000-000000000451',
+      taskId: '00000000-0000-4000-8000-000000000902',
+      deckVersionId: versionId,
+      status: 'completed',
+      stale: false,
+      findingCount: 1,
+      blockingCount: 0,
+      contentRevision: 3,
+      sourcePolicyVersion: 2,
+      checkerVersion: 'v1',
+      target: { scope: 'deck' },
+      completedChecks: ['narrative', 'terminology', 'evidence', 'consistency'],
+      failedChecks: [],
+      error: null,
+    },
+  ]
+
+  const findings: Finding[] = [
+    {
+      id: '00000000-0000-4000-8000-000000000461',
+      revision: 1,
+      kind: 'terminology',
+      inputVersionId: versionId,
+      detectorVersion: 'v1',
+      evidenceCitationIds: [citations[0]!.id],
+      suggestion: '建议在第 3 页统一使用「净金额留存率 (NDR)」标准缩写。',
+      severity: 'warning',
+      target: { scope: 'deck' },
+      message: '前后页面对留存率指标简称略有差异',
+      basis: { contentRevision: 3, slideRevisions: [], elementRevisions: [] },
+      sourcePolicyVersion: 2,
+      claimKind: 'semantic_suggestion',
+    },
+  ]
+
+  let outlinePages = [
+    {
+      clientItemId: '00000000-0000-4000-8000-000000000471',
+      title: '2026 战略北极星指标总览',
+      purpose: '对齐全年 ARR 增长目标与三大战略飞轮',
+      points: ['ARR +142%', 'NDR 124%'],
+    },
+  ]
+
+  const versions: DeckVersion[] = [
+    {
+      id: versionId,
+      deckId,
+      sha256: 'f'.repeat(64),
+      createdAt: '2026-12-20T07:00:00Z',
+      contentRevision: 2,
+      schemaVersion: 1,
+      snapshotEncodingVersion: 'jcs-utf8-v1',
+      reason: 'manual',
+      snapshot: {
+        model: { ...baseWorkspace.documentModel, deckId, contentRevision: 2 },
+        brief: {
+          topic: deckTitle,
+          audience: '集团经营管理委员会',
+          goal: '对齐 2026 核心增长飞轮',
+          language: 'zh-CN',
+          pageCount: 10,
+          tone: '专业精炼',
+          constraints: [],
+        },
+        outline: { pages: outlinePages },
+        sourcePolicy: sourcePolicy.policy,
+      },
+    },
+  ]
+
+  const aiModels: AiModel[] = [
+    {
+      id: '00000000-0000-4000-8000-000000000501',
+      revision: 1,
+      scope: 'personal',
+      workspaceId: null,
+      access: 'owned',
+      providerName: '薄荷聚合 API',
+      protocol: 'openai_compatible',
+      providerId: '00000000-0000-4000-8000-000000000401',
+      modelKey: 'claude-sonnet-4-20250514',
+      displayName: 'Claude Sonnet 4',
+      kind: 'language',
+      apiMode: 'chat_completions',
+      capabilities: ['text_input', 'text_output', 'tool_calling', 'streaming'],
+      timeoutSeconds: 60,
+      temperature: 0.3,
+      maxTokens: 8192,
+      extraRetries: 1,
+      parameters: {},
+      embeddingSpaceId: null,
+      enabled: true,
+      availability: 'available',
+      embeddingCompatibility: 'not_applicable',
+      lastTest: null,
+      deletedAt: null,
+      createdAt: draftNow,
+      updatedAt: draftNow,
+      supportedParameters: ['temperature'],
+      deletionImpact: null,
+      embeddingInputType: null,
+      contextWindowTokens: 200000,
+      tokenCountingMode: 'conservative_estimate',
+      ownerId,
+      visibility: 'private',
+    },
+  ]
+
+  const aiFeatures: AiFeature[] = [
+    {
+      key: 'conversation',
+      name: '幻灯片创作与改稿 Agent',
+      description: '负责大纲推演、知识库工具检索与结构化版面生成',
+      revision: 1,
+      scope: 'personal',
+      workspaceId: null,
+      failoverLimit: 2,
+      maxTotalRequests: 6,
+      bindings: [
+        {
+          modelId: aiModels[0]!.id,
+          priority: 1,
+          modelName: aiModels[0]!.displayName,
+          providerName: aiModels[0]!.providerName,
+          source: 'workspace',
+          extraRetries: 1,
+          availability: 'available',
+        },
+      ],
+    },
+  ]
+
+  const callLogs: AiCallLog[] = [
+    {
+      id: '00000000-0000-4000-8000-000000000591',
+      invocationId: '00000000-0000-4000-8000-000000000592',
+      scope: 'personal',
+      workspaceId: null,
+      providerId: '00000000-0000-4000-8000-000000000401',
+      providerName: '薄荷聚合 API',
+      modelId: aiModels[0]!.id,
+      modelKey: aiModels[0]!.modelKey,
+      modelName: aiModels[0]!.displayName,
+      featureKey: 'conversation',
+      purpose: 'execute',
+      taskId: null,
+      stepId: null,
+      deckId: null,
+      pageId: null,
+      protocol: 'openai_compatible',
+      adapterVersion: 'v1',
+      providerRevision: 1,
+      modelRevision: 1,
+      credentialRevision: 1,
+      candidateOrdinal: 1,
+      retryOrdinal: 0,
+      requestOrdinal: 1,
+      providerRequestId: 'req-101',
+      status: 'succeeded',
+      resultDisposition: 'used',
+      httpStatus: 200,
+      latencyMs: 840,
+      usage: {
+        promptTokens: 2400,
+        completionTokens: 680,
+        imageCount: null,
+        vectorCount: null,
+        documentCount: null,
+        costAmount: null,
+        currency: null,
+        estimated: false,
+      },
+      authorizationSnapshot: {
+        authorizationVersion: 1,
+        sourcePolicyVersion: null,
+        taskControlEpoch: null,
+        planVersion: null,
+      },
+      error: null,
+      createdAt: '2026-12-20T07:55:00Z',
+      startedAt: '2026-12-20T07:55:00Z',
+      finishedAt: '2026-12-20T07:55:01Z',
+      revision: 1,
+      physicalState: 'ended',
+    },
+  ]
+
+  const agentPolicy: AgentPolicy = {
+    revision: 1,
+    effectiveVersion: 1,
+    updatedAt: draftNow,
+    values: {
+      contextMaxInputTokens: 64000,
+      reservedOutputTokens: 4000,
+      taskMaxModelRequests: 24,
+      taskMaxToolCalls: 32,
+      taskMaxSearchItems: 20,
+      taskExecutionSeconds: 600,
+      qualityRepairLimit: 2,
+    },
+  }
+
+  await page.route('https://assets.example.test/**', (route) =>
+    route.fulfill({
+      status: 200,
+      headers: {
+        ETag: '"part-etag-1"',
+        'Access-Control-Expose-Headers': 'ETag',
+        'Access-Control-Allow-Origin': '*',
+      },
+      body: '',
+    })
+  )
+
+  await page.route('**/api/v1/**', async (route) => {
+    const reqUrl = new URL(route.request().url())
+    const method = route.request().method()
+    const path = reqUrl.pathname.replace('/api/v1', '')
+    const wsHeader = route.request().headers()['x-workspace-id'] ?? null
+
+    const rejectInvalid = (message: string) =>
+      route.fulfill(
+        protocolResponse({
+          status: 422,
+          json: {
+            code: 'REQUEST_INVALID',
+            message,
+            requestId: 'req-invalid',
+            retryable: false,
+          },
+        })
+      )
+
+    if (path.endsWith('/events')) {
+      return route.fulfill(protocolResponse({ contentType: 'text/event-stream', body: '' }))
+    }
+
+    if (path === '/me') {
+      if (options.guest) {
+        return route.fulfill(
+          protocolResponse({
+            status: 401,
+            json: {
+              code: 'AUTH_REQUIRED',
+              message: 'Authentication required',
+              requestId: 'req-guest',
+              retryable: false,
+            },
+          })
+        )
+      }
+      return route.fulfill(
+        protocolResponse({
+          json: {
+            user: { id: ownerId, displayName: '林知微' },
+            csrfToken: 'studio-csrf',
+            personalActions: [
+              'deck.read',
+              'deck.create',
+              'deck.edit',
+              'deck.save',
+              'deck.manage',
+              'authoring.read',
+              'authoring.write',
+              'ai.use',
+              'ai.read',
+              'ai.manage',
+              'task.read',
+              'task.control',
+              'schedule.read',
+              'schedule.manage',
+              'source.read',
+              'source.manage',
+              'knowledge.read',
+              'knowledge.manage',
+              'template.read',
+              'template.manage',
+              'asset.read',
+              'export.read',
+              ...(options.canExport
+                ? ['export.create', 'asset.create', 'asset.owner', 'asset.download']
+                : []),
+              'quality.read',
+              'quality.run',
+            ],
+            platformActions: ['platform.admin', 'user.manage', 'role.manage', 'runtime.read'],
+            session: {
+              createdAt: draftNow,
+              idleExpiresAt: '2026-12-22T12:00:00Z',
+              absoluteExpiresAt: '2026-12-25T12:00:00Z',
+              authorizationRevision: 1,
+              identityCheckedAt: draftNow,
+            },
+          },
+        })
+      )
+    }
+
+    const teamActions = [
+      'deck.read',
+      'deck.create',
+      'deck.edit',
+      'deck.save',
+      'deck.manage',
+      'authoring.read',
+      'authoring.write',
+      'ai.use',
+      'ai.read',
+      'ai.manage',
+      'task.read',
+      'task.control',
+      'source.read',
+      'source.manage',
+      'knowledge.read',
+      'knowledge.manage',
+      'template.read',
+      'template.manage',
+      'asset.read',
+      'export.read',
+      'quality.read',
+      'quality.run',
+    ]
+
+    if (path === '/workspaces') {
+      const wsItems = options.teamWorkspaceId
+        ? [
+            {
+              id: options.teamWorkspaceId,
+              name: '11',
+              status: 'active',
+              revision: 1,
+              actions: teamActions,
+            },
+          ]
+        : []
+      return route.fulfill(
+        protocolResponse({
+          json: {
+            items: wsItems,
+            nextCursor: null,
+            totalCount: wsItems.length,
+            snapshotAt: draftNow,
+          },
+        })
+      )
+    }
+
+    if (/^\/workspaces\/[^/]+$/.test(path) && method === 'GET' && options.teamWorkspaceId) {
+      return route.fulfill(
+        protocolResponse({
+          json: {
+            id: options.teamWorkspaceId,
+            name: '11',
+            status: 'active',
+            revision: 1,
+            actions: teamActions,
+          },
+        })
+      )
+    }
+
+    if (path === '/decks' && method === 'POST') {
+      const body = route.request().postDataJSON() as { title?: string }
+      importedTitle = body.title || '导入演示文稿'
+      return route.fulfill(
+        protocolResponse({
+          status: 201,
+          json: {
+            deck: {
+              id: importedDeckId,
+              workspaceId: wsHeader,
+              title: importedTitle,
+              revision: 1,
+              status: 'draft',
+              currentVersionId: null,
+              templateVersionId: null,
+              favorite: false,
+              updatedAt: draftNow,
+              trashedAt: null,
+              ownerId,
+            },
+            initializationTaskId: null,
+          },
+        })
+      )
+    }
+
+    if (path === '/decks' && method === 'GET') {
+      return route.fulfill(
+        protocolResponse({
+          json: { items: [getDeck()], nextCursor: null, totalCount: 1, snapshotAt: draftNow },
+        })
+      )
+    }
+
+    if (path === `/decks/${deckId}` && method === 'GET') {
+      return route.fulfill(protocolResponse({ json: getDeck(), headers: { ETag: '"d3"' } }))
+    }
+
+    if (path === `/decks/${deckId}` && method === 'PATCH') {
+      const body = route.request().postDataJSON() as { title?: string; favorite?: boolean }
+      if (body.title) deckTitle = body.title
+      if (typeof body.favorite === 'boolean') deckFavorite = body.favorite
+      return route.fulfill(protocolResponse({ json: getDeck(), headers: { ETag: '"d4"' } }))
+    }
+
+    if (path === `/decks/${deckId}/cover`) {
+      return route.fulfill(protocolResponse({ json: baseWorkspace.documentModel }))
+    }
+
+    if (path === `/decks/${deckId}/workspace`) {
+      const wsSnap: WorkspaceSnapshot = {
+        ...baseWorkspace,
+        deck: getDeck(),
+        outline: { deckId, revision: 1, planVersion: 1, content: { pages: outlinePages } },
+        sourcePolicy,
+        documentModel: { ...baseWorkspace.documentModel, deckId, contentRevision: 3 },
+      }
+      return route.fulfill(protocolResponse({ json: wsSnap }))
+    }
+
+    if (path === `/decks/${deckId}/brief`) {
+      if (method === 'PUT') {
+        const settledTaskId = '00000000-0000-4000-8000-000000000908'
+        return route.fulfill(
+          protocolResponse({
+            status: 202,
+            json: {
+              requestId: settledTaskId,
+              resourceId: deckId,
+              taskId: settledTaskId,
+              statusUrl: `/api/v1/tasks/${settledTaskId}`,
+              resourceUrl: `/api/v1/decks/${deckId}/brief`,
+            },
+          })
+        )
+      }
+      return route.fulfill(
+        protocolResponse({
+          json: {
+            deckId,
+            revision: 1,
+            planVersion: 1,
+            content: {
+              topic: deckTitle,
+              audience: '集团经营管理委员会',
+              goal: '对齐 2026 核心增长飞轮',
+              language: 'zh-CN',
+              pageCount: 10,
+              tone: '专业精炼',
+              constraints: [],
+            },
+          },
+          headers: { ETag: '"b1"' },
+        })
+      )
+    }
+
+    if (path === `/decks/${deckId}/outline`) {
+      if (method === 'PUT') {
+        const body = route.request().postDataJSON() as { pages: typeof outlinePages }
+        outlinePages = body.pages
+        const settledTaskId = '00000000-0000-4000-8000-000000000908'
+        return route.fulfill(
+          protocolResponse({
+            status: 202,
+            json: {
+              requestId: settledTaskId,
+              resourceId: deckId,
+              taskId: settledTaskId,
+              statusUrl: `/api/v1/tasks/${settledTaskId}`,
+              resourceUrl: `/api/v1/decks/${deckId}/outline`,
+            },
+          })
+        )
+      }
+      return route.fulfill(
+        protocolResponse({
+          json: { deckId, revision: 2, planVersion: 1, content: { pages: outlinePages } },
+          headers: { ETag: '"o2"' },
+        })
+      )
+    }
+
+    if (path === `/decks/${deckId}/citations`) {
+      return route.fulfill(
+        protocolResponse({
+          json: { items: citations, nextCursor: null, totalCount: 1, snapshotAt: draftNow },
+        })
+      )
+    }
+
+    if (path === `/decks/${deckId}/quality-checks`) {
+      return route.fulfill(
+        protocolResponse({
+          json: { items: qualityChecks, nextCursor: null, totalCount: 1, snapshotAt: draftNow },
+        })
+      )
+    }
+
+    if (/^\/quality-checks\/[^/]+\/findings$/.test(path)) {
+      return route.fulfill(
+        protocolResponse({
+          json: { items: findings, nextCursor: null, totalCount: 1, snapshotAt: draftNow },
+        })
+      )
+    }
+
+    if (path === `/decks/${deckId}/versions`) {
+      if (method === 'POST') {
+        const created: DeckVersion = {
+          ...versions[0]!,
+          id: '00000000-0000-4000-8000-000000000299',
+          contentRevision: route.request().postDataJSON().expectedContentRevision,
+          snapshot: {
+            ...versions[0]!.snapshot,
+            model: { ...baseWorkspace.documentModel, deckId, contentRevision: 3 },
+          },
+        }
+        versions.unshift(created)
+        return route.fulfill(protocolResponse({ json: created }))
+      }
+      return route.fulfill(
+        protocolResponse({
+          json: {
+            items: versions,
+            nextCursor: null,
+            totalCount: versions.length,
+            snapshotAt: draftNow,
+          },
+        })
+      )
+    }
+
+    if (path === `/decks/${deckId}/source-policy`) {
+      return route.fulfill(protocolResponse({ json: sourcePolicy }))
+    }
+
+    if (path === '/uploads' && method === 'POST') {
+      const body = route.request().postDataJSON() as UploadInput
+      const errors = publicValidator.check('UploadInput', body)
+      if (errors.length) {
+        return rejectInvalid(`UploadInput schema failed: ${errors.join('; ')}`)
+      }
+      const expectedVis = wsHeader ? 'workspace' : 'private'
+      if (
+        (body.visibility ?? 'private') !== expectedVis ||
+        (body.workspaceId ?? null) !== wsHeader
+      ) {
+        return rejectInvalid(
+          `UploadInput scope mismatch: visibility=${String(body.visibility)} workspaceId=${String(body.workspaceId)} header=${String(wsHeader)}`
+        )
+      }
+      if (body.filename.endsWith('.md') && body.mimeType !== 'text/markdown') {
+        return rejectInvalid(`Markdown MIME mismatch: ${body.mimeType}`)
+      }
+      const n = String(uploadSeq++).padStart(3, '0')
+      const sessionId = `00000000-0000-4000-8000-000000007${n}`
+      const assetId = `00000000-0000-4000-8000-000000008${n}`
+      uploadSessions.set(sessionId, {
+        pagePreview: body.pagePreview,
+        purpose: body.purpose,
+        sizeBytes: body.sizeBytes,
+        sha256: body.sha256,
+        stage: 'uploading',
+        readsAfterComplete: 0,
+        assetId,
+      })
+      return route.fulfill(
+        protocolResponse({
+          status: 201,
+          json: {
+            id: sessionId,
+            status: 'uploading',
+            expiresAt: '2026-12-22T12:00:00Z',
+            parts: [
+              {
+                partNumber: 1,
+                offsetBytes: 0,
+                lengthBytes: body.sizeBytes,
+                url: `https://assets.example.test/signed/${sessionId}/1`,
+              },
+            ],
+            assetId: null,
+            purpose: body.purpose,
+            revision: 1,
+            taskId: null,
+            failure: null,
+            configVersion: 1,
+            actualSha256: null,
+            pagePreview: body.pagePreview ?? null,
+          },
+        })
+      )
+    }
+
+    if (/^\/uploads\/[^/]+\/completion$/.test(path) && method === 'POST') {
+      const sessionId = path.split('/')[2]!
+      const body = route.request().postDataJSON() as {
+        sha256: string
+        parts: Array<{ partNumber: number; etag: string }>
+      }
+      const sess = uploadSessions.get(sessionId)!
+      if (body.sha256 !== sess.sha256 || !Array.isArray(body.parts) || body.parts.length !== 1) {
+        return rejectInvalid('Upload completion payload invalid')
+      }
+      sess.stage = 'verifying'
+      sess.readsAfterComplete = 0
+      const verifyTaskId = '00000000-0000-4000-8000-000000000908'
+      return route.fulfill(
+        protocolResponse({
+          status: 202,
+          json: {
+            requestId: verifyTaskId,
+            resourceId: sessionId,
+            taskId: verifyTaskId,
+            statusUrl: `/api/v1/tasks/${verifyTaskId}`,
+            resourceUrl: `/api/v1/uploads/${sessionId}`,
+          },
+        })
+      )
+    }
+
+    if (/^\/uploads\/[^/]+$/.test(path) && method === 'GET') {
+      const sessionId = path.split('/')[2]!
+      const sess = uploadSessions.get(sessionId)!
+      sess.readsAfterComplete += 1
+      const isReady = sess.readsAfterComplete >= 2
+      sess.stage = isReady ? 'ready' : 'verifying'
+      return route.fulfill(
+        protocolResponse({
+          json: {
+            id: sessionId,
+            status: isReady ? 'ready' : 'verifying',
+            expiresAt: '2026-12-22T12:00:00Z',
+            parts: [],
+            assetId: isReady ? sess.assetId : null,
+            purpose: sess.purpose,
+            revision: isReady ? 3 : 2,
+            taskId: '00000000-0000-4000-8000-000000000908',
+            failure: null,
+            configVersion: 1,
+            actualSha256: isReady ? sess.sha256 : null,
+            pagePreview: sess.pagePreview ?? null,
+          },
+        })
+      )
+    }
+
+    if (path === '/deck-imports' && method === 'POST') {
+      const body = route.request().postDataJSON() as DeckImportInput
+      const errors = publicValidator.check('DeckImportInput', body)
+      if (errors.length) {
+        return rejectInvalid(`DeckImportInput schema failed: ${errors.join('; ')}`)
+      }
+      importedTitle = body.title || '导入演示文稿'
+      importedModel = {
+        ...body.normalizedModel!,
+        deckId: importedDeckId,
+      }
+      const importTaskId = '00000000-0000-4000-8000-000000000918'
+      return route.fulfill(
+        protocolResponse({
+          status: 202,
+          json: {
+            requestId: importTaskId,
+            resourceId: importTaskId,
+            taskId: importTaskId,
+            statusUrl: `/api/v1/tasks/${importTaskId}`,
+            resourceUrl: `/api/v1/deck-imports/${importTaskId}`,
+          },
+        })
+      )
+    }
+
+    if (/^\/deck-imports\/[^/]+$/.test(path) && method === 'GET') {
+      const runId = path.split('/')[2]!
+      return route.fulfill(
+        protocolResponse({
+          json: {
+            id: runId,
+            revision: 2,
+            taskId: runId,
+            sourceAssetId: '00000000-0000-4000-8000-000000008001',
+            state: 'completed',
+            origin: {
+              status: 'not_provided',
+              originalDeckId: null,
+              originalDeckVersionId: null,
+              exportId: null,
+              method: 'none',
+              reason: null,
+            },
+            capabilityReport: null,
+            differenceReportHash: null,
+            differences: [],
+            resultDeckId: importedDeckId,
+            resultDeckVersionId: '00000000-0000-4000-8000-000000000209',
+            failure: null,
+            createdAt: draftNow,
+            updatedAt: draftNow,
+          },
+        })
+      )
+    }
+
+    if (path === `/decks/${importedDeckId}/workspace` && method === 'GET') {
+      const activeImportedModel = importedModel ?? {
+        ...baseWorkspace.documentModel,
+        deckId: importedDeckId,
+        contentRevision: 0,
+      }
+      const importedDeck: Deck = {
+        id: importedDeckId,
+        workspaceId: wsHeader,
+        title: importedTitle,
+        revision: 1,
+        status: 'completed',
+        currentVersionId: '00000000-0000-4000-8000-000000000209',
+        templateVersionId: null,
+        favorite: false,
+        updatedAt: draftNow,
+        trashedAt: null,
+        ownerId,
+      }
+      const wsSnap: WorkspaceSnapshot = {
+        ...baseWorkspace,
+        deck: importedDeck,
+        writeControl: { ...baseWorkspace.writeControl, mode: 'editable', generationTaskId: null },
+        activeTaskIds: [],
+        outline: {
+          deckId: importedDeckId,
+          revision: 1,
+          planVersion: 1,
+          content: {
+            pages: activeImportedModel.pages.map((pg, idx) => ({
+              clientItemId: pg.slideId,
+              title: `导入第 ${idx + 1} 页`,
+              purpose: '导入幻灯片可继续 AI 编辑',
+              points: [],
+            })),
+          },
+        },
+        sourcePolicy: { ...sourcePolicy, deckId: importedDeckId },
+        documentModel: activeImportedModel,
+      }
+      return route.fulfill(protocolResponse({ json: wsSnap }))
+    }
+
+    if (path === `/decks/${importedDeckId}/operations` && importedModel) {
+      const command = route.request().postDataJSON() as ManualDocumentOperationInput
+      const result = applyDocumentChanges(importedModel, command.basis, command.changes)
+      importedModel = result.model
+      return route.fulfill(
+        protocolResponse({
+          json: {
+            operationId: command.operationId,
+            deckId: importedDeckId,
+            origin: 'manual',
+            schemaVersion: 1,
+            inputRevision: command.basis.contentRevision,
+            manualContext: command.manualContext,
+            confirmedAt: draftNow,
+            writeControl: {
+              mode: 'editable',
+              controlEpoch: 1,
+              generationTaskId: null,
+              revision: 1,
+            },
+            cursor: command.operationId,
+            status: 'committed',
+            resultRevision: result.model.contentRevision,
+            structureRevision: result.model.structureRevision,
+            environmentRevision: result.model.environmentRevision,
+            elementRevisions: [],
+            removedElementIds: result.removedElementIds,
+            removedSlideIds: result.removedSlideIds,
+            normalizedChanges: command.changes,
+            ruleVersion: 'document-rules.v1',
+          },
+        })
+      )
+    }
+
+    if (path === `/decks/${importedDeckId}/messages`) {
+      if (method === 'POST') {
+        const body = route.request().postDataJSON() as MessageInput
+        const errors = publicValidator.check('MessageInput', body)
+        if (errors.length) {
+          return rejectInvalid(`MessageInput schema failed: ${errors.join('; ')}`)
+        }
+        const userMsgId = '00000000-0000-4000-8000-000000000611'
+        const aiMsgId = '00000000-0000-4000-8000-000000000612'
+        const agentTaskId = '00000000-0000-4000-8000-000000000919'
+        const firstPage = importedModel?.pages[0]
+        const firstEl = firstPage?.elements.find((e) => e.kind === 'text' || e.kind === 'shape')
+        const basis = {
+          contentRevision: importedModel?.contentRevision ?? 0,
+          elementRevisions: firstEl
+            ? [{ elementId: firstEl.elementId, elementRevision: firstEl.elementRevision }]
+            : [],
+        }
+        const prop: Proposal = {
+          id: aiMsgId,
+          deckId: importedDeckId,
+          revision: 1,
+          status: 'awaiting_confirmation',
+          impact: 'low',
+          summary: 'AI 已将第 1 页标题精修为战略发布口径',
+          target: body.target,
+          basis,
+          patches: [],
+          requiresConfirmation: true,
+          messageId: aiMsgId,
+        }
+        importedProposals.splice(0, importedProposals.length, prop)
+        importedMessages.push(
+          {
+            id: userMsgId,
+            role: 'user',
+            text: body.text,
+            createdAt: draftNow,
+            deckId: importedDeckId,
+            proposal: null,
+          },
+          {
+            id: aiMsgId,
+            role: 'assistant',
+            text: '已按要求对导入 PPTX 第 1 页主标题生成精修提案，确认后将直接写入画布。',
+            createdAt: draftNow,
+            deckId: importedDeckId,
+            proposal: prop,
+          }
+        )
+        return route.fulfill(
+          protocolResponse({
+            status: 202,
+            json: {
+              requestId: agentTaskId,
+              resourceId: aiMsgId,
+              taskId: agentTaskId,
+              statusUrl: `/api/v1/tasks/${agentTaskId}`,
+              resourceUrl: `/api/v1/decks/${importedDeckId}/messages`,
+              messageId: userMsgId,
+            },
+          })
+        )
+      }
+      return route.fulfill(
+        protocolResponse({
+          json: {
+            items: importedMessages,
+            nextCursor: null,
+            totalCount: importedMessages.length,
+            snapshotAt: draftNow,
+          },
+        })
+      )
+    }
+
+    if (path === `/decks/${importedDeckId}/proposals` && method === 'GET') {
+      return route.fulfill(
+        protocolResponse({
+          json: {
+            items: importedProposals,
+            nextCursor: null,
+            totalCount: importedProposals.length,
+            snapshotAt: draftNow,
+          },
+        })
+      )
+    }
+
+    if (/^\/messages\/[^/]+\/proposal$/.test(path) && method === 'GET') {
+      return route.fulfill(
+        protocolResponse({
+          json: importedProposals[0],
+          headers: { ETag: '"prop-1"' },
+        })
+      )
+    }
+
+    if (/^\/messages\/[^/]+\/proposal\/applications$/.test(path) && method === 'POST') {
+      const body = route.request().postDataJSON() as {
+        operationId: string
+        manualContext: { clientInstanceId: string; clientSequence: number; undoGroupId: string }
+      }
+      if (importedModel && importedModel.pages[0]) {
+        const firstEl = importedModel.pages[0].elements.find(
+          (e) => e.kind === 'text' || (e.kind === 'shape' && e.content.text)
+        )
+        if (firstEl) {
+          const targetText =
+            firstEl.kind === 'text'
+              ? firstEl.content
+              : firstEl.kind === 'shape'
+                ? firstEl.content.text
+                : null
+          const existingPara = targetText?.paragraphs[0]
+          const existingRun = existingPara?.runs.find((r) => r.kind === 'text')
+          if (targetText) {
+            targetText.paragraphs = [
+              {
+                paragraphId: existingPara?.paragraphId ?? '00000000-0000-4000-8000-000000000551',
+                paragraphStyle: existingPara?.paragraphStyle ?? {},
+                runs: [
+                  {
+                    kind: 'text',
+                    runId: existingRun?.runId ?? '00000000-0000-4000-8000-000000000552',
+                    text: '2026 人工智能原生产品战略全景（AI 精修版）',
+                    runStyle: existingRun?.runStyle ?? {},
+                  },
+                ],
+              },
+            ]
+            firstEl.elementRevision += 1
+          }
+        }
+        importedModel = {
+          ...importedModel,
+          contentRevision: importedModel.contentRevision + 1,
+        }
+      }
+      if (importedProposals[0]) {
+        importedProposals[0] = { ...importedProposals[0], status: 'applied', revision: 2 }
+      }
+      return route.fulfill(
+        protocolResponse({
+          json: {
+            operationId: body.operationId,
+            deckId: importedDeckId,
+            origin: 'userAi',
+            schemaVersion: 1,
+            inputRevision: 0,
+            manualContext: body.manualContext,
+            confirmedAt: draftNow,
+            writeControl: {
+              mode: 'editable',
+              controlEpoch: 1,
+              generationTaskId: null,
+              revision: 1,
+            },
+            cursor: 'cursor-imported-1',
+            status: 'committed',
+            resultRevision: importedModel?.contentRevision ?? 1,
+            structureRevision: importedModel?.structureRevision ?? 0,
+            environmentRevision: importedModel?.environmentRevision ?? 0,
+            elementRevisions: [],
+            removedElementIds: [],
+            removedSlideIds: [],
+            normalizedChanges: [],
+            ruleVersion: 'v1',
+          },
+        })
+      )
+    }
+
+    if (path === '/templates' && method === 'POST') {
+      const body = route.request().postDataJSON() as TemplateInput
+      const errors = publicValidator.check('TemplateInput', body)
+      if (errors.length) {
+        return rejectInvalid(`TemplateInput schema failed: ${errors.join('; ')}`)
+      }
+      const expectedVis = wsHeader ? 'workspace' : 'private'
+      if (
+        (body.visibility ?? 'private') !== expectedVis ||
+        (body.workspaceId ?? null) !== wsHeader
+      ) {
+        return rejectInvalid('TemplateInput scope mismatch')
+      }
+      const createdTplId = '00000000-0000-4000-8000-000000000399'
+      const settledTaskId = '00000000-0000-4000-8000-000000000908'
+      templates.unshift({
+        id: createdTplId,
+        name: body.name,
+        revision: 1,
+        status: 'published',
+        publishedVersionId: '00000000-0000-4000-8000-000000000309',
+        ownerId,
+        workspaceId: wsHeader,
+        visibility: expectedVis,
+        catalogMetadata: body.catalogMetadata ?? { purpose: '战略汇报', style: '极简商务' },
+      })
+      return route.fulfill(
+        protocolResponse({
+          status: 202,
+          json: {
+            requestId: settledTaskId,
+            resourceId: createdTplId,
+            taskId: settledTaskId,
+            statusUrl: `/api/v1/tasks/${settledTaskId}`,
+            resourceUrl: `/api/v1/templates/${createdTplId}`,
+          },
+        })
+      )
+    }
+
+    if (path === '/templates' || path === '/public/templates') {
+      const q = (reqUrl.searchParams.get('query') ?? '').toLowerCase()
+      const items = templates.filter(
+        (t) =>
+          !q ||
+          t.name.toLowerCase().includes(q) ||
+          (t.catalogMetadata?.purpose ?? '').toLowerCase().includes(q)
+      )
+      return route.fulfill(
+        protocolResponse({
+          json: { items, nextCursor: null, totalCount: items.length, snapshotAt: draftNow },
+        })
+      )
+    }
+
+    if (/^\/templates\/[^/]+$/.test(path) && method === 'GET') {
+      return route.fulfill(protocolResponse({ json: templates[0], headers: { ETag: '"t1"' } }))
+    }
+
+    if (/^\/templates\/[^/]+\/catalog$/.test(path) && method === 'PUT') {
+      const body = route.request().postDataJSON() as { purpose: string; style: string }
+      templates[0]!.catalogMetadata = body
+      return route.fulfill(protocolResponse({ json: templates[0], headers: { ETag: '"t2"' } }))
+    }
+
+    if (/^\/(public\/)?template(-versions|s)\/[^/]+\/preview$/.test(path)) {
+      return route.fulfill(
+        protocolResponse({
+          status: 404,
+          json: {
+            code: 'NOT_FOUND',
+            message: 'No preview bundle',
+            requestId: 'r1',
+            retryable: false,
+          },
+        })
+      )
+    }
+
+    if (path === '/knowledge-bases') {
+      const scopedKbs = knowledgeBases.map((kb) => ({
+        ...kb,
+        workspaceId: wsHeader,
+        visibility: wsHeader ? ('workspace' as const) : ('private' as const),
+      }))
+      return route.fulfill(
+        protocolResponse({
+          json: {
+            items: scopedKbs,
+            nextCursor: null,
+            totalCount: scopedKbs.length,
+            snapshotAt: draftNow,
+          },
+        })
+      )
+    }
+
+    if (/^\/knowledge-bases\/[^/]+\/documents$/.test(path)) {
+      if (method === 'POST') {
+        const kbId = path.split('/')[2]!
+        const body = route.request().postDataJSON() as SourceInput
+        const errors = publicValidator.check('SourceInput', body)
+        if (errors.length) {
+          return rejectInvalid(`SourceInput schema failed: ${errors.join('; ')}`)
+        }
+        const createdDocId = '00000000-0000-4000-8000-000000000799'
+        const settledTaskId = '00000000-0000-4000-8000-000000000908'
+        sourceDocs.unshift({
+          id: createdDocId,
+          knowledgeBaseId: kbId,
+          title: body.title ?? '上传文档',
+          assetName: `${body.title ?? 'doc'}.md`,
+          fileType: 'md',
+          revision: 1,
+          status: 'available',
+          enabled: true,
+          currentVersionId: '00000000-0000-4000-8000-000000000809',
+          indexGeneration: 3,
+          activeTaskId: null,
+          updatedAt: draftNow,
+          permissionVersion: 1,
+          deletionRevision: 0,
+          excerptPolicy: null,
+          cleanupTaskId: null,
+        })
+        return route.fulfill(
+          protocolResponse({
+            status: 202,
+            json: {
+              requestId: settledTaskId,
+              resourceId: createdDocId,
+              taskId: settledTaskId,
+              statusUrl: `/api/v1/tasks/${settledTaskId}`,
+              resourceUrl: `/api/v1/knowledge-bases/${kbId}/documents`,
+            },
+          })
+        )
+      }
+      return route.fulfill(
+        protocolResponse({
+          json: {
+            items: sourceDocs,
+            nextCursor: null,
+            totalCount: sourceDocs.length,
+            snapshotAt: draftNow,
+          },
+        })
+      )
+    }
+
+    if (/^\/knowledge-bases\/[^/]+\/indexes$/.test(path)) {
+      return route.fulfill(
+        protocolResponse({
+          json: {
+            activeGeneration: 3,
+            items: kbIndexes,
+            nextCursor: null,
+            totalCount: kbIndexes.length,
+            snapshotAt: draftNow,
+          },
+        })
+      )
+    }
+
+    if (path === '/searches' && method === 'POST') {
+      const searchId = '00000000-0000-4000-8000-000000000881'
+      const searchTaskId = '00000000-0000-4000-8000-000000000909'
+      return route.fulfill(
+        protocolResponse({
+          status: 202,
+          json: {
+            requestId: searchId,
+            resourceId: searchId,
+            taskId: searchTaskId,
+            statusUrl: `/api/v1/tasks/${searchTaskId}`,
+            resourceUrl: `/api/v1/searches/${searchId}`,
+          },
+        })
+      )
+    }
+
+    if (/^\/searches\/[^/]+$/.test(path) && method === 'GET') {
+      return route.fulfill(
+        protocolResponse({
+          json: {
+            id: '00000000-0000-4000-8000-000000000881',
+            taskId: '00000000-0000-4000-8000-000000000909',
+            status: 'completed',
+            sourcePolicyVersion: 2,
+            hits: [
+              {
+                id: '00000000-0000-4000-8000-000000000882',
+                kind: 'source',
+                title: '2026 集团 AI 原生产品战略规划白皮书',
+                location: 'P4 · §2.1',
+                excerpt: '第四季度亚太区企业级订阅 ARR 同比增长 142%，核心续约率稳定于 124%。',
+                licenseStatus: 'verified',
+                sourceChunkId: '00000000-0000-4000-8000-000000000851',
+                generation: 3,
+                locationDetail: null,
+                licenseSnapshot: null,
+                autoUseEligible: true,
+                retrievalStages: ['lexical', 'vector', 'rerank'],
+                providerRequestId: null,
+                fetchedAt: draftNow,
+                permissionVersion: 1,
+              },
+            ],
+            warnings: [],
+            degradedStages: [],
+            aiInvocationIds: [],
+            executionSnapshot: {
+              deckId,
+              permissionVersion: 1,
+              retrieverVersion: 'v1',
+              configVersion: 1,
+              configHash: 'a'.repeat(64),
+              indexIds: [kbIndexes[0]!.id],
+              sourceVersionIds: [],
+              modelSnapshots: [],
+            },
+            outcome: 'matched',
+            failure: null,
+          },
+        })
+      )
+    }
+
+    if (path === '/tasks' && method === 'GET') {
+      const items = getTasks()
+      return route.fulfill(
+        protocolResponse({
+          json: { items, nextCursor: null, totalCount: items.length, snapshotAt: draftNow },
+        })
+      )
+    }
+
+    if (/^\/tasks\/[^/]+$/.test(path) && method === 'GET') {
+      const requestedId = path.split('/').pop()!
+      if (
+        requestedId === '00000000-0000-4000-8000-000000000908' ||
+        requestedId === '00000000-0000-4000-8000-000000000919'
+      ) {
+        const isImportedAgent = requestedId === '00000000-0000-4000-8000-000000000919'
+        return route.fulfill(
+          protocolResponse({
+            json: {
+              ...baseTask,
+              id: requestedId,
+              revision: 2,
+              capability: isImportedAgent ? 'agent.execute' : 'authoring.revise',
+              state: 'succeeded',
+              deckId: isImportedAgent ? importedDeckId : deckId,
+              ownerId,
+              workspaceId: wsHeader,
+              waitReason: null,
+              allowedActions: [],
+            },
+            headers: { ETag: '"tk-settled"' },
+          })
+        )
+      }
+      return route.fulfill(protocolResponse({ json: getTasks()[0], headers: { ETag: '"tk1"' } }))
+    }
+
+    if (/^\/tasks\/[^/]+\/controls$/.test(path) && method === 'POST') {
+      const body = route.request().postDataJSON() as {
+        commandId: string
+        action: Task['allowedActions'][number]
+      }
+      if (body.action === 'pause') taskState = 'paused'
+      if (body.action === 'resume') taskState = 'running'
+      return route.fulfill(
+        protocolResponse({
+          json: {
+            id: body.commandId,
+            taskId: '00000000-0000-4000-8000-000000000901',
+            action: body.action,
+            status: 'accepted',
+            taskState,
+            taskRevision: 3,
+            reason: null,
+          },
+        })
+      )
+    }
+
+    if (/^\/tasks\/[^/]+\/steps$/.test(path)) {
+      return route.fulfill(
+        protocolResponse({
+          json: { items: taskSteps, nextCursor: null, totalCount: 1, snapshotAt: draftNow },
+        })
+      )
+    }
+
+    if (path === '/schedules' && method === 'GET') {
+      return route.fulfill(
+        protocolResponse({
+          json: {
+            items: schedules,
+            nextCursor: null,
+            totalCount: schedules.length,
+            snapshotAt: draftNow,
+          },
+        })
+      )
+    }
+
+    if (path === '/schedules' && method === 'POST') {
+      const body = route.request().postDataJSON() as {
+        name: string
+        cron: string
+        timezone: string
+        payload: Schedule['payload']
+      }
+      const created: Schedule = {
+        ...schedules[0]!,
+        id: '00000000-0000-4000-8000-000000000952',
+        name: body.name,
+        cron: body.cron,
+        timezone: body.timezone,
+        payload: body.payload,
+      }
+      schedules.unshift(created)
+      return route.fulfill(protocolResponse({ json: created }))
+    }
+
+    if (path === '/exports' && method === 'GET') {
+      return route.fulfill(
+        protocolResponse({
+          json: {
+            items: exportsItems,
+            nextCursor: null,
+            totalCount: exportsItems.length,
+            snapshotAt: draftNow,
+          },
+        })
+      )
+    }
+
+    if (path === '/ai/features') {
+      return route.fulfill(protocolResponse({ json: { items: aiFeatures } }))
+    }
+
+    if (path === '/ai/models') {
+      return route.fulfill(
+        protocolResponse({
+          json: { items: aiModels, nextCursor: null, totalCount: 1, snapshotAt: draftNow },
+        })
+      )
+    }
+
+    if (path === '/ai/call-logs') {
+      return route.fulfill(
+        protocolResponse({
+          json: { items: callLogs, nextCursor: null, totalCount: 1, snapshotAt: draftNow },
+        })
+      )
+    }
+
+    if (path === '/agent/policy') {
+      return route.fulfill(protocolResponse({ json: agentPolicy, headers: { ETag: '"ap1"' } }))
+    }
+
+    if (path === '/search/providers/brave') {
+      return route.fulfill(
+        protocolResponse({
+          json: {
+            provider: 'brave',
+            enabled: true,
+            configured: true,
+            hint: 'BSA-...92K',
+            revision: 1,
+            updatedAt: draftNow,
+          },
+          headers: { ETag: '"br1"' },
+        })
+      )
+    }
+
+    if (path === '/platform/users' && method === 'GET') {
+      return route.fulfill(
+        protocolResponse({
+          json: {
+            items: [
+              {
+                id: ownerId,
+                displayName: '林知微',
+                status: 'active',
+                revision: 1,
+                authorizationRevision: 1,
+                platformActions: ['platform.admin', 'user.manage', 'role.manage', 'runtime.read'],
+                roleIds: ['00000000-0000-4000-8000-000000000991'],
+              },
+              {
+                id: '00000000-0000-4000-8000-000000000995',
+                displayName: '周沐白（视觉设计师）',
+                status: 'active',
+                revision: 1,
+                authorizationRevision: 1,
+                platformActions: [],
+                roleIds: ['00000000-0000-4000-8000-000000000992'],
+              },
+            ],
+            nextCursor: null,
+            totalCount: 2,
+            snapshotAt: draftNow,
+          },
+        })
+      )
+    }
+
+    if (path === '/roles' && method === 'GET') {
+      return route.fulfill(
+        protocolResponse({
+          json: {
+            items: [
+              {
+                id: '00000000-0000-4000-8000-000000000991',
+                code: 'workspace.owner',
+                name: '空间首席架构师',
+                scope: 'business',
+                system: false,
+                revision: 2,
+                permissionIds: [
+                  '00000000-0000-4000-8000-000000000981',
+                  '00000000-0000-4000-8000-000000000982',
+                ],
+              },
+              {
+                id: '00000000-0000-4000-8000-000000000992',
+                code: 'platform.super_admin',
+                name: '平台超级管理员',
+                scope: 'platform',
+                system: true,
+                revision: 1,
+                permissionIds: ['00000000-0000-4000-8000-000000000983'],
+              },
+            ],
+            nextCursor: null,
+            totalCount: 2,
+          },
+        })
+      )
+    }
+
+    if (path === '/permissions' && method === 'GET') {
+      return route.fulfill(
+        protocolResponse({
+          json: {
+            items: [
+              {
+                id: '00000000-0000-4000-8000-000000000981',
+                code: 'deck.manage',
+                name: '演示文稿全生命周期管理',
+                scope: 'business',
+                description: '创建、重命名、复制、归档、移入回收站与版本恢复',
+              },
+              {
+                id: '00000000-0000-4000-8000-000000000982',
+                code: 'knowledge.manage',
+                name: '知识库原件与混合向量索引管理',
+                scope: 'business',
+                description: '上传多格式原件、调整启用状态及触发向量索引重建',
+              },
+              {
+                id: '00000000-0000-4000-8000-000000000984',
+                code: 'template.manage',
+                name: '品牌母版导入与发布管理',
+                scope: 'business',
+                description: '导入 PPTX 母版、维护用途与视觉风格编目及上下架',
+              },
+              {
+                id: '00000000-0000-4000-8000-000000000983',
+                code: 'platform.admin',
+                name: '平台全局治理',
+                scope: 'platform',
+                description: '管理系统账号、安全策略与核心运行队列配置',
+              },
+            ],
+            nextCursor: null,
+            totalCount: 4,
+          },
+        })
+      )
+    }
+
+    if (path === '/runtime/status') {
+      return route.fulfill(
+        protocolResponse({
+          json: {
+            api: 'healthy',
+            worker: 'healthy',
+            database: 'healthy',
+            queue: 'healthy',
+            minio: 'healthy',
+          },
+        })
+      )
+    }
+
+    if (path === '/queues') {
+      return route.fulfill(
+        protocolResponse({
+          json: {
+            items: [
+              {
+                id: 'ppt-authoring',
+                revision: 1,
+                state: 'running',
+                waitingJobs: 1,
+                activeJobs: 2,
+                runningTasks: 2,
+                oldestWaitingSeconds: 3,
+                runtimeConfigId: '00000000-0000-4000-8000-000000000975',
+              },
+              {
+                id: 'source-indexing',
+                revision: 1,
+                state: 'running',
+                waitingJobs: 0,
+                activeJobs: 1,
+                runningTasks: 1,
+                oldestWaitingSeconds: 0,
+                runtimeConfigId: '00000000-0000-4000-8000-000000000976',
+              },
+            ],
+            nextCursor: null,
+            totalCount: 2,
+            snapshotAt: draftNow,
+          },
+        })
+      )
+    }
+
+    if (path === '/retention-setting') {
+      return route.fulfill(
+        protocolResponse({
+          json: {
+            revision: 1,
+            values: {
+              trashDays: 30,
+              temporaryHours: 24,
+              failedArtifactDays: 7,
+              taskDays: 30,
+              callDays: 30,
+            },
+          },
+          headers: { ETag: '"ret1"' },
+        })
+      )
+    }
+
+    return route.fulfill(
+      protocolResponse({
+        json: { items: [], nextCursor: null, totalCount: 0, snapshotAt: draftNow },
+      })
+    )
+  })
+}
+
+test('verifies guest showcase, starter chip ripple, login modal, and local 16:9 canvas', async ({
+  page,
+}) => {
+  mkdirSync(screenDir, { recursive: true })
+  await installWorkflowFixtures(page, { guest: true })
+  await page.setViewportSize({ width: 1440, height: 980 })
+  await page.goto('/#/')
+
+  await expect(page.getByText('精选演示样稿（免登录可直接打开体验）')).toBeVisible()
+
+  // Click Starter Inspiration Chip -> populates AI Composer
+  await page.getByRole('button', { name: /2026 Q4 经营战略复盘汇报/ }).click()
+  const composerInput = page.getByPlaceholder(/输入演示主题/)
+  await expect(composerInput).toHaveValue(/2026 Q4 经营战略复盘/)
+
+  // Trigger Aurora Login Modal by submitting prompt while guest
+  await page.getByRole('button', { name: /开始 AI 创作/ }).click()
+  await expect(page.getByRole('dialog', { name: '登录页序流光工作室' })).toBeVisible()
+  await page.waitForTimeout(300)
+  await page.screenshot({ path: resolve(screenDir, '11-guest-and-login-modal.png') })
+  await page.keyboard.press('Escape')
+
+  // Open Blank 16:9 Local Canvas without requiring sign-in
+  await page.getByRole('button', { name: /空白 16:9 演示画布/ }).click()
+  await expect(page.getByText('本地画布')).toBeVisible()
+  await expect(page.getByRole('button', { name: '返回主页' })).toBeVisible()
+})
+
+test('verifies SlideEditorStudio 4-tab AI drawer, Templates, Knowledge recall, Tasks, Schedules, Exports & Settings sub-panes', async ({
+  page,
+}) => {
+  mkdirSync(screenDir, { recursive: true })
+  await installWorkflowFixtures(page)
+  await page.setViewportSize({ width: 1440, height: 980 })
+  await page.goto('/#/decks')
+
+  // 1. Open Cloud Deck -> SlideEditorStudio 4-Tab AI Drawer
+  await page.getByRole('button', { name: '2026 集团 AI 原生战略与经营路线图', exact: true }).click()
+  await expect(page.getByText('AI 创作与审校工作台')).toBeVisible()
+
+  // Switch to Outline tab -> add page & save
+  await page.getByRole('button', { name: '大纲简报' }).click()
+  await expect(page.getByText('创作简报 (Brief)')).toBeVisible()
+  await page.getByRole('button', { name: '加页' }).click()
+  await page.getByRole('button', { name: '保存大纲' }).click()
+  await expect(page.getByText('大纲已保存')).toBeVisible()
+
+  // Switch to Citations & Quality Check tab
+  await page.getByRole('button', { name: '溯源质检' }).click()
+  await expect(page.getByText(/ARR 同比增长 142%/)).toBeVisible()
+  await expect(page.getByText(/净金额留存率/)).toBeVisible()
+
+  // Switch to Versions tab & create snapshot
+  await page.getByRole('button', { name: '历史版本' }).click()
+  await expect(page.getByText('v2', { exact: true })).toBeVisible()
+  await page.getByRole('button', { name: '新建快照' }).click()
+  await expect(page.getByText('v3', { exact: true })).toBeVisible()
+  await page.waitForTimeout(350)
+  await page.screenshot({ path: resolve(screenDir, '08-slide-editor-studio.png') })
+
+  // Switch Slide Editor into Cosmos Obsidian Dark Mode + Fused Design Inspector
+  await page.getByRole('button', { name: '版式属性' }).click()
+  await page.getByRole('button', { name: '切换暗色模式' }).click()
+  await page.waitForTimeout(450)
+  await page.screenshot({ path: resolve(screenDir, '13-slide-editor-dark-design.png') })
+  await page.getByRole('button', { name: '切换浅色模式' }).click()
+  await page.waitForTimeout(350)
+
+  // Return to Studio Home & capture Command Palette (Ctrl+K)
+  await page.getByRole('button', { name: '返回主页' }).click()
+  await page.keyboard.press('Control+k')
+  await expect(page.getByRole('dialog', { name: '全局命令与跳转面板' })).toBeVisible()
+  await page.waitForTimeout(300)
+  await page.screenshot({ path: resolve(screenDir, '12-command-palette.png') })
+  await page.keyboard.press('Escape')
+
+  // 2. Templates Gallery -> Style Filter + Detail Modal + Use Template
+  await page.getByRole('button', { name: '模板画廊', exact: true }).click()
+  await expect(page.getByRole('heading', { name: '精品 16:9 版式模板画廊' })).toBeVisible()
+  await page.waitForTimeout(450)
+  await page.screenshot({ path: resolve(screenDir, '09-templates-gallery.png') })
+
+  await page.getByRole('button', { name: '深海青 · 董事会高管战略汇报母版', exact: true }).click()
+  const tplModal = page.getByRole('dialog', { name: '深海青 · 董事会高管战略汇报母版' })
+  await expect(tplModal).toBeVisible()
+  await tplModal.getByRole('button', { name: '选用此模板起稿' }).click()
+  await expect(
+    page.getByRole('heading', { name: '将构想、研报与私有知识，雕琢为专业演示文稿' })
+  ).toBeVisible()
+  await expect(page.getByText('深海青 · 董事会高管战略汇报母版').first()).toBeVisible()
+
+  // 3. Knowledge Base -> Index & Grounded Retrieval Testbench
+  await page.getByRole('button', { name: '知识库', exact: true }).click()
+  await page
+    .getByRole('button', { name: /管理文档/ })
+    .first()
+    .click()
+  await page.getByRole('button', { name: '索引与检索测试' }).click()
+  await expect(page.getByText('Generation #3')).toBeVisible()
+  await page.getByPlaceholder(/输入需要核验的业务问题/).fill('Q4 ARR 增长率')
+  await page.getByRole('button', { name: '执行召回测试' }).click()
+  await expect(page.getByText(/企业级订阅 ARR 同比增长 142%/)).toBeVisible()
+  await page.waitForTimeout(350)
+  await page.screenshot({ path: resolve(screenDir, '14-knowledge-retrieval-testbench.png') })
+
+  // 4. Tasks & Schedules -> Capture Progress Bar, Pause Task, Create Recurring Schedule
+  await page.getByRole('button', { name: '任务与定时', exact: true }).click()
+  await expect(page.getByText('正在合成第 4/10 页图表排版')).toBeVisible()
+  await page.waitForTimeout(350)
+  await page.screenshot({ path: resolve(screenDir, '16-tasks-queue-progress.png') })
+  await page.getByRole('button', { name: '暂停', exact: true }).click()
+  await expect(page.getByText('paused')).toBeVisible()
+
+  await page.getByRole('button', { name: '定时规则' }).click()
+  await page.getByRole('button', { name: '新建定时规则' }).click()
+  const schedDialog = page.getByRole('dialog', { name: '新建定时自动化规则' })
+  await schedDialog.getByPlaceholder(/每周一晨会/).fill('每月度董事会指标复核')
+  await schedDialog.getByRole('button', { name: '保存并启用' }).click()
+  await expect(page.getByText('每月度董事会指标复核')).toBeVisible()
+  await page.waitForTimeout(350)
+  await page.screenshot({ path: resolve(screenDir, '10-tasks-and-schedules.png') })
+
+  // 5. Exports Center -> Verify Published PPTX Table & OOXML Pipeline Banner
+  await page.getByRole('button', { name: '导出中心', exact: true }).click()
+  await expect(page.getByText('2026-AI-Strategy-Roadmap.pptx')).toBeVisible()
+  await page.waitForTimeout(350)
+  await page.screenshot({ path: resolve(screenDir, '15-exports-center.png') })
+
+  // 6. All Remaining Settings Sub-Panes (Default Models, Call Activity, Policies, Profile, Users, Roles, Runtime)
+  await page.keyboard.press('Control+,')
+  const settingsDialog = page.getByRole('dialog', { name: /设置与 AI 模型中心/ })
+  await settingsDialog.getByRole('button', { name: '默认功能模型' }).click()
+  await expect(settingsDialog.getByText('幻灯片创作与改稿 Agent')).toBeVisible()
+  await page.waitForTimeout(300)
+  await page.screenshot({ path: resolve(screenDir, '17-settings-default-models.png') })
+
+  await settingsDialog.getByRole('button', { name: '调用监控' }).click()
+  await expect(settingsDialog.getByText('840 ms').first()).toBeVisible()
+  await page.waitForTimeout(300)
+  await page.screenshot({ path: resolve(screenDir, '18-settings-call-activity.png') })
+
+  await settingsDialog.getByRole('button', { name: '配额与策略' }).click()
+  await expect(settingsDialog.getByText('Brave Search API')).toBeVisible()
+
+  await settingsDialog.getByRole('button', { name: '偏好与个人安全' }).click()
+  await expect(settingsDialog.getByText('浅瓷极光（浅色模式）')).toBeVisible()
+  await page.waitForTimeout(300)
+  await page.screenshot({ path: resolve(screenDir, '19-settings-profile-theme-cards.png') })
+
+  await settingsDialog.getByRole('button', { name: '系统账号' }).click()
+  await expect(settingsDialog.getByText('周沐白（视觉设计师）')).toBeVisible()
+
+  await settingsDialog.getByRole('button', { name: '角色与权限' }).click()
+  await expect(settingsDialog.getByText('演示文稿全生命周期管理')).toBeVisible()
+  await page.waitForTimeout(300)
+  await page.screenshot({ path: resolve(screenDir, '20-settings-rbac-matrix.png') })
+
+  await settingsDialog.getByRole('button', { name: '运行与队列' }).click()
+  await expect(settingsDialog.getByText('ppt-authoring')).toBeVisible()
+  await expect(settingsDialog.getByText('回收站与运行日志保留期限')).toBeVisible()
+})
+
+test('导入本地 PPTX 自动升级为云端文稿并支持 AI 提案精修画布，返回主页与浏览器后退均无残留', async ({
+  page,
+}) => {
+  const pageErrors: string[] = []
+  page.on('pageerror', (err) => pageErrors.push(err.message))
+
+  await installWorkflowFixtures(page)
+  await page.setViewportSize({ width: 1440, height: 920 })
+  await page.goto('/#/home')
+
+  await expect(
+    page.getByRole('heading', { name: '将构想、研报与私有知识，雕琢为专业演示文稿' })
+  ).toBeVisible()
+
+  // 使用 pptxgenjs 动态构建一份包含 2 页标题、图形与要点的真实本地 PPTX 文件
+  const pptx = new PptxGenJS()
+  pptx.layout = 'LAYOUT_16x9'
+  const slide1 = pptx.addSlide()
+  slide1.background = { color: 'F8FAFC' }
+  slide1.addText('人工智能原生产品战略全景', {
+    x: 0.8,
+    y: 1.4,
+    w: 8.4,
+    h: 0.9,
+    fontSize: 32,
+    bold: true,
+    color: '0F172A',
+  })
+  slide1.addText('2026 核心模型路由 · 混合检索与原生幻灯片精修', {
+    x: 0.8,
+    y: 2.5,
+    w: 8.0,
+    h: 0.6,
+    fontSize: 16,
+    color: '0D9488',
+  })
+  const slide2 = pptx.addSlide()
+  slide2.background = { color: 'FFFFFF' }
+  slide2.addText('第二页：关键业务指标与落地路线图', {
+    x: 0.8,
+    y: 0.8,
+    w: 8.4,
+    h: 0.7,
+    fontSize: 24,
+    bold: true,
+    color: '0F172A',
+  })
+  const rawBuffer = (await pptx.write({ outputType: 'nodebuffer' })) as Buffer
+
+  // 触发导入本地 PPTX
+  const fileInput = page.locator('input[type="file"][accept=".pptx"]')
+  await fileInput.setInputFiles({
+    name: '人工智能.pptx',
+    mimeType: 'application/vnd.openxmlformats-officedocument.presentationml.presentation',
+    buffer: rawBuffer,
+  })
+
+  // 验证全屏编辑器挂载、自动静默升级为云端文稿（云端同步 · v0），且 AI 协作台立即可用
+  await expect(page.getByRole('button', { name: '返回主页' })).toBeVisible()
+  await expect(page.getByRole('button', { name: 'AI 协作台' })).toBeVisible()
+  await expect(page.getByText('云端同步 · v0')).toBeVisible({ timeout: 10000 })
+  await expect(page.getByRole('complementary', { name: '主导航栏' })).toHaveCount(0)
+  await expect(page.getByRole('region', { name: '幻灯片编辑画布' })).toBeVisible()
+  await expect(page.locator('.pptist-editor .viewport-wrapper')).toBeVisible()
+  await expect(page.getByText('人工智能原生产品战略全景').first()).toBeVisible()
+  await expect(page.getByText('第二页：关键业务指标与落地路线图').first()).toBeVisible()
+
+  // 切换至版式属性验证 PPTist 原生检查器挂载正常，再切回 AI 协作台执行针对第 1 页的 AI 修改
+  await page.getByRole('button', { name: '版式属性', exact: true }).first().click()
+  await expect(page.locator('#studio-pptist-inspector')).toContainText(/选择一个对象|背景填充/)
+  await page.getByRole('button', { name: 'AI 协作台', exact: true }).click()
+
+  await page.getByRole('button', { name: '当前第 1 页' }).click()
+  await page
+    .getByPlaceholder(/输入针对当前页或整稿的 AI 编辑指令/)
+    .fill('请将第一页主标题精修为战略发布口径')
+  await page.getByRole('button', { name: '发送指令' }).click()
+
+  // 验证 AI 回复与提案卡片出现，点击「应用修改到画布」前必须确认手动修改
+  await expect(page.getByText('AI 已将第 1 页标题精修为战略发布口径')).toBeVisible()
+  const edits: ManualDocumentOperationInput[] = []
+  let applied = 0
+  await page.route('**/decks/*/operations', (route) => {
+    edits.push(route.request().postDataJSON())
+    if (edits.length === 1)
+      return route.fulfill(
+        protocolResponse({
+          status: 503,
+          json: { code: 'UNAVAILABLE', message: '暂时无法保存备注' },
+        })
+      )
+    return route.fallback()
+  })
+  await page.route('**/document-operations/*', (route) =>
+    route.fulfill(protocolResponse({ status: 404, json: { code: 'NOT_FOUND', message: '无回执' } }))
+  )
+  await page.route('**/proposal/applications', (route) => {
+    applied++
+    return route.fallback()
+  })
+  const remark = page.locator('.center-bottom .ProseMirror[contenteditable="true"]')
+  await remark.fill('手动修改的备注')
+  const apply = page.getByRole('button', { name: '应用修改到画布' })
+  await apply.click()
+  await expect(page.getByText('暂时无法保存备注').first()).toBeVisible()
+  expect(applied).toBe(0)
+  await expect(remark).toContainText('手动修改的备注')
+  await page.reload()
+  await expect(remark).toContainText('手动修改的备注')
+  await apply.click()
+  await expect(page.getByText('云端同步 · v2')).toBeVisible()
+  expect(edits).toHaveLength(2)
+  expect(edits[0]).toEqual(edits[1])
+  expect(applied).toBe(1)
+  await expect(remark).toContainText('手动修改的备注')
+  await expect(page.getByText('2026 人工智能原生产品战略全景（AI 精修版）').first()).toBeVisible()
+
+  mkdirSync(screenDir, { recursive: true })
+  await page.waitForTimeout(350)
+  await page.screenshot({ path: resolve(screenDir, '21-local-pptx-imported-canvas.png') })
+
+  // 1) 点击顶栏「返回主页」：立即卸载全屏画布并回到创作主页
+  await page.getByRole('button', { name: '返回主页' }).click()
+  await expect(
+    page.getByRole('heading', { name: '将构想、研报与私有知识，雕琢为专业演示文稿' })
+  ).toBeVisible()
+  await expect(page.getByRole('complementary', { name: '主导航栏' })).toBeVisible()
+  await expect(page.getByText('云端同步 · v2')).toHaveCount(0)
+
+  // 2) 浏览器「后退」与「前进」路由恢复均无报错或空白残留
+  await page.goBack()
+  await expect(page.locator('.pptist-editor .viewport-wrapper')).toBeVisible()
+  await page.goBack()
+  await expect(
+    page.getByRole('heading', { name: '将构想、研报与私有知识，雕琢为专业演示文稿' })
+  ).toBeVisible()
+
+  expect(pageErrors).toEqual([])
+})
+
+test('团队工作空间下导入 PPTX 母版与上传 Markdown 知识库原件严格通过 OpenAPI 与作用域契约校验', async ({
+  page,
+}) => {
+  const teamWsId = '00000000-0000-4000-8000-000000000011'
+  const pageErrors: string[] = []
+  page.on('pageerror', (err) => pageErrors.push(err.message))
+
+  await installWorkflowFixtures(page, { teamWorkspaceId: teamWsId })
+  await page.setViewportSize({ width: 1440, height: 940 })
+  await page.goto('/#/templates')
+
+  // 切换左侧全局空间归属至团队空间「11」
+  await page.getByRole('button', { name: '切换工作空间' }).click()
+  await page.getByRole('menuitem', { name: /11/ }).click()
+
+  // 构建真实 PPTX 母版文件并在团队空间下导入（验证 visibility: 'workspace' + workspaceId + verifying 轮询）
+  const tplPptx = new PptxGenJS()
+  tplPptx.layout = 'LAYOUT_16x9'
+  const s = tplPptx.addSlide()
+  s.addText('集团战略母版封面', { x: 1, y: 1.5, w: 8, h: 1, fontSize: 28 })
+  const tplBuffer = (await tplPptx.write({ outputType: 'nodebuffer' })) as Buffer
+
+  await page.getByRole('button', { name: '导入 PPTX 母版' }).click()
+  const importDialog = page.getByRole('dialog', { name: '导入 16:9 PPTX 版式母版' })
+  await expect(importDialog).toBeVisible()
+  await importDialog.locator('input[type="file"][accept=".pptx"]').setInputFiles({
+    name: '团队战略母版-2026.pptx',
+    mimeType: 'application/vnd.openxmlformats-officedocument.presentationml.presentation',
+    buffer: tplBuffer,
+  })
+  await importDialog.getByRole('button', { name: '上传并解析' }).click()
+
+  await expect(importDialog).toHaveCount(0)
+  await expect(page.getByText('团队战略母版-2026').first()).toBeVisible()
+
+  // 导航至知识库，进入文档工作台，上传浏览器空 MIME 的 .md 文档（验证 resolveSourceMime -> text/markdown 及团队作用域对齐）
+  await page.getByRole('button', { name: '知识库' }).click()
+  await page.getByRole('button', { name: '管理文档 →' }).first().click()
+
+  const mdInput = page.locator('input[type="file"][accept*=".md"]')
+  await mdInput.setInputFiles({
+    name: '2026-架构治理规范.md',
+    mimeType: '',
+    buffer: Buffer.from('# 2026 架构治理规范\n\n- 前后端契约 100% 对齐。\n', 'utf8'),
+  })
+
+  await expect(page.getByText('2026-架构治理规范', { exact: true })).toBeVisible()
+  expect(pageErrors).toEqual([])
+})
+
+test('会话恢复后仅打开当前账号的本地草稿', async ({ page }) => {
+  await installWorkflowFixtures(page)
+  await page.goto('/')
+  await expect(page.getByRole('heading', { name: /将构想/ })).toBeVisible()
+  const draft = {
+    title: '登录用户草稿',
+    document: blankLocalPptistDocument('登录用户草稿'),
+    ownerId: draftIds.deck,
+    savedAt: Date.now(),
+  }
+  await page.evaluate((draft) => {
+    sessionStorage.setItem('aippt.local-canvas.v1', JSON.stringify(draft))
+    history.replaceState(null, '', '#/editor?local=1')
+  }, draft)
+  await page.reload()
+  await expect(page.getByText('登录用户草稿').first()).toBeVisible()
+  await page.evaluate(
+    (draft) =>
+      sessionStorage.setItem(
+        'aippt.local-canvas.v1',
+        JSON.stringify({ ...draft, ownerId: 'other' })
+      ),
+    draft
+  )
+  await page.reload()
+  await expect(page.getByRole('heading', { name: /将构想/ })).toBeVisible()
+  await expect(page.getByText('登录用户草稿')).toHaveCount(0)
+})
+
+test('加载失败不挂载空白画布，键盘重试后显示原文，缺少导出权限时禁用发布', async ({
+  page,
+}, info) => {
+  await installWorkflowFixtures(page)
+  const { workspace } = browserExportFixture()
+  workspace.activeTaskIds = []
+  let failed = true
+  await page.route('**/decks/*/workspace', (route) =>
+    route.fulfill(
+      protocolResponse(
+        failed
+          ? { status: 503, json: { code: 'UNAVAILABLE', message: '读取云端文稿失败，请重试。' } }
+          : { json: workspace }
+      )
+    )
+  )
+  await page.goto('/#/editor?deck=' + workspace.deck.id)
+  const retry = page.getByRole('button', { name: '重新加载' })
+  await expect(retry).toBeVisible()
+  await expect(page.locator('.cloud-pptist .pptist-editor')).toHaveCount(0)
+  await expect(page.getByRole('button', { name: '保存快照' })).toBeDisabled()
+  await retry.focus()
+  for (const [width, height] of [
+    [1440, 800],
+    [1440, 1000],
+    [1920, 1000],
+    [2560, 1000],
+  ]) {
+    await page.setViewportSize({ width, height })
+    await expect(retry).toBeInViewport()
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
+    await page.screenshot({ path: info.outputPath(`load-retry-${width}-${height}.png`) })
+  }
+  failed = false
+  await retry.press('Enter')
+  await expect(page.getByText('固定版本中文标题').first()).toBeVisible()
+  await expect(page.getByRole('button', { name: '导出 PPTX' })).toBeDisabled()
+})
+
+test('云端导出以固定版本生成 PPTX，上传发布后凭票下载同一文件', async ({ page }) => {
+  await installWorkflowFixtures(page, { canExport: true })
+  const { workspace, version, accepted, run, upload } = browserExportFixture()
+  workspace.activeTaskIds = []
+  let bytes: Buffer | undefined
+  let digest = ''
+  const steps: string[] = []
+  await page.route('**/api/v1/**', async (route) => {
+    const req = route.request()
+    const path = new URL(req.url()).pathname.replace('/api/v1', '')
+    const send = (json: unknown) => route.fulfill(protocolResponse({ json }))
+    if (path.endsWith('/workspace')) return send(workspace)
+    if (path === '/deck-versions/' + version.id) return send(version)
+    if (path === '/decks/' + workspace.deck.id + '/exports') {
+      expect(req.postDataJSON()).toEqual({ deckVersionId: version.id })
+      steps.push('create')
+      return send(accepted)
+    }
+    if (path === '/exports/' + run.id) return send(run)
+    if (path === '/uploads') {
+      const input = req.postDataJSON() as UploadInput
+      expect(publicValidator.check('UploadInput', input)).toEqual([])
+      expect(input.exportId).toBe(run.id)
+      digest = input.sha256
+      upload.parts = [
+        {
+          partNumber: 1,
+          offsetBytes: 0,
+          lengthBytes: input.sizeBytes,
+          url: new URL('/part', page.url()).href,
+        },
+      ]
+      return send(upload)
+    }
+    if (path === '/uploads/' + upload.id) return send(upload)
+    if (path === '/uploads/' + upload.id + '/completion') {
+      expect(createHash('sha256').update(bytes!).digest('hex')).toBe(digest)
+      upload.status = 'ready'
+      upload.assetId = upload.id
+      upload.actualSha256 = digest
+      return send({
+        requestId: upload.id,
+        resourceId: upload.id,
+        taskId: upload.id,
+        statusUrl: '/api/v1/tasks/' + upload.id,
+        resourceUrl: '/api/v1/uploads/' + upload.id,
+      })
+    }
+    if (path === '/exports/' + run.id + '/completion') {
+      expect(req.postDataJSON()).toMatchObject({ fileSha256: digest, sourceSha256: version.sha256 })
+      run.state = 'completed'
+      run.phase = 'complete'
+      run.manifest = { input: run.inputSnapshot!, finalAssetId: upload.id, finalSha256: digest }
+      run.downloadEligible = true
+      steps.push('published')
+      return route.fulfill(
+        protocolResponse({ status: 503, json: { code: 'UNAVAILABLE', message: '发布回执丢失' } })
+      )
+    }
+    if (path === '/exports/' + run.id + '/download') {
+      steps.push('ticket')
+      return send({
+        url: new URL('/published', page.url()).href,
+        assetId: upload.id,
+        sha256: digest,
+        expiresAt: draftNow,
+        filename: 'cloud.pptx',
+        deckVersionId: version.id,
+      })
+    }
+    return route.fallback()
+  })
+  await page.route('**/part', (route) => {
+    steps.push('put')
+    bytes = route.request().postDataBuffer()!
+    expect(bytes.subarray(0, 2).toString()).toBe('PK')
+    return route.fulfill({ headers: { etag: 'part-1' }, body: '' })
+  })
+  await page.route('**/published', (route) => route.fulfill({ body: bytes! }))
+  await page.goto('/#/editor?deck=' + workspace.deck.id)
+  await expect(page.getByText('固定版本中文标题').first()).toBeVisible()
+  await page.getByRole('button', { name: '导出 PPTX' }).click()
+  await expect(page.getByText('发布回执丢失')).toBeVisible()
+  await page.reload()
+  await expect(page.getByText('固定版本中文标题').first()).toBeVisible()
+  const download = page.waitForEvent('download', { timeout: 15000 })
+  await page.getByRole('button', { name: '导出 PPTX' }).click()
+  expect((await download).suggestedFilename()).toBe('cloud.pptx')
+  expect(steps).toEqual(['create', 'put', 'published', 'ticket'])
+})
+
+test('页面候选上传中断后可重试同一预览和上传请求', async ({ page }, info) => {
+  const { workspace, task, envelope } = draftFixture()
+  await installWorkflowFixtures(page)
+  const keys: string[] = []
+  await page.route('**/api/v1/**', async (route) => {
+    const req = route.request()
+    const path = new URL(req.url()).pathname.replace('/api/v1', '')
+    const send = (json: unknown) => route.fulfill(protocolResponse({ json }))
+    if (path.endsWith('/workspace')) return send(workspace)
+    if (path === '/tasks/' + task.id) return send(task)
+    if (path.endsWith('/steps'))
+      return send({
+        items: [
+          {
+            id: draftIds.step,
+            taskId: task.id,
+            stepKey: 'execute',
+            stepGeneration: 1,
+            handlerVersion: 'agent-execute-v2',
+            inputHash: envelope.draft.inputHash,
+            state: 'waiting',
+            waitReason: 'frontend_conversion',
+            executionEpoch: 1,
+            nextAttemptAt: null,
+            checkpoint: null,
+            artifactIds: [],
+            operationId: null,
+            invocationIds: [],
+            error: null,
+            updatedAt: draftNow,
+            planVersion: 1,
+          },
+        ],
+        nextCursor: null,
+        totalCount: 1,
+        snapshotAt: draftNow,
+      })
+    if (path.endsWith('/page-draft')) return send(envelope)
+    if (path === '/uploads') {
+      keys.push(req.headers()['idempotency-key']!)
+      if (keys.length === 1)
+        return route.fulfill(
+          protocolResponse({ status: 503, json: { code: 'BUSY', message: '暂时无法上传页面预览' } })
+        )
+    }
+    if (path.endsWith('/page-candidates')) {
+      expect(publicValidator.check('SubmitPageCandidate', req.postDataJSON())).toEqual([])
+      envelope.receipt = {
+        ...envelope.receipt,
+        state: 'adopted',
+        candidateId: draftIds.shape,
+        candidateSha256: 'a'.repeat(64),
+        operationId: draftIds.shape,
+        contentRevision: 2,
+        proposalMessageId: draftIds.shape,
+      }
+      expect(publicValidator.check('PageCandidateReceipt', envelope.receipt)).toEqual([])
+      return send(envelope.receipt)
+    }
+    return route.fallback()
+  })
+  await page.goto('/#/editor?deck=' + workspace.deck.id)
+  const retry = page.getByRole('button', { name: '重试提交' })
+  await expect(retry).toBeVisible({ timeout: 10000 })
+  await page.screenshot({ path: info.outputPath('candidate-retry.png') })
+  await retry.click()
+  await expect(page.getByText('页面已自动写入演示画布')).toBeVisible({ timeout: 10000 })
+  expect(keys).toHaveLength(2)
+  expect(keys[0]).toBe(keys[1])
+})

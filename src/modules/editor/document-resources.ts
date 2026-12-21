@@ -34,7 +34,7 @@ export async function loadDocumentResources(
   }
   const [fontResult, imageResult] = await Promise.allSettled([
     loadDocumentFonts(model, valid, (drop) => fonts.push(drop), options.workspaceId),
-    loadEditorImages(model, valid, (url) => urls.push(url), options.images),
+    loadEditorImages(model, valid, (url) => urls.push(url), options.images, options.workspaceId),
   ])
   if (fontResult.status === 'rejected' || imageResult.status === 'rejected') {
     release()

@@ -114,6 +114,19 @@ function fixture() {
   }
 }
 describe('固定版本浏览器导出', () => {
+  it('工作空间素材生成的导出任务和文件保持个人私有', async () => {
+    const f = fixture()
+    const workspaceId = crypto.randomUUID()
+    f.state.resourceWorkspaceId = workspaceId
+    await f.runner.publish()
+    expect(f.state.upload?.input.visibility).toBe('private')
+    expect(f.state.upload?.input.workspaceId).toBeUndefined()
+    expect(publicValidator.check('UploadInput', f.state.upload!.input)).toEqual([])
+    for (const [url, init] of vi.mocked(fetch).mock.calls) {
+      if (String(url).startsWith('/api/v1/'))
+        expect(new Headers(init?.headers).get('x-workspace-id')).toBeNull()
+    }
+  })
   it('生成后落盘失败时重试保存原文件和上传键，保存成功前不创建上传', async () => {
     const f = fixture()
     await f.runner.snapshot()

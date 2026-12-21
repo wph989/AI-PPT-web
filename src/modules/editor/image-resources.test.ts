@@ -74,6 +74,9 @@ describe('私有编辑图片读取', () => {
     expect(sources.get(assetId)).toBe(urls[0])
     expect(urls[0]).toMatch(/^blob:/)
     urls.forEach((url) => URL.revokeObjectURL(url))
+    // 仅背景引用时仍需为回读和导出下载图片。
+    base.elements = []
+    base.background = { kind: 'image', assetId, fit: 'cover' }
     const exportSources = await loadEditorImages(
       model,
       () => true,

@@ -25,7 +25,7 @@
 <script setup lang="ts">
 // 对象动画仅用于编辑时预览和放映，样式随工作台加载。
 import 'animate.css'
-import { inject, onMounted, onBeforeUnmount, ref, watch, provide } from 'vue'
+import { inject, onMounted, onBeforeUnmount, ref, toRaw, watch, provide } from 'vue'
 import { storeToRefs } from 'pinia'
 import { useMainStore, useScreenStore, useSnapshotStore, useSlidesStore } from '@/store'
 import useImport from '@/hooks/useImport'
@@ -63,11 +63,20 @@ let pointerDown = false,
   active = true,
   dirty = false,
   timer: ReturnType<typeof setTimeout> | undefined
+function cloneDocumentValue<T>(value: T): T {
+  const raw = toRaw(value)
+  try {
+    return structuredClone(raw)
+  } catch {
+    return JSON.parse(JSON.stringify(raw)) as T
+  }
+}
+
 // 在子组件挂载前建立完整页面/主题/尺寸，避免PPTist将空store作为首次正文或初始化演示数据。
 slidesStore.setViewportSize(props.document.width)
 slidesStore.setViewportRatio(props.document.height / props.document.width)
-slidesStore.setTheme(structuredClone(props.document.theme))
-slidesStore.setSlides(structuredClone(props.document.slides))
+slidesStore.setTheme(cloneDocumentValue(props.document.theme))
+slidesStore.setSlides(cloneDocumentValue(props.document.slides))
 // 后台采用或受控撤销刷新画面时保留正在查看的页面，避免每次操作跳回第一页。
 slidesStore.updateSlideIndex(Math.max(0, props.document.slides.findIndex(slide => slide.id === props.initialSlideId)))
 function capture(): PptistDocument {
@@ -142,8 +151,8 @@ onMounted(async () => {
     if (!active) return
     await snapshotStore.initSnapshotDatabase()
   } catch {
-    if (active) emit('unsupported', '编辑器本地存储不可用，请刷新页面后重试。')
-    return
+    if (active) emit('unsupported', '编辑器本地存储不可用，撤销历史已降级为当前会话状态。')
+    if (!props.local) return
   }
   if (!active) return
   ready.value = true

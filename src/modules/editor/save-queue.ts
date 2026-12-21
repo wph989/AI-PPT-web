@@ -45,17 +45,22 @@ interface SaveTransport {
   saveVersion(key: string, body: SaveInput): Promise<DeckVersion>
 }
 
-export function editorTransport(deckId: string): SaveTransport {
+export function editorTransport(
+  deckId: string,
+  scope: { workspaceId?: string } = {}
+): SaveTransport {
   return {
     snapshot: async () =>
       (
         await api.request<WorkspaceSnapshot>(`/decks/${deckId}/workspace`, {
+          ...scope,
           schema: 'WorkspaceSnapshot',
         })
       ).data,
     receipt: async (id) =>
       (
         await api.request<DocumentOperationReceipt>(`/document-operations/${id}`, {
+          ...scope,
           schema: 'DocumentOperationReceipt',
         })
       ).data,
@@ -65,6 +70,7 @@ export function editorTransport(deckId: string): SaveTransport {
           method: 'POST',
           body,
           idempotencyKey: body.operationId,
+          ...scope,
           schema: 'DocumentOperationReceipt',
         })
       ).data,
@@ -74,6 +80,7 @@ export function editorTransport(deckId: string): SaveTransport {
           method: 'POST',
           body,
           idempotencyKey: key,
+          ...scope,
           schema: 'DeckVersion',
         })
       ).data,

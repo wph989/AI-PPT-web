@@ -23,7 +23,12 @@ export default defineConfig({
   },
   plugins: [vue(), Icons({ compiler: 'vue3', autoInstall: false })],
   test: {
-    include: ['src/modules/**/*.test.ts', 'src/components/**/*.test.ts', 'src/lib/**/*.test.ts'],
+    include: [
+      'src/modules/**/*.test.ts',
+      'src/studio/**/*.test.ts',
+      'src/components/**/*.test.ts',
+      'src/lib/**/*.test.ts',
+    ],
     testTimeout: 15000,
   },
 })

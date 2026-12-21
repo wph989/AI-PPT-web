@@ -19,12 +19,12 @@ import { Loader2 } from '@lucide/vue'
 import { cn } from '@/lib/utils'
 
 const buttonVariants = cva(
-  'inline-flex items-center justify-center gap-1.5 font-medium whitespace-nowrap transition-[color,background-color,border-color,box-shadow,transform] duration-[var(--motion-fast)] ease-[var(--ease-apple)] select-none cursor-pointer disabled:pointer-events-none [&_svg]:pointer-events-none [&_svg]:shrink-0 active:not(:disabled):scale-[0.985]',
+  'inline-flex items-center justify-center gap-1.5 font-medium whitespace-nowrap transition-[color,background-color,border-color,box-shadow,transform,filter] duration-[var(--motion-fast)] ease-[var(--ease-apple)] select-none cursor-pointer disabled:pointer-events-none [&_svg]:pointer-events-none [&_svg]:shrink-0 hover:not(:disabled):-translate-y-[0.5px] active:not(:disabled):translate-y-0 active:not(:disabled):scale-[0.97]',
   {
     variants: {
       variant: {
         default:
-          'bg-primary text-primary-foreground shadow-[var(--shadow-xs)] hover:not(:disabled):bg-primary-hover active:not(:disabled):bg-[var(--primary-active)] disabled:bg-[var(--disabled-bg)] disabled:text-[var(--disabled-text)] disabled:shadow-none',
+          'btn-aurora disabled:bg-[var(--disabled-bg)] disabled:bg-none disabled:text-[var(--disabled-text)] disabled:shadow-none',
         teal: 'bg-[var(--accent-teal)] text-primary-foreground shadow-[var(--shadow-xs)] hover:enabled:bg-[var(--accent-teal-hover)] disabled:bg-[var(--disabled-bg)] disabled:text-[var(--disabled-text)] disabled:shadow-none',
         secondary:
           'bg-secondary text-foreground hover:not(:disabled):bg-accent disabled:bg-[var(--disabled-bg)] disabled:text-[var(--disabled-text)]',

@@ -1,8 +1,8 @@
 <template>
   <DialogRoot :open="isOpen" @update:open="handleOpenChange">
-    <DialogPortal :to="portalTo" force-mount>
+    <DialogPortal :to="portalTo">
       <DialogOverlay
-        class="studio-overlay fixed inset-0 z-50 bg-[var(--overlay)] backdrop-blur-[4px]"
+        class="studio-overlay fixed inset-0 z-50 bg-[var(--overlay)] backdrop-blur-[6px]"
       />
       <DialogContent
         v-bind="id ? { id } : {}"
@@ -13,7 +13,7 @@
         :aria-busy="ariaBusy"
         :class="
           cn(
-            'studio-dialog fixed left-1/2 top-1/2 z-50 max-h-[min(86vh,780px)] -translate-x-1/2 -translate-y-1/2 flex flex-col overflow-y-auto overscroll-contain rounded-2xl border border-border bg-card p-6 text-card-foreground shadow-[0_16px_48px_rgba(0,0,0,0.10),0_2px_10px_rgba(0,0,0,0.05)] focus:outline-none',
+            'studio-dialog fixed left-1/2 top-1/2 z-50 max-h-[min(86vh,780px)] -translate-x-1/2 -translate-y-1/2 flex flex-col overflow-y-auto overscroll-contain rounded-2xl border border-border bg-card p-6 text-card-foreground shadow-[var(--shadow-floating)] focus:outline-none',
             size === 'xl'
               ? 'w-[min(1100px,calc(100vw-48px))]'
               : size === 'lg'

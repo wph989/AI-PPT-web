@@ -43,8 +43,8 @@
   body {
     width: 100%;
     min-height: 100%;
-    background-color: #fbfbfa;
-    color: $textColor;
+    background-color: var(--surface-app, #ecf1f8);
+    color: var(--foreground, $textColor);
   }
 
   body {
@@ -117,7 +117,7 @@
 }
 
 mark.active {
-  background-color: #ff9632;
+  background-color: rgba(13, 148, 136, 0.32);
 }
 
 @layer base {

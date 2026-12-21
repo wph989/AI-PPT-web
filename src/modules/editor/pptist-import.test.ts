@@ -3,8 +3,11 @@ import { describe, expect, it } from 'vitest'
 import { publicValidator } from '@aippt/protocol/validate'
 import { documentIssues } from '@aippt/protocol/model'
 import {
+  fromPptistDocument,
   documentFromPptistImport,
+  normalizePptistImportForCloud,
   PPTIST_IMPORT_PARSER,
+  toPptistDocument,
   type PptistDocument,
 } from './pptist-adapter'
 
@@ -227,5 +230,173 @@ describe('PPTist外部PPTX云端导入模型', () => {
       kind: 'text',
       text: '圆角矩形文字',
     })
+  })
+
+  it('25页共用图片在云端回读和再次保存后保留背景、形状填充、图片和文字', () => {
+    const view = fixture(),
+      src = 'data:image/png;base64,AA==',
+      assetId = crypto.randomUUID()
+    view.slides = Array.from({ length: 25 }, (_, index) => ({
+      ...structuredClone(view.slides[0]!),
+      id: String(index),
+      background: { type: 'image', image: { src, size: 'cover' } },
+      elements: [
+        { ...view.slides[0]!.elements[0]!, pattern: src },
+        {
+          type: 'image',
+          src,
+          id: 'logo',
+          left: 10,
+          top: 20,
+          width: 90,
+          height: 90,
+          rotate: 0,
+          fixedRatio: true,
+        },
+      ],
+    }))
+    const { model, skippedTypes } = normalizePptistImportForCloud(
+      view,
+      crypto.randomUUID(),
+      new Map([
+        [
+          src,
+          {
+            width: 90,
+            height: 90,
+            entry: {
+              assetId,
+              role: 'image',
+              mediaType: 'image/png',
+              sha256: 'a'.repeat(64),
+              byteLength: 100,
+              licenseStatus: 'unconfirmed',
+            },
+          },
+        ],
+      ])
+    )
+    expect(skippedTypes).toEqual([])
+    expect(model.resourceManifest).toHaveLength(1)
+    expect(JSON.stringify(model)).not.toContain(src)
+    const opened = toPptistDocument(
+      JSON.parse(JSON.stringify(model)),
+      new Map([[assetId, 'blob:verified']])
+    )
+    expect(opened.slides).toHaveLength(25)
+    for (const page of opened.slides) {
+      expect(page.background?.image?.src).toBe('blob:verified')
+      expect(page.elements[0]).toMatchObject({ type: 'shape', pattern: 'blob:verified' })
+      expect(JSON.stringify(page.elements[0])).toContain('第一页真实标题')
+      expect(page.elements[1]).toMatchObject({ type: 'image', src: 'blob:verified' })
+    }
+    const edited = structuredClone(opened)
+    edited.slides[0]!.elements[1]!.left += 5
+    const next = fromPptistDocument(model, edited, undefined, opened)
+    expect(next.pages.slice(1)).toEqual(model.pages.slice(1))
+    expect(next.pages[0]!.elements[1]!.geometry.x).toBeGreaterThan(
+      model.pages[0]!.elements[1]!.geometry.x
+    )
+    expect(() => normalizePptistImportForCloud(view, crypto.randomUUID())).toThrow()
+  })
+
+  it('云端保留文字形状、连线和线性渐变背景', () => {
+    const view = fixture()
+    const slide = view.slides[0]! as Record<string, unknown>
+    slide.turningMode = 'fade'
+    slide.animations = []
+    view.slides[0]!.background = {
+      type: 'gradient',
+      gradient: {
+        type: 'linear',
+        colors: [
+          { pos: 0, color: '#F0FDFA' },
+          { pos: 100, color: '#E0F2FE' },
+        ],
+        rotate: 90,
+      },
+    }
+    const first = view.slides[0]!.elements[0]!
+    if (first.type === 'shape')
+      first.gradient = structuredClone(view.slides[0]!.background.gradient!)
+    ;(view.slides[0]!.elements as unknown[]).push({
+      name: '装饰线',
+      id: 'line-one',
+      type: 'line',
+      left: 80,
+      top: 200,
+      width: 400,
+      start: [0, 0],
+      end: [400, 0],
+      style: 'solid',
+      color: '#0D9488',
+      points: ['', 'arrow'],
+      lock: false,
+    })
+
+    const result = normalizePptistImportForCloud(view, crypto.randomUUID())
+    expect(publicValidator.check('DocumentModel', result.model)).toEqual([])
+    expect(documentIssues(result.model)).toEqual([])
+    expect(result.skippedTypes).toEqual([])
+    expect(result.model.pages[0]!.elements.map((e) => e.kind)).toEqual(['shape', 'connector'])
+    expect(toPptistDocument(result.model).slides[0]!.elements[0]).toMatchObject({
+      gradient: { rotate: 90, colors: [{ pos: 0 }, { pos: 100 }] },
+    })
+    expect(toPptistDocument(result.model).slides[0]!.background).toMatchObject({
+      type: 'gradient',
+      gradient: { rotate: 90, colors: [{ pos: 0 }, { pos: 100 }] },
+    })
+  })
+
+  it('清洗 pptxtojson 导入器的空边框、列表标记与引号字体并可双向还原为 PPTist 视图', () => {
+    const view = fixture()
+    view.slides = [
+      {
+        id: 'pptxgen-slide',
+        background: { type: 'solid', color: '#F8FAFC' },
+        remark: '',
+        elements: [
+          {
+            id: 'pptx-text-1',
+            type: 'text',
+            left: 80,
+            top: 100,
+            width: 800,
+            height: 80,
+            rotate: 0,
+            fixedHeight: true,
+            defaultFontName: '"Arial"',
+            defaultColor: '#0F172A',
+            content:
+              '<div data-indent="1" style="margin-top: 4px;"><span style="font-size: 32pt; font-family: &quot;Microsoft YaHei&quot;; font-weight: bold; color: #0F172A;">人工智能原生产品战略全景</span></div><ul><li><span style="font-size: 16pt; color: #0D9488;">核心要点一</span></li></ul>',
+            lineHeight: 1,
+            outline: { color: undefined as unknown as string, width: 0, style: 'solid' },
+            fill: '',
+            vertical: false,
+            vAlign: 'top',
+          },
+          {
+            ...shape('pptx-shape-1', '形状内标题文字', 220),
+            gradient: undefined,
+            pattern: undefined,
+            outline: { color: undefined as unknown as string, width: 0, style: 'solid' },
+          },
+        ],
+      },
+    ]
+
+    const result = normalizePptistImportForCloud(view, crypto.randomUUID())
+    expect(publicValidator.check('DocumentModel', result.model)).toEqual([])
+    expect(documentIssues(result.model)).toEqual([])
+    expect(result.model.pages[0]!.elements).toHaveLength(2)
+
+    const roundTrip = toPptistDocument(result.model)
+    expect(roundTrip.slides[0]!.elements).toHaveLength(2)
+    const firstEl = roundTrip.slides[0]!.elements[0]!
+    expect(firstEl.type).toBe('text')
+    if (firstEl.type === 'text') {
+      expect(firstEl.content).toContain('人工智能原生产品战略全景')
+      expect(firstEl.content).toContain('核心要点一')
+    }
   })
 })

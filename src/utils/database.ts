@@ -50,14 +50,20 @@ function initializeTemporaryStorage(): Promise<void> {
       releasePage()
     }
     window.addEventListener('pagehide', closePage)
+    if (typeof navigator === 'undefined' || !navigator.locks?.request) {
+      resolve()
+      return
+    }
     void navigator.locks
       .request(lockName(db.name), async () => {
-        const databases = await indexedDB.databases()
-        for (const { name } of databases) {
-          if (!name?.startsWith(lockedDatabasePrefix) || name === db.name) continue
-          await navigator.locks.request(lockName(name), { ifAvailable: true }, async (lock) => {
-            if (lock) await Dexie.delete(name)
-          })
+        if (typeof indexedDB !== 'undefined' && typeof indexedDB.databases === 'function') {
+          const databases = await indexedDB.databases()
+          for (const { name } of databases) {
+            if (!name?.startsWith(lockedDatabasePrefix) || name === db.name) continue
+            await navigator.locks.request(lockName(name), { ifAvailable: true }, async (lock) => {
+              if (lock) await Dexie.delete(name)
+            })
+          }
         }
         resolve()
         await closed

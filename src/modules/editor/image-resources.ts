@@ -24,15 +24,21 @@ export async function loadEditorImages(
   model: DocumentModel,
   valid: () => boolean,
   register: (url: string) => void,
-  output: 'object-url' | 'data-url' = 'object-url'
+  output: 'object-url' | 'data-url' = 'object-url',
+  workspaceId?: string
 ): Promise<Map<string, string>> {
   const manifest = new Map(model.resourceManifest.map((entry) => [entry.assetId, entry]))
   const ids = new Set(
-    model.pages.flatMap((page) =>
-      page.elements.flatMap((element) =>
-        element.kind === 'image' ? [element.content.assetId] : []
-      )
-    )
+    model.pages.flatMap((page) => [
+      ...(page.background?.kind === 'image' ? [page.background.assetId] : []),
+      ...page.elements.flatMap((element) =>
+        element.kind === 'image'
+          ? [element.content.assetId]
+          : element.kind === 'shape' && element.style.fill?.kind === 'image'
+            ? [element.style.fill.assetId]
+            : []
+      ),
+    ])
   )
   // 先把用到的图片整体核对一遍登记，再开始读取：有一张不合格，就不必白读其余的。
   const resources = [...ids].map((id) => {
@@ -46,6 +52,7 @@ export async function loadEditorImages(
     if (!valid()) throw new Error(translate('文稿访问资格已变化。'))
     const { data } = await api.request<DownloadTicket>(`/assets/${resource.assetId}/download`, {
       schema: 'DownloadTicket',
+      ...(workspaceId ? { workspaceId } : {}),
     })
     if (!valid()) throw new Error(translate('文稿访问资格已变化。'))
     const bytes = await readVerifiedBytes(data, resource, valid, messages)

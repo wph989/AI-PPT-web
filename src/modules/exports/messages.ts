@@ -2,6 +2,8 @@ import { createTranslator, useLocale as useBaseLocale } from '../i18n'
 
 export const translate = createTranslator({
   'zh-CN': {
+    'exports.scopeChanged': '请切换回原工作空间，继续上次导出。',
+    'exports.publishedNoDownload': '文件已发布，当前不可下载。请在交付中心核对。',
     'exports.versionDetails': '版本详情',
     'exports.snapshotMismatch': '保存版本或正文摘要不一致，已停止导出。',
     'exports.permissionChanged': '页面或导出权限已变化。',
@@ -202,6 +204,8 @@ export const translate = createTranslator({
       '当前为免登录本地编辑状态。你现在就可以修改画布并导出 .pptx；登录后可将其保存为云端文稿并继续协同创作。',
   },
   'en-US': {
+    'exports.scopeChanged': 'Switch to the original workspace to resume the export.',
+    'exports.publishedNoDownload': 'Published. Check download availability in the delivery center.',
     'exports.localCanvasTitle': 'Local free canvas',
     'exports.discardTitle': 'Close local presentation?',
     'exports.discardLocal':
