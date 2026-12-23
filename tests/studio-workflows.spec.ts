@@ -44,6 +44,642 @@ test.afterEach(unloadFixturePage)
 
 const screenDir = resolve(process.cwd(), 'test-results/flagship-screens')
 
+test('普通对话不显示生成状态，终态回读失败后自动补齐最后一条回复', async ({ page }, info) => {
+  await installWorkflowFixtures(page)
+  const { workspace, task } = draftFixture()
+  workspace.writeControl.mode = 'editable'
+  workspace.writeControl.generationTaskId = null
+  let done = false
+  let failed = false
+  const reply = '建议先明确听众，再组织内容。'
+  await page.route('**/api/v1/**', async (route) => {
+    const path = new URL(route.request().url()).pathname
+    const send = (json: unknown, status = 200) => route.fulfill(protocolResponse({ json, status }))
+    if (path.endsWith('/workspace')) return send(workspace)
+    if (path.endsWith('/tasks/' + task.id))
+      return send({
+        ...task,
+        state: done ? 'succeeded' : 'running',
+        waitReason: null,
+        allowedActions: done ? [] : ['cancel'],
+        progress: {
+          phase: done ? 'succeeded' : 'responding',
+          pageProgress: null,
+          completedUnits: done ? 1 : 0,
+          totalUnits: 1,
+          message: '该怎么准备汇报？',
+        },
+      } satisfies Task)
+    if (path.endsWith('/messages') || path.endsWith('/proposals')) {
+      const final = done && path.endsWith('/messages')
+      if (final && !failed) {
+        failed = true
+        return send({ code: 'UNAVAILABLE', message: '对话暂时不可用' }, 503)
+      }
+      const items = final
+        ? [
+            {
+              id: task.id,
+              role: 'assistant',
+              text: reply,
+              proposal: null,
+              deckId: workspace.deck.id,
+              createdAt: draftNow,
+            },
+          ]
+        : []
+      return send({ items, nextCursor: null, totalCount: items.length, snapshotAt: draftNow })
+    }
+    return route.fallback()
+  })
+  await page.goto('/#/editor?deck=' + workspace.deck.id)
+  await expect(page.getByText('正在回复…', { exact: true })).toBeVisible()
+  await expect(page.getByRole('button', { name: '停止', exact: true })).toBeVisible()
+  await expect(page.getByText(/PPT 正在生成|停止生成/)).toHaveCount(0)
+  await page.screenshot({ path: info.outputPath('ordinary-chat.png') })
+  await page.getByRole('button', { name: '收起协作面板' }).click()
+  await page.getByRole('button', { name: '查看对话进度' }).click()
+  done = true
+  await expect(page.getByText(reply)).toBeVisible({ timeout: 12000 })
+  expect(failed).toBe(true)
+  await expect(page.getByText('对话暂时不可用')).toHaveCount(0)
+  await expect(page.getByText('回复已完成')).toHaveCount(0)
+  await expect(page.getByRole('status').filter({ hasText: '助手已回复。' })).toHaveCount(1)
+  await expect(page.getByText(/PPT 已生成/)).toHaveCount(0)
+})
+
+function customBranch(title: string, maxLength = 20000) {
+  return {
+    type: 'object',
+    title,
+    properties: { text: { type: 'string', minLength: 1, maxLength } },
+    required: ['text'],
+    additionalProperties: false,
+  }
+}
+
+test('三题可切换改选、自填和一次提交，断线重试沿用整组答案', async ({ page }, info) => {
+  await installWorkflowFixtures(page)
+  const { workspace, task } = draftFixture()
+  workspace.writeControl.mode = 'editable'
+  workspace.writeControl.generationTaskId = null
+  const interrupts = [
+    { message: '听众是谁？', options: ['客户', '管理层'] },
+    { message: '计划讲多久？', options: ['5 分钟', '15 分钟'] },
+    { message: '重点讲什么？', options: ['营收', '增长'] },
+  ].map(({ message, options }, i) => ({
+    id: `00000000-0000-4000-8000-00000000000${i}`,
+    reason: 'scope_required',
+    message,
+    metadata: { basisHash: String(i + 1).repeat(64) },
+    responseSchema: {
+      oneOf: [
+        ...options.map((title, n) => ({ title, const: 'choice-' + (n + 1) })),
+        customBranch('自定义回答', 6662),
+      ],
+    },
+  }))
+  const attempts: unknown[] = []
+  const reply = '收到，我会按管理层、15 分钟、客户留存来拟方案。'
+  let done = false
+  await page.route('**/api/v1/**', async (route) => {
+    const request = route.request()
+    const path = new URL(request.url()).pathname
+    const send = (json: unknown, status = 200) => route.fulfill(protocolResponse({ status, json }))
+    if (path.endsWith('/workspace')) return send(workspace)
+    if (path.endsWith('/tasks/' + task.id))
+      return send({
+        ...task,
+        eventCursor: done ? 'done' : 'waiting',
+        state: done ? 'succeeded' : 'waiting',
+        waitReason: done ? null : 'user_decision',
+        allowedActions: done ? [] : ['cancel'],
+        progress: {
+          phase: done ? 'succeeded' : 'waiting',
+          pageProgress: null,
+          completedUnits: done ? 1 : 0,
+          totalUnits: 1,
+          message: '核对需求',
+        },
+      } satisfies Task)
+    if (path.endsWith('/proposals') || path.endsWith('/messages')) {
+      expect(request.method()).toBe('GET')
+      const items =
+        done && path.endsWith('/messages')
+          ? [
+              {
+                id: task.id,
+                role: 'assistant',
+                text: reply,
+                proposal: null,
+                deckId: workspace.deck.id,
+                createdAt: draftNow,
+              },
+            ]
+          : []
+      return send({ items, nextCursor: null, totalCount: items.length, snapshotAt: draftNow })
+    }
+    if (!path.endsWith('/agent/decisions')) return route.fallback()
+    const { threadId, runId, resume } = request.postDataJSON()
+    expect(threadId).toBe(task.id)
+    if (resume) {
+      attempts.push({ key: request.headers()['idempotency-key'], body: request.postDataJSON() })
+      expect(resume).toEqual(
+        interrupts.map(({ id, metadata }, i) => ({
+          interruptId: id,
+          status: 'resolved',
+          metadata,
+          payload: ['choice-2', 'choice-2', { text: '客户留存' }][i],
+        }))
+      )
+      if (attempts.length === 1)
+        return send({ code: 'SERVICE_UNAVAILABLE', message: '暂时未收到回执' }, 503)
+      expect(attempts[1]).toEqual(attempts[0])
+      done = true
+    }
+    const result = done
+      ? {
+          requestId: runId,
+          resourceId: runId,
+          messageId: runId,
+          taskId: task.id,
+          statusUrl: '/api/v1/tasks/' + task.id,
+          resourceUrl: '/api/v1/messages/' + runId,
+        }
+      : undefined
+    return route.fulfill(
+      protocolResponse({
+        status: 200,
+        contentType: 'text/event-stream',
+        body: [
+          { type: 'RUN_STARTED', threadId, runId, protocolVersion: '1.0' },
+          {
+            type: 'RUN_FINISHED',
+            threadId,
+            runId,
+            outcome: done ? { type: 'success' } : { type: 'interrupt', interrupts },
+            result,
+          },
+        ]
+          .map((e) => 'data: ' + JSON.stringify(e) + '\n\n')
+          .join(''),
+      })
+    )
+  })
+  await page.goto('/#/editor?deck=' + workspace.deck.id)
+  const button = (name: string) => page.getByRole('button', { name, exact: true })
+  const composer = page.getByRole('textbox', { name: '给助手发消息' })
+  const custom = page.getByRole('textbox', { name: '自定义回答' })
+  const submit = button('提交回答')
+  await expect(submit).toBeDisabled()
+  await composer.fill('稍后再聊')
+  await button('第 3 题，待答').click()
+  await button('自定义回答').click()
+  await expect(custom).toBeFocused()
+  await expect(custom).toHaveValue('')
+  await expect(composer).toHaveValue('稍后再聊')
+  await expect(page.getByText('已答 0/3')).toBeVisible()
+  await custom.fill('   ')
+  await custom.press('Enter')
+  await expect(button('完成填写')).toBeDisabled()
+  await expect(page.getByText('已答 0/3')).toBeVisible()
+  await custom.press('1')
+  await expect(custom).toHaveValue('   1')
+  await custom.fill('客户留存')
+  await custom.press('Enter')
+  await expect(composer).toHaveValue('稍后再聊')
+  await button('第 1 题，待答').click()
+  await button('客户').click()
+  await expect(submit).toBeDisabled()
+  await button('第 2 题，待答').click()
+  await button('15 分钟').click()
+  await expect(submit).toBeEnabled()
+  await button('第 1 题，已答').click()
+  await expect(button('客户')).toHaveAttribute('aria-pressed', 'true')
+  await button('管理层').click()
+  await expect(button('客户')).toHaveAttribute('aria-pressed', 'false')
+  await button('自定义回答').click()
+  await expect(submit).toBeDisabled()
+  await expect(custom).toHaveValue('')
+  await button('管理层').click()
+  await button('第 3 题，已答').click()
+  await button('自定义回答').click()
+  await expect(custom).toHaveValue('客户留存')
+  await custom.press('Escape')
+  await button('稍后回答').click()
+  await button('查看待答问题').click()
+  await expect(button('自定义回答')).toHaveText('客户留存')
+  for (const [width, height] of [
+    [1440, 800],
+    [1440, 1000],
+    [1920, 1000],
+    [2560, 1000],
+  ]) {
+    await page.setViewportSize({ width, height })
+    await expect(submit).toBeInViewport()
+    await expect(composer).toBeInViewport()
+    await page.screenshot({ path: info.outputPath(`decision-multi-${width}-${height}.png`) })
+    await button('自定义回答').click()
+    await expect(custom).toBeFocused()
+    await expect(custom).toHaveValue('客户留存')
+    await expect(composer).toBeInViewport()
+    await expect(button('完成填写')).toBeInViewport()
+    await page.screenshot({ path: info.outputPath(`decision-custom-${width}-${height}.png`) })
+    await button('完成填写').click()
+  }
+  expect(attempts).toHaveLength(0)
+  await submit.click()
+  await button('重新核对').click()
+  await expect(page.getByText(reply)).toBeVisible()
+  await expect(composer).toHaveValue('稍后再聊')
+  await expect(submit).toHaveCount(0)
+  expect(attempts).toHaveLength(2)
+})
+
+test('确认方案后异步生成，提问、追问和调整都保留原任务', async ({ page }, info) => {
+  const { workspace, task } = draftFixture()
+  workspace.activeTaskIds = []
+  await installWorkflowFixtures(page)
+  const id = (seq: number) => `00000000-0000-4000-8000-${String(seq).padStart(12, '0')}`
+  const messages: Message[] = []
+  const inputs: MessageInput[] = []
+  const controls: Task['allowedActions'][number][] = []
+  const replies = new Map<string, Task>()
+  const decision = {
+    decisionId: id(701),
+    reason: 'high_impact_confirmation',
+    message: '为管理团队制作两页，先讲年度目标，再说明行动计划。',
+    options: ['确认，开始生成', '先调整需求'],
+    basisHash: 'a'.repeat(64),
+    status: 'waiting',
+  }
+  let questionRunId = ''
+  let answerCount = 0
+  let phase: 'confirm' | 'running' | 'paused' | 'done' = 'confirm'
+  await page.route('**/api/v1/**', async (route) => {
+    const request = route.request()
+    const path = new URL(request.url()).pathname.replace('/api/v1', '')
+    const send = (json: unknown, status = 200) => route.fulfill(protocolResponse({ status, json }))
+    if (path.endsWith('/workspace')) return send(workspace)
+    if (path.endsWith('/agent/decisions')) {
+      const { threadId, runId, protocolVersion, resume, forwardedProps } = request.postDataJSON()
+      expect(threadId).toBe(task.id)
+      expect(protocolVersion).toBe('1.0')
+      expect(request.headers()['idempotency-key']).toBeTruthy()
+      expect(request.headers()['x-csrf-token']).toBeTruthy()
+      const events = (outcome: unknown, result?: unknown) =>
+        route.fulfill(
+          protocolResponse({
+            status: 200,
+            contentType: 'text/event-stream',
+            body: [
+              { type: 'RUN_STARTED', threadId, runId, protocolVersion },
+              { type: 'RUN_FINISHED', threadId, runId, outcome, result },
+            ]
+              .map((event) => 'data: ' + JSON.stringify(event) + '\n\n')
+              .join(''),
+          })
+        )
+      if (!resume) {
+        questionRunId = runId
+        return events({
+          type: 'interrupt',
+          interrupts: [
+            {
+              id: decision.decisionId,
+              reason: decision.reason,
+              message: decision.message,
+              metadata: { basisHash: decision.basisHash },
+              responseSchema: {
+                oneOf: [
+                  { title: decision.options[0], const: 'choice-1' },
+                  customBranch('自定义要求'),
+                ],
+              },
+            },
+          ],
+        })
+      }
+      expect(runId).not.toBe(questionRunId)
+      expect(resume).toEqual([
+        {
+          interruptId: decision.decisionId,
+          status: 'resolved',
+          payload: 'choice-1',
+          metadata: { basisHash: decision.basisHash },
+        },
+      ])
+      expect(forwardedProps.basis.contentRevision).toBe(workspace.documentModel.contentRevision)
+      answerCount++
+      const messageId = id(712)
+      phase = 'running'
+      messages.push({
+        id: messageId,
+        role: 'user',
+        text: decision.options[0]!,
+        createdAt: draftNow,
+        deckId: workspace.deck.id,
+        proposal: null,
+      })
+      return events(
+        { type: 'success' },
+        {
+          requestId: messageId,
+          resourceId: messageId,
+          messageId,
+          taskId: task.id,
+          statusUrl: '/api/v1/tasks/' + task.id,
+          resourceUrl: '/api/v1/messages/' + messageId,
+        }
+      )
+    }
+    if (path.endsWith('/proposals')) {
+      return send({ items: [], nextCursor: null, totalCount: 0, snapshotAt: draftNow })
+    }
+    if (path.endsWith('/messages')) {
+      if (request.method() === 'GET') {
+        return send({
+          items: messages,
+          nextCursor: null,
+          totalCount: messages.length,
+          snapshotAt: draftNow,
+        })
+      }
+      const input = request.postDataJSON() as MessageInput
+      expect(publicValidator.check('MessageInput', input)).toEqual([])
+      inputs.push(input)
+      const n = inputs.length + answerCount
+      const messageId = id(710 + n)
+      messages.push({
+        id: messageId,
+        role: 'user',
+        text: input.text,
+        createdAt: draftNow,
+        deckId: task.deckId!,
+        proposal: null,
+      })
+      const taskId = n > 2 ? id(720 + n) : task.id
+      if (n > 2) {
+        replies.set(taskId, {
+          ...task,
+          id: taskId,
+          state: 'succeeded',
+          waitReason: null,
+          progress: {
+            phase: 'conversation',
+            message: '回复完成',
+            completedUnits: 1,
+            totalUnits: 1,
+            pageProgress: null,
+          },
+          stepsUrl: `/api/v1/tasks/${taskId}/steps`,
+        })
+        messages.push({
+          id: id(730 + n),
+          role: 'assistant',
+          createdAt: draftNow,
+          deckId: task.deckId!,
+          proposal: null,
+          text:
+            [
+              '还在制作行动计划。',
+              '你想讨论配色，还是让我改正在做的页面？',
+              '已把配色调整转交给生成任务。',
+            ][n - 3] ?? '可以，暂停期间仍然可以继续讨论。',
+        })
+      }
+      return send(
+        {
+          requestId: taskId,
+          resourceId: messageId,
+          messageId,
+          taskId,
+          statusUrl: `/api/v1/tasks/${taskId}`,
+          resourceUrl: `/api/v1${path}`,
+        },
+        202
+      )
+    }
+    if (path === `/tasks/${task.id}`) {
+      const pages = task.progress.pageProgress!
+      const current = {
+        ...task,
+        eventCursor: 'fixture',
+        state:
+          phase === 'confirm'
+            ? 'waiting'
+            : phase === 'running'
+              ? 'running'
+              : phase === 'paused'
+                ? 'paused'
+                : 'succeeded',
+        waitReason: phase === 'confirm' ? 'user_decision' : null,
+        allowedActions:
+          phase === 'running' || phase === 'confirm'
+            ? ['pause', 'cancel']
+            : phase === 'paused'
+              ? ['resume', 'cancel']
+              : [],
+        progress: {
+          ...task.progress,
+          phase:
+            phase === 'confirm'
+              ? 'waiting'
+              : phase === 'done'
+                ? 'succeeded'
+                : phase === 'paused'
+                  ? 'paused'
+                  : 'running',
+          completedUnits: phase === 'done' ? 1 : 0,
+          totalUnits: phase === 'confirm' ? null : 1,
+          message:
+            phase === 'confirm'
+              ? '等待确认方案'
+              : phase === 'done'
+                ? '所有页面已写入画布'
+                : phase === 'paused'
+                  ? '生成已暂停'
+                  : '正在制作行动计划',
+          pageProgress:
+            phase === 'confirm'
+              ? null
+              : {
+                  ...pages,
+                  plannedPages: 2,
+                  adoptedPages: phase === 'done' ? 2 : 1,
+                  awaitingConversionPages: 0,
+                },
+        },
+      } satisfies Task
+      expect(publicValidator.check('Task', current)).toEqual([])
+      return send(current)
+    }
+    if (path === `/tasks/${task.id}/controls` && request.method() === 'POST') {
+      const body = request.postDataJSON() as {
+        commandId: string
+        action: Task['allowedActions'][number]
+      }
+      expect(request.headers()['idempotency-key']).toBe(body.commandId)
+      controls.push(body.action)
+      if (body.action === 'pause') phase = 'paused'
+      if (body.action === 'resume') phase = 'running'
+      if (body.action === 'cancel') phase = 'done'
+      return send({
+        id: body.commandId,
+        taskId: task.id,
+        action: body.action,
+        status: 'accepted',
+        taskState: phase === 'paused' ? 'paused' : phase === 'done' ? 'cancelled' : 'running',
+        taskRevision: 2,
+        reason: null,
+      })
+    }
+    if (replies.has(path.split('/').at(-1) ?? '')) return send(replies.get(path.split('/').at(-1)!))
+    return route.fallback()
+  })
+  await page.goto('/#/editor?deck=' + workspace.deck.id)
+  const composer = page.getByRole('textbox', { name: '给助手发消息' })
+  async function say(text: string) {
+    await composer.fill(text)
+    await composer.press('Enter')
+    await expect(composer).toHaveValue('')
+  }
+  await say('做一份两页的年度计划 PPT')
+  await expect(page.getByRole('heading', { name: '请确认方案' })).toBeVisible()
+  await expect(page.getByRole('progressbar', { name: '已写入页面' })).toHaveCount(0)
+  const reopenQuestion = page.getByRole('button', { name: '查看待答问题' })
+  const choices = page.getByRole('region', { name: '请确认方案' })
+  const confirm = choices.getByRole('button', { name: '确认，开始生成' })
+  const revise = choices.getByRole('button', { name: '自定义要求' })
+  await composer.fill('暂存的追问')
+  await expect(choices).toBeVisible()
+  await expect(composer).toBeFocused()
+  await expect(page.getByRole('dialog')).toHaveCount(0)
+  await page.getByRole('button', { name: '创作计划', exact: true }).click()
+  await expect(choices).toBeHidden()
+  await page.getByRole('button', { name: '对话', exact: true }).click()
+  await expect(choices).toBeVisible()
+  await expect(composer).toHaveValue('暂存的追问')
+  for (const [width, height] of [
+    [1440, 800],
+    [1440, 1000],
+    [1920, 1000],
+    [2560, 1000],
+  ]) {
+    await page.setViewportSize({ width, height })
+    await expect(choices.getByRole('button', { name: '稍后回答' })).toBeInViewport()
+    await expect(confirm).toBeInViewport()
+    expect((await choices.boundingBox())!.height).toBeLessThanOrEqual(100)
+    await expect(page.getByRole('group', { name: '任务进度' })).toHaveCount(0)
+    await expect(composer).toBeInViewport()
+    await page.screenshot({ path: info.outputPath(`decision-options-${width}-${height}.png`) })
+  }
+  await confirm.focus()
+  await confirm.press('ArrowDown')
+  await expect(revise).toBeFocused()
+  await revise.press('1')
+  await expect(confirm).toBeFocused()
+  expect(inputs).toHaveLength(1)
+  await confirm.press('Escape')
+  await expect(choices).toHaveCount(0)
+  await expect(reopenQuestion).toBeFocused()
+  await expect(composer).toHaveValue('暂存的追问')
+  expect(inputs).toHaveLength(1)
+  await reopenQuestion.press('Enter')
+  await expect(confirm).toBeFocused()
+  await choices.getByRole('button', { name: '稍后回答' }).click()
+  await expect(choices).toHaveCount(0)
+  await expect(reopenQuestion).toBeFocused()
+  await expect(composer).toHaveValue('暂存的追问')
+  expect(inputs).toHaveLength(1)
+  await reopenQuestion.click()
+  await revise.click()
+  const custom = page.getByRole('textbox', { name: '自定义要求' })
+  await expect(custom).toBeFocused()
+  await expect(composer).toHaveValue('暂存的追问')
+  await expect(page.getByRole('button', { name: '提交回答' })).toBeDisabled()
+  await custom.fill('换成季度计划')
+  await custom.press('Escape')
+  await expect(revise).toBeFocused()
+  await expect(composer).toHaveValue('暂存的追问')
+  await revise.click()
+  await expect(custom).toHaveValue('换成季度计划')
+  await custom.press('Escape')
+  expect(inputs).toHaveLength(1)
+  expect(answerCount).toBe(0)
+  await confirm.press('Enter')
+  await expect(choices).toHaveCount(0)
+  await expect(page.getByText('已写入画布 1/2 页')).toBeVisible()
+  expect(answerCount).toBe(1)
+  expect(inputs).toHaveLength(1)
+  await expect(composer).toHaveValue('暂存的追问')
+  await say('进度如何？')
+  await expect(page.getByText('还在制作行动计划。')).toBeVisible()
+  await say('感觉配色有点奇怪')
+  await expect(page.getByText('你想讨论配色，还是让我改正在做的页面？')).toBeVisible()
+  await expect(page.getByText('已写入画布 1/2 页')).toHaveCount(1)
+  await expect(page.getByText('阶段 0/1')).toHaveCount(0)
+  await say('把第二页改成深蓝色')
+  await expect(page.getByText('已把配色调整转交给生成任务。')).toBeVisible()
+  await page.getByRole('button', { name: '创作计划', exact: true }).click()
+  const taskStatus = page.getByRole('group', { name: 'PPT 生成任务状态' })
+  await expect(taskStatus).toContainText('正在制作行动计划')
+  await page.screenshot({ path: info.outputPath('task-progress-while-planning.png') })
+  await taskStatus.getByRole('button', { name: '查看对话' }).click()
+  await expect(page.getByRole('textbox', { name: '给助手发消息' })).toBeVisible()
+  await page.getByRole('button', { name: '收起协作面板' }).click()
+  const runningTaskLink = page.getByRole('button', { name: 'PPT 正在生成 · 查看进度' })
+  await expect(runningTaskLink).toBeVisible()
+  await page.screenshot({ path: info.outputPath('task-progress-with-chat-collapsed.png') })
+  await runningTaskLink.click()
+  await expect(page.getByRole('textbox', { name: '给助手发消息' })).toBeVisible()
+  await expect(page.getByRole('button', { name: '停止生成' })).toBeVisible()
+  await expect(page.getByText('已写入画布 1/2 页')).toBeVisible()
+  await page.getByRole('button', { name: '暂停生成' }).click()
+  await expect(page.getByText('生成已暂停', { exact: true })).toBeVisible()
+  await expect(composer).toBeEditable()
+  await expect(page.getByRole('button', { name: '继续生成' })).toBeVisible()
+  await page.screenshot({ path: info.outputPath('generation-paused-chat-available.png') })
+  await page.getByRole('button', { name: '收起协作面板' }).click()
+  const pausedTaskLink = page.getByRole('button', { name: 'PPT 已暂停 · 查看进度' })
+  await expect(pausedTaskLink).toBeVisible()
+  await pausedTaskLink.click()
+  await say('暂停期间我可以继续讨论吗？')
+  await expect(page.getByText('可以，暂停期间仍然可以继续讨论。')).toBeVisible()
+  await page.getByRole('button', { name: '继续生成' }).click()
+  await expect(page.getByText('已写入画布 1/2 页')).toBeVisible()
+  expect(controls).toEqual(['pause', 'resume'])
+  await page.screenshot({ path: info.outputPath('generation-and-conversation.png') })
+  phase = 'done'
+  await expect(page.getByText('PPT 已生成，已写入画布', { exact: true })).toBeVisible({
+    timeout: 10000,
+  })
+  await expect(page.getByText('PPT 已生成', { exact: true })).toBeVisible()
+  const continueEditing = page.getByRole('button', { name: '继续修改第 1 页' })
+  await expect(continueEditing).toBeVisible()
+  await continueEditing.click()
+  await expect(composer).toHaveValue('请帮我继续优化第 1 页。')
+  await expect(page.getByRole('button', { name: '当前第 1 页' })).toHaveAttribute(
+    'aria-pressed',
+    'true'
+  )
+  await expect(composer).toBeFocused()
+  await page.screenshot({ path: info.outputPath('completed-task-follow-up-edit.png') })
+  for (const [width, height] of [
+    [1440, 800],
+    [1440, 1000],
+    [1920, 1000],
+    [2560, 1000],
+  ]) {
+    await page.setViewportSize({ width, height })
+    await expect(continueEditing).toBeInViewport()
+    await expect(composer).toBeInViewport()
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
+    await page.screenshot({ path: info.outputPath(`completed-follow-up-${width}-${height}.png`) })
+  }
+  await expect(composer).toBeEditable()
+})
+
 async function installWorkflowFixtures(
   page: Page,
   options: { guest?: boolean; teamWorkspaceId?: string; canExport?: boolean } = {}
@@ -1865,7 +2501,7 @@ test('verifies guest showcase, starter chip ripple, login modal, and local 16:9 
   await expect(composerInput).toHaveValue(/2026 Q4 经营战略复盘/)
 
   // Trigger Aurora Login Modal by submitting prompt while guest
-  await page.getByRole('button', { name: /开始 AI 创作/ }).click()
+  await page.getByRole('button', { name: /开始对话/ }).click()
   await expect(page.getByRole('dialog', { name: '登录页序流光工作室' })).toBeVisible()
   await page.waitForTimeout(300)
   await page.screenshot({ path: resolve(screenDir, '11-guest-and-login-modal.png') })
@@ -1887,11 +2523,11 @@ test('verifies SlideEditorStudio 4-tab AI drawer, Templates, Knowledge recall, T
 
   // 1. Open Cloud Deck -> SlideEditorStudio 4-Tab AI Drawer
   await page.getByRole('button', { name: '2026 集团 AI 原生战略与经营路线图', exact: true }).click()
-  await expect(page.getByText('AI 创作与审校工作台')).toBeVisible()
+  await expect(page.getByRole('button', { name: 'AI 助手', exact: true })).toBeVisible()
 
   // Switch to Outline tab -> add page & save
-  await page.getByRole('button', { name: '大纲简报' }).click()
-  await expect(page.getByText('创作简报 (Brief)')).toBeVisible()
+  await page.getByRole('button', { name: '创作计划' }).click()
+  await expect(page.getByText('创作目标', { exact: true })).toBeVisible()
   await page.getByRole('button', { name: '加页' }).click()
   await page.getByRole('button', { name: '保存大纲' }).click()
   await expect(page.getByText('大纲已保存')).toBeVisible()
@@ -1935,9 +2571,7 @@ test('verifies SlideEditorStudio 4-tab AI drawer, Templates, Knowledge recall, T
   const tplModal = page.getByRole('dialog', { name: '深海青 · 董事会高管战略汇报母版' })
   await expect(tplModal).toBeVisible()
   await tplModal.getByRole('button', { name: '选用此模板起稿' }).click()
-  await expect(
-    page.getByRole('heading', { name: '将构想、研报与私有知识，雕琢为专业演示文稿' })
-  ).toBeVisible()
+  await expect(page.getByRole('heading', { name: '今天想和大家分享什么？' })).toBeVisible()
   await expect(page.getByText('深海青 · 董事会高管战略汇报母版').first()).toBeVisible()
 
   // 3. Knowledge Base -> Index & Grounded Retrieval Testbench
@@ -1960,7 +2594,7 @@ test('verifies SlideEditorStudio 4-tab AI drawer, Templates, Knowledge recall, T
   await page.waitForTimeout(350)
   await page.screenshot({ path: resolve(screenDir, '16-tasks-queue-progress.png') })
   await page.getByRole('button', { name: '暂停', exact: true }).click()
-  await expect(page.getByText('paused')).toBeVisible()
+  await expect(page.getByText('已暂停')).toBeVisible()
 
   await page.getByRole('button', { name: '定时规则' }).click()
   await page.getByRole('button', { name: '新建定时规则' }).click()
@@ -2021,9 +2655,7 @@ test('导入本地 PPTX 自动升级为云端文稿并支持 AI 提案精修画�
   await page.setViewportSize({ width: 1440, height: 920 })
   await page.goto('/#/home')
 
-  await expect(
-    page.getByRole('heading', { name: '将构想、研报与私有知识，雕琢为专业演示文稿' })
-  ).toBeVisible()
+  await expect(page.getByRole('heading', { name: '今天想和大家分享什么？' })).toBeVisible()
 
   // 使用 pptxgenjs 动态构建一份包含 2 页标题、图形与要点的真实本地 PPTX 文件
   const pptx = new PptxGenJS()
@@ -2085,9 +2717,9 @@ test('导入本地 PPTX 自动升级为云端文稿并支持 AI 提案精修画�
 
   await page.getByRole('button', { name: '当前第 1 页' }).click()
   await page
-    .getByPlaceholder(/输入针对当前页或整稿的 AI 编辑指令/)
+    .getByRole('textbox', { name: '给助手发消息' })
     .fill('请将第一页主标题精修为战略发布口径')
-  await page.getByRole('button', { name: '发送指令' }).click()
+  await page.getByRole('button', { name: '发送消息' }).click()
 
   // 验证 AI 回复与提案卡片出现，点击「应用修改到画布」前必须确认手动修改
   await expect(page.getByText('AI 已将第 1 页标题精修为战略发布口径')).toBeVisible()
@@ -2132,11 +2764,27 @@ test('导入本地 PPTX 自动升级为云端文稿并支持 AI 提案精修画�
   await page.waitForTimeout(350)
   await page.screenshot({ path: resolve(screenDir, '21-local-pptx-imported-canvas.png') })
 
+  // 拖动后立即发消息，覆盖本地页序已经变化而工作区快照仍是旧页序的窗口。
+  const thumbnails = page.locator('.thumbnail-container')
+  const secondId = await thumbnails.nth(1).getAttribute('data-slide-id')
+  await thumbnails.nth(1).dragTo(thumbnails.first(), { targetPosition: { x: 40, y: 5 } })
+  await expect(thumbnails.first()).toHaveAttribute('data-slide-id', secondId!)
+  await thumbnails.first().locator('.thumbnail-item').click()
+  const currentPage = page.getByRole('button', { name: '当前第 1 页' })
+  if (!(await currentPage.isVisible()))
+    await page.getByRole('button', { name: 'AI 协作台', exact: true }).click()
+  await currentPage.click()
+  const sent = page.waitForRequest(
+    (request) => request.method() === 'POST' && request.url().endsWith('/messages')
+  )
+  await page.getByRole('textbox', { name: '给助手发消息' }).fill('请检查这页的关键业务指标')
+  await page.getByRole('button', { name: '发送消息' }).click()
+  expect((await sent).postDataJSON().target).toEqual({ scope: 'page', pageIds: [secondId] })
+  await expect(page.getByRole('textbox', { name: '给助手发消息' })).toHaveValue('')
+
   // 1) 点击顶栏「返回主页」：立即卸载全屏画布并回到创作主页
   await page.getByRole('button', { name: '返回主页' }).click()
-  await expect(
-    page.getByRole('heading', { name: '将构想、研报与私有知识，雕琢为专业演示文稿' })
-  ).toBeVisible()
+  await expect(page.getByRole('heading', { name: '今天想和大家分享什么？' })).toBeVisible()
   await expect(page.getByRole('complementary', { name: '主导航栏' })).toBeVisible()
   await expect(page.getByText('云端同步 · v2')).toHaveCount(0)
 
@@ -2144,9 +2792,7 @@ test('导入本地 PPTX 自动升级为云端文稿并支持 AI 提案精修画�
   await page.goBack()
   await expect(page.locator('.pptist-editor .viewport-wrapper')).toBeVisible()
   await page.goBack()
-  await expect(
-    page.getByRole('heading', { name: '将构想、研报与私有知识，雕琢为专业演示文稿' })
-  ).toBeVisible()
+  await expect(page.getByRole('heading', { name: '今天想和大家分享什么？' })).toBeVisible()
 
   expect(pageErrors).toEqual([])
 })
@@ -2204,7 +2850,7 @@ test('团队工作空间下导入 PPTX 母版与上传 Markdown 知识库原件�
 test('会话恢复后仅打开当前账号的本地草稿', async ({ page }) => {
   await installWorkflowFixtures(page)
   await page.goto('/')
-  await expect(page.getByRole('heading', { name: /将构想/ })).toBeVisible()
+  await expect(page.getByRole('heading', { name: '今天想和大家分享什么？' })).toBeVisible()
   const draft = {
     title: '登录用户草稿',
     document: blankLocalPptistDocument('登录用户草稿'),
@@ -2226,7 +2872,7 @@ test('会话恢复后仅打开当前账号的本地草稿', async ({ page }) => 
     draft
   )
   await page.reload()
-  await expect(page.getByRole('heading', { name: /将构想/ })).toBeVisible()
+  await expect(page.getByRole('heading', { name: '今天想和大家分享什么？' })).toBeVisible()
   await expect(page.getByText('登录用户草稿')).toHaveCount(0)
 })
 

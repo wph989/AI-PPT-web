@@ -4,7 +4,7 @@
     <div class="rounded-2xl border border-border bg-secondary/25 p-3.5 space-y-2.5">
       <div class="flex items-center justify-between">
         <span class="text-[12.5px] font-semibold text-foreground">
-          {{ isEn ? 'Presentation Brief' : '创作简报 (Brief)' }}
+          {{ isEn ? 'Creation brief' : '创作目标' }}
         </span>
         <Button
           size="xs"
@@ -12,9 +12,17 @@
           :disabled="savingBrief || importingCloud"
           @click="$emit('save-brief')"
         >
-          {{ savingBrief ? (isEn ? 'Saving…' : '保存中…') : isEn ? 'Save' : '保存简报' }}
+          {{ savingBrief ? (isEn ? 'Saving…' : '保存中…') : isEn ? 'Save' : '保存目标' }}
         </Button>
       </div>
+
+      <p class="text-[11px] leading-relaxed text-muted-foreground">
+        {{
+          isEn
+            ? 'Optional. New tasks use your saved preferences. To change a presentation in progress, ask in chat.'
+            : '可选。保存后，助手会在新任务中参考这些要求。正在生成的 PPT 可以直接在对话里调整。'
+        }}
+      </p>
 
       <div class="space-y-2 text-[12px]">
         <div>
@@ -59,7 +67,7 @@
         </div>
         <div>
           <label class="text-[11px] text-muted-foreground">
-            {{ isEn ? 'Presentation Goal' : '核心达成目标' }}
+            {{ isEn ? 'Presentation Goal' : '希望听众了解什么' }}
           </label>
           <Input
             :model-value="briefDraft.goal"
@@ -74,7 +82,7 @@
     <div class="space-y-2.5">
       <div class="flex items-center justify-between">
         <span class="text-[12.5px] font-semibold text-foreground">
-          {{ isEn ? 'Slide Outline' : '逐页结构大纲' }} ({{ outlinePages.length }})
+          {{ isEn ? 'Slide plan' : '逐页内容计划' }} ({{ outlinePages.length }})
         </span>
         <div class="flex items-center gap-1.5">
           <Button size="xs" variant="outline" @click="$emit('add-outline-page')">

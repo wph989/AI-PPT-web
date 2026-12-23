@@ -39,12 +39,10 @@
             class="text-[27px] font-semibold tracking-[-0.03em] text-foreground sm:text-[32px] leading-[1.2]"
           >
             <template v-if="isEn">
-              Turn ideas &amp; private knowledge into
-              <span class="hero-gradient-text">executive-ready slides</span>
+              What would you like to
+              <span>present?</span>
             </template>
-            <template v-else>
-              将构想、研报与私有知识，<span class="hero-gradient-text">雕琢为专业演示文稿</span>
-            </template>
+            <template v-else> 今天想和大家分享什么？ </template>
           </h1>
         </div>
 
@@ -107,12 +105,11 @@
               maxlength="4000"
               :placeholder="
                 isEn
-                  ? 'Describe your presentation topic, target audience, key metrics, or paste an outline… (Ctrl+Enter to generate)'
-                  : '输入演示主题、受众场景、核心论点或直接粘贴大纲草稿…（按 Ctrl + Enter 立即生成）'
+                  ? 'Ask a question or describe a presentation. We’ll review the plan before generating slides.'
+                  : '输入演示主题，或先问个问题。制作 PPT 前，我会和你确认方案。'
               "
               class="w-full resize-none bg-transparent px-1 text-[14.5px] leading-relaxed text-foreground placeholder:text-muted-foreground/75 outline-none"
-              @keydown.ctrl.enter.prevent="submitPrompt"
-              @keydown.meta.enter.prevent="submitPrompt"
+              @keydown.enter="handlePromptEnter"
             />
           </div>
 
@@ -224,17 +221,11 @@
                 <Sparkles class="size-3.5" aria-hidden="true" />
                 <span>
                   {{
-                    creating
-                      ? isEn
-                        ? 'Creating…'
-                        : '正在创建…'
-                      : isEn
-                        ? 'Generate Deck'
-                        : '开始 AI 创作'
+                    creating ? (isEn ? 'Creating…' : '正在创建…') : isEn ? 'Start chat' : '开始对话'
                   }}
                 </span>
                 <kbd class="rounded bg-white/20 px-1.5 py-0.5 font-mono text-[10px] leading-none">
-                  ↵
+                  Enter
                 </kbd>
               </button>
             </div>
@@ -1186,6 +1177,12 @@ async function createBlankCloudDeck() {
   }
 }
 
+function handlePromptEnter(event: KeyboardEvent) {
+  if (event.isComposing || event.keyCode === 229 || event.shiftKey || event.altKey) return
+  event.preventDefault()
+  if (!event.repeat) void submitPrompt()
+}
+
 async function submitPrompt() {
   const text = store.state.composerTopic.trim()
   if (!text || creating.value) return
@@ -1193,7 +1190,7 @@ async function submitPrompt() {
     store.openLogin(
       isEn.value
         ? 'Sign in to generate slides with AI — your prompt is preserved.'
-        : '登录后立即为你生成演示文稿，当前输入的主题已自动保留。'
+        : '登录后继续对话，已保留你的消息。'
     )
     return
   }

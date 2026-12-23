@@ -89,6 +89,10 @@
     <div class="flex min-w-0 flex-1 flex-col p-5 space-y-4 overflow-y-auto">
       <Alert v-if="errorMsg" tone="error" class="my-0">{{ errorMsg }}</Alert>
       <Alert v-if="noticeMsg" tone="info" class="my-0">{{ noticeMsg }}</Alert>
+      <Alert v-if="visibleTestFeedback" :tone="visibleTestFeedback.tone" class="my-0">
+        <span class="font-medium">{{ visibleTestFeedback.name }}</span>
+        <span class="ms-2">{{ visibleTestFeedback.text }}</span>
+      </Alert>
 
       <template v-if="activeProvider">
         <!-- Provider Header Strip -->
@@ -122,6 +126,14 @@
                   {{ credentialStatusText(activeProvider) }}
                 </CapabilityBadge>
               </div>
+              <p class="mt-1 text-xs text-muted-foreground">
+                {{
+                  lastTestText(
+                    activeProvider.lastTest,
+                    isEn ? 'Catalog test unavailable' : '不支持目录测试'
+                  )
+                }}
+              </p>
             </div>
           </div>
 
@@ -144,7 +156,7 @@
               size="sm"
               class="h-7.5 text-[12px]"
               :disabled="testingProvider || activeProvider.protocol === 'rerank_http'"
-              @click="testProviderConnection()"
+              @click="testConnection()"
             >
               <Zap class="size-3.5 text-teal-600 dark:text-teal-400" aria-hidden="true" />
               {{
@@ -375,6 +387,22 @@
                       <div class="font-mono text-[11.5px] text-muted-foreground break-all">
                         {{ m.modelKey }}
                       </div>
+                      <div
+                        class="mt-1 text-[11px]"
+                        :class="
+                          m.lastTest?.stale ||
+                          ['invalidated', 'expired'].includes(m.lastTest?.validity.state ?? '')
+                            ? 'text-muted-foreground'
+                            : m.lastTest?.status === 'failed'
+                              ? 'text-destructive'
+                              : m.lastTest?.status === 'succeeded'
+                                ? 'text-emerald-700 dark:text-emerald-300'
+                                : 'text-muted-foreground'
+                        "
+                      >
+                        {{ lastTestText(m.lastTest, isEn ? 'Unsupported' : '不支持此项测试') }}
+                        <span v-if="m.lastTest?.error"> · {{ m.lastTest.error.message }}</span>
+                      </div>
                     </div>
                   </td>
                   <td>
@@ -426,11 +454,19 @@
                       <button
                         type="button"
                         :title="isEn ? 'Test model capability' : '测试该模型连通性'"
-                        :disabled="testingModelId === m.id"
+                        :disabled="!!testingModelId"
                         class="inline-flex h-7 cursor-pointer items-center justify-center rounded-md px-2 text-[11.5px] font-medium text-muted-foreground transition-colors hover:bg-teal-500/10 hover:text-teal-700 disabled:opacity-45 dark:hover:text-teal-300"
-                        @click="testModelConnection(m)"
+                        @click="testConnection(m)"
                       >
-                        {{ isEn ? 'Test' : '测试' }}
+                        {{
+                          testingModelId === m.id
+                            ? isEn
+                              ? 'Testing…'
+                              : '测试中…'
+                            : isEn
+                              ? 'Test'
+                              : '测试'
+                        }}
                       </button>
                       <button
                         type="button"
@@ -678,7 +714,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed, onMounted, ref, watch } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { Cpu, DownloadCloud, Plus, Search, Trash2, Zap } from '@lucide/vue'
 import type {
   Accepted,
@@ -690,6 +726,7 @@ import type {
   AiProviderInput,
   AiProviderList,
   AiProviderPatch,
+  Task,
 } from '@aippt/protocol/types'
 import Alert from '@/components/ui/Alert.vue'
 import Button from '@/components/ui/Button.vue'
@@ -706,6 +743,9 @@ import {
 } from '@/modules/settings/ai-model-kinds'
 import { api } from '@/modules/shared/api'
 import { useWorkspaceScope } from '@/modules/shell/workspace-scope'
+import { lastTestText } from '@/modules/settings/ai-labels'
+import { aiTestFeedback, aiTestResult } from '@/modules/settings/ai-test-feedback'
+import { settledTaskStates } from '@/modules/tasks/task-labels'
 import CapabilityBadge from '../components/CapabilityBadge.vue'
 import PaginationBar from '../components/PaginationBar.vue'
 import { vSpotlight } from '../directives/v-spotlight'
@@ -721,12 +761,31 @@ const loadingProviders = ref(false)
 const providerQuery = ref('')
 const selectedProviderId = ref('')
 const savingProvider = ref(false)
-const testingProvider = ref(false)
+let providerRequest = 0
+let modelRequest = 0
 
 const apiKeyDraft = ref('')
 const baseUrlDraft = ref('')
 const errorMsg = ref('')
 const noticeMsg = ref('')
+const visibleTestFeedback = ref<({ name: string } & ReturnType<typeof aiTestFeedback>) | null>(null)
+const currentTest = ref<{
+  id: string
+  modelId?: string
+  modelRevision?: number
+  pending: boolean
+} | null>(null)
+const testingProvider = computed(() => !!currentTest.value?.pending && !currentTest.value.modelId)
+const testingModelId = computed(() =>
+  currentTest.value?.pending ? currentTest.value.modelId : undefined
+)
+
+function clearTest() {
+  currentTest.value = null
+  visibleTestFeedback.value = null
+}
+
+onBeforeUnmount(clearTest)
 
 // Models list state
 const models = ref<AiModel[]>([])
@@ -740,7 +799,6 @@ const modelTotal = ref<number | null>(null)
 const modelNextCursor = ref<string | null>(null)
 let modelCursors: (string | null)[] = [null]
 const togglingModelId = ref<string | null>(null)
-const testingModelId = ref<string | null>(null)
 
 // Sub-modals
 const createProviderOpen = ref(false)
@@ -788,6 +846,21 @@ const endpointPreview = computed(() =>
         baseUrlDraft.value || activeProvider.value.baseUrl
       )
     : ''
+)
+
+// 测试记录刷新不会改变配置修订。切换工作区、地址或凭证时立即撤掉旧反馈和轮询资格。
+watch(
+  [
+    activeScope,
+    selectedProviderId,
+    () => activeProvider.value?.revision,
+    () => activeProvider.value?.credentialRevision,
+  ],
+  () => {
+    clearTest()
+    models.value = []
+  },
+  { flush: 'sync' }
 )
 
 watch(activeProvider, (p) => {
@@ -843,6 +916,7 @@ function scopeParam() {
 }
 
 async function loadProviders() {
+  const request = ++providerRequest
   loadingProviders.value = true
   errorMsg.value = ''
   try {
@@ -850,6 +924,7 @@ async function loadProviders() {
       schema: 'AiProviderList',
       ...scopeParam(),
     })
+    if (request !== providerRequest) return
     providers.value = res.data.items
     if (
       !selectedProviderId.value ||
@@ -858,16 +933,19 @@ async function loadProviders() {
       selectedProviderId.value = providers.value[0]?.id ?? ''
     }
   } catch (failure) {
+    if (request !== providerRequest) return
     errorMsg.value = failure instanceof Error ? failure.message : '读取模型服务商失败'
   } finally {
-    loadingProviders.value = false
+    if (request === providerRequest) loadingProviders.value = false
   }
 }
 
 async function loadModels() {
+  const request = ++modelRequest
   const provider = activeProvider.value
   if (!provider) {
     models.value = []
+    loadingModels.value = false
     return
   }
   loadingModels.value = true
@@ -885,13 +963,21 @@ async function loadModels() {
       schema: 'AiModelList',
       ...scopeParam(),
     })
+    if (request !== modelRequest || provider !== activeProvider.value) return
     models.value = res.data.items
+    const test = currentTest.value
+    if (
+      test?.modelId &&
+      !models.value.some((m) => m.id === test.modelId && m.revision === test.modelRevision)
+    )
+      clearTest()
     modelNextCursor.value = res.data.nextCursor
     modelTotal.value = res.data.totalCount ?? null
   } catch (failure) {
+    if (request !== modelRequest || provider !== activeProvider.value) return
     errorMsg.value = failure instanceof Error ? failure.message : '读取模型列表失败'
   } finally {
-    loadingModels.value = false
+    if (request === modelRequest) loadingModels.value = false
   }
 }
 
@@ -940,8 +1026,12 @@ async function patchProvider(patch: AiProviderPatch, successText?: string) {
       body: patch,
       ...scopeParam(),
     })
+    // 保存前发出的列表请求可能晚于 PATCH 返回，不能让旧修订重新占用当前面板。
+    if (!providers.value.some((p) => p.id === saved.data.id)) return
+    ++providerRequest
+    loadingProviders.value = false
     providers.value = providers.value.map((p) => (p.id === saved.data.id ? saved.data : p))
-    if (successText) noticeMsg.value = successText
+    if (successText && selectedProviderId.value === saved.data.id) noticeMsg.value = successText
   } catch (failure) {
     errorMsg.value = failure instanceof Error ? failure.message : '保存服务商配置失败'
   } finally {
@@ -964,61 +1054,82 @@ function saveInlineUrl() {
   )
 }
 
-async function testProviderConnection() {
-  const target = activeProvider.value
-  if (!target || testingProvider.value) return
-  testingProvider.value = true
+async function testConnection(model?: AiModel) {
+  const provider = activeProvider.value
+  if (!provider || (model && model.providerId !== provider.id)) return
+  const id = crypto.randomUUID()
+  const name = model?.displayName ?? provider.name
+  const path = model ? `/ai/models/${model.id}` : `/ai/providers/${provider.id}`
+  const requestScope = scopeParam()
+  const revision = model?.revision ?? provider.revision
+  const current = () => currentTest.value?.id === id
+  currentTest.value = { id, modelId: model?.id, modelRevision: model?.revision, pending: true }
+  visibleTestFeedback.value = null
   errorMsg.value = ''
   noticeMsg.value = ''
   try {
-    const fresh = await api.request<AiProvider>(`/ai/providers/${target.id}`, {
-      schema: 'AiProvider',
-      ...scopeParam(),
+    const fresh = await api.request<AiModel | AiProvider>(path, {
+      schema: model ? 'AiModel' : 'AiProvider',
+      ...requestScope,
     })
-    const res = await api.request<Accepted>(`/ai/providers/${target.id}/tests`, {
+    if (!current()) return
+    if (
+      fresh.data.revision !== revision ||
+      ('credentialRevision' in fresh.data &&
+        fresh.data.credentialRevision !== provider.credentialRevision)
+    ) {
+      await loadProviders()
+      if (current()) await loadModels()
+      return
+    }
+    const res = await api.request<Accepted>(`${path}/tests`, {
       method: 'POST',
-      idempotencyKey: crypto.randomUUID(),
+      idempotencyKey: id,
       etag: fresh.etag ?? undefined,
       schema: 'Accepted',
-      ...scopeParam(),
+      ...(model ? { body: { capability: testCapabilityOf(model.kind) } } : {}),
+      ...requestScope,
     })
-    noticeMsg.value = isEn.value
-      ? `Connection probe submitted (Task ${res.data.taskId.slice(0, 8)}).`
-      : `连通性探测已提交（任务 ${res.data.taskId.slice(0, 8)}）`
-    await loadProviders()
+    if (!current()) return
+    const taskId = res.data.taskId
+    // 测试归个人队列，轮询返回后再核对这次测试是否仍属于当前配置。
+    try {
+      for (let attempt = 0; current(); attempt += 1) {
+        const task = (await api.request<Task>(`/tasks/${taskId}`, { schema: 'Task' })).data
+        if (!current()) return
+        if (settledTaskStates.includes(task.state) || task.state === 'waiting' || attempt >= 39) {
+          const result = aiTestResult(task)
+          if (
+            result &&
+            (result.providerId !== provider.id ||
+              result.modelId !== (model?.id ?? null) ||
+              result.configRevision !== revision ||
+              result.credentialRevision !== provider.credentialRevision)
+          ) {
+            clearTest()
+            await loadProviders()
+            return
+          }
+          visibleTestFeedback.value = { name, ...aiTestFeedback(task, isEn.value) }
+          break
+        }
+        await new Promise((resolve) => window.setTimeout(resolve, 1000))
+      }
+    } catch {
+      if (!current()) return
+      visibleTestFeedback.value = {
+        name,
+        text: isEn.value
+          ? 'Test submitted. Open the task list to check its result.'
+          : '测试已提交，暂时无法读取结果，可到任务列表查看',
+        tone: 'warning',
+      }
+    }
+    if (current()) await (model ? loadModels() : loadProviders())
   } catch (failure) {
-    errorMsg.value = failure instanceof Error ? failure.message : '连接测试请求失败'
+    if (current()) errorMsg.value = failure instanceof Error ? failure.message : '测试请求失败'
   } finally {
-    testingProvider.value = false
-  }
-}
-
-async function testModelConnection(model: AiModel) {
-  if (testingModelId.value) return
-  testingModelId.value = model.id
-  errorMsg.value = ''
-  noticeMsg.value = ''
-  try {
-    const fresh = await api.request<AiModel>(`/ai/models/${model.id}`, {
-      schema: 'AiModel',
-      ...scopeParam(),
-    })
-    const res = await api.request<Accepted>(`/ai/models/${model.id}/tests`, {
-      method: 'POST',
-      idempotencyKey: crypto.randomUUID(),
-      etag: fresh.etag ?? undefined,
-      schema: 'Accepted',
-      body: { capability: testCapabilityOf(model.kind) },
-      ...scopeParam(),
-    })
-    noticeMsg.value = isEn.value
-      ? `Model probe submitted (Task ${res.data.taskId.slice(0, 8)}).`
-      : `模型「${model.displayName}」探测已提交（任务 ${res.data.taskId.slice(0, 8)}）`
-    await loadModels()
-  } catch (failure) {
-    errorMsg.value = failure instanceof Error ? failure.message : '模型测试请求失败'
-  } finally {
-    testingModelId.value = null
+    if (currentTest.value?.id === id) currentTest.value.pending = false
   }
 }
 
@@ -1192,6 +1303,7 @@ function onCatalogImported() {
 
 watch(workspaceId, () => {
   selectedProviderId.value = ''
+  providers.value = []
   void loadProviders()
 })
 

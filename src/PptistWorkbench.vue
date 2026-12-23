@@ -16,7 +16,7 @@
     <div v-else-if="ready" class="empty-canvas-stage">
       <div class="empty-canvas-card">
         <strong>当前文稿尚无幻灯片页面</strong>
-        <p>可在右侧 AI 创作助手描述创作目标，或切换到顶部「大纲与简报」先行规划页面结构。</p>
+        <p>在右侧和 AI 创作助手聊聊你的想法，确认创作方案后即可生成页面。</p>
       </div>
     </div>
     <div ref="overlays" class="pptist-overlays"></div>

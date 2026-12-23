@@ -67,6 +67,47 @@
         >
           {{ localImportError }}
         </span>
+        <button
+          v-else-if="activeAgentTask && !isTaskFinished(activeAgentTask) && !copilotOpen"
+          type="button"
+          class="hidden min-h-7 cursor-pointer items-center gap-1.5 rounded-md px-2 text-[11.5px] font-medium text-teal-800 hover:bg-white/70 lg:inline-flex dark:text-teal-200 dark:hover:bg-white/[0.06]"
+          @click="openConversationTab()"
+        >
+          <RefreshCw
+            v-if="activeAgentTask.state === 'running' || activeAgentTask.state === 'queued'"
+            class="size-3 motion-safe:animate-spin"
+            aria-hidden="true"
+          />
+          {{
+            activeAgentTask.waitReason === 'user_decision'
+              ? isEn
+                ? 'Review plan · Open chat'
+                : '等你确认方案 · 查看对话'
+              : !generating
+                ? isEn
+                  ? 'Open chat'
+                  : '查看对话进度'
+                : activeAgentTask.state === 'paused'
+                  ? isEn
+                    ? 'PPT paused · View progress'
+                    : 'PPT 已暂停 · 查看进度'
+                  : activeAgentTask.state === 'pausing'
+                    ? isEn
+                      ? 'Pausing PPT · View progress'
+                      : 'PPT 正在暂停 · 查看进度'
+                    : activeAgentTask.state === 'cancelling'
+                      ? isEn
+                        ? 'Stopping PPT · View progress'
+                        : 'PPT 正在停止 · 查看进度'
+                      : activeAgentTask.state === 'queued'
+                        ? isEn
+                          ? 'PPT queued · View progress'
+                          : 'PPT 排队中 · 查看进度'
+                        : isEn
+                          ? 'PPT generating · View progress'
+                          : 'PPT 正在生成 · 查看进度'
+          }}
+        </button>
         <span
           v-else-if="statusBanner"
           class="hidden text-[11.5px] text-teal-700 lg:inline dark:text-teal-300"
@@ -228,40 +269,32 @@
       <!-- Unified Collapsible Right Studio Drawer (Always in DOM via v-show for Teleport stability) -->
       <aside
         v-show="copilotOpen && !!pptistDoc"
-        class="flex w-[368px] shrink-0 flex-col border-l border-border bg-card/98 shadow-[-10px_0_30px_-18px_rgba(15,23,42,0.14)]"
+        class="flex w-[clamp(388px,30vw,510px)] shrink-0 flex-col border-l border-border bg-card"
       >
-        <!-- Mode Header (Available for both Cloud Decks AND Local Imported PPTX) -->
-        <div class="studio-subhero-teal border-b border-border px-3 pt-2.5 pb-2 space-y-2">
+        <div class="border-b border-border px-3 pt-3 pb-2 space-y-2">
           <div class="flex items-center justify-between gap-2">
-            <div class="inline-flex rounded-lg border border-border bg-card/85 p-0.5">
+            <div class="flex gap-4 px-1">
               <button
                 type="button"
-                :class="[
-                  'inline-flex h-6.5 cursor-pointer items-center gap-1 rounded-md px-2.5 text-[11.5px] font-semibold transition-all',
-                  rightMode === 'ai'
-                    ? 'bg-teal-700 text-white shadow-2xs dark:bg-teal-400 dark:text-slate-950'
-                    : 'text-muted-foreground hover:text-foreground',
-                ]"
+                class="inline-flex h-8 cursor-pointer items-center gap-2 text-sm font-semibold hover:text-foreground"
+                :class="rightMode === 'ai' ? 'text-foreground' : 'text-muted-foreground'"
+                :aria-pressed="rightMode === 'ai'"
                 @click="rightMode = 'ai'"
               >
-                <Sparkles class="size-3" />
-                <span>{{ isEn ? 'AI Studio' : 'AI 创作与审校工作台' }}</span>
+                <Sparkles class="size-4" aria-hidden="true" />
+                {{ isEn ? 'AI assistant' : 'AI 助手' }}
               </button>
               <button
                 type="button"
-                :class="[
-                  'inline-flex h-6.5 cursor-pointer items-center gap-1 rounded-md px-2.5 text-[11.5px] font-semibold transition-all',
-                  rightMode === 'design'
-                    ? 'bg-teal-700 text-white shadow-2xs dark:bg-teal-400 dark:text-slate-950'
-                    : 'text-muted-foreground hover:text-foreground',
-                ]"
+                class="inline-flex h-8 cursor-pointer items-center gap-2 text-sm font-semibold hover:text-foreground"
+                :class="rightMode === 'design' ? 'text-foreground' : 'text-muted-foreground'"
+                :aria-pressed="rightMode === 'design'"
                 @click="rightMode = 'design'"
               >
-                <Palette class="size-3" />
-                <span>{{ isEn ? 'Slide & Object' : '版式与元素属性' }}</span>
+                <Palette class="size-4" aria-hidden="true" />
+                {{ isEn ? 'Design' : '版式与元素' }}
               </button>
             </div>
-
             <button
               type="button"
               :aria-label="isEn ? 'Close AI Studio' : '收起协作面板'"
@@ -274,21 +307,116 @@
 
           <div
             v-if="rightMode === 'ai'"
-            class="grid grid-cols-4 gap-1 rounded-xl border border-border bg-card/85 p-0.5"
+            class="grid grid-cols-4 gap-1 rounded-lg bg-secondary/70 p-1"
           >
             <button
               v-for="tab in studioTabs"
               :key="tab.key"
               type="button"
               :class="[
-                'h-7 cursor-pointer rounded-lg text-[11.5px] font-medium transition-all',
+                'h-8 cursor-pointer rounded-md text-[13px] font-medium transition-colors',
                 drawerTab === tab.key
-                  ? 'bg-teal-700 text-white shadow-2xs dark:bg-teal-400 dark:text-slate-950'
+                  ? 'bg-card text-foreground shadow-xs'
                   : 'text-muted-foreground hover:text-foreground',
               ]"
+              :aria-pressed="drawerTab === tab.key"
               @click="switchDrawerTab(tab.key)"
             >
               {{ tab.label }}
+            </button>
+          </div>
+
+          <div
+            v-if="
+              activeAgentTask &&
+              !isTaskFinished(activeAgentTask) &&
+              (rightMode !== 'ai' || drawerTab !== 'copilot')
+            "
+            role="group"
+            :aria-label="
+              generating
+                ? isEn
+                  ? 'Presentation generation status'
+                  : 'PPT 生成任务状态'
+                : isEn
+                  ? 'Assistant status'
+                  : '助手任务状态'
+            "
+            class="flex items-center gap-2 rounded-lg bg-secondary/55 px-2.5 py-2"
+          >
+            <RefreshCw
+              class="size-3.5 shrink-0 text-teal-700 motion-safe:animate-spin dark:text-teal-300"
+              aria-hidden="true"
+            />
+            <div class="min-w-0 flex-1">
+              <p class="truncate text-xs font-medium text-foreground">
+                {{ activeAgentTask.progress.message || (isEn ? 'Working…' : '任务处理中…') }}
+              </p>
+              <p
+                v-if="activeAgentTask.progress.pageProgress?.plannedPages"
+                class="mt-0.5 text-[11px] text-muted-foreground"
+              >
+                {{
+                  isEn
+                    ? `${activeAgentTask.progress.pageProgress.adoptedPages}/${activeAgentTask.progress.pageProgress.plannedPages} slides added`
+                    : `已写入 ${activeAgentTask.progress.pageProgress.adoptedPages}/${activeAgentTask.progress.pageProgress.plannedPages} 页`
+                }}
+              </p>
+              <progress
+                v-else-if="
+                  activeAgentTask.progress.totalUnits && activeAgentTask.progress.totalUnits > 1
+                "
+                class="mt-1 block h-1 w-full accent-teal-700"
+                :max="activeAgentTask.progress.totalUnits"
+                :value="
+                  Math.min(
+                    activeAgentTask.progress.completedUnits,
+                    activeAgentTask.progress.totalUnits
+                  )
+                "
+                :aria-label="isEn ? 'Task progress' : '任务阶段进度'"
+              ></progress>
+            </div>
+            <button
+              type="button"
+              class="min-h-7 shrink-0 cursor-pointer rounded-md px-2 text-xs font-medium text-muted-foreground hover:bg-card hover:text-foreground"
+              @click="openConversationTab()"
+            >
+              {{ isEn ? 'Open chat' : '查看对话' }}
+            </button>
+            <button
+              v-if="activeAgentTask.allowedActions.includes('pause')"
+              type="button"
+              :disabled="controlling"
+              class="min-h-7 shrink-0 cursor-pointer rounded-md px-2 text-xs text-muted-foreground hover:bg-card hover:text-foreground disabled:cursor-wait"
+              @click="controlTask('pause')"
+            >
+              {{ isEn ? 'Pause' : '暂停' }}
+            </button>
+            <button
+              v-if="activeAgentTask.allowedActions.includes('resume')"
+              type="button"
+              :disabled="controlling"
+              class="min-h-7 shrink-0 cursor-pointer rounded-md px-2 text-xs text-muted-foreground hover:bg-card hover:text-foreground disabled:cursor-wait"
+              @click="controlTask('resume')"
+            >
+              {{ isEn ? 'Continue' : '继续' }}
+            </button>
+            <button
+              v-if="activeAgentTask.allowedActions.includes('cancel')"
+              type="button"
+              :disabled="controlling"
+              :title="
+                !generating
+                  ? undefined
+                  : isEn
+                    ? 'Slides already added to the canvas will be kept.'
+                    : '停止后已写入画布的页面会保留。'
+              "
+              class="min-h-7 shrink-0 cursor-pointer rounded-md px-2 text-xs text-muted-foreground hover:bg-card hover:text-foreground disabled:cursor-wait"
+              @click="controlTask('cancel')"
+            >
+              {{ generating ? (isEn ? 'Stop generation' : '停止生成') : isEn ? 'Stop' : '停止' }}
             </button>
           </div>
         </div>
@@ -300,8 +428,11 @@
           class="cloud-pptist flex min-h-0 flex-1 flex-col overflow-hidden"
         />
 
-        <template v-if="rightMode === 'ai'">
+        <div v-show="rightMode === 'ai'" class="flex min-h-0 flex-1 flex-col">
           <Alert v-if="drawerError" tone="error" class="mx-3 mt-2.5 mb-0">{{ drawerError }}</Alert>
+          <Alert v-else-if="conversationError" tone="error" class="mx-3 mt-2.5 mb-0">{{
+            conversationError
+          }}</Alert>
 
           <!-- Local Imported PPTX Cloud Sync Hint Banner -->
           <div
@@ -312,274 +443,145 @@
               session.me
                 ? isEn
                   ? 'Local PPTX ready — sending any AI instruction automatically syncs slides to your cloud deck.'
-                  : '当前为导入本地文稿：直接发送下方 AI 指令，系统将自动转存云端文稿并立即执行 AI 改稿。'
+                  : '首次发消息时，这份本地文稿会保存到云端。'
                 : isEn
                   ? 'Sign in to enable AI slide editing & grounding on this imported PPTX.'
-                  : '登录后即可对当前导入的本地 PPTX 使用 AI 对话精修、大纲重构与质量审查。'
+                  : '登录后就能和助手讨论这份文稿。'
             }}
           </div>
 
-          <!-- Drawer Body with Smooth Pane Transition -->
-          <div class="flex min-h-0 flex-1 flex-col overflow-hidden">
-            <Transition name="studio-pane" mode="out-in">
-              <!-- TAB 1: AI Copilot Conversation -->
-              <div v-if="drawerTab === 'copilot'" key="copilot" class="flex h-full flex-col">
-                <div class="flex-1 space-y-3 overflow-y-auto p-3.5">
-                  <div
-                    v-if="!messages.length && !activeAgentTask"
-                    v-spotlight
-                    class="rounded-2xl border border-teal-600/20 bg-gradient-to-br from-teal-50/70 via-card to-sky-50/60 p-4 space-y-2.5 dark:from-teal-950/30 dark:via-card dark:to-sky-950/25"
-                  >
-                    <div class="text-[12.5px] font-semibold text-foreground">
-                      {{ isEn ? 'Grounded Slide Copilot' : '知识驱动的幻灯片对话精修' }}
-                    </div>
-                    <p class="text-[12px] leading-relaxed text-muted-foreground">
-                      {{
-                        isEn
-                          ? 'Ask AI to rewrite imported slides, add new pages, refine visual hierarchy, or verify citations.'
-                          : '支持对导入的本地 PPT 或云端文稿直接下达自然语言指令：润色当前页文案、扩充新页面、重构版式层次或关联知识库数据。'
-                      }}
-                    </p>
-                    <div class="flex flex-wrap gap-1.5 pt-1">
-                      <button
-                        v-for="quick in quickCopilotChips"
-                        :key="quick"
-                        type="button"
-                        class="cursor-pointer rounded-full border border-teal-600/25 bg-white/85 px-2.5 py-1 text-[11px] font-medium text-teal-900 transition-all hover:border-teal-600/50 hover:bg-white dark:bg-white/[0.06] dark:text-teal-200"
-                        @click="chatDraft = quick"
-                      >
-                        {{ quick }}
-                      </button>
-                    </div>
-                  </div>
-
-                  <!-- Conversation Messages -->
-                  <div
-                    v-for="msg in messages"
-                    :key="msg.id"
-                    :class="[
-                      'rounded-2xl px-3.5 py-2.5 text-[12.5px] leading-relaxed shadow-2xs',
-                      msg.role === 'user'
-                        ? 'ml-6 bg-gradient-to-br from-teal-700 to-sky-700 text-white'
-                        : 'mr-3 border border-border bg-secondary/45 text-foreground',
-                    ]"
-                  >
-                    <div class="whitespace-pre-wrap break-words">{{ msg.text }}</div>
-                  </div>
-
-                  <!-- Active AI Task Status Card -->
-                  <div
-                    v-if="activeAgentTask && !isTaskFinished(activeAgentTask)"
-                    class="rounded-2xl border border-teal-600/25 bg-secondary/35 p-3 space-y-2 text-[12px]"
-                  >
-                    <div class="flex items-center justify-between gap-2">
-                      <span class="inline-flex items-center gap-1.5 font-semibold text-foreground">
-                        <RefreshCw class="size-3.5 animate-spin text-teal-600 dark:text-teal-400" />
-                        {{ agentTaskStatusText }}
-                      </span>
-                      <CapabilityBadge tone="teal">{{ activeAgentTask.state }}</CapabilityBadge>
-                    </div>
-                  </div>
-
-                  <!-- Live SVG-to-Native Slide Draft Handoff -->
-                  <PageDraftHandoff
-                    v-if="activeAgentTask && !isTaskFinished(activeAgentTask) && store.state.deckId"
-                    :deck-id="store.state.deckId"
-                    :task="activeAgentTask"
-                    :workspace-id="activeWorkspaceId ?? undefined"
-                    @adopted="onDraftAdopted()"
-                  />
-
-                  <!-- Pending Clarifying Decisions from Agent -->
-                  <div
-                    v-for="dec in pendingDecisions"
-                    :key="dec.decisionId"
-                    class="rounded-2xl border border-amber-500/35 bg-amber-50/60 p-3 space-y-2 text-[12px] dark:bg-amber-950/25"
-                  >
-                    <div class="font-semibold text-foreground">{{ dec.message }}</div>
-                    <div v-if="dec.options.length" class="flex flex-wrap gap-1.5">
-                      <Button
-                        v-for="opt in dec.options"
-                        :key="opt"
-                        size="xs"
-                        variant="outline"
-                        :disabled="sending"
-                        @click="answerDecision(dec, opt)"
-                      >
-                        {{ opt }}
-                      </Button>
-                    </div>
-                  </div>
-
-                  <!-- Pending AI Edit Proposals (One-Click Apply to Canvas) -->
-                  <div
-                    v-for="prop in actionableProposals"
-                    :key="prop.id"
-                    class="rounded-2xl border border-teal-600/30 bg-card p-3 space-y-2 shadow-2xs text-[12px]"
-                  >
-                    <div class="flex items-center justify-between gap-2">
-                      <span class="font-semibold text-foreground">
-                        {{
-                          prop.summary || (isEn ? 'AI Slide Edit Proposal' : 'AI 修改提案待确认')
-                        }}
-                      </span>
-                      <CapabilityBadge tone="amber">
-                        {{ isEn ? 'Confirm' : '待应用' }}
-                      </CapabilityBadge>
-                    </div>
-                    <div class="flex items-center justify-end gap-1.5 pt-0.5">
-                      <Button
-                        size="xs"
-                        variant="ghost"
-                        :disabled="replacingCanvas || sending || publishing || !!pendingProposal"
-                        @click="dismissProposalItem(prop)"
-                      >
-                        {{ isEn ? 'Dismiss' : '放弃' }}
-                      </Button>
-                      <Button
-                        size="xs"
-                        :disabled="
-                          replacingCanvas ||
-                          sending ||
-                          publishing ||
-                          (!!pendingProposal && pendingProposal.messageId !== prop.messageId)
-                        "
-                        @click="applyProposalItem(prop)"
-                      >
-                        {{
-                          proposalBusyId === prop.id
-                            ? isEn
-                              ? 'Applying…'
-                              : '应用中…'
-                            : isEn
-                              ? 'Apply to Slides'
-                              : '应用修改到画布'
-                        }}
-                      </Button>
-                    </div>
-                  </div>
-                </div>
-
-                <!-- Copilot Composer with Deck vs Current-Slide Scope Toggle -->
-                <form
-                  class="border-t border-border bg-secondary/20 p-3 space-y-2"
-                  @submit.prevent="sendCopilotMessage()"
-                >
-                  <div class="composer-surface p-2.5">
-                    <textarea
-                      v-model="chatDraft"
-                      rows="2"
-                      :placeholder="
-                        isEn
-                          ? 'Instruct AI to edit current slide or whole deck… (Ctrl+Enter)'
-                          : '输入针对当前页或整稿的 AI 编辑指令…（Ctrl + Enter 发送）'
-                      "
-                      class="w-full resize-none bg-transparent text-[12.5px] text-foreground placeholder:text-muted-foreground outline-none"
-                      @keydown.ctrl.enter.prevent="sendCopilotMessage()"
-                      @keydown.meta.enter.prevent="sendCopilotMessage()"
-                    />
-                    <div class="mt-1.5 flex items-center justify-between gap-2">
-                      <div
-                        class="inline-flex items-center rounded-lg border border-border bg-card p-0.5 text-[11px]"
-                      >
-                        <button
-                          type="button"
-                          :class="[
-                            'cursor-pointer rounded-md px-2 py-0.5 font-medium transition-colors',
-                            targetScope === 'deck'
-                              ? 'bg-teal-600/15 text-teal-800 font-semibold dark:text-teal-200'
-                              : 'text-muted-foreground hover:text-foreground',
-                          ]"
-                          @click="targetScope = 'deck'"
-                        >
-                          {{ isEn ? 'All Slides' : '整份文稿' }}
-                        </button>
-                        <button
-                          type="button"
-                          :class="[
-                            'cursor-pointer rounded-md px-2 py-0.5 font-medium transition-colors',
-                            targetScope === 'page'
-                              ? 'bg-teal-600/15 text-teal-800 font-semibold dark:text-teal-200'
-                              : 'text-muted-foreground hover:text-foreground',
-                          ]"
-                          @click="targetScope = 'page'"
-                        >
-                          {{
-                            isEn
-                              ? `Slide ${slidesStore.slideIndex + 1}`
-                              : `当前第 ${slidesStore.slideIndex + 1} 页`
-                          }}
-                        </button>
-                      </div>
-
-                      <button
-                        type="submit"
-                        :disabled="
-                          sending || importingCloud || replacingCanvas || !chatDraft.trim()
-                        "
-                        class="btn-aurora inline-flex h-7.5 cursor-pointer items-center gap-1.5 rounded-lg px-3 text-[12px] font-semibold disabled:cursor-not-allowed disabled:opacity-40"
-                      >
-                        <Sparkles class="size-3" />
-                        <span>{{
-                          importingCloud
-                            ? isEn
-                              ? 'Syncing…'
-                              : '同步中…'
-                            : sending
-                              ? isEn
-                                ? 'Sending…'
-                                : '发送中…'
-                              : isEn
-                                ? 'Send'
-                                : '发送指令'
-                        }}</span>
-                      </button>
-                    </div>
-                  </div>
-                </form>
+          <AgentConversation
+            v-show="drawerTab === 'copilot'"
+            v-model:draft="chatDraft"
+            v-model:scope="targetScope"
+            :visible="conversationVisible"
+            :messages="messages"
+            :decisions="pendingDecisions"
+            :task="activeAgentTask"
+            :replying="replyIds.size > 0"
+            :sending="sending"
+            :outgoing="outgoing"
+            :pending="!!pendingMessage"
+            :controlling="controlling"
+            :disabled="importingCloud || replacingCanvas"
+            :page="slidesStore.slideIndex + 1"
+            @send="sendCopilotMessage"
+            @retry="retryMessage"
+            @control="controlTask"
+          >
+            <div id="conversation-draft-preview" />
+            <!-- Pending AI Edit Proposals (One-Click Apply to Canvas) -->
+            <div
+              v-for="prop in actionableProposals"
+              :key="prop.id"
+              class="rounded-2xl border border-teal-600/30 bg-card p-3 space-y-2 shadow-2xs text-[12px]"
+            >
+              <div class="flex items-center justify-between gap-2">
+                <span class="font-semibold text-foreground">
+                  {{ prop.summary || (isEn ? 'AI Slide Edit Proposal' : 'AI 修改提案待确认') }}
+                </span>
+                <CapabilityBadge tone="amber">
+                  {{
+                    workspaceSnap?.writeControl.mode === 'generating'
+                      ? isEn
+                        ? 'Apply after generation'
+                        : '生成结束后可应用'
+                      : isEn
+                        ? 'Confirm'
+                        : '待应用'
+                  }}
+                </CapabilityBadge>
               </div>
-
-              <!-- TAB 2-4: Brief/Outline, Citations/QualityCheck & Version Snapshots -->
-              <SlideEditorSideTabs
-                v-else
-                :key="drawerTab"
-                :tab="drawerTab"
-                :is-en="isEn"
-                :importing-cloud="importingCloud || replacingCanvas"
-                :saving-brief="savingBrief"
-                :brief-draft="briefDraft"
-                :outline-pages="outlinePages"
-                :saving-outline="savingOutline"
-                :latest-check="latestCheck"
-                :running-check="runningCheck"
-                :findings="findings"
-                :citations="citations"
-                :versions="versions"
-                :saving-version="savingVersion"
-                :restoring-id="restoringId"
-                @save-brief="saveBrief()"
-                @update-brief="Object.assign(briefDraft, $event)"
-                @add-outline-page="addOutlinePage()"
-                @remove-outline-page="outlinePages.splice($event, 1)"
-                @update-outline-page="
-                  outlinePages[$event.index] &&
-                  Object.assign(outlinePages[$event.index]!, $event.patch)
-                "
-                @save-outline="saveOutline()"
-                @run-quality-check="runQualityCheck()"
-                @refresh-review="loadReviewData()"
-                @save-version="saveCloudVersion(drawerTab === 'versions')"
-                @restore-version="restoreVersion($event)"
-              />
-            </Transition>
-          </div>
-        </template>
+              <div class="flex items-center justify-end gap-1.5 pt-0.5">
+                <Button
+                  size="xs"
+                  variant="ghost"
+                  :disabled="replacingCanvas || sending || publishing || !!pendingProposal"
+                  @click="dismissProposalItem(prop)"
+                >
+                  {{ isEn ? 'Dismiss' : '放弃' }}
+                </Button>
+                <Button
+                  size="xs"
+                  :disabled="
+                    replacingCanvas ||
+                    sending ||
+                    publishing ||
+                    isCanvasReadOnly ||
+                    (!!pendingProposal && pendingProposal.messageId !== prop.messageId)
+                  "
+                  @click="applyProposalItem(prop)"
+                >
+                  {{
+                    proposalBusyId === prop.id
+                      ? isEn
+                        ? 'Applying…'
+                        : '应用中…'
+                      : isEn
+                        ? 'Apply to Slides'
+                        : '应用修改到画布'
+                  }}
+                </Button>
+              </div>
+            </div>
+          </AgentConversation>
+          <SlideEditorSideTabs
+            v-if="drawerTab !== 'copilot'"
+            :key="drawerTab"
+            :tab="drawerTab"
+            :is-en="isEn"
+            :importing-cloud="importingCloud || replacingCanvas"
+            :saving-brief="savingBrief"
+            :brief-draft="briefDraft"
+            :outline-pages="outlinePages"
+            :saving-outline="savingOutline"
+            :latest-check="latestCheck"
+            :running-check="runningCheck"
+            :findings="findings"
+            :citations="citations"
+            :versions="versions"
+            :saving-version="savingVersion"
+            :restoring-id="restoringId"
+            @save-brief="saveBrief()"
+            @update-brief="Object.assign(briefDraft, $event)"
+            @add-outline-page="addOutlinePage()"
+            @remove-outline-page="outlinePages.splice($event, 1)"
+            @update-outline-page="
+              outlinePages[$event.index] && Object.assign(outlinePages[$event.index]!, $event.patch)
+            "
+            @save-outline="saveOutline()"
+            @run-quality-check="runQualityCheck()"
+            @refresh-review="loadReviewData()"
+            @save-version="saveCloudVersion(drawerTab === 'versions')"
+            @restore-version="restoreVersion($event)"
+          />
+        </div>
       </aside>
+      <!-- 隐藏的抽屉没有布局宽度。把同一预览移动到屏幕外，切换标签仍能完成原生页转换。 -->
+      <div
+        id="background-draft-preview"
+        class="pointer-events-none fixed top-0 -left-[2000px] w-[440px]"
+        aria-hidden="true"
+        inert
+      />
+      <Teleport
+        v-if="activeAgentTask && !isTaskFinished(activeAgentTask) && store.state.deckId"
+        :to="conversationVisible ? '#conversation-draft-preview' : '#background-draft-preview'"
+        defer
+      >
+        <PageDraftHandoff
+          :deck-id="store.state.deckId"
+          :task="activeAgentTask"
+          :workspace-id="activeWorkspaceId ?? undefined"
+          @adopted="onDraftAdopted()"
+        />
+      </Teleport>
     </div>
   </div>
 </template>
 
 <script setup lang="ts">
+import type { AgentAnswer } from '@/modules/authoring/agent-decision-run'
 import { computed, onBeforeUnmount, onMounted, ref, shallowRef, watch } from 'vue'
 import {
   ArrowLeft,
@@ -595,42 +597,38 @@ import {
   Sun,
   X,
 } from '@lucide/vue'
-import type {
-  AgentMissingDecision,
-  AgentPlanSummary,
-  Deck,
-  Message,
-  MessageAccepted,
-  Proposal,
-  ProposalList,
-  Task,
-  WorkspaceSnapshot,
-} from '@aippt/protocol/types'
-import { indexElements } from '@aippt/protocol/model'
+import type { Deck, Message, Proposal, Task, WorkspaceSnapshot } from '@aippt/protocol/types'
+import { createMessage, postMessage } from '@/modules/authoring/use-message-sending'
+import {
+  conversationRecovery,
+  type PendingMessage,
+} from '@/modules/authoring/conversation-recovery'
 import Alert from '@/components/ui/Alert.vue'
 import Button from '@/components/ui/Button.vue'
 import useExport from '@/hooks/useExport'
-import { conversationRecovery } from '@/modules/authoring/conversation-recovery'
 import { useProposalApplication } from '@/modules/authoring/use-proposal-application'
 import { readEditorRecovery } from '@/modules/editor/editor-recovery'
 import { createEditorRecovery } from '@/modules/editor/save-queue'
 import { CloudCanvasSession } from './cloud-canvas-session'
 import { exportCreateActions } from '@/modules/exports/export-state'
 import { publishBrowserExport } from '@/modules/exports/use-browser-export'
+import { useConversationTask } from '@/modules/authoring/use-conversation-task'
+import { readConversation } from '@/modules/authoring/use-workspace-sync'
 import { isTaskFinished } from '@/modules/authoring/task-state'
+import { isGenerationTask } from '@/modules/authoring/agent-task-completion'
 import { loadDocumentResources } from '@/modules/editor/document-resources'
 import { toPptistDocument, type PptistDocument } from '@/modules/editor/pptist-adapter'
 import { saveLocalCanvas } from '@/modules/exports/local-canvas'
 import { blankLocalPptistDocument } from '@/modules/exports/local-document'
 import { useLocale } from '@/modules/i18n'
 import { useSession } from '@/modules/identity/session'
-import { api } from '@/modules/shared/api'
+import { api, isOutcomeUnknown, isAccessDenied, ApiError } from '@/modules/shared/api'
 import { pollWhile } from '@/modules/shared/wait-until'
 import { useTheme } from '@/modules/shell/use-theme'
 import { useWorkspaceScope } from '@/modules/shell/workspace-scope'
 import PptistWorkbench from '@/PptistWorkbench.vue'
 import { useScreenStore, useSlidesStore } from '@/store'
-import { vSpotlight } from '../directives/v-spotlight'
+import AgentConversation from './AgentConversation.vue'
 import CapabilityBadge from '../components/CapabilityBadge.vue'
 import { useStudioStore } from '../state/studio-store'
 import { extractLocalOutlinePages, promoteLocalDeckToCloud } from './cloud-deck-promotion'
@@ -686,6 +684,7 @@ const editingTitle = ref(false)
 const titleDraft = ref('')
 const statusBanner = ref('')
 const drawerError = ref('')
+const conversationError = ref('')
 
 const pptistDoc = shallowRef<PptistDocument | null>(null)
 const copilotOpen = ref(true)
@@ -700,12 +699,50 @@ let releaseCloudResources: (() => void) | undefined
 const messages = ref<Message[]>([])
 const proposals = ref<Proposal[]>([])
 
-const pendingDecisions = ref<AgentMissingDecision[]>([])
-const activeAgentTask = shallowRef<Task | null>(null)
+const {
+  task: activeAgentTask,
+  decisions: pendingDecisions,
+  replies: replyIds,
+  controlling,
+  control: controlTask,
+  reset: resetTasks,
+  accept: acceptTask,
+} = useConversationTask({
+  deckId: () => (unmounted ? null : store.state.deckId),
+  workspaceId: () => activeWorkspaceId.value ?? undefined,
+  refresh: async (deckId) => {
+    if (replacingCanvas.value || loadError.value) return false
+    return (await hydrateCloudWorkspace(deckId, true)) === true
+  },
+  error: (message) => {
+    drawerError.value = message
+  },
+  completed: (task) => {
+    if (
+      task.state === 'succeeded' &&
+      isGenerationTask(task) &&
+      (task.progress.pageProgress?.adoptedPages ?? 0) > 0
+    )
+      flashBanner(isEn.value ? 'Presentation ready' : 'PPT 已生成，已写入画布')
+    if (task.state === 'cancelled' && isGenerationTask(task))
+      flashBanner(isEn.value ? 'Stopped' : '已停止，已写入的页面会保留')
+  },
+})
+const generating = computed(
+  () => !!activeAgentTask.value && isGenerationTask(activeAgentTask.value)
+)
 const chatDraft = ref('')
 const targetScope = ref<'deck' | 'page'>('deck')
 const sending = ref(false)
-let taskPollTimer: number | undefined
+const pendingMessage = shallowRef<PendingMessage | null>(null)
+const outgoing = ref('')
+const conversationVisible = computed(
+  () =>
+    copilotOpen.value &&
+    rightMode.value === 'ai' &&
+    drawerTab.value === 'copilot' &&
+    !!pptistDoc.value
+)
 let unmounted = false
 
 const {
@@ -784,21 +821,11 @@ const {
 
 const replacingCanvas = computed(() => !!proposalBusyId.value || !!restoringId.value)
 const studioTabs = computed(() => [
-  { key: 'copilot' as DrawerTab, label: isEn.value ? 'Copilot' : 'AI 助手' },
-  { key: 'outline' as DrawerTab, label: isEn.value ? 'Outline' : '大纲简报' },
+  { key: 'copilot' as DrawerTab, label: isEn.value ? 'Chat' : '对话' },
+  { key: 'outline' as DrawerTab, label: isEn.value ? 'Plan' : '创作计划' },
   { key: 'review' as DrawerTab, label: isEn.value ? 'Review' : '溯源质检' },
   { key: 'versions' as DrawerTab, label: isEn.value ? 'Versions' : '历史版本' },
 ])
-
-const quickCopilotChips = computed(() =>
-  store.state.localDeck
-    ? isEn.value
-      ? ['Polish current slide copy & layout', 'Add an executive summary slide', 'Expand takeaways']
-      : ['精炼当前页文案与排版层次', '新增一页核心结论摘要页', '优化全稿大纲逻辑与标题']
-    : isEn.value
-      ? ['Generate 8-slide executive deck', 'Refine current slide layout', 'Extract key metrics']
-      : ['生成 8 页结构化汇报幻灯片', '精炼本页视觉层次与要点', '根据知识库补充核心数据']
-)
 
 const activeTitle = computed(
   () =>
@@ -810,21 +837,6 @@ const activeTitle = computed(
 const isCanvasReadOnly = computed(
   () => !!workspaceSnap.value && workspaceSnap.value?.writeControl.mode !== 'editable'
 )
-
-const agentTaskStatusText = computed(() => {
-  const t = activeAgentTask.value
-  if (!t) return ''
-  if (t.waitReason === 'frontend_conversion') {
-    return isEn.value ? 'Rendering & adopting slide layout…' : '正在将 AI 页面版式写入演示画布…'
-  }
-  if (t.waitReason === 'user_decision') {
-    return isEn.value ? 'Waiting for your confirmation…' : '等待您确认下方创作选项…'
-  }
-  if (t.state === 'queued') {
-    return isEn.value ? 'Queued for AI execution…' : 'AI 任务已入队，即将开始…'
-  }
-  return isEn.value ? 'AI is analyzing & editing slides…' : 'AI 正在分析并编辑幻灯片…'
-})
 
 const actionableProposals = computed(() =>
   proposals.value.filter((p) => p.status === 'awaiting_confirmation')
@@ -839,18 +851,17 @@ function toggleRightMode(mode: 'ai' | 'design') {
   }
 }
 
+function openConversationTab() {
+  rightMode.value = 'ai'
+  drawerTab.value = 'copilot'
+  copilotOpen.value = true
+}
+
 function flashBanner(text: string) {
   statusBanner.value = text
   window.setTimeout(() => {
     if (statusBanner.value === text) statusBanner.value = ''
   }, 3600)
-}
-
-function clearTimers() {
-  if (taskPollTimer !== undefined) {
-    window.clearTimeout(taskPollTimer)
-    taskPollTimer = undefined
-  }
 }
 
 async function waitTaskSettled(taskId: string, timeoutMs = 25000): Promise<Task> {
@@ -1077,20 +1088,22 @@ async function hydrateCloudWorkspace(
     !unmounted &&
     (promoting ? store.state.localDeck === promoting : store.state.deckId === deckId)
   if (!preserveDraft) drawerError.value = ''
-  const [wsRes, msgRes, propRes] = await Promise.all([
+  const [wsRes, conversation] = await Promise.all([
     api.request<WorkspaceSnapshot>(`/decks/${deckId}/workspace`, {
       schema: 'WorkspaceSnapshot',
       ...scopeParam(),
     }),
-    api
-      .request<{ items: Message[] }>(`/decks/${deckId}/messages?limit=50`, scopeParam())
-      .catch(() => ({ data: { items: [] as Message[] } })),
-    api
-      .request<ProposalList>(`/decks/${deckId}/proposals?limit=50`, {
-        schema: 'ProposalList',
-        ...scopeParam(),
-      })
-      .catch(() => ({ data: { items: [] as Proposal[] } })),
+    readConversation(deckId, scope ?? undefined, valid).catch((failure) => {
+      if (valid()) {
+        if (isAccessDenied(failure)) {
+          messages.value = []
+          proposals.value = []
+        }
+        conversationError.value =
+          failure instanceof Error ? failure.message : '对话读取失败，请重试。'
+      }
+      return null
+    }),
   ])
 
   if (!valid()) return
@@ -1168,90 +1181,22 @@ async function hydrateCloudWorkspace(
   workspaceSnap.value = snap
   cloudTitle.value = snap.deck.title
   currentVersionId.value = snap.deck.currentVersionId
-  messages.value = msgRes.data.items
-  proposals.value = propRes.data.items
-
-  if (snap.brief?.content) {
-    Object.assign(briefDraft, snap.brief.content)
-  } else {
-    briefDraft.topic = snap.deck.title
+  if (conversation) {
+    conversationError.value = ''
+    messages.value = conversation.messages
+    proposals.value = conversation.proposals
   }
-  outlinePages.value = snap.outline?.content.pages
-    ? structuredClone(snap.outline.content.pages)
-    : []
-
-  // 自动绑定进行中的 AI 任务
-  if (!activeAgentTask.value && snap.activeTaskIds.length) {
-    for (const tid of snap.activeTaskIds) {
-      try {
-        const t = (await api.request<Task>(`/tasks/${tid}`, { schema: 'Task', ...scopeParam() }))
-          .data
-        if (!valid()) return
-        if (t.capability === 'agent.execute' && t.deckId === deckId && !isTaskFinished(t)) {
-          bindAgentTask(t)
-          break
-        }
-      } catch {
-        // 忽略无权或已清理任务
-      }
-    }
+  // 轮询不能覆盖用户在创作计划里尚未保存的输入。
+  if (!preserveDraft || drawerTab.value !== 'outline') {
+    if (snap.brief?.content) Object.assign(briefDraft, snap.brief.content)
+    else briefDraft.topic = snap.deck.title
+    outlinePages.value = snap.outline?.content.pages
+      ? structuredClone(snap.outline.content.pages)
+      : []
   }
-}
-
-function bindAgentTask(task: Task) {
-  activeAgentTask.value = task
-  scheduleAgentTaskPoll()
-}
-
-function scheduleAgentTaskPoll() {
-  if (unmounted) return
-  if (taskPollTimer !== undefined) window.clearTimeout(taskPollTimer)
-  if (!activeAgentTask.value || isTaskFinished(activeAgentTask.value)) return
-  taskPollTimer = window.setTimeout(() => void pollAgentTask(), 1800)
-}
-
-async function pollAgentTask() {
-  const currentTask = activeAgentTask.value
-  const deckId = store.state.deckId
-  if (!currentTask || !deckId || unmounted) return
-  try {
-    const updated = (
-      await api.request<Task>(`/tasks/${currentTask.id}`, { schema: 'Task', ...scopeParam() })
-    ).data
-    if (unmounted || store.state.deckId !== deckId || activeAgentTask.value !== currentTask) return
-    activeAgentTask.value = updated
-
-    if (!isTaskFinished(updated) && updated.planVersion !== null) {
-      try {
-        const plan = (
-          await api.request<AgentPlanSummary>(`/decks/${deckId}/plans/${updated.planVersion}`, {
-            schema: 'AgentPlanSummary',
-            ...scopeParam(),
-          })
-        ).data
-        pendingDecisions.value = plan.pendingDecisions.filter((d) => d.status === 'waiting')
-      } catch {
-        pendingDecisions.value = []
-      }
-    } else {
-      pendingDecisions.value = []
-    }
-
-    if (unmounted || store.state.deckId !== deckId) return
-    if (!replacingCanvas.value && !loadError.value) await hydrateCloudWorkspace(deckId, true)
-
-    if (isTaskFinished(updated)) {
-      if (updated.state === 'failed' && updated.error?.message) {
-        drawerError.value = updated.error.message
-      } else if (updated.state === 'succeeded') {
-        flashBanner(isEn.value ? 'AI slide update completed' : 'AI 幻灯片创作与修改已完成')
-      }
-      return
-    }
-  } catch {
-    // 忽略瞬时轮询波动
-  }
-  scheduleAgentTaskPoll()
+  if (!preserveDraft) for (const id of snap.activeTaskIds) acceptTask(id)
+  // 画布可以独立加载，轮询只有在对话和提案都已回读后才能确认最终游标。
+  return conversation !== null
 }
 
 async function onDraftAdopted() {
@@ -1275,7 +1220,7 @@ async function reloadAfterWrite(deckId: string) {
 }
 
 async function hydrateEditor() {
-  clearTimers()
+  resetTasks()
   hydration++
   loadError.value = ''
   actionError.value = ''
@@ -1291,9 +1236,13 @@ async function hydrateEditor() {
   pendingProposal.value = null
   messages.value = []
   drawerError.value = ''
+  conversationError.value = ''
   localImportError.value = ''
-  activeAgentTask.value = null
-  pendingDecisions.value = []
+  pendingMessage.value = null
+  outgoing.value = ''
+  chatDraft.value = ''
+  targetScope.value = 'deck'
+  sending.value = false
   proposals.value = []
 
   if (store.state.localDeck) {
@@ -1336,10 +1285,16 @@ async function hydrateEditor() {
       try {
         const recStore = conversationRecovery(session.me.user.id, deckId)
         const rec = recStore.read()
+        pendingMessage.value = rec.pending
         pendingProposal.value = rec.pendingProposal
         if (rec.pendingProposal) await reconcileProposal()
         if (unmounted || store.state.deckId !== deckId) return
-        if (rec.draft.trim()) {
+        if (rec.pending) {
+          chatDraft.value = rec.pending.body.respondsToDecisionId
+            ? rec.draft
+            : rec.pending.body.text
+          await retryMessage()
+        } else if (rec.draft.trim()) {
           chatDraft.value = rec.draft
           recStore.save({ ...recStore.read(), draft: '' })
           rightMode.value = 'ai'
@@ -1368,90 +1323,154 @@ async function switchDrawerTab(next: DrawerTab) {
   else if (next === 'outline') await refreshBriefAndOutlineEtags()
 }
 
-async function answerDecision(decision: AgentMissingDecision, optionText: string) {
-  await sendCopilotMessage({ decision, text: optionText })
+async function retryMessage() {
+  const command = pendingMessage.value
+  const deckId = store.state.deckId
+  if (!command || !deckId || sending.value || !session.me) return
+  sending.value = true
+  try {
+    await deliverMessage(deckId, command, session.me.user.id)
+  } finally {
+    if (store.state.deckId === deckId) sending.value = false
+  }
 }
 
-async function sendCopilotMessage(decisionAnswer?: {
-  decision: AgentMissingDecision
-  text: string
-}) {
-  const text = (decisionAnswer?.text ?? chatDraft.value).trim()
-  if (!text || sending.value || importingCloud.value || replacingCanvas.value || !pptistDoc.value)
-    return
-
-  // 本地导入 PPTX 在发送 AI 指令时自动无缝升级为云端文稿并接着执行指令
-  const rememberedSlideIdx = slidesStore.slideIndex
-  const deckId = (await ensureCloudDeck()) ?? store.state.deckId
-  if (!deckId) return
-
-  sending.value = true
+async function deliverMessage(deckId: string, command: PendingMessage, ownerId: string) {
+  const recovery = conversationRecovery(ownerId, deckId)
+  const valid = () => !unmounted && store.state.deckId === deckId && session.me?.user.id === ownerId
+  const clear = () => {
+    const record = recovery.read()
+    if (record.pending?.key === command.key)
+      recovery.save({
+        ...record,
+        pending: null,
+        // draft 会在下次打开时自动发送，普通聊天草稿仅在核对回答期间暂存。
+        draft: '',
+        ...(command.answer ? {} : { attachments: [] }),
+      })
+    if (valid()) pendingMessage.value = null
+  }
   drawerError.value = ''
   try {
-    await flushCloudCanvasEdits()
-    const wsRes = await api.request<WorkspaceSnapshot>(`/decks/${deckId}/workspace`, {
-      schema: 'WorkspaceSnapshot',
-      ...scopeParam(),
+    // 首次发送前保留完整正文和范围，超时后核对原命令。
+    recovery.save({
+      ...recovery.read(),
+      pending: command,
+      draft: command.answer ? chatDraft.value : '',
     })
-    const model = wsRes.data.documentModel
-
-    const activeSlideIdx = Math.min(
-      Math.max(0, slidesStore.slideIndex || rememberedSlideIdx),
-      Math.max(0, model.slideOrder.length - 1)
-    )
-    const selectedSlideId =
-      !decisionAnswer && targetScope.value === 'page' ? model.slideOrder[activeSlideIdx] : undefined
-
-    const accepted = await api.request<MessageAccepted>(`/decks/${deckId}/messages`, {
-      method: 'POST',
-      idempotencyKey: crypto.randomUUID(),
-      schema: 'MessageAccepted',
-      ...scopeParam(),
-      body: {
-        clientMessageId: crypto.randomUUID(),
-        text,
-        intentHint: 'auto',
-        attachmentIds: [],
-        ...(decisionAnswer
-          ? {
-              respondsToDecisionId: decisionAnswer.decision.decisionId,
-              decisionBasisHash: decisionAnswer.decision.basisHash,
-            }
-          : {}),
-        target: selectedSlideId ? { scope: 'page', pageIds: [selectedSlideId] } : { scope: 'deck' },
-        basis: {
-          contentRevision: model.contentRevision,
-          elementRevisions: [...indexElements(model).values()]
-            .filter(({ page }) => !selectedSlideId || page.slideId === selectedSlideId)
-            .map(({ element }) => ({
-              elementId: element.elementId,
-              elementRevision: element.elementRevision,
-            })),
-          structureRevision: model.structureRevision,
-          environmentRevision: model.environmentRevision,
-        },
-      },
-    })
-
-    if (!decisionAnswer) chatDraft.value = ''
-
-    await hydrateCloudWorkspace(deckId, true)
-    try {
-      const task = (
-        await api.request<Task>(`/tasks/${accepted.data.taskId}`, {
-          schema: 'Task',
-          ...scopeParam(),
-        })
-      ).data
-      bindAgentTask(task)
-    } catch {
-      // 无法直接读任务时依赖工作区刷新
+    pendingMessage.value = command
+    outgoing.value = command.body.text
+    const accepted = await postMessage(deckId, command)
+    clear()
+    if (!valid()) return
+    if (!command.body.respondsToDecisionId && chatDraft.value.trim() === command.body.text)
+      chatDraft.value = ''
+    if (command.body.respondsToDecisionId)
+      pendingDecisions.value = pendingDecisions.value.filter(
+        (dec) =>
+          !command.answer?.items.some((item) => item.id === dec.decisionId) &&
+          dec.decisionId !== command.body.respondsToDecisionId
+      )
+    if (!messages.value.some((item) => item.id === accepted.messageId)) {
+      messages.value.push({
+        id: accepted.messageId,
+        role: 'user',
+        text: command.body.text,
+        deckId,
+        createdAt: new Date().toISOString(),
+        proposal: null,
+      })
     }
-  } catch (failure) {
-    drawerError.value =
-      failure instanceof Error ? failure.message : '发送指令失败，请先在设置中绑定可用模型'
+    acceptTask(accepted.taskId)
+  } catch (error) {
+    if (!isOutcomeUnknown(error)) clear()
+    if (valid()) {
+      drawerError.value = error instanceof Error ? error.message : '消息未送达，请重试。'
+      if (
+        error instanceof ApiError &&
+        error.code === 'CONVERSATION_DECISION_STALE' &&
+        activeAgentTask.value
+      ) {
+        pendingDecisions.value = []
+        drawerError.value = ''
+        flashBanner(error.message)
+        acceptTask(activeAgentTask.value.id)
+      }
+    }
   } finally {
-    sending.value = false
+    if (valid()) outgoing.value = ''
+  }
+}
+
+async function sendCopilotMessage(answer?: AgentAnswer) {
+  const text = answer
+    ? answer.map(({ text }, i) => (answer.length === 1 ? text : `${i + 1}. ${text}`)).join('\n')
+    : chatDraft.value.trim()
+  if (
+    !text ||
+    sending.value ||
+    pendingMessage.value ||
+    importingCloud.value ||
+    replacingCanvas.value ||
+    !pptistDoc.value
+  )
+    return
+  const selectedIndex = slidesStore.slideIndex
+  const selected = !answer && targetScope.value === 'page'
+  // 点击发送时固定画布身份，保存和回读过程中用户仍可切页。
+  const selectedId = selected ? slidesStore.slides[selectedIndex]?.id : undefined
+  const originalSession = canvasSession
+  sending.value = true
+  drawerError.value = ''
+  const local = store.state.localDeck
+  const initial = store.state.deckId
+  let deckId = initial
+  try {
+    deckId = await ensureCloudDeck()
+    if (!deckId || unmounted || !session.me || store.state.deckId !== deckId) return
+    const ownerId = session.me.user.id
+    const scope = activeWorkspaceId.value
+    await flushCloudCanvasEdits()
+    const workspace = (
+      await api.request<WorkspaceSnapshot>(`/decks/${deckId}/workspace`, {
+        schema: 'WorkspaceSnapshot',
+        ...scopeParam(),
+      })
+    ).data
+    if (
+      unmounted ||
+      store.state.deckId !== deckId ||
+      session.me?.user.id !== ownerId ||
+      scope !== activeWorkspaceId.value
+    )
+      return
+    const selectedPage =
+      selected && selectedId
+        ? originalSession
+          ? originalSession.cloudSlideId(selectedId)
+          : workspace.documentModel.slideOrder[selectedIndex]
+        : undefined
+    if (selected && !selectedPage) throw new Error('当前页已不存在，请重新选择。')
+    const attachments = answer
+      ? []
+      : conversationRecovery(ownerId, deckId)
+          .read()
+          .attachments.map((item) => item.assetId)
+    const command = createMessage(
+      workspace.documentModel,
+      text,
+      selectedPage,
+      scope ?? undefined,
+      answer,
+      attachments
+    )
+    await deliverMessage(deckId, command, ownerId)
+  } catch (failure) {
+    if (!unmounted && (store.state.deckId === deckId || (local && local === store.state.localDeck)))
+      drawerError.value = failure instanceof Error ? failure.message : '发送失败，请重试。'
+  } finally {
+    if (store.state.deckId === deckId || (local && local === store.state.localDeck))
+      sending.value = false
   }
 }
 
@@ -1473,6 +1492,6 @@ onBeforeUnmount(() => {
   unmounted = true
   canvasSession?.dispose()
   releaseCloudResources?.()
-  clearTimers()
+  resetTasks()
 })
 </script>

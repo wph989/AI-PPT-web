@@ -396,7 +396,7 @@
                       "
                       dot
                     >
-                      {{ t.state }}
+                      {{ taskStateLabels[t.state] }}
                     </CapabilityBadge>
                   </td>
                   <td class="text-right">
@@ -735,6 +735,7 @@ import CapabilityBadge from '../components/CapabilityBadge.vue'
 import PaginationBar from '../components/PaginationBar.vue'
 import { vSpotlight } from '../directives/v-spotlight'
 import { useStudioStore } from '../state/studio-store'
+import { taskCapabilityLabel, taskStateLabels } from '@/modules/tasks/task-labels'
 
 const props = defineProps<{
   mode: 'tasks' | 'downloads'
@@ -886,20 +887,7 @@ function formatBytes(bytes: number): string {
 }
 
 function capabilityLabel(cap: string): string {
-  const map: Record<string, string> = isEn.value
-    ? {
-        'ppt.author': 'AI Slide Authoring',
-        'quality.check': 'Quality Inspection',
-        'deck.export': 'PPTX Export',
-        'source.parse': 'Document Parsing',
-      }
-    : {
-        'ppt.author': 'AI 幻灯片创作',
-        'quality.check': '全稿质量审查',
-        'deck.export': 'PPTX 版本导出',
-        'source.parse': '知识原件解析',
-      }
-  return map[cap] ?? cap
+  return taskCapabilityLabel(cap)
 }
 
 function actionLabel(act: TaskAction): string {

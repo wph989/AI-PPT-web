@@ -9,7 +9,15 @@
         <span>{{ statusText }}</span>
       </div>
       <span class="font-mono text-[10.5px] text-muted-foreground">
-        {{ envelope.draft.mode === 'generate' ? 'NEW SLIDE' : 'SLIDE EDIT' }}
+        {{
+          envelope.draft.mode === 'generate'
+            ? isEn
+              ? 'New slide'
+              : '新增页面'
+            : isEn
+              ? 'Slide edit'
+              : '修改页面'
+        }}
       </span>
     </div>
 

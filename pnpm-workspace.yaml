@@ -9,6 +9,10 @@ minimumReleaseAgeExclude:
   - '@vitest/spy@5.1.2'
   - prosemirror-view@1.44.0
   - vitest@5.1.2
+  - '@ag-ui/client@1.0.7'
+  - '@ag-ui/core@1.0.7'
+  - '@ag-ui/encoder@1.0.7'
+  - '@ag-ui/proto@1.0.7'
 overrides:
   # 构建器的宽松范围允许beta版本，显式选用相容的稳定WASM运行时。
   '@emnapi/core': 1.11.3

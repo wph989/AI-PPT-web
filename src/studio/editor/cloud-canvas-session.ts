@@ -53,6 +53,11 @@ export class CloudCanvasSession {
     return this.edit !== this.captured || !!this.queue.pendingEdits || !!this.pending
   }
 
+  // 新建或复制的页面在保存时才会分配云端 ID，页序变化不会改变这份映射。
+  cloudSlideId(viewId: string) {
+    return this.identities.slides.get(viewId) ?? viewId
+  }
+
   markDirty() {
     this.edit++
   }

@@ -6,11 +6,13 @@ import type {
   AiModel,
   AiProvider,
   AiRemoteModel,
+  AiTest,
   Deck,
   DocumentModel,
   KnowledgeBase,
   SourceChunk,
   SourceDocument,
+  Task,
 } from '@aippt/protocol/types'
 import { draftFixture, draftIds, draftNow } from './page-draft-fixture'
 import { protocolResponse, unloadFixturePage } from './protocol-fixture'
@@ -243,7 +245,7 @@ function buildCoverModel(
   return base
 }
 
-async function installStudioFlagshipFixtures(page: Page) {
+async function installStudioFlagshipFixtures(page: Page, beforeTestResponse?: () => Promise<void>) {
   const ownerId = draftIds.deck
   const decks: Deck[] = [
     {
@@ -942,6 +944,108 @@ async function installStudioFlagshipFixtures(page: Page) {
       )
     }
 
+    const model = registeredModels[0]!
+    const provider = providers[0]!
+    const isModelTest = path.startsWith(`/ai/models/${model.id}`)
+    const target = isModelTest ? model : provider
+    const targetPath = `/ai/${isModelTest ? 'models' : 'providers'}/${target.id}`
+    const modelTestId = '00000000-0000-4000-8000-000000000801'
+    const providerTestId = '00000000-0000-4000-8000-000000000802'
+    if (path === targetPath) {
+      if (!isModelTest && route.request().method() === 'PATCH') {
+        const patch = route.request().postDataJSON()
+        if (patch.baseUrl) provider.baseUrl = patch.baseUrl
+        if (patch.apiKey) provider.credentialRevision++
+        provider.revision++
+        provider.lastTest = null
+        model.lastTest = null
+      }
+      return route.fulfill(protocolResponse({ json: target, headers: { etag: '"1"' } }))
+    }
+    if (path === `${targetPath}/tests` && route.request().method() === 'POST') {
+      const taskId = isModelTest ? modelTestId : providerTestId
+      return route.fulfill(
+        protocolResponse({
+          status: 202,
+          json: {
+            requestId: taskId,
+            resourceId: taskId,
+            taskId,
+            statusUrl: `/api/v1/tasks/${taskId}`,
+            resourceUrl: `/api/v1/tasks/${taskId}`,
+          },
+        })
+      )
+    }
+    if (path === `/tasks/${modelTestId}` || path === `/tasks/${providerTestId}`) {
+      const id = path.endsWith(modelTestId) ? modelTestId : providerTestId
+      const modelFailed = id === modelTestId
+      const result = {
+        id,
+        scope: 'personal',
+        workspaceId: null,
+        providerId: provider.id,
+        modelId: modelFailed ? model.id : null,
+        capability: modelFailed ? 'text' : 'catalog',
+        status: modelFailed ? 'failed' : 'succeeded',
+        configRevision: modelFailed ? model.revision : provider.revision,
+        credentialRevision: provider.credentialRevision,
+        stale: false,
+        callLogId: null,
+        previewAssetId: null,
+        error: modelFailed
+          ? {
+              code: 'AI_TEST_FAILED',
+              message: '模型未返回有效文本，请检查调用记录',
+              classification: 'terminal',
+              httpStatus: 200,
+            }
+          : null,
+        createdAt: draftNow,
+        finishedAt: draftNow,
+        statusUrl: `/api/v1/tasks/${id}`,
+        validity: {
+          configFingerprint: '0'.repeat(64),
+          adapterVersion: 'fixture-v1',
+          policyRevision: 1,
+          validForSeconds: 3600,
+          state: modelFailed ? 'not_proven' : 'valid',
+          validFrom: modelFailed ? null : draftNow,
+          expiresAt: modelFailed ? null : '2026-10-13T01:00:00Z',
+          invalidatedAt: null,
+          reasons: [],
+        },
+      } satisfies AiTest
+      const { createdAt: startedAt, ...fields } = result
+      ;(modelFailed ? model : provider).lastTest = {
+        id,
+        startedAt,
+        capability: fields.capability,
+        status: fields.status,
+        configRevision: fields.configRevision,
+        credentialRevision: fields.credentialRevision,
+        stale: fields.stale,
+        finishedAt: fields.finishedAt,
+        error: fields.error,
+        validity: fields.validity,
+      }
+      const task = {
+        ...draftFixture().task,
+        id,
+        deckId: null,
+        capability: modelFailed ? 'ai.model.test' : 'ai.provider.test',
+        state: 'succeeded',
+        waitReason: null,
+        waitEpisode: null,
+        result,
+        error: null,
+        stepsUrl: `/api/v1/tasks/${id}/steps`,
+      } satisfies Task
+      expect(publicValidator.check('Task', task)).toEqual([])
+      await beforeTestResponse?.()
+      return route.fulfill(protocolResponse({ json: task }))
+    }
+
     const remoteMatch = path.match(/^\/ai\/providers\/([^/]+)\/remote-models$/)
     if (remoteMatch) {
       const cursor = reqUrl.searchParams.get('cursor')
@@ -1056,9 +1160,7 @@ test('captures flagship Studio UI screens & verifies desktop viewports and keybo
   ]) {
     await page.setViewportSize(vp)
     await page.goto('/#/decks')
-    await expect(
-      page.getByRole('heading', { name: '将构想、研报与私有知识，雕琢为专业演示文稿' })
-    ).toBeVisible()
+    await expect(page.getByRole('heading', { name: '今天想和大家分享什么？' })).toBeVisible()
     const overflow = await page.evaluate(
       () => document.documentElement.scrollWidth - window.innerWidth
     )
@@ -1155,4 +1257,71 @@ test('captures flagship Studio UI screens & verifies desktop viewports and keybo
   await page.screenshot({
     path: resolve(screenDir, '07-knowledge-chunks.png'),
   })
+})
+
+test('shows the outcome of provider and model tests separately from queue success', async ({
+  page,
+}) => {
+  await installStudioFlagshipFixtures(page)
+  await page.goto('/#/decks')
+  await expect(page.getByRole('heading', { name: '今天想和大家分享什么？' })).toBeVisible()
+  await page.keyboard.press('Control+,')
+  const settings = page.getByRole('dialog', { name: /设置与 AI 模型中心|Studio Settings/i })
+  const model = settings.getByRole('row').filter({ hasText: 'Claude Sonnet 4' })
+  await model.getByRole('button', { name: '测试', exact: true }).click()
+  await expect(settings.getByRole('alert')).toContainText('模型未返回有效文本')
+  await expect(model).toContainText('测试失败')
+  await expect(model).not.toContainText('测试通过')
+  await settings.getByRole('button', { name: '连通测试' }).click()
+  await expect(settings.getByRole('status').filter({ hasText: '薄荷聚合 API' })).toContainText(
+    '测试通过'
+  )
+  const url = settings.getByPlaceholder('https://api.openai.com/v1')
+  await url.fill('https://new.example.com/v1')
+  await url.press('Enter')
+  await expect(settings.getByText('测试通过', { exact: true })).toHaveCount(0)
+  await expect(settings.getByRole('button', { name: '更新', exact: true })).toBeDisabled()
+  await settings.getByRole('button', { name: '连通测试' }).click()
+  await expect(settings.getByText('测试通过', { exact: true }).first()).toBeVisible()
+  const key = settings.getByPlaceholder('粘贴新 API 密钥覆盖保存…')
+  await key.fill('fixture-new-key')
+  await key.press('Enter')
+  await expect(settings.getByText('测试通过', { exact: true })).toHaveCount(0)
+})
+
+test('ignores a late test response after the provider configuration changes', async ({ page }) => {
+  let release!: () => void
+  const gate = new Promise<void>((resolve) => {
+    release = resolve
+  })
+  await installStudioFlagshipFixtures(page, () => gate)
+  await page.goto('/#/decks')
+  await expect(page.getByRole('heading', { name: '今天想和大家分享什么？' })).toBeVisible()
+  await page.keyboard.press('Control+,')
+  const settings = page.getByRole('dialog', { name: /设置与 AI 模型中心|Studio Settings/i })
+  const testButton = settings.getByRole('button', { name: '连通测试' })
+  const taskPath = '**/tasks/*802'
+  const pending = page.waitForRequest(taskPath)
+  await testButton.click()
+  await pending
+  const url = settings.getByPlaceholder('https://api.openai.com/v1')
+  await url.fill('https://changed.example.com/v1')
+  await url.press('Enter')
+  await expect(testButton).toBeEnabled()
+  const response = page.waitForResponse(taskPath)
+  release()
+  await (await response).finished()
+  mkdirSync(screenDir, { recursive: true })
+  for (const [width, height] of [
+    [1440, 800],
+    [1440, 1000],
+    [1920, 1000],
+    [2560, 1000],
+  ] as const) {
+    await page.setViewportSize({ width, height })
+    await expect(url).toHaveValue('https://changed.example.com/v1')
+    await expect(settings.getByText('测试通过', { exact: true })).toHaveCount(0)
+    await expect(testButton).toBeInViewport()
+    await page.screenshot({ path: resolve(screenDir, `provider-${width}x${height}.png`) })
+  }
 })

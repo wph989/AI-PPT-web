@@ -19,6 +19,8 @@
 
 ## 编辑器与工具链
 
+[@ag-ui/client 和 @ag-ui/core](https://github.com/ag-ui-protocol/ag-ui) 固定为 1.0.7，采用 MIT 许可。对话区按需加载官方客户端与事件类型，沿用站内同源会话、CSRF 校验和请求预算，向原任务提交选择或自填回答。
+
 PPTist源自固定提交 `82ecf10040ca8da67832f173b58d3baf5da59887`，上游 <https://github.com/pipipi-pikachu/PPTist>，采用AGPL-3.0，完整许可见LICENSE。本仓库整体前端按相同许可发行。禁止将PPTist实现复制进闭源后端。上游归档SHA256：`b0db98f082b1845b0c76ee4f57626209a2cd5c40899318ba6bab6065428eb8c9`。
 
 Vite 8.3.8、Vitest 5.1.2、Vue Test Utils 2.6.0、Prettier 3.10.1：MIT；Playwright Test 1.65.1：Apache-2.0；jsdom 31.0.1：MIT。用途分别为构建、单元/组件测试、格式检查、浏览器验收及PPTist导入转换器的DOM环境测试。

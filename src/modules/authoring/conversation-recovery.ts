@@ -10,6 +10,11 @@ export interface PendingMessage {
   key: string
   body: MessageInput
   workspaceId?: string
+  /** 断线后用原运行和选项值核对回执，不能重新推算用户的选择。 */
+  answer?: {
+    threadId: string
+    items: { id: string; reason: string; basisHash: string; payload: string | { text: string } }[]
+  }
 }
 export interface TemplateSelection {
   versionId: string

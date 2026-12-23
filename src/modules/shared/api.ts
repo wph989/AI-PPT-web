@@ -67,10 +67,8 @@ export interface ApiOptions {
 export class ApiClient {
   constructor(private readonly runtime: ClientRuntime = clientRuntime) {}
   csrfToken = ''
-  async request<T>(
-    path: string,
-    options: ApiOptions = {}
-  ): Promise<{ data: T; etag: string | null }> {
+  // SSE 和 JSON 共享同源限制、CSRF、请求预算和版本握手。
+  private async send(path: string, options: ApiOptions, stream?: RequestInit): Promise<Response> {
     if (!path.startsWith('/') || path.startsWith('//'))
       throw new Error(translate('API必须使用本站相对路径'))
     const method = options.method ?? 'GET'
@@ -82,7 +80,10 @@ export class ApiClient {
         null,
         true
       )
-    const headers = new Headers({ accept: 'application/json', ...this.runtime.headers() })
+    const headers = new Headers({
+      accept: stream ? 'text/event-stream' : 'application/json',
+      ...this.runtime.headers(),
+    })
     if (options.body !== undefined) headers.set('content-type', 'application/json')
     if (method !== 'GET' && this.csrfToken) headers.set('x-csrf-token', this.csrfToken)
     if (options.etag) headers.set('if-match', options.etag)
@@ -101,6 +102,7 @@ export class ApiClient {
       method,
       credentials: 'same-origin',
       headers,
+      ...(stream ? { signal: stream.signal, redirect: 'error' as const } : {}),
       ...(serialized !== undefined ? { body: serialized } : {}),
     })
     const error = response.ok
@@ -136,6 +138,21 @@ export class ApiClient {
         error?.code === 'PROTOCOL_VERSION_MISMATCH'
       )
     }
+    return response
+  }
+  eventStream(
+    path: string,
+    init: RequestInit,
+    options: Pick<ApiOptions, 'idempotencyKey' | 'workspaceId'>
+  ) {
+    if (init.method !== 'POST' || typeof init.body !== 'string') throw new Error('无效的事件流请求')
+    return this.send(path, { ...options, method: 'POST', body: JSON.parse(init.body) }, init)
+  }
+  async request<T>(
+    path: string,
+    options: ApiOptions = {}
+  ): Promise<{ data: T; etag: string | null }> {
+    const response = await this.send(path, options)
     const data = response.status === 204 ? undefined : await response.json()
     // 未登录的401和无响应体请求不需要整套业务校验器；成功响应仍须完成校验才能交给页面。
     const validator = options.schema

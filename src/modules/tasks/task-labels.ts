@@ -50,6 +50,8 @@ export const settledTaskStates: readonly TaskState[] = [
 export const taskCapabilityLabels: Record<string, string> = localizedRecord({
   'ppt.author': 'task.capability.author',
   'agent.execute': 'task.capability.agent',
+  'ai.model.test': 'task.capability.modelTest',
+  'ai.provider.test': 'task.capability.providerTest',
   'source.parse': 'task.capability.parse',
   'source.search': 'task.capability.search',
   'image.select': 'task.capability.image',
