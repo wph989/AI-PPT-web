@@ -5,9 +5,9 @@
       class="studio-subhero-teal flex items-center justify-between gap-3 border-b border-border px-6 py-4 pr-12"
     >
       <div>
-        <h3 class="text-[15.5px] font-semibold tracking-tight text-foreground">
+        <h2 class="workspace-section-title">
           {{ isEn ? 'Default Capability Models' : '默认功能模型路由' }}
-        </h3>
+        </h2>
         <p class="mt-0.5 text-[12px] text-muted-foreground">
           {{
             isEn
@@ -145,10 +145,14 @@
 
           <div class="mt-3 grid gap-3 sm:grid-cols-2">
             <div class="space-y-1">
-              <label class="text-[11.5px] font-medium text-muted-foreground">
+              <label
+                :for="`${routingId}-${feat.key}-primary`"
+                class="text-[11.5px] font-medium text-muted-foreground"
+              >
                 {{ isEn ? 'Primary Model' : '首选模型' }}
               </label>
               <select
+                :id="`${routingId}-${feat.key}-primary`"
                 :value="primaryDraft[feat.key] ?? ''"
                 class="h-8.5 w-full rounded-xl border border-border bg-secondary/45 px-2.5 text-[12.5px] text-foreground outline-none transition-colors focus:border-teal-600 focus:bg-card"
                 @change="primaryDraft[feat.key] = ($event.target as HTMLSelectElement).value"
@@ -161,10 +165,14 @@
             </div>
 
             <div class="space-y-1">
-              <label class="text-[11.5px] font-medium text-muted-foreground">
+              <label
+                :for="`${routingId}-${feat.key}-fallback`"
+                class="text-[11.5px] font-medium text-muted-foreground"
+              >
                 {{ isEn ? 'Fallback Model (Optional)' : '自动容灾备选（可选）' }}
               </label>
               <select
+                :id="`${routingId}-${feat.key}-fallback`"
                 :value="fallbackDraft[feat.key] ?? ''"
                 :disabled="!primaryDraft[feat.key]"
                 class="h-8.5 w-full rounded-xl border border-border bg-secondary/45 px-2.5 text-[12.5px] text-foreground outline-none transition-colors focus:border-teal-600 focus:bg-card disabled:opacity-50"
@@ -190,7 +198,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed, onMounted, reactive, ref, watch } from 'vue'
+import { computed, onMounted, reactive, ref, useId, watch } from 'vue'
 import { RefreshCw } from '@lucide/vue'
 import type { AiFeature, AiFeatureList, AiModel, AiModelList } from '@aippt/protocol/types'
 import Alert from '@/components/ui/Alert.vue'
@@ -205,6 +213,7 @@ import { vSpotlight } from '../directives/v-spotlight'
 const { activeScope } = useWorkspaceScope()
 const { locale } = useLocale()
 const isEn = computed(() => locale.value === 'en-US')
+const routingId = useId()
 const workspaceId = computed(() => (activeScope.value === 'personal' ? null : activeScope.value))
 
 const features = ref<AiFeature[]>([])

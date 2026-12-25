@@ -5,7 +5,7 @@
   >
     <div class="flex items-center gap-2.5 tabular-nums">
       <span v-if="total !== null && total !== undefined">
-        {{ isEn ? `${total} items` : `共 ${total} 项` }}
+        {{ isEn ? `${total} item${total === 1 ? '' : 's'}` : `共 ${total} 项` }}
       </span>
       <span v-if="total !== null && total !== undefined" class="text-border-strong">·</span>
       <span>
@@ -30,10 +30,10 @@
           :id="selectId"
           :value="pageSize"
           :disabled="disabled"
-          class="h-7 cursor-pointer rounded-md border border-border bg-card px-2 text-[12px] font-medium text-foreground outline-none transition-colors hover:border-outline-hover-border disabled:opacity-50"
+          class="h-7 cursor-pointer rounded-md border border-border bg-card px-2 text-[12px] tabular-nums font-medium text-foreground outline-none transition-colors hover:border-outline-hover-border disabled:opacity-50"
           @change="onSizeChange"
         >
-          <option v-for="opt in sizes" :key="opt" :value="opt">
+          <option v-for="opt in sizeOptions" :key="opt" :value="opt">
             {{ isEn ? `${opt} / page` : `${opt} 条/页` }}
           </option>
         </select>
@@ -136,6 +136,11 @@ const emit = defineEmits<{
 const { locale } = useLocale()
 const isEn = computed(() => locale.value === 'en-US')
 const selectId = useId()
+
+// 保留各目录实际使用的初始页大小，避免原生下拉框找不到选中值。
+const sizeOptions = computed(() =>
+  [...new Set([...props.sizes, props.pageSize])].sort((a, b) => a - b)
+)
 
 const totalPages = computed(() => {
   if (props.total === null || props.total === undefined) return null

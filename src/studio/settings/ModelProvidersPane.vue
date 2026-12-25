@@ -1,5 +1,5 @@
 <template>
-  <div class="flex h-full min-h-[540px] flex-col lg:flex-row">
+  <div class="flex h-full min-h-0 flex-col lg:flex-row">
     <!-- Left Provider Rail (Cherry Studio / Cursor Style) -->
     <aside
       class="flex w-full shrink-0 flex-col border-b border-border bg-secondary/25 p-3 lg:w-[216px] lg:border-r lg:border-b-0"
@@ -12,6 +12,7 @@
           />
           <input
             v-model="providerQuery"
+            :aria-label="isEn ? 'Filter providers' : '搜索服务商'"
             type="search"
             :placeholder="isEn ? 'Filter providers…' : '搜索服务商…'"
             class="h-7.5 w-full rounded-lg border border-border bg-card pl-7.5 pr-2 text-[12px] text-foreground placeholder:text-muted-foreground outline-none focus:border-foreground"
@@ -28,7 +29,7 @@
         </button>
       </div>
 
-      <div class="flex-1 space-y-1 overflow-y-auto">
+      <div class="workspace-scroll-region min-h-0 flex-1 space-y-1 overflow-y-auto p-0.5">
         <div v-if="loadingProviders && !providers.length" class="space-y-1.5 py-2">
           <Skeleton v-for="i in 4" :key="i" class="h-10 w-full rounded-lg" />
         </div>
@@ -50,6 +51,7 @@
               ? 'bg-card text-foreground shadow-2xs ring-1 ring-black/[0.07] dark:ring-white/[0.1]'
               : 'text-foreground/80 hover:bg-black/[0.04] dark:hover:bg-white/[0.05]',
           ]"
+          :aria-pressed="selectedProviderId === item.id"
           @click="selectedProviderId = item.id"
         >
           <span class="flex min-w-0 items-center gap-2.5">
@@ -86,7 +88,7 @@
     </aside>
 
     <!-- Right Provider Studio -->
-    <div class="flex min-w-0 flex-1 flex-col p-5 space-y-4 overflow-y-auto">
+    <div class="workspace-scroll-region min-w-0 flex-1 space-y-4 overflow-y-auto p-5">
       <Alert v-if="errorMsg" tone="error" class="my-0">{{ errorMsg }}</Alert>
       <Alert v-if="noticeMsg" tone="info" class="my-0">{{ noticeMsg }}</Alert>
       <Alert v-if="visibleTestFeedback" :tone="visibleTestFeedback.tone" class="my-0">
@@ -174,6 +176,8 @@
               variant="ghost"
               size="sm"
               class="h-7.5 px-2 text-[12px] text-destructive hover:bg-destructive/10"
+              :aria-label="isEn ? 'Delete provider' : '删除服务商'"
+              :title="isEn ? 'Delete provider' : '删除服务商'"
               @click="deleteActiveProvider()"
             >
               <Trash2 class="size-3.5" aria-hidden="true" />
@@ -184,7 +188,7 @@
         <!-- Compact 2-Column Connection Config Card with Spotlight & Aurora Tint -->
         <div
           v-spotlight
-          class="studio-subhero-teal grid gap-3 rounded-2xl border border-teal-600/18 p-4 shadow-2xs md:grid-cols-2 dark:border-teal-400/20"
+          class="grid gap-4 rounded-xl border border-border bg-secondary/35 p-4 md:grid-cols-2"
         >
           <div v-if="activeProvider.authMode === 'api_key'" class="space-y-1.5 min-w-0">
             <div class="flex items-center justify-between text-[12px]">
@@ -202,6 +206,7 @@
             <form class="flex items-center gap-1.5" @submit.prevent="saveInlineKey">
               <Input
                 v-model="apiKeyDraft"
+                :aria-label="isEn ? 'New API key' : '新 API 密钥'"
                 size="sm"
                 type="password"
                 show-password
@@ -243,6 +248,7 @@
             <form class="flex items-center gap-1.5" @submit.prevent="saveInlineUrl">
               <Input
                 v-model="baseUrlDraft"
+                :aria-label="isEn ? 'API base URL' : 'API 根地址'"
                 size="sm"
                 type="url"
                 required
@@ -278,6 +284,7 @@
                 <button
                   v-for="kt in kindTabs"
                   :key="kt.value"
+                  :aria-pressed="modelKindFilter === kt.value"
                   type="button"
                   :class="[
                     'h-6 cursor-pointer rounded-md px-2 text-[11.5px] font-medium transition-colors',
@@ -297,13 +304,14 @@
               </div>
             </div>
 
-            <div class="flex flex-wrap items-center gap-1.5">
-              <div class="relative w-44">
+            <div class="flex w-full flex-wrap items-center gap-2">
+              <div class="relative min-w-36 flex-1">
                 <Search
                   class="pointer-events-none absolute left-2.5 top-1/2 size-3.5 -translate-y-1/2 text-muted-foreground"
                 />
                 <input
                   v-model="modelSearch"
+                  :aria-label="isEn ? 'Filter models' : '筛选模型'"
                   type="search"
                   :placeholder="isEn ? 'Search models…' : '筛选模型…'"
                   class="h-7.5 w-full rounded-lg border border-border bg-card pl-7.5 pr-2 text-[12px] text-foreground placeholder:text-muted-foreground outline-none focus:border-foreground"
@@ -443,6 +451,7 @@
                   <td class="text-right">
                     <div class="inline-flex justify-end">
                       <Switch
+                        :aria-label="(isEn ? 'Enable model ' : '启用模型 ') + m.displayName"
                         :model-value="m.enabled"
                         :disabled="togglingModelId === m.id"
                         @update:model-value="toggleModelEnabled(m, $event)"
@@ -455,7 +464,7 @@
                         type="button"
                         :title="isEn ? 'Test model capability' : '测试该模型连通性'"
                         :disabled="!!testingModelId"
-                        class="inline-flex h-7 cursor-pointer items-center justify-center rounded-md px-2 text-[11.5px] font-medium text-muted-foreground transition-colors hover:bg-teal-500/10 hover:text-teal-700 disabled:opacity-45 dark:hover:text-teal-300"
+                        class="inline-flex h-7 shrink-0 cursor-pointer items-center justify-center rounded-md px-2 text-[11.5px] whitespace-nowrap font-medium text-muted-foreground transition-colors hover:bg-teal-500/10 hover:text-teal-700 disabled:opacity-45 dark:hover:text-teal-300"
                         @click="testConnection(m)"
                       >
                         {{
@@ -561,10 +570,11 @@
     >
       <form class="space-y-3.5 pt-1" @submit.prevent="submitCreateProvider">
         <div class="space-y-1">
-          <label class="text-[12px] font-medium text-foreground">
+          <label :for="`${formId}-provider-name`" class="text-[12px] font-medium text-foreground">
             {{ isEn ? 'Provider Name' : '服务商名称' }}
           </label>
           <Input
+            :id="`${formId}-provider-name`"
             v-model="newProvider.name"
             autofocus
             required
@@ -577,10 +587,14 @@
 
         <div class="grid grid-cols-2 gap-3">
           <div class="space-y-1">
-            <label class="text-[12px] font-medium text-foreground">
+            <label
+              :for="`${formId}-provider-protocol`"
+              class="text-[12px] font-medium text-foreground"
+            >
               {{ isEn ? 'Protocol' : '接口协议' }}
             </label>
             <select
+              :id="`${formId}-provider-protocol`"
               v-model="newProvider.protocol"
               class="h-9 w-full rounded-lg border border-input bg-card px-2.5 text-[13px] text-foreground outline-none focus:border-foreground"
               @change="onNewProtocolChange()"
@@ -596,10 +610,11 @@
           </div>
 
           <div class="space-y-1">
-            <label class="text-[12px] font-medium text-foreground">
+            <label :for="`${formId}-provider-auth`" class="text-[12px] font-medium text-foreground">
               {{ isEn ? 'Auth Mode' : '认证方式' }}
             </label>
             <select
+              :id="`${formId}-provider-auth`"
               v-model="newProvider.authMode"
               class="h-9 w-full rounded-lg border border-input bg-card px-2.5 text-[13px] text-foreground outline-none focus:border-foreground"
             >
@@ -610,10 +625,11 @@
         </div>
 
         <div class="space-y-1">
-          <label class="text-[12px] font-medium text-foreground">
+          <label :for="`${formId}-provider-url`" class="text-[12px] font-medium text-foreground">
             {{ isEn ? 'API Base URL' : 'API 根地址' }}
           </label>
           <Input
+            :id="`${formId}-provider-url`"
             v-model="newProvider.baseUrl"
             type="url"
             required
@@ -622,8 +638,11 @@
         </div>
 
         <div v-if="newProvider.authMode === 'api_key'" class="space-y-1">
-          <label class="text-[12px] font-medium text-foreground">API Key</label>
+          <label :for="`${formId}-provider-key`" class="text-[12px] font-medium text-foreground"
+            >API Key</label
+          >
           <Input
+            :id="`${formId}-provider-key`"
             v-model="newProvider.apiKey"
             type="password"
             show-password
@@ -654,10 +673,11 @@
     >
       <form class="space-y-3.5 pt-1" @submit.prevent="submitManualModel">
         <div class="space-y-1">
-          <label class="text-[12px] font-medium text-foreground">
+          <label :for="`${formId}-model-key`" class="text-[12px] font-medium text-foreground">
             {{ isEn ? 'Model ID (modelKey)' : '模型标识 (Model ID)' }}
           </label>
           <Input
+            :id="`${formId}-model-key`"
             v-model="manualDraft.modelKey"
             autofocus
             required
@@ -666,20 +686,22 @@
         </div>
 
         <div class="space-y-1">
-          <label class="text-[12px] font-medium text-foreground">
+          <label :for="`${formId}-model-name`" class="text-[12px] font-medium text-foreground">
             {{ isEn ? 'Display Name' : '显示名称（可选）' }}
           </label>
           <Input
+            :id="`${formId}-model-name`"
             v-model="manualDraft.displayName"
             :placeholder="manualDraft.modelKey || 'GPT-4o'"
           />
         </div>
 
         <div class="space-y-1">
-          <label class="text-[12px] font-medium text-foreground">
+          <label :for="`${formId}-model-kind`" class="text-[12px] font-medium text-foreground">
             {{ isEn ? 'Model Kind' : '模型用途分类' }}
           </label>
           <select
+            :id="`${formId}-model-kind`"
             v-model="manualDraft.kind"
             class="h-9 w-full rounded-lg border border-input bg-card px-2.5 text-[13px] text-foreground outline-none focus:border-foreground"
           >
@@ -714,7 +736,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref, useId, watch } from 'vue'
 import { Cpu, DownloadCloud, Plus, Search, Trash2, Zap } from '@lucide/vue'
 import type {
   Accepted,
@@ -754,6 +776,7 @@ import RemoteCatalogModal from './RemoteCatalogModal.vue'
 const { activeScope } = useWorkspaceScope()
 const { locale } = useLocale()
 const isEn = computed(() => locale.value === 'en-US')
+const formId = useId()
 const workspaceId = computed(() => (activeScope.value === 'personal' ? null : activeScope.value))
 
 const providers = ref<AiProvider[]>([])

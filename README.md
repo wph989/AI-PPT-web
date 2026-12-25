@@ -4,7 +4,7 @@
 
 创作工作台承载文稿、知识库、模板和任务，管理中心承载模型、身份与平台设置。在线编辑、放映和 PPTX 生成复用固定 PPTist；AI、模板和图片检索通过业务模块接入，使用授权资源、固定版本及原请求核对。上游演示服务、Mock 模板、移动端页面和闲置字体不进入产品；两个实际字体回归夹具继续保留。
 
-产品与界面规则见 [PRODUCT.md](PRODUCT.md)、[DESIGN.md](DESIGN.md) 和 [AGENTS.md](AGENTS.md)，共享控件见 [UI 基础组件](src/modules/ui/README.md)。应用仅适配桌面 Google Chrome，检查 1440／1920／2560×1000 和关键 1440×800 视图。
+产品与界面规则见 [PRODUCT.md](PRODUCT.md) 和 [AGENTS.md](AGENTS.md)，现行样式令牌见 [app.css](src/styles/app.css)，共享控件见 [UI 基础组件](src/modules/ui/README.md)。应用仅适配桌面 Google Chrome，检查 1440／1920／2560×1000 和关键 1440×800 视图。
 
 使用 Node 24、pnpm 11.5.2。依赖由开发者手动执行 `pnpm install --frozen-lockfile`；开发与检查命令为 `pnpm dev`、`pnpm check`、`pnpm build` 和 `pnpm test:e2e`。需要复用现有依赖且禁止 pnpm 11 自动安装时，先在 PowerShell 设置 `$env:pnpm_config_verify_deps_before_run='false'`。
 

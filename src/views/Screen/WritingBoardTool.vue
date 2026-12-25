@@ -22,103 +22,122 @@
 
     <MoveablePanel 
       class="tools-panel" 
-      :width="510" 
-      :height="50"
+      :width="556"
+      :height="54"
       :left="left" 
       :top="top"
     >
-      <div class="tools" @mousedown.stop>
+      <div class="tools" role="group" :aria-label="isEn ? 'Slide annotation tools' : '放映画笔工具'" @mousedown.stop @keydown.esc.stop="closeWritingBoard()">
         <div class="tool-content">
-          <Popover placement="top" trigger="manual" :value="sizePopoverType === 'pen'" @hide="sizePopoverType = ''">
+          <Popover placement="top" trigger="manual" focus-content :value="sizePopoverType === 'pen'" @hide="dismissSizeOptions('pen')">
             <template #content>
               <div class="setting">
-                <div class="label">墨迹粗细：</div>
-                <Slider class="size-slider" :min="4" :max="10" :step="2" v-model:value="penSize" />
+                <span>{{ isEn ? 'Stroke width' : '墨迹粗细' }}</span>
+                <input v-model.number="penSize" type="range" min="4" max="10" step="2" class="size-slider" :aria-label="isEn ? 'Pen width' : '画笔粗细'" />
               </div>
             </template>
-            <div class="btn" :class="{ 'active': writingBoardModel === 'pen' }" v-tooltip="'画笔'" @click="changeModel('pen')">
-              <i-icon-park-outline:write class="icon" />
-            </div>
+            <button ref="penButton" type="button" class="btn" :aria-label="isEn ? 'Pen' : '画笔'" :title="isEn ? 'Pen' : '画笔'" :aria-pressed="writingBoardModel === 'pen'" :aria-expanded="sizePopoverType === 'pen'" @click="changeModel('pen')">
+              <i-icon-park-outline:write class="icon" aria-hidden="true" />
+            </button>
           </Popover>
-          <Popover placement="top" trigger="manual" :value="sizePopoverType === 'shape'" @hide="sizePopoverType = ''">
+          <Popover placement="top" trigger="manual" focus-content :value="sizePopoverType === 'shape'" @hide="dismissSizeOptions('shape')">
             <template #content>
               <div class="setting shape">
                 <div class="shapes">
-                  <i-icon-park-outline:square class="icon" :class="{ 'active': shapeType === 'rect' }" @click="shapeType = 'rect'" />
-                  <i-icon-park-outline:round class="icon" :class="{ 'active': shapeType === 'circle' }" @click="shapeType = 'circle'" />
-                  <i-icon-park-outline:arrow-right class="icon" :class="{ 'active': shapeType === 'arrow' }" @click="shapeType = 'arrow'" />
+                  <button type="button" class="btn" :aria-label="isEn ? 'Rectangle' : '矩形'" :aria-pressed="shapeType === 'rect'" @click="shapeType = 'rect'">
+                    <i-icon-park-outline:square class="icon" aria-hidden="true" />
+                  </button>
+                  <button type="button" class="btn" :aria-label="isEn ? 'Circle' : '圆形'" :aria-pressed="shapeType === 'circle'" @click="shapeType = 'circle'">
+                    <i-icon-park-outline:round class="icon" aria-hidden="true" />
+                  </button>
+                  <button type="button" class="btn" :aria-label="isEn ? 'Arrow' : '箭头'" :aria-pressed="shapeType === 'arrow'" @click="shapeType = 'arrow'">
+                    <i-icon-park-outline:arrow-right class="icon" aria-hidden="true" />
+                  </button>
                 </div>
                 <Divider type="vertical" />
-                <div class="label">墨迹粗细：</div>
-                <Slider class="size-slider" :min="2" :max="8" :step="2" v-model:value="shapeSize" />
+                <span>{{ isEn ? 'Stroke width' : '墨迹粗细' }}</span>
+                <input v-model.number="shapeSize" type="range" min="2" max="8" step="2" class="size-slider" :aria-label="isEn ? 'Shape stroke width' : '形状描边粗细'" />
               </div>
             </template>
-            <div class="btn" :class="{ 'active': writingBoardModel === 'shape' }" v-tooltip="'形状'" @click="changeModel('shape')">
-              <i-icon-park-outline:graphic-design class="icon" />
-            </div>
+            <button type="button" class="btn" :aria-label="isEn ? 'Shapes' : '形状'" :title="isEn ? 'Shapes' : '形状'" :aria-pressed="writingBoardModel === 'shape'" :aria-expanded="sizePopoverType === 'shape'" @click="changeModel('shape')">
+              <i-icon-park-outline:graphic-design class="icon" aria-hidden="true" />
+            </button>
           </Popover>
-          <Popover placement="top" trigger="manual" :value="sizePopoverType === 'mark'" @hide="sizePopoverType = ''">
+          <Popover placement="top" trigger="manual" focus-content :value="sizePopoverType === 'mark'" @hide="dismissSizeOptions('mark')">
             <template #content>
               <div class="setting">
-                <div class="label">墨迹粗细：</div>
-                <Slider class="size-slider" :min="16" :max="40" :step="4" v-model:value="markSize" />
+                <span>{{ isEn ? 'Stroke width' : '墨迹粗细' }}</span>
+                <input v-model.number="markSize" type="range" min="16" max="40" step="4" class="size-slider" :aria-label="isEn ? 'Highlighter width' : '荧光笔粗细'" />
               </div>
             </template>
-            <div class="btn" :class="{ 'active': writingBoardModel === 'mark' }" v-tooltip="'荧光笔'" @click="changeModel('mark')">
-              <i-icon-park-outline:high-light class="icon" />
-            </div>
+            <button type="button" class="btn" :aria-label="isEn ? 'Highlighter' : '荧光笔'" :title="isEn ? 'Highlighter' : '荧光笔'" :aria-pressed="writingBoardModel === 'mark'" :aria-expanded="sizePopoverType === 'mark'" @click="changeModel('mark')">
+              <i-icon-park-outline:high-light class="icon" aria-hidden="true" />
+            </button>
           </Popover>
-          <Popover placement="top" trigger="manual" :value="sizePopoverType === 'eraser'" @hide="sizePopoverType = ''">
+          <Popover placement="top" trigger="manual" focus-content :value="sizePopoverType === 'eraser'" @hide="dismissSizeOptions('eraser')">
             <template #content>
               <div class="setting">
-                <div class="label">橡皮大小：</div>
-                <Slider class="size-slider" :min="20" :max="200" :step="20" v-model:value="rubberSize" />
+                <span>{{ isEn ? 'Eraser size' : '橡皮大小' }}</span>
+                <input v-model.number="rubberSize" type="range" min="20" max="200" step="20" class="size-slider" :aria-label="isEn ? 'Eraser size' : '橡皮大小'" />
               </div>
             </template>
-            <div class="btn" :class="{ 'active': writingBoardModel === 'eraser' }" v-tooltip="'橡皮擦'" @click="changeModel('eraser')">
-              <i-icon-park-outline:erase class="icon" />
-            </div>
+            <button type="button" class="btn" :aria-label="isEn ? 'Eraser' : '橡皮擦'" :title="isEn ? 'Eraser' : '橡皮擦'" :aria-pressed="writingBoardModel === 'eraser'" :aria-expanded="sizePopoverType === 'eraser'" @click="changeModel('eraser')">
+              <i-icon-park-outline:erase class="icon" aria-hidden="true" />
+            </button>
           </Popover>
-          <div class="btn" v-tooltip="'清除墨迹'" @click="clearCanvas()">
-            <i-icon-park-outline:clear class="icon" />
-          </div>
-          <div class="btn" :class="{ 'active': blackboard }" v-tooltip="'黑板'" @click="blackboard = !blackboard">
-            <i-icon-park-outline:fill class="icon" />
-          </div>
+          <button type="button" class="btn" :aria-label="isEn ? 'Clear ink' : '清除墨迹'" :title="isEn ? 'Clear ink' : '清除墨迹'" @click="clearCanvas()">
+            <i-icon-park-outline:clear class="icon" aria-hidden="true" />
+          </button>
+          <button type="button" class="btn" :aria-label="isEn ? 'Blackboard' : '黑板'" :title="isEn ? 'Blackboard' : '黑板'" :aria-pressed="blackboard" @click="blackboard = !blackboard">
+            <i-icon-park-outline:fill class="icon" aria-hidden="true" />
+          </button>
           <div class="colors">
-            <div 
-              class="color" 
-              :class="{ 'active': color === writingBoardColor, 'white': color === '#ffffff' }"
-              v-for="color in writingBoardColors"
+            <button
+              v-for="[color, zh, en] in writingBoardColors"
               :key="color"
-              :style="{ backgroundColor: color }"
+              type="button"
+              class="color"
+              :aria-label="isEn ? en : zh"
+              :title="isEn ? en : zh"
+              :aria-pressed="color === writingBoardColor"
+              :style="{ '--ink-swatch': color }"
               @click="changeColor(color)"
-            ></div>
+            />
           </div>
         </div>
-        <div class="btn close" v-tooltip="'关闭画笔'" @click="closeWritingBoard()">
-          <i-icon-park-outline:close class="icon" />
-        </div>
+        <button type="button" class="btn close" :aria-label="isEn ? 'Close drawing tools' : '关闭画笔'" :title="isEn ? 'Close drawing tools' : '关闭画笔'" @click="closeWritingBoard()">
+          <i-icon-park-outline:close class="icon" aria-hidden="true" />
+        </button>
       </div>
     </MoveablePanel>
   </div>
 </template>
 
 <script lang="ts" setup>
-import { onUnmounted, ref, watch, useTemplateRef } from 'vue'
+import { computed, onMounted, onUnmounted, ref, watch, useTemplateRef } from 'vue'
 import { storeToRefs } from 'pinia'
 import { useSlidesStore } from '@/store'
 import { db, capturePptistStorage } from '@/utils/database'
+import { useAudienceChannel } from './audience-channel'
+import { useLocale } from '@/modules/i18n'
 
 import WritingBoard from '@/components/WritingBoard.vue'
 import MoveablePanel from '@/components/MoveablePanel.vue'
-import Slider from '@/components/Slider.vue'
 import Popover from '@/components/Popover.vue'
-import Divider from '@/components//Divider.vue'
+import Divider from '@/components/Divider.vue'
 
-const AUDIENCE_SYNC_CHANNEL = 'pptist-audience-sync'
-
-const writingBoardColors = ['#000000', '#ffffff', '#1e497b', '#4e81bb', '#e2534d', '#9aba60', '#8165a0', '#47acc5', '#f9974c', '#ffff3a']
+const writingBoardColors = [
+  ['#000000', '黑色', 'Black'],
+  ['#ffffff', '白色', 'White'],
+  ['#1e497b', '深蓝', 'Navy'],
+  ['#4e81bb', '蓝色', 'Blue'],
+  ['#e2534d', '红色', 'Red'],
+  ['#9aba60', '绿色', 'Green'],
+  ['#8165a0', '紫色', 'Purple'],
+  ['#47acc5', '青色', 'Cyan'],
+  ['#f9974c', '橙色', 'Orange'],
+  ['#ffff3a', '黄色', 'Yellow'],
+] as const
 
 type WritingBoardModel = 'pen' | 'mark' | 'eraser' | 'shape'
 
@@ -137,6 +156,10 @@ const emit = defineEmits<{
 }>()
 
 const { currentSlide } = storeToRefs(useSlidesStore())
+const { locale } = useLocale()
+const isEn = computed(() => locale.value === 'en-US')
+const penButton = useTemplateRef<HTMLButtonElement>('penButton')
+onMounted(() => penButton.value?.focus({ preventScroll: true }))
 
 const writingBoardRef = useTemplateRef<InstanceType<typeof WritingBoard>>('writingBoardRef')
 const writingBoardColor = ref('#e2534d')
@@ -155,6 +178,11 @@ const changeModel = (model: WritingBoardModel) => {
   sizePopoverType.value = sizePopoverType.value === model ? '' : model
 }
 
+// 旧工具的退出动画结束时，用户可能已经打开另一项设置。
+const dismissSizeOptions = (model: WritingBoardModel) => {
+  if (sizePopoverType.value === model) sizePopoverType.value = ''
+}
+
 // 清除画布上的墨迹
 const clearCanvas = () => {
   writingBoardRef.value!.clearCanvas()
@@ -168,7 +196,7 @@ const changeColor = (color: string) => {
 }
 
 // 观众视图同步频道
-const syncChannel = new BroadcastChannel(AUDIENCE_SYNC_CHANNEL)
+const syncChannel = new BroadcastChannel(useAudienceChannel())
 
 const broadcastWritingBoard = (dataURL: string) => {
   syncChannel.postMessage({ type: 'WRITING_BOARD_UPDATE', dataURL, blackboard: blackboard.value })
@@ -250,87 +278,100 @@ const handleWritingEnd = () => {
   .tool-content {
     display: flex;
     align-items: center;
+    gap: 3px;
   }
   .btn {
-    padding: 5px;
-    margin-right: 5px; 
-    border-radius: $borderRadius;
+    width: 30px;
+    height: 30px;
+    display: grid;
+    place-items: center;
+    border-radius: 6px;
     cursor: pointer;
 
-    &:hover {
-      color: $themeColor;
-    }
-    &.active {
-      background-color: rgba($color: $themeColor, $alpha: .5);
-      color: #fff;
+    &:hover, &[aria-pressed='true'] {
+      background: var(--secondary);
+      color: var(--accent-teal-fg);
     }
     &.close {
-      margin-right: 0;
-      margin-left: 5px;
+      margin-inline-start: auto;
     }
   }
   .icon {
-    font-size: 20px;
+    font-size: 18px;
   }
   .colors {
     display: flex;
-    padding: 0 5px;
+    gap: 2px;
+    margin-inline-start: 5px;
+    padding-inline-start: 5px;
+    border-inline-start: 1px solid var(--border);
   }
   .color {
-    width: 16px;
-    height: 16px;
-    border-radius: $borderRadius;
+    width: 24px;
+    height: 26px;
+    display: grid;
+    place-items: center;
+    border-radius: 5px;
     cursor: pointer;
 
-    &:hover {
-      transform: scale(1.15);
-    }
-    &.active {
-      transform: scale(1.3);
-    }
-    &.white {
-      border: 1px solid #f1f1f1; 
+    &::before {
+      content: '';
+      width: 16px;
+      height: 16px;
+      border: 1px solid var(--input);
+      border-radius: 50%;
+      background: var(--ink-swatch);
     }
 
-    & + .color {
-      margin-left: 8px;
+    &:hover, &[aria-pressed='true'] {
+      background: var(--secondary);
+    }
+
+    &[aria-pressed='true']::before {
+      outline: 1px solid var(--foreground);
+      outline-offset: 2px;
     }
   }
 }
+.tools-panel {
+  border-color: var(--border);
+  border-radius: 12px;
+  background: var(--card);
+  color: var(--foreground);
+}
 .setting {
-  width: 200px;
+  width: 220px;
   display: flex;
   align-items: center;
+  gap: 8px;
   user-select: none;
-  font-size: 13px;
+  font-size: 12px;
 
   &.shape {
-    width: 280px;
+    width: 320px;
   }
 
   .shapes {
     display: flex;
     align-items: center;
 
-    .icon {
-      font-size: 20px;
+    .btn {
+      width: 28px;
+      height: 28px;
+      border-radius: 6px;
       cursor: pointer;
 
-      & + .icon {
-        margin-left: 6px; 
-      }
-
-      &.active {
-        color: $themeColor;
+      &:hover, &[aria-pressed='true'] {
+        color: var(--accent-teal-fg);
+        background: var(--secondary);
       }
     }
   }
 
-  .label {
-    width: 70px;
-  }
   .size-slider {
+    min-width: 0;
     flex: 1;
+    accent-color: var(--primary);
   }
 }
 </style>

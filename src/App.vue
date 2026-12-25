@@ -1,5 +1,6 @@
 <template>
-  <div class="product-app min-h-dvh bg-[var(--surface-app)] text-foreground">
+  <Screen v-if="audienceSession" :audience-session="audienceSession" />
+  <div v-else class="product-app min-h-dvh bg-[var(--surface-app)] text-foreground">
     <ProtocolNotice />
     <ToastViewport />
 
@@ -42,6 +43,8 @@
 import { onBeforeUnmount, onMounted } from 'vue'
 import Skeleton from '@/components/ui/Skeleton.vue'
 import ToastViewport from '@/components/ui/ToastViewport.vue'
+import Screen from '@/views/Screen/index.vue'
+import { isAudienceView } from '@/views/Screen/audience-channel'
 import { useSession } from './modules/identity/session'
 import ProtocolNotice from './modules/shared/ProtocolNotice.vue'
 import SlideEditorStudio from './studio/editor/SlideEditorStudio.vue'
@@ -57,6 +60,10 @@ import TemplatesGalleryView from './studio/templates/TemplatesGalleryView.vue'
 
 const session = useSession()
 const store = useStudioStore()
+// 观众窗口只加入明确指定的放映会话，避免打开首页或接入其他文稿。
+const audienceSession = isAudienceView()
+  ? new URLSearchParams(window.location.search).get('presentation')
+  : null
 
 function handleGlobalKeydown(e: KeyboardEvent) {
   if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
@@ -78,6 +85,7 @@ function handleGlobalKeydown(e: KeyboardEvent) {
 
 let disposeRouter: (() => void) | undefined
 onMounted(() => {
+  if (audienceSession) return
   void session.restore().then(() => {
     disposeRouter = initStudioRouter()
   })

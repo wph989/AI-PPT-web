@@ -42,7 +42,8 @@
       v-if="pageCount !== null"
       class="cover-page-count pointer-events-none absolute right-2.5 bottom-2 rounded-md bg-foreground/86 px-2 py-0.5 text-[0.75rem] font-semibold text-card tabular-nums"
     >
-      {{ pageCount }} {{ translate('workbench.pageCount') }}
+      {{ pageCount }}
+      {{ pageCount === 1 && locale === 'en-US' ? 'slide' : translate('workbench.pageCount') }}
     </span>
   </div>
 </template>
@@ -59,7 +60,7 @@ import ProposalPreviewSlide from '../authoring/ProposalPreviewSlide.vue'
 import { acquireCoverSlot } from '../shared/cover-queue'
 
 const props = defineProps<{ deckId: string; title: string; updatedAt: string }>()
-const { translate } = useLocale()
+const { locale, translate } = useLocale()
 const session = useSession(),
   ownerId = session.me?.user.id
 const host = ref<HTMLElement>(),

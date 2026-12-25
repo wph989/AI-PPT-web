@@ -1,18 +1,18 @@
 <template>
   <div class="presenter-view" @keydown="onPresenterKeydown">
     <div class="toolbar">
-      <button type="button" class="tool-btn" @click="changeViewMode('base')"><i-icon-park-outline:list-view class="tool-icon" /><span>普通视图</span></button>
-      <button type="button" class="tool-btn" @click="openAudienceView()"><i-icon-park-outline:peoples-two class="tool-icon" /><span>观众视图</span></button>
-      <button type="button" class="tool-btn" :class="{ 'active': writingBoardToolVisible }" :aria-pressed="writingBoardToolVisible" @click="writingBoardToolVisible = !writingBoardToolVisible"><i-icon-park-outline:write class="tool-icon" /><span>画笔</span></button>
-      <button type="button" class="tool-btn" :class="{ 'active': laserPen }" :aria-pressed="laserPen" @click="laserPen = !laserPen"><i-icon-park-outline:magic class="tool-icon" /><span>激光笔</span></button>
-      <button type="button" class="tool-btn" :class="{ 'active': timerlVisible }" :aria-pressed="timerlVisible" @click="timerlVisible = !timerlVisible"><i-icon-park-outline:stopwatch-start class="tool-icon" /><span>计时器</span></button>
+      <button type="button" class="tool-btn" @click="changeViewMode('base')"><i-icon-park-outline:list-view class="tool-icon" aria-hidden="true" /><span>{{ isEn ? 'Slide show' : '普通视图' }}</span></button>
+      <button type="button" class="tool-btn" @click="openAudienceView()"><i-icon-park-outline:peoples-two class="tool-icon" aria-hidden="true" /><span>{{ isEn ? 'Audience view' : '观众视图' }}</span></button>
+      <button ref="writingBoardButton" type="button" class="tool-btn" :class="{ 'active': writingBoardToolVisible }" :aria-expanded="writingBoardToolVisible" @click="writingBoardToolVisible = !writingBoardToolVisible"><i-icon-park-outline:write class="tool-icon" aria-hidden="true" /><span>{{ isEn ? 'Drawing' : '画笔' }}</span></button>
+      <button type="button" class="tool-btn" :class="{ 'active': laserPen }" :aria-pressed="laserPen" @click="laserPen = !laserPen"><i-icon-park-outline:magic class="tool-icon" aria-hidden="true" /><span>{{ isEn ? 'Laser pointer' : '激光笔' }}</span></button>
+      <button ref="timerButton" type="button" class="tool-btn" :class="{ 'active': timerlVisible }" :aria-expanded="timerlVisible" @click="timerlVisible = !timerlVisible"><i-icon-park-outline:stopwatch-start class="tool-icon" aria-hidden="true" /><span>{{ isEn ? 'Timer' : '计时器' }}</span></button>
       <button type="button" class="tool-btn" @click="() => fullscreenState ? manualExitFullscreen() : enterFullscreen()">
         <i-icon-park-outline:off-screen-one class="tool-icon" v-if="fullscreenState" />
         <i-icon-park-outline:full-screen-one class="tool-icon" v-else />
-        <span>{{ fullscreenState ? '退出全屏' : '全屏' }}</span>
+        <span>{{ fullscreenLabel }}</span>
       </button>
       <Divider class="divider" />
-      <button type="button" class="tool-btn" @click="exitScreening()"><i-icon-park-outline:power class="tool-icon" /><span>结束放映</span></button>
+      <button type="button" class="tool-btn" @click="exitScreening()"><i-icon-park-outline:power class="tool-icon" aria-hidden="true" /><span>{{ isEn ? 'End show' : '结束放映' }}</span></button>
     </div>
 
     <div class="content">
@@ -38,13 +38,13 @@
           :left="-365"
           :top="-155"
           v-if="writingBoardToolVisible" 
-          @close="writingBoardToolVisible = false" 
+          @close="closeWritingBoard"
         />
 
         <CountdownTimer 
           v-if="timerlVisible" 
           :left="75" 
-          @close="timerlVisible = false" 
+          @close="closeTimer"
         />
       </div>
       <div class="thumbnails"
@@ -55,8 +55,8 @@
           type="button"
           class="thumbnail"
           :class="{ 'active': index === slideIndex }"
-          :aria-label="`第 ${index + 1} 页`"
-          :aria-current="index === slideIndex ? 'true' : undefined"
+          :aria-label="isEn ? `Slide ${index + 1}` : `第 ${index + 1} 页`"
+          :aria-current="index === slideIndex ? 'page' : undefined"
           v-for="(slide, index) in slides"
           :key="slide.id"
           @click="turnSlideToIndex(index)"
@@ -68,13 +68,13 @@
 
     <div class="remark">
       <div class="header">
-        <span>演讲者备注</span>
+        <span>{{ isEn ? 'Speaker notes' : '演讲者备注' }}</span>
         <span>P {{slideIndex + 1}} / {{slides.length}}</span>
       </div>
-      <div class="remark-content ProseMirror-static" :class="{ 'empty': !currentSlideRemark }" :style="{ fontSize: remarkFontSize + 'px' }" v-html="currentSlideRemark || '无备注'"></div>
+      <div class="remark-content ProseMirror-static" :class="{ 'empty': !currentSlideRemark }" :style="{ fontSize: remarkFontSize + 'px' }" v-html="currentSlideRemark || (isEn ? 'No speaker notes' : '无备注')"></div>
       <div class="remark-scale">
-        <button type="button" aria-label="减小备注字号" :disabled="remarkFontSize <= 12" :class="['scale-btn', { 'disable': remarkFontSize === 12 }]" @click="setRemarkFontSize(remarkFontSize - 2)"><i-icon-park-outline:minus class="icon" /></button>
-        <button type="button" aria-label="增大备注字号" :disabled="remarkFontSize >= 40" :class="['scale-btn', { 'disable': remarkFontSize === 40 }]" @click="setRemarkFontSize(remarkFontSize + 2)"><i-icon-park-outline:plus class="icon" /></button>
+        <button type="button" :aria-label="isEn ? 'Decrease notes font size' : '减小备注字号'" :disabled="remarkFontSize <= 12" class="scale-btn" @click="setRemarkFontSize(remarkFontSize - 2)"><i-icon-park-outline:minus class="icon" aria-hidden="true" /></button>
+        <button type="button" :aria-label="isEn ? 'Increase notes font size' : '增大备注字号'" :disabled="remarkFontSize >= 40" class="scale-btn" @click="setRemarkFontSize(remarkFontSize + 2)"><i-icon-park-outline:plus class="icon" aria-hidden="true" /></button>
       </div>
     </div>
   </div>
@@ -89,6 +89,7 @@ import { enterFullscreen } from '@/utils/fullscreen'
 import { parseText2Paragraphs } from '@/utils/textParser'
 import useScreening from '@/hooks/useScreening'
 import useLoadSlides from '@/hooks/useLoadSlides'
+import { useLocale } from '@/modules/i18n'
 import useExecPlay from './hooks/useExecPlay'
 import useSlideSize from './hooks/useSlideSize'
 import useFullscreen from './hooks/useFullscreen'
@@ -101,14 +102,19 @@ import Divider from '@/components/Divider.vue'
 
 const props = defineProps<{
   changeViewMode: (mode: 'base' | 'presenter') => void
+  openAudience: () => void
 }>()
 
+const { locale } = useLocale()
+const isEn = computed(() => locale.value === 'en-US')
 const { slides, slideIndex, viewportRatio, currentSlide } = storeToRefs(useSlidesStore())
 
 const slideListWrapRef = useTemplateRef<HTMLElement>('slideListWrapRef')
 const thumbnailsRef = useTemplateRef<HTMLElement>('thumbnailsRef')
 const writingBoardToolVisible = ref(false)
 const timerlVisible = ref(false)
+const timerButton = useTemplateRef<HTMLButtonElement>('timerButton')
+const writingBoardButton = useTemplateRef<HTMLButtonElement>('writingBoardButton')
 
 const {
   mousewheelListener,
@@ -127,16 +133,30 @@ const { slideWidth, slideHeight } = useSlideSize(slideListWrapRef)
 const { exitScreening: _exitScreening } = useScreening()
 const { slidesLoadLimit } = useLoadSlides()
 const { fullscreenState, manualExitFullscreen } = useFullscreen()
+const fullscreenLabel = computed(() => {
+  if (isEn.value) return fullscreenState.value ? 'Exit fullscreen' : 'Fullscreen'
+  return fullscreenState.value ? '退出全屏' : '全屏'
+})
+
+const closeTimer = () => {
+  timerlVisible.value = false
+  timerButton.value?.focus()
+}
+
+const closeWritingBoard = () => {
+  writingBoardToolVisible.value = false
+  writingBoardButton.value?.focus()
+}
 
 const remarkFontSize = ref(16)
 const currentSlideRemark = computed(() => {
-  if (!currentSlide.value.remark) return ''
+  if (!currentSlide.value?.remark) return ''
   return parseText2Paragraphs(currentSlide.value.remark)
 })
 
 const openAudienceView = () => {
   manualExitFullscreen()
-  window.open(`${location.origin}${location.pathname}?mode=audience`, 'pptist-audience', 'popup')
+  props.openAudience()
 }
 
 const exitScreening = () => {
@@ -231,19 +251,21 @@ const contextmenus = (): ContextmenuItem[] => {
   display: flex;
 }
 .toolbar {
-  width: 70px;
+  width: 88px;
+  flex-shrink: 0;
   height: 100%;
   background-color: #fff;
   border-right: solid 1px #eee;
   font-size: 12px;
-  padding: 20px 0;
+  padding: 12px 8px;
   overflow-y: auto;
 
   .tool-btn {
     width: 100%;
     border: 0;
     background: transparent;
-    padding: 0;
+    padding: 8px 3px;
+    border-radius: 8px;
     color: inherit;
     font: inherit;
     display: flex;
@@ -253,26 +275,28 @@ const contextmenus = (): ContextmenuItem[] => {
     cursor: pointer;
 
     & + .tool-btn {
-      margin-top: 22px;
+      margin-top: 5px;
     }
 
     &:hover, &.active {
-      color: $themeColor;
+      background: var(--secondary);
+      color: var(--accent-teal-fg);
     }
   }
 
   .divider {
     width: 70%;
-    margin: 24px 15% !important;
+    margin: 12px 15% !important;
   }
 
   .tool-icon {
-    margin-bottom: 8px;
-    font-size: 22px;
+    margin-bottom: 4px;
+    font-size: 19px;
   }
 }
 .content {
-  width: calc(100% - 430px);
+  flex: 1;
+  min-width: 0;
   height: 100%;
   background-color: #1d1d1d;
 }
@@ -317,7 +341,10 @@ const contextmenus = (): ContextmenuItem[] => {
   }
 }
 .remark {
-  width: 360px;
+  width: clamp(300px, 25vw, 400px);
+  flex-shrink: 0;
+  display: flex;
+  flex-direction: column;
   height: 100%;
   position: relative;
   background-color: #2a2a2a;
@@ -325,51 +352,54 @@ const contextmenus = (): ContextmenuItem[] => {
   color: #fff;
 
   .header {
-    height: 60px;
+    min-height: 54px;
     padding: 0 20px;
     display: flex;
     justify-content: space-between;
     align-items: center;
-    font-size: 18px;
-    border-bottom: 1px solid #3a3a3a;
+    font-size: 14px;
+    font-weight: 600;
+    border-bottom: 1px solid var(--border);
   }
 
   .remark-content {
-    height: calc(100% - 60px);
+    flex: 1;
+    min-height: 0;
     padding: 20px;
     line-height: 1.5;
     scrollbar-width: none;
     @include overflow-overlay();
 
     &.empty {
-      color: #999;
-      font-style: italic;
+      color: var(--muted-foreground);
     }
   }
 
   .remark-scale {
-    position: absolute;
-    right: 5px;
-    bottom: 5px;
-    font-size: 22px;
+    justify-content: flex-end;
+    gap: 4px;
+    padding: 6px 12px;
+    border-top: 1px solid var(--border);
+    font-size: 16px;
     display: flex;
   }
   .scale-btn {
-    width: 40px;
-    height: 40px;
+    width: 32px;
+    height: 32px;
+    border-radius: 6px;
     display: flex;
     justify-content: center;
     align-items: center;
     user-select: none;
     cursor: pointer;
 
-    &.disable {
-      color: #666;
-      cursor: no-drop;
+    &:disabled {
+      color: var(--disabled-text);
+      cursor: not-allowed;
     }
 
-    &:not(.disable):hover {
-      background-color: #333;
+    &:not(:disabled):hover {
+      background-color: var(--secondary);
     }
   }
 }

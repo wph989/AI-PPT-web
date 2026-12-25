@@ -4,15 +4,18 @@
       ref="thumbnailsRef"
       @wheel.prevent="$event => handleMousewheelThumbnails($event)"
     >
-      <div 
+      <button
+        type="button"
         class="thumbnail"
         :class="{ 'active': index === slideIndex }"
-        v-for="(slide, index) in slides" 
+        :aria-current="index === slideIndex ? 'page' : undefined"
+        :aria-label="locale === 'en-US' ? `Slide ${index + 1}` : `第 ${index + 1} 页`"
+        v-for="(slide, index) in slides"
         :key="slide.id"
         @click="turnSlideToIndex(index)"
       >
         <ThumbnailSlide :slide="slide" :size="100 / viewportRatio" :visible="index < slidesLoadLimit" />
-      </div>
+      </button>
     </div>
   </div>
 </template>
@@ -22,15 +25,16 @@ import { nextTick, useTemplateRef, watch } from 'vue'
 import { storeToRefs } from 'pinia'
 import { useSlidesStore } from '@/store'
 import useLoadSlides from '@/hooks/useLoadSlides'
-import useExecPlay from './hooks/useExecPlay'
+import { useLocale } from '@/modules/i18n'
 
 import ThumbnailSlide from '@/views/components/ThumbnailSlide/index.vue'
 
 const { slides, slideIndex, viewportRatio } = storeToRefs(useSlidesStore())
+const { locale } = useLocale()
+defineProps<{ turnSlideToIndex: (index: number) => void }>()
 
 const thumbnailsRef = useTemplateRef<HTMLElement>('thumbnailsRef')
 
-const { turnSlideToIndex } = useExecPlay()
 const { slidesLoadLimit } = useLoadSlides()
 
 const handleMousewheelThumbnails = (e: WheelEvent) => {
@@ -70,7 +74,7 @@ watch(slideIndex, () => {
     top: -3px;
   }
 
-  &:hover {
+  &:hover, &:focus-within {
     bottom: 0;
     z-index: 20;
   }
@@ -87,6 +91,7 @@ watch(slideIndex, () => {
 }
 .thumbnail {
   display: inline-block;
+  cursor: pointer;
   outline: 2px solid #aaa;
 
   & + .thumbnail {
@@ -100,6 +105,11 @@ watch(slideIndex, () => {
   &.active {
     outline-width: 3px;
     outline-color: $themeColor;
+  }
+
+  &:focus-visible {
+    outline: 2px solid #5eead4;
+    outline-offset: 3px;
   }
 }
 

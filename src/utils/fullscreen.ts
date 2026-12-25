@@ -1,6 +1,7 @@
 // 仅适配桌面Chrome，统一使用标准Fullscreen API。
 export const enterFullscreen = () => {
-  void document.documentElement.requestFullscreen()
+  // 浏览器拒绝全屏时仍可在当前视口内放映。
+  void document.documentElement.requestFullscreen().catch(() => undefined)
 }
 
 export const exitFullscreen = () => {

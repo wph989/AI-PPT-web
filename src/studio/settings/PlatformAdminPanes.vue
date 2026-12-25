@@ -6,9 +6,9 @@
         class="studio-subhero-indigo flex flex-wrap items-center justify-between gap-3 border-b border-border px-6 py-4 pr-12"
       >
         <div>
-          <h3 class="text-[15.5px] font-semibold tracking-tight text-foreground">
+          <h2 class="workspace-section-title">
             {{ isEn ? 'Platform Accounts & Local Credentials' : '系统账号与本地认证管理' }}
-          </h3>
+          </h2>
           <p class="mt-0.5 text-[12px] text-muted-foreground">
             {{
               isEn
@@ -25,6 +25,7 @@
             />
             <input
               v-model="userQuery"
+              :aria-label="isEn ? 'Search users' : '搜索系统账号'"
               type="search"
               :placeholder="isEn ? 'Search users…' : '搜索账号显示名…'"
               class="h-8 w-full rounded-xl border border-border bg-card pl-7.5 pr-2.5 text-[12px] text-foreground outline-none focus:border-teal-600"
@@ -148,7 +149,7 @@
                     v-if="u.id !== session.me?.user.id"
                     variant="outline"
                     size="xs"
-                    @click="openToggleUser(u)"
+                    @click="openToggleUser(u, $event)"
                   >
                     {{
                       u.status === 'active'
@@ -180,10 +181,11 @@
       >
         <form class="space-y-3.5 pt-1" @submit.prevent="submitCreateUser">
           <div class="space-y-1">
-            <label class="text-[12px] font-medium text-foreground">
+            <label :for="`${formId}-username`" class="text-[12px] font-medium text-foreground">
               {{ isEn ? 'Login Username' : '登录账号名' }}
             </label>
             <Input
+              :id="`${formId}-username`"
               v-model="newUserDraft.loginName"
               autofocus
               required
@@ -192,10 +194,11 @@
             />
           </div>
           <div class="space-y-1">
-            <label class="text-[12px] font-medium text-foreground">
+            <label :for="`${formId}-user-display`" class="text-[12px] font-medium text-foreground">
               {{ isEn ? 'Display Name' : '显示名称' }}
             </label>
             <Input
+              :id="`${formId}-user-display`"
               v-model="newUserDraft.displayName"
               required
               maxlength="80"
@@ -203,10 +206,11 @@
             />
           </div>
           <div class="space-y-1">
-            <label class="text-[12px] font-medium text-foreground">
+            <label :for="`${formId}-user-password`" class="text-[12px] font-medium text-foreground">
               {{ isEn ? 'Initial Password (8+ chars)' : '初始登录密码（至少 8 位）' }}
             </label>
             <Input
+              :id="`${formId}-user-password`"
               v-model="newUserDraft.password"
               type="password"
               show-password
@@ -238,30 +242,46 @@
       <Dialog
         :open="!!togglingUser"
         :title="isEn ? 'Change Account Status' : '变更账号启停状态'"
+        :trigger="statusTrigger"
+        :close-disabled="saving"
         show-close
         class="max-w-[420px]"
         @dismiss="togglingUser = null"
       >
         <form v-if="togglingUser" class="space-y-3.5 pt-1" @submit.prevent="submitToggleUser">
-          <p class="text-[12.5px] text-muted-foreground">
-            {{
-              isEn
-                ? `Provide an audit reason to ${togglingUser.status === 'active' ? 'disable' : 'enable'} "${togglingUser.displayName}".`
-                : `请填写「${togglingUser.displayName}」的账号状态变更原因（必填审计记录）：`
-            }}
-          </p>
-          <Input
-            v-model="statusReason"
-            autofocus
-            required
-            :placeholder="isEn ? 'Audit reason…' : '例如：岗位调动 / 恢复项目访问权限'"
-          />
+          <div
+            class="flex items-center justify-between gap-3 rounded-lg border border-border bg-secondary/40 px-3 py-2"
+          >
+            <span class="min-w-0 wrap-anywhere text-sm font-medium">{{
+              togglingUser.displayName
+            }}</span>
+            <CapabilityBadge :tone="togglingUser.status === 'active' ? 'rose' : 'emerald'">
+              {{ statusAction }}
+            </CapabilityBadge>
+          </div>
+          <Alert v-if="statusError" tone="error" class="my-0">{{ statusError }}</Alert>
+          <div class="space-y-1">
+            <label :for="`${formId}-status-reason`" class="text-[12px] font-medium text-foreground">
+              {{ isEn ? 'Reason for change' : '变更原因' }}
+            </label>
+            <Input
+              :id="`${formId}-status-reason`"
+              v-model="statusReason"
+              autofocus
+              required
+              :placeholder="isEn ? 'e.g. Team transfer' : '例如：岗位调动'"
+            />
+          </div>
           <div class="flex justify-end gap-2 pt-1">
-            <Button variant="outline" type="button" @click="togglingUser = null">
+            <Button variant="outline" type="button" :disabled="saving" @click="togglingUser = null">
               {{ isEn ? 'Cancel' : '取消' }}
             </Button>
-            <Button type="submit" :disabled="saving || !statusReason.trim()">
-              {{ isEn ? 'Confirm' : '确认变更' }}
+            <Button
+              type="submit"
+              :variant="togglingUser.status === 'active' ? 'destructive' : 'default'"
+              :disabled="saving || !statusReason.trim()"
+            >
+              {{ saving ? (isEn ? 'Saving…' : '保存中…') : statusAction }}
             </Button>
           </div>
         </form>
@@ -274,9 +294,9 @@
         class="studio-subhero-indigo flex flex-wrap items-center justify-between gap-3 border-b border-border px-6 py-4 pr-12"
       >
         <div>
-          <h3 class="text-[15.5px] font-semibold tracking-tight text-foreground">
+          <h2 class="workspace-section-title">
             {{ isEn ? 'Roles & Interactive RBAC Matrix' : '角色与细粒度 RBAC 权限矩阵' }}
-          </h3>
+          </h2>
           <p class="mt-0.5 text-[12px] text-muted-foreground">
             {{
               isEn
@@ -303,6 +323,7 @@
               v-for="r in roles"
               :key="r.id"
               type="button"
+              :aria-pressed="activeRole?.id === r.id"
               v-spotlight
               :class="[
                 'flex w-full cursor-pointer items-center justify-between gap-2 rounded-2xl border p-3 text-left transition-all',
@@ -416,10 +437,11 @@
       >
         <form class="space-y-3.5 pt-1" @submit.prevent="submitCreateRole">
           <div class="space-y-1">
-            <label class="text-[12px] font-medium text-foreground">
+            <label :for="`${formId}-role-name`" class="text-[12px] font-medium text-foreground">
               {{ isEn ? 'Role Name' : '角色名称' }}
             </label>
             <Input
+              :id="`${formId}-role-name`"
               v-model="newRoleDraft.name"
               autofocus
               required
@@ -427,10 +449,11 @@
             />
           </div>
           <div class="space-y-1">
-            <label class="text-[12px] font-medium text-foreground">
+            <label :for="`${formId}-role-code`" class="text-[12px] font-medium text-foreground">
               {{ isEn ? 'Role Code' : '唯一编码' }}
             </label>
             <Input
+              :id="`${formId}-role-code`"
               v-model="newRoleDraft.code"
               required
               placeholder="brand.reviewer"
@@ -438,10 +461,11 @@
             />
           </div>
           <div class="space-y-1">
-            <label class="text-[12px] font-medium text-foreground">
+            <label :for="`${formId}-role-scope`" class="text-[12px] font-medium text-foreground">
               {{ isEn ? 'Scope' : '作用域' }}
             </label>
             <select
+              :id="`${formId}-role-scope`"
               v-model="newRoleDraft.scope"
               class="h-9 w-full rounded-xl border border-border bg-card px-2.5 text-[12.5px] text-foreground outline-none"
             >
@@ -474,11 +498,11 @@
         class="studio-subhero-teal flex items-center justify-between border-b border-border px-6 py-4 pr-12"
       >
         <div>
-          <h3 class="text-[15.5px] font-semibold tracking-tight text-foreground">
+          <h2 class="workspace-section-title">
             {{
               isEn ? 'Infrastructure, Queues & Data Retention' : '基础设施健康、队列并发与保留期限'
             }}
-          </h3>
+          </h2>
           <p class="mt-0.5 text-[12px] text-muted-foreground">
             {{
               isEn
@@ -639,7 +663,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed, onMounted, reactive, ref, watch } from 'vue'
+import { computed, onMounted, reactive, ref, useId, watch } from 'vue'
 import { KeyRound, Plus, RefreshCw, Search, ShieldCheck, UserCog } from '@lucide/vue'
 import type {
   BasicStatus,
@@ -671,6 +695,7 @@ const props = defineProps<{
 const session = useSession()
 const { locale } = useLocale()
 const isEn = computed(() => locale.value === 'en-US')
+const formId = useId()
 
 const saving = ref(false)
 const errorMsg = ref('')
@@ -682,7 +707,13 @@ const platformUsers = ref<PlatformUserStatus[]>([])
 const createUserOpen = ref(false)
 const newUserDraft = reactive({ loginName: '', displayName: '', password: '' })
 const togglingUser = ref<PlatformUserStatus | null>(null)
+const statusTrigger = ref<HTMLElement | null>(null)
 const statusReason = ref('')
+const statusError = ref('')
+const statusAction = computed(() => {
+  if (togglingUser.value?.status === 'active') return isEn.value ? 'Disable account' : '停用账号'
+  return isEn.value ? 'Enable account' : '恢复启用账号'
+})
 
 // Roles & Permissions
 const roles = ref<Role[]>([])
@@ -785,9 +816,11 @@ async function submitCreateUser() {
   }
 }
 
-function openToggleUser(user: PlatformUserStatus) {
+function openToggleUser(user: PlatformUserStatus, event: MouseEvent) {
+  statusTrigger.value = event.currentTarget instanceof HTMLElement ? event.currentTarget : null
   togglingUser.value = user
   statusReason.value = ''
+  statusError.value = ''
 }
 
 async function submitToggleUser() {
@@ -795,6 +828,7 @@ async function submitToggleUser() {
   if (!target || !statusReason.value.trim() || saving.value) return
   saving.value = true
   errorMsg.value = ''
+  statusError.value = ''
   try {
     const fresh = await api.request<PlatformUserStatus>(`/platform/users/${target.id}`, {
       schema: 'PlatformUserStatus',
@@ -812,7 +846,12 @@ async function submitToggleUser() {
     noticeMsg.value = isEn.value ? 'Account status updated.' : '账号状态已更新'
     await loadPlatformUsers()
   } catch (failure) {
-    errorMsg.value = failure instanceof Error ? failure.message : '更新账号状态失败'
+    statusError.value =
+      failure instanceof Error
+        ? failure.message
+        : isEn.value
+          ? 'Could not update the account status.'
+          : '更新账号状态失败'
   } finally {
     saving.value = false
   }

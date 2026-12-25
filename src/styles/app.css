@@ -96,7 +96,6 @@
   /* 动效曲线与时长 */
   --ease-apple: cubic-bezier(0.22, 1, 0.36, 1);
   --ease-spring: cubic-bezier(0.16, 1, 0.3, 1);
-  --ease-snappy: cubic-bezier(0.34, 1.45, 0.64, 1);
   --motion-fast: 150ms;
   --motion-standard: 210ms;
   --motion-panel: 260ms;
@@ -287,6 +286,17 @@
     padding-block: var(--workspace-top) var(--workspace-bottom);
   }
 
+  /* 粘性页头使用不透明底色，列表滚动时仍能看清标题与筛选。 */
+  .workspace-sticky-header {
+    background-color: var(--surface-canvas);
+    overflow: visible;
+  }
+
+  .workspace-scroll-region {
+    overscroll-behavior: contain;
+    scrollbar-gutter: stable;
+  }
+
   .workspace-toolbar {
     display: flex;
     flex-wrap: wrap;
@@ -388,24 +398,6 @@
       linear-gradient(180deg, rgb(15 26 48 / 75%) 0%, rgb(11 16 29 / 0%) 100%);
   }
 
-  .studio-hero-dots {
-    position: absolute;
-    inset: 0;
-    z-index: -1;
-    pointer-events: none;
-    background-image:
-      linear-gradient(to right, rgb(15 23 42 / 4%) 1px, transparent 1px),
-      linear-gradient(to bottom, rgb(15 23 42 / 4%) 1px, transparent 1px);
-    background-size: 36px 36px;
-    mask-image: radial-gradient(ellipse 78% 82% at 50% 18%, #000 22%, transparent 80%);
-  }
-
-  .dark .studio-hero-dots {
-    background-image:
-      linear-gradient(to right, rgb(255 255 255 / 5%) 1px, transparent 1px),
-      linear-gradient(to bottom, rgb(255 255 255 / 5%) 1px, transparent 1px);
-  }
-
   /* 呼吸漂浮环境光球 */
   .hero-ambient-orb {
     position: absolute;
@@ -466,21 +458,6 @@
       radial-gradient(50% 110% at 14% 0%, rgb(59 130 246 / 21%), transparent 70%),
       radial-gradient(46% 95% at 88% 12%, rgb(20 184 166 / 17%), transparent 72%),
       linear-gradient(180deg, rgb(14 23 45 / 68%) 0%, transparent 100%);
-  }
-
-  /* 渐变高光标题字（深海青 -> 晴空蓝，白底/暗底高对比度渲染） */
-  .hero-gradient-text {
-    background: linear-gradient(120deg, #0f766e 0%, #0284c7 52%, #1d4ed8 100%);
-    -webkit-background-clip: text;
-    background-clip: text;
-    color: transparent;
-  }
-
-  .dark .hero-gradient-text {
-    background: linear-gradient(120deg, #5eead4 0%, #38bdf8 52%, #93c5fd 100%);
-    -webkit-background-clip: text;
-    background-clip: text;
-    color: transparent;
   }
 
   /* 流光主控按钮（WCAG AA 白字对比度 > 5.47:1 + 悬浮扫光动画） */
@@ -667,6 +644,7 @@
   }
 
   .data-table th {
+    vertical-align: middle;
     height: 38px;
     padding: 0 0.875rem;
     text-align: left;
@@ -1054,15 +1032,6 @@
   }
 }
 
-@keyframes pipeline-flow {
-  0% {
-    transform: translateX(-100%);
-  }
-  100% {
-    transform: translateX(220%);
-  }
-}
-
 @media (prefers-reduced-motion: no-preference) {
   .composer-surface {
     animation: beam-spin 9s linear infinite;
@@ -1259,7 +1228,8 @@
   );
 }
 
-.cloud-pptist .canvas {
+/* 编辑器舞台纹理只作用于编辑画布，放映画笔需要透出当前幻灯片。 */
+.cloud-pptist .pptist-editor .canvas {
   background-color: var(--surface-stage) !important;
   background-image:
     radial-gradient(circle at 20% 15%, rgb(13 148 136 / 7%), transparent 45%),

@@ -1,8 +1,8 @@
 <template>
   <div class="flex h-dvh w-full flex-col overflow-hidden bg-background">
-    <!-- 48px Aurora Frosted Studio Topbar -->
     <header
-      class="studio-subhero-teal flex h-12 shrink-0 items-center justify-between gap-3 border-b border-border px-3.5 select-none"
+      class="flex h-12 shrink-0 items-center justify-between gap-3 border-b border-border bg-card px-3.5 select-none"
+      :inert="screening || undefined"
     >
       <div class="flex min-w-0 items-center gap-2">
         <button
@@ -15,9 +15,7 @@
           <span>{{ isEn ? 'Studio' : '返回主页' }}</span>
         </button>
 
-        <span class="text-border-strong">/</span>
-
-        <!-- Inline Editable Title -->
+        <span aria-hidden="true" class="text-border-strong">/</span>
         <form v-if="editingTitle" class="flex items-center gap-1.5" @submit.prevent="commitTitle()">
           <input
             v-model="titleDraft"
@@ -36,11 +34,14 @@
           :disabled="!pptistDoc || replacingCanvas"
           @click="startEditTitle()"
         >
-          <span class="max-w-[320px] truncate text-[13.5px] font-semibold text-foreground">
+          <span
+            class="min-w-0 max-w-80 truncate text-sm font-semibold text-foreground"
+            :title="activeTitle"
+          >
             {{ activeTitle }}
           </span>
           <Pencil
-            class="size-3 shrink-0 text-muted-foreground opacity-0 transition-opacity group-hover:opacity-100"
+            class="size-3 shrink-0 text-muted-foreground opacity-60 transition-opacity group-hover:opacity-100 group-focus-visible:opacity-100"
           />
         </button>
 
@@ -48,7 +49,7 @@
           {{
             store.state.localDeck
               ? isEn
-                ? `Local PPTX · ${store.state.localDeck.document.slides.length} slides`
+                ? `Local canvas · ${store.state.localDeck.document.slides.length} ${store.state.localDeck.document.slides.length === 1 ? 'slide' : 'slides'}`
                 : `本地画布 · ${store.state.localDeck.document.slides.length} 页`
               : syncingCanvas
                 ? isEn
@@ -116,11 +117,11 @@
         </span>
       </div>
 
-      <!-- Right Studio Controls: Theme / Present / Save Snapshot / Cloud Import / Export PPTX / Design / AI Copilot -->
       <div class="flex items-center gap-1.5">
         <button
           type="button"
-          :aria-label="isDark ? '切换浅色模式' : '切换暗色模式'"
+          :aria-label="toggleLabel"
+          :title="toggleLabel"
           class="inline-flex size-8 cursor-pointer items-center justify-center rounded-lg border border-border bg-card/85 text-muted-foreground transition-all hover:border-teal-600/40 hover:text-foreground active:scale-95"
           @click="toggleTheme($event)"
         >
@@ -129,10 +130,11 @@
         </button>
 
         <Button
+          ref="presentButton"
           variant="outline"
           size="sm"
           class="h-8 text-[12px]"
-          :disabled="!pptistDoc || importingCloud"
+          :disabled="!pptistDoc || !hasSlides || importingCloud || replacingCanvas"
           @click="startSlideshow()"
         >
           <Play class="size-3.5 text-teal-600 dark:text-teal-400" />
@@ -220,6 +222,7 @@
     <div
       v-if="actionError"
       class="flex items-center justify-between gap-3 bg-card px-4 py-2 text-sm text-destructive"
+      :inert="screening || undefined"
     >
       <span role="alert" class="break-all">{{ actionError }}</span>
       <Button size="xs" variant="ghost" @click="actionError = ''">{{
@@ -227,7 +230,6 @@
       }}</Button>
     </div>
 
-    <!-- Main PPTist Canvas + Unified Right Studio Drawer (Fused AI Studio + Native Design Inspector) -->
     <div class="flex min-h-0 flex-1 overflow-hidden">
       <div class="relative min-w-0 flex-1 overflow-hidden">
         <div
@@ -266,18 +268,21 @@
         />
       </div>
 
-      <!-- Unified Collapsible Right Studio Drawer (Always in DOM via v-show for Teleport stability) -->
       <aside
         v-show="copilotOpen && !!pptistDoc"
         class="flex w-[clamp(388px,30vw,510px)] shrink-0 flex-col border-l border-border bg-card"
+        :aria-label="isEn ? 'Editing side panel' : '编辑侧栏'"
+        :inert="screening || undefined"
       >
         <div class="border-b border-border px-3 pt-3 pb-2 space-y-2">
           <div class="flex items-center justify-between gap-2">
-            <div class="flex gap-4 px-1">
+            <div class="flex gap-1 rounded-lg bg-secondary/65 p-0.5">
               <button
                 type="button"
-                class="inline-flex h-8 cursor-pointer items-center gap-2 text-sm font-semibold hover:text-foreground"
-                :class="rightMode === 'ai' ? 'text-foreground' : 'text-muted-foreground'"
+                class="inline-flex h-8 cursor-pointer items-center gap-2 rounded-md px-2.5 text-sm font-semibold transition-colors hover:text-foreground"
+                :class="
+                  rightMode === 'ai' ? 'bg-card text-foreground shadow-xs' : 'text-muted-foreground'
+                "
                 :aria-pressed="rightMode === 'ai'"
                 @click="rightMode = 'ai'"
               >
@@ -286,8 +291,12 @@
               </button>
               <button
                 type="button"
-                class="inline-flex h-8 cursor-pointer items-center gap-2 text-sm font-semibold hover:text-foreground"
-                :class="rightMode === 'design' ? 'text-foreground' : 'text-muted-foreground'"
+                class="inline-flex h-8 cursor-pointer items-center gap-2 rounded-md px-2.5 text-sm font-semibold transition-colors hover:text-foreground"
+                :class="
+                  rightMode === 'design'
+                    ? 'bg-card text-foreground shadow-xs'
+                    : 'text-muted-foreground'
+                "
                 :aria-pressed="rightMode === 'design'"
                 @click="rightMode = 'design'"
               >
@@ -421,7 +430,6 @@
           </div>
         </div>
 
-        <!-- Native PPTist Design / Object Inspector Slot (Teleported from PptistWorkbench) -->
         <div
           id="studio-pptist-inspector"
           v-show="rightMode === 'design'"
@@ -434,7 +442,6 @@
             conversationError
           }}</Alert>
 
-          <!-- Local Imported PPTX Cloud Sync Hint Banner -->
           <div
             v-if="store.state.localDeck"
             class="mx-3 mt-2.5 rounded-xl border border-teal-600/25 bg-teal-50/60 px-3 py-2 text-[11.5px] text-teal-900 dark:bg-teal-950/30 dark:text-teal-200"
@@ -470,7 +477,6 @@
             @control="controlTask"
           >
             <div id="conversation-draft-preview" />
-            <!-- Pending AI Edit Proposals (One-Click Apply to Canvas) -->
             <div
               v-for="prop in actionableProposals"
               :key="prop.id"
@@ -627,7 +633,7 @@ import { pollWhile } from '@/modules/shared/wait-until'
 import { useTheme } from '@/modules/shell/use-theme'
 import { useWorkspaceScope } from '@/modules/shell/workspace-scope'
 import PptistWorkbench from '@/PptistWorkbench.vue'
-import { useScreenStore, useSlidesStore } from '@/store'
+import { useSlidesStore } from '@/store'
 import AgentConversation from './AgentConversation.vue'
 import CapabilityBadge from '../components/CapabilityBadge.vue'
 import { useStudioStore } from '../state/studio-store'
@@ -635,6 +641,7 @@ import { extractLocalOutlinePages, promoteLocalDeckToCloud } from './cloud-deck-
 import PageDraftHandoff from './PageDraftHandoff.vue'
 import SlideEditorSideTabs from './SlideEditorSideTabs.vue'
 import { useSlideEditorTabs } from './use-slide-editor-tabs'
+import { usePresentation } from './use-presentation'
 
 type DrawerTab = 'copilot' | 'outline' | 'review' | 'versions'
 
@@ -643,9 +650,9 @@ const session = useSession()
 const { activeScope } = useWorkspaceScope()
 const { locale } = useLocale()
 const isEn = computed(() => locale.value === 'en-US')
-const { isDark, toggleTheme } = useTheme()
-const screenStore = useScreenStore()
+const { isDark, toggleLabel, toggleTheme } = useTheme()
 const slidesStore = useSlidesStore()
+const { screening, hasSlides, presentButton, startSlideshow } = usePresentation()
 const { exporting: localExporting, exportPPTX } = useExport()
 const publishing = ref(false)
 const exporting = computed(() => publishing.value || localExporting.value)
@@ -881,10 +888,6 @@ async function handleBackHome() {
     }
   }
   store.navigate('home')
-}
-
-function startSlideshow() {
-  screenStore.setScreening(true)
 }
 
 async function triggerPptxExport() {

@@ -2,111 +2,117 @@
   <div class="flex min-h-full flex-col">
     <!-- Sticky Studio Tinted Header -->
     <header
-      class="studio-subhero-teal sticky top-0 z-20 flex min-h-14 flex-wrap items-center justify-between gap-3 border-b border-border px-6 py-3 backdrop-blur-md"
+      class="studio-subhero-teal workspace-sticky-header sticky top-0 z-20 border-b border-border"
     >
-      <div class="flex min-w-0 items-center gap-2.5">
-        <template v-if="activeKb">
-          <button
-            type="button"
-            class="inline-flex cursor-pointer items-center gap-1 rounded-lg px-2 py-1 text-[12.5px] font-medium text-muted-foreground transition-colors hover:bg-secondary hover:text-foreground"
-            @click="closeDataset()"
-          >
-            <ArrowLeft class="size-3.5" aria-hidden="true" />
-            <span>{{ isEn ? 'Datasets' : '知识库目录' }}</span>
-          </button>
-          <span class="text-border-strong">/</span>
-          <h1 class="truncate text-[15px] font-semibold tracking-tight text-foreground">
-            {{ activeKb.name }}
-          </h1>
-          <CapabilityBadge tone="teal" dot>
-            {{
-              isEn
-                ? `${activeKb.enabledDocumentCount ?? activeKb.documentCount} active docs`
-                : `${activeKb.enabledDocumentCount ?? activeKb.documentCount} 篇生效文档`
-            }}
-          </CapabilityBadge>
-        </template>
-
-        <template v-else>
-          <h1 class="text-[16px] font-semibold tracking-tight text-foreground">
-            {{ isEn ? 'Knowledge Base & RAG Studio' : '知识库与解析分块工作台' }}
-          </h1>
-          <CapabilityBadge tone="zinc">
-            {{
-              currentWorkspace ? currentWorkspace.name : isEn ? 'Personal Space' : '个人工作空间'
-            }}
-          </CapabilityBadge>
-        </template>
-      </div>
-
-      <!-- Header Right Controls -->
-      <div class="flex flex-wrap items-center gap-2">
-        <template v-if="activeKb">
-          <div
-            class="inline-flex items-center rounded-lg border border-border bg-secondary/65 p-0.5"
-          >
+      <div class="workspace-frame flex min-h-16 flex-wrap items-center justify-between gap-3 py-3">
+        <div class="flex min-w-0 flex-1 items-center gap-2.5">
+          <template v-if="activeKb">
             <button
-              v-for="tab in detailTabs"
-              :key="tab.key"
               type="button"
-              :class="[
-                'h-7 cursor-pointer rounded-md px-2.5 text-[12px] font-medium transition-colors',
-                detailTab === tab.key
-                  ? 'bg-card text-foreground shadow-2xs'
-                  : 'text-muted-foreground hover:text-foreground',
-              ]"
-              @click="detailTab = tab.key"
+              class="inline-flex cursor-pointer items-center gap-1 rounded-lg px-2 py-1 text-[12.5px] font-medium text-muted-foreground transition-colors hover:bg-secondary hover:text-foreground"
+              @click="closeDataset()"
             >
-              {{ tab.label }}
+              <ArrowLeft class="size-3.5" aria-hidden="true" />
+              <span>{{ isEn ? 'Datasets' : '知识库目录' }}</span>
             </button>
-          </div>
+            <span class="text-border-strong">/</span>
+            <h1 class="workspace-title min-w-0 truncate" :title="activeKb.name">
+              {{ activeKb.name }}
+            </h1>
+            <CapabilityBadge tone="teal" dot>
+              {{
+                isEn
+                  ? `${activeKb.enabledDocumentCount ?? activeKb.documentCount} active docs`
+                  : `${activeKb.enabledDocumentCount ?? activeKb.documentCount} 篇生效文档`
+              }}
+            </CapabilityBadge>
+          </template>
 
-          <Button
-            variant="outline"
-            size="sm"
-            class="h-8 text-[12px]"
-            @click="store.composeWithKnowledge({ id: activeKb.id, name: activeKb.name })"
-          >
-            <Sparkles class="size-3.5 text-teal-600 dark:text-teal-400" />
-            {{ isEn ? 'Create Slides' : '用此库起稿' }}
-          </Button>
+          <template v-else>
+            <h1 class="workspace-title">
+              {{ isEn ? 'Knowledge' : '知识库' }}
+            </h1>
+            <CapabilityBadge tone="zinc">
+              {{
+                currentWorkspace ? currentWorkspace.name : isEn ? 'Personal Space' : '个人工作空间'
+              }}
+            </CapabilityBadge>
+          </template>
+        </div>
 
-          <Button size="sm" class="h-8 text-[12px]" @click="uploadInputRef?.click()">
-            <Upload class="size-3.5" />
-            {{ uploading ? (isEn ? 'Uploading…' : '上传中…') : isEn ? 'Upload File' : '上传文档' }}
-          </Button>
-          <input
-            ref="uploadInputRef"
-            type="file"
-            accept=".pdf,.docx,.pptx,.md,.txt"
-            class="sr-only"
-            @change="onUploadDocument"
-          />
-        </template>
+        <!-- Header Right Controls -->
+        <div class="flex flex-wrap items-center gap-2">
+          <template v-if="activeKb">
+            <div
+              class="inline-flex items-center rounded-lg border border-border bg-secondary/65 p-0.5"
+            >
+              <button
+                v-for="tab in detailTabs"
+                :key="tab.key"
+                type="button"
+                :class="[
+                  'h-7 cursor-pointer rounded-md px-2.5 text-[12px] font-medium transition-colors',
+                  detailTab === tab.key
+                    ? 'bg-card text-foreground shadow-2xs'
+                    : 'text-muted-foreground hover:text-foreground',
+                ]"
+                :aria-pressed="detailTab === tab.key"
+                @click="detailTab = tab.key"
+              >
+                {{ tab.label }}
+              </button>
+            </div>
 
-        <template v-else-if="session.me">
-          <div class="relative w-56">
-            <Search
-              class="pointer-events-none absolute left-2.5 top-1/2 size-3.5 -translate-y-1/2 text-muted-foreground"
-            />
+            <Button
+              variant="outline"
+              size="sm"
+              class="h-8 text-[12px]"
+              @click="store.composeWithKnowledge({ id: activeKb.id, name: activeKb.name })"
+            >
+              <Sparkles class="size-3.5 text-teal-600 dark:text-teal-400" />
+              {{ isEn ? 'Create Slides' : '用此库起稿' }}
+            </Button>
+
+            <Button size="sm" class="h-8 text-[12px]" @click="uploadInputRef?.click()">
+              <Upload class="size-3.5" />
+              {{
+                uploading ? (isEn ? 'Uploading…' : '上传中…') : isEn ? 'Upload File' : '上传文档'
+              }}
+            </Button>
             <input
-              v-model="kbQuery"
-              type="search"
-              :placeholder="isEn ? 'Search datasets…' : '搜索知识库名称或简介…'"
-              class="h-8 w-full rounded-lg border border-border bg-card pl-8 pr-2.5 text-[12.5px] text-foreground outline-none focus:border-foreground"
-              @keydown.enter="resetKbPages()"
+              ref="uploadInputRef"
+              type="file"
+              accept=".pdf,.docx,.pptx,.md,.txt"
+              class="sr-only"
+              @change="onUploadDocument"
             />
-          </div>
+          </template>
 
-          <Button size="sm" class="h-8 text-[12.5px]" @click="openCreateKb()">
-            <Plus class="size-3.5" />
-            {{ isEn ? 'New Dataset' : '新建知识库' }}
-          </Button>
-        </template>
+          <template v-else-if="session.me">
+            <div class="relative w-56">
+              <Search
+                class="pointer-events-none absolute left-2.5 top-1/2 size-3.5 -translate-y-1/2 text-muted-foreground"
+              />
+              <input
+                v-model="kbQuery"
+                :aria-label="isEn ? 'Search knowledge bases' : '搜索知识库'"
+                type="search"
+                :placeholder="isEn ? 'Search datasets…' : '搜索知识库名称或简介…'"
+                class="h-8 w-full rounded-lg border border-border bg-card pl-8 pr-2.5 text-[12.5px] text-foreground outline-none focus:border-foreground"
+                @keydown.enter="resetKbPages()"
+              />
+            </div>
+
+            <Button size="sm" class="h-8 text-[12.5px]" @click="openCreateKb()">
+              <Plus class="size-3.5" />
+              {{ isEn ? 'New Dataset' : '新建知识库' }}
+            </Button>
+          </template>
+        </div>
       </div>
     </header>
 
-    <div class="mx-auto w-full max-w-[1440px] flex-1 px-6 py-6 space-y-5">
+    <div class="workspace-frame flex-1 space-y-5 py-[var(--workspace-top)]">
       <Alert v-if="errorMsg" tone="error" class="my-0">{{ errorMsg }}</Alert>
       <Alert v-if="noticeMsg" tone="info" class="my-0">{{ noticeMsg }}</Alert>
 
@@ -141,16 +147,12 @@
         </Button>
       </div>
 
-      <!-- LEVEL 1: Dataset Gallery + Animated RAG Pipeline Showcase -->
+      <!-- 目录保留资料处理流程说明，避免与实际索引进度混淆。 -->
       <template v-else-if="!activeKb">
-        <!-- 3-Stage Animated RAG Pipeline Banner -->
         <div
-          class="stagger-in grid grid-cols-1 gap-2.5 rounded-2xl border border-teal-600/18 bg-gradient-to-r from-teal-50/75 via-white/90 to-sky-50/75 p-3.5 shadow-2xs sm:grid-cols-3 dark:border-teal-400/20 dark:from-teal-950/35 dark:via-slate-900/80 dark:to-sky-950/35"
-          style="--stagger: 0"
+          class="grid grid-cols-1 divide-y divide-border rounded-xl border border-border bg-secondary/35 sm:grid-cols-3 sm:divide-x sm:divide-y-0"
         >
-          <div
-            class="flex items-center gap-3 rounded-xl bg-white/80 px-3 py-2 shadow-2xs dark:bg-white/[0.04]"
-          >
+          <div class="flex min-w-0 items-center gap-3 px-4 py-3">
             <span
               class="grid size-8 shrink-0 place-items-center rounded-lg bg-teal-500/14 font-mono text-[11px] font-bold text-teal-800 dark:text-teal-300"
             >
@@ -164,16 +166,9 @@
                 PDF · DOCX · PPTX · Markdown
               </div>
             </div>
-            <div class="hidden h-1 w-8 overflow-hidden rounded-full bg-teal-500/15 sm:block">
-              <div
-                class="h-full w-1/2 rounded-full bg-teal-500 animate-[pipeline-flow_2.2s_linear_infinite]"
-              />
-            </div>
           </div>
 
-          <div
-            class="flex items-center gap-3 rounded-xl bg-white/80 px-3 py-2 shadow-2xs dark:bg-white/[0.04]"
-          >
+          <div class="flex min-w-0 items-center gap-3 px-4 py-3">
             <span
               class="grid size-8 shrink-0 place-items-center rounded-lg bg-sky-500/14 font-mono text-[11px] font-bold text-sky-800 dark:text-sky-300"
             >
@@ -187,16 +182,9 @@
                 {{ isEn ? 'Page & section locators preserved' : '保留页码与章节层级锚点' }}
               </div>
             </div>
-            <div class="hidden h-1 w-8 overflow-hidden rounded-full bg-sky-500/15 sm:block">
-              <div
-                class="h-full w-1/2 rounded-full bg-sky-500 animate-[pipeline-flow_2.2s_linear_0.6s_infinite]"
-              />
-            </div>
           </div>
 
-          <div
-            class="flex items-center gap-3 rounded-xl bg-white/80 px-3 py-2 shadow-2xs dark:bg-white/[0.04]"
-          >
+          <div class="flex min-w-0 items-center gap-3 px-4 py-3">
             <span
               class="grid size-8 shrink-0 place-items-center rounded-lg bg-emerald-500/14 font-mono text-[11px] font-bold text-emerald-800 dark:text-emerald-300"
             >
@@ -207,11 +195,7 @@
                 {{ isEn ? 'Slide-Level Grounded Citations' : '幻灯片逐页可溯源核验' }}
               </div>
               <div class="truncate text-[11px] text-muted-foreground">
-                {{
-                  isEn
-                    ? `${kbs.length} active dataset(s) in current scope`
-                    : `当前空间共 ${kbs.length} 个知识库就绪`
-                }}
+                {{ isEn ? 'Review cited passages slide by slide' : '按幻灯片核对引用片段' }}
               </div>
             </div>
           </div>
@@ -226,7 +210,7 @@
 
         <div
           v-else-if="!kbs.length"
-          class="flex flex-col items-center justify-center rounded-xl border border-dashed border-border bg-secondary/20 py-16 text-center"
+          class="catalog-empty flex flex-col items-center justify-center px-6 py-8 text-center"
         >
           <div
             class="grid size-11 place-items-center rounded-xl border border-border bg-card text-teal-600 dark:text-teal-400"
@@ -244,14 +228,23 @@
                   : '创建你的第一个私有知识库'
             }}
           </h3>
-          <p class="mt-1 max-w-sm text-[12.5px] text-muted-foreground">
+          <p v-if="!kbQuery.trim()" class="mt-1 max-w-sm text-[12.5px] text-muted-foreground">
             {{
               isEn
                 ? 'Organize reports, whitepapers, and research docs into reusable RAG datasets.'
                 : '将行业研报、技术规范与业务文档归档入库，随时挂载用于 AI 幻灯片创作。'
             }}
           </p>
-          <Button size="sm" class="mt-4" @click="openCreateKb()">
+          <Button
+            v-if="kbQuery.trim()"
+            size="sm"
+            variant="outline"
+            class="mt-4"
+            @click="clearKbSearch()"
+          >
+            {{ isEn ? 'Clear search' : '清除搜索' }}
+          </Button>
+          <Button v-else size="sm" class="mt-4" @click="openCreateKb()">
             <Plus class="size-3.5" />
             {{ isEn ? 'Create Dataset' : '新建知识库' }}
           </Button>
@@ -293,10 +286,6 @@
                     </span>
                   </div>
                 </div>
-
-                <CapabilityBadge tone="emerald" dot>
-                  {{ isEn ? 'Indexed' : '索引就绪' }}
-                </CapabilityBadge>
               </div>
 
               <p
@@ -406,6 +395,7 @@
                   v-for="ft in fileTypePills"
                   :key="ft.value"
                   type="button"
+                  :aria-pressed="docFileType === ft.value"
                   :class="[
                     'h-7 cursor-pointer rounded-full border px-3 text-[11.5px] font-medium transition-colors',
                     docFileType === ft.value
@@ -430,13 +420,20 @@
                   />
                   <input
                     v-model="docQuery"
+                    :aria-label="isEn ? 'Filter documents' : '搜索文档名称'"
                     type="search"
                     :placeholder="isEn ? 'Filter documents…' : '搜索文档名称…'"
                     class="h-8 w-full rounded-lg border border-border bg-card pl-8 pr-2.5 text-[12px] text-foreground outline-none focus:border-foreground"
                     @keydown.enter="resetDocPages()"
                   />
                 </div>
-                <Button variant="outline" size="sm" class="h-8" @click="loadDocs()">
+                <Button
+                  variant="outline"
+                  size="sm"
+                  class="h-8"
+                  :aria-label="isEn ? 'Refresh documents' : '刷新文档列表'"
+                  @click="loadDocs()"
+                >
                   <RefreshCw :class="['size-3.5', loadingDocs && 'animate-spin']" />
                 </Button>
               </div>
@@ -448,20 +445,40 @@
 
             <div
               v-else-if="!docs.length"
-              class="flex flex-col items-center justify-center rounded-xl border border-dashed border-border bg-secondary/20 py-14 text-center"
+              class="catalog-empty flex flex-col items-center justify-center px-6 py-8 text-center"
             >
               <FileText class="size-7 text-muted-foreground" />
               <p class="mt-2.5 text-[13.5px] font-medium text-foreground">
-                {{ isEn ? 'No documents in this dataset yet' : '该知识库暂无源文档' }}
+                {{
+                  docQuery.trim() || docFileType
+                    ? isEn
+                      ? 'No matching documents'
+                      : '没有匹配的文档'
+                    : isEn
+                      ? 'No documents in this dataset yet'
+                      : '该知识库暂无源文档'
+                }}
               </p>
-              <p class="mt-1 text-[12px] text-muted-foreground">
+              <p
+                v-if="!docQuery.trim() && !docFileType"
+                class="mt-1 text-[12px] text-muted-foreground"
+              >
                 {{
                   isEn
                     ? 'Upload PDF, DOCX, PPTX, Markdown, or TXT files to automatically parse & index.'
                     : '支持上传 PDF、Word、PPTX、Markdown 或纯文本，系统将自动完成切片与向量化。'
                 }}
               </p>
-              <Button size="sm" class="mt-4" @click="uploadInputRef?.click()">
+              <Button
+                v-if="docQuery.trim() || docFileType"
+                size="sm"
+                variant="outline"
+                class="mt-4"
+                @click="clearDocFilters()"
+              >
+                {{ isEn ? 'Clear filters' : '清除筛选' }}
+              </Button>
+              <Button v-else size="sm" class="mt-4" @click="uploadInputRef?.click()">
                 <Upload class="size-3.5" />
                 {{ isEn ? 'Upload First Document' : '上传第一篇文档' }}
               </Button>
@@ -502,6 +519,7 @@
                     <td class="text-right">
                       <div class="inline-flex justify-end">
                         <Switch
+                          :aria-label="(isEn ? 'Use for retrieval: ' : '参与检索：') + doc.title"
                           :model-value="doc.enabled !== false"
                           :disabled="doc.status === 'deleting'"
                           @update:model-value="toggleDocEnabled(doc, $event)"
@@ -578,7 +596,8 @@
               <div class="flex flex-wrap items-center gap-2">
                 <select
                   v-model="selectedChunkDocId"
-                  class="h-8 rounded-lg border border-border bg-card px-2.5 text-[12.5px] font-medium text-foreground outline-none"
+                  :aria-label="isEn ? 'Choose a parsed document' : '选择已解析文档'"
+                  class="h-8 max-w-[24rem] rounded-lg border border-border bg-card px-2.5 text-[12.5px] font-medium text-foreground"
                   @change="resetChunkPages()"
                 >
                   <option value="">
@@ -599,6 +618,7 @@
                   />
                   <input
                     v-model="chunkQuery"
+                    :aria-label="isEn ? 'Search chunk text' : '搜索分块正文或章节'"
                     type="search"
                     :placeholder="isEn ? 'Search chunk text…' : '搜索分块正文或章节…'"
                     class="h-8 w-full rounded-lg border border-border bg-card pl-8 pr-2.5 text-[12px] text-foreground outline-none focus:border-foreground"
@@ -619,6 +639,7 @@
                       ? 'bg-card text-foreground shadow-2xs'
                       : 'text-muted-foreground',
                   ]"
+                  :aria-pressed="chunkViewMode === 'full'"
                   @click="chunkViewMode = 'full'"
                 >
                   {{ isEn ? 'Full Text' : '完整正文' }}
@@ -631,6 +652,7 @@
                       ? 'bg-card text-foreground shadow-2xs'
                       : 'text-muted-foreground',
                   ]"
+                  :aria-pressed="chunkViewMode === 'compact'"
                   @click="chunkViewMode = 'compact'"
                 >
                   {{ isEn ? 'Compact' : '紧凑摘要' }}
@@ -678,7 +700,11 @@
                     <CapabilityBadge v-if="chunk.page !== null" tone="zinc">
                       P{{ chunk.page }}
                     </CapabilityBadge>
-                    <span v-if="chunk.section" class="truncate max-w-48 text-muted-foreground">
+                    <span
+                      v-if="chunk.section"
+                      class="truncate max-w-48 text-muted-foreground"
+                      :title="chunk.section"
+                    >
                       {{ chunk.section }}
                     </span>
                   </div>
@@ -766,10 +792,11 @@
     >
       <form class="space-y-3.5 pt-1" @submit.prevent="submitCreateKb">
         <div class="space-y-1">
-          <label class="text-[12px] font-medium text-foreground">
+          <label :for="`${datasetFormId}-name`" class="text-[12px] font-medium text-foreground">
             {{ isEn ? 'Dataset Name' : '知识库名称' }}
           </label>
           <Input
+            :id="`${datasetFormId}-name`"
             v-model="newKb.name"
             autofocus
             required
@@ -780,10 +807,14 @@
           />
         </div>
         <div class="space-y-1">
-          <label class="text-[12px] font-medium text-foreground">
+          <label
+            :for="`${datasetFormId}-description`"
+            class="text-[12px] font-medium text-foreground"
+          >
             {{ isEn ? 'Description (Optional)' : '用途简介（可选）' }}
           </label>
           <Textarea
+            :id="`${datasetFormId}-description`"
             v-model="newKb.description"
             :rows="3"
             maxlength="1000"
@@ -808,7 +839,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed, onMounted, reactive, ref, watch } from 'vue'
+import { computed, onMounted, reactive, ref, useId, watch } from 'vue'
 import {
   ArrowLeft,
   BookOpen,
@@ -853,6 +884,7 @@ import { useStudioStore } from '../state/studio-store'
 import KnowledgeRetrievalTab from './KnowledgeRetrievalTab.vue'
 
 const store = useStudioStore()
+const datasetFormId = useId()
 const session = useSession()
 const { activeScope, currentWorkspace } = useWorkspaceScope()
 const { locale } = useLocale()
@@ -1020,6 +1052,11 @@ function resetKbPages() {
   void loadKbs()
 }
 
+function clearKbSearch() {
+  kbQuery.value = ''
+  resetKbPages()
+}
+
 function openCreateKb() {
   newKb.name = ''
   newKb.description = ''
@@ -1122,6 +1159,12 @@ function resetDocPages() {
   docPageIndex.value = 0
   docCursors = [null]
   void loadDocs()
+}
+
+function clearDocFilters() {
+  docQuery.value = ''
+  docFileType.value = ''
+  resetDocPages()
 }
 
 async function onUploadDocument(event: Event) {

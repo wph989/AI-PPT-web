@@ -6,8 +6,7 @@ import { KEYS } from '@/configs/hotkey'
 import { ANIMATION_CLASS_PREFIX } from '@/configs/animation'
 import message from '@/utils/message'
 import type { Slide } from '@/types/slides'
-
-const AUDIENCE_SYNC_CHANNEL = 'pptist-audience-sync'
+import { isAudienceView, useAudienceChannel } from '../audience-channel'
 
 type SyncMessage =
   | { type: 'EXEC_NEXT' }
@@ -27,12 +26,13 @@ export default () => {
   const slidesStore = useSlidesStore()
   const { slides, slideIndex, formatedAnimations, viewportSize, viewportRatio } = storeToRefs(slidesStore)
 
-  const isAudienceMode = new URLSearchParams(window.location.search).get('mode') === 'audience'
+  const isAudienceMode = isAudienceView()
+  const channelName = useAudienceChannel()
 
   // 非观众模式：创建广播频道，向观众视图发送指令并响应状态请求
   let syncChannel: BroadcastChannel | null = null
   if (!isAudienceMode) {
-    syncChannel = new BroadcastChannel(AUDIENCE_SYNC_CHANNEL)
+    syncChannel = new BroadcastChannel(channelName)
     syncChannel.onmessage = ({ data }: MessageEvent<SyncMessage>) => {
       if (data.type === 'REQUEST_STATE') {
         syncChannel!.postMessage({
@@ -273,7 +273,7 @@ export default () => {
 
   const keydownListener = (e: KeyboardEvent) => {
     // 控件激活不翻页，也不占用翻页节流窗口；Escape 仍交给放映退出监听。
-    if (e.defaultPrevented || (e.target instanceof Element && e.target.closest('button, input, textarea, select, a[href], [role="button"], [contenteditable="true"]'))) return
+    if (e.defaultPrevented || (e.target instanceof Element && e.target.closest('dialog, button, input, textarea, select, a[href], [role="button"], [contenteditable="true"]'))) return
     handleNavigationKey(e)
   }
 
@@ -324,6 +324,12 @@ export default () => {
 
   // 节流版本的 handleLaserMove
   const throttledHandleLaserMove = throttle(handleLaserMove, 30, { leading: true, trailing: true })
+
+  onUnmounted(() => {
+    document.removeEventListener('mousemove', throttledHandleLaserMove)
+    throttledHandleLaserMove.cancel()
+    handleNavigationKey.cancel()
+  })
 
   watch(laserPen, active => {
     if (active) {

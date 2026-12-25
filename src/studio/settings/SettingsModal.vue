@@ -18,9 +18,9 @@
 
         <!-- Left Categorized Frosted Tinted Rail (Notion / Cursor Style) -->
         <aside
-          class="flex w-[216px] shrink-0 flex-col justify-between border-r border-border bg-gradient-to-b from-teal-50/60 via-secondary/65 to-sky-50/45 p-3 select-none dark:from-teal-950/30 dark:via-secondary/55 dark:to-sky-950/20"
+          class="flex w-[216px] shrink-0 flex-col gap-3 border-r border-border bg-gradient-to-b from-teal-50/60 via-secondary/65 to-sky-50/45 p-3 select-none dark:from-teal-950/30 dark:via-secondary/55 dark:to-sky-950/20"
         >
-          <div class="space-y-4 overflow-y-auto">
+          <div class="workspace-scroll-region min-h-0 flex-1 space-y-4 overflow-y-auto p-0.5">
             <!-- Scope Indicator Pill -->
             <div
               class="rounded-xl border border-slate-900/[0.06] bg-white/75 px-2.5 py-2 shadow-2xs backdrop-blur-sm dark:border-white/[0.08] dark:bg-white/[0.04]"
@@ -30,9 +30,6 @@
               </div>
               <div class="mt-1 flex items-center gap-2 text-[12.5px] font-semibold text-foreground">
                 <span class="relative flex size-2">
-                  <span
-                    class="absolute inline-flex h-full w-full animate-ping rounded-full bg-teal-500 opacity-65"
-                  />
                   <span
                     class="relative inline-flex size-2 rounded-full bg-teal-600 dark:bg-teal-400"
                   />
@@ -65,6 +62,7 @@
                     ? 'bg-white font-semibold text-foreground shadow-[0_2px_8px_-2px_rgba(15,23,42,0.08)] ring-1 ring-slate-900/[0.07] dark:bg-white/[0.11] dark:ring-white/[0.1]'
                     : 'text-muted-foreground hover:bg-white/60 hover:text-foreground dark:hover:bg-white/[0.06]',
                 ]"
+                :aria-current="store.state.settingsTab === item.key ? 'true' : undefined"
                 @click="store.state.settingsTab = item.key"
               >
                 <span
@@ -87,7 +85,7 @@
 
           <button
             type="button"
-            class="flex h-8.5 w-full cursor-pointer items-center justify-center gap-1.5 rounded-xl border border-border bg-white/80 text-[12px] font-medium text-muted-foreground shadow-2xs transition-all hover:border-teal-600/35 hover:bg-white hover:text-foreground active:scale-[0.98] dark:bg-white/[0.05] dark:hover:bg-white/[0.09]"
+            class="flex h-8.5 w-full shrink-0 cursor-pointer items-center justify-center gap-1.5 rounded-xl border border-border bg-white/80 text-[12px] font-medium text-muted-foreground shadow-2xs transition-all hover:border-teal-600/35 hover:bg-white hover:text-foreground active:scale-[0.98] dark:bg-white/[0.05] dark:hover:bg-white/[0.09]"
             @click="store.closeSettings()"
           >
             <span>{{ isEn ? 'Close (Esc)' : '完成并返回 (Esc)' }}</span>
@@ -106,7 +104,7 @@
             <X class="size-4" aria-hidden="true" />
           </button>
 
-          <div class="flex-1 overflow-y-auto">
+          <div ref="settingsContent" class="workspace-scroll-region min-h-0 flex-1 overflow-y-auto">
             <Transition name="studio-pane" mode="out-in">
               <ModelProvidersPane v-if="store.state.settingsTab === 'providers'" key="providers" />
               <DefaultModelsPane
@@ -137,7 +135,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed, useId, type Component } from 'vue'
+import { computed, ref, useId, watch, type Component } from 'vue'
 import { DialogContent, DialogOverlay, DialogPortal, DialogRoot, DialogTitle } from 'reka-ui'
 import {
   Bot,
@@ -172,6 +170,15 @@ const { currentWorkspace } = useWorkspaceScope()
 const { locale } = useLocale()
 const isEn = computed(() => locale.value === 'en-US')
 const titleId = useId()
+const settingsContent = ref<HTMLDivElement | null>(null)
+
+// 切换设置项时从标题开始，避免沿用上一页的阅读位置。
+watch(
+  () => store.state.settingsTab,
+  () => {
+    settingsContent.value?.scrollTo({ top: 0 })
+  }
+)
 
 const isAdmin = computed(() => {
   const acts = session.me?.platformActions ?? []

@@ -1,4 +1,4 @@
-import type { Task, TaskAction, TaskCommand, TaskState } from '@aippt/protocol/types'
+import type { Task, TaskAction, TaskCommand, TaskState, TaskStep } from '@aippt/protocol/types'
 import type { BadgeTone } from '@/components/ui/Badge.vue'
 import { translate, type MessageKey } from './messages'
 
@@ -89,6 +89,18 @@ const waitLabels = localizedRecord<NonNullable<Task['waitReason']>>({
   frontend_conversion: 'task.wait.conversion',
   browser_export: 'task.wait.export',
 })
+
+const stepWaitLabels = localizedRecord<NonNullable<TaskStep['waitReason']>>({
+  resource: 'task.wait.capacity',
+  confirmation: 'task.wait.decision',
+  reconciliation: 'task.wait.reconciliation',
+  backoff: 'task.wait.backoff',
+  frontend_conversion: 'task.wait.conversion',
+  browser_export: 'task.wait.export',
+})
+
+export const taskStepWaitLabel = (reason: NonNullable<TaskStep['waitReason']>) =>
+  stepWaitLabels[reason]
 /** 要回到文稿里才能继续的等待原因。 */
 const deckWaits: ReadonlyArray<Task['waitReason']> = [
   'user_decision',

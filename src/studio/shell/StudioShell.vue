@@ -1,6 +1,7 @@
 <template>
   <div class="studio-app-shell flex min-h-dvh text-foreground selection:bg-teal-500/20">
-    <a class="skip-link" href="#studio-main-window">
+    <!-- 只移动焦点，避免锚点覆盖当前页面的哈希路由。 -->
+    <a class="skip-link" href="#studio-main-window" @click.prevent="mainWindow?.focus()">
       {{ isEn ? 'Skip to main content' : '跳至主内容区' }}
     </a>
 
@@ -23,6 +24,7 @@
           <button
             type="button"
             class="group inline-flex min-w-0 cursor-pointer items-center gap-2.5 rounded-lg py-1 text-left"
+            :aria-label="collapsed ? (isEn ? 'PageCraft home' : '页序主页') : undefined"
             @click="store.navigate('home')"
           >
             <span
@@ -53,7 +55,15 @@
                   ? 'Collapse sidebar (Ctrl+\\)'
                   : '收起侧栏 (Ctrl+\\)'
             "
-            :aria-label="collapsed ? '展开侧栏' : '收起侧栏'"
+            :aria-label="
+              collapsed
+                ? isEn
+                  ? 'Expand sidebar'
+                  : '展开侧栏'
+                : isEn
+                  ? 'Collapse sidebar'
+                  : '收起侧栏'
+            "
             class="inline-flex size-7 shrink-0 cursor-pointer items-center justify-center rounded-md text-muted-foreground transition-all hover:bg-slate-900/[0.06] hover:text-foreground active:scale-95 dark:hover:bg-white/[0.08]"
             @click="store.state.sidebarCollapsed = !collapsed"
           >
@@ -157,6 +167,7 @@
           <button
             type="button"
             :title="isEn ? 'Quick Search & Commands (Ctrl+K)' : '搜索与命令面板 (Ctrl+K)'"
+            :aria-label="isEn ? 'Search commands' : '搜索与命令面板'"
             :class="[
               'group flex cursor-pointer items-center rounded-xl border border-slate-900/[0.07] bg-white/70 text-muted-foreground backdrop-blur-md transition-all hover:border-teal-600/35 hover:bg-white hover:text-foreground hover:shadow-2xs active:scale-[0.985] dark:border-white/[0.08] dark:bg-white/[0.04] dark:hover:border-teal-400/35 dark:hover:bg-white/[0.08]',
               collapsed
@@ -176,7 +187,7 @@
               v-if="!collapsed"
               class="rounded border border-border bg-secondary/80 px-1.5 py-0.5 font-mono text-[10px] leading-none"
             >
-              ⌘K
+              Ctrl K
             </kbd>
           </button>
         </div>
@@ -258,6 +269,7 @@
         <button
           type="button"
           :title="isEn ? 'Settings & AI Models (Ctrl+,)' : '设置与 AI 模型中心 (Ctrl+,)'"
+          :aria-label="isEn ? 'Settings & AI Models' : '设置与模型'"
           :class="navItemClass(store.state.settingsOpen)"
           @click="
             session.me
@@ -276,12 +288,12 @@
           />
           <template v-if="!collapsed">
             <span class="flex-1 truncate text-left">
-              {{ isEn ? 'Settings & Models' : '设置与模型' }}
+              {{ isEn ? 'Settings & AI' : '设置与模型' }}
             </span>
             <kbd
               class="rounded border border-slate-900/[0.09] bg-white/75 px-1.5 py-0.5 font-mono text-[10px] leading-none text-muted-foreground dark:border-white/[0.12] dark:bg-white/[0.05]"
             >
-              ⌃,
+              Ctrl ,
             </kbd>
           </template>
         </button>
@@ -293,8 +305,8 @@
         >
           <button
             type="button"
-            :title="isDark ? (isEn ? 'Light Mode' : '浅色模式') : isEn ? 'Dark Mode' : '暗色模式'"
-            :aria-label="isDark ? '切换浅色模式' : '切换暗色模式'"
+            :title="toggleLabel"
+            :aria-label="toggleLabel"
             class="group inline-flex size-7.5 cursor-pointer items-center justify-center rounded-lg text-muted-foreground transition-all hover:bg-white/80 hover:text-foreground hover:shadow-2xs active:scale-90 dark:hover:bg-white/[0.08]"
             @click="toggleTheme($event)"
           >
@@ -328,9 +340,10 @@
               <button
                 type="button"
                 :class="[
-                  'group flex cursor-pointer items-center gap-2.5 rounded-xl p-1.5 text-left transition-all hover:bg-white/80 hover:shadow-2xs dark:hover:bg-white/[0.07]',
+                  'group flex cursor-pointer items-center gap-2.5 rounded-xl p-1.5 min-w-0 text-left transition-all hover:bg-white/80 hover:shadow-2xs dark:hover:bg-white/[0.07]',
                   collapsed ? 'mx-auto justify-center' : 'w-full',
                 ]"
+                :aria-label="collapsed ? (isEn ? 'Account menu' : '账号菜单') : undefined"
               >
                 <span
                   class="grid size-7.5 shrink-0 place-items-center rounded-full bg-gradient-to-br from-teal-500 via-sky-600 to-blue-700 text-[11.5px] font-semibold text-white shadow-xs ring-2 ring-white/80 transition-transform group-hover:scale-105 dark:ring-white/15"
@@ -393,6 +406,7 @@
             'btn-aurora flex cursor-pointer items-center justify-center gap-2 rounded-xl text-[12.5px] font-semibold',
             collapsed ? 'mx-auto size-8.5' : 'h-9 w-full px-3',
           ]"
+          :aria-label="isEn ? 'Sign In' : '登录工作台'"
           @click="store.openLogin()"
         >
           <LogIn class="size-3.5 shrink-0" aria-hidden="true" />
@@ -404,6 +418,7 @@
     <!-- 右侧主工作窗：内嵌圆角流光悬浮窗口（Inset Window），沉浸画布态自动全屏铺满 -->
     <main
       id="studio-main-window"
+      ref="mainWindow"
       tabindex="-1"
       :class="[
         'flex min-w-0 flex-1 flex-col outline-none',
@@ -425,7 +440,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed } from 'vue'
+import { computed, useTemplateRef } from 'vue'
 import {
   DropdownMenuContent,
   DropdownMenuItem,
@@ -465,7 +480,8 @@ import { useStudioStore, type StudioRoute } from '../state/studio-store'
 const store = useStudioStore()
 const session = useSession()
 const { activeScope, currentWorkspace, setWorkspaceScope } = useWorkspaceScope()
-const { isDark, toggleTheme } = useTheme()
+const { isDark, toggleLabel, toggleTheme } = useTheme()
+const mainWindow = useTemplateRef<HTMLElement>('mainWindow')
 const { locale, setLocale } = useLocale()
 
 const isEn = computed(() => locale.value === 'en-US')

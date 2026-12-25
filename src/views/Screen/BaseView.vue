@@ -1,5 +1,5 @@
 <template>
-  <div class="base-view" :class="{ 'laser-pen': laserPen }">
+  <div ref="stage" class="base-view" :class="{ 'laser-pen': laserPen }">
     <ScreenSlideList
       :slideWidth="slideWidth"
       :slideHeight="slideHeight"
@@ -15,24 +15,28 @@
     <SlideThumbnails 
       v-if="slideThumbnailModelVisible" 
       :turnSlideToIndex="turnSlideToIndex" 
-      @close="slideThumbnailModelVisible = false"
+      @close="closeSlidePicker"
     />
 
     <WritingBoardTool 
       :slideWidth="slideWidth"
       :slideHeight="slideHeight"
       v-if="writingBoardToolVisible" 
-      @close="writingBoardToolVisible = false" 
+      @close="closeWritingBoard"
     />
 
     <CountdownTimer 
       v-if="timerlVisible" 
-      @close="timerlVisible = false" 
+      @close="closeTimer"
     />
 
     <div class="tools-left">
-      <i-custom:left class="tool-btn" @click="execPrev()" />
-      <i-custom:right class="tool-btn" @click="execNext()" />
+      <button type="button" class="tool-btn" :aria-label="isEn ? 'Previous slide' : '上一页'" @click="execPrev()">
+        <i-custom:left aria-hidden="true" />
+      </button>
+      <button type="button" class="tool-btn" :aria-label="isEn ? 'Next slide' : '下一页'" @click="execNext()">
+        <i-custom:right aria-hidden="true" />
+      </button>
     </div>
 
     <div 
@@ -41,29 +45,52 @@
       @mouseenter="rightToolsVisible = true"
     >
       <div class="content">
-        <div class="tool-btn page-number" @click="slideThumbnailModelVisible = true">幻灯片 {{slideIndex + 1}} / {{slides.length}}</div>
-        <i-icon-park-outline:write class="tool-btn" v-tooltip="'画笔工具'" @click="writingBoardToolVisible = true" />
-        <i-icon-park-outline:magic class="tool-btn" v-tooltip="'激光笔'" :class="{ 'active': laserPen }" @click="laserPen = !laserPen" />
-        <i-icon-park-outline:stopwatch-start class="tool-btn" v-tooltip="'计时器'" :class="{ 'active': timerlVisible }" @click="timerlVisible = !timerlVisible" />
-        <i-icon-park-outline:list-view class="tool-btn" v-tooltip="'演讲者视图'" @click="changeViewMode('presenter')" />
-        <i-icon-park-outline:peoples-two class="tool-btn" v-tooltip="'观众视图'" @click="openAudienceView()" />
-        <i-icon-park-outline:off-screen-one class="tool-btn" v-tooltip="'退出全屏'" v-if="fullscreenState" @click="manualExitFullscreen()" />
-        <i-icon-park-outline:full-screen-one class="tool-btn" v-tooltip="'进入全屏'" v-else @click="enterFullscreen()" />
-        <i-icon-park-outline:power class="tool-btn" v-tooltip="'结束放映'" @click="exitScreening()" />
+        <button ref="slidePickerButton" type="button" class="tool-btn page-number" aria-haspopup="dialog" :aria-expanded="slideThumbnailModelVisible" @click="slideThumbnailModelVisible = true">
+          {{ isEn ? 'Slide' : '幻灯片' }} {{ slideIndex + 1 }} / {{ slides.length }}
+        </button>
+        <button ref="writingBoardButton" type="button" class="tool-btn" :aria-label="isEn ? 'Drawing tools' : '画笔工具'" :title="isEn ? 'Drawing tools' : '画笔工具'" :aria-expanded="writingBoardToolVisible" @click="writingBoardToolVisible = true">
+          <i-icon-park-outline:write aria-hidden="true" />
+        </button>
+        <button type="button" class="tool-btn" :aria-label="isEn ? 'Laser pointer' : '激光笔'" :title="isEn ? 'Laser pointer' : '激光笔'" :aria-pressed="laserPen" @click="laserPen = !laserPen">
+          <i-icon-park-outline:magic aria-hidden="true" />
+        </button>
+        <button ref="timerButton" type="button" class="tool-btn" :aria-label="isEn ? 'Timer' : '计时器'" :title="isEn ? 'Timer' : '计时器'" :aria-expanded="timerlVisible" @click="timerlVisible = !timerlVisible">
+          <i-icon-park-outline:stopwatch-start aria-hidden="true" />
+        </button>
+        <button type="button" class="tool-btn" :aria-label="isEn ? 'Presenter view' : '演讲者视图'" :title="isEn ? 'Presenter view' : '演讲者视图'" @click="changeViewMode('presenter')">
+          <i-icon-park-outline:list-view aria-hidden="true" />
+        </button>
+        <button type="button" class="tool-btn" :aria-label="isEn ? 'Audience view' : '观众视图'" :title="isEn ? 'Audience view' : '观众视图'" @click="openAudienceView()">
+          <i-icon-park-outline:peoples-two aria-hidden="true" />
+        </button>
+        <button
+          type="button"
+          class="tool-btn"
+          :aria-label="fullscreenLabel"
+          :title="fullscreenLabel"
+          @click="fullscreenState ? manualExitFullscreen() : enterFullscreen()"
+        >
+          <i-icon-park-outline:off-screen-one v-if="fullscreenState" aria-hidden="true" />
+          <i-icon-park-outline:full-screen-one v-else aria-hidden="true" />
+        </button>
+        <button type="button" class="tool-btn" :aria-label="isEn ? 'End slide show' : '结束放映'" :title="isEn ? 'End slide show' : '结束放映'" @click="exitScreening()">
+          <i-icon-park-outline:power aria-hidden="true" />
+        </button>
       </div>
     </div>
 
-    <BottomThumbnails v-if="bottomThumbnailsVisible" />
+    <BottomThumbnails v-if="bottomThumbnailsVisible" :turn-slide-to-index="turnSlideToIndex" />
   </div>
 </template>
 
 <script lang="ts" setup>
-import { ref } from 'vue'
+import { computed, nextTick, ref, useTemplateRef } from 'vue'
 import { storeToRefs } from 'pinia'
 import { useSlidesStore } from '@/store'
 import type { ContextmenuItem } from '@/components/Contextmenu/types'
 import { enterFullscreen } from '@/utils/fullscreen'
 import useScreening from '@/hooks/useScreening'
+import { useLocale } from '@/modules/i18n'
 import useExecPlay from './hooks/useExecPlay'
 import useSlideSize from './hooks/useSlideSize'
 import useFullscreen from './hooks/useFullscreen'
@@ -76,9 +103,12 @@ import BottomThumbnails from './BottomThumbnails.vue'
 
 const props = defineProps<{
   changeViewMode: (mode: 'base' | 'presenter') => void
+  openAudience: () => void
 }>()
 
 const { slides, slideIndex } = storeToRefs(useSlidesStore())
+const { locale } = useLocale()
+const isEn = computed(() => locale.value === 'en-US')
 
 const {
   autoPlayTimer,
@@ -102,19 +132,44 @@ const {
   broadcastExit,
 } = useExecPlay()
 
-const { slideWidth, slideHeight } = useSlideSize()
+const stage = useTemplateRef<HTMLElement>('stage')
+const { slideWidth, slideHeight } = useSlideSize(stage)
 const { exitScreening: _exitScreening } = useScreening()
 const { fullscreenState, manualExitFullscreen } = useFullscreen()
+const fullscreenLabel = computed(() => {
+  if (isEn.value) return fullscreenState.value ? 'Exit fullscreen' : 'Enter fullscreen'
+  return fullscreenState.value ? '退出全屏' : '进入全屏'
+})
 
 const rightToolsVisible = ref(false)
 const writingBoardToolVisible = ref(false)
 const timerlVisible = ref(false)
 const slideThumbnailModelVisible = ref(false)
 const bottomThumbnailsVisible = ref(false)
+const slidePickerButton = useTemplateRef<HTMLButtonElement>('slidePickerButton')
+const timerButton = useTemplateRef<HTMLButtonElement>('timerButton')
+const writingBoardButton = useTemplateRef<HTMLButtonElement>('writingBoardButton')
+
+// 关闭浮层后把焦点还给放映工具，继续用键盘选择其他操作。
+const closeSlidePicker = async () => {
+  slideThumbnailModelVisible.value = false
+  await nextTick()
+  slidePickerButton.value?.focus()
+}
+
+const closeTimer = () => {
+  timerlVisible.value = false
+  timerButton.value?.focus()
+}
+
+const closeWritingBoard = () => {
+  writingBoardToolVisible.value = false
+  writingBoardButton.value?.focus()
+}
 
 const openAudienceView = () => {
   manualExitFullscreen()
-  window.open(`${location.origin}${location.pathname}?mode=audience`, 'pptist-audience', 'popup')
+  props.openAudience()
 }
 
 const exitScreening = () => {
@@ -220,78 +275,63 @@ const contextmenus = (): ContextmenuItem[] => {
   }
 }
 .tools-left {
+  display: flex;
+  gap: 4px;
   position: fixed;
   bottom: 8px;
   left: 8px;
-  font-size: 25px;
-  color: #666;
   z-index: 10;
 
   .tool-btn {
-    opacity: .1;
-    cursor: pointer;
-    transition: opacity $transitionDelay;
-
-    &:hover {
-      opacity: 1;
-    }
-    & + .tool-btn {
-      margin-left: 8px;
-    }
+    background-color: rgb(17 24 39 / 88%);
   }
 }
 .tools-right {
-  height: 66px;
   position: fixed;
-  bottom: -66px;
+  bottom: 0;
   right: 0;
   z-index: 5;
   padding: 8px;
-  transition: bottom $transitionDelay;
+  opacity: 0;
+  transition: opacity $transitionDelay;
 
-  &.visible {
-    bottom: 0;
-  }
-
-  &::after {
-    content: '';
-    width: 100%;
-    height: 66px;
-    position: absolute;
-    left: 0;
-    top: -66px;
+  // 鼠标移到屏幕边缘和键盘聚焦都能显示控制栏。
+  &.visible, &:focus-within {
+    opacity: 1;
   }
 
   .content {
-    width: 100%;
-    height: 100%;
     display: flex;
-    justify-content: center;
     align-items: center;
+    gap: 4px;
     border-radius: $borderRadius;
-    font-size: 25px;
-    background-color: #fff;
-    color: $textColor;
-    padding: 8px 10px;
-    box-shadow: 0 2px 12px 0 rgb(56, 56, 56, .2);
-    border: 1px solid #e2e6ed;
+    background-color: rgb(17 24 39 / 88%);
+    padding: 5px;
+    box-shadow: 0 4px 16px rgb(0 0 0 / 24%);
   }
+}
 
-  .tool-btn {
-    cursor: pointer;
+.tool-btn {
+  display: inline-grid;
+  place-items: center;
+  min-width: 36px;
+  height: 36px;
+  border-radius: 6px;
+  font-size: 18px;
+  color: #f1f5f9;
+  cursor: pointer;
 
-    &:hover, &.active {
-      color: $themeColor;
-    }
-
-    & + .tool-btn {
-      margin-left: 15px;
-    }
+  &:hover, &[aria-pressed='true'], &[aria-expanded='true'] {
+    background-color: rgb(255 255 255 / 15%);
   }
-  .page-number {
-    font-size: 12px;
-    padding: 0 12px;
-    cursor: pointer;
+  &:focus-visible {
+    outline: 2px solid #5eead4;
+    outline-offset: -2px;
   }
+}
+.tool-btn.page-number {
+  font-size: 12px;
+  padding-inline: 10px;
+  font-variant-numeric: tabular-nums;
 }
 </style>

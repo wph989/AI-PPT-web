@@ -1,10 +1,7 @@
 <template>
   <div class="space-y-5">
     <!-- Vector Index Status & Rebuild Card -->
-    <div
-      v-spotlight
-      class="studio-subhero-teal rounded-2xl border border-teal-600/20 p-4 shadow-2xs space-y-3"
-    >
+    <div v-spotlight class="space-y-4 rounded-xl border border-border bg-card p-4">
       <div class="flex flex-wrap items-center justify-between gap-3">
         <div>
           <div class="flex items-center gap-2">
@@ -97,6 +94,7 @@
 
         <select
           v-model="testDeckId"
+          :aria-label="isEn ? 'Select a presentation for retrieval' : '选择关联测试文稿'"
           class="h-8 rounded-lg border border-border bg-secondary/45 px-2.5 text-[12px] text-foreground outline-none"
         >
           <option value="">
@@ -115,6 +113,7 @@
           />
           <input
             v-model="retrievalQuery"
+            :aria-label="isEn ? 'Retrieval query' : '检索问题'"
             type="search"
             :placeholder="
               isEn

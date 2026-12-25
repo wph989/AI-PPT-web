@@ -2,13 +2,12 @@
   <Dialog
     :open="store.state.loginOpen"
     :labelledby="titleId"
-    show-close
     class="max-w-[440px] p-0 overflow-hidden"
     @dismiss="store.closeLogin()"
   >
     <div>
       <!-- Aurora Branded Hero Header -->
-      <div class="studio-subhero-teal border-b border-border px-6 pt-6 pb-5">
+      <div class="studio-subhero-teal relative border-b border-border px-6 py-5 pr-12">
         <div class="flex items-center gap-3">
           <div
             class="grid size-10 shrink-0 place-items-center rounded-2xl bg-gradient-to-br from-teal-600 to-sky-600 text-white shadow-[0_10px_24px_-6px_rgba(13,148,136,0.5)]"
@@ -16,9 +15,13 @@
             <Sparkles class="size-5" aria-hidden="true" />
           </div>
           <div>
-            <h2 :id="titleId" class="text-[16.5px] font-bold tracking-tight text-foreground">
+            <DialogTitle
+              :id="titleId"
+              tabindex="-1"
+              class="text-[16.5px] font-bold tracking-tight text-foreground"
+            >
               {{ isEn ? 'Sign in to PageCraft Studio' : '登录页序流光工作室' }}
-            </h2>
+            </DialogTitle>
             <p class="mt-0.5 text-[12px] text-muted-foreground">
               {{
                 store.state.loginHint ||
@@ -30,15 +33,14 @@
           </div>
         </div>
 
-        <div class="mt-3.5 flex flex-wrap gap-1.5">
-          <span
-            v-for="tag in featureTags"
-            :key="tag"
-            class="inline-flex items-center rounded-full border border-teal-600/20 bg-card/80 px-2.5 py-0.5 text-[10.5px] font-medium text-teal-800 dark:text-teal-200"
-          >
-            {{ tag }}
-          </span>
-        </div>
+        <button
+          type="button"
+          :aria-label="isEn ? 'Close sign-in' : '关闭登录窗口'"
+          class="absolute top-3 right-3 grid size-8 cursor-pointer place-items-center rounded-lg text-muted-foreground hover:bg-secondary hover:text-foreground"
+          @click="store.closeLogin()"
+        >
+          <X class="size-4" aria-hidden="true" />
+        </button>
       </div>
 
       <!-- Form Body -->
@@ -94,10 +96,8 @@
 
         <div class="relative flex items-center py-0.5">
           <div class="grow border-t border-border" />
-          <span
-            class="mx-3 shrink-0 text-[10.5px] font-medium tracking-wider text-muted-foreground uppercase"
-          >
-            {{ isEn ? 'OR ENTERPRISE SSO' : '或企业统一身份认证' }}
+          <span class="mx-3 shrink-0 text-xs font-medium text-muted-foreground">
+            {{ isEn ? 'Or sign in with SSO' : '或企业统一身份认证' }}
           </span>
           <div class="grow border-t border-border" />
         </div>
@@ -118,8 +118,9 @@
 </template>
 
 <script setup lang="ts">
+import { DialogTitle } from 'reka-ui'
 import { computed, ref, useId, watch } from 'vue'
-import { KeyRound, Sparkles } from '@lucide/vue'
+import { KeyRound, Sparkles, X } from '@lucide/vue'
 import Alert from '@/components/ui/Alert.vue'
 import Button from '@/components/ui/Button.vue'
 import Dialog from '@/components/ui/Dialog.vue'
@@ -138,12 +139,6 @@ const userId = useId()
 const passId = useId()
 const loginName = ref('')
 const password = ref('')
-
-const featureTags = computed(() =>
-  isEn.value
-    ? ['Cloud Sync', 'Knowledge Grounding', 'Multi-Model Routing']
-    : ['云端多版本同步', '私有知识库溯源', '多模型容灾路由']
-)
 
 watch(
   () => session.me,

@@ -3,13 +3,15 @@ import { browserExportFixture } from './browser-export-fixture'
 import { blankLocalPptistDocument } from '../src/modules/exports/local-document'
 import { mkdirSync } from 'node:fs'
 import { resolve } from 'node:path'
-import { expect, test, type Page } from '@playwright/test'
+import { expect, test, type Locator, type Page } from '@playwright/test'
 import PptxGenJS from 'pptxgenjs'
 import type {
   AgentPolicy,
   AiCallLog,
   AiFeature,
   AiModel,
+  AiProvider,
+  AiRemoteModel,
   Citation,
   Deck,
   DeckImportInput,
@@ -25,6 +27,7 @@ import type {
   Proposal,
   QualityCheck,
   Schedule,
+  SourceChunk,
   SourceDocument,
   SourceInput,
   SourcePolicyRevision,
@@ -39,6 +42,7 @@ import { applyDocumentChanges } from '@aippt/protocol/operations'
 import { publicValidator } from '@aippt/protocol/validate'
 import { draftFixture, draftIds, draftNow } from './page-draft-fixture'
 import { protocolResponse, unloadFixturePage } from './protocol-fixture'
+import { buildCoverModel } from './cover-fixture'
 
 test.afterEach(unloadFixturePage)
 
@@ -682,10 +686,18 @@ test('确认方案后异步生成，提问、追问和调整都保留原任务',
 
 async function installWorkflowFixtures(
   page: Page,
-  options: { guest?: boolean; teamWorkspaceId?: string; canExport?: boolean } = {}
+  options: {
+    guest?: boolean
+    teamWorkspaceId?: string
+    teamName?: string
+    canExport?: boolean
+  } = {}
 ) {
   const ownerId = draftIds.deck
-  const { workspace: baseWorkspace, task: baseTask } = draftFixture()
+  const { workspace: baseWorkspace, task: baseTask, envelope: baseEnvelope } = draftFixture()
+  // 已完成文稿要带有实际页面，编辑器截图和预览才能核对真实画布层级。
+  baseWorkspace.documentModel.pages = [baseEnvelope.draft.semanticPage]
+  baseWorkspace.documentModel.slideOrder = [baseEnvelope.draft.semanticPage.slideId]
 
   const deckId = '00000000-0000-4000-8000-000000000101'
   const importedDeckId = '00000000-0000-4000-8000-000000000109'
@@ -800,6 +812,37 @@ async function installWorkflowFixtures(
     },
   ]
 
+  const sourceChunks: SourceChunk[] = Array.from({ length: 12 }, (_, index) => {
+    const chunkNumber = index + 1
+    return {
+      id: `00000000-0000-4000-8000-${String(900 + chunkNumber).padStart(12, '0')}`,
+      versionId: sourceDocs[0]!.currentVersionId!,
+      text:
+        chunkNumber === 1
+          ? '第四季度亚太区企业级订阅 ARR 同比增长 142%，净金额留存率稳定在 124%。'
+          : `第 ${chunkNumber} 节围绕企业战略执行与 AI 产品路线展开，保留原文页码和章节定位。`,
+      page: chunkNumber < 4 ? 4 : chunkNumber + 1,
+      section: chunkNumber === 1 ? '§2.1 核心指标' : `§${chunkNumber}.0 战略执行`,
+      ocrConfidence: null,
+      needsReview: chunkNumber === 12,
+      location: {
+        kind: 'paragraph',
+        page: chunkNumber < 4 ? 4 : chunkNumber + 1,
+        section: chunkNumber === 1 ? '§2.1 核心指标' : `§${chunkNumber}.0 战略执行`,
+        sourcePart: null,
+        structuralId: `paragraph-${chunkNumber}`,
+        startOffset: 0,
+        endOffset: 80,
+        bboxPt: null,
+      },
+      contentSha256: String(chunkNumber).padStart(64, '0'),
+      generation: 3,
+      chunkerVersion: 'semantic-v1',
+      unitContext: '2026 战略研报与经营资料库',
+      mediaAssetId: null,
+    }
+  })
+
   const kbIndexes: KnowledgeIndex[] = [
     {
       id: '00000000-0000-4000-8000-000000000891',
@@ -872,7 +915,7 @@ async function installWorkflowFixtures(
     {
       id: '00000000-0000-4000-8000-000000000921',
       taskId: '00000000-0000-4000-8000-000000000901',
-      stepKey: 'plan.outline_grounding',
+      stepKey: 'execute',
       stepGeneration: 1,
       handlerVersion: 'v1',
       inputHash: 'c'.repeat(64),
@@ -1074,6 +1117,50 @@ async function installWorkflowFixtures(
       visibility: 'private',
     },
   ]
+
+  const aiProviders: AiProvider[] = [
+    {
+      id: '00000000-0000-4000-8000-000000000401',
+      revision: 1,
+      scope: 'personal',
+      workspaceId: null,
+      name: '薄荷聚合 API',
+      protocol: 'openai_compatible',
+      baseUrl: 'https://api.example.com/v1',
+      authMode: 'api_key',
+      enabled: true,
+      credentialState: 'configured',
+      apiKeyHint: 'sk-...cwPo',
+      apiKeyUpdatedAt: draftNow,
+      credentialRevision: 1,
+      lastTest: null,
+      deletedAt: null,
+      createdAt: draftNow,
+      updatedAt: draftNow,
+      deletionImpact: null,
+      ownerId,
+      visibility: 'private',
+    },
+  ]
+
+  const remoteModels: AiRemoteModel[] = Array.from({ length: 68 }, (_, index) => {
+    const number = index + 1
+    const suggestedKind =
+      number % 12 === 0 ? 'embedding' : number % 17 === 0 ? 'rerank' : 'language'
+    const modelKey =
+      number === 1
+        ? 'gpt-4.1-mini-2025-04-14'
+        : number === 2
+          ? 'claude-opus-4-20250514'
+          : number === 3
+            ? 'qwen2.5-vl-72b-instruct'
+            : `${suggestedKind}-model-${String(number).padStart(2, '0')}`
+    return {
+      modelKey,
+      displayName: number <= 3 ? modelKey : `兼容模型 ${String(number).padStart(2, '0')}`,
+      suggestedKind,
+    }
+  })
 
   const aiFeatures: AiFeature[] = [
     {
@@ -1295,7 +1382,7 @@ async function installWorkflowFixtures(
         ? [
             {
               id: options.teamWorkspaceId,
-              name: '11',
+              name: options.teamName ?? '11',
               status: 'active',
               revision: 1,
               actions: teamActions,
@@ -1319,7 +1406,7 @@ async function installWorkflowFixtures(
         protocolResponse({
           json: {
             id: options.teamWorkspaceId,
-            name: '11',
+            name: options.teamName ?? '11',
             status: 'active',
             revision: 1,
             actions: teamActions,
@@ -1328,6 +1415,35 @@ async function installWorkflowFixtures(
       )
     }
 
+    if (options.teamWorkspaceId && path === `/workspaces/${options.teamWorkspaceId}/members`) {
+      return route.fulfill(
+        protocolResponse({
+          json: {
+            items: [
+              {
+                userId: ownerId,
+                workspaceId: options.teamWorkspaceId,
+                status: 'active',
+                revision: 1,
+                roleIds: ['00000000-0000-4000-8000-000000000991'],
+                displayName: '林知微',
+              },
+              {
+                userId: '00000000-0000-4000-8000-000000000993',
+                workspaceId: options.teamWorkspaceId,
+                status: 'active',
+                revision: 1,
+                roleIds: ['00000000-0000-4000-8000-000000000991'],
+                displayName: '周沐白（视觉设计师）',
+              },
+            ],
+            nextCursor: null,
+            totalCount: 2,
+            snapshotAt: draftNow,
+          },
+        })
+      )
+    }
     if (path === '/decks' && method === 'POST') {
       const body = route.request().postDataJSON() as { title?: string }
       importedTitle = body.title || '导入演示文稿'
@@ -1355,9 +1471,16 @@ async function installWorkflowFixtures(
     }
 
     if (path === '/decks' && method === 'GET') {
+      const query = reqUrl.searchParams.get('q')?.toLowerCase()
+      const status = reqUrl.searchParams.get('status')
+      const items = [getDeck()].filter(
+        (deck) =>
+          (!query || deck.title.toLowerCase().includes(query)) &&
+          (!status || deck.status === status)
+      )
       return route.fulfill(
         protocolResponse({
-          json: { items: [getDeck()], nextCursor: null, totalCount: 1, snapshotAt: draftNow },
+          json: { items, nextCursor: null, totalCount: items.length, snapshotAt: draftNow },
         })
       )
     }
@@ -1374,7 +1497,7 @@ async function installWorkflowFixtures(
     }
 
     if (path === `/decks/${deckId}/cover`) {
-      return route.fulfill(protocolResponse({ json: baseWorkspace.documentModel }))
+      return route.fulfill(protocolResponse({ json: { ...baseWorkspace.documentModel, deckId } }))
     }
 
     if (path === `/decks/${deckId}/workspace`) {
@@ -1990,25 +2113,54 @@ async function installWorkflowFixtures(
     }
 
     if (/^\/(public\/)?template(-versions|s)\/[^/]+\/preview$/.test(path)) {
+      const version = path.split('/').at(-2)!
+      const index = templates.findIndex((template) => template.publishedVersionId === version)
+      if (index < 0) {
+        return route.fulfill(
+          protocolResponse({
+            status: 404,
+            json: { code: 'NOT_FOUND', message: 'No preview', requestId: 'r1', retryable: false },
+          })
+        )
+      }
+      const template = templates[index]!
       return route.fulfill(
         protocolResponse({
-          status: 404,
           json: {
-            code: 'NOT_FOUND',
-            message: 'No preview bundle',
-            requestId: 'r1',
-            retryable: false,
+            templateVersionId: version,
+            revision: template.revision,
+            inputHash: '1'.repeat(64),
+            packageHash: '2'.repeat(64),
+            bundleHash: '3'.repeat(64),
+            samples: [
+              {
+                sampleId: '00000000-0000-4000-8000-000000000888',
+                prototypeId: '00000000-0000-4000-8000-000000000889',
+                kind: 'original',
+                model: buildCoverModel(
+                  template.id,
+                  index + 51,
+                  ['#e7f5f1', '#e4effc', '#102034'][index % 3]!,
+                  ['#0f766e', '#0369a1', '#5eead4'][index % 3]!,
+                  template.name,
+                  template.catalogMetadata?.purpose ?? '演示文稿'
+                ),
+              },
+            ],
           },
         })
       )
     }
 
     if (path === '/knowledge-bases') {
-      const scopedKbs = knowledgeBases.map((kb) => ({
-        ...kb,
-        workspaceId: wsHeader,
-        visibility: wsHeader ? ('workspace' as const) : ('private' as const),
-      }))
+      const query = reqUrl.searchParams.get('query')?.toLowerCase()
+      const scopedKbs = knowledgeBases
+        .filter((kb) => !query || kb.name.toLowerCase().includes(query))
+        .map((kb) => ({
+          ...kb,
+          workspaceId: wsHeader,
+          visibility: wsHeader ? ('workspace' as const) : ('private' as const),
+        }))
       return route.fulfill(
         protocolResponse({
           json: {
@@ -2062,12 +2214,19 @@ async function installWorkflowFixtures(
           })
         )
       }
+      const query = reqUrl.searchParams.get('query')?.toLowerCase()
+      const fileType = reqUrl.searchParams.get('fileType')
+      const items = sourceDocs.filter(
+        (doc) =>
+          (!query || doc.title.toLowerCase().includes(query)) &&
+          (!fileType || doc.fileType === fileType)
+      )
       return route.fulfill(
         protocolResponse({
           json: {
-            items: sourceDocs,
+            items,
             nextCursor: null,
-            totalCount: sourceDocs.length,
+            totalCount: items.length,
             snapshotAt: draftNow,
           },
         })
@@ -2082,6 +2241,25 @@ async function installWorkflowFixtures(
             items: kbIndexes,
             nextCursor: null,
             totalCount: kbIndexes.length,
+            snapshotAt: draftNow,
+          },
+        })
+      )
+    }
+
+    const chunksMatch = path.match(/^\/source-documents\/[^/]+\/versions\/([^/]+)\/chunks$/)
+    if (chunksMatch) {
+      const requestedVersionId = chunksMatch[1]
+      const cursor = new URL(route.request().url()).searchParams.get('cursor')
+      const versionChunks = sourceChunks.filter((chunk) => chunk.versionId === requestedVersionId)
+      const offset = cursor === 'chunks-2' ? 10 : 0
+      const items = versionChunks.slice(offset, offset + 10)
+      return route.fulfill(
+        protocolResponse({
+          json: {
+            items,
+            nextCursor: offset === 0 && versionChunks.length > 10 ? 'chunks-2' : null,
+            totalCount: versionChunks.length,
             snapshotAt: draftNow,
           },
         })
@@ -2153,7 +2331,8 @@ async function installWorkflowFixtures(
     }
 
     if (path === '/tasks' && method === 'GET') {
-      const items = getTasks()
+      const state = reqUrl.searchParams.get('state')
+      const items = getTasks().filter((task) => !state || task.state === state)
       return route.fulfill(
         protocolResponse({
           json: { items, nextCursor: null, totalCount: items.length, snapshotAt: draftNow },
@@ -2266,6 +2445,35 @@ async function installWorkflowFixtures(
 
     if (path === '/ai/features') {
       return route.fulfill(protocolResponse({ json: { items: aiFeatures } }))
+    }
+
+    if (path === '/ai/providers') {
+      return route.fulfill(
+        protocolResponse({
+          json: {
+            items: aiProviders,
+            nextCursor: null,
+            totalCount: aiProviders.length,
+            snapshotAt: draftNow,
+          },
+        })
+      )
+    }
+
+    const remoteProviderMatch = path.match(/^\/ai\/providers\/([^/]+)\/remote-models$/)
+    if (remoteProviderMatch) {
+      const hasCursor = new URL(route.request().url()).searchParams.has('cursor')
+      const items = hasCursor ? remoteModels.slice(40) : remoteModels.slice(0, 40)
+      return route.fulfill(
+        protocolResponse({
+          json: {
+            items,
+            nextCursor: hasCursor ? null : 'page2',
+            totalCount: remoteModels.length,
+            snapshotAt: draftNow,
+          },
+        })
+      )
     }
 
     if (path === '/ai/models') {
@@ -2488,12 +2696,62 @@ async function installWorkflowFixtures(
 test('verifies guest showcase, starter chip ripple, login modal, and local 16:9 canvas', async ({
   page,
 }) => {
+  test.setTimeout(90_000)
   mkdirSync(screenDir, { recursive: true })
   await installWorkflowFixtures(page, { guest: true })
   await page.setViewportSize({ width: 1440, height: 980 })
   await page.goto('/#/')
 
   await expect(page.getByText('精选演示样稿（免登录可直接打开体验）')).toBeVisible()
+  await captureReview(page, page.getByRole('main'), 'guest-home')
+  const sample = page.getByRole('button', { name: '打开样例：年度经营战略与增长路线图' })
+  await sample.focus()
+  await sample.press('Enter')
+  await expect(page.getByText(/本地画布 · 2 页/)).toBeVisible()
+  await expect(page.getByText('年度经营战略与增长路线图', { exact: true }).first()).toBeVisible()
+  await captureReview(page, page.locator('body'), 'guest-sample')
+  await expect(page.locator('.thumbnail-slide')).toHaveCount(2)
+  await page.getByRole('button', { name: '全屏放映' }).click()
+  const presentation = page.getByRole('main', { name: '幻灯片放映' })
+  const fullscreen = presentation.getByRole('button', { name: '退出全屏', exact: true })
+  if (await fullscreen.isVisible()) {
+    await fullscreen.press('Enter')
+    await expect(fullscreen).toBeHidden()
+  }
+  const pickerButton = presentation.getByRole('button', { name: /幻灯片 1 \/ 2/ })
+  await pickerButton.press('Enter')
+  const picker = page.getByRole('dialog', { name: '全部幻灯片' })
+  await expect(picker.getByRole('button', { name: '返回放映' })).toBeFocused()
+  await captureReview(page, picker, 'presentation-slide-picker')
+  await page.keyboard.press('Escape')
+  await expect(picker).toBeHidden()
+  await expect(pickerButton).toBeFocused()
+  await pickerButton.press('Enter')
+  await picker.getByRole('button', { name: '第 2 页', exact: true }).press('Enter')
+  const nextPickerButton = presentation.getByRole('button', { name: /幻灯片 2 \/ 2/ })
+  await expect(nextPickerButton).toBeFocused()
+  const audienceWindow = page.waitForEvent('popup')
+  await presentation.getByRole('button', { name: '观众视图' }).click()
+  const audience = await audienceWindow
+  await expect(
+    audience.locator('.slide-item.current').getByText('对照年度目标回看经营结果', { exact: false })
+  ).toBeVisible()
+  await page.bringToFront()
+  await presentation.getByRole('button', { name: '上一页' }).press('Enter')
+  await expect(
+    audience.locator('.slide-item.current').getByText('年度经营战略与增长路线图', { exact: true })
+  ).toBeVisible()
+  await page.keyboard.press('Escape')
+  await expect.poll(() => audience.isClosed()).toBe(true)
+  await page.getByRole('button', { name: '返回主页' }).click()
+  await page.getByRole('button', { name: '模板画廊', exact: true }).click()
+  await expect(page.getByRole('heading', { name: '模板画廊' })).toBeVisible()
+  await expect(page.getByRole('main').locator('.proposal-slide').first()).toBeVisible()
+  await captureReview(page, page.getByRole('main'), 'guest-templates')
+  await page.getByRole('button', { name: '知识库', exact: true }).click()
+  await expect(page.getByRole('button', { name: '登录并创建知识库' })).toBeVisible()
+  await captureReview(page, page.getByRole('main'), 'guest-knowledge')
+  await page.getByRole('button', { name: '创作主页', exact: true }).click()
 
   // Click Starter Inspiration Chip -> populates AI Composer
   await page.getByRole('button', { name: /2026 Q4 经营战略复盘汇报/ }).click()
@@ -2502,15 +2760,18 @@ test('verifies guest showcase, starter chip ripple, login modal, and local 16:9 
 
   // Trigger Aurora Login Modal by submitting prompt while guest
   await page.getByRole('button', { name: /开始对话/ }).click()
-  await expect(page.getByRole('dialog', { name: '登录页序流光工作室' })).toBeVisible()
+  const login = page.getByRole('dialog', { name: '登录页序流光工作室' })
+  await expect(login).toBeVisible()
   await page.waitForTimeout(300)
-  await page.screenshot({ path: resolve(screenDir, '11-guest-and-login-modal.png') })
+  await captureReview(page, login, 'login')
   await page.keyboard.press('Escape')
 
   // Open Blank 16:9 Local Canvas without requiring sign-in
+  await page.setViewportSize({ width: 1440, height: 980 })
   await page.getByRole('button', { name: /空白 16:9 演示画布/ }).click()
   await expect(page.getByText('本地画布')).toBeVisible()
   await expect(page.getByRole('button', { name: '返回主页' })).toBeVisible()
+  await captureReview(page, page.locator('body'), 'local-canvas')
 })
 
 test('verifies SlideEditorStudio 4-tab AI drawer, Templates, Knowledge recall, Tasks, Schedules, Exports & Settings sub-panes', async ({
@@ -2563,7 +2824,7 @@ test('verifies SlideEditorStudio 4-tab AI drawer, Templates, Knowledge recall, T
 
   // 2. Templates Gallery -> Style Filter + Detail Modal + Use Template
   await page.getByRole('button', { name: '模板画廊', exact: true }).click()
-  await expect(page.getByRole('heading', { name: '精品 16:9 版式模板画廊' })).toBeVisible()
+  await expect(page.getByRole('heading', { name: '模板画廊' })).toBeVisible()
   await page.waitForTimeout(450)
   await page.screenshot({ path: resolve(screenDir, '09-templates-gallery.png') })
 
@@ -2599,6 +2860,7 @@ test('verifies SlideEditorStudio 4-tab AI drawer, Templates, Knowledge recall, T
   await page.getByRole('button', { name: '定时规则' }).click()
   await page.getByRole('button', { name: '新建定时规则' }).click()
   const schedDialog = page.getByRole('dialog', { name: '新建定时自动化规则' })
+  await captureReview(page, schedDialog, 'schedule-create')
   await schedDialog.getByPlaceholder(/每周一晨会/).fill('每月度董事会指标复核')
   await schedDialog.getByRole('button', { name: '保存并启用' }).click()
   await expect(page.getByText('每月度董事会指标复核')).toBeVisible()
@@ -2643,6 +2905,480 @@ test('verifies SlideEditorStudio 4-tab AI drawer, Templates, Knowledge recall, T
   await settingsDialog.getByRole('button', { name: '运行与队列' }).click()
   await expect(settingsDialog.getByText('ppt-authoring')).toBeVisible()
   await expect(settingsDialog.getByText('回收站与运行日志保留期限')).toBeVisible()
+})
+
+const reviewViewports = [
+  { width: 1440, height: 1000 },
+  { width: 1920, height: 1000 },
+  { width: 2560, height: 1000 },
+  { width: 1440, height: 800 },
+]
+
+async function captureReview(
+  page: Page,
+  surface: Locator,
+  name: string,
+  viewports = reviewViewports,
+  folder = 'after'
+) {
+  // 截图依赖当前页面已挂载，并检查内嵌工作区的宽度，避免 body 裁切掩盖溢出。
+  await expect(surface).toBeVisible()
+  const dir = resolve(process.cwd(), 'test-results/ui-dec24', folder, name)
+  mkdirSync(dir, { recursive: true })
+  for (const { width, height } of viewports) {
+    await page.setViewportSize({ width, height })
+    await expect
+      .poll(async () =>
+        surface.evaluate((element) => {
+          const { left, right } = element.getBoundingClientRect()
+          return Math.max(0, -left, right - innerWidth, element.scrollWidth - element.clientWidth)
+        })
+      )
+      .toBeLessThanOrEqual(1)
+    await page.screenshot({ path: resolve(dir, `${width}x${height}.png`), animations: 'disabled' })
+  }
+}
+
+test('逐页检查主工作区、知识库子页和编辑器各面板的桌面布局', async ({ page }) => {
+  test.setTimeout(120_000)
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  await installWorkflowFixtures(page)
+  await page.goto('/#/decks')
+  const main = page.getByRole('main')
+  const nav = page.getByRole('navigation')
+  await expect(page.getByRole('heading', { name: '今天想和大家分享什么？' })).toBeVisible()
+  await captureReview(page, main, 'home')
+  await expect(main.getByRole('button', { name: /空白 16:9 演示画布/ })).toBeInViewport({
+    ratio: 1,
+  })
+  await expect(main.getByRole('combobox', { name: '每页条数' })).toHaveValue('12')
+  const deckSearch = main.getByRole('searchbox', { name: '搜索文稿标题' })
+  await deckSearch.fill('没有这份文稿')
+  await deckSearch.press('Enter')
+  await expect(main.getByRole('heading', { name: '没有匹配的演示文稿' })).toBeVisible()
+  await captureReview(page, main, 'home-no-match')
+  await main.getByRole('button', { name: '清除筛选' }).click()
+  await expect(deckSearch).toHaveValue('')
+  await main.getByRole('button', { name: '列表视图' }).click()
+  await captureReview(page, main, 'home-list')
+  const renameButton = main.getByRole('button', { name: '重命名', exact: true })
+  await renameButton.press('Enter')
+  const rename = page.getByRole('dialog', { name: '重命名演示文稿' })
+  await expect(rename.getByRole('textbox', { name: '文稿名称' })).toBeFocused()
+  await captureReview(page, rename, 'deck-rename')
+  await page.keyboard.press('Escape')
+  await expect(renameButton).toBeFocused()
+  await main.getByRole('button', { name: '画廊视图' }).click()
+  await page.getByRole('button', { name: '2026 集团 AI 原生战略与经营路线图', exact: true }).click()
+  const drawer = page.getByRole('complementary', { name: '编辑侧栏' })
+  for (const [label, name] of [
+    ['对话', 'chat'],
+    ['创作计划', 'plan'],
+    ['溯源质检', 'review'],
+    ['历史版本', 'versions'],
+  ] as const) {
+    const tab = drawer.getByRole('button', { name: label, exact: true })
+    await tab.click()
+    await expect(tab).toHaveAttribute('aria-pressed', 'true')
+    await captureReview(page, drawer, `editor-${name}`)
+  }
+  await page.getByRole('button', { name: '版式属性' }).click()
+  await captureReview(page, drawer, 'editor-design')
+  await page.getByRole('button', { name: '全屏放映' }).click()
+  const presentation = page.getByRole('main', { name: '幻灯片放映' })
+  await expect(presentation).toBeFocused()
+  await expect(drawer).toHaveAttribute('inert', '')
+  await presentation.press('Tab')
+  await expect(presentation.getByRole('button', { name: '上一页' })).toBeFocused()
+  const exitFullscreen = presentation.getByRole('button', { name: '退出全屏', exact: true })
+  if (await exitFullscreen.isVisible()) {
+    await exitFullscreen.focus()
+    await exitFullscreen.press('Enter')
+    await expect(exitFullscreen).toBeHidden()
+  }
+  await captureReview(page, presentation, 'editor-presentation')
+  const timerButton = presentation.getByRole('button', { name: '计时器', exact: true })
+  await timerButton.press('Enter')
+  const timer = presentation.getByRole('region', { name: '放映计时器' })
+  await expect(timer.getByRole('button', { name: '开始' })).toBeFocused()
+  const countdown = timer.getByRole('button', { name: '倒计时' })
+  await countdown.press('Enter')
+  await expect(countdown).toHaveAttribute('aria-pressed', 'true')
+  await expect(timer.getByRole('textbox', { name: '分钟' })).toHaveValue('10')
+  await captureReview(page, timer, 'presentation-timer')
+  await timer.getByRole('button', { name: '关闭计时器' }).press('Enter')
+  await expect(timerButton).toBeFocused()
+  const drawingButton = presentation.getByRole('button', { name: '画笔工具', exact: true })
+  await drawingButton.press('Enter')
+  const drawing = presentation.getByRole('group', { name: '放映画笔工具' })
+  const writingSurface = presentation.locator('.writing-board canvas')
+  await expect(writingSurface).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)')
+  await expect(writingSurface).toHaveCSS('background-image', 'none')
+  const pen = drawing.getByRole('button', { name: '画笔', exact: true })
+  await expect(pen).toBeFocused()
+  await pen.press('Enter')
+  const penWidth = page.getByRole('slider', { name: '画笔粗细' })
+  await expect(penWidth).toBeFocused()
+  await penWidth.press('ArrowRight')
+  await expect(penWidth).toHaveValue('8')
+  await penWidth.press('Escape')
+  await expect(pen).toBeFocused()
+  await drawing.getByRole('button', { name: '蓝色', exact: true }).press('Enter')
+  await expect(drawing.getByRole('button', { name: '蓝色', exact: true })).toHaveAttribute(
+    'aria-pressed',
+    'true'
+  )
+  await captureReview(page, drawing, 'presentation-drawing')
+  await drawing.getByRole('button', { name: '关闭画笔' }).press('Enter')
+  await expect(drawingButton).toBeFocused()
+  const presenterButton = presentation.getByRole('button', { name: '演讲者视图' })
+  await presenterButton.focus()
+  await presenterButton.press('Enter')
+  await expect(presentation.getByText('演讲者备注')).toBeVisible()
+  await captureReview(page, presentation, 'editor-presenter')
+  const audienceWindow = page.waitForEvent('popup')
+  await presentation.getByRole('button', { name: '观众视图' }).click()
+  const audience = await audienceWindow
+  const audienceView = audience.getByRole('main', { name: '观众视图' })
+  await expect(audienceView.locator('.slide-item.current .slide-content')).toBeVisible()
+  await captureReview(audience, audienceView, 'editor-audience')
+  await page.bringToFront()
+  await page.keyboard.press('Escape')
+  await expect.poll(() => audience.isClosed()).toBe(true)
+  await expect(page.getByRole('button', { name: '全屏放映' })).toBeFocused()
+  await expect(drawer.getByRole('button', { name: '版式与元素' })).toHaveAttribute(
+    'aria-pressed',
+    'true'
+  )
+  await page.getByRole('button', { name: '返回主页' }).click()
+
+  await nav.getByRole('button', { name: '模板画廊', exact: true }).click()
+  await expect(main.getByRole('heading', { name: '模板画廊' })).toBeVisible()
+  await expect(main.getByRole('combobox', { name: '每页条数' })).toHaveValue('12')
+  await expect(main.locator('.proposal-slide').first()).toBeVisible()
+  await captureReview(page, main, 'templates')
+  const skipLink = page.getByRole('link', { name: '跳至主内容区' })
+  await skipLink.press('Enter')
+  await expect(main).toBeFocused()
+  await expect(page).toHaveURL(/#\/templates$/)
+  const templateSearch = main.getByRole('searchbox', { name: '搜索模板' })
+  await templateSearch.fill('没有这套模板')
+  await templateSearch.press('Enter')
+  await expect(main.getByText('没有匹配的演示模板', { exact: true })).toBeVisible()
+  await captureReview(page, main, 'templates-no-match')
+  await main.getByRole('button', { name: '清空筛选条件' }).click()
+  const templateTitle = '深海青 · 董事会高管战略汇报母版'
+  await main.getByRole('button', { name: templateTitle, exact: true }).click()
+  const templateDetails = page.getByRole('dialog', { name: templateTitle })
+  await expect(templateDetails.locator('.proposal-slide')).toBeVisible()
+  await captureReview(page, templateDetails, 'template-detail')
+  await page.keyboard.press('Escape')
+  await main.getByRole('button', { name: '导入 PPTX 母版' }).click()
+  const importTemplate = page.getByRole('dialog', { name: '导入 16:9 PPTX 版式母版' })
+  await captureReview(page, importTemplate, 'template-import')
+  await page.keyboard.press('Escape')
+
+  await nav.getByRole('button', { name: '知识库', exact: true }).click()
+  await expect(main.getByRole('heading', { name: '知识库', exact: true })).toBeVisible()
+  await expect(main.getByRole('combobox', { name: '每页条数' })).toHaveValue('12')
+  await captureReview(page, main, 'knowledge')
+  const datasetSearch = main.getByRole('searchbox', { name: '搜索知识库' })
+  await datasetSearch.fill('没有这个知识库')
+  await datasetSearch.press('Enter')
+  await expect(main.getByRole('heading', { name: '没有匹配的知识库' })).toBeVisible()
+  await captureReview(page, main, 'knowledge-no-match')
+  await main.getByRole('button', { name: '清除搜索' }).click()
+  await main.getByRole('button', { name: '新建知识库' }).click()
+  const createKnowledgeBase = page.getByRole('dialog', { name: '新建知识库' })
+  await captureReview(page, createKnowledgeBase, 'knowledge-create')
+  await page.keyboard.press('Escape')
+  await main
+    .getByRole('button', { name: /管理文档/ })
+    .first()
+    .click()
+  const documentSearch = main.getByRole('searchbox', { name: '搜索文档名称' })
+  await documentSearch.fill('没有这篇文档')
+  await documentSearch.press('Enter')
+  await expect(main.getByText('没有匹配的文档', { exact: true })).toBeVisible()
+  await captureReview(page, main, 'knowledge-documents-no-match')
+  await main.getByRole('button', { name: '清除筛选' }).click()
+  for (const [label, name] of [
+    ['文档列表', 'documents'],
+    ['解析分块预览', 'chunks'],
+    ['索引与检索测试', 'retrieval'],
+  ] as const) {
+    const tab = main.getByRole('button', { name: label, exact: true })
+    await tab.click()
+    await expect(tab).toHaveAttribute('aria-pressed', 'true')
+    if (name === 'documents') {
+      await expect(main.getByRole('button', { name: '查看分块' }).first()).toBeVisible()
+    } else if (name === 'chunks') {
+      await expect(main.getByText(/ARR 同比增长 142%/)).toBeVisible()
+    } else {
+      await expect(main.getByText('Generation #3', { exact: true })).toBeVisible()
+    }
+    await captureReview(page, main, `knowledge-${name}`)
+  }
+  await main.getByRole('button', { name: '索引与检索测试' }).click()
+  await main.getByPlaceholder(/输入需要核验的业务问题/).fill('Q4 ARR 增长率')
+  await main.getByRole('button', { name: '执行召回测试' }).click()
+  await expect(main.getByText(/企业级订阅 ARR 同比增长 142%/)).toBeVisible()
+  await captureReview(page, main, 'knowledge-retrieval-results')
+
+  await nav.getByRole('button', { name: '任务与定时', exact: true }).click()
+  await expect(main.getByText('正在合成第 4/10 页图表排版')).toBeVisible()
+  await captureReview(page, main, 'tasks')
+  const stepsButton = main.getByRole('button', { name: '步骤', exact: true })
+  await stepsButton.press('Enter')
+  const taskSteps = page.getByRole('dialog', { name: '任务执行步骤' })
+  await expect(taskSteps.getByText('已完成', { exact: true })).toBeVisible()
+  await captureReview(page, taskSteps, 'task-steps')
+  await page.keyboard.press('Escape')
+  await expect(stepsButton).toBeFocused()
+  await main.getByRole('button', { name: '失败', exact: true }).click()
+  await expect(main.getByText('没有匹配该状态的任务', { exact: true })).toBeVisible()
+  await captureReview(page, main, 'tasks-no-match')
+  await main.getByRole('button', { name: '清除筛选' }).click()
+  await main.getByRole('button', { name: '定时规则', exact: true }).click()
+  await expect(main.getByRole('button', { name: '新建定时规则' })).toBeVisible()
+  await captureReview(page, main, 'schedules')
+  await nav.getByRole('button', { name: '导出中心', exact: true }).click()
+  await expect(main.getByText('2026-AI-Strategy-Roadmap.pptx')).toBeVisible()
+  await captureReview(page, main, 'downloads')
+  await main.getByRole('searchbox', { name: '筛选导出记录' }).fill('没有这份文件')
+  await expect(main.getByText('没有匹配的导出记录', { exact: true })).toBeVisible()
+  await captureReview(page, main, 'downloads-no-match')
+  await main.getByRole('button', { name: '清除搜索' }).click()
+  await expect(main.getByText('2026-AI-Strategy-Roadmap.pptx')).toBeVisible()
+})
+
+test('逐页检查设置子页和命令面板的桌面布局', async ({ page }) => {
+  test.setTimeout(120_000)
+  await installWorkflowFixtures(page, {
+    teamWorkspaceId: '00000000-0000-4000-8000-000000000011',
+    teamName: '战略与设计团队',
+  })
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  await page.goto('/#/decks')
+  await expect(page.getByRole('heading', { name: '今天想和大家分享什么？' })).toBeVisible()
+  await page.keyboard.press('Control+k')
+  const command = page.getByRole('dialog', { name: '全局命令与跳转面板' })
+  await captureReview(page, command, 'commands')
+  const commandSearch = command.getByRole('textbox', { name: '搜索指令' })
+  await expect(commandSearch).toBeFocused()
+  await commandSearch.press('ArrowUp')
+  await expect(command.getByRole('button', { name: '团队空间、成员与系统权限' })).toBeInViewport()
+  await page.keyboard.press('Escape')
+  await expect(command).toBeHidden()
+
+  await page.keyboard.press('Control+,')
+  const settings = page.getByRole('dialog', { name: '设置与 AI 模型中心' })
+  await expect(settings.getByRole('heading', { name: '薄荷聚合 API' })).toBeVisible()
+  await captureReview(page, settings, 'settings-providers')
+  await settings.getByRole('button', { name: '新增服务商', exact: true }).click()
+  const createProvider = page.getByRole('dialog', { name: '新增模型服务商' })
+  await expect(createProvider.getByRole('textbox', { name: '服务商名称' })).toBeFocused()
+  await captureReview(page, createProvider, 'provider-create')
+  await page.keyboard.press('Escape')
+  await settings.getByRole('button', { name: '手动添加', exact: true }).click()
+  await captureReview(page, page.getByRole('dialog', { name: '手动登记模型' }), 'model-create')
+  await page.keyboard.press('Escape')
+  await settings.getByRole('button', { name: '拉取模型目录' }).click()
+  const remoteCatalog = page.getByRole('dialog', { name: /薄荷聚合 API · 远程模型目录/ })
+  await expect(remoteCatalog.getByText('共 68 个模型')).toBeVisible()
+  await captureReview(page, remoteCatalog, 'remote-catalog')
+  await remoteCatalog.getByRole('button', { name: '关闭', exact: true }).first().click()
+  for (const [label, name, content] of [
+    ['默认功能模型', 'defaults', '幻灯片创作与改稿 Agent'],
+    ['调用监控', 'activity', 'AI 调用监控与耗时明细'],
+    ['配额与策略', 'policy', 'Brave Search API'],
+    ['偏好与个人安全', 'profile', '浅瓷极光（浅色模式）'],
+    ['团队与成员', 'members', '周沐白（视觉设计师）'],
+    ['系统账号', 'users', '周沐白（视觉设计师）'],
+    ['角色与权限', 'roles', '演示文稿全生命周期管理'],
+    ['运行与队列', 'runtime', 'ppt-authoring'],
+  ] as const) {
+    const tab = settings.getByRole('button', { name: label, exact: true })
+    await tab.click()
+    await expect(settings.getByText(content, { exact: true }).first()).toBeVisible()
+    await captureReview(page, settings, `settings-${name}`)
+    if (name === 'activity') {
+      await settings.getByRole('button', { name: '详情', exact: true }).first().click()
+      await captureReview(
+        page,
+        page.getByRole('dialog', { name: 'AI 调用链路诊断详情' }),
+        'call-detail'
+      )
+      await page.keyboard.press('Escape')
+    } else if (name === 'users') {
+      await settings.getByRole('button', { name: '创建本地账号' }).click()
+      await captureReview(
+        page,
+        page.getByRole('dialog', { name: '创建本地登录账号' }),
+        'user-create'
+      )
+      await page.keyboard.press('Escape')
+      const disableAccount = settings
+        .getByRole('row', { name: /周沐白/ })
+        .getByRole('button', { name: '停用', exact: true })
+      await disableAccount.press('Enter')
+      const statusDialog = page.getByRole('dialog', { name: '变更账号启停状态' })
+      await expect(statusDialog.getByRole('textbox', { name: '变更原因' })).toBeFocused()
+      await expect(statusDialog.getByRole('button', { name: '停用账号' })).toBeDisabled()
+      await captureReview(page, statusDialog, 'user-status')
+      await page.keyboard.press('Escape')
+      await expect(disableAccount).toBeFocused()
+    } else if (name === 'roles') {
+      await settings.getByRole('button', { name: '新建角色' }).click()
+      await captureReview(page, page.getByRole('dialog', { name: '新建自定义角色' }), 'role-create')
+      await page.keyboard.press('Escape')
+    }
+  }
+  await settings.getByRole('button', { name: '关闭设置窗口' }).click()
+  await expect(settings).toBeHidden()
+
+  await page.goto('/#/schedules')
+  await expect(page.getByRole('button', { name: '定时规则', exact: true })).toHaveAttribute(
+    'aria-pressed',
+    'true'
+  )
+  await expect(page.getByRole('button', { name: '新建定时规则' })).toBeVisible()
+  await captureReview(page, page.getByRole('main'), 'schedules-route')
+
+  await page.goto('/#/settings-security')
+  const securitySettings = page.getByRole('dialog', { name: '设置与 AI 模型中心' })
+  await expect(securitySettings.getByRole('button', { name: '偏好与个人安全' })).toHaveAttribute(
+    'aria-current',
+    'true'
+  )
+  await captureReview(page, securitySettings, 'settings-security-route')
+})
+
+test('英文暗色短窗下主工作区和全部设置分区可正常阅读与操作', async ({ page }) => {
+  test.setTimeout(90_000)
+  await page.addInitScript(() => {
+    localStorage.setItem('pagecraft:theme-mode', 'dark')
+    localStorage.setItem('pagecraft.locale', 'en-US')
+  })
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  await page.setViewportSize({ width: 1440, height: 800 })
+  await installWorkflowFixtures(page, {
+    teamWorkspaceId: '00000000-0000-4000-8000-000000000011',
+    teamName: '战略与设计团队',
+  })
+  const capture = (surface: Locator, name: string) =>
+    captureReview(page, surface, name, [{ width: 1440, height: 800 }], 'dark-en')
+
+  await page.goto('/#/decks')
+  await expect(page.locator('html')).toHaveAttribute('lang', 'en-US')
+  await expect(page.locator('html')).toHaveClass(/\bdark\b/)
+  const main = page.getByRole('main')
+  const nav = page.getByRole('navigation')
+  const deckTitle = '2026 集团 AI 原生战略与经营路线图'
+  await expect(main.getByRole('button', { name: deckTitle, exact: true })).toBeVisible()
+  await capture(main, 'home')
+  await expect(main.getByRole('button', { name: /Blank 16:9 Canvas/ })).toBeInViewport({ ratio: 1 })
+  const settingsEntry = page.getByRole('button', { name: 'Settings & AI Models', exact: true })
+  await expect
+    .poll(() =>
+      settingsEntry
+        .getByText('Settings & AI', { exact: true })
+        .evaluate((el) => el.scrollWidth - el.clientWidth)
+    )
+    .toBeLessThanOrEqual(1)
+  await main.getByRole('button', { name: 'Table view' }).click()
+  await capture(main, 'home-list')
+  await main.getByRole('button', { name: 'Grid view' }).click()
+  await main.getByRole('button', { name: deckTitle, exact: true }).click()
+  const drawer = page.getByRole('complementary', { name: 'Editing side panel' })
+  for (const label of ['Chat', 'Plan', 'Review', 'Versions'] as const) {
+    const tab = drawer.getByRole('button', { name: label, exact: true })
+    await tab.click()
+    await expect(tab).toHaveAttribute('aria-pressed', 'true')
+    await capture(drawer, `editor-${label.toLowerCase()}`)
+  }
+  await page.getByRole('button', { name: 'Design', exact: true }).first().click()
+  await capture(drawer, 'editor-design')
+  await page.getByRole('button', { name: 'Studio', exact: true }).click()
+
+  await nav.getByRole('button', { name: 'Templates', exact: true }).click()
+  await expect(main.locator('.proposal-slide').first()).toBeVisible()
+  await capture(main, 'templates')
+  const templateTitle = '深海青 · 董事会高管战略汇报母版'
+  await main.getByRole('button', { name: templateTitle, exact: true }).click()
+  const template = page.getByRole('dialog', { name: templateTitle })
+  await expect(template.locator('.proposal-slide')).toBeVisible()
+  await capture(template, 'template-detail')
+  await page.keyboard.press('Escape')
+  await main.getByRole('button', { name: 'Import PPTX Template' }).click()
+  await capture(
+    page.getByRole('dialog', { name: 'Import 16:9 PPTX Master Template' }),
+    'template-import'
+  )
+  await page.keyboard.press('Escape')
+
+  await nav.getByRole('button', { name: 'Knowledge Base', exact: true }).click()
+  const manage = main.getByRole('button', { name: 'Manage →' }).first()
+  await expect(manage).toBeVisible()
+  await capture(main, 'knowledge')
+  await manage.click()
+  for (const [label, name] of [
+    ['Documents', 'documents'],
+    ['Chunk Inspector', 'chunks'],
+    ['Index & Recall', 'retrieval'],
+  ] as const) {
+    const tab = main.getByRole('button', { name: label, exact: true })
+    await tab.click()
+    await expect(tab).toHaveAttribute('aria-pressed', 'true')
+    if (name === 'chunks') {
+      await expect(main.getByText(/ARR 同比增长 142%/)).toBeVisible()
+    } else if (name === 'retrieval') {
+      await expect(main.getByText('Generation #3', { exact: true })).toBeVisible()
+    }
+    await capture(main, `knowledge-${name}`)
+  }
+  await main.getByPlaceholder('Enter a factual question or metric query…').fill('Q4 ARR')
+  await main.getByRole('button', { name: 'Test Recall' }).click()
+  await expect(main.getByText(/企业级订阅 ARR 同比增长 142%/)).toBeVisible()
+  await capture(main, 'knowledge-retrieval-results')
+
+  await nav.getByRole('button', { name: 'Tasks & Schedules', exact: true }).click()
+  await expect(main.getByText('正在合成第 4/10 页图表排版')).toBeVisible()
+  await capture(main, 'tasks')
+  await main.getByRole('button', { name: 'Schedules', exact: true }).click()
+  await expect(main.getByRole('button', { name: 'New Schedule' })).toBeVisible()
+  await capture(main, 'schedules')
+  await nav.getByRole('button', { name: 'Exports', exact: true }).click()
+  await expect(main.getByText('2026-AI-Strategy-Roadmap.pptx')).toBeVisible()
+  await capture(main, 'downloads')
+
+  await page.keyboard.press('Control+k')
+  await capture(page.getByRole('dialog', { name: 'Command Palette' }), 'commands')
+  await page.keyboard.press('Escape')
+  await page.keyboard.press('Control+,')
+  const settings = page.getByRole('dialog', { name: 'Studio Settings & AI Engine' })
+  for (const [label, name, content] of [
+    ['Model Providers', 'providers', '薄荷聚合 API'],
+    ['Default Models', 'defaults', '幻灯片创作与改稿 Agent'],
+    ['Call Activity', 'activity', 'AI Call Activity & Latency'],
+    ['Quotas & Policy', 'policy', 'Brave Search API'],
+    ['Preferences', 'profile', 'Porcelain Aurora Light'],
+    ['Teams & Members', 'members', '周沐白（视觉设计师）'],
+    ['Platform Users', 'users', '周沐白（视觉设计师）'],
+    ['Roles & RBAC', 'roles', '演示文稿全生命周期管理'],
+    ['Runtime & Queues', 'runtime', 'ppt-authoring'],
+  ] as const) {
+    await settings.getByRole('button', { name: label, exact: true }).click()
+    await expect(settings.getByText(content, { exact: true }).first()).toBeVisible()
+    await capture(settings, `settings-${name}`)
+    if (name === 'providers') {
+      await settings.getByRole('button', { name: 'Fetch Catalog' }).click()
+      const catalog = page.getByRole('dialog', { name: /Remote Model Directory/ })
+      await expect(catalog.getByText('68 models', { exact: true })).toBeVisible()
+      await capture(catalog, 'remote-catalog')
+      await catalog.getByRole('button', { name: 'Close', exact: true }).first().click()
+    }
+  }
 })
 
 test('导入本地 PPTX 自动升级为云端文稿并支持 AI 提案精修画布，返回主页与浏览器后退均无残留', async ({

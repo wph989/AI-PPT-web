@@ -3,9 +3,9 @@
     <!-- 1. 偏好与个人安全（双主题微缩预览卡 + 会话管理 + 本地密码） -->
     <template v-if="mode === 'profile'">
       <div class="studio-subhero-teal border-b border-border px-6 py-4 pr-12">
-        <h3 class="text-[15.5px] font-semibold tracking-tight text-foreground">
+        <h2 class="workspace-section-title">
           {{ isEn ? 'Preferences & Personal Security' : '界面偏好与个人账号安全' }}
-        </h3>
+        </h2>
         <p class="mt-0.5 text-[12px] text-muted-foreground">
           {{
             isEn
@@ -128,6 +128,7 @@
             </div>
             <select
               :value="locale"
+              :aria-label="isEn ? 'Interface Language' : '界面显示语言'"
               class="h-8 rounded-xl border border-border bg-card px-2.5 text-[12.5px] text-foreground outline-none"
               @change="setLocale(($event.target as HTMLSelectElement).value as 'zh-CN' | 'en-US')"
             >
@@ -150,7 +151,14 @@
               </div>
             </div>
             <form class="flex items-center gap-2" @submit.prevent="saveDisplayName">
-              <Input v-model="displayNameDraft" size="sm" class="w-48" required maxlength="80" />
+              <Input
+                v-model="displayNameDraft"
+                :aria-label="isEn ? 'Display Name' : '个人显示名称'"
+                size="sm"
+                class="w-48"
+                required
+                maxlength="80"
+              />
               <Button
                 size="sm"
                 variant="outline"
@@ -178,6 +186,7 @@
             <form class="flex flex-wrap items-center gap-1.5" @submit.prevent="saveLocalPassword">
               <Input
                 v-model="pwdDraft.currentPassword"
+                :aria-label="isEn ? 'Current password' : '当前密码'"
                 type="password"
                 size="sm"
                 class="w-32"
@@ -187,6 +196,7 @@
               />
               <Input
                 v-model="pwdDraft.newPassword"
+                :aria-label="isEn ? 'New password' : '新密码'"
                 type="password"
                 size="sm"
                 class="w-32"
@@ -234,9 +244,9 @@
         class="studio-subhero-sky flex flex-wrap items-center justify-between gap-3 border-b border-border px-6 py-4 pr-12"
       >
         <div>
-          <h3 class="text-[15.5px] font-semibold tracking-tight text-foreground">
+          <h2 class="workspace-section-title">
             {{ isEn ? 'Teams & Workspace Members' : '团队空间与成员权限' }}
-          </h3>
+          </h2>
           <p class="mt-0.5 text-[12px] text-muted-foreground">
             {{
               isEn
@@ -249,6 +259,7 @@
         <form class="flex items-center gap-1.5" @submit.prevent="createTeam">
           <Input
             v-model="newTeamName"
+            :aria-label="isEn ? 'New team name' : '新团队名称'"
             size="sm"
             class="w-44"
             :placeholder="isEn ? 'New team name…' : '输入新团队名称…'"
@@ -282,6 +293,7 @@
                 v-for="ws in session.workspaces"
                 :key="ws.id"
                 type="button"
+                :aria-pressed="selectedTeamId === ws.id"
                 :class="[
                   'h-7.5 cursor-pointer rounded-full border px-3 text-[12px] font-medium transition-all',
                   selectedTeamId === ws.id
@@ -297,6 +309,7 @@
             <form class="flex flex-wrap items-center gap-1.5" @submit.prevent="addTeamMember">
               <Input
                 v-model="candidateSearch"
+                :aria-label="isEn ? 'Find an account' : '搜索成员账号'"
                 size="sm"
                 class="w-40"
                 :placeholder="isEn ? 'Search user (2+ chars)…' : '搜索账号（至少2字）…'"
@@ -305,6 +318,7 @@
               <select
                 v-if="candidates.length"
                 v-model="newMemberUserId"
+                :aria-label="isEn ? 'Candidate account' : '候选成员'"
                 class="h-8 rounded-xl border border-border bg-card px-2.5 text-[12px] text-foreground outline-none"
               >
                 <option value="">{{ isEn ? 'Select candidate…' : '选择候选成员…' }}</option>
@@ -315,6 +329,7 @@
               <Input
                 v-else
                 v-model="newMemberUserId"
+                :aria-label="isEn ? 'Member UUID' : '成员 UUID'"
                 size="sm"
                 class="w-40"
                 :placeholder="isEn ? 'Or user UUID…' : '或输入成员 UUID…'"
@@ -322,6 +337,7 @@
               <select
                 v-if="assignableRoles.length"
                 v-model="selectedMemberRoleId"
+                :aria-label="isEn ? 'Team role' : '团队角色'"
                 class="h-8 rounded-xl border border-border bg-card px-2.5 text-[12px] text-foreground outline-none"
               >
                 <option v-for="r in assignableRoles" :key="r.id" :value="r.id">
@@ -379,6 +395,9 @@
                     <button
                       v-if="m.userId !== session.me?.user.id"
                       type="button"
+                      :aria-label="
+                        (isEn ? 'Remove member ' : '移除成员 ') + (m.displayName || m.userId)
+                      "
                       class="inline-flex size-7 cursor-pointer items-center justify-center rounded-md text-muted-foreground hover:bg-destructive/10 hover:text-destructive"
                       @click="removeTeamMember(m)"
                     >
@@ -399,9 +418,9 @@
         class="studio-subhero-teal flex items-center justify-between border-b border-border px-6 py-4 pr-12"
       >
         <div>
-          <h3 class="text-[15.5px] font-semibold tracking-tight text-foreground">
+          <h2 class="workspace-section-title">
             {{ isEn ? 'AI Quotas & Web Search Policy' : 'Agent 上下文配额与联网检索凭证' }}
-          </h3>
+          </h2>
           <p class="mt-0.5 text-[12px] text-muted-foreground">
             {{
               isEn
@@ -471,6 +490,7 @@
             </div>
             <Input
               v-model.number="agentDraft.contextMaxInputTokens"
+              :aria-label="isEn ? 'Max Input Context Tokens' : '单轮最大输入上下文'"
               type="number"
               size="sm"
               class="w-32 text-right tabular-nums"
@@ -492,6 +512,7 @@
             </div>
             <Input
               v-model.number="agentDraft.reservedOutputTokens"
+              :aria-label="isEn ? 'Reserved Output Tokens' : '预留输出生成空间'"
               type="number"
               size="sm"
               class="w-32 text-right tabular-nums"
@@ -509,6 +530,7 @@
             </div>
             <Input
               v-model.number="agentDraft.taskMaxModelRequests"
+              :aria-label="isEn ? 'Max Model Requests per Task' : '单次创作任务模型调用上限'"
               type="number"
               size="sm"
               class="w-32 text-right tabular-nums"
@@ -530,6 +552,7 @@
             </div>
             <Input
               v-model.number="agentDraft.qualityRepairLimit"
+              :aria-label="isEn ? 'Quality Auto-Repair Rounds' : '版式质量自动修复上限'"
               type="number"
               size="sm"
               class="w-32 text-right tabular-nums"
@@ -567,6 +590,7 @@
 
             <Switch
               :model-value="braveEnabled"
+              :aria-label="isEn ? 'Enable Brave Search' : '启用 Brave Search'"
               :disabled="saving"
               @update:model-value="braveEnabled = $event"
             />
@@ -575,6 +599,7 @@
           <form class="flex items-center gap-2" @submit.prevent="saveBraveCredential">
             <Input
               v-model="braveKeyDraft"
+              :aria-label="isEn ? 'Brave Search API key' : 'Brave Search API 密钥'"
               type="password"
               size="sm"
               show-password

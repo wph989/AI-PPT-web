@@ -1,10 +1,9 @@
 <template>
-  <div class="flex min-h-full flex-col">
-    <!-- 顶部沉浸式多层极光起稿舞台（呼吸光球 + 建筑网格 + 旋转极光边框起稿舱） -->
+  <div class="flex min-h-full shrink-0 flex-col">
+    <!-- 起稿区按实际内容撑开，短窗滚动时快捷入口仍完整可见。 -->
     <section
-      class="studio-hero-stage border-b border-slate-900/[0.06] px-6 pt-9 pb-8 dark:border-white/[0.07]"
+      class="studio-hero-stage shrink-0 border-b border-border px-6 pt-8 pb-7 [@media(max-height:820px)]:pt-5 [@media(max-height:820px)]:pb-5"
     >
-      <div class="studio-hero-dots" aria-hidden="true" />
       <div
         class="hero-ambient-orb -top-20 left-[12%] size-72 bg-teal-400/25 dark:bg-teal-400/22"
         aria-hidden="true"
@@ -14,27 +13,9 @@
         aria-hidden="true"
       />
 
-      <div class="mx-auto max-w-[880px] space-y-6">
-        <!-- Eyebrow + Gradient Display Title -->
+      <div class="mx-auto max-w-[880px] space-y-5 [@media(max-height:820px)]:space-y-4">
+        <!-- 标题直接引导起稿，能力说明放在输入区上方作为补充。 -->
         <div class="stagger-in space-y-2.5 text-center" style="--stagger: 0">
-          <div
-            class="inline-flex items-center gap-2 rounded-full border border-teal-600/20 bg-white/80 px-3.5 py-1 text-[11.5px] font-medium text-teal-900 shadow-2xs backdrop-blur-md dark:border-teal-400/30 dark:bg-teal-950/45 dark:text-teal-200"
-          >
-            <span class="relative flex size-2">
-              <span
-                class="absolute inline-flex h-full w-full animate-ping rounded-full bg-teal-500 opacity-65"
-              />
-              <span class="relative inline-flex size-2 rounded-full bg-teal-600 dark:bg-teal-400" />
-            </span>
-            <span>
-              {{
-                isEn
-                  ? 'Grounded AI Presentation Studio · Native Editable 16:9 PPTX'
-                  : '知识库溯源驱动 · 原生可自由精修 16:9 演示工作室'
-              }}
-            </span>
-          </div>
-
           <h1
             class="text-[27px] font-semibold tracking-[-0.03em] text-foreground sm:text-[32px] leading-[1.2]"
           >
@@ -44,6 +25,13 @@
             </template>
             <template v-else> 今天想和大家分享什么？ </template>
           </h1>
+          <p class="text-sm leading-relaxed text-muted-foreground">
+            {{
+              isEn
+                ? 'Start with a topic, a template, or your own source material.'
+                : '从一个主题开始，也可以带上模板和自己的资料。'
+            }}
+          </p>
         </div>
 
         <!-- Tactile Multi-Modal AI Composer with Rotating Aurora Beam -->
@@ -68,6 +56,7 @@
               <span>{{ store.state.composerTemplateName }}</span>
               <button
                 type="button"
+                :aria-label="isEn ? 'Remove template' : '移除模板'"
                 class="ml-0.5 cursor-pointer rounded p-0.5 hover:bg-black/10"
                 @click="clearTemplate()"
               >
@@ -84,6 +73,7 @@
               <span>{{ kb.name }}</span>
               <button
                 type="button"
+                :aria-label="(isEn ? 'Remove ' : '移除知识库 ') + kb.name"
                 class="ml-0.5 cursor-pointer rounded p-0.5 hover:bg-black/10"
                 @click="removeLibrary(kb.id)"
               >
@@ -105,10 +95,10 @@
               maxlength="4000"
               :placeholder="
                 isEn
-                  ? 'Ask a question or describe a presentation. We’ll review the plan before generating slides.'
+                  ? 'Ask a question or describe a presentation. We will review the plan before generating slides.'
                   : '输入演示主题，或先问个问题。制作 PPT 前，我会和你确认方案。'
               "
-              class="w-full resize-none bg-transparent px-1 text-[14.5px] leading-relaxed text-foreground placeholder:text-muted-foreground/75 outline-none"
+              class="w-full resize-none bg-transparent px-1 text-[14.5px] leading-relaxed text-foreground placeholder:text-muted-foreground outline-none"
               @keydown.enter="handlePromptEnter"
             />
           </div>
@@ -244,9 +234,7 @@
             class="group inline-flex cursor-pointer items-center gap-1.5 rounded-full border border-slate-900/[0.08] bg-white/85 px-3.5 py-1.5 text-[12px] font-medium text-ink-secondary shadow-2xs backdrop-blur-md transition-all duration-200 hover:-translate-y-0.5 hover:border-teal-600/40 hover:bg-white hover:text-foreground hover:shadow-xs active:scale-95 dark:border-white/[0.1] dark:bg-white/[0.05] dark:hover:border-teal-400/45 dark:hover:bg-white/[0.1]"
             @click="applyStarterChip(chip.full)"
           >
-            <span class="transition-transform duration-200 group-hover:scale-120">{{
-              chip.icon
-            }}</span>
+            <component :is="chip.icon" class="size-3.5 text-primary" aria-hidden="true" />
             <span>{{ chip.short }}</span>
           </button>
         </div>
@@ -259,7 +247,7 @@
             v-spotlight
             type="button"
             :style="{ '--stagger': idx + 3 }"
-            class="stagger-in spring-lift group flex cursor-pointer flex-col justify-between gap-3 overflow-hidden rounded-2xl border border-slate-900/[0.08] bg-card/95 p-3.5 text-left shadow-[var(--shadow-card)] backdrop-blur-md hover:border-teal-600/35 hover:shadow-[var(--shadow-bento)] dark:border-white/[0.09] dark:hover:border-teal-400/35"
+            class="stagger-in spring-lift group flex cursor-pointer flex-col gap-3 overflow-hidden rounded-2xl border border-slate-900/[0.08] bg-card/95 p-3.5 text-left shadow-[var(--shadow-card)] backdrop-blur-md hover:border-teal-600/35 hover:shadow-[var(--shadow-bento)] dark:border-white/[0.09] dark:hover:border-teal-400/35"
             @click="card.run()"
           >
             <!-- Top Row: Icon + Interactive Micro-Stage Graphic -->
@@ -357,11 +345,11 @@
     </section>
 
     <!-- 下半部分：演示文稿画廊与全功能列表管理 -->
-    <section class="mx-auto w-full max-w-[1480px] flex-1 px-6 py-6 space-y-4">
+    <section class="workspace-frame flex-1 space-y-4 py-[var(--workspace-top)]">
       <!-- Toolbar: Status Filter Pills + Search + View Switcher -->
       <div class="flex flex-wrap items-center justify-between gap-3">
         <div class="flex flex-wrap items-center gap-2">
-          <h2 class="mr-2 text-[15.5px] font-semibold tracking-tight text-foreground">
+          <h2 class="workspace-section-title mr-2">
             {{
               session.me
                 ? isEn
@@ -387,6 +375,7 @@
                   ? 'bg-card text-foreground shadow-2xs ring-1 ring-slate-900/[0.05] dark:ring-white/[0.08]'
                   : 'text-muted-foreground hover:text-foreground',
               ]"
+              :aria-pressed="statusFilter === tab.value"
               @click="changeStatusFilter(tab.value)"
             >
               {{ tab.label }}
@@ -402,6 +391,7 @@
             />
             <input
               v-model="searchQuery"
+              :aria-label="isEn ? 'Search presentations' : '搜索文稿标题'"
               type="search"
               :placeholder="isEn ? 'Search decks…' : '搜索文稿标题…'"
               class="h-8.5 w-full rounded-xl border border-border bg-card pl-8 pr-3 text-[12.5px] text-foreground placeholder:text-muted-foreground outline-none transition-all focus:border-teal-600 focus:ring-3 focus:ring-teal-500/12"
@@ -415,6 +405,7 @@
             <button
               type="button"
               :aria-label="isEn ? 'Grid view' : '画廊视图'"
+              :aria-pressed="viewMode === 'grid'"
               :class="[
                 'inline-flex size-7 cursor-pointer items-center justify-center rounded-lg transition-all',
                 viewMode === 'grid'
@@ -428,6 +419,7 @@
             <button
               type="button"
               :aria-label="isEn ? 'Table view' : '列表视图'"
+              :aria-pressed="viewMode === 'table'"
               :class="[
                 'inline-flex size-7 cursor-pointer items-center justify-center rounded-lg transition-all',
                 viewMode === 'table'
@@ -444,79 +436,43 @@
 
       <Alert v-if="listError" tone="error" class="my-0">{{ listError }}</Alert>
 
-      <!-- Guest Showcase Grid with Rich Miniature Slide Visuals -->
       <div
         v-if="!session.me"
         class="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4"
       >
-        <article
+        <button
           v-for="(sample, idx) in guestShowcaseCards"
           :key="sample.id"
           v-spotlight
+          type="button"
           :style="{ '--stagger': idx + 5 }"
-          class="stagger-in spring-lift group flex cursor-pointer flex-col overflow-hidden rounded-2xl border border-slate-900/[0.08] bg-card shadow-[var(--shadow-card)] hover:border-teal-600/35 hover:shadow-[var(--shadow-bento)] dark:border-white/[0.09]"
-          @click="openBlankInLocal(sample.title)"
+          :aria-label="(isEn ? 'Open sample: ' : '打开样例：') + sample.title"
+          class="stagger-in spring-lift group flex min-w-0 cursor-pointer flex-col overflow-hidden rounded-2xl border border-border bg-card text-left shadow-[var(--shadow-card)] hover:border-teal-600/35 hover:shadow-[var(--shadow-bento)] dark:hover:border-teal-400/45"
+          @click="store.openLocalCanvas({ title: sample.title, document: sample.document })"
         >
-          <!-- Stylized 16:9 Architectural Slide Stage with Hover Zoom -->
-          <div class="relative aspect-video w-full overflow-hidden border-b border-border">
-            <div
-              :class="[
-                'flex h-full w-full flex-col justify-between p-4 transition-transform duration-500 ease-[var(--ease-apple)] group-hover:scale-[1.04]',
-                sample.bgClass,
-              ]"
-            >
-              <div class="flex items-center justify-between">
-                <span
-                  class="rounded-md bg-white/90 px-2 py-0.5 font-mono text-[10px] font-bold tracking-wider text-slate-900 shadow-2xs backdrop-blur-xs"
-                >
-                  {{ sample.category }}
-                </span>
-                <span
-                  class="rounded-full bg-black/20 px-2 py-0.5 font-mono text-[10px] font-medium"
-                >
-                  {{ sample.slides }} SLIDES
-                </span>
-              </div>
-
-              <!-- 迷你数据装饰条 -->
-              <div class="space-y-2">
-                <div class="text-[13.5px] font-semibold tracking-tight leading-snug">
-                  {{ sample.slideHeadline }}
-                </div>
-                <div class="flex items-center gap-1.5 opacity-85" aria-hidden="true">
-                  <span class="h-1.5 w-10 rounded-full bg-current opacity-70" />
-                  <span class="h-1.5 w-6 rounded-full bg-current opacity-40" />
-                  <span class="h-1.5 w-4 rounded-full bg-current opacity-25" />
-                </div>
-              </div>
-            </div>
-
-            <div
-              class="absolute inset-0 flex items-center justify-center bg-slate-950/35 opacity-0 backdrop-blur-[2px] transition-opacity duration-250 group-hover:opacity-100"
-            >
-              <span
-                class="inline-flex translate-y-2 items-center gap-1.5 rounded-xl bg-white px-3.5 py-1.5 text-[12px] font-semibold text-slate-950 shadow-lg transition-transform duration-250 ease-[var(--ease-spring)] group-hover:translate-y-0"
-              >
-                {{ isEn ? 'Open in Studio' : '进入画布体验' }}
-                <ArrowUpRight class="size-3.5 text-teal-600" />
+          <div
+            class="relative aspect-video w-full overflow-hidden border-b border-border"
+            aria-hidden="true"
+          >
+            <ProposalPreviewSlide
+              :slide="sample.document.slides[0]!"
+              :width="sample.document.width"
+              :height="sample.document.height"
+            />
+          </div>
+          <div class="flex w-full items-center justify-between gap-2 px-3.5 py-3">
+            <div class="min-w-0 space-y-0.5">
+              <span class="line-clamp-2 font-semibold text-foreground">
+                {{ sample.title }}
+              </span>
+              <span class="block text-xs text-muted-foreground">
+                {{ sample.document.slides.length }}
+                {{ isEn ? 'pages · Open in canvas' : '页 · 打开体验' }}
               </span>
             </div>
+            <ArrowUpRight class="size-4 shrink-0 text-primary" aria-hidden="true" />
           </div>
-
-          <div class="flex items-center justify-between gap-2 px-3.5 py-3">
-            <div class="min-w-0">
-              <h3 class="truncate text-[13.5px] font-semibold text-foreground">
-                {{ sample.title }}
-              </h3>
-              <p class="mt-0.5 truncate text-[11.5px] text-muted-foreground">
-                {{ sample.subtitle }}
-              </p>
-            </div>
-            <CapabilityBadge tone="teal">
-              {{ sample.slides }} {{ isEn ? 'slides' : '页' }}
-            </CapabilityBadge>
-          </div>
-        </article>
+        </button>
       </div>
 
       <!-- Authenticated User Decks -->
@@ -542,7 +498,7 @@
         <!-- Empty State -->
         <div
           v-else-if="!decks.length"
-          class="flex flex-col items-center justify-center rounded-2xl border border-dashed border-border bg-secondary/35 py-14 text-center"
+          class="catalog-empty flex flex-col items-center justify-center px-6 py-8 text-center"
         >
           <div
             class="grid size-12 place-items-center rounded-2xl border border-teal-500/25 bg-teal-500/10 text-teal-700 shadow-2xs dark:text-teal-300"
@@ -560,7 +516,10 @@
                   : '还没有创建演示文稿'
             }}
           </h3>
-          <p class="mt-1 max-w-sm text-[12.5px] text-muted-foreground">
+          <p
+            v-if="!searchQuery.trim() && !statusFilter"
+            class="mt-1 max-w-sm text-[12.5px] text-muted-foreground"
+          >
             {{
               isEn
                 ? 'Enter a topic above to generate with AI, or launch a blank 16:9 canvas.'
@@ -568,7 +527,15 @@
             }}
           </p>
           <div class="mt-4 flex items-center gap-2">
-            <Button size="sm" @click="createBlankCloudDeck()">
+            <Button
+              v-if="searchQuery.trim() || statusFilter"
+              size="sm"
+              variant="outline"
+              @click="clearDeckFilters()"
+            >
+              {{ isEn ? 'Clear filters' : '清除筛选' }}
+            </Button>
+            <Button v-else size="sm" @click="createBlankCloudDeck()">
               <Plus class="size-3.5" aria-hidden="true" />
               {{ isEn ? 'New Blank Deck' : '新建空白文稿' }}
             </Button>
@@ -598,7 +565,7 @@
               </div>
 
               <div
-                class="absolute inset-0 flex items-center justify-center bg-slate-950/32 opacity-0 backdrop-blur-[2px] transition-opacity duration-220 group-hover:opacity-100"
+                class="absolute inset-0 flex items-center justify-center bg-slate-950/32 opacity-0 backdrop-blur-[2px] transition-opacity duration-220 group-hover:opacity-100 group-focus-within:opacity-100"
               >
                 <span
                   class="inline-flex translate-y-2 items-center gap-1.5 rounded-xl bg-white px-3.5 py-1.5 text-[12px] font-semibold text-slate-950 shadow-lg transition-transform duration-250 ease-[var(--ease-spring)] group-hover:translate-y-0"
@@ -619,6 +586,7 @@
                   />
                   <button
                     type="button"
+                    :title="deck.title"
                     class="cursor-pointer truncate text-left text-[13.5px] font-semibold text-foreground transition-colors hover:text-teal-700 dark:hover:text-teal-300"
                     @click="store.openCloudDeck(deck.id)"
                   >
@@ -638,7 +606,7 @@
                 <DropdownMenuTrigger as-child>
                   <button
                     type="button"
-                    :aria-label="`${deck.title} 更多操作`"
+                    :aria-label="isEn ? `More actions for ${deck.title}` : `${deck.title} 更多操作`"
                     class="inline-flex size-7 shrink-0 cursor-pointer items-center justify-center rounded-lg text-muted-foreground transition-colors hover:bg-secondary hover:text-foreground"
                   >
                     <MoreHorizontal class="size-4" aria-hidden="true" />
@@ -763,7 +731,7 @@
                       variant="ghost"
                       size="sm"
                       class="h-7 px-2 text-[12px]"
-                      @click="promptRename(deck)"
+                      @click="promptRename(deck, $event)"
                     >
                       {{ isEn ? 'Rename' : '重命名' }}
                     </Button>
@@ -792,14 +760,28 @@
     <Dialog
       :open="!!renamingDeck"
       :title="isEn ? 'Rename Presentation' : '重命名演示文稿'"
+      :trigger="renameTrigger"
+      :close-disabled="renameSaving"
       show-close
       class="max-w-[420px]"
       @dismiss="renamingDeck = null"
     >
       <form class="space-y-4 pt-1" @submit.prevent="submitRename">
-        <Input v-model="renameTitle" autofocus required maxlength="160" />
+        <Alert v-if="renameError" tone="error" class="my-0">{{ renameError }}</Alert>
+        <Input
+          v-model="renameTitle"
+          :aria-label="isEn ? 'Presentation name' : '文稿名称'"
+          autofocus
+          required
+          maxlength="160"
+        />
         <div class="flex justify-end gap-2">
-          <Button variant="outline" type="button" @click="renamingDeck = null">
+          <Button
+            variant="outline"
+            type="button"
+            :disabled="renameSaving"
+            @click="renamingDeck = null"
+          >
             {{ isEn ? 'Cancel' : '取消' }}
           </Button>
           <Button type="submit" :disabled="renameSaving || !renameTitle.trim()">
@@ -812,7 +794,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed, onMounted, ref, useId, watch } from 'vue'
+import { computed, markRaw, onMounted, ref, useId, watch } from 'vue'
 import {
   DropdownMenuContent,
   DropdownMenuItem,
@@ -824,6 +806,9 @@ import {
 import {
   ArrowUpRight,
   BookOpen,
+  ChartColumn,
+  Network,
+  Rocket,
   Check,
   Copy,
   FilePlus2,
@@ -861,6 +846,7 @@ import Input from '@/components/ui/Input.vue'
 import Skeleton from '@/components/ui/Skeleton.vue'
 import { readPPTXFile } from '@/hooks/useImport'
 import { conversationRecovery } from '@/modules/authoring/conversation-recovery'
+import ProposalPreviewSlide from '@/modules/authoring/ProposalPreviewSlide.vue'
 import { isTaskFinished } from '@/modules/authoring/task-state'
 import { blankLocalPptistDocument } from '@/modules/exports/local-document'
 import { useLocale } from '@/modules/i18n'
@@ -874,6 +860,7 @@ import CapabilityBadge, { type CapabilityTone } from '../components/CapabilityBa
 import PaginationBar from '../components/PaginationBar.vue'
 import { vSpotlight } from '../directives/v-spotlight'
 import { useStudioStore } from '../state/studio-store'
+import { showcaseDocument, type ShowcaseSample } from './showcase-document'
 
 const store = useStudioStore()
 const session = useSession()
@@ -909,8 +896,10 @@ let cursorHistory: (string | null)[] = [null]
 
 // Rename modal state
 const renamingDeck = ref<Deck | null>(null)
+const renameTrigger = ref<HTMLElement | null>(null)
 const renameTitle = ref('')
 const renameSaving = ref(false)
+const renameError = ref('')
 
 function applyStarterChip(fullPrompt: string) {
   store.state.composerTopic = fullPrompt
@@ -926,21 +915,21 @@ function applyStarterChip(fullPrompt: string) {
 
 const starterPrompts = computed(() => [
   {
-    icon: '📊',
+    icon: ChartColumn,
     short: isEn.value ? 'Q4 Executive Business Review' : '2026 Q4 经营战略复盘汇报',
     full: isEn.value
       ? 'Create a 10-slide Q4 Executive Business Review covering revenue growth, unit economics, product milestones, key risks, and 2027 strategic priorities.'
       : '生成一份 10 页《2026 Q4 经营战略复盘与 2027 年度规划》高管汇报演示文稿，涵盖核心财务指标、增长飞轮、产品里程碑、关键风险与下季度资源投入。',
   },
   {
-    icon: '🧠',
+    icon: Network,
     short: isEn.value ? 'Enterprise RAG Architecture Deck' : '企业级知识库与 Agent 架构白皮书',
     full: isEn.value
       ? 'Design a technical architecture presentation for an Enterprise RAG & Multi-Agent platform, with hybrid retrieval, citation verification, and latency benchmarks.'
       : '设计一份《企业级混合检索（Hybrid RAG）与多智能体协作架构白皮书》技术方案演示，包含分块索引流水线、重排策略、逐页溯源核验与性能基准。',
   },
   {
-    icon: '🚀',
+    icon: Rocket,
     short: isEn.value ? 'Series A Investor Pitch Deck' : 'A 轮融资商业路演 Deck',
     full: isEn.value
       ? 'Build a crisp 12-slide Series A pitch deck highlighting market inflection, product moat, ARR traction, customer case studies, and use of proceeds.'
@@ -952,7 +941,7 @@ const quickLaunchCards = computed(() => [
   {
     id: 'blank',
     title: isEn.value ? 'Blank 16:9 Canvas' : '空白 16:9 演示画布',
-    desc: isEn.value ? 'Open native PPTist studio directly' : '直接进入原生自由编辑画布',
+    desc: isEn.value ? 'Open native PPTist studio directly' : '从空白页开始自由编辑',
     icon: FilePlus2,
     iconTone:
       'border-teal-200 bg-teal-50 text-teal-700 dark:border-teal-500/30 dark:bg-teal-500/14 dark:text-teal-300',
@@ -976,7 +965,7 @@ const quickLaunchCards = computed(() => [
         : '正在提取幻灯片页面、图形与版式'
       : isEn.value
         ? 'Parse slides & edit directly with AI Copilot'
-        : '解析图表与版式，支持 AI 对话精修改稿',
+        : '保留原有版式，支持 AI 改稿',
     icon: FileUp,
     iconTone:
       'border-sky-200 bg-sky-50 text-sky-700 dark:border-sky-500/30 dark:bg-sky-500/14 dark:text-sky-300',
@@ -987,7 +976,7 @@ const quickLaunchCards = computed(() => [
   {
     id: 'templates',
     title: isEn.value ? 'Template Gallery' : '探索精品模板画廊',
-    desc: isEn.value ? 'Start from structured master layouts' : '选用专业母版与高颜值配色体系',
+    desc: isEn.value ? 'Start from structured master layouts' : '预览版式与配色，选用模板起稿',
     icon: LayoutTemplate,
     iconTone:
       'border-blue-200 bg-blue-50 text-blue-700 dark:border-blue-500/30 dark:bg-blue-500/14 dark:text-blue-300',
@@ -1004,47 +993,84 @@ const quickLaunchCards = computed(() => [
   },
 ])
 
-const guestShowcaseCards = computed(() => [
-  {
-    id: 'sc-1',
-    title: '2026 年度经营战略与增长路线图',
-    subtitle: '高管董事会汇报 · 含原生图表与经营指标卡',
-    category: 'STRATEGY',
-    slides: 14,
-    slideHeadline: 'Q4 营收同比增长 68% · 核心留存率达 124%',
-    bgClass: 'bg-gradient-to-br from-slate-900 via-teal-950 to-sky-950 text-white',
-  },
-  {
-    id: 'sc-2',
-    title: '企业级 RAG 与多智能体技术架构白皮书',
-    subtitle: '技术委员会评审 · 架构演进与检索基准',
-    category: 'ARCHITECTURE',
-    slides: 18,
-    slideHeadline: 'Hybrid Retrieval · 毫秒级重排与逐句溯源',
-    bgClass:
-      'bg-gradient-to-br from-teal-50 via-cyan-50/80 to-sky-100/90 text-slate-900 dark:from-slate-900 dark:via-teal-950/75 dark:to-sky-950/70 dark:text-slate-100',
-  },
-  {
-    id: 'sc-3',
-    title: '新一代 AI 原生生产力平台融资路演',
-    subtitle: '商业路演 Deck · 市场空间与单位经济模型',
-    category: 'PITCH DECK',
-    slides: 12,
-    slideHeadline: '重塑企业知识表达与决策沟通范式',
-    bgClass:
-      'bg-gradient-to-br from-amber-50 via-orange-50/70 to-rose-100/70 text-slate-900 dark:from-slate-900 dark:via-amber-950/55 dark:to-rose-950/50 dark:text-slate-100',
-  },
-  {
-    id: 'sc-4',
-    title: '季度产品路线图与用户体验升级复盘',
-    subtitle: '产研双周全景对齐 · 指标拆解与里程碑',
-    category: 'PRODUCT',
-    slides: 10,
-    slideHeadline: '从功能堆砌走向精密流畅的工作室体验',
-    bgClass:
-      'bg-gradient-to-br from-sky-100/90 via-blue-50 to-emerald-50/80 text-slate-900 dark:from-slate-900 dark:via-blue-950/65 dark:to-emerald-950/55 dark:text-slate-100',
-  },
-])
+const guestShowcaseCards = computed(() => {
+  const samples: ShowcaseSample[] = [
+    {
+      id: 'strategy',
+      title: isEn.value ? 'Annual business review' : '年度经营战略与增长路线图',
+      category: isEn.value ? 'Strategy' : '战略汇报',
+      description: isEn.value ? 'Business results and priorities' : '经营结果与下一阶段重点',
+      points: isEn.value
+        ? [
+            'Compare results with annual targets',
+            'Review what drove growth',
+            'Set next quarter’s priorities',
+          ]
+        : ['对照年度目标回看经营结果', '拆解增长来源与主要风险', '明确下季度优先事项'],
+      color: '#f0fdfa',
+      accent: '#99f6e4',
+      background: '#0c3538',
+    },
+    {
+      id: 'architecture',
+      title: isEn.value ? 'Enterprise knowledge retrieval' : '企业知识检索技术架构',
+      category: isEn.value ? 'Architecture' : '技术方案',
+      description: isEn.value
+        ? 'From source documents to cited answers'
+        : '从原始文档到可追溯的回答',
+      points: isEn.value
+        ? [
+            'Index documents by section',
+            'Combine keyword and vector search',
+            'Verify the cited passage',
+          ]
+        : ['按章节解析和索引原件', '结合关键词与向量检索', '回到文档核对引用片段'],
+      color: '#17314c',
+      accent: '#075985',
+      background: '#e5f0fa',
+    },
+    {
+      id: 'pitch',
+      title: isEn.value ? 'Product funding pitch' : '新产品融资路演',
+      category: isEn.value ? 'Pitch' : '融资路演',
+      description: isEn.value
+        ? 'Customer needs, product and funding'
+        : '客户需求、产品方案与融资计划',
+      points: isEn.value
+        ? [
+            'Define the customer problem',
+            'Explain the product and business model',
+            'Describe how funding will be used',
+          ]
+        : ['说明目标客户和实际问题', '介绍产品方案与商业模式', '列出资金用途与预期里程碑'],
+      color: '#3b251b',
+      accent: '#94420e',
+      background: '#f9ebdc',
+    },
+    {
+      id: 'roadmap',
+      title: isEn.value ? 'Quarterly product roadmap' : '季度产品路线图',
+      category: isEn.value ? 'Product' : '产品规划',
+      description: isEn.value
+        ? 'Feedback, milestones and outcomes'
+        : '用户反馈、版本里程碑与验收指标',
+      points: isEn.value
+        ? [
+            'Group the most frequent user issues',
+            'Assign an owner to each milestone',
+            'Agree how to measure release outcomes',
+          ]
+        : ['归纳高频用户反馈', '为里程碑明确负责人', '约定发布后的验收指标'],
+      color: '#202443',
+      accent: '#4338a0',
+      background: '#efedf9',
+    },
+  ]
+  return samples.map((sample) => ({
+    ...sample,
+    document: markRaw(showcaseDocument(sample, isEn.value ? 'Sample' : '演示样例')),
+  }))
+})
 
 const statusTabs = computed(() => [
   { value: '', label: isEn.value ? 'All' : '全部' },
@@ -1287,6 +1313,11 @@ function changeStatusFilter(val: string) {
   resetAndLoad()
 }
 
+function clearDeckFilters() {
+  searchQuery.value = ''
+  changeStatusFilter('')
+}
+
 function applySearch() {
   resetAndLoad()
 }
@@ -1334,15 +1365,18 @@ async function toggleStar(deck: Deck) {
   }
 }
 
-function promptRename(deck: Deck) {
+function promptRename(deck: Deck, event?: MouseEvent) {
+  renameTrigger.value = event?.currentTarget instanceof HTMLElement ? event.currentTarget : null
+  renameError.value = ''
   renamingDeck.value = deck
   renameTitle.value = deck.title
 }
 
 async function submitRename() {
   const target = renamingDeck.value
-  if (!target || !renameTitle.value.trim()) return
+  if (!target || !renameTitle.value.trim() || renameSaving.value) return
   renameSaving.value = true
+  renameError.value = ''
   try {
     const fresh = await api.request<Deck>(`/decks/${target.id}`, {
       schema: 'Deck',
@@ -1358,7 +1392,12 @@ async function submitRename() {
     renamingDeck.value = null
     await loadDecks()
   } catch (failure) {
-    listError.value = failure instanceof Error ? failure.message : '重命名失败'
+    renameError.value =
+      failure instanceof Error
+        ? failure.message
+        : isEn.value
+          ? 'Could not rename the presentation.'
+          : '重命名失败'
   } finally {
     renameSaving.value = false
   }

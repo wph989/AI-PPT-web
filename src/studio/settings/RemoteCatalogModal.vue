@@ -13,13 +13,15 @@
         class="studio-subhero-teal flex shrink-0 items-center justify-between gap-3 border-b border-border px-5 py-3.5"
       >
         <div class="flex min-w-0 items-center gap-2.5">
-          <h2
+          <DialogTitle
             :id="titleId"
-            class="truncate text-[15px] font-semibold tracking-tight text-foreground"
+            tabindex="-1"
+            class="workspace-section-title min-w-0 truncate"
+            :title="provider.name"
           >
             {{ provider.name }} · {{ isEn ? 'Remote Model Directory' : '远程模型目录' }}
-          </h2>
-          <CapabilityBadge tone="teal">
+          </DialogTitle>
+          <CapabilityBadge class="shrink-0" tone="teal">
             {{
               loading
                 ? isEn
@@ -64,6 +66,7 @@
             />
             <input
               v-model="searchQuery"
+              :aria-label="isEn ? 'Search remote models' : '搜索远程模型'"
               autofocus
               type="search"
               :placeholder="
@@ -97,6 +100,7 @@
           <button
             v-for="cat in categories"
             :key="cat.key"
+            :aria-pressed="activeCategory === cat.key"
             type="button"
             :class="[
               'inline-flex h-7 cursor-pointer items-center gap-1 rounded-full border px-2.5 text-[11.5px] font-medium transition-all active:scale-95',
@@ -142,7 +146,11 @@
             :key="row.modelKey"
             :class="[
               'px-3.5 py-2 transition-colors',
-              row.alreadyAdded ? 'bg-secondary/35 opacity-70' : 'hover:bg-secondary/30',
+              row.alreadyAdded
+                ? 'bg-secondary/35'
+                : selectedDrafts.has(row.modelKey)
+                  ? 'bg-primary/10'
+                  : 'hover:bg-secondary/30',
             ]"
           >
             <div class="flex items-center justify-between gap-3">
@@ -325,6 +333,7 @@
 </template>
 
 <script setup lang="ts">
+import { DialogTitle } from 'reka-ui'
 import { computed, onMounted, reactive, ref, useId, watch } from 'vue'
 import { RefreshCw, Search, Settings2, X } from '@lucide/vue'
 import type {

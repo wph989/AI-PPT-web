@@ -1,11 +1,14 @@
 <template>
   <!-- TAB 2: Brief & Slide Outline -->
-  <div v-if="tab === 'outline'" class="flex-1 space-y-4 overflow-y-auto p-3.5">
+  <div
+    v-if="tab === 'outline'"
+    class="workspace-scroll-region min-h-0 flex-1 space-y-4 overflow-y-auto p-3.5"
+  >
     <div class="rounded-2xl border border-border bg-secondary/25 p-3.5 space-y-2.5">
       <div class="flex items-center justify-between">
-        <span class="text-[12.5px] font-semibold text-foreground">
+        <h2 class="workspace-section-title">
           {{ isEn ? 'Creation brief' : '创作目标' }}
-        </span>
+        </h2>
         <Button
           size="xs"
           variant="outline"
@@ -26,10 +29,11 @@
 
       <div class="space-y-2 text-[12px]">
         <div>
-          <label class="text-[11px] text-muted-foreground">
+          <label :for="`${fieldId}-topic`" class="text-[11px] text-muted-foreground">
             {{ isEn ? 'Core Topic' : '核心主题' }}
           </label>
           <Input
+            :id="`${fieldId}-topic`"
             :model-value="briefDraft.topic"
             size="sm"
             class="mt-0.5"
@@ -38,10 +42,11 @@
         </div>
         <div class="grid grid-cols-2 gap-2">
           <div>
-            <label class="text-[11px] text-muted-foreground">
+            <label :for="`${fieldId}-audience`" class="text-[11px] text-muted-foreground">
               {{ isEn ? 'Audience' : '目标受众' }}
             </label>
             <Input
+              :id="`${fieldId}-audience`"
               :model-value="briefDraft.audience"
               size="sm"
               class="mt-0.5"
@@ -49,10 +54,11 @@
             />
           </div>
           <div>
-            <label class="text-[11px] text-muted-foreground">
+            <label :for="`${fieldId}-page-count`" class="text-[11px] text-muted-foreground">
               {{ isEn ? 'Target Pages' : '目标页数' }}
             </label>
             <Input
+              :id="`${fieldId}-page-count`"
               :model-value="briefDraft.pageCount"
               type="number"
               min="1"
@@ -66,10 +72,11 @@
           </div>
         </div>
         <div>
-          <label class="text-[11px] text-muted-foreground">
+          <label :for="`${fieldId}-goal`" class="text-[11px] text-muted-foreground">
             {{ isEn ? 'Presentation Goal' : '希望听众了解什么' }}
           </label>
           <Input
+            :id="`${fieldId}-goal`"
             :model-value="briefDraft.goal"
             size="sm"
             class="mt-0.5"
@@ -283,7 +290,7 @@
           </span>
           <CapabilityBadge tone="teal">
             {{ ver.snapshot.model.slideOrder.length }}
-            {{ isEn ? 'slides' : '页' }}
+            {{ isEn ? (ver.snapshot.model.slideOrder.length === 1 ? 'slide' : 'slides') : '页' }}
           </CapabilityBadge>
           <CapabilityBadge tone="zinc">{{ ver.reason }}</CapabilityBadge>
         </div>
@@ -307,6 +314,7 @@
 </template>
 
 <script setup lang="ts">
+import { useId } from 'vue'
 import { Plus, ShieldCheck } from '@lucide/vue'
 import type {
   Brief,
@@ -321,6 +329,8 @@ import Input from '@/components/ui/Input.vue'
 import { formatDateTime } from '@/modules/shared/format'
 import CapabilityBadge from '../components/CapabilityBadge.vue'
 import { vSpotlight } from '../directives/v-spotlight'
+
+const fieldId = useId()
 
 defineProps<{
   tab: 'outline' | 'review' | 'versions'

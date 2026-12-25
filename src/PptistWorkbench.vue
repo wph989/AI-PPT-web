@@ -2,11 +2,11 @@
   <div
     ref="host"
     class="cloud-pptist"
-    :inert="disabled || undefined"
+    :inert="(disabled && !screening) || undefined"
     @contextmenu.capture="contextMenu"
     @contextmenu.prevent
   >
-    <Screen v-if="screening" />
+    <Screen v-if="screening && ready" />
     <Editor
       v-else-if="ready && (local ? slidesStore.slides.length : document.slides.length)"
       :toolbar-target="toolbarTarget"
@@ -125,7 +125,8 @@ function up() {
 function contextMenu(event: MouseEvent) {
   // 单元格菜单已具备稳定身份和受控保存；仅开放这个原生范围，避免其他菜单绕过业务入口。
   const target = event.target instanceof Element ? event.target : null
-  if (props.local || (!props.disabled && target?.closest('.editable-table [data-cell-index]') && !target.closest('.editable-element-table.lock'))) return
+  if (props.local || (screening.value && target?.closest('.pptist-screen'))) return
+  if (!props.disabled && target?.closest('.editable-table [data-cell-index]') && !target.closest('.editable-element-table.lock')) return
   event.preventDefault()
   event.stopPropagation()
 }

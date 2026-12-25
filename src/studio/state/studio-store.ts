@@ -14,7 +14,6 @@ export type SettingsTab =
   | 'profile'
   | 'users'
   | 'roles'
-  | 'security'
   | 'runtime'
 
 export interface SelectedKnowledgeRef {
@@ -30,6 +29,7 @@ export interface LocalDeckDraft {
 
 const state = reactive({
   route: 'home' as StudioRoute,
+  taskSubTab: 'queue' as 'queue' | 'schedules',
   knowledgeId: null as string | null,
   deckId: null as string | null,
   localDeck: null as LocalDeckDraft | null,
@@ -61,6 +61,8 @@ function syncHashFromState(push = false) {
     nextHash = '#/editor?local=1'
   } else if (state.route === 'knowledge' && state.knowledgeId) {
     nextHash = `#/knowledge?id=${encodeURIComponent(state.knowledgeId)}`
+  } else if (state.route === 'tasks' && state.taskSubTab === 'schedules') {
+    nextHash = '#/schedules'
   } else if (state.route !== 'editor') {
     nextHash = `#/${state.route}`
   }
@@ -94,7 +96,7 @@ export function initStudioRouter() {
       state.settingsOpen = true
       if (pathPart === 'settings-users') state.settingsTab = 'users'
       else if (pathPart === 'settings-roles') state.settingsTab = 'roles'
-      else if (pathPart === 'settings-security') state.settingsTab = 'security'
+      else if (pathPart === 'settings-security') state.settingsTab = 'profile'
       else state.settingsTab = 'team'
       return
     }
@@ -141,6 +143,7 @@ export function initStudioRouter() {
     }
     if (pathPart === 'tasks' || pathPart === 'schedules') {
       state.route = 'tasks'
+      state.taskSubTab = pathPart === 'schedules' ? 'schedules' : 'queue'
       return
     }
     if (pathPart === 'downloads') {
@@ -159,6 +162,7 @@ export function useStudioStore() {
   function navigate(route: StudioRoute, options?: { knowledgeId?: string | null }) {
     const leavingEditor = state.route === 'editor' && route !== 'editor'
     state.route = route
+    if (route === 'tasks') state.taskSubTab = 'queue'
     if (route === 'knowledge') {
       state.knowledgeId = options?.knowledgeId ?? null
     } else {
@@ -170,6 +174,12 @@ export function useStudioStore() {
       if (leavingEditor) clearLocalCanvas()
     }
     syncHashFromState(leavingEditor)
+  }
+
+  function setTaskSubTab(tab: 'queue' | 'schedules') {
+    if (state.taskSubTab === tab) return
+    state.taskSubTab = tab
+    syncHashFromState(true)
   }
 
   function openCloudDeck(deckId: string) {
@@ -230,6 +240,7 @@ export function useStudioStore() {
     state,
     isFullscreenEditor: computed(() => state.route === 'editor'),
     navigate,
+    setTaskSubTab,
     openCloudDeck,
     openLocalCanvas,
     openSettings,

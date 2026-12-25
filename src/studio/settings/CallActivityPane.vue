@@ -5,9 +5,9 @@
       class="studio-subhero-indigo flex flex-wrap items-center justify-between gap-3 border-b border-border px-6 py-4 pr-12"
     >
       <div>
-        <h3 class="text-[15.5px] font-semibold tracking-tight text-foreground">
+        <h2 class="workspace-section-title">
           {{ isEn ? 'AI Call Activity & Latency' : 'AI 调用监控与耗时明细' }}
-        </h3>
+        </h2>
         <p class="mt-0.5 text-[12px] text-muted-foreground">
           {{
             isEn
@@ -24,6 +24,7 @@
           />
           <input
             v-model="searchQuery"
+            :aria-label="isEn ? 'Search providers or models' : '搜索服务商或模型'"
             type="search"
             :placeholder="isEn ? 'Provider / Model…' : '搜索服务商或模型…'"
             class="h-8 w-full rounded-xl border border-border bg-card pl-7.5 pr-2.5 text-[12px] text-foreground outline-none focus:border-teal-600"
@@ -33,6 +34,7 @@
 
         <select
           v-model="statusFilter"
+          :aria-label="isEn ? 'Filter by status' : '按调用状态筛选'"
           class="h-8 rounded-xl border border-border bg-card px-2.5 text-[12px] text-foreground outline-none"
           @change="resetAndLoad()"
         >
@@ -42,7 +44,14 @@
           <option value="in_flight">{{ isEn ? 'In Flight' : '请求中' }}</option>
         </select>
 
-        <Button variant="outline" size="sm" class="h-8" :disabled="loading" @click="loadLogs()">
+        <Button
+          variant="outline"
+          size="sm"
+          class="h-8"
+          :aria-label="isEn ? 'Refresh activity' : '刷新调用记录'"
+          :disabled="loading"
+          @click="loadLogs()"
+        >
           <RefreshCw :class="['size-3.5', loading && 'animate-spin']" />
         </Button>
       </div>

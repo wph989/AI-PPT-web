@@ -26,7 +26,7 @@
             <p class="mt-2 mb-5 text-sm leading-6 text-muted-foreground">
               {{
                 isEn
-                  ? 'Ask a question or describe a presentation. I’ll check the plan with you before making slides.'
+                  ? 'Ask a question or describe a presentation. I will check the plan with you before making slides.'
                   : '可以先问问题，也可以说说想做的 PPT。我会先和你确认方案，再开始制作。'
               }}
             </p>

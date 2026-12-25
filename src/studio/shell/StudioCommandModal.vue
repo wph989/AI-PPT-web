@@ -7,15 +7,16 @@
     @dismiss="store.state.commandOpen = false"
   >
     <div>
-      <h2 :id="titleId" class="sr-only">
+      <DialogTitle :id="titleId" tabindex="-1" class="sr-only">
         {{ isEn ? 'Command Palette' : '全局命令与跳转面板' }}
-      </h2>
+      </DialogTitle>
       <div class="studio-subhero-teal flex items-center gap-2.5 border-b border-border px-4 py-3.5">
         <Search class="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
         <input
           v-model="query"
           autofocus
           type="text"
+          :aria-label="isEn ? 'Search commands' : '搜索指令'"
           :placeholder="
             isEn
               ? 'Type a command or jump to workspace, models, knowledge…'
@@ -33,7 +34,10 @@
         </kbd>
       </div>
 
-      <div class="max-h-[360px] overflow-y-auto p-2 space-y-3">
+      <div
+        ref="results"
+        class="workspace-scroll-region max-h-[min(460px,60dvh)] space-y-3 overflow-y-auto p-2"
+      >
         <template v-if="groupedCommands.length">
           <div v-for="group in groupedCommands" :key="group.category" class="space-y-0.5">
             <div class="px-2.5 py-1 text-[11px] font-medium text-muted-foreground">
@@ -42,6 +46,7 @@
             <button
               v-for="cmd in group.items"
               :key="cmd.id"
+              :data-command-id="cmd.id"
               type="button"
               :class="[
                 'relative flex w-full cursor-pointer items-center justify-between gap-3 rounded-xl px-3 py-2 text-left text-[13px] transition-all',
@@ -50,6 +55,7 @@
                   : 'text-foreground/85 hover:bg-secondary/60',
               ]"
               @mouseenter="activeId = cmd.id"
+              @focus="activeId = cmd.id"
               @click="execute(cmd)"
             >
               <span
@@ -96,7 +102,8 @@
 </template>
 
 <script setup lang="ts">
-import { computed, ref, useId, watch, type Component } from 'vue'
+import { DialogTitle } from 'reka-ui'
+import { computed, nextTick, ref, useId, watch, type Component } from 'vue'
 import {
   Activity,
   BookOpen,
@@ -134,6 +141,7 @@ const titleId = useId()
 
 const query = ref('')
 const activeId = ref('')
+const results = ref<HTMLDivElement | null>(null)
 
 const allCommands = computed<CommandEntry[]>(() => {
   const navCat = isEn.value ? 'Workspace' : '工作空间跳转'
@@ -260,12 +268,17 @@ watch(
   }
 )
 
-function move(delta: number) {
+async function move(delta: number) {
   const list = filtered.value
   if (!list.length) return
   const idx = list.findIndex((c) => c.id === activeId.value)
   const next = (idx + delta + list.length) % list.length
   activeId.value = list[next]!.id
+  // 保持输入焦点，同时让方向键选中的结果留在视野内。
+  await nextTick()
+  results.value
+    ?.querySelector(`[data-command-id="${activeId.value}"]`)
+    ?.scrollIntoView({ block: 'nearest' })
 }
 
 function execute(cmd: CommandEntry) {

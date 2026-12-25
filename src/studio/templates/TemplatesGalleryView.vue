@@ -1,20 +1,20 @@
 <template>
   <div class="flex min-h-full flex-col">
     <!-- Tinted Sky-Amber Gallery Header -->
-    <header class="studio-subhero-sky border-b border-border px-6 py-5">
-      <div class="mx-auto flex max-w-[1440px] flex-wrap items-center justify-between gap-4">
+    <header class="studio-subhero-sky border-b border-border py-[var(--workspace-top)]">
+      <div class="workspace-frame flex flex-wrap items-center justify-between gap-4">
         <div class="stagger-in space-y-1" style="--stagger: 0">
           <div class="flex items-center gap-2.5">
-            <h1 class="text-[19px] font-semibold tracking-tight text-foreground">
-              {{ isEn ? 'Master Template Gallery' : '精品 16:9 版式模板画廊' }}
+            <h1 class="workspace-title">
+              {{ isEn ? 'Template Gallery' : '模板画廊' }}
             </h1>
-            <CapabilityBadge tone="sky">16:9 Master Layouts</CapabilityBadge>
+            <CapabilityBadge tone="sky">16:9</CapabilityBadge>
           </div>
           <p class="text-[12.5px] text-muted-foreground">
             {{
               isEn
                 ? 'Select a structured master layout and color palette to anchor your AI deck generation.'
-                : '精选高对比度商业母版与视觉网格，一键挂载至 AI 起稿舱生成成套幻灯片。'
+                : '预览模板的版式和配色，选用后可带入 AI 起稿。'
             }}
           </p>
         </div>
@@ -26,6 +26,7 @@
             />
             <input
               v-model="query"
+              :aria-label="isEn ? 'Search templates' : '搜索模板'"
               type="search"
               :placeholder="isEn ? 'Search templates or style…' : '搜索模板名称、用途或风格…'"
               class="h-8.5 w-full rounded-xl border border-border bg-card/95 pl-8 pr-3 text-[12.5px] text-foreground shadow-2xs outline-none transition-all focus:border-sky-600 focus:ring-3 focus:ring-sky-500/12"
@@ -47,7 +48,7 @@
 
       <!-- Quick Style Filter Chips -->
       <div
-        class="stagger-in mx-auto mt-3.5 flex max-w-[1440px] flex-wrap items-center gap-1.5"
+        class="workspace-frame stagger-in mt-4 flex flex-wrap items-center gap-1.5"
         style="--stagger: 2"
       >
         <button
@@ -60,6 +61,7 @@
               ? 'border-sky-700 bg-sky-700 text-white shadow-2xs dark:border-sky-400 dark:bg-sky-400 dark:text-slate-950'
               : 'border-slate-900/[0.08] bg-white/80 text-muted-foreground hover:border-sky-600/35 hover:bg-white hover:text-foreground dark:border-white/[0.1] dark:bg-white/[0.05]',
           ]"
+          :aria-pressed="activeStyleChip === pill.value"
           @click="applyStyleChip(pill.value)"
         >
           <span>{{ pill.label }}</span>
@@ -67,24 +69,32 @@
       </div>
     </header>
 
-    <div class="mx-auto w-full max-w-[1440px] flex-1 px-6 py-6 space-y-5">
+    <div class="workspace-frame flex-1 space-y-5 py-[var(--workspace-top)]">
       <Alert v-if="errorMsg" tone="error" class="my-0">{{ errorMsg }}</Alert>
       <Alert v-if="noticeMsg" tone="info" class="my-0">{{ noticeMsg }}</Alert>
 
       <div
         v-if="loading && !templates.length"
-        class="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4"
+        class="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-4"
       >
         <Skeleton v-for="i in 4" :key="i" class="aspect-video w-full rounded-2xl" />
       </div>
 
       <div
         v-else-if="!templates.length"
-        class="flex flex-col items-center justify-center rounded-2xl border border-dashed border-border bg-secondary/30 py-16 text-center"
+        class="catalog-empty flex flex-col items-center justify-center px-6 py-8 text-center"
       >
         <LayoutTemplate class="size-7 text-sky-600 dark:text-sky-400" />
         <p class="mt-2.5 text-[13.5px] font-medium text-foreground">
-          {{ isEn ? 'No templates found.' : '暂无匹配的演示模板' }}
+          {{
+            query.trim()
+              ? isEn
+                ? 'No matching templates'
+                : '没有匹配的演示模板'
+              : isEn
+                ? 'No published templates'
+                : '暂无演示模板'
+          }}
         </p>
         <div class="mt-3 flex items-center gap-2">
           <button
@@ -95,14 +105,14 @@
           >
             {{ isEn ? 'Clear filters' : '清空筛选条件' }}
           </button>
-          <Button v-if="session.me" size="sm" @click="openImportModal()">
+          <Button v-else-if="session.me" size="sm" @click="openImportModal()">
             <Plus class="size-3.5" />
             {{ isEn ? 'Upload PPTX' : '导入第一套母版' }}
           </Button>
         </div>
       </div>
 
-      <div v-else class="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
+      <div v-else class="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-4">
         <article
           v-for="(tpl, idx) in templates"
           :key="tpl.id"
@@ -133,7 +143,7 @@
             </div>
 
             <div
-              class="absolute inset-0 flex items-center justify-center gap-2 bg-slate-950/36 opacity-0 backdrop-blur-[2px] transition-opacity duration-220 group-hover:opacity-100"
+              class="absolute inset-0 flex items-center justify-center gap-2 bg-slate-950/36 opacity-0 backdrop-blur-[2px] transition-opacity duration-220 group-hover:opacity-100 group-focus-within:opacity-100"
             >
               <button
                 v-if="tpl.publishedVersionId"
@@ -155,11 +165,12 @@
             </div>
           </div>
 
-          <div class="flex items-center justify-between gap-2 px-3.5 py-3">
+          <div class="flex items-start justify-between gap-2 px-3.5 py-3">
             <div class="min-w-0">
               <button
                 type="button"
-                class="cursor-pointer truncate text-left text-[13.5px] font-semibold text-foreground hover:text-sky-700 dark:hover:text-sky-300"
+                class="block max-w-full cursor-pointer truncate text-left text-[13.5px] font-semibold text-foreground hover:text-sky-700 dark:hover:text-sky-300"
+                :title="tpl.name"
                 @click="openInspectModal(tpl)"
               >
                 {{ tpl.name }}
@@ -169,7 +180,11 @@
                 {{ tpl.catalogMetadata?.purpose || '16:9' }}
               </div>
             </div>
-            <CapabilityBadge :tone="tpl.status === 'published' ? 'emerald' : 'zinc'" dot>
+            <CapabilityBadge
+              class="mt-0.5 shrink-0"
+              :tone="tpl.status === 'published' ? 'emerald' : 'zinc'"
+              dot
+            >
               {{
                 tpl.status === 'published'
                   ? isEn
@@ -231,15 +246,16 @@
       :open="importOpen"
       :title="isEn ? 'Import 16:9 PPTX Master Template' : '导入 16:9 PPTX 版式母版'"
       show-close
-      class="max-w-[460px]"
+      class="max-w-[480px]"
       @dismiss="importOpen = false"
     >
       <form class="space-y-3.5 pt-1" @submit.prevent="submitImportTemplate">
         <div class="space-y-1">
-          <label class="text-[12px] font-medium text-foreground">
+          <label :for="`${formId}-name`" class="text-[12px] font-medium text-foreground">
             {{ isEn ? 'Template Name' : '模板名称' }}
           </label>
           <Input
+            :id="`${formId}-name`"
             v-model="importDraft.name"
             autofocus
             required
@@ -250,20 +266,22 @@
 
         <div class="grid grid-cols-2 gap-3">
           <div class="space-y-1">
-            <label class="text-[12px] font-medium text-foreground">
+            <label :for="`${formId}-purpose`" class="text-[12px] font-medium text-foreground">
               {{ isEn ? 'Scenario / Purpose' : '适用场景' }}
             </label>
             <Input
+              :id="`${formId}-purpose`"
               v-model="importDraft.purpose"
               maxlength="60"
               :placeholder="isEn ? 'Pitch / Executive' : '战略汇报 / 商业路演'"
             />
           </div>
           <div class="space-y-1">
-            <label class="text-[12px] font-medium text-foreground">
+            <label :for="`${formId}-style`" class="text-[12px] font-medium text-foreground">
               {{ isEn ? 'Visual Style' : '视觉风格' }}
             </label>
             <Input
+              :id="`${formId}-style`"
               v-model="importDraft.style"
               maxlength="60"
               :placeholder="isEn ? 'Clean Editorial' : '极简商务 / 科技流光'"
@@ -272,14 +290,15 @@
         </div>
 
         <div class="space-y-1">
-          <label class="text-[12px] font-medium text-foreground">
+          <label :for="`${formId}-file`" class="text-[12px] font-medium text-foreground">
             {{ isEn ? 'PPTX File' : '选择本地 .pptx 母版文件' }}
           </label>
           <input
+            :id="`${formId}-file`"
             type="file"
             accept=".pptx"
             required
-            class="block w-full text-[12px] text-muted-foreground file:mr-3 file:cursor-pointer file:rounded-lg file:border-0 file:bg-secondary file:px-3 file:py-1.5 file:text-[12px] file:font-medium file:text-foreground hover:file:bg-accent"
+            class="block w-full cursor-pointer rounded-lg border border-border bg-secondary/35 p-2 text-xs text-muted-foreground file:mr-3 file:cursor-pointer file:rounded-md file:border-0 file:bg-card file:px-3 file:py-1.5 file:text-xs file:font-medium file:text-foreground hover:file:bg-accent"
             @change="onPickTemplateFile"
           />
         </div>
@@ -327,16 +346,32 @@
           @submit.prevent="saveCatalogMeta()"
         >
           <div class="space-y-1">
-            <label class="text-[11.5px] font-medium text-muted-foreground">
+            <label
+              :for="`${formId}-catalog-purpose`"
+              class="text-[11.5px] font-medium text-muted-foreground"
+            >
               {{ isEn ? 'Scenario' : '适用用途' }}
             </label>
-            <Input v-model="metaDraft.purpose" size="sm" maxlength="60" />
+            <Input
+              :id="`${formId}-catalog-purpose`"
+              v-model="metaDraft.purpose"
+              size="sm"
+              maxlength="60"
+            />
           </div>
           <div class="space-y-1">
-            <label class="text-[11.5px] font-medium text-muted-foreground">
+            <label
+              :for="`${formId}-catalog-style`"
+              class="text-[11.5px] font-medium text-muted-foreground"
+            >
               {{ isEn ? 'Style' : '设计风格' }}
             </label>
-            <Input v-model="metaDraft.style" size="sm" maxlength="60" />
+            <Input
+              :id="`${formId}-catalog-style`"
+              v-model="metaDraft.style"
+              size="sm"
+              maxlength="60"
+            />
           </div>
           <div class="flex items-end justify-end gap-1.5">
             <Button size="sm" variant="outline" type="submit" :disabled="savingMeta">
@@ -396,7 +431,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed, onMounted, reactive, ref, watch } from 'vue'
+import { computed, onMounted, reactive, ref, useId, watch } from 'vue'
 import { LayoutTemplate, Plus, Search, Sliders, Sparkles, Trash2, Upload } from '@lucide/vue'
 import type { Accepted, Task, Template, TemplateList } from '@aippt/protocol/types'
 import Alert from '@/components/ui/Alert.vue'
@@ -418,6 +453,7 @@ import { vSpotlight } from '../directives/v-spotlight'
 import { useStudioStore } from '../state/studio-store'
 
 const store = useStudioStore()
+const formId = useId()
 const session = useSession()
 const { activeScope } = useWorkspaceScope()
 const { locale } = useLocale()

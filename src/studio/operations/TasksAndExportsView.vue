@@ -2,86 +2,93 @@
   <div class="flex min-h-full flex-col">
     <!-- Tinted Telemetry Header -->
     <header
-      class="studio-subhero-indigo sticky top-0 z-20 flex min-h-14 flex-wrap items-center justify-between gap-3 border-b border-border px-6 py-3 backdrop-blur-md"
+      class="studio-subhero-indigo workspace-sticky-header sticky top-0 z-20 border-b border-border"
     >
-      <div class="flex flex-wrap items-center gap-3">
-        <h1 class="text-[16.5px] font-semibold tracking-tight text-foreground">
-          {{
-            mode === 'downloads'
-              ? isEn
-                ? 'Published PPTX Exports'
-                : 'PPTX 导出与下载中心'
-              : isEn
-                ? 'Tasks & Scheduled Automations'
-                : '后台任务队列与定时自动化'
-          }}
-        </h1>
+      <div class="workspace-frame flex min-h-16 flex-wrap items-center justify-between gap-3 py-3">
+        <div class="flex flex-wrap items-center gap-3">
+          <h1 class="workspace-title">
+            {{
+              mode === 'downloads'
+                ? isEn
+                  ? 'PPTX Exports'
+                  : 'PPTX 导出中心'
+                : isEn
+                  ? 'Tasks & Schedules'
+                  : '任务与定时'
+            }}
+          </h1>
 
-        <div
-          v-if="mode === 'tasks'"
-          class="inline-flex items-center rounded-xl border border-border bg-white/80 p-0.5 shadow-2xs dark:bg-white/[0.06]"
-        >
-          <button
-            type="button"
-            :class="[
-              'h-7 cursor-pointer rounded-lg px-2.5 text-[12px] font-medium transition-all',
-              subTab === 'queue'
-                ? 'bg-teal-700 text-white shadow-2xs dark:bg-teal-400 dark:text-slate-950'
-                : 'text-muted-foreground hover:text-foreground',
-            ]"
-            @click="subTab = 'queue'"
+          <div
+            v-if="mode === 'tasks'"
+            class="inline-flex items-center rounded-xl border border-border bg-white/80 p-0.5 shadow-2xs dark:bg-white/[0.06]"
           >
-            {{ isEn ? 'Task Queue' : '任务队列' }}
-          </button>
-          <button
-            type="button"
-            :class="[
-              'h-7 cursor-pointer rounded-lg px-2.5 text-[12px] font-medium transition-all',
-              subTab === 'schedules'
-                ? 'bg-teal-700 text-white shadow-2xs dark:bg-teal-400 dark:text-slate-950'
-                : 'text-muted-foreground hover:text-foreground',
-            ]"
-            @click="subTab = 'schedules'"
-          >
-            {{ isEn ? 'Schedules' : '定时规则' }}
-          </button>
+            <button
+              type="button"
+              :class="[
+                'h-7 cursor-pointer rounded-lg px-2.5 text-[12px] font-medium transition-all',
+                store.state.taskSubTab === 'queue'
+                  ? 'bg-teal-700 text-white shadow-2xs dark:bg-teal-400 dark:text-slate-950'
+                  : 'text-muted-foreground hover:text-foreground',
+              ]"
+              :aria-pressed="store.state.taskSubTab === 'queue'"
+              @click="store.setTaskSubTab('queue')"
+            >
+              {{ isEn ? 'Task Queue' : '任务队列' }}
+            </button>
+            <button
+              type="button"
+              :class="[
+                'h-7 cursor-pointer rounded-lg px-2.5 text-[12px] font-medium transition-all',
+                store.state.taskSubTab === 'schedules'
+                  ? 'bg-teal-700 text-white shadow-2xs dark:bg-teal-400 dark:text-slate-950'
+                  : 'text-muted-foreground hover:text-foreground',
+              ]"
+              :aria-pressed="store.state.taskSubTab === 'schedules'"
+              @click="store.setTaskSubTab('schedules')"
+            >
+              {{ isEn ? 'Schedules' : '定时规则' }}
+            </button>
+          </div>
         </div>
-      </div>
 
-      <div class="flex items-center gap-2">
-        <Button
-          v-if="mode === 'tasks' && subTab === 'schedules' && session.me"
-          size="sm"
-          class="h-8 text-[12px]"
-          @click="openCreateSchedule()"
-        >
-          <Plus class="size-3.5" />
-          {{ isEn ? 'New Schedule' : '新建定时规则' }}
-        </Button>
+        <div class="flex items-center gap-2">
+          <Button
+            v-if="mode === 'tasks' && store.state.taskSubTab === 'schedules' && session.me"
+            size="sm"
+            class="h-8 text-[12px]"
+            @click="openCreateSchedule()"
+          >
+            <Plus class="size-3.5" />
+            {{ isEn ? 'New Schedule' : '新建定时规则' }}
+          </Button>
 
-        <Button variant="outline" size="sm" class="h-8" :disabled="loading" @click="reload()">
-          <RefreshCw :class="['size-3.5', loading && 'animate-spin']" />
-          {{ isEn ? 'Refresh' : '刷新状态' }}
-        </Button>
+          <Button variant="outline" size="sm" class="h-8" :disabled="loading" @click="reload()">
+            <RefreshCw :class="['size-3.5', loading && 'animate-spin']" />
+            {{ isEn ? 'Refresh' : '刷新状态' }}
+          </Button>
+        </div>
       </div>
     </header>
 
-    <div class="mx-auto w-full max-w-[1440px] flex-1 px-6 py-6 space-y-5">
+    <div class="workspace-frame flex-1 space-y-5 py-[var(--workspace-top)]">
       <Alert v-if="errorMsg" tone="error" class="my-0">{{ errorMsg }}</Alert>
       <Alert v-if="noticeMsg" tone="info" class="my-0">{{ noticeMsg }}</Alert>
 
-      <!-- Telemetry KPI Strip -->
-      <div class="grid grid-cols-2 gap-3 sm:grid-cols-4">
+      <!-- 关键摘要共用一行，给任务列表和下载记录留出首屏空间。 -->
+      <div
+        class="grid grid-cols-2 divide-x divide-border rounded-xl border border-border bg-card"
+        :class="mode === 'tasks' && 'sm:grid-cols-4'"
+      >
         <div
-          v-for="(kpi, idx) in kpiCards"
+          v-for="kpi in kpiCards"
           :key="kpi.label"
-          v-spotlight
-          :style="{ '--stagger': idx }"
-          class="stagger-in flex items-center justify-between rounded-2xl border border-border bg-card p-3.5 shadow-[var(--shadow-xs)]"
+          class="flex min-w-0 items-center justify-between gap-2 px-4 py-3"
         >
           <div>
             <div class="text-[11.5px] font-medium text-muted-foreground">{{ kpi.label }}</div>
-            <div class="mt-1 font-mono text-[20px] font-semibold tracking-tight text-foreground">
+            <div
+              class="mt-1 text-lg leading-tight font-semibold tracking-tight text-foreground tabular-nums"
+            >
               {{ kpi.value }}
             </div>
           </div>
@@ -94,77 +101,14 @@
       <Transition name="studio-pane" mode="out-in">
         <!-- 1. Published Exports View -->
         <div v-if="mode === 'downloads'" key="downloads" class="space-y-4">
-          <!-- Native OOXML Verified Export Pipeline Banner -->
-          <div
-            v-spotlight
-            class="grid grid-cols-1 gap-2.5 rounded-2xl border border-sky-600/20 bg-gradient-to-r from-sky-50/65 via-card to-teal-50/55 p-3.5 sm:grid-cols-3 dark:from-sky-950/25 dark:via-card dark:to-teal-950/20"
-          >
-            <div
-              class="flex items-center gap-2.5 rounded-xl border border-border/70 bg-card/85 px-3 py-2"
-            >
-              <span
-                class="grid size-7 shrink-0 place-items-center rounded-lg bg-sky-500/12 font-mono text-[11px] font-bold text-sky-700 dark:text-sky-300"
-              >
-                01
-              </span>
-              <div class="min-w-0">
-                <div class="text-[12px] font-semibold text-foreground">
-                  {{ isEn ? 'Frozen Snapshot' : '锁定保存快照版本' }}
-                </div>
-                <div class="truncate text-[11px] text-muted-foreground">
-                  {{ isEn ? 'Deterministic slide state' : '基于不可变历史快照生成，杜绝脏读' }}
-                </div>
-              </div>
-            </div>
-
-            <div
-              class="flex items-center gap-2.5 rounded-xl border border-border/70 bg-card/85 px-3 py-2"
-            >
-              <span
-                class="grid size-7 shrink-0 place-items-center rounded-lg bg-teal-500/12 font-mono text-[11px] font-bold text-teal-700 dark:text-teal-300"
-              >
-                02
-              </span>
-              <div class="min-w-0">
-                <div class="text-[12px] font-semibold text-foreground">
-                  {{ isEn ? 'Editable OOXML' : '原生可编辑矢量对象' }}
-                </div>
-                <div class="truncate text-[11px] text-muted-foreground">
-                  {{
-                    isEn ? 'Native shapes, tables & charts' : '保留原生文本框、形状、表格与图表数据'
-                  }}
-                </div>
-              </div>
-            </div>
-
-            <div
-              class="flex items-center gap-2.5 rounded-xl border border-border/70 bg-card/85 px-3 py-2"
-            >
-              <span
-                class="grid size-7 shrink-0 place-items-center rounded-lg bg-emerald-500/14 font-mono text-[11px] font-bold text-emerald-700 dark:text-emerald-300"
-              >
-                03
-              </span>
-              <div class="min-w-0">
-                <div class="text-[12px] font-semibold text-foreground">
-                  {{ isEn ? 'SHA-256 Verified' : 'SHA-256 完整性校验直链' }}
-                </div>
-                <div class="truncate text-[11px] text-muted-foreground">
-                  {{
-                    isEn ? 'Signed ticket byte verification' : '受控票据签名与字节级摘要双重核验'
-                  }}
-                </div>
-              </div>
-            </div>
-          </div>
-
-          <div v-if="exportsList.length" class="flex items-center justify-between gap-2">
+          <div v-if="exportsList.length" class="workspace-toolbar justify-between">
             <div class="relative w-72">
               <Search
                 class="pointer-events-none absolute left-3 top-1/2 size-3.5 -translate-y-1/2 text-muted-foreground"
               />
               <input
                 v-model="exportSearch"
+                :aria-label="isEn ? 'Filter exports' : '筛选导出记录'"
                 type="search"
                 :placeholder="
                   isEn ? 'Filter deck or .pptx filename…' : '筛选文稿标题或 .pptx 文件名…'
@@ -172,24 +116,34 @@
                 class="h-8.5 w-full rounded-xl border border-border bg-card pl-8.5 pr-3 text-[12.5px] text-foreground outline-none focus:border-teal-600"
               />
             </div>
-            <span class="text-[11.5px] text-muted-foreground">
-              {{
-                isEn
-                  ? 'All downloads verified via SHA-256'
-                  : '全部已发布文件均通过 SHA-256 哈希核验'
-              }}
-            </span>
           </div>
 
           <div
             v-if="!filteredExports.length && !loading"
-            class="flex flex-col items-center justify-center rounded-2xl border border-dashed border-border bg-secondary/30 py-16 text-center"
+            class="catalog-empty flex flex-col items-center justify-center px-6 py-8 text-center"
           >
             <Download class="size-7 text-sky-600 dark:text-sky-400" />
             <p class="mt-2.5 text-[13.5px] font-medium text-foreground">
-              {{ isEn ? 'No published PPTX exports yet.' : '暂无匹配的已发布 PPTX 导出记录' }}
+              {{
+                exportSearch.trim()
+                  ? isEn
+                    ? 'No matching exports'
+                    : '没有匹配的导出记录'
+                  : isEn
+                    ? 'No published PPTX exports yet'
+                    : '暂无已发布的 PPTX 导出记录'
+              }}
             </p>
-            <p class="mt-1 text-[12px] text-muted-foreground">
+            <Button
+              v-if="exportSearch.trim()"
+              size="sm"
+              variant="outline"
+              class="mt-3"
+              @click="exportSearch = ''"
+            >
+              {{ isEn ? 'Clear search' : '清除搜索' }}
+            </Button>
+            <p v-else class="mt-1 text-[12px] text-muted-foreground">
               {{
                 isEn
                   ? 'Open any presentation canvas to export native editable .pptx slides.'
@@ -204,7 +158,7 @@
                 <tr>
                   <th>{{ isEn ? 'Presentation / File' : '文稿与导出文件名' }}</th>
                   <th class="w-28">{{ isEn ? 'Version' : '快照版本' }}</th>
-                  <th class="w-32">{{ isEn ? 'Digest' : '校验指纹' }}</th>
+                  <th class="w-32">{{ isEn ? 'SHA-256' : 'SHA-256 校验值' }}</th>
                   <th class="w-24">{{ isEn ? 'Size' : '文件大小' }}</th>
                   <th class="w-40">{{ isEn ? 'Published' : '发布时间' }}</th>
                   <th class="w-44 text-right">{{ isEn ? 'Actions' : '操作' }}</th>
@@ -312,27 +266,21 @@
         </div>
 
         <!-- 2. Tasks Queue View -->
-        <div v-else-if="subTab === 'queue'" key="queue" class="space-y-4">
+        <div v-else-if="store.state.taskSubTab === 'queue'" key="queue" class="space-y-4">
           <!-- State Filter Pills -->
           <div class="flex flex-wrap items-center gap-1.5">
             <button
               v-for="pill in taskStatePills"
               :key="pill.value"
               type="button"
+              :aria-pressed="taskStateFilter === pill.value"
               :class="[
                 'inline-flex h-7 cursor-pointer items-center rounded-full border px-3 text-[11.5px] font-medium transition-all',
                 taskStateFilter === pill.value
                   ? 'border-teal-700 bg-teal-700 text-white shadow-2xs dark:border-teal-400 dark:bg-teal-400 dark:text-slate-950'
                   : 'border-border bg-card text-muted-foreground hover:text-foreground',
               ]"
-              @click="
-                () => {
-                  taskStateFilter = pill.value
-                  taskPageIndex = 0
-                  taskCursors.splice(0, taskCursors.length, null)
-                  reload()
-                }
-              "
+              @click="filterTasks(pill.value)"
             >
               {{ pill.label }}
             </button>
@@ -340,12 +288,29 @@
 
           <div
             v-if="!tasks.length && !loading"
-            class="flex flex-col items-center justify-center rounded-2xl border border-dashed border-border bg-secondary/30 py-16 text-center"
+            class="catalog-empty flex flex-col items-center justify-center px-6 py-8 text-center"
           >
             <Activity class="size-7 text-teal-600 dark:text-teal-400" />
             <p class="mt-2.5 text-[13.5px] font-medium text-foreground">
-              {{ isEn ? 'No background tasks recorded yet.' : '当前筛选下暂无后台异步任务记录' }}
+              {{
+                taskStateFilter
+                  ? isEn
+                    ? 'No tasks match this status'
+                    : '没有匹配该状态的任务'
+                  : isEn
+                    ? 'No background tasks yet'
+                    : '暂无后台任务'
+              }}
             </p>
+            <Button
+              v-if="taskStateFilter"
+              size="sm"
+              variant="outline"
+              class="mt-3"
+              @click="filterTasks('')"
+            >
+              {{ isEn ? 'Clear filter' : '清除筛选' }}
+            </Button>
           </div>
 
           <div v-else-if="tasks.length" class="data-table-frame">
@@ -412,7 +377,7 @@
                         {{ actionLabel(act) }}
                       </Button>
 
-                      <Button variant="ghost" size="xs" @click="openTaskSteps(t)">
+                      <Button variant="ghost" size="xs" @click="openTaskSteps(t, $event)">
                         {{ isEn ? 'Steps' : '步骤' }}
                       </Button>
 
@@ -516,6 +481,7 @@
                   <td class="text-right">
                     <div class="inline-flex justify-end">
                       <Switch
+                        :aria-label="(isEn ? 'Enable schedule ' : '启用定时规则 ') + s.name"
                         :model-value="s.enabled"
                         :disabled="savingSchedule"
                         @update:model-value="toggleScheduleEnabled(s, $event)"
@@ -543,14 +509,25 @@
     <!-- Task Execution Steps Inspector Modal -->
     <Dialog
       :open="!!inspectedTask"
-      :title="isEn ? 'Task Step Execution Timeline' : '后台任务步骤执行明细'"
+      :title="isEn ? 'Task execution steps' : '任务执行步骤'"
+      :trigger="stepsTrigger"
       show-close
       class="max-w-[540px]"
-      @dismiss="inspectedTask = null"
+      @dismiss="closeTaskSteps"
     >
       <div class="space-y-2.5 pt-1">
-        <div v-if="loadingSteps" class="py-8 text-center text-[12.5px] text-muted-foreground">
+        <div
+          v-if="loadingSteps"
+          role="status"
+          class="py-8 text-center text-[12.5px] text-muted-foreground"
+        >
           {{ isEn ? 'Loading steps…' : '正在加载任务步骤…' }}
+        </div>
+        <div v-else-if="stepsError && inspectedTask" class="space-y-2.5">
+          <Alert tone="error">{{ stepsError }}</Alert>
+          <Button variant="outline" size="sm" @click="loadTaskSteps(inspectedTask)">
+            {{ isEn ? 'Retry' : '重试' }}
+          </Button>
         </div>
         <div
           v-else-if="!taskSteps.length"
@@ -565,17 +542,42 @@
           class="flex items-center justify-between gap-3 rounded-xl border border-border bg-card p-3 text-[12.5px]"
         >
           <div class="min-w-0">
-            <div class="font-mono font-semibold text-foreground">{{ st.stepKey }}</div>
-            <div class="text-[11px] text-muted-foreground">
-              Epoch #{{ st.executionEpoch }}
-              <span v-if="st.waitReason"> · {{ st.waitReason }}</span>
+            <div class="text-sm font-semibold wrap-anywhere text-foreground">
+              {{
+                st.stepKey === 'execute' && inspectedTask
+                  ? capabilityLabel(inspectedTask.capability)
+                  : st.stepKey
+              }}
             </div>
+            <div class="mt-0.5 text-xs text-muted-foreground tabular-nums">
+              {{ isEn ? 'Execution round' : '执行轮次' }} {{ st.executionEpoch }} ·
+              {{ formatDateTime(st.updatedAt) }}
+            </div>
+            <p v-if="st.waitReason" class="mt-1 text-xs text-muted-foreground">
+              {{ taskStepWaitLabel(st.waitReason) }}
+            </p>
           </div>
           <CapabilityBadge
-            :tone="st.state === 'succeeded' ? 'emerald' : st.state === 'failed' ? 'rose' : 'teal'"
+            :tone="
+              st.state === 'succeeded'
+                ? 'emerald'
+                : st.state === 'failed'
+                  ? 'rose'
+                  : st.state === 'waiting'
+                    ? 'amber'
+                    : st.state === 'running'
+                      ? 'teal'
+                      : 'zinc'
+            "
             dot
           >
-            {{ st.state }}
+            {{
+              st.state === 'invalidated'
+                ? isEn
+                  ? 'Invalidated'
+                  : '已失效'
+                : taskStateLabels[st.state]
+            }}
           </CapabilityBadge>
         </div>
       </div>
@@ -586,15 +588,16 @@
       :open="createSchedOpen"
       :title="isEn ? 'Create Scheduled Automation' : '新建定时自动化规则'"
       show-close
-      class="max-w-[480px]"
+      class="max-w-[560px]"
       @dismiss="createSchedOpen = false"
     >
       <form class="space-y-3.5 pt-1" @submit.prevent="submitCreateSchedule">
         <div class="space-y-1">
-          <label class="text-[12px] font-medium text-foreground">
+          <label :for="`${scheduleId}-name`" class="text-[12px] font-medium text-foreground">
             {{ isEn ? 'Schedule Name' : '规则名称' }}
           </label>
           <Input
+            :id="`${scheduleId}-name`"
             v-model="schedDraft.name"
             autofocus
             required
@@ -603,44 +606,45 @@
           />
         </div>
 
-        <div class="grid grid-cols-2 gap-3">
-          <div class="space-y-1">
-            <label class="text-[12px] font-medium text-foreground">
-              {{ isEn ? 'Target Presentation' : '关联目标文稿' }}
-            </label>
-            <select
-              v-model="schedDraft.deckId"
-              required
-              class="h-9 w-full rounded-lg border border-input bg-card px-2.5 text-[12.5px] text-foreground outline-none"
-            >
-              <option value="" disabled>
-                {{ isEn ? 'Select deck…' : '选择关联文稿…' }}
-              </option>
-              <option v-for="d in availableDecks" :key="d.id" :value="d.id">
-                {{ d.title }}
-              </option>
-            </select>
-          </div>
+        <div class="space-y-1">
+          <label :for="`${scheduleId}-deck`" class="text-[12px] font-medium text-foreground">
+            {{ isEn ? 'Target Presentation' : '关联目标文稿' }}
+          </label>
+          <select
+            :id="`${scheduleId}-deck`"
+            v-model="schedDraft.deckId"
+            :title="scheduleDeckTitle"
+            required
+            class="h-9 w-full rounded-lg border border-input bg-card px-2.5 text-[12.5px] text-foreground"
+          >
+            <option value="" disabled>
+              {{ isEn ? 'Select deck…' : '选择关联文稿…' }}
+            </option>
+            <option v-for="d in availableDecks" :key="d.id" :value="d.id">
+              {{ d.title }}
+            </option>
+          </select>
+        </div>
 
-          <div class="space-y-1">
-            <label class="text-[12px] font-medium text-foreground">
-              {{ isEn ? 'Automation Type' : '执行能力' }}
-            </label>
-            <select
-              v-model="schedDraft.capability"
-              class="h-9 w-full rounded-lg border border-input bg-card px-2.5 text-[12.5px] text-foreground outline-none"
-            >
-              <option value="ppt.author">
-                {{ isEn ? 'AI Slide Refresh' : 'AI 内容更新生成' }}
-              </option>
-              <option value="quality.check">{{ isEn ? 'Quality Check' : '全稿质量审查' }}</option>
-            </select>
-          </div>
+        <div class="space-y-1">
+          <label :for="`${scheduleId}-capability`" class="text-[12px] font-medium text-foreground">
+            {{ isEn ? 'Automation Type' : '执行能力' }}
+          </label>
+          <select
+            :id="`${scheduleId}-capability`"
+            v-model="schedDraft.capability"
+            class="h-9 w-full rounded-lg border border-input bg-card px-2.5 text-[12.5px] text-foreground"
+          >
+            <option value="ppt.author">
+              {{ isEn ? 'AI Slide Refresh' : 'AI 更新文稿' }}
+            </option>
+            <option value="quality.check">{{ isEn ? 'Quality Check' : '全稿质量审查' }}</option>
+          </select>
         </div>
 
         <div class="space-y-1.5">
           <div class="flex items-center justify-between">
-            <label class="text-[12px] font-medium text-foreground">
+            <label :for="`${scheduleId}-cron`" class="text-[12px] font-medium text-foreground">
               {{ isEn ? 'Cron Schedule' : '触发周期 (Cron)' }}
             </label>
             <span class="font-mono text-[11px] text-muted-foreground">{{
@@ -652,6 +656,7 @@
               v-for="preset in cronPresets"
               :key="preset.cron"
               type="button"
+              :aria-pressed="schedDraft.cron === preset.cron"
               :class="[
                 'cursor-pointer rounded-full border px-2.5 py-0.5 text-[11px] font-medium transition-colors',
                 schedDraft.cron === preset.cron
@@ -663,14 +668,20 @@
               {{ preset.label }}
             </button>
           </div>
-          <Input v-model="schedDraft.cron" required placeholder="0 9 * * 1" />
+          <Input
+            :id="`${scheduleId}-cron`"
+            v-model="schedDraft.cron"
+            required
+            placeholder="0 9 * * 1"
+          />
         </div>
 
         <div v-if="schedDraft.capability === 'ppt.author'" class="space-y-1">
-          <label class="text-[12px] font-medium text-foreground">
+          <label :for="`${scheduleId}-prompt`" class="text-[12px] font-medium text-foreground">
             {{ isEn ? 'Instruction Prompt' : '定时生成指令' }}
           </label>
           <Input
+            :id="`${scheduleId}-prompt`"
             v-model="schedDraft.prompt"
             :placeholder="
               isEn ? 'Refresh metrics from latest sources…' : '基于最新启用的知识库资料更新数据页…'
@@ -695,7 +706,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed, onMounted, reactive, ref, watch } from 'vue'
+import { computed, onMounted, reactive, ref, useId, watch } from 'vue'
 import {
   Activity,
   CheckCircle2,
@@ -735,7 +746,12 @@ import CapabilityBadge from '../components/CapabilityBadge.vue'
 import PaginationBar from '../components/PaginationBar.vue'
 import { vSpotlight } from '../directives/v-spotlight'
 import { useStudioStore } from '../state/studio-store'
-import { taskCapabilityLabel, taskStateLabels } from '@/modules/tasks/task-labels'
+import {
+  taskCapabilityLabel,
+  taskStateLabels,
+  taskStepWaitLabel,
+} from '@/modules/tasks/task-labels'
+import { translate as translateTask } from '@/modules/tasks/messages'
 
 const props = defineProps<{
   mode: 'tasks' | 'downloads'
@@ -751,7 +767,6 @@ function scopeParam() {
   return activeScope.value === 'personal' ? {} : { workspaceId: activeScope.value }
 }
 
-const subTab = ref<'queue' | 'schedules'>('queue')
 const loading = ref(false)
 const errorMsg = ref('')
 const noticeMsg = ref('')
@@ -768,14 +783,18 @@ const controllingTaskId = ref<string | null>(null)
 
 // Task steps modal
 const inspectedTask = ref<Task | null>(null)
+const stepsTrigger = ref<HTMLElement | null>(null)
 const taskSteps = ref<TaskStep[]>([])
 const loadingSteps = ref(false)
+const stepsError = ref('')
+let stepsRequest = 0
 
 // Schedules state
 const schedules = ref<Schedule[]>([])
 const createSchedOpen = ref(false)
 const savingSchedule = ref(false)
 const availableDecks = ref<Deck[]>([])
+const scheduleId = useId()
 const schedDraft = reactive<{
   name: string
   deckId: string
@@ -791,6 +810,9 @@ const schedDraft = reactive<{
   timezone: Intl.DateTimeFormat().resolvedOptions().timeZone || 'Asia/Shanghai',
   prompt: '基于最新知识库文档同步更新关键经营指标页面',
 })
+const scheduleDeckTitle = computed(
+  () => availableDecks.value.find((deck) => deck.id === schedDraft.deckId)?.title
+)
 
 // Exports state
 const exportsList = ref<ExportDownloadItem[]>([])
@@ -833,22 +855,10 @@ const kpiCards = computed(() => {
         tone: 'border-sky-200 bg-sky-50 text-sky-700 dark:border-sky-500/30 dark:bg-sky-500/14 dark:text-sky-300',
       },
       {
-        label: isEn.value ? 'Ready Downloads' : '可立即下载',
+        label: isEn.value ? 'Downloadable on this page' : '本页可下载',
         value: exportsList.value.filter((i) => i.downloadEligible).length,
         icon: CheckCircle2,
         tone: 'border-emerald-200 bg-emerald-50 text-emerald-700 dark:border-emerald-500/30 dark:bg-emerald-500/14 dark:text-emerald-300',
-      },
-      {
-        label: isEn.value ? 'Format' : '交付标准',
-        value: 'OOXML',
-        icon: Activity,
-        tone: 'border-teal-200 bg-teal-50 text-teal-700 dark:border-teal-500/30 dark:bg-teal-500/14 dark:text-teal-300',
-      },
-      {
-        label: isEn.value ? 'Aspect Ratio' : '画布规格',
-        value: '16:9',
-        icon: Clock,
-        tone: 'border-amber-200 bg-amber-50 text-amber-700 dark:border-amber-500/30 dark:bg-amber-500/14 dark:text-amber-300',
       },
     ]
   }
@@ -895,6 +905,13 @@ function actionLabel(act: TaskAction): string {
     ? { pause: 'Pause', resume: 'Resume', cancel: 'Cancel', retry: 'Retry' }
     : { pause: '暂停', resume: '继续', cancel: '取消', retry: '重试' }
   return map[act] ?? act
+}
+
+function filterTasks(state: string) {
+  taskStateFilter.value = state
+  taskPageIndex.value = 0
+  taskCursors.splice(0, taskCursors.length, null)
+  void reload()
 }
 
 async function handleDownloadExport(item: ExportDownloadItem) {
@@ -950,20 +967,36 @@ async function sendTaskControl(task: Task, action: TaskAction) {
   }
 }
 
-async function openTaskSteps(task: Task) {
+function openTaskSteps(task: Task, event: MouseEvent) {
+  stepsTrigger.value = event.currentTarget instanceof HTMLElement ? event.currentTarget : null
   inspectedTask.value = task
+  void loadTaskSteps(task)
+}
+
+function closeTaskSteps() {
+  inspectedTask.value = null
+  stepsRequest += 1
+}
+
+async function loadTaskSteps(task: Task) {
+  // 只采纳当前弹窗的请求，关闭后返回的步骤不能覆盖下一项任务。
+  const request = ++stepsRequest
   loadingSteps.value = true
   taskSteps.value = []
+  stepsError.value = ''
   try {
     const res = await api.request<TaskStepList>(`/tasks/${task.id}/steps?limit=30`, {
       schema: 'TaskStepList',
       ...scopeParam(),
     })
-    taskSteps.value = res.data.items
+    if (request === stepsRequest) taskSteps.value = res.data.items
   } catch (failure) {
-    errorMsg.value = failure instanceof Error ? failure.message : '读取任务步骤失败'
+    if (request === stepsRequest) {
+      stepsError.value =
+        failure instanceof Error ? failure.message : translateTask('task.message.stepsReadFailed')
+    }
   } finally {
-    loadingSteps.value = false
+    if (request === stepsRequest) loadingSteps.value = false
   }
 }
 
@@ -1108,7 +1141,7 @@ async function reload() {
 }
 
 watch(
-  () => [props.mode, subTab.value, session.me?.user.id],
+  () => [props.mode, store.state.taskSubTab, session.me?.user.id],
   () => void reload()
 )
 

@@ -1,4 +1,5 @@
 import { computed, ref } from 'vue'
+import { currentLocale } from '../i18n'
 
 export type ThemeMode = 'light' | 'dark'
 
@@ -26,6 +27,11 @@ syncDocumentClass(currentTheme.value)
 
 export function useTheme() {
   const isDark = computed(() => currentTheme.value === 'dark')
+  const toggleLabel = computed(() => {
+    if (currentLocale() === 'en-US')
+      return isDark.value ? 'Switch to light mode' : 'Switch to dark mode'
+    return isDark.value ? '切换浅色模式' : '切换暗色模式'
+  })
 
   function applyTheme(next: ThemeMode) {
     currentTheme.value = next
@@ -95,6 +101,7 @@ export function useTheme() {
   return {
     theme: currentTheme,
     isDark,
+    toggleLabel,
     setTheme,
     toggleTheme,
   }

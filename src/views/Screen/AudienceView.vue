@@ -1,12 +1,16 @@
 <template>
-  <div class="audience-view">
+  <div ref="stage" class="audience-view">
     <ScreenSlideList
+      v-if="ready"
       :slideWidth="slideWidth"
       :slideHeight="slideHeight"
       :animationIndex="animationIndex"
       :turnSlideToId="turnSlideToId"
       :manualExitFullscreen="() => {}"
     />
+    <div v-else class="grid h-full place-items-center px-6 text-center text-sm text-white/80" role="status">
+      {{ locale === 'en-US' ? 'Waiting for the slide show…' : '等待放映窗口同步幻灯片…' }}
+    </div>
     <div class="writing-board-overlay" v-if="writingBoardVisible">
       <div
         class="writing-board-content"
@@ -31,15 +35,20 @@
 </template>
 
 <script lang="ts" setup>
-import { onMounted, onUnmounted, nextTick, ref } from 'vue'
+import { onMounted, onUnmounted, nextTick, ref, useTemplateRef } from 'vue'
 import type { Slide } from '@/types/slides'
 import { useSlidesStore } from '@/store'
+import { useLocale } from '@/modules/i18n'
+import { useAudienceChannel } from './audience-channel'
 import useExecPlay from './hooks/useExecPlay'
 import useSlideSize from './hooks/useSlideSize'
 import ScreenSlideList from './ScreenSlideList.vue'
 
 const slidesStore = useSlidesStore()
-const { slideWidth, slideHeight } = useSlideSize()
+const { locale } = useLocale()
+const ready = ref(false)
+const stage = useTemplateRef<HTMLElement>('stage')
+const { slideWidth, slideHeight } = useSlideSize(stage)
 const { execNext, execPrev, turnSlideToIndex, turnSlideToId, animationIndex, restoreAnimationState } = useExecPlay()
 
 // 画板覆盖层状态
@@ -53,12 +62,9 @@ const laserPenX = ref(0)
 const laserPenY = ref(0)
 
 // 建立接收频道，向主窗口请求当前状态，并处理同步指令
-const syncChannel = new BroadcastChannel('pptist-audience-sync')
+const syncChannel = new BroadcastChannel(useAudienceChannel())
 
 onMounted(() => {
-  syncChannel.postMessage({ type: 'REQUEST_STATE' })
-  syncChannel.postMessage({ type: 'REQUEST_WRITING_BOARD' })
-
   syncChannel.onmessage = ({ data }) => {
     const msg = data as {
       type: string
@@ -84,6 +90,7 @@ onMounted(() => {
       if (msg.viewportRatio !== undefined) slidesStore.setViewportRatio(msg.viewportRatio)
       if (msg.slides) slidesStore.setSlides(msg.slides)
       turnSlideToIndex(msg.slideIndex)
+      ready.value = true
       if (msg.animationIndex !== undefined) {
         animationIndex.value = msg.animationIndex
         // 等待 DOM 渲染完成后，补齐已执行过的退场动画 CSS 终态
@@ -111,6 +118,8 @@ onMounted(() => {
       window.close()
     }
   }
+  syncChannel.postMessage({ type: 'REQUEST_STATE' })
+  syncChannel.postMessage({ type: 'REQUEST_WRITING_BOARD' })
 })
 
 onUnmounted(() => {
