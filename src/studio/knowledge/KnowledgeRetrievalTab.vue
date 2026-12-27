@@ -120,7 +120,7 @@
                 ? 'Enter a factual question or metric query…'
                 : '输入需要核验的业务问题、核心指标或技术关键词…'
             "
-            class="h-9 w-full rounded-xl border border-border bg-secondary/30 pl-8.5 pr-3 text-[13px] text-foreground outline-none transition-all focus:border-teal-600 focus:bg-card"
+            class="h-9 w-full rounded-xl border border-border bg-secondary/30 pl-8.5 pr-3 text-[13px] text-foreground outline-none transition-all focus:border-blue-600 focus:bg-card"
           />
         </div>
         <Button
@@ -140,7 +140,7 @@
         class="grid grid-cols-3 gap-2 rounded-xl border border-border/80 bg-secondary/25 p-2.5 text-[11px]"
       >
         <div class="flex items-center gap-2 rounded-lg bg-card px-2.5 py-1.5">
-          <span class="size-2 rounded-full bg-teal-500" />
+          <span class="size-2 rounded-full bg-blue-500" />
           <span class="font-medium text-foreground">{{
             isEn ? 'BM25 + Dense Vector' : 'BM25 词法 + 稠密向量双路召回'
           }}</span>
@@ -181,7 +181,7 @@
             <span
               v-for="stg in hit.retrievalStages"
               :key="stg"
-              class="rounded border border-teal-600/20 bg-teal-500/8 px-1.5 py-0.5 font-mono text-[10px] text-teal-700 dark:text-teal-300"
+              class="rounded border border-blue-600/20 bg-blue-500/8 px-1.5 py-0.5 font-mono text-[10px] text-blue-700 dark:text-blue-300"
             >
               {{ stg }}
             </span>

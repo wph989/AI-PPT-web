@@ -635,6 +635,7 @@ async function installStudioFlagshipFixtures(page: Page, beforeTestResponse?: ()
           json: {
             user: { id: ownerId, displayName: '林知微' },
             csrfToken: 'studio-csrf',
+            menuIds: ['home', 'templates', 'knowledge', 'tasks', 'downloads'],
             personalActions: [
               'deck.read',
               'deck.create',
@@ -646,6 +647,7 @@ async function installStudioFlagshipFixtures(page: Page, beforeTestResponse?: ()
               'ai.use',
               'ai.read',
               'ai.manage',
+              'ai.test',
               'task.read',
               'source.read',
               'source.manage',
@@ -1047,7 +1049,7 @@ test('shows the outcome of provider and model tests separately from queue succes
   await page.keyboard.press('Control+,')
   const settings = page.getByRole('dialog', { name: /设置与 AI 模型中心|Studio Settings/i })
   const model = settings.getByRole('row').filter({ hasText: 'Claude Sonnet 4' })
-  await model.getByRole('button', { name: '测试', exact: true }).click()
+  await model.getByRole('button', { name: '测试模型能力：Claude Sonnet 4' }).click()
   await expect(settings.getByRole('alert')).toContainText('模型未返回有效文本')
   await expect(model).toContainText('测试失败')
   await expect(model).not.toContainText('测试通过')

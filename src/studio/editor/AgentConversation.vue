@@ -33,7 +33,7 @@
             <button
               v-for="item in suggestions"
               :key="item.text"
-              class="group flex w-full cursor-pointer items-center justify-between gap-3 border-b border-border py-3 text-left text-[13px] font-medium text-foreground hover:text-teal-700 dark:hover:text-teal-300"
+              class="group flex w-full cursor-pointer items-center justify-between gap-3 border-b border-border py-3 text-left text-[13px] font-medium text-foreground hover:text-blue-700 dark:hover:text-blue-300"
               type="button"
               @click="chooseSuggestion(item)"
             >
@@ -129,7 +129,7 @@
       >
         <LoaderCircle
           v-if="task?.state === 'running' || task?.state === 'queued'"
-          class="mr-1 size-3.5 shrink-0 text-teal-700 motion-safe:animate-spin dark:text-teal-300"
+          class="mr-1 size-3.5 shrink-0 text-blue-700 motion-safe:animate-spin dark:text-blue-300"
           aria-hidden="true"
         />
         <span class="min-w-0 flex-1 text-muted-foreground">{{ statusText }}</span>
@@ -163,7 +163,7 @@
         }}</Button>
       </div>
       <form
-        class="rounded-2xl border border-border bg-card p-2.5 transition-colors focus-within:border-teal-700 dark:focus-within:border-teal-300"
+        class="rounded-2xl border border-border bg-card p-2.5 transition-colors focus-within:border-blue-700 dark:focus-within:border-blue-300"
         @submit.prevent="submit"
         @keydown.stop
       >
@@ -264,7 +264,7 @@
                 :active="isSelected(option)"
                 :focusable="!locked"
                 :disabled="locked"
-                class="inline-flex min-h-8 max-w-full cursor-pointer items-center gap-1.5 rounded-lg border border-border px-2 py-1 text-left text-[13px] leading-5 hover:border-teal-600 hover:bg-secondary aria-pressed:border-teal-700 aria-pressed:bg-teal-50 aria-pressed:text-teal-900 dark:aria-pressed:bg-teal-950 dark:aria-pressed:text-teal-100 focus-visible:outline-2 focus-visible:outline-ring disabled:cursor-wait disabled:opacity-60"
+                class="inline-flex min-h-8 max-w-full cursor-pointer items-center gap-1.5 rounded-lg border border-border px-2 py-1 text-left text-[13px] leading-5 hover:border-blue-600 hover:bg-secondary aria-pressed:border-blue-700 aria-pressed:bg-blue-50 aria-pressed:text-blue-900 dark:aria-pressed:bg-blue-950 dark:aria-pressed:text-blue-100 focus-visible:outline-2 focus-visible:outline-ring disabled:cursor-wait disabled:opacity-60"
                 @click="chooseOption(option)"
               >
                 <Check v-if="isSelected(option)" class="size-3.5 shrink-0" aria-hidden="true" />
@@ -286,7 +286,7 @@
                 :aria-expanded="customMode"
                 :aria-description="customPreview"
                 :title="customPreview"
-                class="inline-flex min-h-8 max-w-full cursor-pointer items-center gap-1.5 rounded-lg px-2 py-1 text-[13px] font-medium text-teal-800 hover:bg-secondary focus-visible:outline-2 focus-visible:outline-ring disabled:opacity-60 dark:text-teal-200"
+                class="inline-flex min-h-8 max-w-full cursor-pointer items-center gap-1.5 rounded-lg px-2 py-1 text-[13px] font-medium text-blue-800 hover:bg-secondary focus-visible:outline-2 focus-visible:outline-ring disabled:opacity-60 dark:text-blue-200"
                 @click="openCustom"
               >
                 <Pencil class="size-3.5 shrink-0" aria-hidden="true" />
@@ -303,7 +303,7 @@
                 :aria-label="customTitle"
                 :aria-description="selectedDecision.message"
                 :placeholder="isEn ? 'Type your answer here…' : '在这里输入你的回答…'"
-                class="block max-h-24 min-h-14 w-full resize-none rounded-lg border border-border bg-secondary/35 px-2.5 py-1.5 text-sm leading-5 outline-none placeholder:text-muted-foreground focus:border-teal-700 dark:focus:border-teal-300"
+                class="block max-h-24 min-h-14 w-full resize-none rounded-lg border border-border bg-secondary/35 px-2.5 py-1.5 text-sm leading-5 outline-none placeholder:text-muted-foreground focus:border-blue-700 dark:focus:border-blue-300"
                 @keydown.esc="leaveCustom"
                 @keydown.enter="onEnter($event, finishCustom)"
               />
@@ -370,7 +370,7 @@
             type="submit"
             :aria-label="isEn ? 'Send message' : '发送消息'"
             :title="isEn ? 'Send (Enter)' : '发送（Enter）'"
-            class="inline-grid size-9 shrink-0 cursor-pointer place-items-center rounded-full bg-foreground text-background transition-colors hover:bg-teal-700 hover:text-white disabled:cursor-not-allowed disabled:bg-secondary disabled:text-muted-foreground"
+            class="inline-grid size-9 shrink-0 cursor-pointer place-items-center rounded-full bg-foreground text-background transition-colors hover:bg-blue-700 hover:text-white disabled:cursor-not-allowed disabled:bg-secondary disabled:text-muted-foreground"
             :disabled="locked || !draft.trim()"
           >
             <LoaderCircle

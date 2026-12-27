@@ -91,6 +91,13 @@
     <div class="workspace-scroll-region min-w-0 flex-1 space-y-4 overflow-y-auto p-5">
       <Alert v-if="errorMsg" tone="error" class="my-0">{{ errorMsg }}</Alert>
       <Alert v-if="noticeMsg" tone="info" class="my-0">{{ noticeMsg }}</Alert>
+      <Alert v-if="activeProvider && !canTestAi" tone="info" class="my-0">
+        {{
+          isEn
+            ? 'Model tests require both AI use and test permissions. Ask a workspace administrator to grant ai.use and ai.test.'
+            : '模型测试需要同时具备 AI 使用和测试权限（ai.use、ai.test），请管理员在当前工作区角色权限中开启。'
+        }}
+      </Alert>
       <Alert v-if="visibleTestFeedback" :tone="visibleTestFeedback.tone" class="my-0">
         <span class="font-medium">{{ visibleTestFeedback.name }}</span>
         <span class="ms-2">{{ visibleTestFeedback.text }}</span>
@@ -140,6 +147,17 @@
           </div>
 
           <div class="flex items-center gap-2">
+            <Button
+              variant="outline"
+              size="sm"
+              class="h-7.5 text-[12px]"
+              :disabled="!canManageActiveProvider"
+              @click="openEditProvider()"
+            >
+              <Pencil class="size-3.5" aria-hidden="true" />
+              {{ isEn ? 'Edit' : '编辑配置' }}
+            </Button>
+
             <label
               class="inline-flex cursor-pointer items-center gap-1.5 text-[12px] font-medium text-muted-foreground"
             >
@@ -148,7 +166,7 @@
               }}</span>
               <Switch
                 :model-value="activeProvider.enabled"
-                :disabled="savingProvider"
+                :disabled="savingProvider || !canManageActiveProvider"
                 @update:model-value="patchProvider({ enabled: $event })"
               />
             </label>
@@ -157,10 +175,23 @@
               variant="outline"
               size="sm"
               class="h-7.5 text-[12px]"
-              :disabled="testingProvider || activeProvider.protocol === 'rerank_http'"
+              :disabled="
+                !canTestAi || !!currentTest?.pending || activeProvider.protocol === 'rerank_http'
+              "
+              :title="
+                !canTestAi
+                  ? isEn
+                    ? 'Requires ai.use and ai.test permissions'
+                    : '需要 ai.use 和 ai.test 权限'
+                  : activeProvider.protocol === 'rerank_http'
+                    ? isEn
+                      ? 'Connection test is not available for this protocol'
+                      : '此协议不支持服务商级连通测试'
+                    : undefined
+              "
               @click="testConnection()"
             >
-              <Zap class="size-3.5 text-teal-600 dark:text-teal-400" aria-hidden="true" />
+              <Zap class="size-3.5 text-blue-600 dark:text-blue-400" aria-hidden="true" />
               {{
                 testingProvider
                   ? isEn
@@ -178,6 +209,7 @@
               class="h-7.5 px-2 text-[12px] text-destructive hover:bg-destructive/10"
               :aria-label="isEn ? 'Delete provider' : '删除服务商'"
               :title="isEn ? 'Delete provider' : '删除服务商'"
+              :disabled="!canManageActiveProvider"
               @click="deleteActiveProvider()"
             >
               <Trash2 class="size-3.5" aria-hidden="true" />
@@ -218,7 +250,7 @@
                 size="sm"
                 type="submit"
                 class="shrink-0"
-                :disabled="savingProvider || !apiKeyDraft.trim()"
+                :disabled="savingProvider || !canManageActiveProvider || !apiKeyDraft.trim()"
               >
                 {{ isEn ? 'Save' : '保存' }}
               </Button>
@@ -261,6 +293,7 @@
                 class="shrink-0"
                 :disabled="
                   savingProvider ||
+                  !canManageActiveProvider ||
                   !baseUrlDraft.trim() ||
                   baseUrlDraft.trim() === activeProvider?.baseUrl
                 "
@@ -462,9 +495,20 @@
                     <div class="inline-flex items-center justify-end gap-1">
                       <button
                         type="button"
-                        :title="isEn ? 'Test model capability' : '测试该模型连通性'"
-                        :disabled="!!testingModelId"
-                        class="inline-flex h-7 shrink-0 cursor-pointer items-center justify-center rounded-md px-2 text-[11.5px] whitespace-nowrap font-medium text-muted-foreground transition-colors hover:bg-teal-500/10 hover:text-teal-700 disabled:opacity-45 dark:hover:text-teal-300"
+                        :aria-label="
+                          (isEn ? 'Test capabilities for ' : '测试模型能力：') + m.displayName
+                        "
+                        :disabled="!canTestAi || !!currentTest?.pending"
+                        :title="
+                          canTestAi
+                            ? isEn
+                              ? `Test capabilities for ${m.displayName}`
+                              : `测试模型能力：${m.displayName}`
+                            : isEn
+                              ? 'Requires ai.use and ai.test permissions'
+                              : '需要 ai.use 和 ai.test 权限'
+                        "
+                        class="inline-flex h-7 shrink-0 cursor-pointer items-center justify-center rounded-md px-2 text-[11.5px] whitespace-nowrap font-medium text-muted-foreground transition-colors hover:bg-blue-500/10 hover:text-blue-700 disabled:opacity-45 dark:hover:text-blue-300"
                         @click="testConnection(m)"
                       >
                         {{
@@ -558,6 +602,16 @@
         </Button>
       </div>
     </div>
+
+    <ProviderEditDialog
+      :open="editProviderOpen"
+      :provider="activeProvider"
+      :saving="savingProvider"
+      :is-en="isEn"
+      :protocol-name="activeProvider ? protocolName(activeProvider.protocol) : ''"
+      @dismiss="editProviderOpen = false"
+      @save="submitEditProvider"
+    />
 
     <!-- Create Provider Clean Modal -->
     <Dialog
@@ -737,7 +791,7 @@
 
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref, useId, watch } from 'vue'
-import { Cpu, DownloadCloud, Plus, Search, Trash2, Zap } from '@lucide/vue'
+import { Cpu, DownloadCloud, Pencil, Plus, Search, Trash2, Zap } from '@lucide/vue'
 import type {
   Accepted,
   AiModel,
@@ -764,6 +818,8 @@ import {
   testCapabilityOf,
 } from '@/modules/settings/ai-model-kinds'
 import { api } from '@/modules/shared/api'
+import { useAiAccess } from '@/modules/settings/ai-access'
+import { useSession } from '@/modules/identity/session'
 import { useWorkspaceScope } from '@/modules/shell/workspace-scope'
 import { lastTestText } from '@/modules/settings/ai-labels'
 import { aiTestFeedback, aiTestResult } from '@/modules/settings/ai-test-feedback'
@@ -771,13 +827,21 @@ import { settledTaskStates } from '@/modules/tasks/task-labels'
 import CapabilityBadge from '../components/CapabilityBadge.vue'
 import PaginationBar from '../components/PaginationBar.vue'
 import { vSpotlight } from '../directives/v-spotlight'
+import ProviderEditDialog from './ProviderEditDialog.vue'
 import RemoteCatalogModal from './RemoteCatalogModal.vue'
 
 const { activeScope } = useWorkspaceScope()
+const session = useSession()
 const { locale } = useLocale()
 const isEn = computed(() => locale.value === 'en-US')
 const formId = useId()
 const workspaceId = computed(() => (activeScope.value === 'personal' ? null : activeScope.value))
+const scopeActions = computed(() =>
+  workspaceId.value
+    ? (session.workspaces.find((workspace) => workspace.id === workspaceId.value)?.actions ?? [])
+    : (session.me?.personalActions ?? [])
+)
+const aiAccess = useAiAccess(() => scopeActions.value)
 
 const providers = ref<AiProvider[]>([])
 const loadingProviders = ref(false)
@@ -825,6 +889,7 @@ const togglingModelId = ref<string | null>(null)
 
 // Sub-modals
 const createProviderOpen = ref(false)
+const editProviderOpen = ref(false)
 const manualModelOpen = ref(false)
 const savingModel = ref(false)
 const catalogOpen = ref(false)
@@ -836,7 +901,6 @@ const newProvider = ref({
   baseUrl: 'https://api.openai.com/v1',
   apiKey: '',
 })
-
 const manualDraft = ref({
   modelKey: '',
   displayName: '',
@@ -861,6 +925,11 @@ const filteredProviders = computed(() => {
 const activeProvider = computed(
   () => providers.value.find((p) => p.id === selectedProviderId.value) ?? null
 )
+const canManageActiveProvider = computed(() => {
+  const provider = activeProvider.value
+  return !!provider && aiAccess.manages(provider)
+})
+const canTestAi = aiAccess.canTest
 
 const endpointPreview = computed(() =>
   activeProvider.value
@@ -886,11 +955,13 @@ watch(
   { flush: 'sync' }
 )
 
-watch(activeProvider, (p) => {
+watch(activeProvider, (p, previous) => {
   apiKeyDraft.value = ''
   baseUrlDraft.value = p?.baseUrl ?? ''
-  errorMsg.value = ''
-  noticeMsg.value = ''
+  if (p?.id !== previous?.id) {
+    errorMsg.value = ''
+    noticeMsg.value = ''
+  }
   resetModelPages()
   if (p) void loadAllKeysForProvider(p.id)
 })
@@ -1031,9 +1102,9 @@ function resetModelPages() {
   void loadModels()
 }
 
-async function patchProvider(patch: AiProviderPatch, successText?: string) {
+async function patchProvider(patch: AiProviderPatch, successText?: string): Promise<boolean> {
   const target = activeProvider.value
-  if (!target || savingProvider.value) return
+  if (!target || savingProvider.value || !aiAccess.manages(target)) return false
   savingProvider.value = true
   errorMsg.value = ''
   noticeMsg.value = ''
@@ -1050,13 +1121,15 @@ async function patchProvider(patch: AiProviderPatch, successText?: string) {
       ...scopeParam(),
     })
     // 保存前发出的列表请求可能晚于 PATCH 返回，不能让旧修订重新占用当前面板。
-    if (!providers.value.some((p) => p.id === saved.data.id)) return
+    if (!providers.value.some((p) => p.id === saved.data.id)) return false
     ++providerRequest
     loadingProviders.value = false
     providers.value = providers.value.map((p) => (p.id === saved.data.id ? saved.data : p))
     if (successText && selectedProviderId.value === saved.data.id) noticeMsg.value = successText
+    return true
   } catch (failure) {
     errorMsg.value = failure instanceof Error ? failure.message : '保存服务商配置失败'
+    return false
   } finally {
     savingProvider.value = false
   }
@@ -1079,7 +1152,13 @@ function saveInlineUrl() {
 
 async function testConnection(model?: AiModel) {
   const provider = activeProvider.value
-  if (!provider || (model && model.providerId !== provider.id)) return
+  if (!provider || !aiAccess.canTest.value || (model && model.providerId !== provider.id)) {
+    if (provider && !aiAccess.canTest.value)
+      errorMsg.value = isEn.value
+        ? 'Model testing requires ai.use and ai.test permissions.'
+        : '模型测试需要 ai.use 和 ai.test 权限。'
+    return
+  }
   const id = crypto.randomUUID()
   const name = model?.displayName ?? provider.name
   const path = model ? `/ai/models/${model.id}` : `/ai/providers/${provider.id}`
@@ -1158,7 +1237,7 @@ async function testConnection(model?: AiModel) {
 
 async function deleteActiveProvider() {
   const target = activeProvider.value
-  if (!target) return
+  if (!target || !aiAccess.manages(target)) return
   try {
     const fresh = await api.request<AiProvider>(`/ai/providers/${target.id}`, {
       schema: 'AiProvider',
@@ -1185,6 +1264,22 @@ function openCreateProvider() {
     apiKey: '',
   }
   createProviderOpen.value = true
+}
+
+function openEditProvider() {
+  const provider = activeProvider.value
+  if (!provider || !aiAccess.manages(provider)) return
+  editProviderOpen.value = true
+}
+
+async function submitEditProvider(patch: AiProviderPatch) {
+  const provider = activeProvider.value
+  if (!provider || !aiAccess.manages(provider) || savingProvider.value) return
+  const saved = await patchProvider(
+    patch,
+    isEn.value ? 'Provider settings updated.' : '服务商配置已更新。'
+  )
+  if (saved) editProviderOpen.value = false
 }
 
 function onNewProtocolChange() {

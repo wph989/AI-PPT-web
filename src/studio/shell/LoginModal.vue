@@ -10,7 +10,7 @@
       <div class="studio-subhero-teal relative border-b border-border px-6 py-5 pr-12">
         <div class="flex items-center gap-3">
           <div
-            class="grid size-10 shrink-0 place-items-center rounded-2xl bg-gradient-to-br from-teal-600 to-sky-600 text-white shadow-[0_10px_24px_-6px_rgba(13,148,136,0.5)]"
+            class="grid size-10 shrink-0 place-items-center rounded-2xl bg-gradient-to-br from-blue-600 to-sky-600 text-white shadow-[0_10px_24px_-6px_rgba(13,148,136,0.5)]"
           >
             <Sparkles class="size-5" aria-hidden="true" />
           </div>
@@ -109,7 +109,7 @@
           :disabled="session.busy"
           @click="session.login()"
         >
-          <KeyRound class="size-3.5 text-teal-600 dark:text-teal-400" aria-hidden="true" />
+          <KeyRound class="size-3.5 text-blue-600 dark:text-blue-400" aria-hidden="true" />
           {{ isEn ? 'Continue with Organization SSO' : '使用组织 SSO 单点登录' }}
         </Button>
       </div>

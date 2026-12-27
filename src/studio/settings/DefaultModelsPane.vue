@@ -26,13 +26,13 @@
       <!-- Visual AI Routing & Auto-Failover Pipeline Banner -->
       <div
         v-spotlight
-        class="grid grid-cols-1 gap-2.5 rounded-2xl border border-teal-600/20 bg-gradient-to-r from-teal-50/65 via-card to-sky-50/55 p-3.5 sm:grid-cols-3 dark:from-teal-950/25 dark:via-card dark:to-sky-950/20"
+        class="grid grid-cols-1 gap-2.5 rounded-2xl border border-blue-600/20 bg-gradient-to-r from-blue-50/65 via-card to-sky-50/55 p-3.5 sm:grid-cols-3 dark:from-blue-950/25 dark:via-card dark:to-sky-950/20"
       >
         <div
           class="flex items-center gap-2.5 rounded-xl border border-border/70 bg-card/85 px-3 py-2"
         >
           <span
-            class="grid size-7 shrink-0 place-items-center rounded-lg bg-teal-500/12 font-mono text-[11px] font-bold text-teal-700 dark:text-teal-300"
+            class="grid size-7 shrink-0 place-items-center rounded-lg bg-blue-500/12 font-mono text-[11px] font-bold text-blue-700 dark:text-blue-300"
           >
             01
           </span>
@@ -96,7 +96,7 @@
           :key="feat.key"
           v-spotlight
           :style="{ '--stagger': Math.min(idx, 8) }"
-          class="stagger-in rounded-2xl border border-border bg-card p-4 shadow-[var(--shadow-xs)] transition-all hover:border-teal-600/35 hover:shadow-[var(--shadow-raised)]"
+          class="stagger-in rounded-2xl border border-border bg-card p-4 shadow-[var(--shadow-xs)] transition-all hover:border-blue-600/35 hover:shadow-[var(--shadow-raised)]"
         >
           <div class="flex flex-wrap items-start justify-between gap-3">
             <div class="space-y-0.5">
@@ -154,7 +154,7 @@
               <select
                 :id="`${routingId}-${feat.key}-primary`"
                 :value="primaryDraft[feat.key] ?? ''"
-                class="h-8.5 w-full rounded-xl border border-border bg-secondary/45 px-2.5 text-[12.5px] text-foreground outline-none transition-colors focus:border-teal-600 focus:bg-card"
+                class="h-8.5 w-full rounded-xl border border-border bg-secondary/45 px-2.5 text-[12.5px] text-foreground outline-none transition-colors focus:border-blue-600 focus:bg-card"
                 @change="primaryDraft[feat.key] = ($event.target as HTMLSelectElement).value"
               >
                 <option value="">{{ isEn ? '— Not assigned —' : '— 未指定首选模型 —' }}</option>
@@ -175,7 +175,7 @@
                 :id="`${routingId}-${feat.key}-fallback`"
                 :value="fallbackDraft[feat.key] ?? ''"
                 :disabled="!primaryDraft[feat.key]"
-                class="h-8.5 w-full rounded-xl border border-border bg-secondary/45 px-2.5 text-[12.5px] text-foreground outline-none transition-colors focus:border-teal-600 focus:bg-card disabled:opacity-50"
+                class="h-8.5 w-full rounded-xl border border-border bg-secondary/45 px-2.5 text-[12.5px] text-foreground outline-none transition-colors focus:border-blue-600 focus:bg-card disabled:opacity-50"
                 @change="fallbackDraft[feat.key] = ($event.target as HTMLSelectElement).value"
               >
                 <option value="">{{ isEn ? '— None —' : '— 不启用备选 —' }}</option>

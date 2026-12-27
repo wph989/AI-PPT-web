@@ -1,10 +1,10 @@
 <template>
   <div
     v-if="envelope"
-    class="rounded-2xl border border-teal-600/25 bg-teal-50/50 p-3 space-y-2.5 dark:bg-teal-950/25"
+    class="rounded-2xl border border-blue-600/25 bg-blue-50/50 p-3 space-y-2.5 dark:bg-blue-950/25"
   >
     <div class="flex items-center justify-between gap-2 text-[11.5px]">
-      <div class="flex items-center gap-1.5 font-semibold text-teal-900 dark:text-teal-200">
+      <div class="flex items-center gap-1.5 font-semibold text-blue-900 dark:text-blue-200">
         <RefreshCw v-if="busy || loading" class="size-3.5 animate-spin" />
         <span>{{ statusText }}</span>
       </div>

@@ -21,7 +21,7 @@
             v-model="titleDraft"
             autofocus
             maxlength="160"
-            class="h-7 w-64 rounded-lg border border-teal-600 bg-card px-2.5 text-[13px] font-medium text-foreground outline-none"
+            class="h-7 w-64 rounded-lg border border-blue-600 bg-card px-2.5 text-[13px] font-medium text-foreground outline-none"
             @blur="commitTitle()"
             @keydown.esc.prevent="editingTitle = false"
           />
@@ -71,7 +71,7 @@
         <button
           v-else-if="activeAgentTask && !isTaskFinished(activeAgentTask) && !copilotOpen"
           type="button"
-          class="hidden min-h-7 cursor-pointer items-center gap-1.5 rounded-md px-2 text-[11.5px] font-medium text-teal-800 hover:bg-white/70 lg:inline-flex dark:text-teal-200 dark:hover:bg-white/[0.06]"
+          class="hidden min-h-7 cursor-pointer items-center gap-1.5 rounded-md px-2 text-[11.5px] font-medium text-blue-800 hover:bg-white/70 lg:inline-flex dark:text-blue-200 dark:hover:bg-white/[0.06]"
           @click="openConversationTab()"
         >
           <RefreshCw
@@ -111,7 +111,7 @@
         </button>
         <span
           v-else-if="statusBanner"
-          class="hidden text-[11.5px] text-teal-700 lg:inline dark:text-teal-300"
+          class="hidden text-[11.5px] text-blue-700 lg:inline dark:text-blue-300"
         >
           {{ statusBanner }}
         </span>
@@ -122,11 +122,11 @@
           type="button"
           :aria-label="toggleLabel"
           :title="toggleLabel"
-          class="inline-flex size-8 cursor-pointer items-center justify-center rounded-lg border border-border bg-card/85 text-muted-foreground transition-all hover:border-teal-600/40 hover:text-foreground active:scale-95"
+          class="inline-flex size-8 cursor-pointer items-center justify-center rounded-lg border border-border bg-card/85 text-muted-foreground transition-all hover:border-blue-600/40 hover:text-foreground active:scale-95"
           @click="toggleTheme($event)"
         >
           <Sun v-if="isDark" class="size-3.5 text-amber-400" />
-          <Moon v-else class="size-3.5 text-teal-700" />
+          <Moon v-else class="size-3.5 text-blue-700" />
         </button>
 
         <Button
@@ -137,7 +137,7 @@
           :disabled="!pptistDoc || !hasSlides || importingCloud || replacingCanvas"
           @click="startSlideshow()"
         >
-          <Play class="size-3.5 text-teal-600 dark:text-teal-400" />
+          <Play class="size-3.5 text-blue-600 dark:text-blue-400" />
           {{ isEn ? 'Present' : '全屏放映' }}
         </Button>
 
@@ -149,7 +149,7 @@
           :disabled="importingCloud || !pptistDoc"
           @click="saveImportedPptxToCloud()"
         >
-          <CloudUpload class="size-3.5 text-teal-600 dark:text-teal-400" />
+          <CloudUpload class="size-3.5 text-blue-600 dark:text-blue-400" />
           {{
             importingCloud
               ? isEn
@@ -159,18 +159,6 @@
                 ? 'Sync to Cloud'
                 : '同步为云端文稿'
           }}
-        </Button>
-
-        <Button
-          v-if="!store.state.localDeck && store.state.deckId"
-          variant="outline"
-          size="sm"
-          class="h-8 text-[12px]"
-          :disabled="savingVersion || loadingWorkspace || !pptistDoc || replacingCanvas"
-          @click="saveCloudVersion(drawerTab === 'versions')"
-        >
-          <History class="size-3.5 text-sky-600 dark:text-sky-400" />
-          {{ savingVersion ? (isEn ? 'Saving…' : '保存中…') : isEn ? 'Save Version' : '保存快照' }}
         </Button>
 
         <Button
@@ -194,8 +182,8 @@
           :class="[
             'inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-lg px-2.5 text-[12px] font-medium transition-all active:scale-96',
             copilotOpen && rightMode === 'design'
-              ? 'border border-teal-600/45 bg-teal-500/12 text-teal-800 font-semibold dark:text-teal-200'
-              : 'border border-border bg-card text-foreground hover:border-teal-600/40',
+              ? 'border border-blue-600/45 bg-blue-500/12 text-blue-800 font-semibold dark:text-blue-200'
+              : 'border border-border bg-card text-foreground hover:border-blue-600/40',
           ]"
           @click="toggleRightMode('design')"
         >
@@ -209,7 +197,7 @@
             'inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-lg px-3 text-[12px] font-semibold transition-all active:scale-96',
             copilotOpen && rightMode === 'ai'
               ? 'btn-aurora'
-              : 'border border-border bg-card text-foreground hover:border-teal-600/40',
+              : 'border border-border bg-card text-foreground hover:border-blue-600/40',
           ]"
           @click="toggleRightMode('ai')"
         >
@@ -236,7 +224,7 @@
           v-if="loadingWorkspace"
           class="stage-dot-grid flex h-full flex-col items-center justify-center gap-2.5 text-[13px] text-muted-foreground"
         >
-          <RefreshCw class="size-5 animate-spin text-teal-600 dark:text-teal-400" />
+          <RefreshCw class="size-5 animate-spin text-blue-600 dark:text-blue-400" />
           <span>{{ isEn ? 'Loading presentation canvas…' : '正在加载 16:9 演示画布…' }}</span>
         </div>
         <div
@@ -276,33 +264,16 @@
       >
         <div class="border-b border-border px-3 pt-3 pb-2 space-y-2">
           <div class="flex items-center justify-between gap-2">
-            <div class="flex gap-1 rounded-lg bg-secondary/65 p-0.5">
-              <button
-                type="button"
-                class="inline-flex h-8 cursor-pointer items-center gap-2 rounded-md px-2.5 text-sm font-semibold transition-colors hover:text-foreground"
-                :class="
-                  rightMode === 'ai' ? 'bg-card text-foreground shadow-xs' : 'text-muted-foreground'
-                "
-                :aria-pressed="rightMode === 'ai'"
-                @click="rightMode = 'ai'"
-              >
-                <Sparkles class="size-4" aria-hidden="true" />
-                {{ isEn ? 'AI assistant' : 'AI 助手' }}
-              </button>
-              <button
-                type="button"
-                class="inline-flex h-8 cursor-pointer items-center gap-2 rounded-md px-2.5 text-sm font-semibold transition-colors hover:text-foreground"
-                :class="
-                  rightMode === 'design'
-                    ? 'bg-card text-foreground shadow-xs'
-                    : 'text-muted-foreground'
-                "
-                :aria-pressed="rightMode === 'design'"
-                @click="rightMode = 'design'"
-              >
-                <Palette class="size-4" aria-hidden="true" />
-                {{ isEn ? 'Design' : '版式与元素' }}
-              </button>
+            <div class="px-1 text-[12.5px] font-semibold text-foreground">
+              {{
+                rightMode === 'ai'
+                  ? isEn
+                    ? 'AI Studio'
+                    : 'AI 协作台'
+                  : isEn
+                    ? 'Design'
+                    : '版式与元素'
+              }}
             </div>
             <button
               type="button"
@@ -354,7 +325,7 @@
             class="flex items-center gap-2 rounded-lg bg-secondary/55 px-2.5 py-2"
           >
             <RefreshCw
-              class="size-3.5 shrink-0 text-teal-700 motion-safe:animate-spin dark:text-teal-300"
+              class="size-3.5 shrink-0 text-blue-700 motion-safe:animate-spin dark:text-blue-300"
               aria-hidden="true"
             />
             <div class="min-w-0 flex-1">
@@ -375,7 +346,7 @@
                 v-else-if="
                   activeAgentTask.progress.totalUnits && activeAgentTask.progress.totalUnits > 1
                 "
-                class="mt-1 block h-1 w-full accent-teal-700"
+                class="mt-1 block h-1 w-full accent-blue-700"
                 :max="activeAgentTask.progress.totalUnits"
                 :value="
                   Math.min(
@@ -444,7 +415,7 @@
 
           <div
             v-if="store.state.localDeck"
-            class="mx-3 mt-2.5 rounded-xl border border-teal-600/25 bg-teal-50/60 px-3 py-2 text-[11.5px] text-teal-900 dark:bg-teal-950/30 dark:text-teal-200"
+            class="mx-3 mt-2.5 rounded-xl border border-blue-600/25 bg-blue-50/60 px-3 py-2 text-[11.5px] text-blue-900 dark:bg-blue-950/30 dark:text-blue-200"
           >
             {{
               session.me
@@ -480,7 +451,7 @@
             <div
               v-for="prop in actionableProposals"
               :key="prop.id"
-              class="rounded-2xl border border-teal-600/30 bg-card p-3 space-y-2 shadow-2xs text-[12px]"
+              class="rounded-2xl border border-blue-600/30 bg-card p-3 space-y-2 shadow-2xs text-[12px]"
             >
               <div class="flex items-center justify-between gap-2">
                 <span class="font-semibold text-foreground">
@@ -593,7 +564,6 @@ import {
   ArrowLeft,
   CloudUpload,
   Download,
-  History,
   Moon,
   Palette,
   Pencil,

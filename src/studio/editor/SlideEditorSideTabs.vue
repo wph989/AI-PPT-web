@@ -120,7 +120,7 @@
         class="rounded-xl border border-border bg-card p-3 space-y-1.5 shadow-2xs"
       >
         <div class="flex items-center justify-between gap-2">
-          <span class="font-mono text-[11px] font-bold text-teal-700 dark:text-teal-300">
+          <span class="font-mono text-[11px] font-bold text-blue-700 dark:text-blue-300">
             P{{ String(idx + 1).padStart(2, '0') }}
           </span>
           <button
@@ -210,7 +210,7 @@
         </span>
         <button
           type="button"
-          class="cursor-pointer text-[11.5px] text-teal-700 hover:underline dark:text-teal-300"
+          class="cursor-pointer text-[11.5px] text-blue-700 hover:underline dark:text-blue-300"
           @click="$emit('refresh-review')"
         >
           {{ isEn ? 'Refresh' : '刷新' }}

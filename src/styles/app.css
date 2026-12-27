@@ -18,12 +18,12 @@
 }
 
 /*
- * 页序（PageCraft）流光玻璃与深海青蓝氛围设计系统（Chronicle / Gamma / Raycast / Linear 级质感）：
- * - 告别单调黑白灰：采用“冷瓷流光雾底 + 半透磨砂视窗 + 青碧/晴空/琥珀多层极光漫射”色彩阶梯。
+ * 页序（PageCraft）以冷白工作区、细线结构和钴蓝操作色形成清晰的编辑层级。
+ * - 纯色表面让文稿内容保持视觉焦点，蓝色只标记主要操作和当前选择。
  * - 原生支持 Light / Dark 双主题平滑过渡，所有正文与语义徽章严格满足 WCAG 2.2 AA (>= 4.5:1)。
  */
 :root {
-  /* Tonal Surface Hierarchy: 极光冷瓷底框 -> 内嵌半透流光主视窗 -> 悬浮纯白晶透卡片 */
+  /* 冷白工作区与纸张表面保持明确的亮度层级。 */
   --surface-app: #ecf1f8;
   --surface-canvas: #fafcff;
   --surface-panel: #ffffff;
@@ -35,20 +35,20 @@
   --ink-secondary: #334155;
   --ink-muted: #475569;
 
-  /* 品牌主控色：Deep Ocean Teal-Sapphire（白字对比度 > 5.47:1） */
-  --primary: #0f766e;
-  --primary-hover: #0d9488;
-  --primary-active: #115e59;
-  --primary-soft: #f0fdfa;
-  --primary-border: #99f6e4;
+  /* 钴蓝只用于主要操作、链接焦点和当前选择。 */
+  --primary: #1d4ed8;
+  --primary-hover: #1e40af;
+  --primary-active: #1e3a8a;
+  --primary-soft: #eff6ff;
+  --primary-border: #bfdbfe;
   --primary-foreground: #ffffff;
 
-  /* AI / 在线状态 / 知识溯源点缀色 */
-  --accent-teal: #0d9488;
-  --accent-teal-hover: #0f766e;
-  --accent-teal-soft: #f0fdfa;
-  --accent-teal-border: #99f6e4;
-  --accent-teal-fg: #115e59;
+  /* 焦点、知识来源和在线状态沿用同一品牌蓝。 */
+  --accent-blue: #2563eb;
+  --accent-blue-hover: #1d4ed8;
+  --accent-blue-soft: #eff6ff;
+  --accent-blue-border: #bfdbfe;
+  --accent-blue-fg: #1e40af;
 
   /* Tailwind & 共享组件语义变量映射 */
   --background: var(--surface-canvas);
@@ -75,7 +75,7 @@
   --field-border-hover: #94a3b8;
   --outline-border: #dbe3ee;
   --outline-hover-border: #94a3b8;
-  --ring: #0d9488;
+  --ring: #1d4ed8;
   --radius: 0.5rem;
 
   /* 舞台与交互态辅助令牌 */
@@ -104,18 +104,18 @@
     'Pagecraft Sans', -apple-system, BlinkMacSystemFont, 'PingFang SC', 'Hiragino Sans GB',
     'Microsoft YaHei UI', 'Segoe UI', sans-serif;
 
-  /* 带冷蓝环境光折射的多层阴影阶梯 */
+  /* 中性阴影托起弹层与纸张，不附加彩色光晕。 */
   --shadow-xs: 0 1px 2px 0 rgb(15 23 42 / 4.5%);
   --shadow-card: 0 2px 6px -1px rgb(15 23 42 / 5%), 0 1px 2px 0 rgb(15 23 42 / 3%);
-  --shadow-raised: 0 12px 28px -10px rgb(14 116 144 / 13%), 0 4px 10px -2px rgb(15 23 42 / 6%);
-  --shadow-bento: 0 14px 34px -12px rgb(14 116 144 / 15%), 0 3px 8px -2px rgb(15 23 42 / 5%);
+  --shadow-raised: 0 12px 28px -10px rgb(15 23 42 / 10%), 0 4px 10px -2px rgb(15 23 42 / 5%);
+  --shadow-bento: 0 14px 34px -12px rgb(15 23 42 / 11%), 0 3px 8px -2px rgb(15 23 42 / 5%);
   --shadow-floating: 0 22px 52px -12px rgb(15 23 42 / 18%), 0 4px 12px -2px rgb(15 23 42 / 7%);
-  --shadow-paper: 0 12px 30px -10px rgb(15 23 42 / 15%), 0 1px 4px 0 rgb(15 23 42 / 6%);
+  --shadow-paper: 0 12px 30px -10px rgb(15 23 42 / 12%), 0 1px 4px 0 rgb(15 23 42 / 5%);
 
   /* 状态与溯源语义令牌 */
-  --status-brand-fg: #115e59;
-  --status-brand-bg: #f0fdfa;
-  --status-brand-border: #99f6e4;
+  --status-brand-fg: #1e40af;
+  --status-brand-bg: #eff6ff;
+  --status-brand-border: #bfdbfe;
   --status-success-fg: #166534;
   --status-success-bg: #f0fdf4;
   --status-success-border: #bbf7d0;
@@ -152,18 +152,18 @@
   --ink-secondary: #cbd5e1;
   --ink-muted: #94a3b8;
 
-  --primary: #14b8a6;
-  --primary-hover: #2dd4bf;
-  --primary-active: #0d9488;
-  --primary-soft: rgb(45 212 191 / 12%);
-  --primary-border: rgb(45 212 191 / 28%);
-  --primary-foreground: #031513;
+  --primary: #60a5fa;
+  --primary-hover: #93c5fd;
+  --primary-active: #3b82f6;
+  --primary-soft: rgb(59 130 246 / 14%);
+  --primary-border: rgb(96 165 250 / 34%);
+  --primary-foreground: #071426;
 
-  --accent-teal: #2dd4bf;
-  --accent-teal-hover: #5eead4;
-  --accent-teal-soft: rgb(45 212 191 / 13%);
-  --accent-teal-border: rgb(45 212 191 / 30%);
-  --accent-teal-fg: #5eead4;
+  --accent-blue: #60a5fa;
+  --accent-blue-hover: #93c5fd;
+  --accent-blue-soft: rgb(59 130 246 / 14%);
+  --accent-blue-border: rgb(96 165 250 / 34%);
+  --accent-blue-fg: #93c5fd;
 
   --background: var(--surface-canvas);
   --foreground: var(--ink-primary);
@@ -188,7 +188,7 @@
   --field-border-hover: #64748b;
   --outline-border: #23324d;
   --outline-hover-border: #475569;
-  --ring: #2dd4bf;
+  --ring: #60a5fa;
 
   --surface-elevated: #162138;
   --surface-sunken: #070b14;
@@ -204,14 +204,14 @@
 
   --shadow-xs: 0 1px 2px 0 rgb(0 0 0 / 38%);
   --shadow-card: 0 2px 8px -2px rgb(0 0 0 / 48%);
-  --shadow-raised: 0 14px 34px -10px rgb(0 0 0 / 62%), 0 0 24px -8px rgb(20 184 166 / 18%);
-  --shadow-bento: 0 16px 38px -12px rgb(0 0 0 / 66%), 0 0 28px -10px rgb(56 189 248 / 16%);
+  --shadow-raised: 0 14px 34px -10px rgb(0 0 0 / 58%), 0 3px 10px -4px rgb(0 0 0 / 20%);
+  --shadow-bento: 0 16px 38px -12px rgb(0 0 0 / 60%), 0 3px 10px -4px rgb(0 0 0 / 20%);
   --shadow-floating: 0 24px 56px -12px rgb(0 0 0 / 74%);
   --shadow-paper: 0 14px 32px -8px rgb(0 0 0 / 60%);
 
-  --status-brand-fg: #5eead4;
-  --status-brand-bg: rgb(20 184 166 / 15%);
-  --status-brand-border: rgb(45 212 191 / 32%);
+  --status-brand-fg: #93c5fd;
+  --status-brand-bg: rgb(59 130 246 / 15%);
+  --status-brand-border: rgb(96 165 250 / 32%);
   --status-success-fg: #86efac;
   --status-success-bg: rgb(22 163 74 / 16%);
   --status-success-border: rgb(74 222 128 / 32%);
@@ -330,42 +330,19 @@
     overflow-wrap: anywhere;
   }
 
-  /* 外层应用极光氛围画布（告别死灰背景） */
+  /* 主工作区保持中性背景，内容页之间依靠留白与分隔线区分。 */
   .studio-app-shell {
     position: relative;
     isolation: isolate;
     background-color: var(--surface-app);
-    background-image:
-      radial-gradient(50% 56% at 8% 6%, rgb(13 148 136 / 14%), transparent 70%),
-      radial-gradient(46% 50% at 92% 8%, rgb(2 132 199 / 12%), transparent 72%),
-      radial-gradient(48% 52% at 52% 100%, rgb(16 185 129 / 9%), transparent 74%);
   }
 
-  .dark .studio-app-shell {
-    background-image:
-      radial-gradient(52% 58% at 10% 4%, rgb(20 184 166 / 20%), transparent 70%),
-      radial-gradient(48% 54% at 90% 8%, rgb(37 99 235 / 18%), transparent 72%),
-      radial-gradient(46% 50% at 50% 100%, rgb(14 165 233 / 12%), transparent 74%);
-  }
-
-  /* 内嵌流光主工作窗（带高光镜面顶边与深景阴影） */
+  /* 工作窗用纯色表面和轻阴影与外围画布分层。 */
   .studio-inset-window {
-    background: linear-gradient(180deg, rgb(255 255 255 / 92%) 0%, rgb(250 252 255 / 96%) 100%);
-    border: 1px solid rgb(15 23 42 / 8%);
+    background: var(--surface-panel);
+    border: 1px solid var(--border);
     border-radius: 16px;
-    box-shadow:
-      0 1px 0 0 rgb(255 255 255 / 90%) inset,
-      0 2px 6px rgb(15 23 42 / 3.5%),
-      0 18px 42px -16px rgb(15 23 42 / 9%);
-  }
-
-  .dark .studio-inset-window {
-    background: linear-gradient(180deg, rgb(14 21 37 / 92%) 0%, rgb(10 15 28 / 96%) 100%);
-    border-color: rgb(148 163 184 / 13%);
-    box-shadow:
-      0 1px 0 0 rgb(255 255 255 / 7%) inset,
-      0 2px 8px rgb(0 0 0 / 50%),
-      0 20px 50px -16px rgb(0 0 0 / 72%);
+    box-shadow: var(--shadow-raised);
   }
 
   /* 建筑级网格与点阵衬底 */
@@ -378,190 +355,91 @@
     background-image: radial-gradient(rgb(255 255 255 / 8.5%) 1px, transparent 1px);
   }
 
-  /* 首页沉浸式多层极光起稿舞台（Chronicle / Gamma / Raycast 级氛围） */
+  /* 首页起稿区以浅蓝表面承接标题与编辑框。 */
   .studio-hero-stage {
     position: relative;
     isolation: isolate;
     overflow: hidden;
-    background:
-      radial-gradient(58% 92% at 24% -6%, rgb(13 148 136 / 17%), transparent 68%),
-      radial-gradient(54% 88% at 78% -4%, rgb(2 132 199 / 15%), transparent 68%),
-      radial-gradient(42% 65% at 52% 42%, rgb(245 158 11 / 7.5%), transparent 74%),
-      linear-gradient(180deg, rgb(240 249 255 / 65%) 0%, rgb(250 252 255 / 0%) 100%);
+    background: var(--surface-canvas);
   }
 
-  .dark .studio-hero-stage {
-    background:
-      radial-gradient(58% 92% at 24% -6%, rgb(20 184 166 / 24%), transparent 68%),
-      radial-gradient(54% 88% at 78% -4%, rgb(37 99 235 / 22%), transparent 68%),
-      radial-gradient(42% 65% at 52% 40%, rgb(16 185 129 / 11%), transparent 74%),
-      linear-gradient(180deg, rgb(15 26 48 / 75%) 0%, rgb(11 16 29 / 0%) 100%);
-  }
-
-  /* 呼吸漂浮环境光球 */
+  /* 氛围光球不承载信息，避免盖过访客的起稿入口。 */
   .hero-ambient-orb {
-    position: absolute;
-    z-index: -1;
-    pointer-events: none;
-    border-radius: 9999px;
-    filter: blur(48px);
-    will-change: transform, opacity;
+    display: none;
   }
 
-  /* 二级工作台专属色调头带（告别纯白空洞） */
+  /* 各二级工作台共用浅蓝标题底，避免按业务类别分裂品牌色。 */
   .studio-subhero-teal {
     position: relative;
     isolation: isolate;
     overflow: hidden;
-    background:
-      radial-gradient(52% 110% at 12% 0%, rgb(13 148 136 / 15%), transparent 70%),
-      radial-gradient(46% 95% at 88% 10%, rgb(16 185 129 / 12%), transparent 72%),
-      linear-gradient(180deg, rgb(240 253 250 / 75%) 0%, transparent 100%);
-  }
-
-  .dark .studio-subhero-teal {
-    background:
-      radial-gradient(52% 110% at 12% 0%, rgb(20 184 166 / 22%), transparent 70%),
-      radial-gradient(46% 95% at 88% 10%, rgb(16 185 129 / 16%), transparent 72%),
-      linear-gradient(180deg, rgb(13 33 38 / 65%) 0%, transparent 100%);
+    background: var(--surface-subtle);
   }
 
   .studio-subhero-sky {
     position: relative;
     isolation: isolate;
     overflow: hidden;
-    background:
-      radial-gradient(52% 110% at 15% 0%, rgb(2 132 199 / 15%), transparent 70%),
-      radial-gradient(44% 95% at 86% 12%, rgb(245 158 11 / 10%), transparent 72%),
-      linear-gradient(180deg, rgb(240 249 255 / 78%) 0%, transparent 100%);
-  }
-
-  .dark .studio-subhero-sky {
-    background:
-      radial-gradient(52% 110% at 15% 0%, rgb(14 165 233 / 22%), transparent 70%),
-      radial-gradient(44% 95% at 86% 12%, rgb(59 130 246 / 18%), transparent 72%),
-      linear-gradient(180deg, rgb(13 25 46 / 68%) 0%, transparent 100%);
+    background: var(--surface-subtle);
   }
 
   .studio-subhero-indigo {
     position: relative;
     isolation: isolate;
     overflow: hidden;
-    background:
-      radial-gradient(50% 110% at 14% 0%, rgb(37 99 235 / 13%), transparent 70%),
-      radial-gradient(46% 95% at 88% 12%, rgb(13 148 136 / 12%), transparent 72%),
-      linear-gradient(180deg, rgb(239 246 255 / 78%) 0%, transparent 100%);
+    background: var(--surface-subtle);
   }
 
-  .dark .studio-subhero-indigo {
-    background:
-      radial-gradient(50% 110% at 14% 0%, rgb(59 130 246 / 21%), transparent 70%),
-      radial-gradient(46% 95% at 88% 12%, rgb(20 184 166 / 17%), transparent 72%),
-      linear-gradient(180deg, rgb(14 23 45 / 68%) 0%, transparent 100%);
-  }
-
-  /* 流光主控按钮（WCAG AA 白字对比度 > 5.47:1 + 悬浮扫光动画） */
+  /* 主操作用高对比纯色和轻量按压反馈突出。 */
   .btn-aurora {
     position: relative;
     overflow: hidden;
-    background: linear-gradient(135deg, #0f766e 0%, #0369a1 52%, #1d4ed8 100%);
-    color: #ffffff;
-    box-shadow:
-      0 1px 0 0 rgb(255 255 255 / 26%) inset,
-      0 6px 18px -4px rgb(3 105 161 / 42%),
-      0 2px 5px -1px rgb(15 118 110 / 28%);
+    background: var(--primary);
+    color: var(--primary-foreground);
+    box-shadow: var(--shadow-xs);
     transition:
       transform var(--motion-fast) var(--ease-apple),
       box-shadow var(--motion-standard) var(--ease-apple),
-      filter var(--motion-fast) ease-out;
-  }
-
-  .btn-aurora::after {
-    content: '';
-    position: absolute;
-    inset-block: -20%;
-    inset-inline-start: -65%;
-    inline-size: 46%;
-    transform: skewX(-22deg);
-    background: linear-gradient(90deg, transparent, rgb(255 255 255 / 32%), transparent);
-    transition: inset-inline-start 560ms var(--ease-apple);
-    pointer-events: none;
+      background-color var(--motion-fast) ease-out;
   }
 
   .btn-aurora:hover:not(:disabled) {
     transform: translateY(-1px);
-    filter: brightness(1.06);
-    box-shadow:
-      0 1px 0 0 rgb(255 255 255 / 35%) inset,
-      0 10px 24px -4px rgb(3 105 161 / 52%),
-      0 4px 10px -2px rgb(13 148 136 / 34%);
-  }
-
-  .btn-aurora:hover:not(:disabled)::after {
-    inset-inline-start: 125%;
+    background: var(--primary-hover);
+    box-shadow: var(--shadow-card);
   }
 
   .btn-aurora:active:not(:disabled) {
     transform: translateY(0) scale(0.97);
   }
 
-  /* 聚焦式 AI 起稿舱：动态旋转流光极光边框 + 景深悬浮 */
+  /* 起稿框以静态边界区分输入区，聚焦时加清晰蓝色焦点环。 */
   .composer-surface {
     position: relative;
-    border: 1.5px solid transparent;
-    border-radius: 18px;
-    background:
-      linear-gradient(var(--card), var(--card)) padding-box,
-      conic-gradient(
-          from var(--beam-angle),
-          rgb(15 23 42 / 11%) 0%,
-          rgb(15 23 42 / 11%) 58%,
-          rgb(13 148 136 / 62%) 74%,
-          rgb(2 132 199 / 72%) 86%,
-          rgb(56 189 248 / 55%) 94%,
-          rgb(15 23 42 / 11%) 100%
-        )
-        border-box;
-    box-shadow:
-      0 1px 0 0 rgb(255 255 255 / 90%) inset,
-      0 8px 24px -6px rgb(14 116 144 / 10%),
-      0 22px 48px -20px rgb(15 23 42 / 13%);
+    border: 1px solid var(--border);
+    border-radius: 14px;
+    background: var(--card);
+    box-shadow: var(--shadow-card);
     transition:
       box-shadow var(--motion-standard) var(--ease-apple),
       transform var(--motion-standard) var(--ease-apple);
   }
 
   .dark .composer-surface {
-    background:
-      linear-gradient(var(--card), var(--card)) padding-box,
-      conic-gradient(
-          from var(--beam-angle),
-          rgb(148 163 184 / 16%) 0%,
-          rgb(148 163 184 / 16%) 55%,
-          rgb(45 212 191 / 72%) 74%,
-          rgb(56 189 248 / 80%) 86%,
-          rgb(96 165 250 / 62%) 94%,
-          rgb(148 163 184 / 16%) 100%
-        )
-        border-box;
-    box-shadow:
-      0 1px 0 0 rgb(255 255 255 / 7%) inset,
-      0 18px 44px -14px rgb(0 0 0 / 68%),
-      0 0 32px -12px rgb(20 184 166 / 22%);
+    box-shadow: var(--shadow-card);
   }
 
   .composer-surface:focus-within {
     transform: translateY(-1px);
     box-shadow:
-      0 0 0 4px rgb(13 148 136 / 15%),
-      0 22px 52px -16px rgb(3 105 161 / 20%);
+      0 0 0 3px rgb(37 99 235 / 20%),
+      var(--shadow-raised);
   }
 
   .dark .composer-surface:focus-within {
     box-shadow:
-      0 0 0 4px rgb(45 212 191 / 20%),
-      0 24px 56px -14px rgb(0 0 0 / 78%),
-      0 0 38px -8px rgb(56 189 248 / 28%);
+      0 0 0 3px rgb(96 165 250 / 28%),
+      var(--shadow-raised);
   }
 
   .composer-flash {
@@ -1203,8 +1081,8 @@
 }
 
 /* =========================================================================
-   PPTist 原生画布内核与放映厅 · 浅瓷极光 / 暗夜星云双主题桥接
-   （保持 .viewport 真实幻灯片内容区色彩零篡改，外围工具与面板全量适配双主题）
+   PPTist 原生画布内核与放映厅主题桥接
+   （保持幻灯片内容颜色不变，只统一编辑器周围的控件与面板）
    ========================================================================= */
 .cloud-pptist {
   color: var(--foreground);
@@ -1223,7 +1101,7 @@
   border-bottom: 1px solid var(--border) !important;
   background-image: linear-gradient(
     180deg,
-    color-mix(in srgb, var(--accent-teal) 4%, var(--card)) 0%,
+    color-mix(in srgb, var(--accent-blue) 4%, var(--card)) 0%,
     var(--card) 100%
   );
 }
@@ -1231,14 +1109,8 @@
 /* 编辑器舞台纹理只作用于编辑画布，放映画笔需要透出当前幻灯片。 */
 .cloud-pptist .pptist-editor .canvas {
   background-color: var(--surface-stage) !important;
-  background-image:
-    radial-gradient(circle at 20% 15%, rgb(13 148 136 / 7%), transparent 45%),
-    radial-gradient(circle at 82% 80%, rgb(14 165 233 / 7%), transparent 45%),
-    radial-gradient(var(--border-strong) 1px, transparent 1px) !important;
-  background-size:
-    100% 100%,
-    100% 100%,
-    20px 20px !important;
+  background-image: radial-gradient(var(--border-strong) 1px, transparent 1px) !important;
+  background-size: 20px 20px !important;
 }
 
 .cloud-pptist .viewport-wrapper {

@@ -18,7 +18,7 @@
 
         <!-- Left Categorized Frosted Tinted Rail (Notion / Cursor Style) -->
         <aside
-          class="flex w-[216px] shrink-0 flex-col gap-3 border-r border-border bg-gradient-to-b from-teal-50/60 via-secondary/65 to-sky-50/45 p-3 select-none dark:from-teal-950/30 dark:via-secondary/55 dark:to-sky-950/20"
+          class="flex w-[216px] shrink-0 flex-col gap-3 border-r border-border bg-gradient-to-b from-blue-50/60 via-secondary/65 to-sky-50/45 p-3 select-none dark:from-blue-950/30 dark:via-secondary/55 dark:to-sky-950/20"
         >
           <div class="workspace-scroll-region min-h-0 flex-1 space-y-4 overflow-y-auto p-0.5">
             <!-- Scope Indicator Pill -->
@@ -31,7 +31,7 @@
               <div class="mt-1 flex items-center gap-2 text-[12.5px] font-semibold text-foreground">
                 <span class="relative flex size-2">
                   <span
-                    class="relative inline-flex size-2 rounded-full bg-teal-600 dark:bg-teal-400"
+                    class="relative inline-flex size-2 rounded-full bg-blue-600 dark:bg-blue-400"
                   />
                 </span>
                 <span class="truncate">
@@ -67,14 +67,14 @@
               >
                 <span
                   v-if="store.state.settingsTab === item.key"
-                  class="absolute left-1 h-4 w-[3px] rounded-full bg-gradient-to-b from-teal-500 to-sky-600"
+                  class="absolute left-1 h-4 w-[3px] rounded-full bg-gradient-to-b from-blue-500 to-sky-600"
                   aria-hidden="true"
                 />
                 <component
                   :is="item.icon"
                   :class="[
                     'size-3.5 shrink-0 transition-transform duration-200 group-hover:scale-110',
-                    store.state.settingsTab === item.key && 'text-teal-600 dark:text-teal-400',
+                    store.state.settingsTab === item.key && 'text-blue-600 dark:text-blue-400',
                   ]"
                   aria-hidden="true"
                 />
@@ -85,7 +85,7 @@
 
           <button
             type="button"
-            class="flex h-8.5 w-full shrink-0 cursor-pointer items-center justify-center gap-1.5 rounded-xl border border-border bg-white/80 text-[12px] font-medium text-muted-foreground shadow-2xs transition-all hover:border-teal-600/35 hover:bg-white hover:text-foreground active:scale-[0.98] dark:bg-white/[0.05] dark:hover:bg-white/[0.09]"
+            class="flex h-8.5 w-full shrink-0 cursor-pointer items-center justify-center gap-1.5 rounded-xl border border-border bg-white/80 text-[12px] font-medium text-muted-foreground shadow-2xs transition-all hover:border-blue-600/35 hover:bg-white hover:text-foreground active:scale-[0.98] dark:bg-white/[0.05] dark:hover:bg-white/[0.09]"
             @click="store.closeSettings()"
           >
             <span>{{ isEn ? 'Close (Esc)' : '完成并返回 (Esc)' }}</span>
@@ -106,7 +106,25 @@
 
           <div ref="settingsContent" class="workspace-scroll-region min-h-0 flex-1 overflow-y-auto">
             <Transition name="studio-pane" mode="out-in">
-              <ModelProvidersPane v-if="store.state.settingsTab === 'providers'" key="providers" />
+              <p
+                v-if="
+                  !navGroups.some((group) =>
+                    group.items.some((item) => item.key === store.state.settingsTab)
+                  )
+                "
+                class="p-6 text-sm"
+                role="status"
+              >
+                {{
+                  isEn
+                    ? 'This account cannot access this setting.'
+                    : '当前账号没有此设置项的访问权限。'
+                }}
+              </p>
+              <ModelProvidersPane
+                v-else-if="store.state.settingsTab === 'providers'"
+                key="providers"
+              />
               <DefaultModelsPane
                 v-else-if="store.state.settingsTab === 'defaults'"
                 key="defaults"
@@ -180,9 +198,29 @@ watch(
   }
 )
 
-const isAdmin = computed(() => {
-  const acts = session.me?.platformActions ?? []
-  return acts.length > 0
+// 各管理页的读取权限相互独立，单项权限不能代表整个平台。
+const adminTabs = computed(() => {
+  const actions = session.me?.platformActions ?? []
+  const tabs: NavGroup['items'] = []
+  if (actions.includes('platform.identity.read'))
+    tabs.push({ key: 'users', label: isEn.value ? 'Platform Users' : '系统账号', icon: UserCog })
+  if (actions.includes('platform.roles.manage'))
+    tabs.push({
+      key: 'roles',
+      label: isEn.value ? 'Roles & RBAC' : '角色与权限',
+      icon: ShieldCheck,
+    })
+  if (
+    ['platform.status.read', 'queue.read', 'platform.manage'].some((action) =>
+      actions.includes(action)
+    )
+  )
+    tabs.push({
+      key: 'runtime',
+      label: isEn.value ? 'Runtime & Queues' : '运行与队列',
+      icon: Server,
+    })
+  return tabs
 })
 
 const navGroups = computed<NavGroup[]>(() => {
@@ -229,28 +267,8 @@ const navGroups = computed<NavGroup[]>(() => {
     },
   ]
 
-  if (isAdmin.value) {
-    groups.push({
-      title: isEn.value ? 'Platform Admin' : '平台全局管理',
-      items: [
-        {
-          key: 'users',
-          label: isEn.value ? 'Platform Users' : '系统账号',
-          icon: UserCog,
-        },
-        {
-          key: 'roles',
-          label: isEn.value ? 'Roles & RBAC' : '角色与权限',
-          icon: ShieldCheck,
-        },
-        {
-          key: 'runtime',
-          label: isEn.value ? 'Runtime & Queues' : '运行与队列',
-          icon: Server,
-        },
-      ],
-    })
-  }
+  if (adminTabs.value.length)
+    groups.push({ title: isEn.value ? 'Platform Admin' : '平台全局管理', items: adminTabs.value })
 
   return groups
 })

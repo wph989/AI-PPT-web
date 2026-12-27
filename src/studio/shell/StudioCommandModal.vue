@@ -51,7 +51,7 @@
               :class="[
                 'relative flex w-full cursor-pointer items-center justify-between gap-3 rounded-xl px-3 py-2 text-left text-[13px] transition-all',
                 activeId === cmd.id
-                  ? 'bg-teal-500/10 font-semibold text-foreground ring-1 ring-teal-600/25 dark:bg-teal-400/12'
+                  ? 'bg-blue-500/10 font-semibold text-foreground ring-1 ring-blue-600/25 dark:bg-blue-400/12'
                   : 'text-foreground/85 hover:bg-secondary/60',
               ]"
               @mouseenter="activeId = cmd.id"
@@ -60,7 +60,7 @@
             >
               <span
                 v-if="activeId === cmd.id"
-                class="absolute left-1 h-4 w-[3px] rounded-full bg-gradient-to-b from-teal-500 to-sky-600"
+                class="absolute left-1 h-4 w-[3px] rounded-full bg-gradient-to-b from-blue-500 to-sky-600"
                 aria-hidden="true"
               />
               <span class="flex items-center gap-2.5 min-w-0 pl-1">
@@ -69,7 +69,7 @@
                   :class="[
                     'size-4 shrink-0 transition-colors',
                     activeId === cmd.id
-                      ? 'text-teal-600 dark:text-teal-400'
+                      ? 'text-blue-600 dark:text-blue-400'
                       : 'text-muted-foreground',
                   ]"
                   aria-hidden="true"
@@ -120,6 +120,7 @@ import {
 } from '@lucide/vue'
 import Dialog from '@/components/ui/Dialog.vue'
 import { blankLocalPptistDocument } from '@/modules/exports/local-document'
+import { useSession } from '@/modules/identity/session'
 import { useLocale } from '@/modules/i18n'
 import { useTheme } from '@/modules/shell/use-theme'
 import { useStudioStore } from '../state/studio-store'
@@ -134,10 +135,21 @@ interface CommandEntry {
 }
 
 const store = useStudioStore()
+const session = useSession()
 const { isDark, toggleTheme } = useTheme()
 const { locale } = useLocale()
 const isEn = computed(() => locale.value === 'en-US')
 const titleId = useId()
+const visibleMenuIds = computed(
+  () =>
+    (session.me as (typeof session.me & { menuIds?: string[] }) | null)?.menuIds ?? [
+      'home',
+      'templates',
+      'knowledge',
+      'tasks',
+      'downloads',
+    ]
+)
 
 const query = ref('')
 const activeId = ref('')
@@ -230,7 +242,12 @@ const allCommands = computed<CommandEntry[]>(() => {
       icon: Users,
       action: () => store.openSettings('team'),
     },
-  ]
+  ].filter(
+    (command) =>
+      !command.id.startsWith('nav-') ||
+      !session.me ||
+      visibleMenuIds.value.includes(command.id.slice(4))
+  )
 })
 
 const filtered = computed(() => {

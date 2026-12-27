@@ -19,12 +19,8 @@
             <h1 class="workspace-title min-w-0 truncate" :title="activeKb.name">
               {{ activeKb.name }}
             </h1>
-            <CapabilityBadge tone="teal" dot>
-              {{
-                isEn
-                  ? `${activeKb.enabledDocumentCount ?? activeKb.documentCount} active docs`
-                  : `${activeKb.enabledDocumentCount ?? activeKb.documentCount} 篇生效文档`
-              }}
+            <CapabilityBadge v-if="docTotal !== null && detailTab === 'documents'" tone="teal">
+              {{ isEn ? docTotal + ' documents' : docTotal + ' 篇文档' }}
             </CapabilityBadge>
           </template>
 
@@ -69,18 +65,26 @@
               class="h-8 text-[12px]"
               @click="store.composeWithKnowledge({ id: activeKb.id, name: activeKb.name })"
             >
-              <Sparkles class="size-3.5 text-teal-600 dark:text-teal-400" />
+              <Sparkles class="size-3.5 text-blue-600 dark:text-blue-400" />
               {{ isEn ? 'Create Slides' : '用此库起稿' }}
             </Button>
 
-            <Button size="sm" class="h-8 text-[12px]" @click="uploadInputRef?.click()">
+            <Button
+              v-if="canEditDocs"
+              :disabled="uploading"
+              size="sm"
+              class="h-8 text-[12px]"
+              @click="uploadInputRef?.click()"
+            >
               <Upload class="size-3.5" />
               {{
                 uploading ? (isEn ? 'Uploading…' : '上传中…') : isEn ? 'Upload File' : '上传文档'
               }}
             </Button>
             <input
+              v-if="canEditDocs"
               ref="uploadInputRef"
+              tabindex="-1"
               type="file"
               accept=".pdf,.docx,.pptx,.md,.txt"
               class="sr-only"
@@ -103,7 +107,7 @@
               />
             </div>
 
-            <Button size="sm" class="h-8 text-[12.5px]" @click="openCreateKb()">
+            <Button v-if="canCreate" size="sm" class="h-8 text-[12.5px]" @click="openEditor()">
               <Plus class="size-3.5" />
               {{ isEn ? 'New Dataset' : '新建知识库' }}
             </Button>
@@ -113,7 +117,14 @@
     </header>
 
     <div class="workspace-frame flex-1 space-y-5 py-[var(--workspace-top)]">
-      <Alert v-if="errorMsg" tone="error" class="my-0">{{ errorMsg }}</Alert>
+      <Alert v-if="errorMsg" tone="error" class="my-0"
+        >{{ errorMsg }}
+        <template v-if="retryRead" #actions>
+          <Button size="sm" variant="outline" @click="retryRead()">{{
+            isEn ? 'Retry' : '重试'
+          }}</Button>
+        </template>
+      </Alert>
       <Alert v-if="noticeMsg" tone="info" class="my-0">{{ noticeMsg }}</Alert>
 
       <!-- Guest State: Architectural RAG Pipeline Preview -->
@@ -122,7 +133,7 @@
         class="rounded-2xl border border-border bg-secondary/20 p-8 text-center space-y-5"
       >
         <div
-          class="mx-auto grid size-12 place-items-center rounded-2xl bg-teal-500/12 text-teal-700 dark:text-teal-300"
+          class="mx-auto grid size-12 place-items-center rounded-2xl bg-blue-500/12 text-blue-700 dark:text-blue-300"
         >
           <BookOpen class="size-6" />
         </div>
@@ -154,7 +165,7 @@
         >
           <div class="flex min-w-0 items-center gap-3 px-4 py-3">
             <span
-              class="grid size-8 shrink-0 place-items-center rounded-lg bg-teal-500/14 font-mono text-[11px] font-bold text-teal-800 dark:text-teal-300"
+              class="grid size-8 shrink-0 place-items-center rounded-lg bg-blue-500/14 font-mono text-[11px] font-bold text-blue-800 dark:text-blue-300"
             >
               01
             </span>
@@ -209,11 +220,11 @@
         </div>
 
         <div
-          v-else-if="!kbs.length"
+          v-else-if="!kbs.length && !retryRead"
           class="catalog-empty flex flex-col items-center justify-center px-6 py-8 text-center"
         >
           <div
-            class="grid size-11 place-items-center rounded-xl border border-border bg-card text-teal-600 dark:text-teal-400"
+            class="grid size-11 place-items-center rounded-xl border border-border bg-card text-blue-600 dark:text-blue-400"
           >
             <Database class="size-5" />
           </div>
@@ -224,8 +235,8 @@
                   ? 'No matching datasets'
                   : '没有匹配的知识库'
                 : isEn
-                  ? 'Create your first knowledge dataset'
-                  : '创建你的第一个私有知识库'
+                  ? 'No knowledge bases in this workspace'
+                  : '当前空间暂无知识库'
             }}
           </h3>
           <p v-if="!kbQuery.trim()" class="mt-1 max-w-sm text-[12.5px] text-muted-foreground">
@@ -244,7 +255,7 @@
           >
             {{ isEn ? 'Clear search' : '清除搜索' }}
           </Button>
-          <Button v-else size="sm" class="mt-4" @click="openCreateKb()">
+          <Button v-else-if="canCreate" size="sm" class="mt-4" @click="openEditor()">
             <Plus class="size-3.5" />
             {{ isEn ? 'Create Dataset' : '新建知识库' }}
           </Button>
@@ -256,7 +267,7 @@
             :key="kb.id"
             v-spotlight
             :style="{ '--stagger': Math.min(idx + 1, 10) }"
-            class="stagger-in spring-lift group flex flex-col justify-between rounded-2xl border border-slate-900/[0.08] bg-card p-4 shadow-[var(--shadow-card)] hover:border-teal-600/35 hover:shadow-[var(--shadow-bento)] dark:border-white/[0.09]"
+            class="stagger-in spring-lift group flex flex-col justify-between rounded-2xl border border-slate-900/[0.08] bg-card p-4 shadow-[var(--shadow-card)] hover:border-blue-600/35 hover:shadow-[var(--shadow-bento)] dark:border-white/[0.09]"
           >
             <div class="cursor-pointer space-y-3" @click="openDataset(kb)">
               <div class="flex items-start justify-between gap-2">
@@ -302,7 +313,7 @@
 
             <!-- Metrics & Quick Actions Footer -->
             <div
-              class="mt-4 flex items-center justify-between border-t border-border/70 pt-3 text-[12px]"
+              class="mt-4 flex flex-wrap gap-2 items-center justify-between border-t border-border/70 pt-3 text-[12px]"
             >
               <div class="flex items-center gap-3 tabular-nums text-muted-foreground">
                 <span>
@@ -311,7 +322,7 @@
                 </span>
                 <span>·</span>
                 <span>
-                  <strong class="font-semibold text-teal-700 dark:text-teal-400">{{
+                  <strong class="font-semibold text-blue-700 dark:text-blue-400">{{
                     kb.enabledDocumentCount ?? kb.documentCount
                   }}</strong>
                   {{ isEn ? ' active' : ' 启用' }}
@@ -321,7 +332,7 @@
               <div class="flex items-center gap-1">
                 <button
                   type="button"
-                  class="cursor-pointer rounded-md px-2 py-1 text-[11.5px] font-medium text-teal-700 transition-colors hover:bg-teal-500/10 dark:text-teal-300"
+                  class="cursor-pointer rounded-md px-2 py-1 text-[11.5px] font-medium text-blue-700 transition-colors hover:bg-blue-500/10 dark:text-blue-300"
                   @click="store.composeWithKnowledge({ id: kb.id, name: kb.name })"
                 >
                   {{ isEn ? 'Use' : '起稿' }}
@@ -335,9 +346,21 @@
                 </button>
                 <button
                   type="button"
+                  v-if="canManage(kb, 'knowledge.manage')"
+                  :aria-label="(isEn ? 'Edit knowledge base ' : '编辑知识库 ') + kb.name"
+                  :title="isEn ? 'Edit knowledge base' : '编辑知识库'"
+                  class="inline-flex size-7 cursor-pointer items-center justify-center rounded-md text-muted-foreground hover:bg-secondary hover:text-foreground"
+                  @click="openEditor(kb)"
+                >
+                  <Pencil class="size-3.5" />
+                </button>
+                <button
+                  v-if="canManage(kb, 'knowledge.manage') && actions.includes('source.manage')"
+                  type="button"
                   :title="isEn ? 'Delete dataset' : '删除知识库'"
                   class="inline-flex size-6.5 cursor-pointer items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-destructive/10 hover:text-destructive"
-                  @click="deleteKb(kb)"
+                  :aria-label="(isEn ? 'Delete knowledge base ' : '删除知识库 ') + kb.name"
+                  @click="requestRemoval(kb)"
                 >
                   <Trash2 class="size-3.5" />
                 </button>
@@ -444,7 +467,7 @@
             </div>
 
             <div
-              v-else-if="!docs.length"
+              v-else-if="!docs.length && !retryRead"
               class="catalog-empty flex flex-col items-center justify-center px-6 py-8 text-center"
             >
               <FileText class="size-7 text-muted-foreground" />
@@ -460,7 +483,7 @@
                 }}
               </p>
               <p
-                v-if="!docQuery.trim() && !docFileType"
+                v-if="canEditDocs && !docQuery.trim() && !docFileType"
                 class="mt-1 text-[12px] text-muted-foreground"
               >
                 {{
@@ -478,7 +501,13 @@
               >
                 {{ isEn ? 'Clear filters' : '清除筛选' }}
               </Button>
-              <Button v-else size="sm" class="mt-4" @click="uploadInputRef?.click()">
+              <Button
+                v-else-if="canEditDocs"
+                :disabled="uploading"
+                size="sm"
+                class="mt-4"
+                @click="uploadInputRef?.click()"
+              >
                 <Upload class="size-3.5" />
                 {{ isEn ? 'Upload First Document' : '上传第一篇文档' }}
               </Button>
@@ -521,7 +550,9 @@
                         <Switch
                           :aria-label="(isEn ? 'Use for retrieval: ' : '参与检索：') + doc.title"
                           :model-value="doc.enabled !== false"
-                          :disabled="doc.status === 'deleting'"
+                          :disabled="
+                            !canEditDocs || doc.status === 'deleting' || pendingDocs.has(doc.id)
+                          "
                           @update:model-value="toggleDocEnabled(doc, $event)"
                         />
                       </div>
@@ -539,9 +570,23 @@
                         </Button>
                         <button
                           type="button"
+                          v-if="canEditDocs"
+                          :disabled="doc.status === 'deleting' || pendingDocs.has(doc.id)"
+                          :aria-label="(isEn ? 'Rename document ' : '重命名文档 ') + doc.title"
+                          :title="isEn ? 'Rename document' : '重命名文档'"
+                          class="inline-flex size-7 cursor-pointer items-center justify-center rounded-md text-muted-foreground hover:bg-secondary hover:text-foreground"
+                          @click="openEditor(doc)"
+                        >
+                          <Pencil class="size-3.5" />
+                        </button>
+                        <button
+                          v-if="canEditDocs"
+                          type="button"
                           :title="isEn ? 'Delete document' : '删除文档'"
                           class="inline-flex size-7 cursor-pointer items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-destructive/10 hover:text-destructive"
-                          @click="deleteDoc(doc)"
+                          :aria-label="(isEn ? 'Delete document ' : '删除文档 ') + doc.title"
+                          :disabled="doc.status === 'deleting' || pendingDocs.has(doc.id)"
+                          @click="requestRemoval(doc)"
                         >
                           <Trash2 class="size-3.5" />
                         </button>
@@ -676,7 +721,7 @@
             </div>
 
             <div
-              v-else-if="!chunks.length"
+              v-else-if="!chunks.length && !retryRead"
               class="rounded-xl border border-dashed border-border py-14 text-center text-[13px] text-muted-foreground"
             >
               {{ isEn ? 'No chunks matched.' : '没有找到匹配的分块内容' }}
@@ -688,12 +733,12 @@
                 :key="chunk.id"
                 v-spotlight
                 :style="{ '--stagger': Math.min(idx, 10) }"
-                class="stagger-in rounded-2xl border border-border bg-card p-4 space-y-2.5 shadow-[var(--shadow-xs)] transition-all hover:border-teal-600/35 hover:shadow-[var(--shadow-raised)]"
+                class="stagger-in rounded-2xl border border-border bg-card p-4 space-y-2.5 shadow-[var(--shadow-xs)] transition-all hover:border-blue-600/35 hover:shadow-[var(--shadow-raised)]"
               >
                 <div class="flex flex-wrap items-center justify-between gap-2 text-[11.5px]">
                   <div class="flex items-center gap-1.5">
                     <span
-                      class="rounded bg-teal-500/12 px-1.5 py-0.5 font-mono font-semibold text-teal-800 dark:text-teal-300"
+                      class="rounded bg-blue-500/12 px-1.5 py-0.5 font-mono font-semibold text-blue-800 dark:text-blue-300"
                     >
                       #{{ chunkPageIndex * chunkPageSize + idx + 1 }}
                     </span>
@@ -782,69 +827,67 @@
       </template>
     </div>
 
-    <!-- Create Dataset Clean Modal -->
     <Dialog
-      :open="createKbOpen"
-      :title="isEn ? 'Create Knowledge Dataset' : '新建知识库'"
-      show-close
-      class="max-w-[440px]"
-      @dismiss="createKbOpen = false"
+      :open="!!removal"
+      :title="
+        removal && 'title' in removal
+          ? isEn
+            ? 'Delete document?'
+            : '删除文档？'
+          : isEn
+            ? 'Delete knowledge base?'
+            : '删除知识库？'
+      "
+      :close-disabled="removing"
+      class="max-w-[460px]"
+      @dismiss="removal = null"
     >
-      <form class="space-y-3.5 pt-1" @submit.prevent="submitCreateKb">
-        <div class="space-y-1">
-          <label :for="`${datasetFormId}-name`" class="text-[12px] font-medium text-foreground">
-            {{ isEn ? 'Dataset Name' : '知识库名称' }}
-          </label>
-          <Input
-            :id="`${datasetFormId}-name`"
-            v-model="newKb.name"
-            autofocus
-            required
-            maxlength="100"
-            :placeholder="
-              isEn ? 'e.g. 2026 Industry Research Reports' : '例如：2026 战略研报与经营资料库'
-            "
-          />
+      <div v-if="removal" class="space-y-4 pt-1">
+        <Alert v-if="removalError" tone="error">{{ removalError }}</Alert>
+        <p class="wrap-anywhere text-sm font-semibold">
+          {{ 'title' in removal ? removal.title : removal.name }}
+        </p>
+        <p class="text-sm leading-6 text-muted-foreground">
+          {{
+            'title' in removal
+              ? isEn
+                ? 'This removes the document and its citation excerpts.'
+                : '将删除这份文档并清除相关引用摘录。'
+              : isEn
+                ? 'This removes the knowledge base, its documents and their citation excerpts.'
+                : '将删除整个知识库及其中的文档，并清除相关引用摘录。'
+          }}
+        </p>
+        <div class="flex justify-end gap-2">
+          <Button variant="outline" autofocus :disabled="removing" @click="removal = null">{{
+            isEn ? 'Cancel' : '取消'
+          }}</Button>
+          <Button variant="destructive" :loading="removing" @click="submitRemoval()">{{
+            isEn ? 'Delete' : '确认删除'
+          }}</Button>
         </div>
-        <div class="space-y-1">
-          <label
-            :for="`${datasetFormId}-description`"
-            class="text-[12px] font-medium text-foreground"
-          >
-            {{ isEn ? 'Description (Optional)' : '用途简介（可选）' }}
-          </label>
-          <Textarea
-            :id="`${datasetFormId}-description`"
-            v-model="newKb.description"
-            :rows="3"
-            maxlength="1000"
-            :placeholder="
-              isEn
-                ? 'What documents belong in this dataset…'
-                : '简要描述包含的文档类型与适用汇报场景…'
-            "
-          />
-        </div>
-        <div class="flex justify-end gap-2 pt-2">
-          <Button variant="outline" type="button" @click="createKbOpen = false">
-            {{ isEn ? 'Cancel' : '取消' }}
-          </Button>
-          <Button type="submit" :disabled="savingKb || !newKb.name.trim()">
-            {{ savingKb ? (isEn ? 'Creating…' : '创建中…') : isEn ? 'Create' : '立即创建' }}
-          </Button>
-        </div>
-      </form>
+      </div>
     </Dialog>
+
+    <KnowledgeEditDialog
+      v-if="editor"
+      :editing="editor.item"
+      :workspace-id="workspaceId"
+      @dismiss="editor = null"
+      @saved="onSaved"
+      @renamed="onRenamed"
+    />
   </div>
 </template>
 
 <script setup lang="ts">
-import { computed, onMounted, reactive, ref, useId, watch } from 'vue'
+import { computed, onMounted, reactive, ref, watch } from 'vue'
 import {
   ArrowLeft,
   BookOpen,
   Database,
   FileText,
+  Pencil,
   Plus,
   RefreshCw,
   Search,
@@ -866,34 +909,45 @@ import type {
 import Alert from '@/components/ui/Alert.vue'
 import Button from '@/components/ui/Button.vue'
 import Dialog from '@/components/ui/Dialog.vue'
-import Input from '@/components/ui/Input.vue'
 import Skeleton from '@/components/ui/Skeleton.vue'
 import Switch from '@/components/ui/Switch.vue'
-import Textarea from '@/components/ui/Textarea.vue'
 import { isTaskFinished } from '@/modules/authoring/task-state'
 import { useLocale } from '@/modules/i18n'
 import { useSession } from '@/modules/identity/session'
 import { api } from '@/modules/shared/api'
 import { advanceUpload, fileSha256, type AssetUpload } from '@/modules/shared/asset-upload'
+import { managesResource } from '@/modules/shared/team-admin'
 import { pollWhile } from '@/modules/shared/wait-until'
 import { useWorkspaceScope } from '@/modules/shell/workspace-scope'
 import CapabilityBadge, { type CapabilityTone } from '../components/CapabilityBadge.vue'
 import PaginationBar from '../components/PaginationBar.vue'
 import { vSpotlight } from '../directives/v-spotlight'
 import { useStudioStore } from '../state/studio-store'
+import KnowledgeEditDialog from './KnowledgeEditDialog.vue'
 import KnowledgeRetrievalTab from './KnowledgeRetrievalTab.vue'
 
 const store = useStudioStore()
-const datasetFormId = useId()
 const session = useSession()
 const { activeScope, currentWorkspace } = useWorkspaceScope()
 const { locale } = useLocale()
 const isEn = computed(() => locale.value === 'en-US')
 const workspaceId = computed(() => (activeScope.value === 'personal' ? null : activeScope.value))
 
+const actions = computed(
+  () =>
+    currentWorkspace.value?.actions ??
+    (workspaceId.value ? [] : (session.me?.personalActions ?? []))
+)
+const canCreate = computed(() => actions.value.includes('knowledge.create'))
+function canManage(kb: KnowledgeBase, action: 'knowledge.manage' | 'source.manage') {
+  return actions.value.includes(action) && managesResource(kb, actions.value, session.me?.user.id)
+}
+const canEditDocs = computed(() => activeKb.value && canManage(activeKb.value, 'source.manage'))
+
 const uploadInputRef = ref<HTMLInputElement | null>(null)
 const uploading = ref(false)
 const errorMsg = ref('')
+const retryRead = ref<(() => Promise<void>) | null>(null)
 const noticeMsg = ref('')
 
 // Knowledge Base list state
@@ -906,10 +960,7 @@ const kbTotal = ref<number | null>(null)
 const kbNextCursor = ref<string | null>(null)
 let kbCursors: (string | null)[] = [null]
 
-// Create KB modal
-const createKbOpen = ref(false)
-const savingKb = ref(false)
-const newKb = reactive({ name: '', description: '' })
+const editor = ref<{ item: KnowledgeBase | SourceDocument | null } | null>(null)
 
 // Active KB detail workbench
 const activeKb = ref<KnowledgeBase | null>(null)
@@ -939,7 +990,7 @@ const chunkNextCursor = ref<string | null>(null)
 let chunkCursors: (string | null)[] = [null]
 
 const kbIconTones = [
-  'border-teal-200 bg-teal-50 text-teal-700 dark:border-teal-500/30 dark:bg-teal-500/12 dark:text-teal-300',
+  'border-blue-200 bg-blue-50 text-blue-700 dark:border-blue-500/30 dark:bg-blue-500/12 dark:text-blue-300',
   'border-sky-200 bg-sky-50 text-sky-700 dark:border-sky-500/30 dark:bg-sky-500/12 dark:text-sky-300',
   'border-violet-200 bg-violet-50 text-violet-700 dark:border-violet-500/30 dark:bg-violet-500/12 dark:text-violet-300',
   'border-amber-200 bg-amber-50 text-amber-700 dark:border-amber-500/30 dark:bg-amber-500/12 dark:text-amber-300',
@@ -1017,8 +1068,13 @@ function docStatusLabel(status: SourceDocument['status']): string {
   return labels[status]
 }
 
+let kbRequest = 0
+let docRequest = 0
+let chunkRequest = 0
 async function loadKbs() {
+  const request = ++kbRequest
   if (!session.me) return
+  retryRead.value = null
   loadingKbs.value = true
   errorMsg.value = ''
   try {
@@ -1031,18 +1087,37 @@ async function loadKbs() {
       schema: 'KnowledgeList',
       ...scopeParam(),
     })
+    if (request !== kbRequest) return
+    if (!res.data.items.length && kbPageIndex.value > 0) {
+      resetKbPages()
+      return
+    }
     kbs.value = res.data.items
     kbNextCursor.value = res.data.nextCursor
     kbTotal.value = res.data.totalCount ?? null
 
     if (store.state.knowledgeId && !activeKb.value) {
       const found = res.data.items.find((i) => i.id === store.state.knowledgeId)
-      if (found) openDataset(found)
+      // 分享的知识库链接可能指向其他分页，按 ID 读取并沿用当前空间的权限。
+      const kb =
+        found ??
+        (
+          await api.request<KnowledgeBase>(
+            '/knowledge-bases/' + encodeURIComponent(store.state.knowledgeId),
+            { schema: 'KnowledgeBase', ...scopeParam() }
+          )
+        ).data
+      if (request === kbRequest && store.state.knowledgeId === kb.id) openDataset(kb)
     }
   } catch (failure) {
+    if (request !== kbRequest) return
+    if (store.state.knowledgeId) store.navigate('knowledge', { knowledgeId: null })
+    kbs.value = []
+    kbTotal.value = kbNextCursor.value = null
+    retryRead.value = loadKbs
     errorMsg.value = failure instanceof Error ? failure.message : '读取知识库失败'
   } finally {
-    loadingKbs.value = false
+    if (request === kbRequest) loadingKbs.value = false
   }
 }
 
@@ -1057,60 +1132,90 @@ function clearKbSearch() {
   resetKbPages()
 }
 
-function openCreateKb() {
-  newKb.name = ''
-  newKb.description = ''
-  createKbOpen.value = true
+function openEditor(item: KnowledgeBase | SourceDocument | null = null) {
+  noticeMsg.value = ''
+  editor.value = { item }
 }
 
-async function submitCreateKb() {
-  if (!newKb.name.trim() || savingKb.value) return
-  savingKb.value = true
-  errorMsg.value = ''
+function onRenamed() {
+  editor.value = null
+  void loadDocs()
+}
+
+function onSaved(kb: KnowledgeBase) {
+  const created = !editor.value?.item
+  editor.value = null
+  if (created) {
+    openDataset(kb)
+    return
+  }
+  const selected = store.state.composerLibraries.find((k) => k.id === kb.id)
+  if (selected) selected.name = kb.name
+  void loadKbs()
+}
+
+const removal = ref<KnowledgeBase | SourceDocument | null>(null)
+const removing = ref(false)
+const removalError = ref('')
+function requestRemoval(item: KnowledgeBase | SourceDocument) {
+  removalError.value = ''
+  removal.value = item
+}
+async function submitRemoval() {
+  const item = removal.value
+  if (!item || removing.value) return
+  removing.value = true
+  removalError.value = ''
+  const document = 'title' in item
   try {
-    const created = await api.request<KnowledgeBase>('/knowledge-bases', {
-      method: 'POST',
-      idempotencyKey: crypto.randomUUID(),
-      schema: 'KnowledgeBase',
-      body: {
-        name: newKb.name.trim(),
-        ...(newKb.description.trim() ? { description: newKb.description.trim() } : {}),
-        visibility: workspaceId.value ? 'workspace' : 'private',
-        workspaceId: workspaceId.value,
-      },
-      ...scopeParam(),
-    })
-    createKbOpen.value = false
-    await loadKbs()
-    openDataset(created.data)
+    // 按确认时看到的版本删除，避免别人刚更新的内容也被删除。
+    const { data } = await api.request<SourceDeletionAccepted>(
+      (document ? '/source-documents/' : '/knowledge-bases/') + item.id,
+      {
+        method: 'DELETE',
+        etag: '"' + item.revision + '"',
+        schema: 'SourceDeletionAccepted',
+        body: { excerptPolicy: 'remove_excerpts' },
+        ...(document ? kbScopeParam() : scopeParam()),
+      }
+    )
+    if (removal.value !== item) return
+    removal.value = null
+    noticeMsg.value = isEn.value
+      ? 'Deletion requested. Affected citations: ' + data.affectedCitationCount
+      : '已提交删除请求，涉及 ' + data.affectedCitationCount + ' 条引用。'
+    if (document) await loadDocs()
+    else {
+      store.state.composerLibraries = store.state.composerLibraries.filter((k) => k.id !== item.id)
+      await loadKbs()
+    }
   } catch (failure) {
-    errorMsg.value = failure instanceof Error ? failure.message : '创建知识库失败'
+    removalError.value =
+      failure instanceof Error ? failure.message : isEn.value ? 'Could not delete.' : '删除失败'
   } finally {
-    savingKb.value = false
+    removing.value = false
   }
 }
 
-async function deleteKb(kb: KnowledgeBase) {
-  errorMsg.value = ''
-  try {
-    const fresh = await api.request<KnowledgeBase>(`/knowledge-bases/${kb.id}`, {
-      schema: 'KnowledgeBase',
-      ...scopeParam(),
-    })
-    await api.request<SourceDeletionAccepted>(`/knowledge-bases/${kb.id}`, {
-      method: 'DELETE',
-      etag: fresh.etag ?? undefined,
-      schema: 'SourceDeletionAccepted',
-      body: { excerptPolicy: 'remove_excerpts' },
-      ...scopeParam(),
-    })
-    await loadKbs()
-  } catch (failure) {
-    errorMsg.value = failure instanceof Error ? failure.message : '删除知识库失败'
-  }
+function resetDataset() {
+  docRequest++
+  chunkRequest++
+  loadingDocs.value = loadingChunks.value = false
+  docs.value = []
+  chunks.value = []
+  docNextCursor.value = chunkNextCursor.value = null
+  docTotal.value = chunkTotal.value = null
+  selectedChunkDocId.value = docQuery.value = docFileType.value = chunkQuery.value = ''
+  chunkPageIndex.value = 0
+  chunkCursors = [null]
+  retryRead.value = null
+  noticeMsg.value = errorMsg.value = ''
 }
 
 function openDataset(kb: KnowledgeBase) {
+  kbRequest++
+  loadingKbs.value = false
+  resetDataset()
   activeKb.value = kb
   detailTab.value = 'documents'
   store.navigate('knowledge', { knowledgeId: kb.id })
@@ -1119,15 +1224,15 @@ function openDataset(kb: KnowledgeBase) {
 
 function closeDataset() {
   activeKb.value = null
-  docs.value = []
-  chunks.value = []
-  selectedChunkDocId.value = ''
+  resetDataset()
   store.navigate('knowledge', { knowledgeId: null })
   void loadKbs()
 }
 
 async function loadDocs() {
+  const request = ++docRequest
   if (!activeKb.value) return
+  retryRead.value = null
   loadingDocs.value = true
   errorMsg.value = ''
   try {
@@ -1141,17 +1246,31 @@ async function loadDocs() {
       `/knowledge-bases/${activeKb.value.id}/documents?${params}`,
       { schema: 'SourceList', ...kbScopeParam() }
     )
+    if (request !== docRequest) return
+    if (!res.data.items.length && docPageIndex.value > 0) {
+      resetDocPages()
+      return
+    }
     docs.value = res.data.items
     docNextCursor.value = res.data.nextCursor
     docTotal.value = res.data.totalCount ?? null
-    if (!selectedChunkDocId.value) {
+    if (!docs.value.some((doc) => doc.id === selectedChunkDocId.value && doc.currentVersionId)) {
+      selectedChunkDocId.value = ''
+      chunks.value = []
       const readyDoc = res.data.items.find((d) => !!d.currentVersionId)
       if (readyDoc) selectedChunkDocId.value = readyDoc.id
     }
   } catch (failure) {
+    if (request !== docRequest) return
+    docs.value = []
+    docTotal.value = docNextCursor.value = null
+    selectedChunkDocId.value = ''
+    chunks.value = []
+    chunkRequest++
+    retryRead.value = loadDocs
     errorMsg.value = failure instanceof Error ? failure.message : '读取源文档列表失败'
   } finally {
-    loadingDocs.value = false
+    if (request === docRequest) loadingDocs.value = false
   }
 }
 
@@ -1172,12 +1291,20 @@ async function onUploadDocument(event: Event) {
   const file = input.files?.[0]
   input.value = ''
   if (!file || !activeKb.value || uploading.value) return
+  // 文件读取和上传跨越多次等待，不能用后来打开的知识库提交原件。
+  const target = activeKb.value
+  const scope = kbScopeParam()
+  const checkTarget = () => {
+    if (activeKb.value !== target)
+      throw new Error(isEn.value ? 'Knowledge base changed.' : '知识库已切换。')
+  }
   uploading.value = true
   errorMsg.value = ''
   noticeMsg.value = ''
   try {
     const sha256 = await fileSha256(file)
-    const kbWsId = activeKb.value.workspaceId ?? null
+    checkTarget()
+    const kbWsId = target.workspaceId ?? null
     const uploadRecord: AssetUpload = {
       input: {
         purpose: 'source',
@@ -1194,7 +1321,7 @@ async function onUploadDocument(event: Event) {
     const advance = () =>
       advanceUpload(uploadRecord, file, {
         persist: () => Promise.resolve(),
-        check: () => undefined,
+        check: checkTarget,
         purpose: 'source',
         changedText: '文件内容已变更，请重新选择上传。',
         ...(kbWsId ? { workspaceId: kbWsId } : {}),
@@ -1206,93 +1333,96 @@ async function onUploadDocument(event: Event) {
     if (upload.status !== 'ready' || !upload.assetId) {
       throw new Error(upload.failure?.message ?? '文件上传校验尚未就绪，请稍后刷新查看。')
     }
-    const accepted = await api.request<Accepted>(
-      `/knowledge-bases/${activeKb.value.id}/documents`,
-      {
-        method: 'POST',
-        idempotencyKey: crypto.randomUUID(),
-        schema: 'Accepted',
-        body: {
-          assetId: upload.assetId,
-          title: file.name.replace(/\.[^.]+$/, '') || file.name,
-        },
-        ...kbScopeParam(),
-      }
-    )
-    const readParseTask = async () =>
-      (
+    checkTarget()
+    const accepted = await api.request<Accepted>(`/knowledge-bases/${target.id}/documents`, {
+      method: 'POST',
+      idempotencyKey: crypto.randomUUID(),
+      schema: 'Accepted',
+      body: {
+        assetId: upload.assetId,
+        title: file.name.replace(/\.[^.]+$/, '') || file.name,
+      },
+      ...scope,
+    })
+    checkTarget()
+    const readParseTask = async () => {
+      checkTarget()
+      return (
         await api.request<Task>(`/tasks/${accepted.data.taskId}`, {
           schema: 'Task',
-          ...kbScopeParam(),
+          ...scope,
         })
       ).data
-    await readParseTask()
+    }
+    const task = await readParseTask()
       .then((initial) => pollWhile(initial, readParseTask, (t) => !isTaskFinished(t), 12000))
       .catch(() => undefined)
-    noticeMsg.value = isEn.value
-      ? `Uploaded "${file.name}" — document indexed.`
-      : `已上传「${file.name}」并提交解析分块`
+    checkTarget()
     await loadDocs()
+    checkTarget()
+    noticeMsg.value = isEn.value
+      ? 'Uploaded “' + file.name + '”. Parsing requested.'
+      : '已上传「' + file.name + '」并提交解析分块'
+    if (task && isTaskFinished(task)) {
+      if (task.state === 'succeeded')
+        noticeMsg.value = isEn.value
+          ? 'Document parsed: ' + file.name
+          : '文档解析完成「' + file.name + '」'
+      else {
+        noticeMsg.value = ''
+        errorMsg.value = isEn.value
+          ? 'Uploaded, but parsing did not finish. Check Tasks.'
+          : '文件已上传，解析未完成，请在任务列表查看原因。'
+      }
+    }
   } catch (failure) {
-    errorMsg.value = failure instanceof Error ? failure.message : '文档上传失败'
+    if (activeKb.value === target)
+      errorMsg.value = failure instanceof Error ? failure.message : '文档上传失败'
   } finally {
     uploading.value = false
   }
 }
 
+const pendingDocs = reactive(new Set<string>())
 async function toggleDocEnabled(doc: SourceDocument, enabled: boolean) {
+  const target = activeKb.value
+  if (!target || pendingDocs.has(doc.id)) return
+  pendingDocs.add(doc.id)
   errorMsg.value = ''
   try {
-    const fresh = await api.request<SourceDocument>(`/source-documents/${doc.id}`, {
-      schema: 'SourceDocument',
-      ...kbScopeParam(),
-    })
-    await api.request<SourceDocument>(`/source-documents/${doc.id}`, {
+    await api.request<SourceDocument>('/source-documents/' + doc.id, {
       method: 'PATCH',
-      etag: fresh.etag ?? undefined,
+      etag: '"' + doc.revision + '"',
       schema: 'SourceDocument',
       body: { enabled },
       ...kbScopeParam(),
     })
-    await loadDocs()
+    if (activeKb.value === target) await loadDocs()
   } catch (failure) {
-    errorMsg.value = failure instanceof Error ? failure.message : '切换检索状态失败'
-  }
-}
-
-async function deleteDoc(doc: SourceDocument) {
-  errorMsg.value = ''
-  try {
-    const fresh = await api.request<SourceDocument>(`/source-documents/${doc.id}`, {
-      schema: 'SourceDocument',
-      ...kbScopeParam(),
-    })
-    await api.request<SourceDeletionAccepted>(`/source-documents/${doc.id}`, {
-      method: 'DELETE',
-      idempotencyKey: crypto.randomUUID(),
-      etag: fresh.etag ?? undefined,
-      schema: 'SourceDeletionAccepted',
-      body: { excerptPolicy: 'remove_excerpts' },
-      ...kbScopeParam(),
-    })
-    await loadDocs()
-  } catch (failure) {
-    errorMsg.value = failure instanceof Error ? failure.message : '删除文档失败'
+    if (activeKb.value === target)
+      errorMsg.value = failure instanceof Error ? failure.message : '切换检索状态失败'
+  } finally {
+    pendingDocs.delete(doc.id)
   }
 }
 
 function inspectDocChunks(doc: SourceDocument) {
+  chunkQuery.value = ''
   selectedChunkDocId.value = doc.id
   detailTab.value = 'chunks'
-  resetChunkPages()
+  chunkPageIndex.value = 0
+  chunkCursors = [null]
 }
 
 async function loadChunks() {
+  const request = ++chunkRequest
+  chunks.value = []
   const doc = docs.value.find((d) => d.id === selectedChunkDocId.value)
   if (!doc?.currentVersionId) {
-    chunks.value = []
+    loadingChunks.value = false
     return
   }
+  retryRead.value = null
   loadingChunks.value = true
   errorMsg.value = ''
   try {
@@ -1305,13 +1435,18 @@ async function loadChunks() {
       `/source-documents/${doc.id}/versions/${doc.currentVersionId}/chunks?${params}`,
       { schema: 'SourceChunkList', ...kbScopeParam() }
     )
+    if (request !== chunkRequest) return
     chunks.value = res.data.items
     chunkNextCursor.value = res.data.nextCursor
     chunkTotal.value = res.data.totalCount ?? null
   } catch (failure) {
+    if (request !== chunkRequest) return
+    chunks.value = []
+    chunkTotal.value = chunkNextCursor.value = null
+    retryRead.value = loadChunks
     errorMsg.value = failure instanceof Error ? failure.message : '读取解析分块失败'
   } finally {
-    loadingChunks.value = false
+    if (request === chunkRequest) loadingChunks.value = false
   }
 }
 
@@ -1325,8 +1460,15 @@ watch(detailTab, (tab) => {
   if (tab === 'chunks' && selectedChunkDocId.value) void loadChunks()
 })
 
-watch(workspaceId, () => {
+watch([workspaceId, () => session.me?.user.id], () => {
+  resetDataset()
+  if (activeKb.value) store.navigate('knowledge', { knowledgeId: null })
+  kbQuery.value = ''
   activeKb.value = null
+  removal.value = null
+  editor.value = null
+  kbs.value = []
+  kbNextCursor.value = kbTotal.value = null
   resetKbPages()
 })
 

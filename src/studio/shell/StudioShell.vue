@@ -1,5 +1,5 @@
 <template>
-  <div class="studio-app-shell flex min-h-dvh text-foreground selection:bg-teal-500/20">
+  <div class="studio-app-shell flex min-h-dvh text-foreground selection:bg-blue-500/20">
     <!-- 只移动焦点，避免锚点覆盖当前页面的哈希路由。 -->
     <a class="skip-link" href="#studio-main-window" @click.prevent="mainWindow?.focus()">
       {{ isEn ? 'Skip to main content' : '跳至主内容区' }}
@@ -28,7 +28,7 @@
             @click="store.navigate('home')"
           >
             <span
-              class="grid size-7.5 shrink-0 place-items-center rounded-xl bg-gradient-to-br from-teal-600 via-sky-600 to-blue-700 text-white shadow-[0_4px_12px_-2px_rgba(13,148,136,0.45)] ring-1 ring-white/25 transition-transform duration-200 ease-[var(--ease-spring)] group-hover:scale-105 group-hover:-rotate-3"
+              class="grid size-7.5 shrink-0 place-items-center rounded-xl bg-gradient-to-br from-blue-600 via-sky-600 to-blue-700 text-white shadow-[0_4px_12px_-2px_rgba(13,148,136,0.45)] ring-1 ring-white/25 transition-transform duration-200 ease-[var(--ease-spring)] group-hover:scale-105 group-hover:-rotate-3"
             >
               <Layers class="size-4" aria-hidden="true" />
             </span>
@@ -37,7 +37,7 @@
                 {{ isEn ? 'PageCraft' : '页序' }}
               </span>
               <span
-                class="rounded-md border border-teal-500/25 bg-teal-500/12 px-1.5 py-0.5 font-mono text-[9.5px] font-bold tracking-wider text-teal-800 dark:border-teal-400/30 dark:bg-teal-400/14 dark:text-teal-300"
+                class="rounded-md border border-blue-500/25 bg-blue-500/12 px-1.5 py-0.5 font-mono text-[9.5px] font-bold tracking-wider text-blue-800 dark:border-blue-400/30 dark:bg-blue-400/14 dark:text-blue-300"
               >
                 STUDIO
               </span>
@@ -79,14 +79,14 @@
               <button
                 type="button"
                 :aria-label="isEn ? 'Switch workspace' : '切换工作空间'"
-                class="flex h-8.5 w-full cursor-pointer items-center justify-between gap-2 rounded-xl border border-slate-900/[0.08] bg-white/80 px-2.5 text-[12.5px] font-medium text-foreground shadow-2xs backdrop-blur-md transition-all hover:border-teal-600/35 hover:bg-white dark:border-white/[0.1] dark:bg-white/[0.05] dark:hover:border-teal-400/35 dark:hover:bg-white/[0.08]"
+                class="flex h-8.5 w-full cursor-pointer items-center justify-between gap-2 rounded-xl border border-slate-900/[0.08] bg-white/80 px-2.5 text-[12.5px] font-medium text-foreground shadow-2xs backdrop-blur-md transition-all hover:border-blue-600/35 hover:bg-white dark:border-white/[0.1] dark:bg-white/[0.05] dark:hover:border-blue-400/35 dark:hover:bg-white/[0.08]"
               >
                 <span class="flex min-w-0 items-center gap-2">
                   <span
                     :class="[
                       'grid size-4.5 shrink-0 place-items-center rounded-md text-[10px] font-bold text-white shadow-2xs',
                       currentWorkspace
-                        ? 'bg-gradient-to-br from-teal-500 to-emerald-600'
+                        ? 'bg-gradient-to-br from-blue-500 to-emerald-600'
                         : 'bg-gradient-to-br from-sky-600 to-blue-700',
                     ]"
                   >
@@ -127,7 +127,7 @@
                   </span>
                   <Check
                     v-if="activeScope === 'personal'"
-                    class="size-3.5 text-teal-600 dark:text-teal-400"
+                    class="size-3.5 text-blue-600 dark:text-blue-400"
                     aria-hidden="true"
                   />
                 </DropdownMenuItem>
@@ -152,7 +152,7 @@
                     </span>
                     <Check
                       v-if="activeScope === ws.id"
-                      class="size-3.5 shrink-0 text-teal-600 dark:text-teal-400"
+                      class="size-3.5 shrink-0 text-blue-600 dark:text-blue-400"
                       aria-hidden="true"
                     />
                   </DropdownMenuItem>
@@ -169,7 +169,7 @@
             :title="isEn ? 'Quick Search & Commands (Ctrl+K)' : '搜索与命令面板 (Ctrl+K)'"
             :aria-label="isEn ? 'Search commands' : '搜索与命令面板'"
             :class="[
-              'group flex cursor-pointer items-center rounded-xl border border-slate-900/[0.07] bg-white/70 text-muted-foreground backdrop-blur-md transition-all hover:border-teal-600/35 hover:bg-white hover:text-foreground hover:shadow-2xs active:scale-[0.985] dark:border-white/[0.08] dark:bg-white/[0.04] dark:hover:border-teal-400/35 dark:hover:bg-white/[0.08]',
+              'group flex cursor-pointer items-center rounded-xl border border-slate-900/[0.07] bg-white/70 text-muted-foreground backdrop-blur-md transition-all hover:border-blue-600/35 hover:bg-white hover:text-foreground hover:shadow-2xs active:scale-[0.985] dark:border-white/[0.08] dark:bg-white/[0.04] dark:hover:border-blue-400/35 dark:hover:bg-white/[0.08]',
               collapsed
                 ? 'mx-auto size-8.5 justify-center'
                 : 'h-8.5 w-full justify-between px-2.5 text-[12px]',
@@ -178,7 +178,7 @@
           >
             <span class="flex items-center gap-2">
               <Search
-                class="size-3.5 shrink-0 transition-transform duration-150 group-hover:scale-110 group-hover:text-teal-600 dark:group-hover:text-teal-400"
+                class="size-3.5 shrink-0 transition-transform duration-150 group-hover:scale-110 group-hover:text-blue-600 dark:group-hover:text-blue-400"
                 aria-hidden="true"
               />
               <span v-if="!collapsed">{{ isEn ? 'Quick jump…' : '快速搜索与指令…' }}</span>
@@ -212,14 +212,14 @@
           >
             <span
               v-if="store.state.route === item.route && !collapsed"
-              class="absolute left-1 h-4 w-[3px] rounded-full bg-gradient-to-b from-teal-500 to-sky-600"
+              class="absolute left-1 h-4 w-[3px] rounded-full bg-gradient-to-b from-blue-500 to-sky-600"
               aria-hidden="true"
             />
             <component
               :is="item.icon"
               :class="[
                 'size-4 shrink-0 transition-transform duration-200 ease-[var(--ease-spring)] group-hover:scale-110',
-                store.state.route === item.route && 'text-teal-600 dark:text-teal-400',
+                store.state.route === item.route && 'text-blue-600 dark:text-blue-400',
               ]"
               aria-hidden="true"
             />
@@ -244,14 +244,14 @@
             >
               <span
                 v-if="store.state.route === item.route && !collapsed"
-                class="absolute left-1 h-4 w-[3px] rounded-full bg-gradient-to-b from-teal-500 to-sky-600"
+                class="absolute left-1 h-4 w-[3px] rounded-full bg-gradient-to-b from-blue-500 to-sky-600"
                 aria-hidden="true"
               />
               <component
                 :is="item.icon"
                 :class="[
                   'size-4 shrink-0 transition-transform duration-200 ease-[var(--ease-spring)] group-hover:scale-110',
-                  store.state.route === item.route && 'text-teal-600 dark:text-teal-400',
+                  store.state.route === item.route && 'text-blue-600 dark:text-blue-400',
                 ]"
                 aria-hidden="true"
               />
@@ -282,7 +282,7 @@
           <SlidersHorizontal
             :class="[
               'size-4 shrink-0 transition-transform duration-200 group-hover:rotate-12',
-              store.state.settingsOpen && 'text-teal-600 dark:text-teal-400',
+              store.state.settingsOpen && 'text-blue-600 dark:text-blue-400',
             ]"
             aria-hidden="true"
           />
@@ -346,7 +346,7 @@
                 :aria-label="collapsed ? (isEn ? 'Account menu' : '账号菜单') : undefined"
               >
                 <span
-                  class="grid size-7.5 shrink-0 place-items-center rounded-full bg-gradient-to-br from-teal-500 via-sky-600 to-blue-700 text-[11.5px] font-semibold text-white shadow-xs ring-2 ring-white/80 transition-transform group-hover:scale-105 dark:ring-white/15"
+                  class="grid size-7.5 shrink-0 place-items-center rounded-full bg-gradient-to-br from-blue-500 via-sky-600 to-blue-700 text-[11.5px] font-semibold text-white shadow-xs ring-2 ring-white/80 transition-transform group-hover:scale-105 dark:ring-white/15"
                 >
                   {{ (session.me.user.displayName || 'U').slice(0, 1).toUpperCase() }}
                 </span>
@@ -440,7 +440,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed, useTemplateRef } from 'vue'
+import { computed, useTemplateRef, watch } from 'vue'
 import {
   DropdownMenuContent,
   DropdownMenuItem,
@@ -480,6 +480,13 @@ import { useStudioStore, type StudioRoute } from '../state/studio-store'
 const store = useStudioStore()
 const session = useSession()
 const { activeScope, currentWorkspace, setWorkspaceScope } = useWorkspaceScope()
+watch([activeScope, () => session.me?.user.id], ([, userId], [, previousUserId]) => {
+  // 所选资料和模板属于原空间，切换后不能随新文稿一起提交。
+  store.state.composerLibraries = []
+  store.state.composerTemplateVersionId = null
+  store.state.composerTemplateName = ''
+  if (previousUserId && previousUserId !== userId) store.state.composerTopic = ''
+})
 const { isDark, toggleLabel, toggleTheme } = useTheme()
 const mainWindow = useTemplateRef<HTMLElement>('mainWindow')
 const { locale, setLocale } = useLocale()
@@ -487,36 +494,50 @@ const { locale, setLocale } = useLocale()
 const isEn = computed(() => locale.value === 'en-US')
 const collapsed = computed(() => store.state.sidebarCollapsed)
 
-const primaryItems = computed(() => [
-  {
-    route: 'home' as StudioRoute,
-    label: isEn.value ? 'Creation Home' : '创作主页',
-    icon: Sparkles,
-  },
-  {
-    route: 'templates' as StudioRoute,
-    label: isEn.value ? 'Templates' : '模板画廊',
-    icon: LayoutTemplate,
-  },
-  {
-    route: 'knowledge' as StudioRoute,
-    label: isEn.value ? 'Knowledge Base' : '知识库',
-    icon: BookOpen,
-  },
-])
+const primaryItems = computed(() =>
+  [
+    {
+      route: 'home' as StudioRoute,
+      label: isEn.value ? 'Creation Home' : '创作主页',
+      icon: Sparkles,
+    },
+    {
+      route: 'templates' as StudioRoute,
+      label: isEn.value ? 'Templates' : '模板画廊',
+      icon: LayoutTemplate,
+    },
+    {
+      route: 'knowledge' as StudioRoute,
+      label: isEn.value ? 'Knowledge Base' : '知识库',
+      icon: BookOpen,
+    },
+  ].filter((item) => !session.me || visibleMenuIds.value.includes(item.route))
+)
 
-const deliveryItems = computed(() => [
-  {
-    route: 'tasks' as StudioRoute,
-    label: isEn.value ? 'Tasks & Schedules' : '任务与定时',
-    icon: Activity,
-  },
-  {
-    route: 'downloads' as StudioRoute,
-    label: isEn.value ? 'Exports' : '导出中心',
-    icon: Download,
-  },
-])
+const deliveryItems = computed(() =>
+  [
+    {
+      route: 'tasks' as StudioRoute,
+      label: isEn.value ? 'Tasks & Schedules' : '任务与定时',
+      icon: Activity,
+    },
+    {
+      route: 'downloads' as StudioRoute,
+      label: isEn.value ? 'Exports' : '导出中心',
+      icon: Download,
+    },
+  ].filter((item) => !session.me || visibleMenuIds.value.includes(item.route))
+)
+const visibleMenuIds = computed(
+  () =>
+    (session.me as (typeof session.me & { menuIds?: string[] }) | null)?.menuIds ?? [
+      'home',
+      'templates',
+      'knowledge',
+      'tasks',
+      'downloads',
+    ]
+)
 
 function navItemClass(active: boolean) {
   return [

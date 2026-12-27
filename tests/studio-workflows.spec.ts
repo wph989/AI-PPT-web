@@ -691,6 +691,9 @@ async function installWorkflowFixtures(
     teamWorkspaceId?: string
     teamName?: string
     canExport?: boolean
+    templateFile?: { buffer: Buffer; sha256: string }
+    menuIds?: string[]
+    publishedExport?: boolean
   } = {}
 ) {
   const ownerId = draftIds.deck
@@ -722,6 +725,24 @@ async function installWorkflowFixtures(
     }
   >()
   let uploadSeq = 1
+  function testTemplateVersion(templateId: string, id: string) {
+    return {
+      id,
+      templateId,
+      revision: 1,
+      sourceAssetId: '00000000-0000-4000-8000-000000008001',
+      status: 'published',
+      mapping: null,
+      validationId: null,
+      blockingIssueCount: 0,
+      parserSnapshot: null,
+      capabilityReport: null,
+      contentSha256: null,
+      fontManifestHash: null,
+      mappingHash: null,
+      generationReadiness: { state: 'ready', packageHash: '2'.repeat(64), issues: [] },
+    }
+  }
 
   let deckTitle = '2026 集团 AI 原生战略与经营路线图'
   let deckFavorite = true
@@ -888,13 +909,15 @@ async function installWorkflowFixtures(
     affectedCitationCount: 0,
   }
 
-  let taskState: Task['state'] = 'running'
+  let taskState: Task['state'] = options.publishedExport ? 'succeeded' : 'running'
+  let taskDeleted = false
+  const modelTestTaskId = '00000000-0000-4000-8000-000000000965'
   const getTasks = (): Task[] => [
     {
       ...baseTask,
       id: '00000000-0000-4000-8000-000000000901',
       revision: 2,
-      capability: 'ppt.author',
+      capability: options.publishedExport ? 'deck.export' : 'ppt.author',
       state: taskState,
       deckId,
       ownerId,
@@ -907,7 +930,12 @@ async function installWorkflowFixtures(
         message: '正在合成第 4/10 页图表排版',
         pageProgress: null,
       },
-      allowedActions: taskState === 'running' ? ['pause', 'cancel'] : ['resume', 'cancel'],
+      allowedActions:
+        taskState === 'running'
+          ? ['pause', 'cancel']
+          : taskState === 'paused'
+            ? ['resume', 'cancel']
+            : [],
     },
   ]
 
@@ -1256,8 +1284,14 @@ async function installWorkflowFixtures(
     },
   }
 
-  await page.route('https://assets.example.test/**', (route) =>
-    route.fulfill({
+  await page.route('https://assets.example.test/**', (route) => {
+    if (options.templateFile && new URL(route.request().url()).pathname === '/template.pptx')
+      return route.fulfill({
+        status: 200,
+        body: options.templateFile.buffer,
+        headers: { 'Access-Control-Allow-Origin': '*' },
+      })
+    return route.fulfill({
       status: 200,
       headers: {
         ETag: '"part-etag-1"',
@@ -1266,7 +1300,7 @@ async function installWorkflowFixtures(
       },
       body: '',
     })
-  )
+  })
 
   await page.route('**/api/v1/**', async (route) => {
     const reqUrl = new URL(route.request().url())
@@ -1310,6 +1344,7 @@ async function installWorkflowFixtures(
           json: {
             user: { id: ownerId, displayName: '林知微' },
             csrfToken: 'studio-csrf',
+            menuIds: options.menuIds ?? ['home', 'templates', 'knowledge', 'tasks', 'downloads'],
             personalActions: [
               'deck.read',
               'deck.create',
@@ -1321,6 +1356,7 @@ async function installWorkflowFixtures(
               'ai.use',
               'ai.read',
               'ai.manage',
+              'ai.test',
               'task.read',
               'task.control',
               'schedule.read',
@@ -1328,7 +1364,9 @@ async function installWorkflowFixtures(
               'source.read',
               'source.manage',
               'knowledge.read',
+              'knowledge.create',
               'knowledge.manage',
+              'template.create',
               'template.read',
               'template.manage',
               'asset.read',
@@ -1339,7 +1377,15 @@ async function installWorkflowFixtures(
               'quality.read',
               'quality.run',
             ],
-            platformActions: ['platform.admin', 'user.manage', 'role.manage', 'runtime.read'],
+            platformActions: [
+              'platform.identity.read',
+              'platform.identity.manage',
+              'platform.roles.manage',
+              'platform.status.read',
+              'queue.read',
+              'platform.manage',
+              'runtime.read',
+            ],
             session: {
               createdAt: draftNow,
               idleExpiresAt: '2026-12-22T12:00:00Z',
@@ -1368,7 +1414,9 @@ async function installWorkflowFixtures(
       'source.read',
       'source.manage',
       'knowledge.read',
+      'knowledge.create',
       'knowledge.manage',
+      'template.create',
       'template.read',
       'template.manage',
       'asset.read',
@@ -2089,11 +2137,15 @@ async function installWorkflowFixtures(
 
     if (path === '/templates' || path === '/public/templates') {
       const q = (reqUrl.searchParams.get('query') ?? '').toLowerCase()
+      const purpose = (reqUrl.searchParams.get('purpose') ?? '').toLowerCase()
+      const style = (reqUrl.searchParams.get('style') ?? '').toLowerCase()
+      const status = reqUrl.searchParams.get('status') ?? ''
       const items = templates.filter(
-        (t) =>
-          !q ||
-          t.name.toLowerCase().includes(q) ||
-          (t.catalogMetadata?.purpose ?? '').toLowerCase().includes(q)
+        (template) =>
+          (!q || template.name.toLowerCase().includes(q)) &&
+          (!purpose || (template.catalogMetadata?.purpose ?? '').toLowerCase().includes(purpose)) &&
+          (!style || (template.catalogMetadata?.style ?? '').toLowerCase().includes(style)) &&
+          (!status || template.status === status)
       )
       return route.fulfill(
         protocolResponse({
@@ -2102,14 +2154,114 @@ async function installWorkflowFixtures(
       )
     }
 
-    if (/^\/templates\/[^/]+$/.test(path) && method === 'GET') {
-      return route.fulfill(protocolResponse({ json: templates[0], headers: { ETag: '"t1"' } }))
+    if (/^\/templates\/[^/]+$/.test(path)) {
+      const templateId = path.split('/').at(-1)
+      const index = templates.findIndex((template) => template.id === templateId)
+      const template = templates[index]
+      if (!template)
+        return route.fulfill(protocolResponse({ status: 404, json: { code: 'NOT_FOUND' } }))
+      const etag = `"${template.revision}"`
+      if (route.request().headers()['if-match'] && route.request().headers()['if-match'] !== etag)
+        return route.fulfill(
+          protocolResponse({
+            status: 412,
+            json: { code: 'PRECONDITION_FAILED', message: 'Template changed' },
+          })
+        )
+      if (method === 'PATCH') {
+        const body = route.request().postDataJSON() as { name: string }
+        template.name = body.name
+        template.revision++
+        return route.fulfill(
+          protocolResponse({ json: template, headers: { ETag: `"${template.revision}"` } })
+        )
+      }
+      if (method === 'DELETE') {
+        templates.splice(index, 1)
+        return route.fulfill(protocolResponse({ status: 204 }))
+      }
+      return route.fulfill(protocolResponse({ json: template, headers: { ETag: etag } }))
+    }
+
+    if (/^\/templates\/[^/]+\/activation$/.test(path) && method === 'POST') {
+      const template = templates.find((item) => item.id === path.split('/')[2])!
+      template.status = 'published'
+      template.revision++
+      return route.fulfill(protocolResponse({ json: template }))
+    }
+    if (/^\/templates\/[^/]+\/deactivation$/.test(path) && method === 'POST') {
+      const template = templates.find((item) => item.id === path.split('/')[2])!
+      template.status = 'inactive'
+      template.revision++
+      return route.fulfill(protocolResponse({ json: template }))
     }
 
     if (/^\/templates\/[^/]+\/catalog$/.test(path) && method === 'PUT') {
+      const template = templates.find((item) => item.id === path.split('/')[2])!
       const body = route.request().postDataJSON() as { purpose: string; style: string }
-      templates[0]!.catalogMetadata = body
-      return route.fulfill(protocolResponse({ json: templates[0], headers: { ETag: '"t2"' } }))
+      template.catalogMetadata = body
+      template.revision++
+      return route.fulfill(
+        protocolResponse({ json: template, headers: { ETag: `"${template.revision}"` } })
+      )
+    }
+
+    if (/^\/templates\/[^/]+\/versions$/.test(path) && method === 'GET') {
+      const template = templates.find((item) => item.id === path.split('/')[2])!
+      return route.fulfill(
+        protocolResponse({
+          json: {
+            items: [testTemplateVersion(template.id, template.publishedVersionId ?? tplVersionId)],
+            nextCursor: null,
+            totalCount: 1,
+            snapshotAt: draftNow,
+          },
+        })
+      )
+    }
+
+    if (/^\/template-versions\/[^/]+$/.test(path) && method === 'GET') {
+      return route.fulfill(
+        protocolResponse({ json: testTemplateVersion(templates[0]!.id, path.split('/')[2]!) })
+      )
+    }
+
+    if (/^\/assets\/[^/]+\/download$/.test(path)) {
+      return route.fulfill(
+        protocolResponse({
+          json: {
+            url: 'https://assets.example.test/template.pptx',
+            expiresAt: '2027-12-22T12:00:00Z',
+            assetId: '00000000-0000-4000-8000-000000008001',
+            sha256: options.templateFile?.sha256 ?? '0'.repeat(64),
+            filename: 'master.pptx',
+          },
+        })
+      )
+    }
+
+    if (/^\/assets\/[^/]+$/.test(path)) {
+      return route.fulfill(
+        protocolResponse({
+          json: {
+            id: '00000000-0000-4000-8000-000000008001',
+            purpose: 'template',
+            status: 'available',
+            filename: 'master.pptx',
+            mimeType: 'application/vnd.openxmlformats-officedocument.presentationml.presentation',
+            sizeBytes: options.templateFile?.buffer.length ?? 1,
+            sha256: options.templateFile?.sha256 ?? '0'.repeat(64),
+            revision: 1,
+            validationTaskId: null,
+            failure: null,
+            licenseSnapshot: null,
+            referenceCount: 1,
+            ownerId,
+            workspaceId: null,
+            visibility: 'private',
+          },
+        })
+      )
     }
 
     if (/^\/(public\/)?template(-versions|s)\/[^/]+\/preview$/.test(path)) {
@@ -2152,6 +2304,19 @@ async function installWorkflowFixtures(
       )
     }
 
+    if (method === 'PATCH' && path === '/knowledge-bases/' + knowledgeBases[0]!.id) {
+      const input = route.request().postDataJSON()
+      if (publicValidator.check('KnowledgePatch', input).length)
+        return rejectInvalid('KnowledgePatch')
+      Object.assign(knowledgeBases[0]!, input, { revision: knowledgeBases[0]!.revision + 1 })
+      return route.fulfill(protocolResponse({ json: knowledgeBases[0] }))
+    }
+    if (method === 'PATCH' && path === '/source-documents/' + sourceDocs[0]!.id) {
+      const input = route.request().postDataJSON()
+      if (publicValidator.check('SourcePatch', input).length) return rejectInvalid('SourcePatch')
+      Object.assign(sourceDocs[0]!, input, { revision: sourceDocs[0]!.revision + 1 })
+      return route.fulfill(protocolResponse({ json: sourceDocs[0] }))
+    }
     if (path === '/knowledge-bases') {
       const query = reqUrl.searchParams.get('query')?.toLowerCase()
       const scopedKbs = knowledgeBases
@@ -2332,7 +2497,7 @@ async function installWorkflowFixtures(
 
     if (path === '/tasks' && method === 'GET') {
       const state = reqUrl.searchParams.get('state')
-      const items = getTasks().filter((task) => !state || task.state === state)
+      const items = taskDeleted ? [] : getTasks().filter((task) => !state || task.state === state)
       return route.fulfill(
         protocolResponse({
           json: { items, nextCursor: null, totalCount: items.length, snapshotAt: draftNow },
@@ -2340,8 +2505,63 @@ async function installWorkflowFixtures(
       )
     }
 
+    if (path === '/tasks/' + getTasks()[0]!.id && method === 'DELETE') {
+      expect(taskState).toBe('cancelled')
+      expect(route.request().headers()['if-match']).toBe('"2"')
+      taskDeleted = true
+      return route.fulfill(protocolResponse({ status: 204 }))
+    }
     if (/^\/tasks\/[^/]+$/.test(path) && method === 'GET') {
       const requestedId = path.split('/').pop()!
+      if (requestedId === modelTestTaskId) {
+        return route.fulfill(
+          protocolResponse({
+            json: {
+              ...baseTask,
+              id: modelTestTaskId,
+              revision: 2,
+              capability: 'ai.model.test',
+              state: 'succeeded',
+              deckId: null,
+              ownerId,
+              workspaceId: null,
+              scope: 'personal',
+              waitReason: null,
+              allowedActions: [],
+              result: {
+                id: modelTestTaskId,
+                scope: 'personal',
+                workspaceId: null,
+                providerId: '00000000-0000-4000-8000-000000000401',
+                modelId: '00000000-0000-4000-8000-000000000501',
+                capability: 'text',
+                status: 'succeeded',
+                configRevision: 1,
+                credentialRevision: 1,
+                stale: false,
+                callLogId: null,
+                previewAssetId: null,
+                error: null,
+                createdAt: draftNow,
+                finishedAt: draftNow,
+                statusUrl: `/api/v1/tasks/${modelTestTaskId}`,
+                validity: {
+                  configFingerprint: 'a'.repeat(64),
+                  adapterVersion: 'ai-test-v1',
+                  policyRevision: 1,
+                  validForSeconds: 3600,
+                  state: 'valid',
+                  validFrom: draftNow,
+                  expiresAt: '2026-12-26T13:00:00Z',
+                  invalidatedAt: null,
+                  reasons: [],
+                },
+              },
+            },
+            headers: { ETag: '"model-test-task"' },
+          })
+        )
+      }
       if (
         requestedId === '00000000-0000-4000-8000-000000000908' ||
         requestedId === '00000000-0000-4000-8000-000000000919'
@@ -2375,6 +2595,7 @@ async function installWorkflowFixtures(
       }
       if (body.action === 'pause') taskState = 'paused'
       if (body.action === 'resume') taskState = 'running'
+      if (body.action === 'cancel') taskState = 'cancelled'
       return route.fulfill(
         protocolResponse({
           json: {
@@ -2431,12 +2652,18 @@ async function installWorkflowFixtures(
     }
 
     if (path === '/exports' && method === 'GET') {
+      const query = (reqUrl.searchParams.get('q') ?? '').toLowerCase()
+      const items = exportsItems.filter(
+        (item) =>
+          item.deckTitle.toLowerCase().includes(query) ||
+          item.filename.toLowerCase().includes(query)
+      )
       return route.fulfill(
         protocolResponse({
           json: {
-            items: exportsItems,
+            items,
             nextCursor: null,
-            totalCount: exportsItems.length,
+            totalCount: items.length,
             snapshotAt: draftNow,
           },
         })
@@ -2460,6 +2687,20 @@ async function installWorkflowFixtures(
       )
     }
 
+    const providerDetailMatch = path.match(/^\/ai\/providers\/([^/]+)$/)
+    if (providerDetailMatch) {
+      const provider = aiProviders.find((item) => item.id === providerDetailMatch[1])
+      if (!provider)
+        return route.fulfill(protocolResponse({ status: 404, json: { code: 'NOT_FOUND' } }))
+      if (method === 'PATCH') {
+        const patch = route.request().postDataJSON() as Partial<AiProvider>
+        Object.assign(provider, patch, { revision: provider.revision + 1, updatedAt: draftNow })
+      }
+      return route.fulfill(
+        protocolResponse({ json: provider, headers: { ETag: `"provider-${provider.revision}"` } })
+      )
+    }
+
     const remoteProviderMatch = path.match(/^\/ai\/providers\/([^/]+)\/remote-models$/)
     if (remoteProviderMatch) {
       const hasCursor = new URL(route.request().url()).searchParams.has('cursor')
@@ -2473,6 +2714,31 @@ async function installWorkflowFixtures(
             snapshotAt: draftNow,
           },
         })
+      )
+    }
+
+    if (path === '/ai/models/00000000-0000-4000-8000-000000000501/tests' && method === 'POST') {
+      return route.fulfill(
+        protocolResponse({
+          status: 202,
+          json: {
+            requestId: modelTestTaskId,
+            resourceId: modelTestTaskId,
+            taskId: modelTestTaskId,
+            statusUrl: `/api/v1/tasks/${modelTestTaskId}`,
+            resourceUrl: `/api/v1/tasks/${modelTestTaskId}`,
+          },
+        })
+      )
+    }
+
+    const modelDetailMatch = path.match(/^\/ai\/models\/([^/]+)$/)
+    if (modelDetailMatch) {
+      const model = aiModels.find((item) => item.id === modelDetailMatch[1])
+      if (!model)
+        return route.fulfill(protocolResponse({ status: 404, json: { code: 'NOT_FOUND' } }))
+      return route.fulfill(
+        protocolResponse({ json: model, headers: { ETag: `"model-${model.revision}"` } })
       )
     }
 
@@ -2553,6 +2819,7 @@ async function installWorkflowFixtures(
                 id: '00000000-0000-4000-8000-000000000991',
                 code: 'workspace.owner',
                 name: '空间首席架构师',
+                menuIds: ['home', 'templates', 'knowledge'],
                 scope: 'business',
                 system: false,
                 revision: 2,
@@ -2565,6 +2832,7 @@ async function installWorkflowFixtures(
                 id: '00000000-0000-4000-8000-000000000992',
                 code: 'platform.super_admin',
                 name: '平台超级管理员',
+                menuIds: ['home', 'templates', 'knowledge', 'tasks', 'downloads'],
                 scope: 'platform',
                 system: true,
                 revision: 1,
@@ -2693,6 +2961,16 @@ async function installWorkflowFixtures(
   })
 }
 
+test('角色隐藏的页面也从命令面板导航中移除', async ({ page }) => {
+  await installWorkflowFixtures(page, { menuIds: ['home'] })
+  await page.goto('/#/home')
+  await page.keyboard.press('Control+k')
+  const commands = page.getByRole('dialog', { name: '全局命令与跳转面板' })
+  await expect(commands.getByRole('button', { name: 'AI 创作主页与文稿库' })).toBeVisible()
+  await expect(commands.getByRole('button', { name: '精品演示模板画廊' })).toHaveCount(0)
+  await expect(commands.getByRole('button', { name: '后台任务与定时规则' })).toHaveCount(0)
+})
+
 test('verifies guest showcase, starter chip ripple, login modal, and local 16:9 canvas', async ({
   page,
 }) => {
@@ -2784,7 +3062,9 @@ test('verifies SlideEditorStudio 4-tab AI drawer, Templates, Knowledge recall, T
 
   // 1. Open Cloud Deck -> SlideEditorStudio 4-Tab AI Drawer
   await page.getByRole('button', { name: '2026 集团 AI 原生战略与经营路线图', exact: true }).click()
-  await expect(page.getByRole('button', { name: 'AI 助手', exact: true })).toBeVisible()
+  await expect(
+    page.getByRole('complementary', { name: '编辑侧栏' }).getByText('AI 协作台', { exact: true })
+  ).toBeVisible()
 
   // Switch to Outline tab -> add page & save
   await page.getByRole('button', { name: '创作计划' }).click()
@@ -2824,7 +3104,7 @@ test('verifies SlideEditorStudio 4-tab AI drawer, Templates, Knowledge recall, T
 
   // 2. Templates Gallery -> Style Filter + Detail Modal + Use Template
   await page.getByRole('button', { name: '模板画廊', exact: true }).click()
-  await expect(page.getByRole('heading', { name: '模板画廊' })).toBeVisible()
+  await expect(page.getByRole('heading', { name: '模板管理' })).toBeVisible()
   await page.waitForTimeout(450)
   await page.screenshot({ path: resolve(screenDir, '09-templates-gallery.png') })
 
@@ -2855,7 +3135,7 @@ test('verifies SlideEditorStudio 4-tab AI drawer, Templates, Knowledge recall, T
   await page.waitForTimeout(350)
   await page.screenshot({ path: resolve(screenDir, '16-tasks-queue-progress.png') })
   await page.getByRole('button', { name: '暂停', exact: true }).click()
-  await expect(page.getByText('已暂停')).toBeVisible()
+  await expect(page.getByRole('table').getByText('已暂停')).toBeVisible()
 
   await page.getByRole('button', { name: '定时规则' }).click()
   await page.getByRole('button', { name: '新建定时规则' }).click()
@@ -2899,6 +3179,7 @@ test('verifies SlideEditorStudio 4-tab AI drawer, Templates, Knowledge recall, T
 
   await settingsDialog.getByRole('button', { name: '角色与权限' }).click()
   await expect(settingsDialog.getByText('演示文稿全生命周期管理')).toBeVisible()
+  await expect(settingsDialog.getByText('导航菜单', { exact: true })).toBeVisible()
   await page.waitForTimeout(300)
   await page.screenshot({ path: resolve(screenDir, '20-settings-rbac-matrix.png') })
 
@@ -3046,14 +3327,11 @@ test('逐页检查主工作区、知识库子页和编辑器各面板的桌面�
   await page.keyboard.press('Escape')
   await expect.poll(() => audience.isClosed()).toBe(true)
   await expect(page.getByRole('button', { name: '全屏放映' })).toBeFocused()
-  await expect(drawer.getByRole('button', { name: '版式与元素' })).toHaveAttribute(
-    'aria-pressed',
-    'true'
-  )
+  await expect(drawer.getByText('版式与元素')).toBeVisible()
   await page.getByRole('button', { name: '返回主页' }).click()
 
   await nav.getByRole('button', { name: '模板画廊', exact: true }).click()
-  await expect(main.getByRole('heading', { name: '模板画廊' })).toBeVisible()
+  await expect(main.getByRole('heading', { name: '模板管理' })).toBeVisible()
   await expect(main.getByRole('combobox', { name: '每页条数' })).toHaveValue('12')
   await expect(main.locator('.proposal-slide').first()).toBeVisible()
   await captureReview(page, main, 'templates')
@@ -3070,7 +3348,7 @@ test('逐页检查主工作区、知识库子页和编辑器各面板的桌面�
   const templateTitle = '深海青 · 董事会高管战略汇报母版'
   await main.getByRole('button', { name: templateTitle, exact: true }).click()
   const templateDetails = page.getByRole('dialog', { name: templateTitle })
-  await expect(templateDetails.locator('.proposal-slide')).toBeVisible()
+  await expect(templateDetails.locator('.template-preview-canvas .proposal-slide')).toBeVisible()
   await captureReview(page, templateDetails, 'template-detail')
   await page.keyboard.press('Escape')
   await main.getByRole('button', { name: '导入 PPTX 母版' }).click()
@@ -3152,6 +3430,396 @@ test('逐页检查主工作区、知识库子页和编辑器各面板的桌面�
   await expect(main.getByText('2026-AI-Strategy-Roadmap.pptx')).toBeVisible()
 })
 
+test('保存后的服务商可以再次编辑名称和连接地址', async ({ page }) => {
+  await installWorkflowFixtures(page)
+  await page.goto('/#/decks')
+  await page.keyboard.press('Control+,')
+
+  const settings = page.getByRole('dialog', { name: '设置与 AI 模型中心' })
+  await expect(settings.getByRole('heading', { name: '薄荷聚合 API' })).toBeVisible()
+  await settings.getByRole('button', { name: '编辑配置' }).click()
+
+  const editor = page.getByRole('dialog', { name: '编辑模型服务商' })
+  await captureReview(page, editor, 'provider-edit')
+  await editor.getByRole('textbox', { name: '服务商名称' }).fill('更新后的服务商')
+  await editor.getByRole('combobox', { name: '协议类型' }).selectOption('anthropic')
+  await editor.getByRole('textbox', { name: 'API 根地址' }).fill('https://updated.example.com/v1')
+  await editor.getByRole('button', { name: '保存修改' }).click()
+
+  await expect(editor).toBeHidden()
+  await expect(settings.getByRole('heading', { name: '更新后的服务商' })).toBeVisible()
+  await expect(settings.getByText('服务商配置已更新。')).toBeVisible()
+  await expect(settings.getByText('Anthropic', { exact: true }).first()).toBeVisible()
+})
+
+test('模板列表可直接搜索、预览、编辑版式和信息、停用及删除', async ({ page }) => {
+  const pptx = new PptxGenJS()
+  pptx.layout = 'LAYOUT_16x9'
+  pptx.addSlide().addText('可编辑模板封面', { x: 1, y: 1, w: 8, h: 1, fontSize: 28 })
+  const templateBuffer = (await pptx.write({ outputType: 'nodebuffer' })) as Buffer
+  const templateFile = {
+    buffer: templateBuffer,
+    sha256: createHash('sha256').update(templateBuffer).digest('hex'),
+  }
+  await installWorkflowFixtures(page, { canExport: true, templateFile })
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  await page.goto('/#/templates')
+  const row = page.getByRole('row').filter({ hasText: '深海青 · 董事会高管战略汇报母版' })
+  await expect(page.getByRole('heading', { name: '模板管理' })).toBeVisible()
+  await expect(page.getByRole('table', { name: '工作空间模板列表' })).toBeVisible()
+  await expect(
+    row.getByRole('button', { name: '预览模板 深海青 · 董事会高管战略汇报母版' })
+  ).toBeVisible()
+  await expect(row.locator('.proposal-slide')).toBeVisible({ timeout: 10_000 })
+  await expect(page.getByRole('table').locator('[aria-busy="true"]')).toHaveCount(0, {
+    timeout: 10_000,
+  })
+  mkdirSync(screenDir, { recursive: true })
+  await page.screenshot({ path: resolve(screenDir, '09-templates-management.png') })
+  await page.setViewportSize({ width: 1920, height: 1000 })
+  await page.screenshot({ path: resolve(screenDir, '09-templates-management-wide.png') })
+  await page.setViewportSize({ width: 1440, height: 1000 })
+
+  await page.getByLabel('查询字段').selectOption('purpose')
+  await page.getByRole('searchbox', { name: '搜索模板' }).fill('战略汇报')
+  await page.getByRole('button', { name: '查询', exact: true }).click()
+  await expect(row).toBeVisible()
+  await expect(page.getByRole('row')).toHaveCount(2)
+  await page.getByRole('button', { name: '全部状态' }).click()
+  await page.getByLabel('查询字段').selectOption('query')
+  await page.getByRole('searchbox', { name: '搜索模板' }).fill('')
+  await page.getByRole('button', { name: '查询', exact: true }).click()
+
+  const displayModes = page.getByRole('group', { name: '模板展示方式' })
+  await displayModes.getByRole('button', { name: '卡片' }).click()
+  const templateCard = page
+    .locator('article')
+    .filter({ hasText: '深海青 · 董事会高管战略汇报母版' })
+  await expect(templateCard).toBeVisible()
+  await expect(displayModes.getByRole('button', { name: '卡片' })).toHaveAttribute(
+    'aria-pressed',
+    'true'
+  )
+  await templateCard.getByRole('button', { name: '预览', exact: true }).click()
+  await expect(page.getByRole('dialog', { name: '深海青 · 董事会高管战略汇报母版' })).toBeVisible()
+  await page.keyboard.press('Escape')
+  await templateCard.getByRole('button', { name: '编辑信息', exact: true }).click()
+  const cardEdit = page.getByRole('dialog', { name: '编辑模板信息' })
+  await expect(cardEdit.getByLabel('模板名称')).toHaveValue('深海青 · 董事会高管战略汇报母版')
+  await cardEdit.getByRole('button', { name: '取消' }).click()
+  await expect(templateCard.getByRole('button', { name: '编辑版式' })).toBeVisible()
+  for (const [width, height] of [
+    [1440, 1000],
+    [1920, 1000],
+    [2560, 1000],
+    [1440, 800],
+  ] as const) {
+    await page.setViewportSize({ width, height })
+    await expect(templateCard.locator('.proposal-slide')).toBeVisible()
+    await expect
+      .poll(() =>
+        templateCard.evaluate((card) => {
+          const bounds = card.getBoundingClientRect()
+          return Array.from(card.querySelectorAll('button')).every((button) => {
+            const rect = button.getBoundingClientRect()
+            return rect.left >= bounds.left && rect.right <= bounds.right
+          })
+        })
+      )
+      .toBe(true)
+    await page.screenshot({ path: resolve(screenDir, `09-templates-cards-${width}x${height}.png`) })
+  }
+  await page.reload()
+  await expect(templateCard).toBeVisible()
+  await templateCard
+    .getByRole('button', { name: '深海青 · 董事会高管战略汇报母版', exact: true })
+    .press('Enter')
+  await expect(page.locator('.template-preview-canvas .proposal-slide')).toBeVisible()
+  await page.keyboard.press('Escape')
+  await page.setViewportSize({ width: 1440, height: 1000 })
+  await displayModes.getByRole('button', { name: '列表' }).click()
+
+  const templateName = '深海青 · 董事会高管战略汇报母版'
+  const currentRow = page.getByRole('row').filter({ hasText: templateName })
+  await currentRow.getByRole('button', { name: '预览模板 ' + templateName }).click()
+  const preview = page.getByRole('dialog', { name: templateName })
+  await expect(preview.locator('.template-preview-canvas')).toBeVisible()
+  await expect(preview.getByRole('button', { name: '编辑模板' })).toHaveCount(0)
+  await page.keyboard.press('Escape')
+
+  await currentRow.getByRole('button', { name: '编辑模板信息 ' + templateName }).click()
+  const edit = page.getByRole('dialog', { name: '编辑模板信息' })
+  await edit.getByLabel('模板名称').fill('董事会战略模板')
+  await edit.getByLabel('适用场景').fill('董事会')
+  await edit.getByLabel('视觉风格').fill('专业商务')
+  await edit.getByRole('button', { name: '保存修改' }).click()
+  await expect(edit).toHaveCount(0)
+  await expect(page.getByRole('row').filter({ hasText: '董事会战略模板' })).toContainText('董事会')
+  await expect(page.getByRole('row').filter({ hasText: '董事会战略模板' })).toContainText(
+    '专业商务'
+  )
+
+  const updatedRow = page.getByRole('row').filter({ hasText: '董事会战略模板' })
+  await updatedRow.getByRole('button', { name: '编辑模板版式 董事会战略模板' }).click()
+  const editor = page.getByRole('dialog', { name: '董事会战略模板' })
+  await expect(editor.locator('.cloud-pptist')).toBeVisible()
+  await expect(editor.getByRole('button', { name: '保存为新版本' })).toBeVisible()
+  await page.screenshot({ path: resolve(screenDir, '09-template-layout-editor.png') })
+  await page.keyboard.press('Escape')
+  await expect(editor).toHaveCount(0)
+
+  await displayModes.getByRole('button', { name: '卡片' }).click()
+  const updatedCard = page.locator('article').filter({ hasText: '董事会战略模板' })
+  await updatedCard.getByRole('button', { name: '停用' }).click()
+  await expect(
+    page.locator('article').filter({ hasText: '董事会战略模板' }).getByText('已停用')
+  ).toBeVisible()
+  await page.getByRole('button', { name: '已停用', exact: true }).click()
+  const inactiveCard = page.locator('article').filter({ hasText: '董事会战略模板' })
+  await inactiveCard.getByRole('button', { name: '删除模板 董事会战略模板' }).click()
+  const confirm = page.getByRole('dialog', { name: '删除模板？' })
+  await expect(confirm).toContainText('将从当前工作空间移除')
+  await confirm.getByRole('button', { name: '确认删除' }).click()
+  await expect(confirm).toHaveCount(0)
+  await expect(page.locator('article').getByText('董事会战略模板')).toHaveCount(0)
+})
+
+test('知识库和文档可在列表修改，取消删除不发请求，版本冲突保留确认框', async ({ page }) => {
+  await installWorkflowFixtures(page)
+  const writes: string[] = []
+  await page.route(/\/api\/v1\/(knowledge-bases|source-documents)\/[^/?]+$/, async (route) => {
+    const request = route.request()
+    if (['PATCH', 'DELETE'].includes(request.method())) {
+      writes.push(request.method() + ' ' + request.headers()['if-match'])
+    }
+    if (request.method() === 'DELETE') {
+      expect(request.postDataJSON()).toEqual({ excerptPolicy: 'remove_excerpts' })
+      return route.fulfill(
+        protocolResponse({
+          status: 412,
+          json: { code: 'PRECONDITION_FAILED', message: '文档已更新' },
+        })
+      )
+    }
+    return route.fallback()
+  })
+  await page.goto('/#/knowledge')
+  await page.getByRole('button', { name: /编辑知识库 / }).click()
+  const dialog = page.getByRole('dialog')
+  await dialog.getByLabel('知识库名称').fill('产品手册')
+  await dialog.getByLabel('用途简介').fill('产品使用指南')
+  await dialog.getByRole('button', { name: '保存修改' }).click()
+  await expect(page.getByText('产品使用指南')).toBeVisible()
+  await page.getByRole('button', { name: '删除知识库 产品手册' }).click()
+  await expect(dialog).toContainText('产品手册')
+  await page.keyboard.press('Escape')
+  await expect(dialog).toHaveCount(0)
+  await page.route(
+    '**/api/v1/knowledge-bases/*/documents?*',
+    (route) =>
+      route.fulfill(
+        protocolResponse({
+          status: 503,
+          json: { code: 'SERVICE_UNAVAILABLE', message: '暂时无法读取文档' },
+        })
+      ),
+    { times: 1 }
+  )
+  await page.getByRole('button', { name: /管理文档/ }).click()
+  await page.getByRole('button', { name: '重试', exact: true }).click()
+  await page
+    .getByRole('button', { name: /重命名文档 / })
+    .first()
+    .click()
+  await dialog.getByLabel('文档标题').fill('产品说明书')
+  await dialog.getByRole('button', { name: '保存修改' }).click()
+  const remove = page.getByRole('button', { name: '删除文档 产品说明书' })
+  await remove.click()
+  await expect(dialog).toContainText('产品说明书')
+  await dialog.getByRole('button', { name: '取消' }).click()
+  expect(writes).toEqual(['PATCH "4"', 'PATCH "2"'])
+  await remove.click()
+  await dialog.getByRole('button', { name: '确认删除' }).click()
+  await expect(dialog.getByRole('alert')).toBeVisible()
+  expect(writes.at(-1)).toBe('DELETE "3"')
+})
+
+test('切换空间清空个人文稿，团队列表失败可在原页重试', async ({ page }) => {
+  const team = '00000000-0000-4000-8000-000000000011'
+  await installWorkflowFixtures(page, { teamWorkspaceId: team })
+  let reads = 0
+  await page.route('**/api/v1/decks?*', async (route) => {
+    if (route.request().headers()['x-workspace-id'] !== team) return route.fallback()
+    reads++
+    if (reads === 1)
+      return route.fulfill(
+        protocolResponse({
+          status: 503,
+          json: { code: 'SERVICE_UNAVAILABLE', message: '服务暂不可用' },
+        })
+      )
+    return route.fulfill(
+      protocolResponse({
+        json: { items: [], totalCount: 0, nextCursor: null, snapshotAt: '2026-12-20T07:30:00Z' },
+      })
+    )
+  })
+  await page.goto('/#/decks')
+  const deck = page.getByRole('button', { name: '2026 集团 AI 原生战略与经营路线图', exact: true })
+  await expect(deck).toBeVisible()
+  await page.getByRole('button', { name: '切换工作空间' }).click()
+  await page.getByRole('menuitem', { name: /11/ }).click()
+  const retry = page.getByRole('button', { name: '重新读取文稿' })
+  await expect(retry).toBeVisible()
+  await expect(deck).toHaveCount(0)
+  await retry.click()
+  await expect(retry).toHaveCount(0)
+  await expect.poll(() => reads).toBe(2)
+  await expect(deck).toHaveCount(0)
+})
+
+test('角色加载失败可重试，权限和菜单分开保存且不丢失另一组草稿', async ({ page }) => {
+  await installWorkflowFixtures(page)
+  await page.route(
+    '**/api/v1/permissions?*',
+    (route) =>
+      route.fulfill(
+        protocolResponse({
+          status: 503,
+          json: { code: 'SERVICE_UNAVAILABLE', message: '权限目录暂时不可用' },
+        })
+      ),
+    { times: 1 }
+  )
+  const role = {
+    id: '00000000-0000-4000-8000-000000000991',
+    revision: 2,
+    code: 'workspace.owner',
+    name: '空间首席架构师',
+    scope: 'business',
+    system: false,
+    permissionIds: ['00000000-0000-4000-8000-000000000981', '00000000-0000-4000-8000-000000000982'],
+    menuIds: ['home', 'templates', 'knowledge'],
+  }
+  await page.route('**/api/v1/roles/' + role.id + '/*', async (route) => {
+    expect(route.request().method()).toBe('PUT')
+    expect(route.request().headers()['if-match']).toBe('"' + role.revision + '"')
+    const patch = route.request().postDataJSON()
+    expect(Object.keys(patch)).toEqual([
+      route.request().url().endsWith('/menus') ? 'menuIds' : 'permissionIds',
+    ])
+    Object.assign(role, patch, { revision: role.revision + 1 })
+    await route.fulfill(protocolResponse({ json: role }))
+  })
+  await page.goto('/#/settings-roles')
+  const settings = page.getByRole('dialog', { name: '设置与 AI 模型中心' })
+  await settings.getByRole('button', { name: '重新加载角色与权限' }).click()
+  const templates = settings.getByRole('checkbox', { name: /品牌母版导入/ })
+  const tasks = settings.getByRole('checkbox', { name: '任务与定时' })
+  await templates.check()
+  await tasks.check()
+  await settings.getByRole('button', { name: /平台超级管理员/ }).click()
+  await page.getByRole('button', { name: '继续编辑' }).click()
+  await settings.getByRole('button', { name: '保存权限' }).click()
+  await expect(settings.getByText('角色权限已保存')).toBeVisible()
+  await expect(tasks).toBeChecked()
+  await settings.getByRole('button', { name: '保存菜单' }).click()
+  await expect(settings.getByText('角色导航菜单已保存')).toBeVisible()
+  expect(role.menuIds).toContain('tasks')
+  expect(role.permissionIds).toHaveLength(3)
+  await settings.getByRole('button', { name: /平台超级管理员/ }).click()
+  await expect(tasks).toBeDisabled()
+})
+
+test('服务探活失败不显示健康，队列可用且允许刷新', async ({ page }) => {
+  await installWorkflowFixtures(page)
+  await page.route(
+    '**/api/v1/runtime/status',
+    (route) =>
+      route.fulfill(protocolResponse({ status: 503, json: { code: 'SERVICE_UNAVAILABLE' } })),
+    { times: 1 }
+  )
+  await page.goto('/#/decks')
+  await page.getByRole('heading', { name: '今天想和大家分享什么？' }).waitFor()
+  await page.keyboard.press('Control+,')
+  await page.getByRole('button', { name: '运行与队列' }).click()
+  await expect(page.getByText('服务状态读取失败，请刷新重试。')).toBeVisible()
+  await expect(page.getByText('ppt-authoring')).toBeVisible()
+  await expect(page.getByText('NestJS API')).toHaveCount(0)
+  await page.getByRole('button', { name: '刷新观测' }).click()
+  await expect(page.getByText('NestJS API')).toBeVisible()
+})
+
+test('已发布导出保留下载历史，任务行不提供删除入口', async ({ page }) => {
+  await installWorkflowFixtures(page, { publishedExport: true })
+  await page.goto('/#/tasks')
+  const row = page.getByRole('row').filter({ hasText: '2026 集团 AI 原生战略与经营路线图' })
+  await expect(row).toBeVisible()
+  await expect(row.getByRole('button', { name: '删除' })).toHaveCount(0)
+})
+
+test('任务可以暂停、继续、取消，确认永久删除后移出列表', async ({ page }) => {
+  await installWorkflowFixtures(page)
+  await page.goto('/#/tasks')
+  const row = page.getByRole('row').filter({ hasText: '2026 集团 AI 原生战略与经营路线图' })
+  await expect(row).toBeVisible()
+  await expect(row.getByRole('button', { name: '删除' })).toHaveCount(0)
+  for (const action of ['暂停', '继续', '取消']) {
+    await row.getByRole('button', { name: action, exact: true }).click()
+  }
+  const remove = row.getByRole('button', { name: '删除' })
+  await remove.click()
+  const dialog = page.getByRole('dialog', { name: '永久删除任务？' })
+  await expect(dialog).toContainText('2026 集团 AI 原生战略与经营路线图')
+  await dialog.getByRole('button', { name: '保留任务' }).click()
+  await remove.click()
+  await dialog.getByRole('button', { name: '永久删除' }).click()
+  await expect(dialog).toHaveCount(0)
+  await expect(row).toHaveCount(0)
+  await expect(page.getByText('任务及执行记录已永久删除')).toBeVisible()
+})
+
+test('定时规则读取失败不影响队列，删除前可取消', async ({ page }) => {
+  await installWorkflowFixtures(page)
+  await page.route(
+    '**/api/v1/schedules?*',
+    (route) =>
+      route.fulfill(
+        protocolResponse({
+          status: 503,
+          json: { code: 'SERVICE_UNAVAILABLE', message: '规则暂不可用' },
+        })
+      ),
+    { times: 1 }
+  )
+  await page.goto('/#/tasks')
+  await expect(page.getByText('正在合成第 4/10 页图表排版')).toBeVisible()
+  await page.getByRole('button', { name: '定时规则', exact: true }).click()
+  await expect(page.getByText('规则暂不可用')).toBeVisible()
+  await page.getByRole('button', { name: '刷新状态' }).click()
+  await expect(page.getByText(/每周一 09:00/)).toBeVisible()
+  const remove = page.getByRole('button', { name: '删除规则 每周一高管经营周报自动刷新' })
+  await remove.click()
+  await page
+    .getByRole('dialog', { name: '删除定时规则？' })
+    .getByRole('button', { name: '取消' })
+    .click()
+  await expect(remove).toBeVisible()
+})
+
+test('具备测试权限时可执行模型能力测试并显示结果', async ({ page }) => {
+  await installWorkflowFixtures(page)
+  await page.goto('/#/decks')
+  await page.keyboard.press('Control+,')
+
+  const settings = page.getByRole('dialog', { name: '设置与 AI 模型中心' })
+  const modelTest = settings.getByRole('button', { name: '测试模型能力：Claude Sonnet 4' })
+  await expect(modelTest).toBeEnabled()
+  await modelTest.click()
+  await expect(settings.getByText('测试通过', { exact: true })).toBeVisible()
+  await captureReview(page, settings, 'model-test-result')
+})
+
 test('逐页检查设置子页和命令面板的桌面布局', async ({ page }) => {
   test.setTimeout(120_000)
   await installWorkflowFixtures(page, {
@@ -3195,7 +3863,7 @@ test('逐页检查设置子页和命令面板的桌面布局', async ({ page }) 
     ['偏好与个人安全', 'profile', '浅瓷极光（浅色模式）'],
     ['团队与成员', 'members', '周沐白（视觉设计师）'],
     ['系统账号', 'users', '周沐白（视觉设计师）'],
-    ['角色与权限', 'roles', '演示文稿全生命周期管理'],
+    ['角色与权限', 'roles', '导航菜单'],
     ['运行与队列', 'runtime', 'ppt-authoring'],
   ] as const) {
     const tab = settings.getByRole('button', { name: label, exact: true })
@@ -3307,7 +3975,7 @@ test('英文暗色短窗下主工作区和全部设置分区可正常阅读与�
   const templateTitle = '深海青 · 董事会高管战略汇报母版'
   await main.getByRole('button', { name: templateTitle, exact: true }).click()
   const template = page.getByRole('dialog', { name: templateTitle })
-  await expect(template.locator('.proposal-slide')).toBeVisible()
+  await expect(template.locator('.template-preview-canvas .proposal-slide')).toBeVisible()
   await capture(template, 'template-detail')
   await page.keyboard.press('Escape')
   await main.getByRole('button', { name: 'Import PPTX Template' }).click()
@@ -3365,7 +4033,7 @@ test('英文暗色短窗下主工作区和全部设置分区可正常阅读与�
     ['Preferences', 'profile', 'Porcelain Aurora Light'],
     ['Teams & Members', 'members', '周沐白（视觉设计师）'],
     ['Platform Users', 'users', '周沐白（视觉设计师）'],
-    ['Roles & RBAC', 'roles', '演示文稿全生命周期管理'],
+    ['Roles & RBAC', 'roles', 'Navigation menus'],
     ['Runtime & Queues', 'runtime', 'ppt-authoring'],
   ] as const) {
     await settings.getByRole('button', { name: label, exact: true }).click()
@@ -3632,7 +4300,7 @@ test('加载失败不挂载空白画布，键盘重试后显示原文，缺少�
   const retry = page.getByRole('button', { name: '重新加载' })
   await expect(retry).toBeVisible()
   await expect(page.locator('.cloud-pptist .pptist-editor')).toHaveCount(0)
-  await expect(page.getByRole('button', { name: '保存快照' })).toBeDisabled()
+  await expect(page.getByRole('button', { name: '保存快照' })).toHaveCount(0)
   await retry.focus()
   for (const [width, height] of [
     [1440, 800],

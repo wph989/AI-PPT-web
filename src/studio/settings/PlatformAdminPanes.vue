@@ -1,6 +1,6 @@
 <template>
   <div class="space-y-5">
-    <!-- 1. 系统账号管理（KPI 卡片 + 创建本地账号 + 状态启停原因核验） -->
+    <!-- 系统账号 -->
     <template v-if="mode === 'users'">
       <div
         class="studio-subhero-indigo flex flex-wrap items-center justify-between gap-3 border-b border-border px-6 py-4 pr-12"
@@ -28,12 +28,17 @@
               :aria-label="isEn ? 'Search users' : '搜索系统账号'"
               type="search"
               :placeholder="isEn ? 'Search users…' : '搜索账号显示名…'"
-              class="h-8 w-full rounded-xl border border-border bg-card pl-7.5 pr-2.5 text-[12px] text-foreground outline-none focus:border-teal-600"
-              @keydown.enter="loadPlatformUsers()"
+              class="h-8 w-full rounded-xl border border-border bg-card pl-7.5 pr-2.5 text-[12px] text-foreground outline-none focus:border-blue-600"
+              @keydown.enter.prevent="searchUsers()"
+              @search="!userQuery && searchUsers()"
+              maxlength="200"
             />
           </div>
 
-          <Button size="sm" class="h-8 text-[12px]" @click="openCreateUser()">
+          <Button size="sm" variant="outline" @click="searchUsers()">{{
+            isEn ? 'Search' : '查询'
+          }}</Button>
+          <Button v-if="canManageUsers" size="sm" class="h-8 text-[12px]" @click="openCreateUser()">
             <Plus class="size-3.5" />
             {{ isEn ? 'New Local Account' : '创建本地账号' }}
           </Button>
@@ -41,70 +46,32 @@
       </div>
 
       <div class="px-6 pb-6 space-y-4">
-        <div class="grid grid-cols-3 gap-3">
-          <div
-            v-spotlight
-            class="stagger-in flex items-center justify-between rounded-2xl border border-border bg-card p-3.5 shadow-[var(--shadow-xs)]"
-            style="--stagger: 0"
-          >
-            <div>
-              <div class="text-[11.5px] text-muted-foreground">
-                {{ isEn ? 'Total Accounts' : '平台总账号' }}
-              </div>
-              <div class="mt-1 font-mono text-[20px] font-semibold text-foreground">
-                {{ platformUsers.length }}
-              </div>
-            </div>
-            <span
-              class="grid size-8.5 place-items-center rounded-xl border border-sky-200 bg-sky-50 text-sky-700 dark:border-sky-500/30 dark:bg-sky-500/14 dark:text-sky-300"
-            >
-              <UserCog class="size-4" />
-            </span>
-          </div>
-
-          <div
-            v-spotlight
-            class="stagger-in flex items-center justify-between rounded-2xl border border-border bg-card p-3.5 shadow-[var(--shadow-xs)]"
-            style="--stagger: 1"
-          >
-            <div>
-              <div class="text-[11.5px] text-muted-foreground">
-                {{ isEn ? 'Active Accounts' : '正常启用' }}
-              </div>
-              <div
-                class="mt-1 font-mono text-[20px] font-semibold text-emerald-600 dark:text-emerald-400"
-              >
-                {{ platformUsers.filter((u) => u.status === 'active').length }}
-              </div>
-            </div>
-            <span
-              class="grid size-8.5 place-items-center rounded-xl border border-emerald-200 bg-emerald-50 text-emerald-700 dark:border-emerald-500/30 dark:bg-emerald-500/14 dark:text-emerald-300"
-            >
-              <ShieldCheck class="size-4" />
-            </span>
-          </div>
-
-          <div
-            v-spotlight
-            class="stagger-in flex items-center justify-between rounded-2xl border border-border bg-card p-3.5 shadow-[var(--shadow-xs)]"
-            style="--stagger: 2"
-          >
-            <div>
-              <div class="text-[11.5px] text-muted-foreground">
-                {{ isEn ? 'Platform Admins' : '具备平台管理权' }}
-              </div>
-              <div class="mt-1 font-mono text-[20px] font-semibold text-foreground">
-                {{ platformUsers.filter((u) => u.platformActions.length > 0).length }}
-              </div>
-            </div>
-            <span
-              class="grid size-8.5 place-items-center rounded-xl border border-teal-200 bg-teal-50 text-teal-700 dark:border-teal-500/30 dark:bg-teal-500/14 dark:text-teal-300"
-            >
-              <KeyRound class="size-4" />
-            </span>
-          </div>
+        <p v-if="usersBusy" role="status" class="text-sm text-muted-foreground">
+          {{ isEn ? 'Loading accounts…' : '正在读取账号…' }}
+        </p>
+        <div v-else-if="usersError" class="space-y-2">
+          <Alert tone="error">{{ usersError }}</Alert>
+          <Button size="sm" variant="outline" @click="loadPlatformUsers()">{{
+            isEn ? 'Retry' : '重试'
+          }}</Button>
         </div>
-
+        <div
+          v-else-if="!platformUsers.length"
+          class="flex items-center gap-2 text-sm text-muted-foreground"
+        >
+          {{
+            appliedUserQuery
+              ? isEn
+                ? 'No matching accounts'
+                : '没有匹配的账号'
+              : isEn
+                ? 'No accounts yet'
+                : '暂无账号'
+          }}
+          <Button v-if="appliedUserQuery" variant="outline" size="sm" @click="searchUsers(true)">{{
+            isEn ? 'Clear search' : '清空搜索'
+          }}</Button>
+        </div>
         <Alert v-if="errorMsg" tone="error" class="my-0">{{ errorMsg }}</Alert>
         <Alert v-if="noticeMsg" tone="info" class="my-0">{{ noticeMsg }}</Alert>
 
@@ -146,7 +113,7 @@
                 <td class="text-right font-mono tabular-nums">{{ u.roleIds.length }}</td>
                 <td class="text-right">
                   <Button
-                    v-if="u.id !== session.me?.user.id"
+                    v-if="canManageUsers && u.id !== session.me?.user.id"
                     variant="outline"
                     size="xs"
                     @click="openToggleUser(u, $event)"
@@ -162,13 +129,38 @@
                     }}
                   </Button>
                   <span v-else class="text-[11.5px] text-muted-foreground">
-                    {{ isEn ? 'Current' : '当前账号' }}
+                    {{
+                      u.id === session.me?.user.id
+                        ? isEn
+                          ? 'Current'
+                          : '当前账号'
+                        : isEn
+                          ? 'Read only'
+                          : '只读'
+                    }}
                   </span>
                 </td>
               </tr>
             </tbody>
           </table>
         </div>
+        <PaginationBar
+          v-if="!usersError"
+          :page="userPage + 1"
+          :total="userTotal"
+          :page-size="userLimit"
+          :has-next="!!userNextCursor"
+          :disabled="usersBusy"
+          @first="users.first"
+          @next="users.next"
+          @prev="users.previous"
+          @update:page-size="
+            (size) => {
+              userLimit = size
+              users.resetPage()
+            }
+          "
+        />
       </div>
 
       <!-- Create Local Account Modal -->
@@ -180,6 +172,7 @@
         @dismiss="createUserOpen = false"
       >
         <form class="space-y-3.5 pt-1" @submit.prevent="submitCreateUser">
+          <Alert v-if="errorMsg" tone="error">{{ errorMsg }}</Alert>
           <div class="space-y-1">
             <label :for="`${formId}-username`" class="text-[12px] font-medium text-foreground">
               {{ isEn ? 'Login Username' : '登录账号名' }}
@@ -295,18 +288,30 @@
       >
         <div>
           <h2 class="workspace-section-title">
-            {{ isEn ? 'Roles & Interactive RBAC Matrix' : '角色与细粒度 RBAC 权限矩阵' }}
+            {{ isEn ? 'Role permissions and menus' : '角色权限与菜单' }}
           </h2>
           <p class="mt-0.5 text-[12px] text-muted-foreground">
             {{
               isEn
                 ? 'Inspect built-in roles or create custom workspace/platform roles with fine-grained permissions.'
-                : '点选左侧角色检视或勾选右侧动作权限，支持自定义创建空间级与平台级角色。'
+                : '选择角色，分别设置可见菜单和允许执行的操作。'
             }}
           </p>
         </div>
 
-        <Button size="sm" class="h-8 text-[12px]" @click="createRoleOpen = true">
+        <Button
+          size="sm"
+          class="h-8 text-[12px]"
+          :disabled="saving || rolesLoading || rolesFailed || permissionsDirty || menusDirty"
+          :title="
+            permissionsDirty || menusDirty
+              ? isEn
+                ? 'Save changes first'
+                : '请先保存当前角色的修改'
+              : undefined
+          "
+          @click="createRoleOpen = true"
+        >
           <Plus class="size-3.5" />
           {{ isEn ? 'New Custom Role' : '新建角色' }}
         </Button>
@@ -316,9 +321,22 @@
         <Alert v-if="errorMsg" tone="error" class="my-0">{{ errorMsg }}</Alert>
         <Alert v-if="noticeMsg" tone="info" class="my-0">{{ noticeMsg }}</Alert>
 
-        <div class="grid grid-cols-1 gap-4 md:grid-cols-12">
+        <p v-if="rolesLoading" role="status" class="py-8 text-center text-sm text-muted-foreground">
+          {{ isEn ? 'Loading roles…' : '正在读取角色与权限…' }}
+        </p>
+        <Button
+          v-else-if="rolesFailed"
+          variant="outline"
+          size="sm"
+          @click="loadRolesAndPermissions()"
+          >{{ isEn ? 'Retry loading roles' : '重新加载角色与权限' }}</Button
+        >
+        <p v-else-if="!roles.length" class="py-8 text-center text-sm text-muted-foreground">
+          {{ isEn ? 'No roles yet.' : '暂无角色，可新建自定义角色。' }}
+        </p>
+        <div v-else class="grid grid-cols-[238px_minmax(0,1fr)] items-start gap-4">
           <!-- Left Role Selector List -->
-          <div class="space-y-1.5 md:col-span-5">
+          <div class="max-h-[min(520px,64vh)] space-y-1.5 overflow-y-auto">
             <button
               v-for="r in roles"
               :key="r.id"
@@ -326,12 +344,13 @@
               :aria-pressed="activeRole?.id === r.id"
               v-spotlight
               :class="[
-                'flex w-full cursor-pointer items-center justify-between gap-2 rounded-2xl border p-3 text-left transition-all',
+                'flex w-full cursor-pointer items-center justify-between gap-2 rounded-lg border p-2.5 text-left transition-colors',
                 activeRole?.id === r.id
-                  ? 'border-teal-600/50 bg-teal-50/50 shadow-2xs dark:bg-teal-950/25'
-                  : 'border-border bg-card hover:border-teal-600/30',
+                  ? 'border-blue-600/50 bg-blue-50/50 shadow-2xs dark:bg-blue-950/25'
+                  : 'border-border bg-card hover:border-blue-600/30',
               ]"
-              @click="selectRole(r)"
+              :disabled="saving"
+              @click="requestRole(r)"
             >
               <div class="min-w-0">
                 <div class="flex items-center gap-1.5">
@@ -342,20 +361,32 @@
                     {{ isEn ? 'Built-in' : '内置' }}
                   </CapabilityBadge>
                 </div>
-                <div class="mt-0.5 font-mono text-[11px] text-muted-foreground">{{ r.code }}</div>
+                <div class="mt-0.5 truncate text-[11px] text-muted-foreground" :title="r.code">
+                  {{
+                    r.scope === 'platform'
+                      ? isEn
+                        ? 'Platform'
+                        : '平台'
+                      : isEn
+                        ? 'Business'
+                        : '业务'
+                  }}
+                  · {{ r.code }}
+                </div>
               </div>
 
               <CapabilityBadge :tone="r.scope === 'platform' ? 'sky' : 'teal'">
-                {{ r.permissionIds.length }}P
+                {{
+                  isEn
+                    ? `${r.permissionIds.length} permissions`
+                    : `${r.permissionIds.length} 项权限`
+                }}
               </CapabilityBadge>
             </button>
           </div>
 
           <!-- Right Permission Matrix -->
-          <div
-            v-if="activeRole"
-            class="rounded-2xl border border-border bg-card p-4 space-y-3.5 shadow-[var(--shadow-xs)] md:col-span-7"
-          >
+          <div v-if="activeRole" class="min-w-0 space-y-3 wrap-anywhere">
             <div class="flex items-center justify-between gap-2 border-b border-border pb-2.5">
               <div>
                 <div class="text-[13.5px] font-semibold text-foreground">
@@ -366,10 +397,10 @@
                     activeRole.system
                       ? isEn
                         ? 'System built-in role (read-only permissions)'
-                        : '系统内置基准角色（权限集合只读保护）'
+                        : '内置角色的权限和菜单只读'
                       : isEn
-                        ? 'Custom role — toggle permissions below and save'
-                        : '自定义角色 — 勾选下方细粒度权限动作后保存'
+                        ? 'Save permissions and menus separately.'
+                        : '权限与菜单分别保存'
                   }}
                 </div>
               </div>
@@ -378,39 +409,71 @@
                 v-if="!activeRole.system"
                 size="sm"
                 class="h-7.5 text-[12px]"
-                :disabled="saving"
-                @click="saveRolePermissions()"
+                :disabled="saving || !permissionsDirty"
+                @click="saveRole('permissions')"
               >
-                {{ isEn ? 'Save Matrix' : '保存权限' }}
+                {{ isEn ? 'Save permissions' : '保存权限' }}
               </Button>
             </div>
 
-            <div class="max-h-[360px] space-y-2 overflow-y-auto pr-1">
-              <label
-                v-for="perm in scopedPermissions"
-                :key="perm.id"
-                :class="[
-                  'flex items-start gap-2.5 rounded-xl border border-border/70 bg-secondary/25 px-3 py-2 text-[12px] transition-colors',
-                  !activeRole.system && 'cursor-pointer hover:bg-secondary/50',
-                ]"
+            <div class="max-h-[min(356px,43vh)] space-y-2 overflow-y-auto pr-1">
+              <fieldset
+                v-for="group in permissionGroups"
+                :key="group.name"
+                class="overflow-hidden rounded-xl border border-border/80"
               >
-                <input
-                  type="checkbox"
-                  :checked="rolePermDraft.has(perm.id)"
-                  :disabled="activeRole.system"
-                  class="mt-0.5 size-3.5 accent-teal-600"
-                  @change="togglePermId(perm.id)"
-                />
-                <div class="min-w-0 flex-1">
-                  <div class="flex items-center justify-between gap-2">
-                    <span class="font-medium text-foreground">{{ perm.name }}</span>
-                    <span class="font-mono text-[10.5px] text-muted-foreground">
-                      {{ perm.code }}
-                    </span>
+                <legend class="sr-only">{{ group.label }}</legend>
+                <div class="flex items-center justify-between gap-3 bg-secondary/45 px-3 py-1">
+                  <div>
+                    <div class="text-[12px] font-semibold text-foreground">{{ group.label }}</div>
+                    <div class="text-[10.5px] text-muted-foreground">
+                      {{ group.selected }} / {{ group.items.length }}
+                      {{ isEn ? 'selected' : '已选' }}
+                    </div>
                   </div>
-                  <div class="text-[11px] text-muted-foreground">{{ perm.description }}</div>
+                  <label class="flex min-h-11 items-center gap-2 text-[12px] text-muted-foreground">
+                    {{ isEn ? 'Select group' : '选择整组' }}
+                    <input
+                      type="checkbox"
+                      :aria-label="isEn ? 'Select group ' + group.label : '选择整组 ' + group.label"
+                      :checked="group.selected === group.items.length"
+                      :indeterminate.prop="
+                        group.selected > 0 && group.selected < group.items.length
+                      "
+                      :disabled="activeRole.system || saving"
+                      class="size-3.5 accent-blue-600"
+                      @change="togglePermissionGroup(group.items)"
+                    />
+                  </label>
                 </div>
-              </label>
+                <div class="divide-y divide-border/70">
+                  <label
+                    v-for="perm in group.items"
+                    :key="perm.id"
+                    :class="[
+                      'flex items-start gap-2.5 px-3 py-2 text-[12px] transition-colors',
+                      !activeRole.system && 'cursor-pointer hover:bg-secondary/35',
+                    ]"
+                  >
+                    <input
+                      type="checkbox"
+                      :checked="rolePermDraft.has(perm.id)"
+                      :disabled="activeRole.system || saving"
+                      class="mt-0.5 size-3.5 accent-blue-600"
+                      @change="togglePermId(perm.id)"
+                    />
+                    <div class="min-w-0 flex-1">
+                      <div class="flex items-center justify-between gap-2">
+                        <span class="font-medium text-foreground">{{ perm.name }}</span>
+                        <span class="font-mono text-[10.5px] text-muted-foreground">{{
+                          perm.code
+                        }}</span>
+                      </div>
+                      <div class="text-[11px] text-muted-foreground">{{ perm.description }}</div>
+                    </div>
+                  </label>
+                </div>
+              </fieldset>
 
               <div
                 v-if="!scopedPermissions.length"
@@ -423,10 +486,75 @@
                 }}
               </div>
             </div>
+
+            <section class="rounded-xl border border-border/80">
+              <div
+                class="flex items-center justify-between border-b border-border bg-secondary/45 px-3 py-2"
+              >
+                <div>
+                  <div class="text-[12px] font-semibold text-foreground">
+                    {{ isEn ? 'Navigation menus' : '导航菜单' }}
+                  </div>
+                  <div class="text-[10.5px] text-muted-foreground">
+                    {{
+                      isEn
+                        ? 'Visibility only. Page data still follows permissions.'
+                        : '控制菜单可见性，页面数据仍按权限校验。'
+                    }}
+                  </div>
+                </div>
+                <Button
+                  v-if="!activeRole.system"
+                  size="xs"
+                  variant="outline"
+                  :disabled="saving || !menusDirty"
+                  @click="saveRole('menus')"
+                  >{{ isEn ? 'Save menus' : '保存菜单' }}</Button
+                >
+              </div>
+              <fieldset class="grid grid-cols-3 gap-x-3 px-3 py-1">
+                <legend class="sr-only">{{ isEn ? 'Menu visibility' : '菜单可见性' }}</legend>
+                <label
+                  v-for="menu in menuOptions"
+                  :key="menu.id"
+                  class="flex min-h-11 items-center gap-2 text-[12px] has-enabled:cursor-pointer"
+                >
+                  <input
+                    v-model="roleMenuDraft"
+                    type="checkbox"
+                    :value="menu.id"
+                    :disabled="activeRole.system || saving"
+                    class="size-3.5 accent-blue-600"
+                  />
+                  {{ isEn ? menu.en : menu.zh }}
+                </label>
+              </fieldset>
+            </section>
           </div>
         </div>
       </div>
 
+      <Dialog
+        :open="!!pendingRole"
+        :title="isEn ? 'Discard unsaved changes?' : '放弃未保存的修改？'"
+        @dismiss="pendingRole = null"
+      >
+        <p class="text-sm">
+          {{
+            isEn
+              ? 'Switching roles will discard pending changes to permissions and menus.'
+              : '切换角色将丢弃当前角色尚未保存的权限和菜单修改。'
+          }}
+        </p>
+        <div class="mt-4 flex justify-end gap-2">
+          <Button autofocus variant="outline" @click="pendingRole = null">{{
+            isEn ? 'Keep editing' : '继续编辑'
+          }}</Button>
+          <Button variant="destructive" @click="pendingRole && selectRole(pendingRole)">{{
+            isEn ? 'Discard and switch' : '放弃并切换'
+          }}</Button>
+        </div>
+      </Dialog>
       <!-- Create Custom Role Modal -->
       <Dialog
         :open="createRoleOpen"
@@ -436,6 +564,7 @@
         @dismiss="createRoleOpen = false"
       >
         <form class="space-y-3.5 pt-1" @submit.prevent="submitCreateRole">
+          <Alert v-if="errorMsg" tone="error">{{ errorMsg }}</Alert>
           <div class="space-y-1">
             <label :for="`${formId}-role-name`" class="text-[12px] font-medium text-foreground">
               {{ isEn ? 'Role Name' : '角色名称' }}
@@ -470,10 +599,10 @@
               class="h-9 w-full rounded-xl border border-border bg-card px-2.5 text-[12.5px] text-foreground outline-none"
             >
               <option value="business">
-                {{ isEn ? 'Workspace / Business' : '团队空间业务级 (business)' }}
+                {{ isEn ? 'Workspace / Business' : '个人与团队业务角色' }}
               </option>
               <option value="platform">
-                {{ isEn ? 'Platform Global' : '平台全局级 (platform)' }}
+                {{ isEn ? 'Platform Global' : '平台管理角色' }}
               </option>
             </select>
           </div>
@@ -511,7 +640,12 @@
             }}
           </p>
         </div>
-        <Button variant="outline" size="sm" @click="loadRuntimeAll()">
+        <Button
+          variant="outline"
+          size="sm"
+          :disabled="runtimeLoading || saving"
+          @click="loadRuntimeAll()"
+        >
           <RefreshCw class="size-3.5" />
           {{ isEn ? 'Refresh' : '刷新观测' }}
         </Button>
@@ -521,8 +655,10 @@
         <Alert v-if="errorMsg" tone="error" class="my-0">{{ errorMsg }}</Alert>
         <Alert v-if="noticeMsg" tone="info" class="my-0">{{ noticeMsg }}</Alert>
 
-        <!-- 5 Live Service Cards -->
-        <div class="grid grid-cols-2 gap-2.5 sm:grid-cols-5">
+        <p v-if="runtimeLoading" role="status" class="text-sm text-muted-foreground">
+          {{ isEn ? 'Checking services…' : '正在读取运行状态…' }}
+        </p>
+        <div v-if="basicStatus" class="grid grid-cols-2 gap-2.5 sm:grid-cols-5">
           <div
             v-for="(svc, idx) in runtimeCards"
             :key="svc.name"
@@ -533,10 +669,21 @@
             <div class="flex items-center justify-between gap-1">
               <span class="text-[11.5px] font-medium text-muted-foreground">{{ svc.name }}</span>
               <CapabilityBadge :tone="svc.ok ? 'emerald' : 'amber'" dot>
-                {{ svc.status }}
+                {{
+                  svc.status === 'healthy'
+                    ? isEn
+                      ? 'Healthy'
+                      : '正常'
+                    : svc.status === 'degraded'
+                      ? isEn
+                        ? 'Degraded'
+                        : '降级'
+                      : isEn
+                        ? 'Unavailable'
+                        : '不可用'
+                }}
               </CapabilityBadge>
             </div>
-            <div class="text-[12.5px] font-semibold text-foreground">{{ svc.detail }}</div>
           </div>
         </div>
 
@@ -601,10 +748,11 @@
 
           <div class="grid grid-cols-2 gap-3 sm:grid-cols-5 text-[12px]">
             <div>
-              <label class="text-[11px] text-muted-foreground">{{
+              <label :for="formId + '-trashDays'" class="text-[11px] text-muted-foreground">{{
                 isEn ? 'Trash (Days)' : '回收站 (天)'
               }}</label>
               <Input
+                :id="formId + '-trashDays'"
                 v-model.number="retentionDraft.trashDays"
                 type="number"
                 size="sm"
@@ -612,10 +760,11 @@
               />
             </div>
             <div>
-              <label class="text-[11px] text-muted-foreground">{{
+              <label :for="formId + '-temporaryHours'" class="text-[11px] text-muted-foreground">{{
                 isEn ? 'Temp (Hours)' : '临时资产 (时)'
               }}</label>
               <Input
+                :id="formId + '-temporaryHours'"
                 v-model.number="retentionDraft.temporaryHours"
                 type="number"
                 size="sm"
@@ -623,10 +772,13 @@
               />
             </div>
             <div>
-              <label class="text-[11px] text-muted-foreground">{{
-                isEn ? 'Failed (Days)' : '失败产物 (天)'
-              }}</label>
+              <label
+                :for="formId + '-failedArtifactDays'"
+                class="text-[11px] text-muted-foreground"
+                >{{ isEn ? 'Failed (Days)' : '失败产物 (天)' }}</label
+              >
               <Input
+                :id="formId + '-failedArtifactDays'"
                 v-model.number="retentionDraft.failedArtifactDays"
                 type="number"
                 size="sm"
@@ -634,10 +786,11 @@
               />
             </div>
             <div>
-              <label class="text-[11px] text-muted-foreground">{{
+              <label :for="formId + '-taskDays'" class="text-[11px] text-muted-foreground">{{
                 isEn ? 'Tasks (Days)' : '终结任务 (天)'
               }}</label>
               <Input
+                :id="formId + '-taskDays'"
                 v-model.number="retentionDraft.taskDays"
                 type="number"
                 size="sm"
@@ -645,10 +798,11 @@
               />
             </div>
             <div>
-              <label class="text-[11px] text-muted-foreground">{{
+              <label :for="formId + '-callDays'" class="text-[11px] text-muted-foreground">{{
                 isEn ? 'Calls (Days)' : '调用记录 (天)'
               }}</label>
               <Input
+                :id="formId + '-callDays'"
                 v-model.number="retentionDraft.callDays"
                 type="number"
                 size="sm"
@@ -664,18 +818,16 @@
 
 <script setup lang="ts">
 import { computed, onMounted, reactive, ref, useId, watch } from 'vue'
-import { KeyRound, Plus, RefreshCw, Search, ShieldCheck, UserCog } from '@lucide/vue'
+import { Plus, RefreshCw, Search } from '@lucide/vue'
 import type {
   BasicStatus,
   Permission,
-  PermissionList,
   PlatformUserStatus,
   PlatformUserStatusList,
   Queue,
   QueueList,
   RetentionSetting,
   Role,
-  RoleList,
 } from '@aippt/protocol/types'
 import Alert from '@/components/ui/Alert.vue'
 import Button from '@/components/ui/Button.vue'
@@ -684,6 +836,8 @@ import Input from '@/components/ui/Input.vue'
 import { useLocale } from '@/modules/i18n'
 import { useSession } from '@/modules/identity/session'
 import { api } from '@/modules/shared/api'
+import { useCursorList } from '@/modules/shared/cursor-list'
+import PaginationBar from '../components/PaginationBar.vue'
 import CapabilityBadge from '../components/CapabilityBadge.vue'
 import { vSpotlight } from '../directives/v-spotlight'
 import type { SettingsTab } from '../state/studio-store'
@@ -703,7 +857,34 @@ const noticeMsg = ref('')
 
 // Users
 const userQuery = ref('')
-const platformUsers = ref<PlatformUserStatus[]>([])
+const canManageUsers = computed(() =>
+  session.me?.platformActions.includes('platform.identity.manage')
+)
+const appliedUserQuery = ref('')
+const users = useCursorList<PlatformUserStatus>({
+  canRead: () => !!session.me?.platformActions.includes('platform.identity.read'),
+  failureText: '读取账号失败',
+  async read(cursor, limit) {
+    const params = new URLSearchParams({ limit: String(limit) })
+    if (cursor) params.set('cursor', cursor)
+    if (appliedUserQuery.value) params.set('query', appliedUserQuery.value)
+    return (
+      await api.request<PlatformUserStatusList>('/platform/users?' + params, {
+        schema: 'PlatformUserStatusList',
+      })
+    ).data
+  },
+})
+const {
+  items: platformUsers,
+  busy: usersBusy,
+  error: usersError,
+  limit: userLimit,
+  total: userTotal,
+  pageIndex: userPage,
+  nextCursor: userNextCursor,
+  load: loadPlatformUsers,
+} = users
 const createUserOpen = ref(false)
 const newUserDraft = reactive({ loginName: '', displayName: '', password: '' })
 const togglingUser = ref<PlatformUserStatus | null>(null)
@@ -720,6 +901,46 @@ const roles = ref<Role[]>([])
 const permissions = ref<Permission[]>([])
 const activeRole = ref<Role | null>(null)
 const rolePermDraft = reactive(new Set<string>())
+const roleMenuDraft = ref<Role['menuIds']>([])
+const rolesLoading = ref(false)
+const rolesFailed = ref(false)
+const pendingRole = ref<Role | null>(null)
+const permissionsDirty = computed(
+  () =>
+    !!activeRole.value &&
+    (activeRole.value.permissionIds.length !== rolePermDraft.size ||
+      activeRole.value.permissionIds.some((id) => !rolePermDraft.has(id)))
+)
+const menusDirty = computed(
+  () =>
+    !!activeRole.value &&
+    (activeRole.value.menuIds.length !== roleMenuDraft.value.length ||
+      activeRole.value.menuIds.some((id) => !roleMenuDraft.value.includes(id)))
+)
+const permissionLabels: Record<string, [string, string]> = {
+  deck: ['演示文稿', 'Presentations'],
+  template: ['模板', 'Templates'],
+  knowledge: ['知识库', 'Knowledge bases'],
+  workspace: ['团队空间', 'Workspaces'],
+  platform: ['平台管理', 'Platform administration'],
+  ai: ['模型与调用', 'AI models'],
+  task: ['任务', 'Tasks'],
+  schedule: ['定时规则', 'Schedules'],
+  export: ['导出', 'Exports'],
+  asset: ['文件资源', 'Assets'],
+  source: ['资料', 'Sources'],
+  authoring: ['内容创作', 'Authoring'],
+  quality: ['内容检查', 'Quality checks'],
+  queue: ['队列', 'Queues'],
+  runtime: ['运行配置', 'Runtime settings'],
+}
+const menuOptions = [
+  { id: 'home', zh: '创作主页', en: 'Creation Home' },
+  { id: 'templates', zh: '模板画廊', en: 'Templates' },
+  { id: 'knowledge', zh: '知识库', en: 'Knowledge Base' },
+  { id: 'tasks', zh: '任务与定时', en: 'Tasks & Schedules' },
+  { id: 'downloads', zh: '导出中心', en: 'Exports' },
+]
 const createRoleOpen = ref(false)
 const newRoleDraft = reactive<{ name: string; code: string; scope: 'business' | 'platform' }>({
   name: '',
@@ -728,13 +949,8 @@ const newRoleDraft = reactive<{ name: string; code: string; scope: 'business' | 
 })
 
 // Runtime, Queues & Retention
-const basicStatus = ref<BasicStatus>({
-  api: 'healthy',
-  worker: 'healthy',
-  database: 'healthy',
-  queue: 'healthy',
-  minio: 'healthy',
-})
+const basicStatus = ref<BasicStatus | null>(null)
+const runtimeLoading = ref(false)
 const queues = ref<Queue[]>([])
 const retentionLoaded = ref(false)
 const retentionEtag = ref<string | null>(null)
@@ -749,41 +965,39 @@ const retentionDraft = reactive({
 const scopedPermissions = computed(() =>
   activeRole.value ? permissions.value.filter((p) => p.scope === activeRole.value?.scope) : []
 )
+const permissionGroups = computed(() => {
+  const groups = new Map<string, Permission[]>()
+  for (const permission of scopedPermissions.value) {
+    const [domain = 'other'] = permission.code.split('.')
+    groups.set(domain, [...(groups.get(domain) ?? []), permission])
+  }
+  return [...groups.entries()].map(([name, items]) => ({
+    name,
+    label: permissionLabels[name]?.[isEn.value ? 1 : 0] ?? name,
+    selected: items.filter((item) => rolePermDraft.has(item.id)).length,
+    items,
+  }))
+})
 
-const runtimeCards = computed(() => [
-  {
-    name: 'NestJS API',
-    status: basicStatus.value.api,
-    detail: isEn.value ? 'Gateway Ready' : 'HTTP 网关在线',
-    ok: basicStatus.value.api === 'healthy',
-  },
-  {
-    name: 'Worker Pool',
-    status: basicStatus.value.worker,
-    detail: isEn.value ? 'Async Executor' : '异步执行器在线',
-    ok: basicStatus.value.worker === 'healthy',
-  },
-  {
-    name: 'PostgreSQL',
-    status: basicStatus.value.database,
-    detail: isEn.value ? 'Primary Store' : '主数据库就绪',
-    ok: basicStatus.value.database === 'healthy',
-  },
-  {
-    name: 'Redis / BullMQ',
-    status: basicStatus.value.queue,
-    detail: isEn.value ? 'Broker Ready' : '消息队列就绪',
-    ok: basicStatus.value.queue === 'healthy',
-  },
-  {
-    name: 'MinIO Object',
-    status: basicStatus.value.minio,
-    detail: isEn.value ? 'Asset Bucket' : '对象存储就绪',
-    ok: basicStatus.value.minio === 'healthy',
-  },
-])
+const runtimeCards = computed(() => {
+  const status = basicStatus.value
+  if (!status) return []
+  const labels: Record<keyof BasicStatus, string> = {
+    api: 'NestJS API',
+    worker: 'Worker',
+    database: 'PostgreSQL',
+    queue: 'Redis / BullMQ',
+    minio: 'MinIO',
+  }
+  return (Object.keys(labels) as (keyof BasicStatus)[]).map((key) => ({
+    name: labels[key],
+    status: status[key],
+    ok: status[key] === 'healthy',
+  }))
+})
 
 function openCreateUser() {
+  errorMsg.value = noticeMsg.value = ''
   newUserDraft.loginName = ''
   newUserDraft.displayName = ''
   newUserDraft.password = ''
@@ -808,7 +1022,7 @@ async function submitCreateUser() {
     newUserDraft.password = ''
     createUserOpen.value = false
     noticeMsg.value = isEn.value ? 'Local account created.' : '本地账号已创建'
-    await loadPlatformUsers()
+    searchUsers(true)
   } catch (failure) {
     errorMsg.value = failure instanceof Error ? failure.message : '创建本地账号失败'
   } finally {
@@ -857,23 +1071,25 @@ async function submitToggleUser() {
   }
 }
 
-async function loadPlatformUsers() {
-  try {
-    const params = new URLSearchParams({ limit: '50' })
-    if (userQuery.value.trim()) params.set('query', userQuery.value.trim())
-    const res = await api.request<PlatformUserStatusList>(`/platform/users?${params}`, {
-      schema: 'PlatformUserStatusList',
-    })
-    platformUsers.value = res.data.items
-  } catch {
-    platformUsers.value = []
-  }
+function searchUsers(clear = false) {
+  if (clear) userQuery.value = ''
+  appliedUserQuery.value = userQuery.value.trim()
+  users.restart()
+}
+
+function requestRole(role: Role) {
+  if (saving.value || activeRole.value?.id === role.id) return
+  if (permissionsDirty.value || menusDirty.value) pendingRole.value = role
+  else selectRole(role)
 }
 
 function selectRole(role: Role) {
+  pendingRole.value = null
+  noticeMsg.value = errorMsg.value = ''
   activeRole.value = role
   rolePermDraft.clear()
   for (const id of role.permissionIds) rolePermDraft.add(id)
+  roleMenuDraft.value = [...role.menuIds]
 }
 
 function togglePermId(id: string) {
@@ -881,21 +1097,53 @@ function togglePermId(id: string) {
   else rolePermDraft.add(id)
 }
 
+function togglePermissionGroup(items: Permission[]) {
+  const shouldSelect = items.some((permission) => !rolePermDraft.has(permission.id))
+  for (const permission of items) {
+    if (shouldSelect) rolePermDraft.add(permission.id)
+    else rolePermDraft.delete(permission.id)
+  }
+}
+
+// 角色和权限必须完整读取，避免只展示或编辑第一页的授权。
+async function readDirectory<T>(path: string, schema: string) {
+  const items: T[] = []
+  let cursor: string | null = null
+  do {
+    const query = new URLSearchParams({ limit: '100' })
+    if (cursor) query.set('cursor', cursor)
+    const { data }: { data: { items: T[]; nextCursor: string | null } } = await api.request(
+      path + '?' + query,
+      { schema }
+    )
+    items.push(...data.items)
+    cursor = data.nextCursor
+  } while (cursor)
+  return items
+}
+
 async function loadRolesAndPermissions() {
+  rolesLoading.value = true
+  rolesFailed.value = false
+  errorMsg.value = ''
   try {
-    const [rRes, pRes] = await Promise.all([
-      api.request<RoleList>('/roles?limit=50', { schema: 'RoleList' }),
-      api
-        .request<PermissionList>('/permissions?limit=100', { schema: 'PermissionList' })
-        .catch(() => ({ data: { items: [] as Permission[] } })),
+    const [roleList, permissionList] = await Promise.all([
+      readDirectory<Role>('/roles', 'RoleList'),
+      readDirectory<Permission>('/permissions', 'PermissionList'),
     ])
-    roles.value = rRes.data.items
-    permissions.value = pRes.data.items
-    if (rRes.data.items[0] && !activeRole.value) {
-      selectRole(rRes.data.items[0])
-    }
-  } catch {
-    roles.value = []
+    roles.value = roleList
+    permissions.value = permissionList
+    if (roleList[0]) selectRole(roleList[0])
+  } catch (failure) {
+    rolesFailed.value = true
+    errorMsg.value =
+      failure instanceof Error
+        ? failure.message
+        : isEn.value
+          ? 'Unable to load roles and permissions.'
+          : '读取角色与权限失败'
+  } finally {
+    rolesLoading.value = false
   }
 }
 
@@ -918,7 +1166,7 @@ async function submitCreateRole() {
     createRoleOpen.value = false
     newRoleDraft.name = ''
     newRoleDraft.code = ''
-    await loadRolesAndPermissions()
+    roles.value.unshift(created.data)
     selectRole(created.data)
     noticeMsg.value = isEn.value ? 'Custom role created.' : '自定义角色已创建'
   } catch (failure) {
@@ -928,46 +1176,79 @@ async function submitCreateRole() {
   }
 }
 
-async function saveRolePermissions() {
-  if (!activeRole.value || activeRole.value.system || saving.value) return
+async function saveRole(section: 'menus' | 'permissions') {
+  const role = activeRole.value
+  if (!role || role.system || saving.value) return
   saving.value = true
-  errorMsg.value = ''
+  errorMsg.value = noticeMsg.value = ''
+  const menus = section === 'menus'
   try {
-    const fresh = await api.request<Role>(`/roles/${activeRole.value.id}`, { schema: 'Role' })
-    const saved = await api.request<Role>(`/roles/${activeRole.value.id}/permissions`, {
+    // 两个表单共享版本号。只更新已提交的基线，保留另一组未保存的勾选。
+    const { data } = await api.request<Role>('/roles/' + role.id + '/' + section, {
       method: 'PUT',
-      etag: fresh.etag ?? undefined,
+      etag: '"' + role.revision + '"',
       schema: 'Role',
-      body: { permissionIds: [...rolePermDraft] },
+      body: menus ? { menuIds: [...roleMenuDraft.value] } : { permissionIds: [...rolePermDraft] },
     })
-    roles.value = roles.value.map((r) => (r.id === saved.data.id ? saved.data : r))
-    selectRole(saved.data)
-    noticeMsg.value = isEn.value ? 'Role permissions saved.' : '角色权限矩阵已保存'
+    roles.value = roles.value.map((r) => (r.id === role.id ? data : r))
+    activeRole.value = data
+    noticeMsg.value = menus
+      ? isEn.value
+        ? 'Role menus saved.'
+        : '角色导航菜单已保存'
+      : isEn.value
+        ? 'Role permissions saved.'
+        : '角色权限已保存'
   } catch (failure) {
-    errorMsg.value = failure instanceof Error ? failure.message : '保存角色权限失败'
+    errorMsg.value =
+      failure instanceof Error ? failure.message : isEn.value ? 'Save failed.' : '保存角色配置失败'
   } finally {
     saving.value = false
   }
 }
 
 async function loadRuntimeAll() {
+  if (runtimeLoading.value || saving.value) return
+  runtimeLoading.value = true
+  errorMsg.value = noticeMsg.value = ''
+  basicStatus.value = null
+  queues.value = []
+  retentionLoaded.value = false
+  const actions = session.me?.platformActions ?? []
+  const failed: string[] = []
+  // 独立探测各项。没有返回结果的服务不能显示为健康。
   try {
-    const [stRes, qRes, retRes] = await Promise.all([
-      api.request<BasicStatus>('/runtime/status', { schema: 'BasicStatus' }).catch(() => null),
-      api.request<QueueList>('/queues?limit=20', { schema: 'QueueList' }).catch(() => null),
-      api
-        .request<RetentionSetting>('/retention-setting', { schema: 'RetentionSetting' })
-        .catch(() => null),
+    await Promise.all([
+      actions.includes('platform.status.read') &&
+        api
+          .request<BasicStatus>('/runtime/status', { schema: 'BasicStatus' })
+          .then(({ data }) => {
+            basicStatus.value = data
+          })
+          .catch(() => failed.push(isEn.value ? 'Service status' : '服务状态')),
+      actions.includes('queue.read') &&
+        api
+          .request<QueueList>('/queues?limit=100', { schema: 'QueueList' })
+          .then(({ data }) => {
+            queues.value = data.items
+          })
+          .catch(() => failed.push(isEn.value ? 'Queues' : '任务队列')),
+      actions.includes('platform.manage') &&
+        api
+          .request<RetentionSetting>('/retention-setting', { schema: 'RetentionSetting' })
+          .then(({ data, etag }) => {
+            retentionEtag.value = etag
+            Object.assign(retentionDraft, data.values)
+            retentionLoaded.value = true
+          })
+          .catch(() => failed.push(isEn.value ? 'Retention' : '保留期限')),
     ])
-    if (stRes) basicStatus.value = stRes.data
-    if (qRes) queues.value = qRes.data.items
-    if (retRes) {
-      retentionLoaded.value = true
-      retentionEtag.value = retRes.etag
-      Object.assign(retentionDraft, retRes.data.values)
-    }
-  } catch {
-    // 忽略只读权限外请求
+    if (failed.length)
+      errorMsg.value = isEn.value
+        ? 'Could not load ' + failed.join(', ') + '. Refresh to retry.'
+        : failed.join('、') + '读取失败，请刷新重试。'
+  } finally {
+    runtimeLoading.value = false
   }
 }
 

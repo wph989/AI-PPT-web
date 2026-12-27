@@ -4,15 +4,6 @@
     <section
       class="studio-hero-stage shrink-0 border-b border-border px-6 pt-8 pb-7 [@media(max-height:820px)]:pt-5 [@media(max-height:820px)]:pb-5"
     >
-      <div
-        class="hero-ambient-orb -top-20 left-[12%] size-72 bg-teal-400/25 dark:bg-teal-400/22"
-        aria-hidden="true"
-      />
-      <div
-        class="hero-ambient-orb hero-ambient-orb-delayed -top-16 right-[10%] size-80 bg-sky-400/22 dark:bg-blue-500/20"
-        aria-hidden="true"
-      />
-
       <div class="mx-auto max-w-[880px] space-y-5 [@media(max-height:820px)]:space-y-4">
         <!-- 标题直接引导起稿，能力说明放在输入区上方作为补充。 -->
         <div class="stagger-in space-y-2.5 text-center" style="--stagger: 0">
@@ -67,7 +58,7 @@
             <span
               v-for="kb in store.state.composerLibraries"
               :key="kb.id"
-              class="inline-flex items-center gap-1.5 rounded-lg border border-teal-200 bg-teal-50 px-2.5 py-0.5 text-[11.5px] font-medium text-teal-900 dark:border-teal-400/30 dark:bg-teal-500/14 dark:text-teal-200"
+              class="inline-flex items-center gap-1.5 rounded-lg border border-blue-200 bg-blue-50 px-2.5 py-0.5 text-[11.5px] font-medium text-blue-900 dark:border-blue-400/30 dark:bg-blue-500/14 dark:text-blue-200"
             >
               <BookOpen class="size-3" aria-hidden="true" />
               <span>{{ kb.name }}</span>
@@ -113,10 +104,10 @@
                 <DropdownMenuTrigger as-child>
                   <button
                     type="button"
-                    class="inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-lg border border-border bg-secondary/70 px-2.5 text-[12px] font-medium text-foreground transition-all hover:border-teal-600/40 hover:bg-teal-50/70 active:scale-[0.97] dark:hover:border-teal-400/40 dark:hover:bg-teal-500/12"
+                    class="inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-lg border border-border bg-secondary/70 px-2.5 text-[12px] font-medium text-foreground transition-all hover:border-blue-600/40 hover:bg-blue-50/70 active:scale-[0.97] dark:hover:border-blue-400/40 dark:hover:bg-blue-500/12"
                   >
                     <BookOpen
-                      class="size-3.5 text-teal-600 dark:text-teal-400"
+                      class="size-3.5 text-blue-600 dark:text-blue-400"
                       aria-hidden="true"
                     />
                     <span>
@@ -160,7 +151,7 @@
                         <span class="truncate">{{ kb.name }}</span>
                         <Check
                           v-if="store.state.composerLibraries.some((i) => i.id === kb.id)"
-                          class="size-3.5 shrink-0 text-teal-600 dark:text-teal-400"
+                          class="size-3.5 shrink-0 text-blue-600 dark:text-blue-400"
                         />
                       </DropdownMenuItem>
                     </template>
@@ -169,7 +160,7 @@
                     </div>
                     <DropdownMenuSeparator class="my-1 h-px bg-border" />
                     <DropdownMenuItem
-                      class="flex cursor-pointer items-center gap-2 rounded-lg px-2.5 py-1.5 text-[12px] font-medium text-teal-700 outline-none data-[highlighted]:bg-secondary dark:text-teal-300"
+                      class="flex cursor-pointer items-center gap-2 rounded-lg px-2.5 py-1.5 text-[12px] font-medium text-blue-700 outline-none data-[highlighted]:bg-secondary dark:text-blue-300"
                       @select="store.navigate('knowledge')"
                     >
                       <ArrowUpRight class="size-3.5" aria-hidden="true" />
@@ -231,7 +222,7 @@
             v-for="chip in starterPrompts"
             :key="chip.short"
             type="button"
-            class="group inline-flex cursor-pointer items-center gap-1.5 rounded-full border border-slate-900/[0.08] bg-white/85 px-3.5 py-1.5 text-[12px] font-medium text-ink-secondary shadow-2xs backdrop-blur-md transition-all duration-200 hover:-translate-y-0.5 hover:border-teal-600/40 hover:bg-white hover:text-foreground hover:shadow-xs active:scale-95 dark:border-white/[0.1] dark:bg-white/[0.05] dark:hover:border-teal-400/45 dark:hover:bg-white/[0.1]"
+            class="group inline-flex cursor-pointer items-center gap-1.5 rounded-full border border-slate-900/[0.08] bg-white/85 px-3.5 py-1.5 text-[12px] font-medium text-ink-secondary shadow-2xs backdrop-blur-md transition-all duration-200 hover:-translate-y-0.5 hover:border-blue-600/40 hover:bg-white hover:text-foreground hover:shadow-xs active:scale-95 dark:border-white/[0.1] dark:bg-white/[0.05] dark:hover:border-blue-400/45 dark:hover:bg-white/[0.1]"
             @click="applyStarterChip(chip.full)"
           >
             <component :is="chip.icon" class="size-3.5 text-primary" aria-hidden="true" />
@@ -247,7 +238,7 @@
             v-spotlight
             type="button"
             :style="{ '--stagger': idx + 3 }"
-            class="stagger-in spring-lift group flex cursor-pointer flex-col gap-3 overflow-hidden rounded-2xl border border-slate-900/[0.08] bg-card/95 p-3.5 text-left shadow-[var(--shadow-card)] backdrop-blur-md hover:border-teal-600/35 hover:shadow-[var(--shadow-bento)] dark:border-white/[0.09] dark:hover:border-teal-400/35"
+            class="stagger-in spring-lift group flex cursor-pointer flex-col gap-3 overflow-hidden rounded-2xl border border-slate-900/[0.08] bg-card/95 p-3.5 text-left shadow-[var(--shadow-card)] backdrop-blur-md hover:border-blue-600/35 hover:shadow-[var(--shadow-bento)] dark:border-white/[0.09] dark:hover:border-blue-400/35"
             @click="card.run()"
           >
             <!-- Top Row: Icon + Interactive Micro-Stage Graphic -->
@@ -266,13 +257,13 @@
                 <!-- 1. 扇形展开 16:9 画布叠层 -->
                 <template v-if="card.id === 'blank'">
                   <span
-                    class="absolute right-3 h-6 w-9 rounded border border-teal-500/25 bg-teal-500/10 transition-transform duration-300 ease-[var(--ease-spring)] group-hover:-translate-x-2.5 group-hover:-rotate-8"
+                    class="absolute right-3 h-6 w-9 rounded border border-blue-500/25 bg-blue-500/10 transition-transform duration-300 ease-[var(--ease-spring)] group-hover:-translate-x-2.5 group-hover:-rotate-8"
                   />
                   <span
                     class="absolute right-1.5 h-6 w-9 rounded border border-sky-500/30 bg-sky-500/15 transition-transform duration-300 ease-[var(--ease-spring)] group-hover:-translate-y-1"
                   />
                   <span
-                    class="relative h-6 w-9 rounded border border-teal-600/40 bg-gradient-to-br from-teal-500/25 to-sky-500/25 shadow-2xs transition-transform duration-300 ease-[var(--ease-spring)] group-hover:translate-x-1 group-hover:rotate-6"
+                    class="relative h-6 w-9 rounded border border-blue-600/40 bg-gradient-to-br from-blue-500/25 to-sky-500/25 shadow-2xs transition-transform duration-300 ease-[var(--ease-spring)] group-hover:translate-x-1 group-hover:rotate-6"
                   />
                 </template>
 
@@ -284,7 +275,7 @@
                     <div class="h-1 w-5 rounded-full bg-sky-600/50 dark:bg-sky-300/60" />
                     <div class="mt-1 flex gap-0.5">
                       <span class="h-2.5 w-3 rounded-xs bg-sky-500/30" />
-                      <span class="h-2.5 flex-1 rounded-xs bg-teal-500/30" />
+                      <span class="h-2.5 flex-1 rounded-xs bg-blue-500/30" />
                     </div>
                     <span
                       class="absolute inset-x-0 top-0 h-[2px] bg-gradient-to-r from-transparent via-sky-500 to-transparent opacity-0 group-hover:animate-[laser-scan_1.3s_ease-in-out_infinite]"
@@ -296,7 +287,7 @@
                 <template v-else-if="card.id === 'templates'">
                   <div class="flex items-end gap-1">
                     <span
-                      class="h-4 w-3 rounded-sm bg-gradient-to-t from-teal-600 to-teal-400 transition-all duration-300 group-hover:h-6"
+                      class="h-4 w-3 rounded-sm bg-gradient-to-t from-blue-600 to-blue-400 transition-all duration-300 group-hover:h-6"
                     />
                     <span
                       class="h-6 w-3 rounded-sm bg-gradient-to-t from-sky-600 to-sky-400 transition-all duration-300 group-hover:h-7"
@@ -313,9 +304,9 @@
                     <span
                       class="size-2.5 rounded-full bg-amber-500/80 ring-3 ring-amber-500/20 transition-transform duration-300 group-hover:scale-125"
                     />
-                    <span class="h-[1.5px] w-3 bg-teal-500/50" />
+                    <span class="h-[1.5px] w-3 bg-blue-500/50" />
                     <span
-                      class="size-3 rounded-full bg-teal-500 ring-4 ring-teal-500/20 transition-transform duration-300 group-hover:scale-125"
+                      class="size-3 rounded-full bg-blue-500 ring-4 ring-blue-500/20 transition-transform duration-300 group-hover:scale-125"
                     />
                   </div>
                 </template>
@@ -329,7 +320,7 @@
                   {{ card.title }}
                 </span>
                 <ArrowUpRight
-                  class="size-3.5 shrink-0 text-teal-600 opacity-0 -translate-x-1 translate-y-1 transition-all duration-200 group-hover:translate-x-0 group-hover:translate-y-0 group-hover:opacity-100 dark:text-teal-400"
+                  class="size-3.5 shrink-0 text-blue-600 opacity-0 -translate-x-1 translate-y-1 transition-all duration-200 group-hover:translate-x-0 group-hover:translate-y-0 group-hover:opacity-100 dark:text-blue-400"
                   aria-hidden="true"
                 />
               </div>
@@ -394,7 +385,7 @@
               :aria-label="isEn ? 'Search presentations' : '搜索文稿标题'"
               type="search"
               :placeholder="isEn ? 'Search decks…' : '搜索文稿标题…'"
-              class="h-8.5 w-full rounded-xl border border-border bg-card pl-8 pr-3 text-[12.5px] text-foreground placeholder:text-muted-foreground outline-none transition-all focus:border-teal-600 focus:ring-3 focus:ring-teal-500/12"
+              class="h-8.5 w-full rounded-xl border border-border bg-card pl-8 pr-3 text-[12.5px] text-foreground placeholder:text-muted-foreground outline-none transition-all focus:border-blue-600 focus:ring-3 focus:ring-blue-500/12"
               @keydown.enter="applySearch()"
             />
           </div>
@@ -447,7 +438,7 @@
           type="button"
           :style="{ '--stagger': idx + 5 }"
           :aria-label="(isEn ? 'Open sample: ' : '打开样例：') + sample.title"
-          class="stagger-in spring-lift group flex min-w-0 cursor-pointer flex-col overflow-hidden rounded-2xl border border-border bg-card text-left shadow-[var(--shadow-card)] hover:border-teal-600/35 hover:shadow-[var(--shadow-bento)] dark:hover:border-teal-400/45"
+          class="stagger-in spring-lift group flex min-w-0 cursor-pointer flex-col overflow-hidden rounded-2xl border border-border bg-card text-left shadow-[var(--shadow-card)] hover:border-blue-600/35 hover:shadow-[var(--shadow-bento)] dark:hover:border-blue-400/45"
           @click="store.openLocalCanvas({ title: sample.title, document: sample.document })"
         >
           <div
@@ -496,12 +487,17 @@
         </div>
 
         <!-- Empty State -->
+        <div v-else-if="listError && !decks.length" class="flex justify-center py-6">
+          <Button size="sm" variant="outline" @click="loadDecks()">{{
+            isEn ? 'Retry loading presentations' : '重新读取文稿'
+          }}</Button>
+        </div>
         <div
           v-else-if="!decks.length"
           class="catalog-empty flex flex-col items-center justify-center px-6 py-8 text-center"
         >
           <div
-            class="grid size-12 place-items-center rounded-2xl border border-teal-500/25 bg-teal-500/10 text-teal-700 shadow-2xs dark:text-teal-300"
+            class="grid size-12 place-items-center rounded-2xl border border-blue-500/25 bg-blue-500/10 text-blue-700 shadow-2xs dark:text-blue-300"
           >
             <Presentation class="size-5.5" aria-hidden="true" />
           </div>
@@ -552,7 +548,7 @@
             :key="deck.id"
             v-spotlight
             :style="{ '--stagger': Math.min(idx, 10) }"
-            class="stagger-in spring-lift group flex flex-col overflow-hidden rounded-2xl border border-slate-900/[0.08] bg-card shadow-[var(--shadow-card)] hover:border-teal-600/35 hover:shadow-[var(--shadow-bento)] dark:border-white/[0.09]"
+            class="stagger-in spring-lift group flex flex-col overflow-hidden rounded-2xl border border-slate-900/[0.08] bg-card shadow-[var(--shadow-card)] hover:border-blue-600/35 hover:shadow-[var(--shadow-bento)] dark:border-white/[0.09]"
           >
             <div
               class="relative aspect-video w-full cursor-pointer overflow-hidden border-b border-border bg-secondary"
@@ -571,7 +567,7 @@
                   class="inline-flex translate-y-2 items-center gap-1.5 rounded-xl bg-white px-3.5 py-1.5 text-[12px] font-semibold text-slate-950 shadow-lg transition-transform duration-250 ease-[var(--ease-spring)] group-hover:translate-y-0"
                 >
                   {{ isEn ? 'Open Canvas' : '打开画布' }}
-                  <ArrowUpRight class="size-3.5 text-teal-600" />
+                  <ArrowUpRight class="size-3.5 text-blue-600" />
                 </span>
               </div>
             </div>
@@ -587,7 +583,7 @@
                   <button
                     type="button"
                     :title="deck.title"
-                    class="cursor-pointer truncate text-left text-[13.5px] font-semibold text-foreground transition-colors hover:text-teal-700 dark:hover:text-teal-300"
+                    class="cursor-pointer truncate text-left text-[13.5px] font-semibold text-foreground transition-colors hover:text-blue-700 dark:hover:text-blue-300"
                     @click="store.openCloudDeck(deck.id)"
                   >
                     {{ deck.title }}
@@ -660,7 +656,7 @@
                     <DropdownMenuSeparator class="my-1 h-px bg-border" />
                     <DropdownMenuItem
                       v-if="deck.status === 'trashed'"
-                      class="flex cursor-pointer items-center gap-2 rounded-lg px-2.5 py-1.5 text-[12.5px] text-teal-700 outline-none data-[highlighted]:bg-secondary dark:text-teal-300"
+                      class="flex cursor-pointer items-center gap-2 rounded-lg px-2.5 py-1.5 text-[12.5px] text-blue-700 outline-none data-[highlighted]:bg-secondary dark:text-blue-300"
                       @select="restoreFromTrash(deck)"
                     >
                       <RotateCcw class="size-3.5" />
@@ -702,7 +698,7 @@
                     />
                     <button
                       type="button"
-                      class="cursor-pointer truncate font-medium text-foreground hover:text-teal-700 hover:underline dark:hover:text-teal-300"
+                      class="cursor-pointer truncate font-medium text-foreground hover:text-blue-700 hover:underline dark:hover:text-blue-300"
                       @click="store.openCloudDeck(deck.id)"
                     >
                       {{ deck.title }}
@@ -944,7 +940,7 @@ const quickLaunchCards = computed(() => [
     desc: isEn.value ? 'Open native PPTist studio directly' : '从空白页开始自由编辑',
     icon: FilePlus2,
     iconTone:
-      'border-teal-200 bg-teal-50 text-teal-700 dark:border-teal-500/30 dark:bg-teal-500/14 dark:text-teal-300',
+      'border-blue-200 bg-blue-50 text-blue-700 dark:border-blue-500/30 dark:bg-blue-500/14 dark:text-blue-300',
     run: () => {
       if (session.me) void createBlankCloudDeck()
       else openBlankInLocal(isEn.value ? 'Untitled Presentation' : '未命名演示文稿')
@@ -1077,29 +1073,13 @@ const statusTabs = computed(() => [
   { value: 'draft', label: isEn.value ? 'Draft' : '草稿' },
   { value: 'generating', label: isEn.value ? 'Generating' : '生成中' },
   { value: 'completed', label: isEn.value ? 'Completed' : '已完成' },
+  { value: 'needs_attention', label: isEn.value ? 'Attention' : '需关注' },
   { value: 'archived', label: isEn.value ? 'Archived' : '已归档' },
   { value: 'trashed', label: isEn.value ? 'Trash' : '回收站' },
 ])
 
 function deckStatusName(status: Deck['status']): string {
-  const map: Record<Deck['status'], string> = isEn.value
-    ? {
-        draft: 'Draft',
-        generating: 'Generating',
-        completed: 'Ready',
-        needs_attention: 'Attention',
-        archived: 'Archived',
-        trashed: 'Trashed',
-      }
-    : {
-        draft: '草稿',
-        generating: '生成中',
-        completed: '已就绪',
-        needs_attention: '需关注',
-        archived: '已归档',
-        trashed: '回收站',
-      }
-  return map[status] ?? status
+  return statusTabs.value.find((tab) => tab.value === status)?.label ?? status
 }
 
 function deckStatusTone(status: Deck['status']): CapabilityTone {
@@ -1136,6 +1116,7 @@ async function onKbDropdownOpen(open: boolean) {
       schema: 'KnowledgeList',
       ...(wsId ? { workspaceId: wsId } : {}),
     })
+    if ((wsId ?? 'personal') !== activeScope.value) return
     availableKbs.value = res.data.items
   } catch {
     availableKbs.value = []
@@ -1274,13 +1255,16 @@ async function submitPrompt() {
   }
 }
 
+let deckListRequest = 0
 async function loadDecks() {
+  const request = ++deckListRequest
+  listError.value = ''
   if (!session.me) {
     decks.value = []
+    loadingDecks.value = false
     return
   }
   loadingDecks.value = true
-  listError.value = ''
   try {
     const params = new URLSearchParams({ limit: String(pageSize.value) })
     if (searchQuery.value.trim()) params.set('q', searchQuery.value.trim())
@@ -1292,13 +1276,21 @@ async function loadDecks() {
       schema: 'DeckList',
       ...scopeParam(),
     })
+    if (request !== deckListRequest) return
+    if (!res.data.items.length && pageIndex.value > 0) {
+      resetAndLoad()
+      return
+    }
     decks.value = res.data.items
     nextCursor.value = res.data.nextCursor
     totalCount.value = res.data.totalCount ?? null
   } catch (failure) {
+    if (request !== deckListRequest) return
+    decks.value = []
+    totalCount.value = nextCursor.value = null
     listError.value = failure instanceof Error ? failure.message : '读取文稿列表失败'
   } finally {
-    loadingDecks.value = false
+    if (request === deckListRequest) loadingDecks.value = false
   }
 }
 
@@ -1489,10 +1481,14 @@ async function restoreFromTrash(deck: Deck) {
   }
 }
 
-watch(
-  () => session.me?.user.id,
-  () => resetAndLoad()
-)
+watch([() => session.me?.user.id, activeScope], () => {
+  // 旧空间的文稿和分页游标不能沿用到新空间。
+  decks.value = []
+  availableKbs.value = []
+  renamingDeck.value = null
+  totalCount.value = nextCursor.value = null
+  resetAndLoad()
+})
 
 onMounted(() => void loadDecks())
 </script>

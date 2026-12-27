@@ -29,7 +29,7 @@ withDefaults(
 
 const toneClasses: Record<CapabilityTone, string> = {
   zinc: 'border-zinc-200 bg-zinc-100/90 text-zinc-700 dark:border-zinc-700/80 dark:bg-zinc-800/80 dark:text-zinc-300',
-  teal: 'border-teal-200 bg-teal-50 text-teal-800 dark:border-teal-500/30 dark:bg-teal-500/12 dark:text-teal-300',
+  teal: 'border-blue-200 bg-blue-50 text-blue-800 dark:border-blue-500/30 dark:bg-blue-500/12 dark:text-blue-300',
   sky: 'border-sky-200 bg-sky-50 text-sky-800 dark:border-sky-500/30 dark:bg-sky-500/12 dark:text-sky-300',
   amber:
     'border-amber-200 bg-amber-50 text-amber-800 dark:border-amber-500/30 dark:bg-amber-500/12 dark:text-amber-300',
@@ -44,7 +44,7 @@ const toneClasses: Record<CapabilityTone, string> = {
 
 const dotClasses: Record<CapabilityTone, string> = {
   zinc: 'bg-zinc-500',
-  teal: 'bg-teal-500',
+  teal: 'bg-blue-500',
   sky: 'bg-sky-500',
   amber: 'bg-amber-500',
   violet: 'bg-violet-500',

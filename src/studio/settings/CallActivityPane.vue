@@ -27,7 +27,7 @@
             :aria-label="isEn ? 'Search providers or models' : '搜索服务商或模型'"
             type="search"
             :placeholder="isEn ? 'Provider / Model…' : '搜索服务商或模型…'"
-            class="h-8 w-full rounded-xl border border-border bg-card pl-7.5 pr-2.5 text-[12px] text-foreground outline-none focus:border-teal-600"
+            class="h-8 w-full rounded-xl border border-border bg-card pl-7.5 pr-2.5 text-[12px] text-foreground outline-none focus:border-blue-600"
             @keydown.enter="resetAndLoad()"
           />
         </div>
@@ -116,7 +116,7 @@
             </div>
           </div>
           <span
-            class="grid size-8.5 place-items-center rounded-xl border border-teal-200 bg-teal-50 text-teal-700 dark:border-teal-500/30 dark:bg-teal-500/14 dark:text-teal-300"
+            class="grid size-8.5 place-items-center rounded-xl border border-blue-200 bg-blue-50 text-blue-700 dark:border-blue-500/30 dark:bg-blue-500/14 dark:text-blue-300"
           >
             <Timer class="size-4" />
           </span>
@@ -204,7 +204,7 @@
                   <span class="font-mono font-medium">{{ log.latencyMs }} ms</span>
                   <span class="h-1 w-20 overflow-hidden rounded-full bg-secondary">
                     <span
-                      class="block h-full rounded-full bg-gradient-to-r from-teal-500 to-sky-500"
+                      class="block h-full rounded-full bg-gradient-to-r from-blue-500 to-sky-500"
                       :style="{
                         width: `${Math.min(100, Math.max(12, Math.round((log.latencyMs / maxPageLatency) * 100)))}%`,
                       }"

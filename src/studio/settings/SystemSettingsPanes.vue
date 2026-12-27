@@ -27,8 +27,8 @@
             :class="[
               'group cursor-pointer rounded-2xl border p-3.5 text-left transition-all',
               !isDark
-                ? 'border-teal-600/60 bg-card shadow-[var(--shadow-raised)] ring-2 ring-teal-500/20'
-                : 'border-border bg-card/80 hover:border-teal-600/30',
+                ? 'border-blue-600/60 bg-card shadow-[var(--shadow-raised)] ring-2 ring-blue-500/20'
+                : 'border-border bg-card/80 hover:border-blue-600/30',
             ]"
             @click="setTheme('light', $event)"
           >
@@ -36,16 +36,16 @@
               class="mb-3 flex h-20 overflow-hidden rounded-xl border border-slate-200 bg-[#ecf1f8] p-2"
             >
               <div class="w-10 rounded-lg bg-white/90 p-1.5 space-y-1 shadow-2xs">
-                <div class="h-1.5 w-5 rounded-full bg-teal-600" />
+                <div class="h-1.5 w-5 rounded-full bg-blue-600" />
                 <div class="h-1 w-6 rounded-full bg-slate-300" />
                 <div class="h-1 w-4 rounded-full bg-slate-200" />
               </div>
               <div
-                class="ml-2 flex-1 rounded-lg bg-gradient-to-br from-teal-50 via-white to-sky-50 p-2 shadow-2xs"
+                class="ml-2 flex-1 rounded-lg bg-gradient-to-br from-blue-50 via-white to-sky-50 p-2 shadow-2xs"
               >
                 <div class="h-2 w-16 rounded-full bg-slate-800" />
                 <div class="mt-2 grid grid-cols-2 gap-1.5">
-                  <div class="h-6 rounded bg-teal-500/15 border border-teal-500/25" />
+                  <div class="h-6 rounded bg-blue-500/15 border border-blue-500/25" />
                   <div class="h-6 rounded bg-sky-500/15 border border-sky-500/25" />
                 </div>
               </div>
@@ -71,8 +71,8 @@
             :class="[
               'group cursor-pointer rounded-2xl border p-3.5 text-left transition-all',
               isDark
-                ? 'border-teal-400/60 bg-card shadow-[var(--shadow-raised)] ring-2 ring-teal-400/20'
-                : 'border-border bg-card/80 hover:border-teal-600/30',
+                ? 'border-blue-400/60 bg-card shadow-[var(--shadow-raised)] ring-2 ring-blue-400/20'
+                : 'border-border bg-card/80 hover:border-blue-600/30',
             ]"
             @click="setTheme('dark', $event)"
           >
@@ -80,16 +80,16 @@
               class="mb-3 flex h-20 overflow-hidden rounded-xl border border-slate-800 bg-[#060912] p-2"
             >
               <div class="w-10 rounded-lg bg-slate-900 p-1.5 space-y-1">
-                <div class="h-1.5 w-5 rounded-full bg-teal-400" />
+                <div class="h-1.5 w-5 rounded-full bg-blue-400" />
                 <div class="h-1 w-6 rounded-full bg-slate-700" />
                 <div class="h-1 w-4 rounded-full bg-slate-800" />
               </div>
               <div
-                class="ml-2 flex-1 rounded-lg bg-gradient-to-br from-teal-950/70 via-slate-900 to-sky-950/60 p-2"
+                class="ml-2 flex-1 rounded-lg bg-gradient-to-br from-blue-950/70 via-slate-900 to-sky-950/60 p-2"
               >
                 <div class="h-2 w-16 rounded-full bg-slate-100" />
                 <div class="mt-2 grid grid-cols-2 gap-1.5">
-                  <div class="h-6 rounded bg-teal-400/15 border border-teal-400/25" />
+                  <div class="h-6 rounded bg-blue-400/15 border border-blue-400/25" />
                   <div class="h-6 rounded bg-sky-400/15 border border-sky-400/25" />
                 </div>
               </div>
@@ -297,7 +297,7 @@
                 :class="[
                   'h-7.5 cursor-pointer rounded-full border px-3 text-[12px] font-medium transition-all',
                   selectedTeamId === ws.id
-                    ? 'border-teal-700 bg-teal-700 text-white shadow-2xs dark:border-teal-400 dark:bg-teal-400 dark:text-slate-950'
+                    ? 'border-blue-700 bg-blue-700 text-white shadow-2xs dark:border-blue-400 dark:bg-blue-400 dark:text-slate-950'
                     : 'border-border bg-card text-foreground hover:bg-secondary',
                 ]"
                 @click="selectedTeamId = ws.id"
@@ -442,7 +442,7 @@
         <div
           v-if="agentPolicy"
           v-spotlight
-          class="rounded-2xl border border-teal-600/20 bg-gradient-to-r from-teal-50/60 via-card to-sky-50/50 p-4 space-y-2.5 dark:from-teal-950/25 dark:via-card dark:to-sky-950/20"
+          class="rounded-2xl border border-blue-600/20 bg-gradient-to-r from-blue-50/60 via-card to-sky-50/50 p-4 space-y-2.5 dark:from-blue-950/25 dark:via-card dark:to-sky-950/20"
         >
           <div class="flex items-center justify-between text-[12px]">
             <span class="font-semibold text-foreground">
@@ -463,7 +463,7 @@
           </div>
           <div class="flex h-2.5 overflow-hidden rounded-full bg-secondary">
             <div
-              class="bg-gradient-to-r from-teal-600 to-cyan-500 transition-all duration-300"
+              class="bg-gradient-to-r from-blue-600 to-cyan-500 transition-all duration-300"
               :style="{ width: `${100 - reservedPercent}%` }"
             />
             <div

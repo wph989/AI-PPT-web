@@ -91,7 +91,7 @@ export function useTemplateWorkspace(
       canRead.value &&
       props.canManage &&
       props.template.ownerId === ownerId &&
-      ['asset.read', 'asset.create', 'asset.owner'].every((action) =>
+      ['asset.read', 'asset.download', 'asset.create', 'asset.owner'].every((action) =>
         props.actions.includes(action)
       )
   )
@@ -142,7 +142,29 @@ export function useTemplateWorkspace(
         value instanceof Error ? value.message : translate('templates.detail.retryOperation')
   }
 
-  /** 读取要显示的内容：有原件读取权限时解析原件（可编辑），否则用预览样本拼出只读画面。 */
+  async function preview(id: string, fresh: () => boolean) {
+    const bundle = await readTemplatePreviewBundle(id, props.workspaceId, guest.value)
+    const pages: PptistDocument[] = []
+    for (const sample of bundle.samples) {
+      if (sample.kind !== 'original') continue
+      if (!fresh()) return
+      if (!guest.value)
+        await loadDocumentFonts(
+          sample.model,
+          fresh,
+          (release) => {
+            if (fresh()) fontReleases.push(release)
+            else release()
+          },
+          props.workspaceId
+        )
+      pages.push(templatePreviewView(sample.model))
+    }
+    const slides = pages.flatMap((page) => page.slides)
+    if (!slides.length) throw new Error(translate('templates.detail.previewNotParsed'))
+    if (fresh()) return { ...pages[0]!, slides }
+  }
+
   async function load() {
     const current = ++generation
     const fresh = () => valid() && current === generation
@@ -150,25 +172,14 @@ export function useTemplateWorkspace(
     error.value = ''
     fontReleases.splice(0).forEach((release) => release())
     try {
-      if (guest.value) {
-        const versionId = props.template.publishedVersionId
-        if (!versionId) throw new Error(translate('templates.detail.noPreviewVersion'))
-        const bundle = await readTemplatePreviewBundle(versionId, undefined, true)
-        const originals = bundle.samples.filter((sample) => sample.kind === 'original')
-        if (!originals.length) throw new Error(translate('templates.detail.previewNotParsed'))
-        const pages: PptistDocument[] = []
-        for (const sample of originals) pages.push(templatePreviewView(sample.model))
-        if (!fresh()) return
-        version.value = {
-          id: versionId,
-          templateId: props.template.id,
-          revision: props.template.revision,
-          status: 'published',
-        } as TemplateVersion
-        view.value = { ...pages[0]!, slides: pages.flatMap((page) => page.slides) }
+      const published = props.template.publishedVersionId
+      // 只读预览优先使用发布样本，不依赖原件下载权限，也不混入本机待保存的修改。
+      if (!props.canManage && published) {
+        view.value = await preview(published, fresh)
         return
       }
-      state.value = await readTemplateEdit(ownerId, props.template.id)
+      if (guest.value) throw new Error(translate('templates.detail.noPreviewVersion'))
+      state.value = props.canManage ? await readTemplateEdit(ownerId, props.template.id) : null
       if (!fresh()) return
       const saved = state.value
       if (saved && (saved.input.workspaceId ?? undefined) !== props.workspaceId)
@@ -184,37 +195,23 @@ export function useTemplateWorkspace(
       if (!fresh()) return
       if (selected.templateId !== props.template.id)
         throw new Error(translate('templates.detail.versionOwnershipMismatch'))
-      let content: PptistDocument
-      if (props.actions.includes('asset.read')) {
-        // 有未结束的保存时显示本机保留的新原件，否则读取所选版本的原件。
-        const file = saved
-          ? new File([saved.blob], saved.input.filename, { type: templateMime })
-          : await readTemplateFile(selected, props.workspaceId, fresh)
-        content = await readPPTXFile(file)
-        sourceSha256 = await fileSha256(file)
-      } else {
-        // 模板读取权限已经允许浏览实际样本；原件下载权限单独控制，不能因此取消只读预览。
-        const bundle = await readTemplatePreviewBundle(selected.id, props.workspaceId)
-        const originals = bundle.samples.filter((sample) => sample.kind === 'original')
-        if (!originals.length) throw new Error(translate('templates.detail.previewNotParsed'))
-        const pages: PptistDocument[] = []
-        for (const sample of originals) {
-          await loadDocumentFonts(
-            sample.model,
-            fresh,
-            (release) => {
-              if (fresh()) fontReleases.push(release)
-              else release()
-            },
-            props.workspaceId
-          )
-          pages.push(templatePreviewView(sample.model))
-        }
-        content = { ...pages[0], slides: pages.flatMap((page) => page.slides) }
-      }
-      if (!fresh()) return
       version.value = selected
+      if (
+        !props.canManage &&
+        (selected.parserSnapshot || !props.actions.includes('asset.download'))
+      ) {
+        view.value = await preview(selected.id, fresh)
+        return
+      }
+      // 编辑和未解析草稿需要完整原件，不能用预览样本回写版式。
+      const file = saved
+        ? new File([saved.blob], saved.input.filename, { type: templateMime })
+        : await readTemplateFile(selected, props.workspaceId, fresh)
+      const content = await readPPTXFile(file)
+      sourceSha256 = await fileSha256(file)
+      if (!fresh()) return
       view.value = content
+      if (props.canManage) edit()
     } catch (value) {
       await failure(value)
     } finally {

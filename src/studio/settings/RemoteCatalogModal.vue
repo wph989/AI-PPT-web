@@ -105,8 +105,8 @@
             :class="[
               'inline-flex h-7 cursor-pointer items-center gap-1 rounded-full border px-2.5 text-[11.5px] font-medium transition-all active:scale-95',
               activeCategory === cat.key
-                ? 'border-teal-700 bg-teal-700 text-white shadow-2xs dark:border-teal-400 dark:bg-teal-400 dark:text-slate-950'
-                : 'border-border bg-card text-muted-foreground hover:border-teal-600/35 hover:text-foreground',
+                ? 'border-blue-700 bg-blue-700 text-white shadow-2xs dark:border-blue-400 dark:bg-blue-400 dark:text-slate-950'
+                : 'border-border bg-card text-muted-foreground hover:border-blue-600/35 hover:text-foreground',
             ]"
             @click="activeCategory = cat.key"
           >
