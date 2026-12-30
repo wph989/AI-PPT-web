@@ -7,6 +7,7 @@ import type { PendingProposal } from './use-proposal-application'
 
 /** 结果尚未确认的消息；核对完成前保留原幂等键、正文、目标与基准。 */
 export interface PendingMessage {
+  fullAccess?: boolean
   key: string
   body: MessageInput
   workspaceId?: string
@@ -22,11 +23,13 @@ export interface TemplateSelection {
 }
 /** 会话现场。字段名就是存储格式，改名会让已有记录读不回来。 */
 export interface ConversationRecovery {
+  initialFullAccess?: boolean
   pending: PendingMessage | null
   taskId: string | null
   /** undefined表示任务的资源范围尚未核对；null才表示已确认的个人范围。 */
   taskWorkspaceId: string | null | undefined
   draft: string
+  failedDrafts?: string[]
   pageId?: string
   attachments: ConversationAttachment[]
   pendingProposal: PendingProposal | null
@@ -41,9 +44,10 @@ export function conversationRecovery(ownerId: string | undefined, deckId: string
   return {
     save,
     /** 工作台新建文稿后把主题和所选资料交给会话；这份文稿已有现场时不覆盖。 */
-    seed(draft: string, attachments: ConversationAttachment[]) {
+    seed(draft: string, attachments: ConversationAttachment[], fullAccess = false) {
       if (recoverySession.getItem(key)) return
       save({
+        ...(fullAccess ? { initialFullAccess: true } : {}),
         pending: null,
         taskId: null,
         taskWorkspaceId: undefined,
@@ -59,10 +63,14 @@ export function conversationRecovery(ownerId: string | undefined, deckId: string
         recoverySession.getItem(key) ?? 'null'
       ) as Partial<ConversationRecovery> | null
       const record: ConversationRecovery = {
+        ...(saved?.initialFullAccess === true ? { initialFullAccess: true } : {}),
         pending: null,
         taskId: saved?.taskId ?? null,
         taskWorkspaceId: undefined,
         draft: saved?.draft ?? '',
+        failedDrafts: Array.isArray(saved?.failedDrafts)
+          ? saved.failedDrafts.filter((draft) => typeof draft === 'string' && draft.trim())
+          : [],
         pageId: isUuid(saved?.pageId) ? saved.pageId : undefined,
         attachments: restoreAttachments(saved?.attachments),
         pendingProposal: null,

@@ -1,9 +1,13 @@
 <template>
   <!-- TAB 2: Brief & Slide Outline -->
-  <div
+  <fieldset
     v-if="tab === 'outline'"
-    class="workspace-scroll-region min-h-0 flex-1 space-y-4 overflow-y-auto p-3.5"
+    :disabled="!!restoringId"
+    class="workspace-scroll-region min-h-0 min-w-0 flex-1 space-y-4 overflow-y-auto p-3.5"
   >
+    <p v-if="restoringId" role="status" class="text-xs text-muted-foreground">
+      {{ isEn ? 'Restoring the saved plan…' : '正在恢复该版本的创作计划…' }}
+    </p>
     <div class="rounded-2xl border border-border bg-secondary/25 p-3.5 space-y-2.5">
       <div class="flex items-center justify-between">
         <h2 class="workspace-section-title">
@@ -149,7 +153,7 @@
         />
       </div>
     </div>
-  </div>
+  </fieldset>
 
   <!-- TAB 3: Grounded Citations & Quality Check -->
   <div v-else-if="tab === 'review'" class="flex-1 space-y-4 overflow-y-auto p-3.5">
@@ -302,11 +306,28 @@
       <Button
         size="xs"
         variant="outline"
-        :disabled="!!restoringId || savingVersion || runningCheck || importingCloud"
+        :disabled="
+          !!restoringId ||
+          savingBrief ||
+          savingOutline ||
+          savingVersion ||
+          runningCheck ||
+          importingCloud
+        "
         @click="$emit('restore-version', ver)"
       >
         {{
-          restoringId === ver.id ? (isEn ? 'Restoring…' : '恢复中…') : isEn ? 'Restore' : '恢复此版'
+          restoringId === ver.id
+            ? isEn
+              ? 'Restoring…'
+              : '恢复中…'
+            : savingBrief || savingOutline
+              ? isEn
+                ? 'Saving plan…'
+                : '计划保存中…'
+              : isEn
+                ? 'Restore'
+                : '恢复此版'
         }}
       </Button>
     </div>

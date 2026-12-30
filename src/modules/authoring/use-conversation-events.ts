@@ -1,67 +1,72 @@
-import { clientRuntime, eventSourceUrl } from '../shared/runtime-protocol'
 import { ref, watch } from 'vue'
+import { clientRuntime, eventSourceUrl } from '../shared/runtime-protocol'
 
-/** SSE只触发权威快照读取；缓存停用或任务结束时由工作区关闭同一条连接。 */
-export function useConversationEvents(
-  currentTask: () => string | null,
-  valid: () => boolean,
-  refresh: () => void
-) {
-  const interrupted = ref(false)
-  let stream: EventSource | undefined, streamId: string | undefined
-  // 连续连不上时拉长重新订阅的间隔；期间进度仍由任务轮询提供。
-  let failures = 0,
-    retryAt = 0
+interface Subscription {
+  source?: EventSource
+  failures: number
+  retryAt: number
+}
+
+/** 每个活动任务独立订阅。事件只提示回读，断线时仍以权威快照推进。 */
+export function useConversationEvents(valid: (id: string) => boolean, refresh: () => void) {
+  const interrupted = ref(new Set<string>())
+  const subscriptions = new Map<string, Subscription>()
   watch(
     () => clientRuntime.state.blocked,
     (blocked) => {
       if (blocked) disconnect()
     }
   )
-  function disconnect() {
-    stream?.close()
-    stream = undefined
-    streamId = undefined
-    interrupted.value = false
-    failures = 0
-    retryAt = 0
+  function disconnect(id?: string) {
+    const ids = id === undefined ? subscriptions.keys() : [id]
+    for (const key of ids) {
+      subscriptions.get(key)?.source?.close()
+      subscriptions.delete(key)
+      interrupted.value.delete(key)
+    }
   }
   function connect(id: string) {
-    if (!valid() || (stream && streamId === id)) return
-    // 同一任务的连接被关闭后重新订阅时保留中断提示，连上后由 onopen 撤下。
-    if (streamId !== id) disconnect()
-    else if (Date.now() < retryAt) return
-    streamId = id
+    if (!valid(id) || clientRuntime.state.blocked) return
+    const subscription = subscriptions.get(id) ?? { failures: 0, retryAt: 0 }
+    if (subscription.source || Date.now() < subscription.retryAt) return
     const source = new EventSource(eventSourceUrl(`/api/v1/tasks/${id}/events`))
-    stream = source
+    subscription.source = source
+    subscriptions.set(id, subscription)
     let opened = false
-    const current = () => valid() && currentTask() === id && stream === source
+    const current = () => valid(id) && subscriptions.get(id)?.source === source
     source.onopen = () => {
-      opened = true
       if (!current()) return
-      failures = 0
-      interrupted.value = false
+      opened = true
+      subscription.failures = 0
+      interrupted.value.delete(id)
     }
     source.addEventListener('snapshot', () => {
       if (current()) refresh()
     })
     source.onerror = () => {
       if (!current()) return
-      interrupted.value = true
-      // 浏览器仍在自动重连时只补一次核对；连接已被关闭则不会再重连，释放后由后续的任务核对重新订阅。
+      const firstError = !interrupted.value.has(id)
+      interrupted.value.add(id)
+      // 自动重连时只补一次核对，后续失败交给定时读取。
       if (source.readyState !== EventSource.CLOSED) {
-        refresh()
+        if (firstError) refresh()
         return
       }
       source.close()
-      stream = undefined
-      // 连上过的连接立即核对并重新订阅；从未连上的按退避等待，否则事件端点持续不可用会与任务读取形成紧循环。
+      subscription.source = undefined
       if (opened) refresh()
       else {
-        retryAt = Date.now() + Math.min(30_000, 1500 * 2 ** failures)
-        failures += 1
+        subscription.retryAt = Date.now() + Math.min(30_000, 1500 * 2 ** subscription.failures)
+        subscription.failures += 1
       }
     }
   }
-  return { interrupted, connect, disconnect }
+  function subscribe(ids: string[]) {
+    const wanted = new Set(ids)
+    for (const id of subscriptions.keys()) {
+      if (!wanted.has(id)) disconnect(id)
+    }
+    for (const id of wanted) connect(id)
+  }
+  return { interrupted, subscribe, connect, disconnect }
 }

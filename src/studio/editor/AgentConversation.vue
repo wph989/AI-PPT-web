@@ -15,7 +15,7 @@
       >
         <div ref="content" class="flex min-h-full flex-col gap-5 py-5">
           <div
-            v-if="!messages.length && !outgoing && !busy && !decisions.length"
+            v-if="!messages.length && !outgoing && !busy && !replies.length && !decisions.length"
             class="my-auto px-2 py-3"
           >
             <h2
@@ -25,9 +25,13 @@
             </h2>
             <p class="mt-2 mb-5 text-sm leading-6 text-muted-foreground">
               {{
-                isEn
-                  ? 'Ask a question or describe a presentation. I will check the plan with you before making slides.'
-                  : '可以先问问题，也可以说说想做的 PPT。我会先和你确认方案，再开始制作。'
+                fullAccess
+                  ? isEn
+                    ? 'I will create and edit slides without asking for confirmation.'
+                    : '我会直接制作和修改当前文稿，无需确认。'
+                  : isEn
+                    ? 'Ask a question or describe a presentation. I will check the plan with you before making slides.'
+                    : '可以先问问题，也可以说说想做的 PPT。我会先和你确认方案，再开始制作。'
               }}
             </p>
             <button
@@ -44,13 +48,38 @@
               />
             </button>
           </div>
-          <template v-for="msg in visibleMessages" :key="msg.id">
+          <template v-for="{ msg, activities } in conversationRows" :key="msg.id">
             <div
               v-if="msg.role === 'user'"
               class="ml-auto max-w-[90%] rounded-2xl bg-secondary px-3.5 py-2.5 text-sm leading-6 whitespace-pre-wrap [overflow-wrap:anywhere]"
             >
               {{ msg.text }}
             </div>
+            <details
+              v-else-if="activities.length > 1"
+              class="group text-xs leading-5 text-muted-foreground"
+            >
+              <summary
+                class="flex min-h-7 cursor-pointer list-none items-center gap-2 rounded-md px-2 hover:bg-secondary focus-visible:outline-2 focus-visible:outline-ring [&::-webkit-details-marker]:hidden"
+              >
+                <Wrench class="size-3.5 shrink-0" aria-hidden="true" />
+                {{ isEn ? `${activities.length} tool calls` : `${activities.length} 次工具调用` }}
+                <ChevronRight class="size-3.5 shrink-0 group-open:rotate-90" aria-hidden="true" />
+              </summary>
+              <ol
+                class="mt-1 max-h-40 space-y-1 overflow-y-auto pl-8 [overflow-wrap:anywhere]"
+                tabindex="0"
+              >
+                <li v-for="item in activities" :key="item.id">{{ item.text }}</li>
+              </ol>
+            </details>
+            <p
+              v-else-if="msg.role === 'system'"
+              class="flex items-start gap-2 pl-2 text-xs leading-5 text-muted-foreground [overflow-wrap:anywhere]"
+            >
+              <Wrench class="mt-0.5 size-3.5 shrink-0" aria-hidden="true" />
+              <span>{{ msg.text }}</span>
+            </p>
             <div v-else class="group text-sm leading-6 [overflow-wrap:anywhere]">
               <div class="whitespace-pre-wrap">{{ msg.text }}</div>
               <button
@@ -79,8 +108,9 @@
             {{ outgoing }}
           </div>
           <div
-            v-if="replying || sending"
+            v-if="sending || awaitingSnapshot"
             class="flex items-center gap-2 text-[13px] text-muted-foreground"
+            role="status"
           >
             <LoaderCircle class="size-4 motion-safe:animate-spin" aria-hidden="true" />
             {{
@@ -89,11 +119,14 @@
                   ? 'Sending…'
                   : '正在发送…'
                 : isEn
-                  ? 'Preparing a reply…'
-                  : '正在回复…'
+                  ? 'Waiting for the assistant…'
+                  : '等待助手开始回复…'
             }}
           </div>
           <slot />
+          <p v-if="stoppedReply" role="status" class="text-[13px] text-muted-foreground">
+            {{ isEn ? 'Reply stopped' : '已停止回复' }}
+          </p>
           <div
             v-if="completion && !task?.error && (generating || task?.state !== 'succeeded')"
             class="flex flex-wrap items-center gap-2 text-[13px] text-muted-foreground"
@@ -132,25 +165,67 @@
           class="mr-1 size-3.5 shrink-0 text-blue-700 motion-safe:animate-spin dark:text-blue-300"
           aria-hidden="true"
         />
-        <span class="min-w-0 flex-1 text-muted-foreground">{{ statusText }}</span>
+        <div class="min-w-0 flex-1 text-muted-foreground">
+          <p class="[overflow-wrap:anywhere]">{{ authoringTaskStatus(task, isEn) }}</p>
+          <p v-if="generating && pages?.plannedPages" class="text-xs tabular-nums">
+            {{
+              isEn
+                ? `${pages.adoptedPages}/${pages.plannedPages} slides added`
+                : `已写入画布 ${pages.adoptedPages}/${pages.plannedPages} 页`
+            }}
+          </p>
+        </div>
         <button
           v-for="action in taskActions"
           :key="`composer-${action}`"
           type="button"
-          :disabled="controlling"
+          :disabled="!!task && controlling.has(task.id)"
           class="min-h-7 cursor-pointer rounded-md px-2 text-xs text-muted-foreground hover:bg-secondary hover:text-foreground"
           :title="
             action === 'cancel' && generating
               ? isEn
                 ? 'Slides already added to the canvas will be kept.'
                 : '停止后已写入画布的页面会保留。'
-              : undefined
+              : action === 'cancel' && escapeReply?.id === task?.id
+                ? stopHint
+                : undefined
           "
           :aria-label="taskActionText[action]"
-          @click="emit('control', action)"
+          :aria-keyshortcuts="
+            action === 'cancel' && escapeReply?.id === task?.id ? 'Escape' : undefined
+          "
+          @click="task && emit('control', action, task.id)"
         >
           {{ taskActionText[action] }}
         </button>
+      </div>
+      <div v-if="replies.length" class="mb-2 max-h-24 space-y-1 overflow-y-auto overscroll-contain">
+        <div
+          v-for="reply in replies"
+          :key="reply.id"
+          role="group"
+          :aria-label="isEn ? 'Reply progress' : '回复进度'"
+          class="flex items-center gap-2 rounded-lg bg-secondary/45 px-2 py-1 text-xs"
+        >
+          <LoaderCircle
+            class="size-3.5 shrink-0 text-blue-700 motion-safe:animate-spin dark:text-blue-300"
+            aria-hidden="true"
+          />
+          <span class="min-w-0 flex-1 leading-5 text-muted-foreground [overflow-wrap:anywhere]">
+            {{ authoringTaskStatus(reply, isEn) }}
+          </span>
+          <button
+            v-if="reply.allowedActions.includes('cancel')"
+            type="button"
+            :disabled="controlling.has(reply.id)"
+            :aria-keyshortcuts="escapeReply?.id === reply.id ? 'Escape' : undefined"
+            :title="escapeReply?.id === reply.id ? stopHint : undefined"
+            class="min-h-7 shrink-0 cursor-pointer rounded-md px-2 font-medium text-foreground hover:bg-secondary disabled:opacity-60"
+            @click="emit('control', 'cancel', reply.id)"
+          >
+            {{ isEn ? 'Stop reply' : '停止回复' }}
+          </button>
+        </div>
       </div>
       <div
         v-if="pending && !sending"
@@ -162,6 +237,25 @@
           isEn ? 'Check again' : '重新核对'
         }}</Button>
       </div>
+      <div
+        v-if="failedDraft"
+        class="mb-2 flex items-center justify-between gap-2 text-xs"
+        role="status"
+      >
+        <span class="min-w-0 truncate" :title="failedDraft">
+          {{ isEn ? 'Unsent message' : '未发送消息' }} · {{ failedDraft }}
+        </span>
+        <Button
+          size="xs"
+          variant="outline"
+          :disabled="locked || !!draft.trim()"
+          @click="restoreDraft"
+          >{{ isEn ? 'Restore to composer' : '恢复到输入框' }}</Button
+        >
+      </div>
+      <p v-if="interrupted.size" role="status" class="mb-2 px-1 text-xs text-muted-foreground">
+        {{ isEn ? 'Reconnecting to live updates…' : '正在重新连接实时更新…' }}
+      </p>
       <form
         class="rounded-2xl border border-border bg-card p-2.5 transition-colors focus-within:border-blue-700 dark:focus-within:border-blue-300"
         @submit.prevent="submit"
@@ -343,8 +437,9 @@
           "
           class="block max-h-40 min-h-12 w-full resize-none bg-transparent px-1 text-sm leading-6 placeholder:text-muted-foreground outline-none [field-sizing:content]"
           @keydown.enter="onEnter($event, submit)"
+          @keydown.esc="stopReply"
         />
-        <div class="mt-2 flex items-center justify-between gap-2">
+        <div class="mt-2 flex flex-wrap items-center justify-between gap-1">
           <div
             role="group"
             :aria-label="isEn ? 'Editing scope' : '修改范围'"
@@ -366,6 +461,7 @@
               {{ choice.text }}
             </button>
           </div>
+          <AuthoringMode v-model="fullAccess" :is-en="isEn" />
           <button
             type="submit"
             :aria-label="isEn ? 'Send message' : '发送消息'"
@@ -391,6 +487,7 @@
 
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, ref, useId, watch } from 'vue'
+import AuthoringMode from '../components/AuthoringMode.vue'
 import {
   ArrowDown,
   ArrowUp,
@@ -401,6 +498,7 @@ import {
   Copy,
   LoaderCircle,
   Pencil,
+  Wrench,
 } from '@lucide/vue'
 import type { Message, Task, TaskAction } from '@aippt/protocol/types'
 import type {
@@ -417,33 +515,62 @@ import {
   useConversationHistory,
 } from '@/modules/authoring/use-conversation-history'
 import { isTaskFinished } from '@/modules/authoring/task-state'
-import { taskStateLabels, taskWaitMessage } from '@/modules/tasks/task-labels'
+import { authoringTaskStatus } from '@/modules/authoring/authoring-wait'
 
 const props = defineProps<{
   visible: boolean
   messages: Message[]
   decisions: AgentQuestion[]
   task: Task | null
-  replying: boolean
+  replies: Task[]
+  awaitingSnapshot: boolean
+  interrupted: Set<string>
+  stoppedReply: Task | null
   sending: boolean
   pending: boolean
+  failedDraft?: string
   outgoing: string
   disabled: boolean
-  controlling: boolean
+  controlling: Set<string>
   page: number
 }>()
 const emit = defineEmits<{
   send: [answer?: AgentAnswer]
-  control: [action: TaskAction]
+  control: [action: TaskAction, id: string]
   retry: []
+  restoreDraft: []
 }>()
 const draft = defineModel<string>('draft', { required: true })
 const scope = defineModel<'deck' | 'page'>('scope', { required: true })
+const fullAccess = defineModel<boolean>('fullAccess', { required: true })
 const composer = ref<HTMLTextAreaElement>()
+async function restoreDraft() {
+  emit('restoreDraft')
+  await nextTick()
+  composer.value?.focus()
+}
 const { locale } = useLocale()
 const isEn = computed(() => locale.value === 'en-US')
 const busy = computed(() => props.task && !isTaskFinished(props.task))
 const generating = computed(() => !!props.task && isGenerationTask(props.task))
+const stopHint = computed(() => (isEn.value ? 'Stop reply (Esc)' : '停止回复（Esc）'))
+const escapeReply = computed(() => {
+  // Esc 只控制输入框对应的唯一回复。整稿、改稿或多条并行回复须用各自的按钮停止。
+  if (props.sending || props.awaitingSnapshot || props.decisions.length || props.replies.length > 1)
+    return null
+  const reply = props.replies[0] ?? props.task
+  if (!reply || isGenerationTask(reply) || reply.progress.phase === 'slide_edit') return null
+  return ['queued', 'running'].includes(reply.state) && reply.allowedActions.includes('cancel')
+    ? reply
+    : null
+})
+function stopReply(event: KeyboardEvent) {
+  const reply = escapeReply.value
+  if (!reply || event.isComposing || event.keyCode === 229 || event.repeat) return
+  event.preventDefault()
+  event.stopPropagation()
+  if (!props.controlling.has(reply.id)) emit('control', 'cancel', reply.id)
+}
 const taskActions = computed(() =>
   (['pause', 'resume', 'cancel'] as const).filter((action) =>
     props.task?.allowedActions.includes(action)
@@ -459,7 +586,7 @@ const taskActionText = computed<Record<'pause' | 'resume' | 'cancel', string>>((
     : {
         pause: isEn.value ? 'Pause' : '暂停',
         resume: isEn.value ? 'Resume' : '继续',
-        cancel: isEn.value ? 'Stop' : '停止',
+        cancel: isEn.value ? 'Stop reply' : '停止回复',
       }
 )
 const finished = computed(() => !!props.task && isTaskFinished(props.task))
@@ -520,24 +647,6 @@ watch(currentIndex, () => {
 })
 const pages = computed(() => props.task?.progress.pageProgress)
 const taskAnnouncement = computed(() => completion.value?.announcement ?? '')
-const statusText = computed(() => {
-  const task = props.task
-  if (!task) return ''
-  if (task.state === 'paused' && generating.value)
-    return isEn.value ? 'Generation paused' : '生成已暂停'
-  if (task.state === 'paused' || task.state === 'pausing' || task.state === 'cancelling')
-    return taskStateLabels[task.state]
-  if (task.waitReason && task.waitReason !== 'frontend_conversion')
-    return taskWaitMessage(task, true)
-  if (task.state === 'queued') return isEn.value ? 'Queued' : '已排队'
-  if (task.progress.phase === 'slide_edit') return isEn.value ? 'Preparing edits…' : '正在处理修改…'
-  if (!generating.value) return isEn.value ? 'Replying…' : '正在回复…'
-  const progress = pages.value
-  if (!progress?.plannedPages) return isEn.value ? 'Creating slides…' : '正在生成 PPT…'
-  return isEn.value
-    ? `${progress.adoptedPages}/${progress.plannedPages} slides added`
-    : `已写入画布 ${progress.adoptedPages}/${progress.plannedPages} 页`
-})
 const scopes = computed(() => [
   { id: 'deck' as const, text: isEn.value ? 'All slides' : '整份文稿' },
   { id: 'page' as const, text: isEn.value ? `Slide ${props.page}` : `当前第 ${props.page} 页` },
@@ -566,9 +675,19 @@ const visibleMessages = computed(() =>
     (msg) => hasMessageContent(msg) && !props.decisions.some((d) => d.decisionId === msg.id)
   )
 )
+const conversationRows = computed(() => {
+  // 连续的工具回执按首条消息固定身份。新活动到达时保留展开状态，不跨过用户或助手正文。
+  const rows: { msg: Message; activities: Message[] }[] = []
+  for (const msg of visibleMessages.value) {
+    const previous = rows.at(-1)
+    if (msg.role === 'system' && previous?.msg.role === 'system') previous.activities.push(msg)
+    else rows.push({ msg, activities: msg.role === 'system' ? [msg] : [] })
+  }
+  return rows
+})
 const { history, content, atLatest, hasNewMessages, trackScroll, scrollToLatest, jumpToLatest } =
   useConversationHistory(
-    computed(() => props.decisions.at(-1)?.decisionId ?? props.messages.at(-1)?.id),
+    computed(() => props.decisions.at(-1)?.decisionId ?? visibleMessages.value.at(-1)?.id),
     computed(() => props.visible)
   )
 function focus() {

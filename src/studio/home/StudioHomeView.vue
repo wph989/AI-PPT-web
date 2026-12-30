@@ -85,9 +85,13 @@
               rows="3"
               maxlength="4000"
               :placeholder="
-                isEn
-                  ? 'Ask a question or describe a presentation. We will review the plan before generating slides.'
-                  : '输入演示主题，或先问个问题。制作 PPT 前，我会和你确认方案。'
+                fullAccess
+                  ? isEn
+                    ? 'Describe your slides. Generation will start without confirmation.'
+                    : '输入演示主题和要求，直接开始制作，无需确认。'
+                  : isEn
+                    ? 'Ask a question or describe a presentation. We will review the plan before generating slides.'
+                    : '输入演示主题，或先问个问题。制作 PPT 前，我会和你确认方案。'
               "
               class="w-full resize-none bg-transparent px-1 text-[14.5px] leading-relaxed text-foreground placeholder:text-muted-foreground outline-none"
               @keydown.enter="handlePromptEnter"
@@ -183,11 +187,7 @@
                 <span>{{ isEn ? 'Choose Template' : '选用版式模板' }}</span>
               </button>
 
-              <span
-                class="hidden sm:inline-flex h-8 items-center gap-1 rounded-lg px-2 text-[11.5px] font-medium text-muted-foreground"
-              >
-                16:9 HD
-              </span>
+              <AuthoringMode v-model="fullAccess" :is-en="isEn" />
             </div>
 
             <div class="flex items-center gap-2">
@@ -842,6 +842,7 @@ import Input from '@/components/ui/Input.vue'
 import Skeleton from '@/components/ui/Skeleton.vue'
 import { readPPTXFile } from '@/hooks/useImport'
 import { conversationRecovery } from '@/modules/authoring/conversation-recovery'
+import AuthoringMode from '../components/AuthoringMode.vue'
 import ProposalPreviewSlide from '@/modules/authoring/ProposalPreviewSlide.vue'
 import { isTaskFinished } from '@/modules/authoring/task-state'
 import { blankLocalPptistDocument } from '@/modules/exports/local-document'
@@ -873,6 +874,7 @@ const pptxInputRef = ref<HTMLInputElement | null>(null)
 const promptTextareaRef = ref<HTMLTextAreaElement | null>(null)
 const composerFlashing = ref(false)
 const creating = ref(false)
+const fullAccess = ref(false)
 const parsingPptx = ref(false)
 const createError = ref('')
 const availableKbs = ref<KnowledgeBase[]>([])
@@ -1191,6 +1193,7 @@ function handlePromptEnter(event: KeyboardEvent) {
 }
 
 async function submitPrompt() {
+  const mode = fullAccess.value
   const text = store.state.composerTopic.trim()
   if (!text || creating.value) return
   if (!session.me) {
@@ -1245,7 +1248,8 @@ async function submitPrompt() {
       })
     }
 
-    conversationRecovery(session.me.user.id, deckId).seed(text, [])
+    conversationRecovery(session.me.user.id, deckId).seed(text, [], mode)
+    fullAccess.value = false
     store.state.composerTopic = ''
     store.openCloudDeck(deckId)
   } catch (failure) {

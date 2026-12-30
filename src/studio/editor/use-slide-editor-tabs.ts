@@ -15,9 +15,10 @@ import type {
   QualityCheckList,
   Task,
   VersionList,
+  WorkspaceSnapshot,
 } from '@aippt/protocol/types'
 import { isTaskFinished } from '@/modules/authoring/task-state'
-import { api } from '@/modules/shared/api'
+import { api, ApiError } from '@/modules/shared/api'
 
 export interface UseSlideEditorTabsOptions {
   canRestore: () => boolean
@@ -35,11 +36,9 @@ export interface UseSlideEditorTabsOptions {
 }
 
 export function useSlideEditorTabs(options: UseSlideEditorTabsOptions) {
-  const briefEtag = ref<string | null>(null)
-  const outlineEtag = ref<string | null>(null)
   const savingBrief = ref(false)
   const savingOutline = ref(false)
-  const briefDraft = reactive<Brief>({
+  const defaultBrief: Brief = {
     topic: '',
     audience: '企业决策者与核心业务团队',
     goal: '清晰传达核心战略指标与行动路径',
@@ -47,8 +46,13 @@ export function useSlideEditorTabs(options: UseSlideEditorTabsOptions) {
     pageCount: 10,
     tone: '专业精炼',
     constraints: [],
-  })
+  }
+  const briefDraft = reactive<Brief>({ ...defaultBrief })
   const outlinePages = ref<OutlinePage[]>([])
+  let briefBasis = JSON.stringify(briefDraft)
+  let outlineBasis = JSON.stringify(outlinePages.value)
+  let briefRevision = 0
+  let outlineRevision = 0
 
   const citations = ref<Citation[]>([])
   const latestCheck = ref<QualityCheck | null>(null)
@@ -59,53 +63,92 @@ export function useSlideEditorTabs(options: UseSlideEditorTabsOptions) {
   const savingVersion = ref(false)
   const restoringId = ref<string | null>(null)
 
-  async function refreshBriefAndOutlineEtags() {
-    const deckId = options.getDeckId()
-    if (!deckId) return
-    try {
-      const [bRes, oRes] = await Promise.all([
-        api.request<BriefRevision>(`/decks/${deckId}/brief`, {
-          schema: 'BriefRevision',
-          ...options.scopeParam(),
-        }),
-        api.request<OutlineRevision>(`/decks/${deckId}/outline`, {
-          schema: 'OutlineRevision',
-          ...options.scopeParam(),
-        }),
-      ])
-      briefEtag.value = bRes.etag
-      outlineEtag.value = oRes.etag
-      Object.assign(briefDraft, bRes.data.content)
-      outlinePages.value = structuredClone(oRes.data.content.pages)
-    } catch {
-      // 忽略初始未生成大纲时的空响应
-    }
+  function setBrief(content: Brief, revision: number) {
+    Object.assign(briefDraft, structuredClone(content))
+    briefBasis = JSON.stringify(briefDraft)
+    briefRevision = revision
   }
 
-  async function saveBrief() {
-    const deckId = (await options.ensureCloudDeck()) ?? options.getDeckId()
-    if (!deckId || savingBrief.value) return
-    savingBrief.value = true
+  function setOutline(pages: OutlinePage[], revision: number) {
+    outlinePages.value = structuredClone(pages)
+    outlineBasis = JSON.stringify(outlinePages.value)
+    outlineRevision = revision
+  }
+
+  function updatePlanFromWorkspace(snap: WorkspaceSnapshot, reset: boolean) {
+    // 打开文稿和恢复历史版本时重建计划基准，普通任务回读保留用户尚未提交的输入。
+    if (
+      reset ||
+      ((snap.brief?.revision ?? 0) >= briefRevision && JSON.stringify(briefDraft) === briefBasis)
+    )
+      setBrief(
+        snap.brief?.content ?? { ...defaultBrief, topic: snap.deck.title },
+        snap.brief?.revision ?? 0
+      )
+    if (
+      reset ||
+      ((snap.outline?.revision ?? 0) >= outlineRevision &&
+        JSON.stringify(outlinePages.value) === outlineBasis)
+    )
+      setOutline(snap.outline?.content.pages ?? [], snap.outline?.revision ?? 0)
+  }
+
+  async function savePlan(kind: 'brief' | 'outline') {
+    const brief = kind === 'brief'
+    const saving = brief ? savingBrief : savingOutline
+    if (saving.value || restoringId.value) return
+    saving.value = true
     options.drawerError.value = ''
     try {
-      const fresh = await api.request<BriefRevision>(`/decks/${deckId}/brief`, {
-        schema: 'BriefRevision',
-        ...options.scopeParam(),
-      })
-      const accepted = await api.request<Accepted>(`/decks/${deckId}/brief`, {
+      const deckId = (await options.ensureCloudDeck()) ?? options.getDeckId()
+      if (!deckId || deckId !== options.getDeckId()) return
+      const path = `/decks/${deckId}/${kind}`
+      const revision = brief ? briefRevision : outlineRevision
+      const submitted = JSON.stringify(brief ? briefDraft : outlinePages.value)
+      const scope = options.scopeParam()
+      // If-Match 必须来自用户开始编辑的快照，临时获取最新 ETag 会让旧草稿覆盖远端修改。
+      const accepted = await api.request<Accepted>(path, {
         method: 'PUT',
-        etag: fresh.etag ?? briefEtag.value ?? undefined,
+        etag: `"${revision}"`,
         schema: 'Accepted',
-        ...options.scopeParam(),
-        body: { ...briefDraft },
+        ...scope,
+        body: brief ? JSON.parse(submitted) : { pages: JSON.parse(submitted) },
       })
       await requireSuccess(accepted.data.taskId, 25000)
-      await refreshBriefAndOutlineEtags()
-      options.flashBanner(options.isEn.value ? 'Brief saved' : '创作简报已保存')
+      const saved = brief
+        ? await api.request<BriefRevision>(path, { schema: 'BriefRevision', ...scope })
+        : await api.request<OutlineRevision>(path, { schema: 'OutlineRevision', ...scope })
+      if (deckId !== options.getDeckId() || scope.workspaceId !== options.scopeParam().workspaceId)
+        return
+      // 保存期间可以继续输入。只有本次写入的修订能成为这些新输入的基准。
+      if ('pages' in saved.data.content) {
+        if (outlineRevision !== revision) return
+        if (JSON.stringify(outlinePages.value) === submitted)
+          setOutline(saved.data.content.pages, saved.data.revision)
+        else if (saved.data.revision === revision + 1) {
+          outlineBasis = submitted
+          outlineRevision = saved.data.revision
+        }
+        options.flashBanner(options.isEn.value ? 'Outline saved' : '大纲已保存')
+      } else {
+        if (briefRevision !== revision) return
+        if (JSON.stringify(briefDraft) === submitted)
+          setBrief(saved.data.content, saved.data.revision)
+        else if (saved.data.revision === revision + 1) {
+          briefBasis = submitted
+          briefRevision = saved.data.revision
+        }
+        options.flashBanner(options.isEn.value ? 'Brief saved' : '创作简报已保存')
+      }
     } catch (failure) {
-      options.drawerError.value = failure instanceof Error ? failure.message : '保存创作简报失败'
+      if (failure instanceof ApiError && failure.status === 412)
+        options.drawerError.value = options.isEn.value
+          ? 'The plan changed elsewhere. Copy your edits and reopen the deck to compare.'
+          : '云端计划已更新，本次修改仍保留在输入框。请复制修改内容，重新打开文稿后核对。'
+      else
+        options.drawerError.value = failure instanceof Error ? failure.message : '保存创作计划失败'
     } finally {
-      savingBrief.value = false
+      saving.value = false
     }
   }
 
@@ -118,33 +161,6 @@ export function useSlideEditorTabs(options: UseSlideEditorTabsOptions) {
       purpose: options.isEn.value ? 'Key narrative point' : '阐述关键业务结论与支撑数据',
       points: [],
     })
-  }
-
-  async function saveOutline() {
-    const deckId = (await options.ensureCloudDeck()) ?? options.getDeckId()
-    if (!deckId || savingOutline.value) return
-    savingOutline.value = true
-    options.drawerError.value = ''
-    try {
-      const fresh = await api.request<OutlineRevision>(`/decks/${deckId}/outline`, {
-        schema: 'OutlineRevision',
-        ...options.scopeParam(),
-      })
-      const accepted = await api.request<Accepted>(`/decks/${deckId}/outline`, {
-        method: 'PUT',
-        etag: fresh.etag ?? outlineEtag.value ?? undefined,
-        schema: 'Accepted',
-        ...options.scopeParam(),
-        body: { pages: outlinePages.value },
-      })
-      await requireSuccess(accepted.data.taskId, 25000)
-      await refreshBriefAndOutlineEtags()
-      options.flashBanner(options.isEn.value ? 'Outline saved' : '大纲已保存')
-    } catch (failure) {
-      options.drawerError.value = failure instanceof Error ? failure.message : '保存大纲失败'
-    } finally {
-      savingOutline.value = false
-    }
   }
 
   async function loadReviewData() {
@@ -287,6 +303,8 @@ export function useSlideEditorTabs(options: UseSlideEditorTabsOptions) {
       !deckId ||
       ver.deckId !== deckId ||
       restoringId.value ||
+      savingBrief.value ||
+      savingOutline.value ||
       savingVersion.value ||
       runningCheck.value ||
       !options.canRestore()
@@ -339,10 +357,10 @@ export function useSlideEditorTabs(options: UseSlideEditorTabsOptions) {
     versions,
     savingVersion,
     restoringId,
-    refreshBriefAndOutlineEtags,
-    saveBrief,
+    updatePlanFromWorkspace,
+    saveBrief: () => savePlan('brief'),
     addOutlinePage,
-    saveOutline,
+    saveOutline: () => savePlan('outline'),
     loadReviewData,
     runQualityCheck,
     loadVersions,

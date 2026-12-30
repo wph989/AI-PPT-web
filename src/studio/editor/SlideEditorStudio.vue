@@ -244,6 +244,7 @@
           ref="workbenchRef"
           :key="canvasEpoch"
           :document="pptistDoc"
+          :initial-slide-id="initialSlideId"
           :disabled="importingCloud || replacingCanvas || isCanvasReadOnly"
           :local="!!store.state.localDeck"
           toolbar-target="#studio-pptist-inspector"
@@ -330,7 +331,7 @@
             />
             <div class="min-w-0 flex-1">
               <p class="truncate text-xs font-medium text-foreground">
-                {{ activeAgentTask.progress.message || (isEn ? 'Working…' : '任务处理中…') }}
+                {{ authoringTaskStatus(activeAgentTask, isEn) }}
               </p>
               <p
                 v-if="activeAgentTask.progress.pageProgress?.plannedPages"
@@ -432,20 +433,26 @@
             v-show="drawerTab === 'copilot'"
             v-model:draft="chatDraft"
             v-model:scope="targetScope"
+            v-model:full-access="fullAccess"
             :visible="conversationVisible"
-            :messages="messages"
+            :messages="displayedMessages"
             :decisions="pendingDecisions"
             :task="activeAgentTask"
-            :replying="replyIds.size > 0"
+            :replies="replyTasks"
+            :awaiting-snapshot="awaitingReply"
+            :interrupted="interruptedTasks"
+            :stopped-reply="lastStoppedReply"
             :sending="sending"
-            :outgoing="outgoing"
+            :outgoing="outgoing || pendingMessage?.body.text || ''"
             :pending="!!pendingMessage"
-            :controlling="controlling"
+            :failed-draft="failedDrafts[0]"
+            :controlling="controllingTasks"
             :disabled="importingCloud || replacingCanvas"
             :page="slidesStore.slideIndex + 1"
             @send="sendCopilotMessage"
             @retry="retryMessage"
-            @control="controlTask"
+            @restore-draft="restoreFailedDraft"
+            @control="controlTrackedTask"
           >
             <div id="conversation-draft-preview" />
             <div
@@ -542,7 +549,7 @@
         inert
       />
       <Teleport
-        v-if="activeAgentTask && !isTaskFinished(activeAgentTask) && store.state.deckId"
+        v-if="activeAgentTask && handoffReady && store.state.deckId"
         :to="conversationVisible ? '#conversation-draft-preview' : '#background-draft-preview'"
         defer
       >
@@ -551,6 +558,7 @@
           :task="activeAgentTask"
           :workspace-id="activeWorkspaceId ?? undefined"
           @adopted="onDraftAdopted()"
+          @error="drawerError = $event"
         />
       </Teleport>
     </div>
@@ -573,12 +581,9 @@ import {
   Sun,
   X,
 } from '@lucide/vue'
-import type { Deck, Message, Proposal, Task, WorkspaceSnapshot } from '@aippt/protocol/types'
-import { createMessage, postMessage } from '@/modules/authoring/use-message-sending'
-import {
-  conversationRecovery,
-  type PendingMessage,
-} from '@/modules/authoring/conversation-recovery'
+import type { Deck, Task, WorkspaceSnapshot } from '@aippt/protocol/types'
+import { createMessage, useMessageSending } from '@/modules/authoring/use-message-sending'
+import { conversationRecovery } from '@/modules/authoring/conversation-recovery'
 import Alert from '@/components/ui/Alert.vue'
 import Button from '@/components/ui/Button.vue'
 import useExport from '@/hooks/useExport'
@@ -589,8 +594,12 @@ import { CloudCanvasSession } from './cloud-canvas-session'
 import { exportCreateActions } from '@/modules/exports/export-state'
 import { publishBrowserExport } from '@/modules/exports/use-browser-export'
 import { useConversationTask } from '@/modules/authoring/use-conversation-task'
-import { readConversation } from '@/modules/authoring/use-workspace-sync'
+import {
+  readWorkspaceSnapshot,
+  useConversationHistory,
+} from '@/modules/authoring/use-workspace-sync'
 import { isTaskFinished } from '@/modules/authoring/task-state'
+import { authoringTaskStatus } from '@/modules/authoring/authoring-wait'
 import { isGenerationTask } from '@/modules/authoring/agent-task-completion'
 import { loadDocumentResources } from '@/modules/editor/document-resources'
 import { toPptistDocument, type PptistDocument } from '@/modules/editor/pptist-adapter'
@@ -598,7 +607,7 @@ import { saveLocalCanvas } from '@/modules/exports/local-canvas'
 import { blankLocalPptistDocument } from '@/modules/exports/local-document'
 import { useLocale } from '@/modules/i18n'
 import { useSession } from '@/modules/identity/session'
-import { api, isOutcomeUnknown, isAccessDenied, ApiError } from '@/modules/shared/api'
+import { api, isAccessDenied } from '@/modules/shared/api'
 import { pollWhile } from '@/modules/shared/wait-until'
 import { useTheme } from '@/modules/shell/use-theme'
 import { useWorkspaceScope } from '@/modules/shell/workspace-scope'
@@ -653,6 +662,7 @@ function scopeParam() {
 }
 
 const canvasEpoch = ref(0)
+const initialSlideId = ref<string>()
 const cloudTitle = ref('')
 const contentRevision = ref(1)
 const currentVersionId = ref<string | null>(null)
@@ -661,7 +671,7 @@ const editingTitle = ref(false)
 const titleDraft = ref('')
 const statusBanner = ref('')
 const drawerError = ref('')
-const conversationError = ref('')
+const workspaceSyncError = ref('')
 
 const pptistDoc = shallowRef<PptistDocument | null>(null)
 const copilotOpen = ref(true)
@@ -669,27 +679,46 @@ const rightMode = ref<'ai' | 'design'>('ai')
 const drawerTab = ref<DrawerTab>('copilot')
 
 let canvasSession: CloudCanvasSession | undefined
-let hydration = 0
+let editorEpoch = 0
+let workspaceRead = 0
 let releaseCloudResources: (() => void) | undefined
 
-// Tab 1: Copilot & Active Agent Task
-const messages = ref<Message[]>([])
-const proposals = ref<Proposal[]>([])
+const {
+  displayedMessages,
+  proposals,
+  error: historyError,
+  accept: acceptMessage,
+  refresh: refreshConversation,
+  reset: resetHistory,
+} = useConversationHistory(editorContext)
+const conversationError = computed(() => historyError.value || workspaceSyncError.value)
 
 const {
   task: activeAgentTask,
   decisions: pendingDecisions,
-  replies: replyIds,
-  controlling,
-  control: controlTask,
+  replies: replyTasks,
+  awaitingSnapshot: awaitingReply,
+  interrupted: interruptedTasks,
+  lastStoppedReply,
+  controlling: controllingTasks,
+  control: controlTrackedTask,
   reset: resetTasks,
   accept: acceptTask,
+  discover: discoverTasks,
 } = useConversationTask({
   deckId: () => (unmounted ? null : store.state.deckId),
+  ownerId: () => session.me?.user.id,
   workspaceId: () => activeWorkspaceId.value ?? undefined,
-  refresh: async (deckId) => {
-    if (replacingCanvas.value || loadError.value) return false
-    return (await hydrateCloudWorkspace(deckId, true)) === true
+  hasGenerationLock: (taskId) =>
+    workspaceSnap.value?.writeControl.mode === 'generating' &&
+    workspaceSnap.value.writeControl.generationTaskId === taskId,
+  refresh: async (deckId, parts) => {
+    const results = await Promise.all([
+      parts.messages ? refreshConversation(deckId, 'messages') : true,
+      parts.proposals ? refreshConversation(deckId, 'proposals') : true,
+      parts.workspace && !replacingCanvas.value ? syncWorkspace(deckId) : !parts.workspace,
+    ])
+    return results.every(Boolean)
   },
   error: (message) => {
     drawerError.value = message
@@ -708,11 +737,46 @@ const {
 const generating = computed(
   () => !!activeAgentTask.value && isGenerationTask(activeAgentTask.value)
 )
+const controlling = computed(
+  () => !!activeAgentTask.value && controllingTasks.value.has(activeAgentTask.value.id)
+)
+const controlTask = (action: Parameters<typeof controlTrackedTask>[0]) => controlTrackedTask(action)
+const handoffReady = computed(() => {
+  const task = activeAgentTask.value
+  return (
+    !!task && !isTaskFinished(task) && (generating.value || task.progress.phase === 'slide_edit')
+  )
+})
 const chatDraft = ref('')
 const targetScope = ref<'deck' | 'page'>('deck')
-const sending = ref(false)
-const pendingMessage = shallowRef<PendingMessage | null>(null)
-const outgoing = ref('')
+const fullAccess = ref(false)
+const {
+  pending: pendingMessage,
+  outgoing,
+  sending,
+  failedDrafts,
+  storeFailedDraft,
+  restoreFailedDraft,
+  retry: retryMessage,
+  deliver: deliverMessage,
+  reset: resetSending,
+} = useMessageSending({
+  context: editorContext,
+  deckId: () => store.state.deckId,
+  draft: chatDraft,
+  decisions: pendingDecisions,
+  error: drawerError,
+  accepted(deckId, receipt, text) {
+    acceptMessage(deckId, receipt.messageId, text)
+    acceptTask(receipt.taskId)
+  },
+  staleDecision(message) {
+    if (!activeAgentTask.value) return false
+    flashBanner(message)
+    acceptTask(activeAgentTask.value.id)
+    return true
+  },
+})
 const conversationVisible = computed(
   () =>
     copilotOpen.value &&
@@ -734,7 +798,7 @@ const {
   versions,
   savingVersion,
   restoringId,
-  refreshBriefAndOutlineEtags,
+  updatePlanFromWorkspace,
   saveBrief,
   addOutlinePage,
   saveOutline,
@@ -757,7 +821,7 @@ const {
   currentVersionId,
   drawerError,
   flashBanner,
-  onVersionRestored: reloadAfterWrite,
+  onVersionRestored: (deckId) => reloadAfterWrite(deckId, 'restore'),
 })
 
 const {
@@ -788,10 +852,10 @@ const {
   failure: (failure) => {
     drawerError.value = failure instanceof Error ? failure.message : '处理 AI 提案失败'
   },
-  refresh: () => reloadAfterWrite(store.state.deckId!),
+  refresh: () => reloadAfterWrite(store.state.deckId!, 'proposal'),
   loadProposals: async () => {
     if (!unmounted && store.state.deckId && !loadError.value) {
-      await hydrateCloudWorkspace(store.state.deckId).catch(() => undefined)
+      await refreshConversation(store.state.deckId, 'proposals')
     }
   },
 })
@@ -992,6 +1056,8 @@ async function ensureCloudDeck(): Promise<string | null> {
   }
   if (importingCloud.value) return null
 
+  const { ownerId, scope, valid } = editorContext('', local)
+  const selectedIndex = slidesStore.slideIndex
   localImportError.value = ''
   drawerError.value = ''
   importingCloud.value = true
@@ -1001,23 +1067,23 @@ async function ensureCloudDeck(): Promise<string | null> {
       capturedView,
       title: local.title,
       ...(local.file ? { file: local.file } : {}),
-      workspaceId: activeWorkspaceId.value,
+      workspaceId: scope,
       isEn: isEn.value,
       onStatus: (msg) => {
-        statusBanner.value = msg
+        if (valid()) statusBanner.value = msg
       },
     })
     const skippedNotice = skippedTypes.length
       ? `（已保留可编辑图层，跳过 ${skippedTypes.join('/')} 内嵌媒体）`
       : ''
 
-    statusBanner.value = ''
     // 回读成功再清除本地画布，避免下载失败后丢掉尚可编辑的原稿。
-    if (unmounted || store.state.localDeck !== local) return null
-    await hydrateCloudWorkspace(newDeckId, false, local)
-    if (unmounted || store.state.localDeck !== local) return null
-    if (workspaceSnap.value?.deck.id !== newDeckId || !canvasSession)
+    if (!valid() || !ownerId) return null
+    statusBanner.value = ''
+    if (!(await hydrateCloudWorkspace(newDeckId, local)) || !canvasSession)
       throw new Error('新文稿尚未加载，请重试。')
+    if (!valid()) return null
+    initialSlideId.value = pptistDoc.value?.slides[selectedIndex]?.id
     store.openCloudDeck(newDeckId)
     flashBanner(
       isEn.value
@@ -1026,13 +1092,15 @@ async function ensureCloudDeck(): Promise<string | null> {
     )
     return newDeckId
   } catch (failure) {
+    if (!valid()) return null
     statusBanner.value = ''
     const msg = failure instanceof Error ? failure.message : '同步云端文稿失败'
     localImportError.value = msg
     drawerError.value = msg
     return null
   } finally {
-    importingCloud.value = false
+    if (!unmounted && (valid() || store.state.deckId === workspaceSnap.value?.deck.id))
+      importingCloud.value = false
   }
 }
 
@@ -1046,41 +1114,44 @@ function seedLocalBriefAndOutline(doc: PptistDocument, title: string) {
   outlinePages.value = extractLocalOutlinePages(doc, isEn.value)
 }
 
-async function hydrateCloudWorkspace(
-  deckId: string,
-  preserveDraft = true,
-  promoting?: NonNullable<typeof store.state.localDeck>
-) {
-  const request = ++hydration
+function editorContext(deckId: string, promoting?: NonNullable<typeof store.state.localDeck>) {
+  const cycle = editorEpoch
   const ownerId = session.me?.user.id
   const scope = activeWorkspaceId.value
   const valid = () =>
-    request === hydration &&
+    cycle === editorEpoch &&
     scope === activeWorkspaceId.value &&
     session.me?.user.id === ownerId &&
     !unmounted &&
     (promoting ? store.state.localDeck === promoting : store.state.deckId === deckId)
-  if (!preserveDraft) drawerError.value = ''
-  const [wsRes, conversation] = await Promise.all([
-    api.request<WorkspaceSnapshot>(`/decks/${deckId}/workspace`, {
-      schema: 'WorkspaceSnapshot',
-      ...scopeParam(),
-    }),
-    readConversation(deckId, scope ?? undefined, valid).catch((failure) => {
-      if (valid()) {
-        if (isAccessDenied(failure)) {
-          messages.value = []
-          proposals.value = []
-        }
-        conversationError.value =
-          failure instanceof Error ? failure.message : '对话读取失败，请重试。'
-      }
-      return null
-    }),
-  ])
+  return { ownerId, scope, valid }
+}
 
-  if (!valid()) return
-  const snap = wsRes.data
+async function hydrateCloudWorkspace(
+  deckId: string,
+  promoting?: NonNullable<typeof store.state.localDeck>,
+  request = ++workspaceRead,
+  resetPlan = false
+) {
+  const context = editorContext(deckId, promoting)
+  const { ownerId, scope } = context
+  const valid = () => context.valid() && request === workspaceRead
+  const snap = await readWorkspaceSnapshot(deckId, scope).catch((failure: unknown) => {
+    // 图片和字体也可能返回 404，只有工作区接口能确认文稿不可访问。
+    if (valid() && !promoting && isAccessDenied(failure)) {
+      canvasSession?.dispose()
+      canvasSession = undefined
+      releaseCloudResources?.()
+      releaseCloudResources = undefined
+      workspaceSnap.value = null
+      pptistDoc.value = null
+      resetHistory()
+      resetTasks()
+      loadError.value = failure.message
+    }
+    throw failure
+  })
+  if (!valid()) return false
   if (
     !ownerId ||
     snap.deck.ownerId !== ownerId ||
@@ -1088,20 +1159,22 @@ async function hydrateCloudWorkspace(
     snap.documentModel.deckId !== deckId
   )
     throw new Error('文稿或账号与请求不一致，请重新打开。')
+  // 写锁由服务端决定，资源加载或尚未保存的编辑不应推迟锁定状态。
+  const first = !canvasSession
+  workspaceSnap.value = snap
+  cloudTitle.value = snap.deck.title
+  currentVersionId.value = snap.deck.currentVersionId
   const clean = () => !canvasSession?.unsaved
-  if (
-    clean() &&
-    (!canvasSession || snap.documentModel.contentRevision > contentRevision.value || !preserveDraft)
-  ) {
-    const recovered = canvasSession ? null : await readEditorRecovery(ownerId, deckId)
-    if (!valid() || !clean()) return
+  if (clean() && (first || snap.documentModel.contentRevision > contentRevision.value)) {
+    const recovered = first ? await readEditorRecovery(ownerId, deckId) : null
+    if (!valid() || !clean()) return false
     const draft =
       recovered?.edits.length || recovered?.saveRequest
         ? recovered
         : createEditorRecovery(ownerId, snap.documentModel)
     const model = draft.projected
     const resources = await loadDocumentResources(model, valid, {
-      ...scopeParam(),
+      workspaceId: scope ?? undefined,
       images: 'data-url',
     })
     let adopted = false
@@ -1112,7 +1185,7 @@ async function hydrateCloudWorkspace(
         !clean() ||
         (canvasSession && snap.documentModel.contentRevision < contentRevision.value)
       )
-        return
+        return false
       const nextDoc = toPptistDocument(model, resources.images, (model.pageSize.width * 96) / 72)
       const eligible = () =>
         !unmounted &&
@@ -1121,7 +1194,7 @@ async function hydrateCloudWorkspace(
         activeWorkspaceId.value === scope
       const nextSession = new CloudCanvasSession(draft, nextDoc, {
         eligible,
-        ...scopeParam(),
+        workspaceId: scope ?? undefined,
         capture: () => workbenchRef.value?.capture(),
         confirmed: (confirmed) => {
           contentRevision.value = confirmed.contentRevision
@@ -1139,6 +1212,10 @@ async function hydrateCloudWorkspace(
       releaseCloudResources?.()
       releaseCloudResources = resources.release
       adopted = true
+      const selected = slidesStore.currentSlide?.id
+      initialSlideId.value =
+        nextDoc.slides.find((slide) => slide.id === selected)?.id ??
+        nextDoc.slides[Math.min(slidesStore.slideIndex, nextDoc.slides.length - 1)]?.id
       pptistDoc.value = nextDoc
       canvasEpoch.value += 1
       contentRevision.value = draft.baseline.contentRevision
@@ -1150,80 +1227,71 @@ async function hydrateCloudWorkspace(
       if (!adopted) resources.release()
     }
   }
-  if (!valid()) return
-  workspaceSnap.value = snap
-  cloudTitle.value = snap.deck.title
-  currentVersionId.value = snap.deck.currentVersionId
-  if (conversation) {
-    conversationError.value = ''
-    messages.value = conversation.messages
-    proposals.value = conversation.proposals
+  if (!valid()) return false
+  updatePlanFromWorkspace(snap, first || resetPlan)
+  return snap
+}
+
+async function syncWorkspace(deckId: string, reason: 'task' | 'proposal' | 'restore' = 'task') {
+  const request = ++workspaceRead
+  const { valid } = editorContext(deckId)
+  try {
+    if (!(await hydrateCloudWorkspace(deckId, undefined, request, reason === 'restore')))
+      return false
+    workspaceSyncError.value = ''
+    return true
+  } catch (failure) {
+    if (!valid() || request !== workspaceRead) return false
+    if (!loadError.value)
+      workspaceSyncError.value = failure instanceof Error ? failure.message : '工作区同步失败。'
+    if (reason !== 'task') throw failure
+    return false
   }
-  // 轮询不能覆盖用户在创作计划里尚未保存的输入。
-  if (!preserveDraft || drawerTab.value !== 'outline') {
-    if (snap.brief?.content) Object.assign(briefDraft, snap.brief.content)
-    else briefDraft.topic = snap.deck.title
-    outlinePages.value = snap.outline?.content.pages
-      ? structuredClone(snap.outline.content.pages)
-      : []
-  }
-  if (!preserveDraft) for (const id of snap.activeTaskIds) acceptTask(id)
-  // 画布可以独立加载，轮询只有在对话和提案都已回读后才能确认最终游标。
-  return conversation !== null
 }
 
 async function onDraftAdopted() {
   const deckId = store.state.deckId
   if (!deckId || replacingCanvas.value || loadError.value) return
-  await hydrateCloudWorkspace(deckId, true)
+  await syncWorkspace(deckId)
 }
 
-async function reloadAfterWrite(deckId: string) {
+async function reloadAfterWrite(deckId: string, reason: 'proposal' | 'restore') {
   if (deckId !== store.state.deckId || unmounted) return
   if (canvasSession?.unsaved) throw new Error('请先保存当前编辑，再刷新文稿。')
-  try {
-    await hydrateCloudWorkspace(deckId, false)
-  } catch (error) {
-    if (!unmounted && deckId === store.state.deckId && !canvasSession?.unsaved) {
-      loadError.value = error instanceof Error ? error.message : '重新加载文稿失败。'
-      pptistDoc.value = null
-    }
-    throw error
-  }
+  if (await syncWorkspace(deckId, reason)) await refreshConversation(deckId, 'proposals')
 }
 
 async function hydrateEditor() {
   resetTasks()
-  hydration++
+  const cycle = ++editorEpoch
   loadError.value = ''
   actionError.value = ''
   canvasSession?.dispose()
   canvasSession = undefined
   syncingCanvas.value = false
+  importingCloud.value = false
   workspaceSnap.value = null
   releaseCloudResources?.()
   releaseCloudResources = undefined
   pptistDoc.value = null
+  initialSlideId.value = undefined
   currentVersionId.value = null
   cloudTitle.value = ''
   pendingProposal.value = null
-  messages.value = []
+  resetHistory()
   drawerError.value = ''
-  conversationError.value = ''
+  workspaceSyncError.value = ''
   localImportError.value = ''
-  pendingMessage.value = null
-  outgoing.value = ''
+  resetSending()
+  fullAccess.value = false
   chatDraft.value = ''
   targetScope.value = 'deck'
-  sending.value = false
-  proposals.value = []
 
   if (store.state.localDeck) {
     loadingWorkspace.value = false
     const local = store.state.localDeck
     pptistDoc.value = local.document
     slidesStore.setTitle(local.title)
-    messages.value = []
     seedLocalBriefAndOutline(local.document, local.title)
     rightMode.value = 'ai'
     copilotOpen.value = true
@@ -1250,26 +1318,35 @@ async function hydrateEditor() {
 
   rightMode.value = 'ai'
   loadingWorkspace.value = true
+  const { ownerId, valid } = editorContext(deckId)
   try {
-    await hydrateCloudWorkspace(deckId, false)
-    if (unmounted || store.state.deckId !== deckId || !pptistDoc.value) return
+    if (!ownerId) throw new Error('请登录后打开云端文稿。')
+    const [snap] = await Promise.all([
+      hydrateCloudWorkspace(deckId),
+      refreshConversation(deckId, 'messages'),
+      refreshConversation(deckId, 'proposals'),
+    ])
+    if (!valid() || !snap || !pptistDoc.value) return
+    discoverTasks(snap.activeTaskIds)
 
-    if (session.me) {
+    if (ownerId) {
       try {
-        const recStore = conversationRecovery(session.me.user.id, deckId)
+        const recStore = conversationRecovery(ownerId, deckId)
         const rec = recStore.read()
         pendingMessage.value = rec.pending
         pendingProposal.value = rec.pendingProposal
+        failedDrafts.value = rec.failedDrafts ?? []
         if (rec.pendingProposal) await reconcileProposal()
-        if (unmounted || store.state.deckId !== deckId) return
+        if (!valid()) return
         if (rec.pending) {
-          chatDraft.value = rec.pending.body.respondsToDecisionId
-            ? rec.draft
-            : rec.pending.body.text
+          // 待核对消息由发送状态回显，输入框只保留回答问题前暂存的草稿。
+          chatDraft.value = rec.draft
           await retryMessage()
         } else if (rec.draft.trim()) {
           chatDraft.value = rec.draft
-          recStore.save({ ...recStore.read(), draft: '' })
+          // 首页选项只交接给这次打开的文稿，重开或切换账号不恢复自动授权。
+          fullAccess.value = rec.initialFullAccess === true
+          recStore.save({ ...recStore.read(), draft: '', initialFullAccess: false })
           rightMode.value = 'ai'
           drawerTab.value = 'copilot'
           copilotOpen.value = true
@@ -1280,10 +1357,10 @@ async function hydrateEditor() {
       }
     }
   } catch (failure) {
-    if (unmounted || store.state.deckId !== deckId) return
+    if (!valid()) return
     loadError.value = failure instanceof Error ? failure.message : '读取文稿失败。'
   } finally {
-    if (store.state.deckId === deckId) loadingWorkspace.value = false
+    if (cycle === editorEpoch) loadingWorkspace.value = false
   }
 }
 
@@ -1293,86 +1370,6 @@ async function switchDrawerTab(next: DrawerTab) {
   if (store.state.localDeck) return
   if (next === 'review') await loadReviewData()
   else if (next === 'versions') await loadVersions()
-  else if (next === 'outline') await refreshBriefAndOutlineEtags()
-}
-
-async function retryMessage() {
-  const command = pendingMessage.value
-  const deckId = store.state.deckId
-  if (!command || !deckId || sending.value || !session.me) return
-  sending.value = true
-  try {
-    await deliverMessage(deckId, command, session.me.user.id)
-  } finally {
-    if (store.state.deckId === deckId) sending.value = false
-  }
-}
-
-async function deliverMessage(deckId: string, command: PendingMessage, ownerId: string) {
-  const recovery = conversationRecovery(ownerId, deckId)
-  const valid = () => !unmounted && store.state.deckId === deckId && session.me?.user.id === ownerId
-  const clear = () => {
-    const record = recovery.read()
-    if (record.pending?.key === command.key)
-      recovery.save({
-        ...record,
-        pending: null,
-        // draft 会在下次打开时自动发送，普通聊天草稿仅在核对回答期间暂存。
-        draft: '',
-        ...(command.answer ? {} : { attachments: [] }),
-      })
-    if (valid()) pendingMessage.value = null
-  }
-  drawerError.value = ''
-  try {
-    // 首次发送前保留完整正文和范围，超时后核对原命令。
-    recovery.save({
-      ...recovery.read(),
-      pending: command,
-      draft: command.answer ? chatDraft.value : '',
-    })
-    pendingMessage.value = command
-    outgoing.value = command.body.text
-    const accepted = await postMessage(deckId, command)
-    clear()
-    if (!valid()) return
-    if (!command.body.respondsToDecisionId && chatDraft.value.trim() === command.body.text)
-      chatDraft.value = ''
-    if (command.body.respondsToDecisionId)
-      pendingDecisions.value = pendingDecisions.value.filter(
-        (dec) =>
-          !command.answer?.items.some((item) => item.id === dec.decisionId) &&
-          dec.decisionId !== command.body.respondsToDecisionId
-      )
-    if (!messages.value.some((item) => item.id === accepted.messageId)) {
-      messages.value.push({
-        id: accepted.messageId,
-        role: 'user',
-        text: command.body.text,
-        deckId,
-        createdAt: new Date().toISOString(),
-        proposal: null,
-      })
-    }
-    acceptTask(accepted.taskId)
-  } catch (error) {
-    if (!isOutcomeUnknown(error)) clear()
-    if (valid()) {
-      drawerError.value = error instanceof Error ? error.message : '消息未送达，请重试。'
-      if (
-        error instanceof ApiError &&
-        error.code === 'CONVERSATION_DECISION_STALE' &&
-        activeAgentTask.value
-      ) {
-        pendingDecisions.value = []
-        drawerError.value = ''
-        flashBanner(error.message)
-        acceptTask(activeAgentTask.value.id)
-      }
-    }
-  } finally {
-    if (valid()) outgoing.value = ''
-  }
 }
 
 async function sendCopilotMessage(answer?: AgentAnswer) {
@@ -1388,35 +1385,39 @@ async function sendCopilotMessage(answer?: AgentAnswer) {
     !pptistDoc.value
   )
     return
+  const local = store.state.localDeck
+  const initial = store.state.deckId
+  if (local && !session.me) {
+    persistLocalEdits()
+    await ensureCloudDeck()
+    return
+  }
+  if (!session.me || (!local && !initial)) return
+  const context = editorContext(initial ?? '', local ?? undefined)
   const selectedIndex = slidesStore.slideIndex
+  const mode = fullAccess.value
   const selected = !answer && targetScope.value === 'page'
   // 点击发送时固定画布身份，保存和回读过程中用户仍可切页。
   const selectedId = selected ? slidesStore.slides[selectedIndex]?.id : undefined
   const originalSession = canvasSession
+  // 先回显已提交的输入，保存画布期间也允许准备下一个问题。
   sending.value = true
+  outgoing.value = text
+  if (!answer) chatDraft.value = ''
   drawerError.value = ''
-  const local = store.state.localDeck
-  const initial = store.state.deckId
-  let deckId = initial
+  let valid = context.valid
   try {
-    deckId = await ensureCloudDeck()
-    if (!deckId || unmounted || !session.me || store.state.deckId !== deckId) return
-    const ownerId = session.me.user.id
-    const scope = activeWorkspaceId.value
+    const deckId = local ? await ensureCloudDeck() : initial
+    if (!deckId) throw new Error(localImportError.value || '云端文稿尚未就绪。')
+    const { ownerId, scope, valid: current } = editorContext(deckId)
+    if (context.ownerId !== ownerId || context.scope !== scope || !ownerId || !current()) return
+    valid = current
     await flushCloudCanvasEdits()
-    const workspace = (
-      await api.request<WorkspaceSnapshot>(`/decks/${deckId}/workspace`, {
-        schema: 'WorkspaceSnapshot',
-        ...scopeParam(),
-      })
-    ).data
-    if (
-      unmounted ||
-      store.state.deckId !== deckId ||
-      session.me?.user.id !== ownerId ||
-      scope !== activeWorkspaceId.value
-    )
-      return
+    if (!valid()) return
+    const workspace = await readWorkspaceSnapshot(deckId, scope)
+    if (!valid()) return
+    if (workspace.deck.id !== deckId || workspace.deck.ownerId !== ownerId)
+      throw new Error('文稿或账号已变化，请重新打开。')
     const selectedPage =
       selected && selectedId
         ? originalSession
@@ -1435,26 +1436,55 @@ async function sendCopilotMessage(answer?: AgentAnswer) {
       selectedPage,
       scope ?? undefined,
       answer,
-      attachments
+      attachments,
+      mode
     )
-    await deliverMessage(deckId, command, ownerId)
+    await deliverMessage(deckId, command, ownerId, valid)
   } catch (failure) {
-    if (!unmounted && (store.state.deckId === deckId || (local && local === store.state.localDeck)))
+    if (valid()) {
       drawerError.value = failure instanceof Error ? failure.message : '发送失败，请重试。'
+      if (!answer) storeFailedDraft(text)
+    }
   } finally {
-    if (store.state.deckId === deckId || (local && local === store.state.localDeck))
+    if (valid()) {
+      outgoing.value = ''
       sending.value = false
+    }
   }
 }
 
 watch(
-  [() => store.state.deckId, () => store.state.localDeck],
-  ([nextDeckId, nextLocal], [prevDeckId, prevLocal]) => {
-    // ensureCloudDeck 内部已完成 hydrateCloudWorkspace，避免重复闪烁重载
-    if (!nextLocal && prevLocal && nextDeckId && workspaceSnap.value?.deck.id === nextDeckId) {
+  [
+    () => store.state.deckId,
+    () => store.state.localDeck,
+    () => session.me?.user.id,
+    activeWorkspaceId,
+  ],
+  (
+    [nextDeckId, nextLocal, owner, scope],
+    [prevDeckId, prevLocal, previousOwner, previousScope]
+  ) => {
+    // 本地画布仍由当前页面持有。登录完成后保留输入，用户可以直接继续发送。
+    if (nextLocal && nextLocal === prevLocal && (!previousOwner || previousOwner === owner)) return
+    if (
+      !nextLocal &&
+      prevLocal &&
+      nextDeckId &&
+      workspaceSnap.value?.deck.id === nextDeckId &&
+      owner === previousOwner &&
+      scope === previousScope
+    ) {
+      discoverTasks(workspaceSnap.value.activeTaskIds)
+      void refreshConversation(nextDeckId, 'messages')
+      void refreshConversation(nextDeckId, 'proposals')
       return
     }
-    if (nextDeckId !== prevDeckId || nextLocal !== prevLocal) {
+    if (
+      nextDeckId !== prevDeckId ||
+      nextLocal !== prevLocal ||
+      owner !== previousOwner ||
+      scope !== previousScope
+    ) {
       void hydrateEditor()
     }
   }

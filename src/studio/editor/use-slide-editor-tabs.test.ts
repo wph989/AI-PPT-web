@@ -1,7 +1,7 @@
 import { computed, ref } from 'vue'
 import { afterEach, expect, it, vi } from 'vitest'
 import type { Task } from '@aippt/protocol/types'
-import { api } from '@/modules/shared/api'
+import { api, ApiError } from '@/modules/shared/api'
 import { browserExportFixture } from '../../../tests/browser-export-fixture'
 import { draftFixture } from '../../../tests/page-draft-fixture'
 import { useSlideEditorTabs } from './use-slide-editor-tabs'
@@ -28,8 +28,63 @@ function setup(state: Task['state'] = 'succeeded') {
   }
   const tabs = useSlideEditorTabs(options)
   const request = vi.spyOn(api, 'request')
-  return { options, tabs, request, version, id }
+  workspace.brief = { deckId: id, revision: 5, planVersion: 1, content: version.snapshot.brief }
+  workspace.outline = { deckId: id, revision: 8, planVersion: 1, content: version.snapshot.outline }
+  tabs.updatePlanFromWorkspace(workspace, true)
+  return { options, tabs, request, version, workspace, id }
 }
+
+it('回读保留已编辑的计划，保存仍使用编辑时的版本，冲突后保留两份输入', async () => {
+  const { options, tabs, request, workspace, id } = setup()
+  tabs.briefDraft.topic = '本地简报'
+  tabs.outlinePages.value[0]!.title = '本地大纲'
+  workspace.brief!.revision++
+  workspace.outline!.revision++
+  tabs.updatePlanFromWorkspace(workspace, false)
+  request.mockRejectedValue(new ApiError(412, 'PRECONDITION_FAILED', '修订已变化', null))
+  await tabs.saveBrief()
+  await tabs.saveOutline()
+  expect(request).toHaveBeenCalledTimes(2)
+  expect(request).toHaveBeenCalledWith(
+    `/decks/${id}/brief`,
+    expect.objectContaining({ method: 'PUT', etag: '"5"' })
+  )
+  expect(request).toHaveBeenCalledWith(
+    `/decks/${id}/outline`,
+    expect.objectContaining({ method: 'PUT', etag: '"8"' })
+  )
+  expect(tabs.briefDraft.topic).toBe('本地简报')
+  expect(tabs.outlinePages.value[0]!.title).toBe('本地大纲')
+  expect(options.drawerError.value).toContain('云端计划已更新')
+  expect(options.flashBanner).not.toHaveBeenCalled()
+})
+
+it('保存期间继续编辑时，二次提交使用上次成功写入的修订', async () => {
+  const { tabs, request, workspace, options, id } = setup()
+  tabs.briefDraft.topic = '首次提交'
+  options.waitTaskSettled.mockImplementationOnce(() => {
+    tabs.briefDraft.topic = '继续编辑'
+    const { task } = draftFixture()
+    return Promise.resolve({ ...task, state: 'succeeded' as const })
+  })
+  const brief = workspace.brief!
+  const saved = { ...brief, revision: 6, content: { ...brief.content, topic: '首次提交' } }
+  request
+    .mockResolvedValueOnce({ data: { taskId: 'save' }, etag: null })
+    .mockResolvedValueOnce({ data: saved, etag: '"6"' })
+    .mockRejectedValueOnce(new ApiError(412, 'PRECONDITION_FAILED', '修订已变化', null))
+  await tabs.saveBrief()
+  expect(tabs.briefDraft.topic).toBe('继续编辑')
+  await tabs.saveBrief()
+  expect(request).toHaveBeenLastCalledWith(
+    `/decks/${id}/brief`,
+    expect.objectContaining({
+      method: 'PUT',
+      etag: '"6"',
+      body: expect.objectContaining({ topic: '继续编辑' }),
+    })
+  )
+})
 
 it('质检等待编辑确认，旧快照不能代替最新正文', async () => {
   const { options, tabs, request, version, id } = setup()

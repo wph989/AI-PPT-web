@@ -44,11 +44,7 @@ class FakeSource extends EventTarget {
 
 function setup() {
   const refresh = vi.fn()
-  const events = useConversationEvents(
-    () => 'task-1',
-    () => true,
-    refresh
-  )
+  const events = useConversationEvents(() => true, refresh)
   return { ...events, refresh, latest: () => FakeSource.instances.at(-1)! }
 }
 
@@ -66,12 +62,12 @@ test('浏览器仍在自动重连时只补一次核对，不另建连接', () =>
   connect('task-1')
   latest().open()
   latest().fail(false)
-  expect(interrupted.value).toBe(true)
+  expect(interrupted.value.has('task-1')).toBe(true)
   expect(refresh).toHaveBeenCalledTimes(1)
   connect('task-1')
   expect(FakeSource.instances).toHaveLength(1)
   latest().open()
-  expect(interrupted.value).toBe(false)
+  expect(interrupted.value.size).toBe(0)
 })
 
 test('连上过的连接被关闭后立即核对，并在下一次核对时重新订阅', () => {
@@ -83,9 +79,9 @@ test('连上过的连接被关闭后立即核对，并在下一次核对时重�
   connect('task-1')
   expect(FakeSource.instances).toHaveLength(2)
   // 重新订阅期间保留中断提示，连上后才撤下。
-  expect(interrupted.value).toBe(true)
+  expect(interrupted.value.has('task-1')).toBe(true)
   latest().open()
-  expect(interrupted.value).toBe(false)
+  expect(interrupted.value.size).toBe(0)
 })
 
 test('从未连上的连接按退避重新订阅，不与任务核对形成紧循环', () => {
@@ -113,9 +109,30 @@ test('断开后清除退避与中断提示，下一次立即订阅', () => {
   const { connect, disconnect, interrupted, latest } = setup()
   connect('task-1')
   latest().fail(true)
-  expect(interrupted.value).toBe(true)
+  expect(interrupted.value.has('task-1')).toBe(true)
   disconnect()
-  expect(interrupted.value).toBe(false)
+  expect(interrupted.value.size).toBe(0)
   connect('task-1')
   expect(FakeSource.instances).toHaveLength(2)
+})
+
+test('停止订阅一个任务时保留其他任务的连接与恢复状态', () => {
+  const { subscribe, interrupted, refresh, latest } = setup()
+  subscribe(['task-1', 'task-2'])
+  const first = FakeSource.instances[0]!
+  const second = latest()
+  first.open()
+  second.open()
+  second.fail(false)
+  second.fail(false)
+  expect(refresh).toHaveBeenCalledTimes(1)
+  subscribe(['task-2'])
+  expect(first.readyState).toBe(FakeSource.CLOSED)
+  expect(FakeSource.instances).toHaveLength(2)
+  expect(interrupted.value).toEqual(new Set(['task-2']))
+  first.dispatchEvent(new Event('snapshot'))
+  second.dispatchEvent(new Event('snapshot'))
+  expect(refresh).toHaveBeenCalledTimes(2)
+  second.open()
+  expect(interrupted.value.size).toBe(0)
 })

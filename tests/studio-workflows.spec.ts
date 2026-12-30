@@ -48,30 +48,38 @@ test.afterEach(unloadFixturePage)
 
 const screenDir = resolve(process.cwd(), 'test-results/flagship-screens')
 
-test('普通对话不显示生成状态，终态回读失败后自动补齐最后一条回复', async ({ page }, info) => {
+test('普通对话原位增长，终态回读失败后自动补齐回复', async ({ page }, info) => {
+  test.setTimeout(90_000)
   await installWorkflowFixtures(page)
   const { workspace, task } = draftFixture()
   workspace.writeControl.mode = 'editable'
   workspace.writeControl.generationTaskId = null
-  let done = false
+  let phase = 0
   let failed = false
+  let workspaces = 0
   const reply = '建议先明确听众，再组织内容。'
+  const partial = '建议先明确听众'
   await page.route('**/api/v1/**', async (route) => {
     const path = new URL(route.request().url()).pathname
     const send = (json: unknown, status = 200) => route.fulfill(protocolResponse({ json, status }))
-    if (path.endsWith('/workspace')) return send(workspace)
+    if (path.endsWith('/workspace')) {
+      workspaces++
+      return send(workspace)
+    }
+    const done = phase === 3
     if (path.endsWith('/tasks/' + task.id))
       return send({
         ...task,
+        eventCursor: 'reply-' + phase,
         state: done ? 'succeeded' : 'running',
         waitReason: null,
         allowedActions: done ? [] : ['cancel'],
         progress: {
-          phase: done ? 'succeeded' : 'responding',
+          phase: done ? 'succeeded' : phase === 1 ? 'tool_running' : 'responding',
           pageProgress: null,
           completedUnits: done ? 1 : 0,
           totalUnits: 1,
-          message: '该怎么准备汇报？',
+          message: done ? '已完成' : phase === 1 ? '正在检索参考资料…' : '正在回复你的要求…',
         },
       } satisfies Task)
     if (path.endsWith('/messages') || path.endsWith('/proposals')) {
@@ -80,31 +88,80 @@ test('普通对话不显示生成状态，终态回读失败后自动补齐最�
         failed = true
         return send({ code: 'UNAVAILABLE', message: '对话暂时不可用' }, 503)
       }
-      const items = final
-        ? [
-            {
-              id: task.id,
-              role: 'assistant',
-              text: reply,
-              proposal: null,
-              deckId: workspace.deck.id,
-              createdAt: draftNow,
-            },
-          ]
-        : []
+      const items =
+        phase >= 2 && path.endsWith('/messages')
+          ? [
+              {
+                id: draftIds.shape,
+                role: 'system',
+                text: '已完成读取当前文稿。',
+                proposal: null,
+                deckId: workspace.deck.id,
+                createdAt: draftNow,
+              },
+              {
+                id: draftIds.step,
+                role: 'system',
+                text: '已完成检索参考资料。',
+                proposal: null,
+                deckId: workspace.deck.id,
+                createdAt: draftNow,
+              },
+              {
+                id: task.id,
+                role: 'assistant',
+                text: final ? reply : partial,
+                proposal: null,
+                deckId: workspace.deck.id,
+                createdAt: draftNow,
+              },
+            ]
+          : []
       return send({ items, nextCursor: null, totalCount: items.length, snapshotAt: draftNow })
     }
     return route.fallback()
   })
   await page.goto('/#/editor?deck=' + workspace.deck.id)
-  await expect(page.getByText('正在回复…', { exact: true })).toBeVisible()
-  await expect(page.getByRole('button', { name: '停止', exact: true })).toBeVisible()
+  await expect(page.getByText('正在回复你的要求…', { exact: true })).toBeVisible()
+  await expect(page.getByRole('button', { name: '停止回复', exact: true })).toBeVisible()
   await expect(page.getByText(/PPT 正在生成|停止生成/)).toHaveCount(0)
-  await page.screenshot({ path: info.outputPath('ordinary-chat.png') })
   await page.getByRole('button', { name: '收起协作面板' }).click()
   await page.getByRole('button', { name: '查看对话进度' }).click()
-  done = true
+  const beforeStreaming = workspaces
+  phase = 1
+  await expect(page.getByText('正在检索参考资料…', { exact: true })).toBeVisible()
+  phase = 2
+  const history = page.getByRole('log', { name: '对话记录' })
+  const liveText = history.getByText(partial, { exact: true })
+  await expect(liveText).toBeVisible()
+  const liveNode = await liveText.elementHandle()
+  expect(workspaces).toBe(beforeStreaming)
+  const activity = history.getByText('2 次工具调用')
+  const search = history.getByText('已完成检索参考资料。')
+  await expect(activity).toBeVisible()
+  await expect(search).toBeHidden()
+  await activity.press('Enter')
+  await expect(search).toBeVisible()
+  for (const [width, height] of [
+    [1440, 800],
+    [1440, 1000],
+    [1920, 1000],
+    [2560, 1000],
+  ]) {
+    await page.setViewportSize({ width, height })
+    const stop = page.getByRole('button', { name: '停止回复', exact: true })
+    await expect(stop).toHaveAttribute('aria-keyshortcuts', 'Escape')
+    await expect(stop).toBeInViewport()
+    await expect(page.getByRole('textbox', { name: '给助手发消息' })).toBeInViewport()
+    await expect(liveText).toBeInViewport()
+    await page.screenshot({ path: info.outputPath(`ordinary-chat-${width}-${height}.png`) })
+  }
+  phase = 3
   await expect(page.getByText(reply)).toBeVisible({ timeout: 12000 })
+  await expect(search).toBeVisible()
+  await activity.press('Space')
+  await expect(search).toBeHidden()
+  expect(await liveNode?.evaluate((node) => node.isConnected && node.textContent)).toBe(reply)
   expect(failed).toBe(true)
   await expect(page.getByText('对话暂时不可用')).toHaveCount(0)
   await expect(page.getByText('回复已完成')).toHaveCount(0)
@@ -301,6 +358,7 @@ test('三题可切换改选、自填和一次提交，断线重试沿用整组�
 })
 
 test('确认方案后异步生成，提问、追问和调整都保留原任务', async ({ page }, info) => {
+  test.setTimeout(90_000)
   const { workspace, task } = draftFixture()
   workspace.activeTaskIds = []
   await installWorkflowFixtures(page)
@@ -309,6 +367,7 @@ test('确认方案后异步生成，提问、追问和调整都保留原任务',
   const inputs: MessageInput[] = []
   const controls: Task['allowedActions'][number][] = []
   const replies = new Map<string, Task>()
+  const stopped: string[] = []
   const decision = {
     decisionId: id(701),
     reason: 'high_impact_confirmation',
@@ -424,33 +483,36 @@ test('确认方案后异步生成，提问、追问和调整都保留原任务',
       })
       const taskId = n > 2 ? id(720 + n) : task.id
       if (n > 2) {
+        const running = input.text === '介绍一下行动计划'
         replies.set(taskId, {
           ...task,
           id: taskId,
-          state: 'succeeded',
+          state: running ? 'running' : 'succeeded',
+          allowedActions: running ? ['cancel'] : [],
           waitReason: null,
           progress: {
             phase: 'conversation',
-            message: '回复完成',
-            completedUnits: 1,
+            message: running ? '正在回复你的要求…' : '回复完成',
+            completedUnits: running ? 0 : 1,
             totalUnits: 1,
             pageProgress: null,
           },
           stepsUrl: `/api/v1/tasks/${taskId}/steps`,
         })
-        messages.push({
-          id: id(730 + n),
-          role: 'assistant',
-          createdAt: draftNow,
-          deckId: task.deckId!,
-          proposal: null,
-          text:
-            [
-              '还在制作行动计划。',
-              '你想讨论配色，还是让我改正在做的页面？',
-              '已把配色调整转交给生成任务。',
-            ][n - 3] ?? '可以，暂停期间仍然可以继续讨论。',
-        })
+        if (!running)
+          messages.push({
+            id: id(730 + n),
+            role: 'assistant',
+            createdAt: draftNow,
+            deckId: task.deckId!,
+            proposal: null,
+            text:
+              [
+                '还在制作行动计划。',
+                '你想讨论配色，还是让我改正在做的页面？',
+                '已把配色调整转交给生成任务。',
+              ][n - 3] ?? '可以，暂停期间仍然可以继续讨论。',
+          })
       }
       return send(
         {
@@ -535,6 +597,24 @@ test('确认方案后异步生成，提问、追问和调整都保留原任务',
         status: 'accepted',
         taskState: phase === 'paused' ? 'paused' : phase === 'done' ? 'cancelled' : 'running',
         taskRevision: 2,
+        reason: null,
+      })
+    }
+    const reply = replies.get(path.split('/').at(-2) ?? '')
+    if (reply && path.endsWith('/controls') && request.method() === 'POST') {
+      const { action, commandId } = request.postDataJSON()
+      expect(action).toBe('cancel')
+      stopped.push(reply.id)
+      reply.state = 'cancelled'
+      reply.revision++
+      reply.allowedActions = []
+      return send({
+        id: commandId,
+        taskId: reply.id,
+        action,
+        status: 'accepted',
+        taskState: reply.state,
+        taskRevision: reply.revision,
         reason: null,
       })
     }
@@ -652,6 +732,18 @@ test('确认方案后异步生成，提问、追问和调整都保留原任务',
   await expect(page.getByText('可以，暂停期间仍然可以继续讨论。')).toBeVisible()
   await page.getByRole('button', { name: '继续生成' }).click()
   await expect(page.getByText('已写入画布 1/2 页')).toBeVisible()
+  expect(controls).toEqual(['pause', 'resume'])
+  await say('介绍一下行动计划')
+  await expect(page.getByRole('button', { name: '停止回复' })).toBeVisible()
+  await composer.fill('下一条尚未发送')
+  await composer.press('Escape')
+  await expect(page.getByText('已停止回复', { exact: true })).toBeVisible()
+  await expect(composer).toHaveValue('下一条尚未发送')
+  await expect(composer).toBeFocused()
+  await composer.press('Escape')
+  await expect(page.getByRole('button', { name: '停止生成' })).toBeVisible()
+  await expect(page.getByText('已写入画布 1/2 页')).toBeVisible()
+  expect(stopped).toEqual([id(727)])
   expect(controls).toEqual(['pause', 'resume'])
   await page.screenshot({ path: info.outputPath('generation-and-conversation.png') })
   phase = 'done'
@@ -4319,6 +4411,313 @@ test('加载失败不挂载空白画布，键盘重试后显示原文，缺少�
   await expect(page.getByRole('button', { name: '导出 PPTX' })).toBeDisabled()
 })
 
+test('发送失败后可以用键盘恢复原文，新草稿保持不变', async ({ page }, info) => {
+  await installWorkflowFixtures(page)
+  const { workspace } = browserExportFixture()
+  workspace.activeTaskIds = []
+  await page.route('**/decks/*/workspace', (route) =>
+    route.fulfill(protocolResponse({ json: workspace }))
+  )
+  let finish!: () => void
+  const hold = new Promise<void>((resolve) => {
+    finish = resolve
+  })
+  await page.route('**/decks/*/messages*', async (route) => {
+    if (route.request().method() !== 'POST') return route.fallback()
+    await hold
+    return route.fulfill(
+      protocolResponse({
+        status: 422,
+        json: { code: 'VALIDATION_FAILED', message: '请调整上条消息再试' },
+      })
+    )
+  })
+  await page.goto('/#/editor?deck=' + workspace.deck.id)
+  const composer = page.getByRole('textbox', { name: '给助手发消息' })
+  const first = '请核对本页的预算数据'
+  const next = '下一条草稿：梳理时间表'
+  await composer.fill(first)
+  const sent = page.waitForRequest(
+    (request) => request.method() === 'POST' && request.url().endsWith('/messages')
+  )
+  await page.getByRole('button', { name: '发送消息' }).click()
+  await sent
+  await composer.fill(next)
+  finish()
+  await expect(page.getByText('请调整上条消息再试')).toBeVisible()
+  const restore = page.getByRole('button', { name: '恢复到输入框' })
+  await expect(restore).toBeDisabled()
+  await expect(composer).toHaveValue(next)
+  await composer.fill('')
+  for (const [width, height] of [
+    [1440, 800],
+    [1440, 1000],
+    [1920, 1000],
+    [2560, 1000],
+  ]) {
+    await page.setViewportSize({ width, height })
+    await expect(restore).toBeInViewport()
+    await page.screenshot({ path: info.outputPath(`restore-message-${width}-${height}.png`) })
+  }
+  await restore.press('Enter')
+  await expect(composer).toHaveValue(first)
+  await expect(composer).toBeFocused()
+})
+
+test('暂存空间不足时不发送消息，仍可从当前页面恢复原文', async ({ page }) => {
+  await installWorkflowFixtures(page)
+  const { workspace } = browserExportFixture()
+  workspace.activeTaskIds = []
+  await page.route('**/decks/*/workspace', (route) =>
+    route.fulfill(protocolResponse({ json: workspace }))
+  )
+  let posts = 0
+  await page.route('**/decks/*/messages*', (route) => {
+    if (route.request().method() !== 'POST') return route.fallback()
+    posts++
+    return route.abort()
+  })
+  await page.goto('/#/editor?deck=' + workspace.deck.id)
+  const composer = page.getByRole('textbox', { name: '给助手发消息' })
+  const text = '请保留本页备注并补充总结'
+  await composer.fill(text)
+  await page.evaluate(() => {
+    const save = Storage.prototype.setItem
+    Storage.prototype.setItem = function (key, value) {
+      if (this === sessionStorage && key.includes('aippt:conversation:'))
+        throw new DOMException('空间不足', 'QuotaExceededError')
+      save.call(this, key, value)
+    }
+  })
+  await composer.press('Enter')
+  await expect(page.getByText(/浏览器暂存失败，消息未发送/)).toBeVisible()
+  await expect(page.getByRole('button', { name: '重新核对' })).toHaveCount(0)
+  await page.getByRole('button', { name: '恢复到输入框' }).press('Enter')
+  await expect(composer).toHaveValue(text)
+  await expect(composer).toBeFocused()
+  expect(posts).toBe(0)
+})
+
+test('发送前读取工作区失败，刷新后仍可找回原文且不会自动发送', async ({ page }) => {
+  await installWorkflowFixtures(page)
+  const { workspace } = browserExportFixture()
+  workspace.activeTaskIds = []
+  let failRead = false
+  let posts = 0
+  await page.route('**/api/v1/**', (route) => {
+    const path = new URL(route.request().url()).pathname
+    if (path.endsWith('/workspace'))
+      return route.fulfill(
+        protocolResponse(
+          failRead
+            ? { status: 503, json: { code: 'UNAVAILABLE', message: '读取文稿基准失败' } }
+            : { json: workspace }
+        )
+      )
+    if (path.endsWith('/messages') && route.request().method() === 'POST') {
+      posts++
+      return route.abort()
+    }
+    if (path.endsWith('/messages') || path.endsWith('/proposals'))
+      return route.fulfill(
+        protocolResponse({
+          json: { items: [], nextCursor: null, totalCount: 0, snapshotAt: draftNow },
+        })
+      )
+    return route.fallback()
+  })
+  await page.goto('/#/editor?deck=' + workspace.deck.id)
+  const composer = page.getByRole('textbox', { name: '给助手发消息' })
+  const text = '请给这一页补充演讲备注'
+  await composer.fill(text)
+  failRead = true
+  await composer.press('Enter')
+  await expect(page.getByText('读取文稿基准失败')).toBeVisible()
+  failRead = false
+  await page.reload()
+  const restore = page.getByRole('button', { name: '恢复到输入框' })
+  await expect(restore).toBeEnabled()
+  await expect(composer).toHaveValue('')
+  await restore.click()
+  await expect(composer).toHaveValue(text)
+  await expect(restore).toHaveCount(0)
+  expect(posts).toBe(0)
+})
+
+test('确认方案后首份设计尚未生成时同步写锁，任务结束后恢复编辑', async ({ page }) => {
+  await installWorkflowFixtures(page)
+  const { workspace } = browserExportFixture()
+  const { task } = draftFixture()
+  let phase: 'confirmed' | 'locked' | 'done' = 'confirmed'
+  let reads = 0
+  await page.route('**/api/v1/**', (route) => {
+    const path = new URL(route.request().url()).pathname
+    const send = (json: unknown, status = 200) => route.fulfill(protocolResponse({ json, status }))
+    if (path.endsWith('/workspace')) {
+      reads++
+      workspace.writeControl.mode = phase === 'locked' ? 'generating' : 'editable'
+      workspace.writeControl.generationTaskId = phase === 'locked' ? task.id : null
+      return send(workspace)
+    }
+    if (path.endsWith('/tasks/' + task.id))
+      return send({
+        ...task,
+        state: phase === 'done' ? 'cancelled' : 'running',
+        waitReason: null,
+        allowedActions: phase === 'done' ? [] : ['cancel'],
+        eventCursor: phase,
+        progress: { ...task.progress, phase: 'slide_generation', pageProgress: null },
+      } satisfies Task)
+    if (path.endsWith('/messages') || path.endsWith('/proposals'))
+      return send({ items: [], nextCursor: null, totalCount: 0, snapshotAt: draftNow })
+    if (path.includes('/page-draft'))
+      return send({ code: 'PAGE_DRAFT_NOT_FOUND', message: '尚无页面草稿' }, 404)
+    return route.fallback()
+  })
+  await page.goto('/#/editor?deck=' + workspace.deck.id)
+  const canvas = page.locator('.cloud-pptist:has(.pptist-editor)')
+  await expect(canvas).toBeVisible()
+  await expect.poll(() => reads).toBeGreaterThanOrEqual(2)
+  await expect(canvas).toHaveJSProperty('inert', false)
+  phase = 'locked'
+  await expect(canvas).toHaveJSProperty('inert', true, { timeout: 10000 })
+  phase = 'done'
+  await expect(canvas).toHaveJSProperty('inert', false, { timeout: 10000 })
+})
+
+test('恢复历史版本时重置已编辑的简报、大纲和保存基准', async ({ page }, info) => {
+  await installWorkflowFixtures(page)
+  const { workspace, version } = browserExportFixture()
+  const deckId = workspace.deck.id
+  const taskId = '00000000-0000-4000-8000-000000000908'
+  workspace.activeTaskIds = []
+  workspace.writeControl.mode = 'editable'
+  workspace.writeControl.generationTaskId = null
+  workspace.brief = { deckId, revision: 5, planVersion: 1, content: version.snapshot.brief }
+  workspace.outline = { deckId, revision: 8, planVersion: 1, content: version.snapshot.outline }
+  const writes: string[] = []
+  await page.route('**/api/v1/**', (route) => {
+    const request = route.request()
+    const path = new URL(request.url()).pathname
+    const send = (json: unknown, status = 200) => route.fulfill(protocolResponse({ json, status }))
+    if (path.endsWith('/workspace')) return send(workspace)
+    if (path.endsWith('/decks/' + deckId))
+      return route.fulfill(protocolResponse({ json: workspace.deck, headers: { ETag: '"1"' } }))
+    if (path.endsWith('/versions'))
+      return send({ items: [version], totalCount: 1, nextCursor: null, snapshotAt: draftNow })
+    if (path.endsWith('/version-restorations')) {
+      workspace.brief!.revision++
+      workspace.outline!.revision++
+      workspace.documentModel.contentRevision++
+      return send(
+        {
+          requestId: taskId,
+          resourceId: deckId,
+          taskId,
+          statusUrl: '/api/v1/tasks/' + taskId,
+          resourceUrl: '/api/v1/decks/' + deckId,
+        },
+        202
+      )
+    }
+    if (path.endsWith('/brief') || path.endsWith('/outline')) {
+      if (request.method() !== 'PUT')
+        return send(path.endsWith('/brief') ? workspace.brief : workspace.outline)
+      writes.push(request.headers()['if-match'])
+      return send({ code: 'PRECONDITION_FAILED', message: '计划已变化' }, 412)
+    }
+    return route.fallback()
+  })
+  await page.goto('/#/editor?deck=' + deckId)
+  const button = (name: string) => page.getByRole('button', { name, exact: true })
+  await button('创作计划').click()
+  const topic = page.getByRole('textbox', { name: '核心主题' })
+  const title = page.getByPlaceholder('本页核心标题…')
+  await topic.fill('恢复前的临时主题')
+  await title.fill('恢复前的临时大纲')
+  await button('历史版本').click()
+  await button('恢复此版').click()
+  await expect(page.getByText(/已恢复至 v/)).toBeVisible()
+  await button('创作计划').click()
+  await expect(topic).toHaveValue(version.snapshot.brief.topic)
+  await expect(title).toHaveValue(version.snapshot.outline.pages[0].title)
+  await topic.fill('恢复后修改的主题')
+  await button('保存目标').click()
+  await expect(page.getByText(/云端计划已更新/)).toBeVisible()
+  await expect(topic).toHaveValue('恢复后修改的主题')
+  await button('保存大纲').click()
+  await expect.poll(() => writes).toEqual(['"6"', '"9"'])
+  for (const [width, height] of [
+    [1440, 800],
+    [1440, 1000],
+    [1920, 1000],
+    [2560, 1000],
+  ]) {
+    await page.setViewportSize({ width, height })
+    await expect(topic).toBeInViewport()
+    await page.screenshot({ path: info.outputPath(`restored-plan-${width}-${height}.png`) })
+  }
+})
+
+test('任务刷新遇到图片 404 时保留画布，文稿 404 时关闭画布', async ({ page }) => {
+  await installWorkflowFixtures(page)
+  const { workspace } = browserExportFixture()
+  const { task } = draftFixture()
+  const original = structuredClone(workspace)
+  workspace.writeControl.mode = 'editable'
+  workspace.writeControl.generationTaskId = null
+  const assetId = draftIds.step
+  const document = workspace.documentModel
+  document.contentRevision++
+  document.pages[0].background = { kind: 'image', assetId, fit: 'cover' }
+  document.resourceManifest.push({
+    assetId,
+    sha256: 'a'.repeat(64),
+    byteLength: 1,
+    mediaType: 'image/png',
+    role: 'image',
+    licenseStatus: 'confirmed',
+  })
+  expect(publicValidator.check('WorkspaceSnapshot', workspace)).toEqual([])
+  let phase = 0
+  await page.route('**/api/v1/**', async (route) => {
+    const path = new URL(route.request().url()).pathname
+    const send = (json: unknown, status = 200) => route.fulfill(protocolResponse({ json, status }))
+    if (path.endsWith('/messages') || path.endsWith('/proposals'))
+      return send({ items: [], nextCursor: null, totalCount: 0, snapshotAt: draftNow })
+    if (path.endsWith('/workspace'))
+      return phase === 2
+        ? send({ code: 'NOT_FOUND', message: '文稿不可访问' }, 404)
+        : send(phase === 1 ? workspace : original)
+    if (path.endsWith('/assets/' + assetId + '/download'))
+      return send({ code: 'NOT_FOUND', message: '图片已不可访问' }, 404)
+    if (path.endsWith('/tasks/' + task.id))
+      return send({
+        ...task,
+        eventCursor: 'workspace-' + phase,
+        state: phase ? 'succeeded' : 'running',
+        waitReason: null,
+        allowedActions: phase ? [] : ['cancel'],
+        progress: {
+          ...task.progress,
+          phase: phase ? 'slide_edit' : 'responding',
+          pageProgress: null,
+        },
+      } satisfies Task)
+    return route.fallback()
+  })
+  await page.goto('/#/editor?deck=' + workspace.deck.id)
+  const canvas = page.locator('.cloud-pptist .pptist-editor')
+  await expect(canvas).toBeVisible()
+  await expect(page.getByRole('button', { name: '停止回复' })).toBeVisible()
+  phase = 1
+  await expect(page.getByText('图片已不可访问')).toBeVisible()
+  await expect(canvas).toBeVisible()
+  phase = 2
+  await expect(page.getByText('文稿不可访问')).toBeVisible()
+  await expect(canvas).toHaveCount(0)
+})
+
 test('云端导出以固定版本生成 PPTX，上传发布后凭票下载同一文件', async ({ page }) => {
   await installWorkflowFixtures(page, { canExport: true })
   const { workspace, version, accepted, run, upload } = browserExportFixture()
@@ -4473,6 +4872,7 @@ test('页面候选上传中断后可重试同一预览和上传请求', async ({
   })
   await page.goto('/#/editor?deck=' + workspace.deck.id)
   const retry = page.getByRole('button', { name: '重试提交' })
+  await expect(page.getByRole('group', { name: '任务进度' })).toContainText('正在转换为可编辑页面')
   await expect(retry).toBeVisible({ timeout: 10000 })
   await page.screenshot({ path: info.outputPath('candidate-retry.png') })
   await retry.click()

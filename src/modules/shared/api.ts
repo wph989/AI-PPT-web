@@ -57,6 +57,7 @@ export function isForbidden(failure: unknown): failure is ApiError {
   return failure instanceof ApiError && [403, 404].includes(failure.status)
 }
 export interface ApiOptions {
+  fullAccess?: boolean
   method?: 'GET' | 'POST' | 'PATCH' | 'PUT' | 'DELETE'
   body?: unknown
   etag?: string
@@ -89,6 +90,7 @@ export class ApiClient {
     if (options.etag) headers.set('if-match', options.etag)
     if (options.idempotencyKey) headers.set('idempotency-key', options.idempotencyKey)
     if (options.workspaceId) headers.set('x-workspace-id', options.workspaceId)
+    if (options.fullAccess) headers.set('x-aippt-authoring-mode', 'full')
     let serialized: string | undefined
     try {
       if (options.body !== undefined) serialized = serializeRequestBody(method, path, options.body)

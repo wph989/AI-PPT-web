@@ -548,7 +548,7 @@ export default (saved?: FrozenExportContext) => {
 
           options.objectName = objectName
           if (source?.kind === 'text') {
-            Object.assign(options, documentTextFrame(source.content))
+            Object.assign(options, documentTextFrame(source.content, { runs: textProps, geometry: source.geometry }))
             options.shadow = documentShadow(source.style, documentModel!)
           }
           pptxSlide.addText(textProps, options)
