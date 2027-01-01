@@ -5,9 +5,8 @@
       {{ isEn ? 'Skip to main content' : '跳至主内容区' }}
     </a>
 
-    <!-- 单一极简半透流光左侧栏（绝无二级嵌套菜单栏） -->
     <aside
-      v-if="!store.isFullscreenEditor.value"
+      v-if="!store.isFullscreenEditor.value && (store.state.route !== 'chat' || !collapsed)"
       :aria-label="isEn ? 'Primary Navigation' : '主导航栏'"
       :class="[
         'sticky top-0 flex h-dvh shrink-0 flex-col justify-between py-3 select-none transition-[width,padding] duration-250 ease-[var(--ease-spring)]',
@@ -206,6 +205,7 @@
             :key="item.route"
             type="button"
             :title="collapsed ? item.label : undefined"
+            :aria-label="item.label"
             :aria-current="store.state.route === item.route ? 'page' : undefined"
             :class="navItemClass(store.state.route === item.route)"
             @click="store.navigate(item.route)"
@@ -422,7 +422,7 @@
       tabindex="-1"
       :class="[
         'flex min-w-0 flex-1 flex-col outline-none',
-        store.isFullscreenEditor.value
+        store.isFullscreenEditor.value || store.state.route === 'chat'
           ? 'h-dvh overflow-hidden bg-background'
           : 'max-h-dvh p-2.5 pl-0',
       ]"
@@ -430,7 +430,7 @@
       <div
         :class="[
           'flex min-h-0 flex-1 flex-col overflow-y-auto overflow-x-clip',
-          !store.isFullscreenEditor.value && 'studio-inset-window',
+          !store.isFullscreenEditor.value && store.state.route !== 'chat' && 'studio-inset-window',
         ]"
       >
         <slot />
@@ -461,6 +461,7 @@ import {
   LayoutTemplate,
   LogIn,
   LogOut,
+  MessageSquareText,
   Moon,
   PanelLeftClose,
   PanelLeftOpen,
@@ -502,6 +503,11 @@ const primaryItems = computed(() =>
       icon: Sparkles,
     },
     {
+      route: 'chat' as StudioRoute,
+      label: isEn.value ? 'AI Chat' : '通用对话',
+      icon: MessageSquareText,
+    },
+    {
       route: 'templates' as StudioRoute,
       label: isEn.value ? 'Templates' : '模板画廊',
       icon: LayoutTemplate,
@@ -511,7 +517,13 @@ const primaryItems = computed(() =>
       label: isEn.value ? 'Knowledge Base' : '知识库',
       icon: BookOpen,
     },
-  ].filter((item) => !session.me || visibleMenuIds.value.includes(item.route))
+  ].filter(
+    (item) =>
+      !session.me ||
+      (item.route === 'chat'
+        ? session.me.personalActions.includes('authoring.read')
+        : visibleMenuIds.value.includes(item.route))
+  )
 )
 
 const deliveryItems = computed(() =>

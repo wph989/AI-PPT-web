@@ -57,11 +57,15 @@ export function isForbidden(failure: unknown): failure is ApiError {
   return failure instanceof ApiError && [403, 404].includes(failure.status)
 }
 export interface ApiOptions {
+  signal?: AbortSignal
   fullAccess?: boolean
   method?: 'GET' | 'POST' | 'PATCH' | 'PUT' | 'DELETE'
   body?: unknown
   etag?: string
   idempotencyKey?: string
+  retryOf?: string
+  afterMessageId?: string
+  continueFrom?: string
   workspaceId?: string
   schema?: string
 }
@@ -89,6 +93,9 @@ export class ApiClient {
     if (method !== 'GET' && this.csrfToken) headers.set('x-csrf-token', this.csrfToken)
     if (options.etag) headers.set('if-match', options.etag)
     if (options.idempotencyKey) headers.set('idempotency-key', options.idempotencyKey)
+    if (options.retryOf) headers.set('x-aippt-retry-of', options.retryOf)
+    if (options.afterMessageId) headers.set('x-aippt-after-message', options.afterMessageId)
+    if (options.continueFrom) headers.set('x-aippt-continue-from', options.continueFrom)
     if (options.workspaceId) headers.set('x-workspace-id', options.workspaceId)
     if (options.fullAccess) headers.set('x-aippt-authoring-mode', 'full')
     let serialized: string | undefined
@@ -104,7 +111,9 @@ export class ApiClient {
       method,
       credentials: 'same-origin',
       headers,
-      ...(stream ? { signal: stream.signal, redirect: 'error' as const } : {}),
+      ...(stream
+        ? { signal: stream.signal, redirect: 'error' as const }
+        : { signal: options.signal }),
       ...(serialized !== undefined ? { body: serialized } : {}),
     })
     const error = response.ok
@@ -153,7 +162,7 @@ export class ApiClient {
   async request<T>(
     path: string,
     options: ApiOptions = {}
-  ): Promise<{ data: T; etag: string | null }> {
+  ): Promise<{ data: T; etag: string | null; link?: string }> {
     const response = await this.send(path, options)
     const data = response.status === 204 ? undefined : await response.json()
     // 未登录的401和无响应体请求不需要整套业务校验器；成功响应仍须完成校验才能交给页面。
@@ -167,7 +176,8 @@ export class ApiClient {
         translate('服务器响应不符合协议，请保留当前内容后重试'),
         response.headers.get('x-request-id')
       )
-    return { data: data as T, etag: response.headers.get('etag') }
+    const link = response.headers.get('link')
+    return { data: data as T, etag: response.headers.get('etag'), ...(link ? { link } : {}) }
   }
 }
 export const api = new ApiClient()

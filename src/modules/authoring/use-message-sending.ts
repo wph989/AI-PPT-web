@@ -1,6 +1,12 @@
 import { ref, shallowRef, type Ref } from 'vue'
-import type { DocumentModel, MessageAccepted } from '@aippt/protocol/types'
-import type { AgentAnswer, AgentQuestion } from './agent-decision-run'
+import type {
+  AgentOptions,
+  DocumentModel,
+  Message,
+  MessageAccepted,
+  Task,
+} from '@aippt/protocol/types'
+import type { AgentAnswer, AgentQuestion } from './decision-input'
 import { indexElements } from '@aippt/protocol/model'
 import { api, ApiError, isOutcomeUnknown } from '../shared/api'
 import { conversationRecovery, type PendingMessage } from './conversation-recovery'
@@ -11,8 +17,10 @@ interface SendingOptions {
   draft: Ref<string>
   decisions: Ref<AgentQuestion[]>
   error: Ref<string>
-  accepted(deckId: string, receipt: MessageAccepted, text: string): void
+  accepted(deckId: string, receipt: MessageAccepted, command: PendingMessage): void
   staleDecision(message: string): boolean
+  conversationChanged(): void
+  lastTurn(): Message | undefined
 }
 
 export function useMessageSending(options: SendingOptions) {
@@ -20,6 +28,36 @@ export function useMessageSending(options: SendingOptions) {
   const outgoing = ref('')
   const sending = ref(false)
   const failedDrafts = ref<string[]>([])
+  const assistantFailure = shallowRef<Task>()
+
+  async function restoreFailure(deckId: string) {
+    const { scope, valid } = options.context(deckId)
+    const last = options.lastTurn()
+    if (last?.role !== 'user' || !last.taskId) return
+    try {
+      const { data } = await api.request<Task>('/tasks/' + last.taskId, {
+        schema: 'Task',
+        workspaceId: scope ?? undefined,
+      })
+      // 只恢复尚未交付的最后一轮，迟到的失败快照不能替换用户刚发出的新消息。
+      if (
+        !valid() ||
+        sending.value ||
+        pending.value ||
+        options.error.value ||
+        last.id !== options.lastTurn()?.id ||
+        data.id !== last.taskId ||
+        data.deckId !== deckId ||
+        data.state !== 'failed' ||
+        !data.error
+      )
+        return
+      assistantFailure.value = data
+      options.error.value = data.error.message
+    } catch {
+      // 历史任务可能已经过期，不阻断文稿和消息的读取。
+    }
+  }
 
   function rememberFailedDraft(text: string) {
     if (!failedDrafts.value.includes(text)) failedDrafts.value.push(text)
@@ -76,6 +114,7 @@ export function useMessageSending(options: SendingOptions) {
   ) {
     if (!valid()) return
     const recovery = conversationRecovery(ownerId, deckId)
+    const keepDraft = !!(command.answer || command.continueFrom || command.retryQuestion)
     const clear = (failed = false) => {
       const record = recovery.read()
       if (record.pending?.key === command.key)
@@ -84,8 +123,8 @@ export function useMessageSending(options: SendingOptions) {
           pending: null,
           // 回答问题前的草稿已在输入框中，不能在下次重开时当成新建文稿的首条消息自动发送。
           draft: '',
-          ...(!command.answer && !failed ? { attachments: [] } : {}),
-          ...(failed && !command.answer
+          ...(!keepDraft && !failed ? { attachments: [] } : {}),
+          ...(failed && !keepDraft
             ? { failedDrafts: [...new Set([...(record.failedDrafts ?? []), command.body.text])] }
             : {}),
         })
@@ -98,11 +137,11 @@ export function useMessageSending(options: SendingOptions) {
         recovery.save({
           ...recovery.read(),
           pending: command,
-          draft: command.answer ? options.draft.value : '',
+          draft: keepDraft ? options.draft.value : '',
         })
         pending.value = command
       } catch {
-        if (!command.answer) rememberFailedDraft(command.body.text)
+        if (!keepDraft) rememberFailedDraft(command.body.text)
         options.error.value = '浏览器暂存失败，消息未发送。请在离开页面前复制原文。'
         return
       }
@@ -120,12 +159,12 @@ export function useMessageSending(options: SendingOptions) {
             !command.answer?.items.some((item) => item.id === question.decisionId)
         )
       outgoing.value = ''
-      options.accepted(deckId, accepted, command.body.text)
+      options.accepted(deckId, accepted, command)
     } catch (error) {
       if (!isOutcomeUnknown(error)) {
         // 明确未受理的正文可重新编辑；未知结果仍按原命令核对。
         clear(true)
-        if (valid() && !command.answer) rememberFailedDraft(command.body.text)
+        if (valid() && !keepDraft) rememberFailedDraft(command.body.text)
       }
       if (valid()) {
         if (
@@ -135,7 +174,14 @@ export function useMessageSending(options: SendingOptions) {
         ) {
           options.decisions.value = []
           options.error.value = ''
-        } else options.error.value = error instanceof Error ? error.message : '消息未送达，请重试。'
+        } else {
+          options.error.value = error instanceof Error ? error.message : '消息未送达，请重试。'
+          if (
+            error instanceof ApiError &&
+            ['CHAT_CONTINUE_CHANGED', 'CHAT_QUEUE_CHANGED'].includes(error.code)
+          )
+            options.conversationChanged()
+        }
       }
     } finally {
       if (valid()) outgoing.value = ''
@@ -143,6 +189,7 @@ export function useMessageSending(options: SendingOptions) {
   }
 
   function reset() {
+    assistantFailure.value = undefined
     pending.value = null
     outgoing.value = ''
     sending.value = false
@@ -150,6 +197,8 @@ export function useMessageSending(options: SendingOptions) {
   }
 
   return {
+    assistantFailure,
+    restoreFailure,
     pending,
     outgoing,
     sending,
@@ -169,7 +218,8 @@ export function createMessage(
   workspaceId: string | undefined,
   answer?: AgentAnswer,
   attachmentIds: string[] = [],
-  fullAccess = false
+  fullAccess = false,
+  agent?: AgentOptions
 ): PendingMessage {
   if (pageId && !model.slideOrder.includes(pageId))
     throw new Error('原页面已变更，请重新选择修改范围。')
@@ -195,6 +245,7 @@ export function createMessage(
       clientMessageId: crypto.randomUUID(),
       text,
       intentHint: 'auto',
+      ...(agent && !answer ? { agent } : {}),
       attachmentIds,
       ...(decision
         ? { respondsToDecisionId: decision.decisionId, decisionBasisHash: decision.basisHash }
@@ -223,6 +274,8 @@ export async function postMessage(deckId: string, command: PendingMessage) {
       method: 'POST',
       schema: 'MessageAccepted',
       fullAccess: command.fullAccess === true,
+      afterMessageId: command.afterMessageId,
+      continueFrom: command.continueFrom,
       body: command.body,
       idempotencyKey: command.key,
       workspaceId: command.workspaceId,

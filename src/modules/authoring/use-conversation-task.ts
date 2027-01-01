@@ -1,12 +1,13 @@
-import { computed, ref, shallowReactive, shallowRef } from 'vue'
+import { computed, onScopeDispose, ref, shallowReactive, shallowRef } from 'vue'
 import type { TaskAction, Task, TaskCommand } from '@aippt/protocol/types'
+import type { ConversationUpdate } from '../conversations/stream'
 import { api, isAccessDenied, ApiError } from '../shared/api'
 import { clientRuntime } from '../shared/runtime-protocol'
-import { isGenerationTask } from './agent-task-completion'
+import { isConversationReply, isGenerationTask } from './agent-task-completion'
 import { createConversationPolling } from './conversation-polling'
 import { useConversationEvents } from './use-conversation-events'
 import { isTaskFinished } from './task-state'
-import type { AgentQuestion } from './agent-decision-run'
+import type { AgentQuestion } from './decision-input'
 
 interface Refresh {
   messages: boolean
@@ -16,6 +17,9 @@ interface Refresh {
 
 interface Options {
   deckId: () => string | null | undefined
+  chatId?: () => string | null | undefined
+  openPresentation?: (deckId: string, taskId: string) => void
+  stream: (update: ConversationUpdate) => boolean
   ownerId: () => string | undefined
   workspaceId: () => string | undefined
   hasGenerationLock: (taskId: string) => boolean
@@ -32,13 +36,39 @@ interface TrackedTask {
   etag?: string
 }
 
+export interface FollowUp {
+  taskId: string
+  stage: 'replying' | 'checking' | 'ready'
+}
+
 /** 主任务负责问题与页面交接。独立回复按各自任务更新和停止，可以与生成并行。 */
 export function useConversationTask(options: Options) {
   const tracked = shallowReactive(new Map<string, TrackedTask>())
+  const offline = ref(!navigator.onLine)
+  const unreadable = ref(new Set<string>())
   const controlling = ref(new Set<string>())
   const decisions = ref<AgentQuestion[]>([])
   const lastTask = shallowRef<Task | null>(null)
   const lastStoppedReply = shallowRef<Task | null>(null)
+  const completedReplyId = ref('')
+  // 终态快照先于消息列表到达。只有最终正文也读回后，才能放行下一问。
+  const followUp = computed<FollowUp | undefined>(() => {
+    if (offline.value || controlling.value.size || unreadable.value.size || decisions.value.length)
+      return
+    if (!tracked.size && completedReplyId.value)
+      return { taskId: completedReplyId.value, stage: 'ready' }
+    if (tracked.size !== 1) return
+    const reply = tracked.values().next().value?.snapshot
+    if (!reply || !isConversationReply(reply)) return
+    if (reply.state === 'succeeded') return { taskId: reply.id, stage: 'checking' }
+    if (
+      reply.state === 'running' ||
+      reply.state === 'queued' ||
+      (reply.state === 'waiting' && reply.waitReason === 'external_reconciliation')
+    )
+      return { taskId: reply.id, stage: 'replying' }
+    return undefined
+  })
   const active = computed(() =>
     [...tracked.values()].flatMap(({ snapshot }) =>
       snapshot && !isTaskFinished(snapshot) ? [snapshot] : []
@@ -54,26 +84,52 @@ export function useConversationTask(options: Options) {
   const awaitingSnapshot = computed(() =>
     [...tracked.values()].some((item) => item.accepted && !item.snapshot)
   )
-  const eligible = () => !!options.deckId() && !!options.ownerId() && !clientRuntime.state.blocked
+  const eligible = () =>
+    !!(options.deckId() || options.chatId?.()) &&
+    !!options.ownerId() &&
+    !clientRuntime.state.blocked
   const events = useConversationEvents(
-    (id) => eligible() && tracked.has(id),
-    () => void polling.refresh()
+    (id) => !offline.value && eligible() && tracked.has(id),
+    () => void polling.refresh(),
+    options.stream,
+    options.workspaceId
   )
   let epoch = 0
+  const interrupted = computed(() => new Set([...unreadable.value, ...events.interrupted.value]))
   const polling = createConversationPolling({
-    eligible: () => eligible() && tracked.size > 0,
+    eligible: () => !offline.value && eligible() && tracked.size > 0,
     read: poll,
     nextDelay: () =>
-      events.interrupted.value.size ||
+      interrupted.value.size ||
       [...tracked.values()].some(({ snapshot, synced }) => !snapshot || snapshot !== synced)
         ? 1200
-        : 3000,
+        : [...tracked.keys()].every(events.receiving)
+          ? 5000
+          : 1600,
+  })
+
+  function connectivity() {
+    offline.value = !navigator.onLine
+    if (offline.value) {
+      // Chrome 离线后已打开的 SSE 可能继续存在。恢复时从原任务快照重新接手，不重复提交消息。
+      polling.cancel()
+      events.disconnect()
+      for (const [id, item] of tracked) tracked.set(id, { ...item, synced: undefined })
+    } else void polling.refresh()
+  }
+  window.addEventListener('offline', connectivity)
+  window.addEventListener('online', connectivity)
+  onScopeDispose(() => {
+    reset()
+    window.removeEventListener('offline', connectivity)
+    window.removeEventListener('online', connectivity)
   })
 
   function accept(id: string) {
     // 普通追问可能仍由同一任务受理。以本次受理对象区分延迟到达的上一轮终态。
     tracked.set(id, { ...tracked.get(id), accepted: true })
     lastStoppedReply.value = null
+    completedReplyId.value = ''
     void polling.refresh()
   }
   function discover(ids: string[]) {
@@ -85,37 +141,44 @@ export function useConversationTask(options: Options) {
     polling.cancel()
     events.disconnect()
     tracked.clear()
+    unreadable.value.clear()
     controlling.value.clear()
     lastTask.value = null
     lastStoppedReply.value = null
+    completedReplyId.value = ''
     decisions.value = []
   }
   function context() {
     const cycle = epoch
     const deckId = options.deckId()
+    const chatId = options.chatId?.()
     const ownerId = options.ownerId()
     const workspaceId = options.workspaceId()
     return {
       deckId,
+      chatId,
       ownerId,
       workspaceId,
       valid: () =>
         cycle === epoch &&
         eligible() &&
         deckId === options.deckId() &&
+        chatId === options.chatId?.() &&
         ownerId === options.ownerId() &&
         workspaceId === options.workspaceId(),
     }
   }
   function remove(id: string) {
     tracked.delete(id)
+    unreadable.value.delete(id)
     events.disconnect(id)
     if (decisions.value[0]?.threadId === id) decisions.value = []
   }
 
   async function poll() {
-    const { deckId, ownerId, workspaceId, valid } = context()
-    if (!deckId) return
+    const { deckId, chatId, ownerId, workspaceId, valid } = context()
+    const conversationId = deckId || chatId
+    if (!conversationId) return
     const seen = await Promise.all(
       [...tracked].map(async ([id, previous]) => {
         try {
@@ -124,31 +187,37 @@ export function useConversationTask(options: Options) {
             workspaceId,
           })
           if (!valid() || tracked.get(id) !== previous) return
+          unreadable.value.delete(id)
           if (
             current.id !== id ||
             current.ownerId !== ownerId ||
-            current.deckId !== deckId ||
+            (!chatId && current.deckId !== deckId) ||
             current.capability !== 'agent.execute'
           ) {
             remove(id)
+            return
+          }
+          if (chatId && current.deckId) {
+            options.openPresentation?.(current.deckId, current.id)
             return
           }
           const item = { ...previous, snapshot: current, etag: etag ?? undefined }
           tracked.set(id, item)
           return { id, item, current }
         } catch (error) {
-          if (valid() && tracked.get(id) === previous && isAccessDenied(error)) {
+          if (!valid() || tracked.get(id) !== previous) return
+          if (isAccessDenied(error)) {
             remove(id)
             if (previous.accepted || previous.snapshot) options.error(error.message)
-          }
+          } else unreadable.value.add(id)
         }
       })
     )
-    if (!valid()) return
+    if (!valid() || offline.value) return
     // 保留连接给任务快照和发送请求。其余任务也会通过定时读取跟进。
     events.subscribe(active.value.map((item) => item.id).slice(0, 3))
     const main = task.value
-    if (main && !isTaskFinished(main) && main.waitReason === 'user_decision') {
+    if (deckId && main && !isTaskFinished(main) && main.waitReason === 'user_decision') {
       const item = tracked.get(main.id)
       if (item && item.questionCursor !== main.eventCursor) {
         try {
@@ -181,7 +250,10 @@ export function useConversationTask(options: Options) {
       // 用户确认时已进入生成阶段，服务端到首次生成工具调用才加锁。两者之间可能没有页面进度。
       if (generating && !settled && !options.hasGenerationLock(current.id)) parts.workspace = true
       if (!item.accepted && previous?.eventCursor === current.eventCursor && !settled) continue
-      parts.messages = true
+      // 增量收信时无需为每段文字重读历史。结束、停流或新接手时用服务端记录对齐。
+      const needsHistory =
+        !previous || item.accepted || settled || !events.coversProgress(current.id)
+      parts.messages ||= needsHistory
       // 受理时可能撤销旧提案。普通流式正文只读消息，涉及生成锁或正式写入时才读画布。
       parts.proposals ||= item.accepted || settled
       const wasGenerating = previous && isGenerationTask(previous)
@@ -195,7 +267,11 @@ export function useConversationTask(options: Options) {
             previous?.progress.pageProgress?.adoptedPages !==
               current.progress.pageProgress?.adoptedPages))
     }
-    if ((parts.messages || parts.workspace) && !(await options.refresh(deckId, parts))) return
+    if (
+      (parts.messages || parts.workspace || parts.proposals) &&
+      !(await options.refresh(conversationId, parts))
+    )
+      return
     if (!valid()) return
 
     for (const entry of updates) {
@@ -210,13 +286,14 @@ export function useConversationTask(options: Options) {
       remove(id)
       if (current.progress.phase !== 'conversation') lastTask.value = current
       else if (current.state === 'cancelled') lastStoppedReply.value = current
+      if (current.state === 'succeeded' && isConversationReply(current)) completedReplyId.value = id
       if (current.error) options.error(current.error.message)
       options.completed(current)
     }
   }
 
   async function control(action: TaskAction, id = task.value?.id) {
-    if (!id || controlling.value.has(id)) return
+    if (!id || offline.value || controlling.value.has(id)) return
     const original = tracked.get(id)
     const current = original?.snapshot
     if (!original || !current?.allowedActions.includes(action)) return
@@ -272,8 +349,10 @@ export function useConversationTask(options: Options) {
     decisions,
     replies,
     awaitingSnapshot,
-    interrupted: events.interrupted,
+    interrupted,
+    offline,
     lastStoppedReply,
+    followUp,
     controlling,
     accept,
     discover,

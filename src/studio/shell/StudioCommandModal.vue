@@ -111,6 +111,7 @@ import {
   Download,
   FilePlus2,
   LayoutTemplate,
+  MessageSquareText,
   Moon,
   Search,
   SlidersHorizontal,
@@ -193,6 +194,13 @@ const allCommands = computed<CommandEntry[]>(() => {
       action: () => store.navigate('home'),
     },
     {
+      id: 'nav-chat',
+      category: navCat,
+      label: isEn.value ? 'AI Chat' : '通用对话',
+      icon: MessageSquareText,
+      action: () => store.navigate('chat'),
+    },
+    {
       id: 'nav-templates',
       category: navCat,
       label: isEn.value ? 'Presentation Template Gallery' : '精品演示模板画廊',
@@ -246,7 +254,9 @@ const allCommands = computed<CommandEntry[]>(() => {
     (command) =>
       !command.id.startsWith('nav-') ||
       !session.me ||
-      visibleMenuIds.value.includes(command.id.slice(4))
+      (command.id === 'nav-chat'
+        ? session.me.personalActions.includes('authoring.read')
+        : visibleMenuIds.value.includes(command.id.slice(4)))
   )
 })
 

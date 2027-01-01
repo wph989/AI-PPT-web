@@ -1,9 +1,12 @@
-import { computed, markRaw, reactive } from 'vue'
+import { computed, markRaw, reactive, watch } from 'vue'
+import { isUuid } from '@/modules/shared/identity'
+import type { ChatMatch } from '@/modules/conversations/message-window'
 import { useSession } from '@/modules/identity/session'
 import type { PptistDocument } from '@/modules/editor/pptist-adapter'
 import { clearLocalCanvas, readLocalCanvas, saveLocalCanvas } from '@/modules/exports/local-canvas'
 
-export type StudioRoute = 'home' | 'templates' | 'knowledge' | 'tasks' | 'downloads' | 'editor'
+export type StudioRoute =
+  'chat' | 'home' | 'templates' | 'knowledge' | 'tasks' | 'downloads' | 'editor'
 
 export type SettingsTab =
   | 'providers'
@@ -31,6 +34,9 @@ const state = reactive({
   route: 'home' as StudioRoute,
   taskSubTab: 'queue' as 'queue' | 'schedules',
   knowledgeId: null as string | null,
+  chatId: null as string | null,
+  chatSearch: null as (ChatMatch & { deckId: string | null }) | null,
+  projectId: null as string | null,
   deckId: null as string | null,
   localDeck: null as LocalDeckDraft | null,
   sidebarCollapsed: false,
@@ -52,13 +58,34 @@ const state = reactive({
   composerSlideCount: 10,
 })
 
+// 对话自带历史栏，进入时收拢主导航，离开后还原用户先前的工作台布局。
+let previousLayout = false
+watch(
+  () => state.route,
+  (route, previous) => {
+    if (route === 'chat') {
+      previousLayout = state.sidebarCollapsed
+      state.sidebarCollapsed = true
+    } else if (previous === 'chat') state.sidebarCollapsed = previousLayout
+  },
+  { flush: 'sync' }
+)
+
 function syncHashFromState(push = false) {
   if (typeof window === 'undefined') return
   let nextHash = '#/home'
   if (state.route === 'editor' && state.deckId) {
     nextHash = `#/editor?deck=${encodeURIComponent(state.deckId)}`
+    if (state.chatId) {
+      nextHash += '&chat=' + encodeURIComponent(state.chatId)
+      if (state.projectId) nextHash += '&project=' + encodeURIComponent(state.projectId)
+    }
   } else if (state.route === 'editor' && state.localDeck) {
     nextHash = '#/editor?local=1'
+  } else if (state.route === 'chat') {
+    nextHash = '#/chat'
+    if (state.chatId) nextHash += '?id=' + encodeURIComponent(state.chatId)
+    else if (state.projectId) nextHash += '?project=' + encodeURIComponent(state.projectId)
   } else if (state.route === 'knowledge' && state.knowledgeId) {
     nextHash = `#/knowledge?id=${encodeURIComponent(state.knowledgeId)}`
   } else if (state.route === 'tasks' && state.taskSubTab === 'schedules') {
@@ -78,6 +105,21 @@ function syncHashFromState(push = false) {
 export function initStudioRouter() {
   if (typeof window === 'undefined') return
   const session = useSession()
+  // 搜索定位只在本次导航传给通用页或编辑器，关键词不进入地址、历史和跨账号状态。
+  const stopSearch = watch(
+    [() => state.chatId, () => state.route, () => session.activeScope, () => session.me?.user.id],
+    ([id, route, scope, owner], [, , oldScope, oldOwner]) => {
+      if (
+        state.chatSearch &&
+        (id !== state.chatSearch.chatId ||
+          !['chat', 'editor'].includes(route) ||
+          oldScope !== scope ||
+          oldOwner !== owner)
+      )
+        state.chatSearch = null
+    },
+    { flush: 'sync' }
+  )
   const applyCurrentHash = () => {
     const raw = window.location.hash.replace(/^#\/?/, '')
     const [pathPart = 'home', queryPart = ''] = raw.split('?')
@@ -110,6 +152,10 @@ export function initStudioRouter() {
       const deck = params.get('deck')
       if (deck) {
         state.deckId = deck
+        const linkedChat = params.get('chat')
+        const project = params.get('project')
+        state.chatId = isUuid(linkedChat) ? linkedChat : null
+        state.projectId = state.chatId && isUuid(project) ? project : null
         state.localDeck = null
         state.route = 'editor'
         return
@@ -132,6 +178,15 @@ export function initStudioRouter() {
       }
     }
     state.localDeck = null
+    if (pathPart === 'chat') {
+      state.deckId = null
+      const id = params.get('id')
+      const project = params.get('project')
+      state.chatId = isUuid(id) ? id : null
+      state.projectId = !state.chatId && isUuid(project) ? project : null
+      state.route = 'chat'
+      return
+    }
     if (pathPart === 'templates') {
       state.route = 'templates'
       return
@@ -155,12 +210,24 @@ export function initStudioRouter() {
 
   applyCurrentHash()
   window.addEventListener('hashchange', applyCurrentHash)
-  return () => window.removeEventListener('hashchange', applyCurrentHash)
+  return () => {
+    stopSearch()
+    window.removeEventListener('hashchange', applyCurrentHash)
+  }
 }
 
 export function useStudioStore() {
+  const searchLocation = computed(() => {
+    const match = state.chatSearch
+    if (match && match.chatId === state.chatId && match.deckId === state.deckId) return match
+    return undefined
+  })
   function navigate(route: StudioRoute, options?: { knowledgeId?: string | null }) {
     const leavingEditor = state.route === 'editor' && route !== 'editor'
+    if (route === 'chat' && state.route !== 'chat') {
+      state.chatId = null
+      state.projectId = null
+    }
     state.route = route
     if (route === 'tasks') state.taskSubTab = 'queue'
     if (route === 'knowledge') {
@@ -173,7 +240,15 @@ export function useStudioStore() {
       state.deckId = null
       if (leavingEditor) clearLocalCanvas()
     }
-    syncHashFromState(leavingEditor)
+    syncHashFromState(leavingEditor || route === 'chat')
+  }
+
+  function openChat(chatId: string | null, projectId: string | null = null, replace = false) {
+    state.deckId = null
+    state.chatId = chatId
+    state.projectId = projectId
+    state.route = 'chat'
+    syncHashFromState(!replace)
   }
 
   function setTaskSubTab(tab: 'queue' | 'schedules') {
@@ -182,12 +257,20 @@ export function useStudioStore() {
     syncHashFromState(true)
   }
 
-  function openCloudDeck(deckId: string) {
+  function openCloudDeck(
+    deckId: string,
+    replace = false,
+    chatId: string | null = null,
+    projectId: string | null = null
+  ) {
     clearLocalCanvas()
+    state.chatId = chatId
+    state.projectId = projectId
     state.deckId = deckId
     state.localDeck = null
     state.route = 'editor'
-    syncHashFromState(true)
+    // 自动交接时替换旧会话地址，避免浏览器后退后立即再次跳进同一文稿。
+    syncHashFromState(!replace)
   }
 
   function openLocalCanvas(draft: LocalDeckDraft, ownerId?: string) {
@@ -238,10 +321,12 @@ export function useStudioStore() {
 
   return {
     state,
+    searchLocation,
     isFullscreenEditor: computed(() => state.route === 'editor'),
     navigate,
     setTaskSubTab,
     openCloudDeck,
+    openChat,
     openLocalCanvas,
     openSettings,
     closeSettings,

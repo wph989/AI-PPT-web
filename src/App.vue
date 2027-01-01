@@ -19,6 +19,7 @@
     <StudioShell v-else>
       <Transition name="studio-page" mode="out-in">
         <StudioHomeView v-if="store.state.route === 'home'" key="home" />
+        <ChatStudioView v-else-if="store.state.route === 'chat'" key="chat" />
         <TemplatesGalleryView v-else-if="store.state.route === 'templates'" key="templates" />
         <KnowledgeStudioView v-else-if="store.state.route === 'knowledge'" key="knowledge" />
         <TasksAndExportsView v-else-if="store.state.route === 'tasks'" key="tasks" mode="tasks" />
@@ -40,7 +41,7 @@
 </template>
 
 <script setup lang="ts">
-import { onBeforeUnmount, onMounted } from 'vue'
+import { defineAsyncComponent, onBeforeUnmount, onMounted } from 'vue'
 import Skeleton from '@/components/ui/Skeleton.vue'
 import ToastViewport from '@/components/ui/ToastViewport.vue'
 import Screen from '@/views/Screen/index.vue'
@@ -58,6 +59,9 @@ import StudioShell from './studio/shell/StudioShell.vue'
 import { initStudioRouter, useStudioStore } from './studio/state/studio-store'
 import TemplatesGalleryView from './studio/templates/TemplatesGalleryView.vue'
 
+const ChatStudioView = defineAsyncComponent(
+  () => import('./studio/conversations/ChatStudioView.vue')
+)
 const session = useSession()
 const store = useStudioStore()
 // 观众窗口只加入明确指定的放映会话，避免打开首页或接入其他文稿。
@@ -66,6 +70,7 @@ const audienceSession = isAudienceView()
   : null
 
 function handleGlobalKeydown(e: KeyboardEvent) {
+  if (e.defaultPrevented) return
   if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
     e.preventDefault()
     store.state.commandOpen = !store.state.commandOpen

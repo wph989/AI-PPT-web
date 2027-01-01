@@ -8,6 +8,12 @@ export function isGenerationTask(task: Pick<Task, 'progress'>) {
   return phase === 'slide_generation' || (phase !== 'slide_edit' && !!pageProgress?.plannedPages)
 }
 
+// 文稿中的普通问答可以排队，也需要保留主任务身份来接收决策和同步画布。
+export function isConversationReply(task: Pick<Task, 'progress'>) {
+  const { phase } = task.progress
+  return (phase === 'conversation' || phase === 'deck_conversation') && !isGenerationTask(task)
+}
+
 export function agentTaskCompletion(task: CompletionTask, isEn: boolean) {
   const adoptedPages = task.progress.pageProgress?.adoptedPages ?? 0
   const generating = isGenerationTask(task)

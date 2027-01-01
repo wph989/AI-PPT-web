@@ -16,6 +16,8 @@ export default defineConfig(({ mode }) => {
     loadEnv(mode, process.cwd(), 'VITE_').VITE_APP_ORIGIN ?? 'http://localhost:5173'
   )
   return {
+    // 开发服务和浏览器夹具会并行预构建，分离缓存可避免 Windows 上互相替换 Vue 运行时。
+    cacheDir: browserFixtures ? 'node_modules/.vite-e2e' : 'node_modules/.vite',
     define: {
       __AIPPT_PROTOCOL_VERSION__: JSON.stringify(
         JSON.parse(

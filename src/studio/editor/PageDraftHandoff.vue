@@ -100,6 +100,9 @@ const busy = ref(false)
 const localError = ref('')
 const nativePreview = ref<InstanceType<typeof NativePagePreview> | null>(null)
 
+// 每页采用后 Worker 会短暂重新排队。只在重新核对同一草稿和执行代次后沿用原请求。
+let awaitingResume = false
+let resumeAttempts = 0
 let active = true
 let epoch = 0
 let pollTimer: number | undefined
@@ -124,6 +127,8 @@ function retrySubmission() {
 
 function clearPreview() {
   submitFailed.value = false
+  awaitingResume = false
+  resumeAttempts = 0
   pendingUpload = undefined
   if (previewUrl.value) URL.revokeObjectURL(previewUrl.value)
   previewUrl.value = ''
@@ -198,6 +203,7 @@ async function pollDraft() {
       clearPreview()
       return
     }
+    if (step.state === 'queued' || !['running', 'waiting'].includes(props.task.state)) return
     let draftEnv: PageDraftEnvelope
     try {
       draftEnv = (
@@ -221,8 +227,21 @@ async function pollDraft() {
     await validateDraftDigests(draftEnv.draft)
     if (!valid()) return
 
-    const changed = draftEnv.draft.draftHash !== envelope.value?.draft.draftHash
+    const changed =
+      draftEnv.draft.draftHash !== envelope.value?.draft.draftHash ||
+      draftEnv.draft.stepGeneration !== envelope.value?.draft.stepGeneration
     envelope.value = draftEnv
+    if (
+      !changed &&
+      awaitingResume &&
+      draftEnv.receipt.state === 'awaiting_conversion' &&
+      (step.state === 'running' ||
+        (step.state === 'waiting' && step.waitReason === 'frontend_conversion'))
+    ) {
+      awaitingResume = false
+      await captureAndSubmit()
+      return
+    }
     if (changed) {
       fontReleases.splice(0).forEach((r) => r())
       clearPreview()
@@ -352,6 +371,17 @@ async function captureAndSubmit() {
     }
   } catch (err) {
     if (valid()) {
+      if (
+        err instanceof ApiError &&
+        err.status === 409 &&
+        err.code === 'AI_EXECUTION_REVOKED' &&
+        pendingUpload &&
+        resumeAttempts < 2
+      ) {
+        resumeAttempts++
+        awaitingResume = true
+        return
+      }
       submitFailed.value = true
       localError.value = err instanceof Error ? err.message : '提交 AI 页面候选失败'
     }

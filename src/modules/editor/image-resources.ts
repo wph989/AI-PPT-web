@@ -7,7 +7,7 @@ import {
   readVerifiedBytes,
   resourceConcurrency,
   type DownloadMessages,
-} from './verified-download'
+} from '../shared/verified-download'
 
 const messages: DownloadMessages = {
   ticket: translate('图片下载回执与文稿资源不一致。'),

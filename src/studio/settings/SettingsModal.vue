@@ -176,6 +176,7 @@ import DefaultModelsPane from './DefaultModelsPane.vue'
 import ModelProvidersPane from './ModelProvidersPane.vue'
 import PlatformAdminPanes from './PlatformAdminPanes.vue'
 import SystemSettingsPanes from './SystemSettingsPanes.vue'
+import { usePlatformAccess } from '@/modules/settings/access'
 
 interface NavGroup {
   title: string
@@ -184,6 +185,7 @@ interface NavGroup {
 
 const store = useStudioStore()
 const session = useSession()
+const { runtimeRead, platformManage } = usePlatformAccess()
 const { currentWorkspace } = useWorkspaceScope()
 const { locale } = useLocale()
 const isEn = computed(() => locale.value === 'en-US')
@@ -243,11 +245,15 @@ const navGroups = computed<NavGroup[]>(() => {
           label: isEn.value ? 'Call Activity' : '调用监控',
           icon: ScrollText,
         },
-        {
-          key: 'policies',
-          label: isEn.value ? 'Quotas & Policy' : '配额与策略',
-          icon: Gauge,
-        },
+        ...(runtimeRead.value || platformManage.value
+          ? [
+              {
+                key: 'policies' as const,
+                label: isEn.value ? 'Quotas & Policy' : '配额与策略',
+                icon: Gauge,
+              },
+            ]
+          : []),
       ],
     },
     {

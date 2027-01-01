@@ -5,7 +5,7 @@ export async function unloadFixturePage({ page }: { page: Page }, info: TestInfo
   if (info.status === 'passed' && !page.isClosed()) await page.goto('about:blank')
 }
 
-const fixtureProtocolVersion = '0.5.5'
+const fixtureProtocolVersion = '0.6.0'
 const fixtureDocumentRulesVersion = 'document-rules.v1'
 export const fixtureDataset = '00000000-0000-4000-8000-000000000099'
 export const fixtureProtocolHeaders = {

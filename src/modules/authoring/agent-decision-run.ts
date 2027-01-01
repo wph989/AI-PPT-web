@@ -4,21 +4,7 @@ import type { MessageAccepted } from '@aippt/protocol/types'
 import { publicValidator } from '@aippt/protocol/validate'
 import { api, ApiError } from '../shared/api'
 import type { PendingMessage } from './conversation-recovery'
-
-export interface AgentChoice {
-  const: string
-  title: string
-}
-export interface AgentQuestion {
-  threadId: string
-  decisionId: string
-  message: string
-  reason: string
-  basisHash: string
-  options: AgentChoice[]
-  custom: { title: string; maxLength: number }
-}
-export type AgentAnswer = { decision: AgentQuestion; text: string; choice?: string }[]
+import type { AgentChoice, AgentQuestion } from './decision-input'
 
 function invalidResponse(): never {
   throw new ApiError(502, 'RESPONSE_INVALID', '无法核对提问或回答，请重新读取会话。', null)

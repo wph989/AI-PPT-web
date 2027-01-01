@@ -13,7 +13,7 @@ export default {
   'delete.heading': 'Delete {noun}',
   'delete.confirm': 'Delete {name}?',
   'bindings.limit': 'Highest priority first; up to {count} candidates.',
-  '创作 Agent': 'Authoring Agent',
+  '对话 Agent': 'Conversation Agent',
   大纲规划: 'Outline planning',
   页面生成: 'Slide generation',
   页面修改: 'Slide editing',
@@ -293,8 +293,8 @@ export default {
   '正在读取功能绑定…': 'Loading feature bindings…',
   '功能读取失败，请重试。': 'Could not load features. Try again.',
   '当前范围没有功能配置。': 'No feature configuration in this scope.',
-  '配置创作 Agent 与资料服务': 'Configure the authoring Agent and source services',
-  '创作 Agent 共用一套模型与预算；资料服务按需要配置。':
+  '配置对话 Agent 与资料服务': 'Configure the authoring Agent and source services',
+  '对话 Agent 共用一套模型与预算；资料服务按需要配置。':
     'The authoring Agent shares models and budgets. Configure source services as needed.',
 
   '模型停用或撤权会保留原绑定位置。调用按候选顺序、输入能力和预算选择模型。':

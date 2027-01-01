@@ -1,6 +1,6 @@
 # 第三方许可
 
-当前`@aippt/protocol` 0.5.2采用MIT许可，固定产物为`vendor/aippt-protocol-0.5.2.tgz`。包内包含公开契约、请求预算、运行协议与确定性文稿/导出规范化规则，不含后端模块或内部Skill；运行依赖为Ajv 8.20.0和ajv-formats 3.0.1（MIT）。冻结PPTX使用PptxGenJS 4.0.1，浏览器PPTX解析使用pptxtojson 3.0.2，均为MIT许可。
+当前`@aippt/protocol` 0.6.0采用MIT许可，固定产物为`vendor/aippt-protocol-0.6.0.tgz`。包内包含公开契约、请求预算、运行协议与确定性文稿/导出规范化规则，不含后端模块或内部Skill；运行依赖为Ajv 8.20.0和ajv-formats 3.0.1（MIT）。冻结PPTX使用PptxGenJS 4.0.1，浏览器PPTX解析使用pptxtojson 3.0.2，均为MIT许可。
 
 ## 业务界面
 
@@ -19,7 +19,7 @@
 
 ## 编辑器与工具链
 
-[@ag-ui/client 和 @ag-ui/core](https://github.com/ag-ui-protocol/ag-ui) 固定为 1.0.7，采用 MIT 许可。对话区按需加载官方客户端与事件类型，沿用站内同源会话、CSRF 校验和请求预算，向原任务提交选择或自填回答。
+[@ag-ui/client 和 @ag-ui/core](https://github.com/ag-ui-protocol/ag-ui) 固定为 1.0.7，采用 MIT 许可。对话区按需加载官方客户端与事件类型，接收和合并回复正文、消息快照及工具活动，向原任务提交选择或自填回答。所有订阅和提交沿用站内同源会话、CSRF 校验和请求预算。
 
 PPTist源自固定提交 `82ecf10040ca8da67832f173b58d3baf5da59887`，上游 <https://github.com/pipipi-pikachu/PPTist>，采用AGPL-3.0，完整许可见LICENSE。本仓库整体前端按相同许可发行。禁止将PPTist实现复制进闭源后端。上游归档SHA256：`b0db98f082b1845b0c76ee4f57626209a2cd5c40899318ba6bab6065428eb8c9`。
 

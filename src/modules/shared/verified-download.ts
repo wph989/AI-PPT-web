@@ -1,11 +1,11 @@
 import type { DownloadTicket } from '@aippt/protocol/types'
-import { ticketUrl } from '../shared/ticket-download'
-import { sha256Hex } from '../shared/digest'
+import { ticketUrl } from './ticket-download'
+import { sha256Hex } from './digest'
 
 /** 同时读取的资源文件数上限：图片和字体共用，既不逐个排队，也不一次占满浏览器的连接。 */
 export const resourceConcurrency = 4
 
-/** 文稿资源清单里登记的不可变文件。 */
+/** 资产详情或文稿资源清单登记的不可变文件。 */
 interface PinnedResource {
   assetId: string
   sha256: string
@@ -51,7 +51,7 @@ export async function readVerifiedBytes(
   if (
     ticket.assetId !== resource.assetId ||
     ticket.sha256 !== resource.sha256 ||
-    Date.parse(ticket.expiresAt) <= Date.now()
+    !(Date.parse(ticket.expiresAt) > Date.now())
   )
     throw new Error(messages.ticket)
   const response = await fetch(ticketUrl(ticket, messages.address), {

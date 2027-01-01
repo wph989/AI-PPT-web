@@ -48,6 +48,310 @@ test.afterEach(unloadFixturePage)
 
 const screenDir = resolve(process.cwd(), 'test-results/flagship-screens')
 
+async function interruptedDeck(page: Page, conflict = false) {
+  await installWorkflowFixtures(page)
+  const { workspace, task } = draftFixture()
+  workspace.writeControl.mode = 'editable'
+  workspace.writeControl.generationTaskId = null
+  workspace.activeTaskIds = []
+  const deckId = workspace.deck.id
+  const base = { deckId, proposal: null, createdAt: draftNow }
+  const messages: Message[] = [
+    { ...base, id: draftIds.slide, role: 'user', text: '写一段开场白。' },
+    {
+      ...base,
+      id: draftIds.shape,
+      role: 'assistant',
+      text: '早上好，今天要分享的是',
+      stopped: true,
+    },
+  ]
+  const attempts: string[] = []
+  const requests: MessageInput[] = []
+  await page.route('**/api/v1/**', async (route) => {
+    const request = route.request()
+    const path = new URL(request.url()).pathname
+    const send = (json: unknown, status = 200) => route.fulfill(protocolResponse({ json, status }))
+    if (path.endsWith('/workspace')) return send(workspace)
+    if (path.endsWith('/tasks/' + task.id))
+      return send({ ...task, state: 'succeeded', waitReason: null, allowedActions: [] })
+    if (path.endsWith('/proposals'))
+      return send({ items: [], nextCursor: null, totalCount: 0, snapshotAt: draftNow })
+    if (!path.endsWith('/messages')) return route.fallback()
+    if (request.method() === 'GET')
+      return send({
+        items: messages,
+        nextCursor: null,
+        totalCount: messages.length,
+        snapshotAt: draftNow,
+      })
+    const input = request.postDataJSON() as MessageInput
+    requests.push(input)
+    expect(request.headers()['x-aippt-after-message']).toBeUndefined()
+    expect(request.headers()['x-aippt-authoring-mode']).toBeUndefined()
+    if (!conflict || !attempts.length) {
+      expect(input.text).toBe('请从刚才停止的位置继续回答。')
+      expect(input.attachmentIds).toEqual([])
+      expect(request.headers()['x-aippt-continue-from']).toBe(draftIds.shape)
+    } else expect(request.headers()['x-aippt-continue-from']).toBeUndefined()
+    attempts.push(request.headers()['idempotency-key']!)
+    if (conflict && attempts.length === 1) {
+      messages.push(
+        { ...base, id: crypto.randomUUID(), role: 'user', text: '换成下午的开场。' },
+        { ...base, id: crypto.randomUUID(), role: 'assistant', text: '各位来宾，下午好。' }
+      )
+      return send(
+        {
+          requestId: crypto.randomUUID(),
+          code: 'CHAT_CONTINUE_CHANGED',
+          message: '对话已有变化，未续写这段回答。请核对最新消息。',
+          retryable: false,
+        },
+        409
+      )
+    }
+    if (conflict || attempts.length === 1) {
+      messages.push(
+        { ...base, id: draftIds.step, role: 'user', text: input.text, taskId: task.id },
+        {
+          ...base,
+          id: task.id,
+          role: 'assistant',
+          text: '如何用一张图说明产品价值。',
+          taskId: task.id,
+        }
+      )
+      if (!conflict) return route.abort('connectionreset')
+    }
+    return send(
+      {
+        requestId: draftIds.step,
+        resourceId: draftIds.step,
+        messageId: draftIds.step,
+        taskId: task.id,
+        statusUrl: '/api/v1/tasks/' + task.id,
+        resourceUrl: '/api/v1/decks/' + deckId + '/messages',
+      },
+      202
+    )
+  })
+  await page.goto('/#/editor?deck=' + deckId)
+  const box = page.getByRole('textbox', { name: '给助手发消息' })
+  const button = (name: string) => page.getByRole('button', { name, exact: true })
+  await box.fill('不要发送这份草稿')
+  await page.evaluate((id) => {
+    const key = Object.keys(sessionStorage).find((key) => key.endsWith('deck/' + id))!
+    const snapshot = JSON.parse(sessionStorage.getItem(key)!)
+    snapshot.files = [{ assetId: id, filename: '新问题.txt' }]
+    sessionStorage.setItem(key, JSON.stringify(snapshot))
+  }, deckId)
+  await page.reload()
+  await expect(button('移除附件 新问题.txt')).toBeVisible()
+  return { attempts, requests, box, button }
+}
+
+test('文稿对话续写绑定中断回复，回执丢失后刷新仍保留下一问和附件', async ({ page }, info) => {
+  const { attempts, box, button } = await interruptedDeck(page)
+  await button('继续回答').click()
+  await expect(button('重新核对')).toBeVisible()
+  await page.reload()
+  await expect.poll(() => attempts.length).toBe(2)
+  await expect(page.getByText('如何用一张图说明产品价值。')).toBeVisible()
+  await expect(box).toHaveValue('不要发送这份草稿')
+  await expect(box).toBeEnabled()
+  await expect(button('移除附件 新问题.txt')).toBeVisible()
+  await expect(button('继续回答')).toHaveCount(0)
+  expect(new Set(attempts).size).toBe(1)
+  await page.screenshot({ animations: 'disabled', path: info.outputPath('editor-continued.png') })
+})
+
+test('文稿对话在续写冲突后回读，编辑重发不带走下一问的附件和授权', async ({ page }, info) => {
+  const { button, box, requests } = await interruptedDeck(page, true)
+  await page.getByRole('combobox', { name: '权限模式' }).selectOption({ label: '全部权限' })
+  await button('继续回答').focus()
+  await page.keyboard.press('Enter')
+  await expect(page.getByText(/未续写这段回答/)).toBeVisible()
+  await expect(page.getByText('各位来宾，下午好。')).toBeVisible()
+  await expect(button('继续回答')).toHaveCount(0)
+  await expect(box).toHaveValue('不要发送这份草稿')
+  await button('编辑并重发').last().focus()
+  await page.keyboard.press('Enter')
+  const edit = page.getByRole('textbox', { name: '编辑提问' })
+  await edit.fill('用一个问题作为开场白')
+  await edit.press('Enter')
+  await expect(page.getByText('如何用一张图说明产品价值。')).toBeVisible()
+  await expect(box).toHaveValue('不要发送这份草稿')
+  await expect(box).toBeEnabled()
+  await expect(button('移除附件 新问题.txt')).toBeVisible()
+  expect(requests).toHaveLength(2)
+  expect(requests[1]).toMatchObject({ text: '用一个问题作为开场白', attachmentIds: [] })
+  await page.screenshot({ animations: 'disabled', path: info.outputPath('editor-resend.png') })
+})
+
+async function queueInEditor(page: Page) {
+  await installWorkflowFixtures(page)
+  const { workspace, task } = draftFixture()
+  workspace.writeControl.mode = 'editable'
+  workspace.writeControl.generationTaskId = null
+  const deckId = workspace.deck.id
+  const base = { deckId, proposal: null, createdAt: draftNow }
+  const first = {
+    ...base,
+    taskId: task.id,
+    id: draftIds.slide,
+    role: 'user',
+    text: '怎么开场？',
+  } as const
+  const messages: Message[] = [first]
+  const next = crypto.randomUUID()
+  const requests: { input: MessageInput; previous?: string }[] = []
+  const state = {
+    phase: 'deck_conversation',
+    status: 'running' as Task['state'],
+    holdHistory: Promise.resolve(),
+  }
+  await page.route('**/api/v1/**', async (route) => {
+    const request = route.request()
+    const path = new URL(request.url()).pathname
+    const send = (json: unknown, status = 200) => route.fulfill(protocolResponse({ json, status }))
+    if (path.endsWith('/workspace')) return send(workspace)
+    if (path.endsWith('/tasks/' + task.id) || path.endsWith('/tasks/' + next)) {
+      const id = path.split('/').at(-1)!
+      const done = state.status === 'succeeded'
+      return send({
+        ...task,
+        id,
+        state: state.status,
+        waitReason: state.status === 'waiting' ? 'external_reconciliation' : null,
+        allowedActions: done ? [] : ['cancel'],
+        eventCursor: id + '-' + state.phase + '-' + state.status,
+        stepsUrl: '/api/v1/tasks/' + id + '/steps',
+        progress: {
+          phase: state.phase,
+          pageProgress: null,
+          completedUnits: done ? 1 : 0,
+          totalUnits: 1,
+          message: done ? '已完成' : '正在回复你的要求…',
+        },
+      } satisfies Task)
+    }
+    if (path.endsWith('/proposals'))
+      return send({ items: [], nextCursor: null, totalCount: 0, snapshotAt: draftNow })
+    if (!path.endsWith('/messages')) return route.fallback()
+    if (request.method() === 'GET') {
+      await state.holdHistory
+      return send({
+        items: messages,
+        nextCursor: null,
+        totalCount: messages.length,
+        snapshotAt: draftNow,
+      })
+    }
+    const input = request.postDataJSON() as MessageInput
+    requests.push({ input, previous: request.headers()['x-aippt-after-message'] })
+    const id = crypto.randomUUID()
+    messages.push(
+      { ...base, id, role: 'user', text: input.text, taskId: next },
+      {
+        ...base,
+        id: crypto.randomUUID(),
+        role: 'assistant',
+        text: '你上一次坐地铁是什么时候？',
+        taskId: next,
+      }
+    )
+    return send(
+      {
+        requestId: next,
+        resourceId: id,
+        messageId: id,
+        taskId: next,
+        statusUrl: '/api/v1/tasks/' + next,
+        resourceUrl: '/api/v1/decks/' + deckId + '/messages',
+      },
+      202
+    )
+  })
+  await page.goto('/#/editor?deck=' + deckId)
+  const box = page.getByRole('textbox', { name: '给助手发消息' })
+  const button = (name: string) => page.getByRole('button', { name, exact: true })
+  const draft = '用地铁举一个例子。'
+  await box.fill(draft)
+  await expect(button('排队发送')).toBeEnabled()
+  await box.press('Control+Enter')
+  await expect(button('取消排队')).toBeVisible()
+  await expect(box).not.toBeEditable()
+  return {
+    state,
+    box,
+    button,
+    requests,
+    draft,
+    finish: () => {
+      messages.push({
+        ...base,
+        id: draftIds.shape,
+        role: 'assistant',
+        text: '可以先问一个问题。',
+        taskId: task.id,
+      })
+      workspace.activeTaskIds = []
+      state.status = 'succeeded'
+    },
+  }
+}
+
+test('文稿问答排队等正文到达后携带上一问身份发送一次', async ({ page }, info) => {
+  const { state, box, button, requests, draft, finish } = await queueInEditor(page)
+  for (const [width, height] of [
+    [1440, 800],
+    [1440, 1000],
+    [1920, 1000],
+    [2560, 1000],
+  ]) {
+    await page.setViewportSize({ width, height })
+    await expect(box).toBeInViewport()
+    await expect(button('取消排队')).toBeInViewport()
+    await expect(button('立即补充')).toBeInViewport()
+    await page.screenshot({
+      animations: 'disabled',
+      path: info.outputPath(`editor-queue-${width}-${height}.png`),
+    })
+  }
+  let release!: () => void
+  state.holdHistory = new Promise<void>((resolve) => {
+    release = resolve
+  })
+  finish()
+  try {
+    await expect(button('立即补充')).toHaveCount(0)
+    await expect(button('取消排队')).toBeVisible()
+    expect(requests).toHaveLength(0)
+  } finally {
+    release()
+  }
+  await expect(page.getByText('可以先问一个问题。')).toBeVisible()
+  await expect(page.getByText('你上一次坐地铁是什么时候？')).toBeVisible()
+  await expect(box).toHaveValue('')
+  expect(requests).toMatchObject([
+    { previous: draftIds.slide, input: { text: draft, target: { scope: 'deck' } } },
+  ])
+})
+
+test('文稿问答转为改稿时取消排队并保留下一问', async ({ page }) => {
+  const { state, box, button, requests, draft } = await queueInEditor(page)
+  state.status = 'waiting'
+  await expect(page.getByText(/模型尚未返回完整结果，正在核对/).first()).toBeVisible()
+  await expect(button('取消排队')).toBeVisible()
+  state.status = 'running'
+  state.phase = 'slide_edit'
+  await expect(page.getByText('排队已取消，草稿已保留。')).toBeVisible()
+  await expect(button('排队发送')).toHaveCount(0)
+  await expect(box).toBeEditable()
+  await expect(box).toHaveValue(draft)
+  expect(requests).toHaveLength(0)
+})
+
 test('普通对话原位增长，终态回读失败后自动补齐回复', async ({ page }, info) => {
   test.setTimeout(90_000)
   await installWorkflowFixtures(page)
@@ -59,6 +363,7 @@ test('普通对话原位增长，终态回读失败后自动补齐回复', async
   let workspaces = 0
   const reply = '建议先明确听众，再组织内容。'
   const partial = '建议先明确听众'
+  task.createdAt = new Date().toISOString()
   await page.route('**/api/v1/**', async (route) => {
     const path = new URL(route.request().url()).pathname
     const send = (json: unknown, status = 200) => route.fulfill(protocolResponse({ json, status }))
@@ -75,7 +380,7 @@ test('普通对话原位增长，终态回读失败后自动补齐回复', async
         waitReason: null,
         allowedActions: done ? [] : ['cancel'],
         progress: {
-          phase: done ? 'succeeded' : phase === 1 ? 'tool_running' : 'responding',
+          phase: 'deck_conversation',
           pageProgress: null,
           completedUnits: done ? 1 : 0,
           totalUnits: 1,
@@ -136,8 +441,9 @@ test('普通对话原位增长，终态回读失败后自动补齐回复', async
   await expect(liveText).toBeVisible()
   const liveNode = await liveText.elementHandle()
   expect(workspaces).toBe(beforeStreaming)
-  const activity = history.getByText('2 次工具调用')
-  const search = history.getByText('已完成检索参考资料。')
+  const activity = history.locator('summary').filter({ hasText: '2 次工具调用' })
+  const search = history.locator('ol').getByText('已完成检索参考资料。')
+  await expect(activity.getByText('已完成检索参考资料。')).toBeVisible()
   await expect(activity).toBeVisible()
   await expect(search).toBeHidden()
   await activity.press('Enter')
@@ -653,7 +959,9 @@ test('确认方案后异步生成，提问、追问和调整都保留原任务',
     await page.setViewportSize({ width, height })
     await expect(choices.getByRole('button', { name: '稍后回答' })).toBeInViewport()
     await expect(confirm).toBeInViewport()
-    expect((await choices.boundingBox())!.height).toBeLessThanOrEqual(100)
+    expect((await choices.boundingBox())!.y + (await choices.boundingBox())!.height).toBeLessThan(
+      (await composer.boundingBox())!.y
+    )
     await expect(page.getByRole('group', { name: '任务进度' })).toHaveCount(0)
     await expect(composer).toBeInViewport()
     await page.screenshot({ path: info.outputPath(`decision-options-${width}-${height}.png`) })
@@ -754,11 +1062,15 @@ test('确认方案后异步生成，提问、追问和调整都保留原任务',
   const continueEditing = page.getByRole('button', { name: '继续修改第 1 页' })
   await expect(continueEditing).toBeVisible()
   await continueEditing.click()
-  await expect(composer).toHaveValue('请帮我继续优化第 1 页。')
+  // 快捷操作应保留未发送的内容，重复点击也只加入一次提示。
+  const pageDraft = '请帮我继续优化第 1 页。\n下一条尚未发送'
+  await expect(composer).toHaveValue(pageDraft)
   await expect(page.getByRole('button', { name: '当前第 1 页' })).toHaveAttribute(
     'aria-pressed',
     'true'
   )
+  await continueEditing.click()
+  await expect(composer).toHaveValue(pageDraft)
   await expect(composer).toBeFocused()
   await page.screenshot({ path: info.outputPath('completed-task-follow-up-edit.png') })
   for (const [width, height] of [
@@ -1399,6 +1711,23 @@ async function installWorkflowFixtures(
     const method = route.request().method()
     const path = reqUrl.pathname.replace('/api/v1', '')
     const wsHeader = route.request().headers()['x-workspace-id'] ?? null
+    if (path === '/agent/capabilities')
+      return route.fulfill(
+        protocolResponse({
+          json: {
+            tools: [
+              {
+                id: 'presentation',
+                label: '演示文稿',
+                description: '制作和编辑幻灯片',
+                defaultEnabled: true,
+                skill: 'ppt-master',
+              },
+            ],
+            models: [{ id: draftIds.slide, provider: '本地测试', name: '对话模型' }],
+          },
+        })
+      )
 
     const rejectInvalid = (message: string) =>
       route.fulfill(
@@ -4851,6 +5180,13 @@ test('页面候选上传中断后可重试同一预览和上传请求', async ({
       keys.push(req.headers()['idempotency-key']!)
       if (keys.length === 1)
         return route.fulfill(
+          protocolResponse({
+            status: 409,
+            json: { code: 'AI_EXECUTION_REVOKED', message: '原任务正在重新排队' },
+          })
+        )
+      if (keys.length === 2)
+        return route.fulfill(
           protocolResponse({ status: 503, json: { code: 'BUSY', message: '暂时无法上传页面预览' } })
         )
     }
@@ -4877,6 +5213,6 @@ test('页面候选上传中断后可重试同一预览和上传请求', async ({
   await page.screenshot({ path: info.outputPath('candidate-retry.png') })
   await retry.click()
   await expect(page.getByText('页面已自动写入演示画布')).toBeVisible({ timeout: 10000 })
-  expect(keys).toHaveLength(2)
-  expect(keys[0]).toBe(keys[1])
+  expect(keys).toHaveLength(3)
+  expect(new Set(keys).size).toBe(1)
 })

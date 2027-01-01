@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { Task } from '@aippt/protocol/types'
-import { agentTaskCompletion, isGenerationTask } from './agent-task-completion'
+import { agentTaskCompletion, isConversationReply, isGenerationTask } from './agent-task-completion'
 
 const task = {
   state: 'succeeded',
@@ -15,6 +15,21 @@ const task = {
 } satisfies Pick<Task, 'state' | 'error' | 'progress'>
 
 describe('Agent 任务结束反馈', () => {
+  it('通用和文稿问答均可排队，进入页面制作后不能按普通回复处理', () => {
+    const pageProgress = {
+      plannedPages: 1,
+      draftPages: 0,
+      adoptedPages: 0,
+      failedPages: 0,
+      awaitingConversionPages: 0,
+    }
+    for (const phase of ['conversation', 'deck_conversation']) {
+      const progress = { ...task.progress, phase }
+      expect(isConversationReply({ progress })).toBe(true)
+      expect(isConversationReply({ progress: { ...progress, pageProgress } })).toBe(false)
+    }
+  })
+
   it('普通对话完成时不会报告 PPT 已生成', () => {
     expect(isGenerationTask(task)).toBe(false)
     expect(agentTaskCompletion(task, false)).toEqual({
@@ -26,6 +41,7 @@ describe('Agent 任务结束反馈', () => {
   it('已确认的任务在第一页交付前也能识别，但不报告已写入', () => {
     const generation = { ...task, progress: { ...task.progress, phase: 'slide_generation' } }
     expect(isGenerationTask(generation)).toBe(true)
+    expect(isConversationReply(generation)).toBe(false)
     expect(agentTaskCompletion(generation, false).heading).toBe('画布无变化')
     expect(agentTaskCompletion({ ...generation, state: 'cancelled' }, false).heading).toBe(
       '生成已停止'
@@ -48,6 +64,7 @@ describe('Agent 任务结束反馈', () => {
       },
     }
     expect(isGenerationTask(edit)).toBe(false)
+    expect(isConversationReply(edit)).toBe(false)
     expect(agentTaskCompletion(edit, false).heading).toBe('修改请求已处理')
   })
 

@@ -5,7 +5,7 @@ import { formatDateTime } from '../shared/format'
 
 export const featureNames: Record<NonNullable<AiCallLog['featureKey']>, string> = {
   get conversation() {
-    return translate('创作 Agent')
+    return translate('对话 Agent')
   },
   get outline() {
     return translate('大纲规划')

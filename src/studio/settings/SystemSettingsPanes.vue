@@ -419,22 +419,24 @@
       >
         <div>
           <h2 class="workspace-section-title">
-            {{ isEn ? 'AI Quotas & Web Search Policy' : 'Agent 上下文配额与联网检索凭证' }}
+            {{ policyHeading }}
           </h2>
           <p class="mt-0.5 text-[12px] text-muted-foreground">
-            {{
-              isEn
-                ? 'Control request token ceilings, repair rounds, and Brave web search credentials.'
-                : '统一管控单轮上下文预算、版面自动修复上限及外部网页检索凭证。'
-            }}
+            {{ policySummary }}
           </p>
         </div>
-        <Button size="sm" :disabled="saving || !agentPolicy" @click="saveAgentPolicy()">
+        <Button
+          v-if="platformManage"
+          size="sm"
+          :disabled="saving || !agentPolicy"
+          @click="saveAgentPolicy()"
+        >
           {{ saving ? (isEn ? 'Saving…' : '保存中…') : isEn ? 'Save Quotas' : '保存配额' }}
         </Button>
       </div>
 
-      <div class="px-6 pb-6 space-y-4">
+      <div class="px-6 py-4 space-y-4">
+        <WebSearchSettings v-if="runtimeRead" :key="session.me?.user.id" />
         <Alert v-if="errorMsg" tone="error" class="my-0">{{ errorMsg }}</Alert>
         <Alert v-if="noticeMsg" tone="info" class="my-0">{{ noticeMsg }}</Alert>
 
@@ -559,58 +561,6 @@
             />
           </div>
         </div>
-
-        <!-- Brave Web Search Credential Card -->
-        <div
-          v-spotlight
-          class="rounded-2xl border border-border bg-card p-4 space-y-3 shadow-[var(--shadow-xs)]"
-        >
-          <div class="flex items-center justify-between gap-2">
-            <div>
-              <div class="flex items-center gap-2">
-                <span class="text-[13.5px] font-semibold text-foreground"> Brave Search API </span>
-                <CapabilityBadge :tone="braveCred?.configured ? 'emerald' : 'zinc'" dot>
-                  {{
-                    braveCred?.configured
-                      ? braveCred.hint || (isEn ? 'Configured' : '已配置')
-                      : isEn
-                        ? 'Not configured'
-                        : '未配置'
-                  }}
-                </CapabilityBadge>
-              </div>
-              <div class="text-[11.5px] text-muted-foreground">
-                {{
-                  isEn
-                    ? 'Used for optional live web fact & image retrieval.'
-                    : '用于知识库检索测试与创作来源策略中的网页事实查询'
-                }}
-              </div>
-            </div>
-
-            <Switch
-              :model-value="braveEnabled"
-              :aria-label="isEn ? 'Enable Brave Search' : '启用 Brave Search'"
-              :disabled="saving"
-              @update:model-value="braveEnabled = $event"
-            />
-          </div>
-
-          <form class="flex items-center gap-2" @submit.prevent="saveBraveCredential">
-            <Input
-              v-model="braveKeyDraft"
-              :aria-label="isEn ? 'Brave Search API key' : 'Brave Search API 密钥'"
-              type="password"
-              size="sm"
-              show-password
-              autocomplete="new-password"
-              :placeholder="isEn ? 'Paste Brave Search API key…' : '粘贴 Brave Search API 密钥…'"
-            />
-            <Button size="sm" variant="outline" type="submit" :disabled="saving">
-              {{ isEn ? 'Save' : '保存凭证' }}
-            </Button>
-          </form>
-        </div>
       </div>
     </template>
   </div>
@@ -628,14 +578,14 @@ import type {
   MembershipList,
   Role,
   RoleList,
-  SearchCredential,
   SessionRevocationResult,
   Workspace,
 } from '@aippt/protocol/types'
 import Alert from '@/components/ui/Alert.vue'
 import Button from '@/components/ui/Button.vue'
 import Input from '@/components/ui/Input.vue'
-import Switch from '@/components/ui/Switch.vue'
+import WebSearchSettings from './WebSearchSettings.vue'
+import { usePlatformAccess } from '@/modules/settings/access'
 import { useLocale } from '@/modules/i18n'
 import { useSession } from '@/modules/identity/session'
 import { api } from '@/modules/shared/api'
@@ -650,9 +600,26 @@ const props = defineProps<{
 }>()
 
 const session = useSession()
+const { platformManage, runtimeRead, runtimeManage } = usePlatformAccess()
 const { isDark, setTheme } = useTheme()
 const { locale, setLocale } = useLocale()
 const isEn = computed(() => locale.value === 'en-US')
+const policyHeading = computed(() => {
+  if (!platformManage.value) return isEn.value ? 'Web search settings' : '联网搜索设置'
+  if (!runtimeRead.value) return isEn.value ? 'Agent quotas' : 'Agent 配额'
+  return isEn.value ? 'Agent quotas and web search' : 'Agent 配额与联网搜索'
+})
+const policySummary = computed(() => {
+  if (platformManage.value)
+    return isEn.value
+      ? 'Set the context budget and the maximum number of layout repairs.'
+      : '设置单轮上下文预算和版面自动修复次数上限。'
+  if (runtimeManage.value)
+    return isEn.value
+      ? 'Manage the search provider and its API key.'
+      : '管理搜索服务的开关和 API 密钥。'
+  return isEn.value ? 'View the current search provider status.' : '查看搜索服务的配置状态。'
+})
 
 const saving = ref(false)
 const errorMsg = ref('')
@@ -672,7 +639,6 @@ const members = ref<Membership[]>([])
 const candidates = ref<MemberCandidate[]>([])
 const assignableRoles = ref<Role[]>([])
 
-// Agent Policy & Brave Search
 const agentPolicy = ref<AgentPolicy | null>(null)
 const agentEtag = ref<string | null>(null)
 const agentDraft = reactive({
@@ -681,10 +647,6 @@ const agentDraft = reactive({
   taskMaxModelRequests: 24,
   qualityRepairLimit: 2,
 })
-const braveCred = ref<SearchCredential | null>(null)
-const braveEtag = ref<string | null>(null)
-const braveEnabled = ref(false)
-const braveKeyDraft = ref('')
 
 const reservedPercent = computed(() => {
   const total = Math.max(1000, agentDraft.contextMaxInputTokens)
@@ -873,31 +835,24 @@ async function removeTeamMember(member: Membership) {
 }
 
 async function loadAgentPolicy() {
+  if (!platformManage.value) return
   try {
-    const [res, braveRes] = await Promise.all([
-      api.request<AgentPolicy>('/agent/policy', { schema: 'AgentPolicy' }).catch(() => null),
-      api
-        .request<SearchCredential>('/search/providers/brave', { schema: 'SearchCredential' })
-        .catch(() => null),
-    ])
-    if (res) {
-      agentPolicy.value = res.data
-      agentEtag.value = res.etag
-      agentDraft.contextMaxInputTokens = res.data.values.contextMaxInputTokens
-      agentDraft.reservedOutputTokens = res.data.values.reservedOutputTokens
-      agentDraft.taskMaxModelRequests = res.data.values.taskMaxModelRequests
-      agentDraft.qualityRepairLimit = res.data.values.qualityRepairLimit
-    }
-    if (braveRes) {
-      braveCred.value = braveRes.data
-      braveEtag.value = braveRes.etag
-      braveEnabled.value = braveRes.data.enabled
-    }
-  } catch {
-    // 非平台管理员可能无读取权限
+    const res = await api.request<AgentPolicy>('/agent/policy', { schema: 'AgentPolicy' })
+    agentPolicy.value = res.data
+    agentEtag.value = res.etag
+    agentDraft.contextMaxInputTokens = res.data.values.contextMaxInputTokens
+    agentDraft.reservedOutputTokens = res.data.values.reservedOutputTokens
+    agentDraft.taskMaxModelRequests = res.data.values.taskMaxModelRequests
+    agentDraft.qualityRepairLimit = res.data.values.qualityRepairLimit
+  } catch (error) {
+    errorMsg.value =
+      error instanceof Error
+        ? error.message
+        : isEn.value
+          ? 'Could not load quotas.'
+          : '无法读取配额。'
   }
 }
-
 async function saveAgentPolicy() {
   if (!agentPolicy.value) return
   saving.value = true
@@ -916,34 +871,6 @@ async function saveAgentPolicy() {
     noticeMsg.value = isEn.value ? 'Agent policy saved.' : 'Agent 配额已保存'
   } catch (failure) {
     errorMsg.value = failure instanceof Error ? failure.message : '保存配额失败'
-  } finally {
-    saving.value = false
-  }
-}
-
-async function saveBraveCredential() {
-  saving.value = true
-  errorMsg.value = ''
-  noticeMsg.value = ''
-  try {
-    const fresh = await api.request<SearchCredential>('/search/providers/brave', {
-      schema: 'SearchCredential',
-    })
-    const res = await api.request<SearchCredential>('/search/providers/brave', {
-      method: 'PATCH',
-      etag: fresh.etag ?? braveEtag.value ?? undefined,
-      schema: 'SearchCredential',
-      body: {
-        enabled: braveEnabled.value,
-        ...(braveKeyDraft.value.trim() ? { apiKey: braveKeyDraft.value.trim() } : {}),
-      },
-    })
-    braveCred.value = res.data
-    braveEtag.value = res.etag
-    braveKeyDraft.value = ''
-    noticeMsg.value = isEn.value ? 'Search credential saved.' : '网页检索凭证已更新'
-  } catch (failure) {
-    errorMsg.value = failure instanceof Error ? failure.message : '保存网页检索凭证失败'
   } finally {
     saving.value = false
   }

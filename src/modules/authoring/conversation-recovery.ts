@@ -7,6 +7,9 @@ import type { PendingProposal } from './use-proposal-application'
 
 /** 结果尚未确认的消息；核对完成前保留原幂等键、正文、目标与基准。 */
 export interface PendingMessage {
+  afterMessageId?: string
+  continueFrom?: string
+  retryQuestion?: boolean
   fullAccess?: boolean
   key: string
   body: MessageInput
@@ -76,7 +79,20 @@ export function conversationRecovery(ownerId: string | undefined, deckId: string
         pendingProposal: null,
         templateSelection: saved?.templateSelection ?? null,
       }
-      if (saved?.pending && !publicValidator.check('MessageInput', saved.pending.body).length)
+      if (
+        saved?.pending &&
+        (saved.pending.continueFrom === undefined ||
+          (isUuid(saved.pending.continueFrom) &&
+            !saved.pending.afterMessageId &&
+            !saved.pending.answer &&
+            !saved.pending.body?.respondsToDecisionId &&
+            !saved.pending.retryQuestion)) &&
+        (saved.pending.afterMessageId === undefined ||
+          (isUuid(saved.pending.afterMessageId) &&
+            !saved.pending.answer &&
+            !saved.pending.body?.respondsToDecisionId)) &&
+        !publicValidator.check('MessageInput', saved.pending.body).length
+      )
         record.pending = saved.pending
       if (saved?.taskWorkspaceId === null || isUuid(saved?.taskWorkspaceId))
         record.taskWorkspaceId = saved.taskWorkspaceId

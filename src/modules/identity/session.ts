@@ -1,3 +1,4 @@
+import { clearChatRecovery } from '../conversations/recovery'
 import { translate } from '../shared/messages'
 import { defineStore } from 'pinia'
 import { ref } from 'vue'
@@ -164,7 +165,10 @@ export const useSession = defineStore('product-session', () => {
         await api.request<LoginRedirect>('/auth/login-requests', {
           method: 'POST',
           schema: 'LoginRedirect',
-          body: { returnPath: '/', loginCsrfToken: context.loginCsrfToken },
+          body: {
+            returnPath: window.location.hash === '#/chat' ? '/#/chat' : '/',
+            loginCsrfToken: context.loginCsrfToken,
+          },
         })
       ).data
       window.location.assign(redirect.redirectUrl)
@@ -266,6 +270,7 @@ export const useSession = defineStore('product-session', () => {
         import('../knowledge/source-upload-recovery').then(({ clearSourceUploads }) =>
           clearSourceUploads(ownerId)
         ),
+        Promise.resolve().then(() => clearChatRecovery(ownerId)),
         import('../authoring/authoring-recovery').then(({ clearAuthoringRecovery }) =>
           clearAuthoringRecovery(ownerId)
         ),

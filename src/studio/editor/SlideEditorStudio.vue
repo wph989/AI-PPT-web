@@ -1,211 +1,30 @@
 <template>
   <div class="flex h-dvh w-full flex-col overflow-hidden bg-background">
-    <header
-      class="flex h-12 shrink-0 items-center justify-between gap-3 border-b border-border bg-card px-3.5 select-none"
-      :inert="screening || undefined"
-    >
-      <div class="flex min-w-0 items-center gap-2">
-        <button
-          type="button"
-          class="inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-lg px-2.5 text-[12.5px] font-medium text-muted-foreground transition-all hover:bg-white/80 hover:text-foreground active:scale-95 dark:hover:bg-white/[0.08]"
-          :disabled="replacingCanvas || importingCloud"
-          @click="handleBackHome()"
-        >
-          <ArrowLeft class="size-3.5" aria-hidden="true" />
-          <span>{{ isEn ? 'Studio' : '返回主页' }}</span>
-        </button>
-
-        <span aria-hidden="true" class="text-border-strong">/</span>
-        <form v-if="editingTitle" class="flex items-center gap-1.5" @submit.prevent="commitTitle()">
-          <input
-            v-model="titleDraft"
-            autofocus
-            maxlength="160"
-            class="h-7 w-64 rounded-lg border border-blue-600 bg-card px-2.5 text-[13px] font-medium text-foreground outline-none"
-            @blur="commitTitle()"
-            @keydown.esc.prevent="editingTitle = false"
-          />
-        </form>
-        <button
-          v-else
-          type="button"
-          class="group inline-flex min-w-0 cursor-pointer items-center gap-1.5 rounded-lg px-2 py-1 text-left transition-colors hover:bg-white/70 dark:hover:bg-white/[0.06]"
-          :title="isEn ? 'Click to rename' : '点击重命名文稿'"
-          :disabled="!pptistDoc || replacingCanvas"
-          @click="startEditTitle()"
-        >
-          <span
-            class="min-w-0 max-w-80 truncate text-sm font-semibold text-foreground"
-            :title="activeTitle"
-          >
-            {{ activeTitle }}
-          </span>
-          <Pencil
-            class="size-3 shrink-0 text-muted-foreground opacity-60 transition-opacity group-hover:opacity-100 group-focus-visible:opacity-100"
-          />
-        </button>
-
-        <CapabilityBadge v-if="pptistDoc" :tone="store.state.localDeck ? 'amber' : 'teal'" dot>
-          {{
-            store.state.localDeck
-              ? isEn
-                ? `Local canvas · ${store.state.localDeck.document.slides.length} ${store.state.localDeck.document.slides.length === 1 ? 'slide' : 'slides'}`
-                : `本地画布 · ${store.state.localDeck.document.slides.length} 页`
-              : syncingCanvas
-                ? isEn
-                  ? 'Syncing…'
-                  : '正在同步…'
-                : isEn
-                  ? `Cloud · v${contentRevision}`
-                  : `云端同步 · v${contentRevision}`
-          }}
-        </CapabilityBadge>
-
-        <span
-          v-if="localImportError"
-          class="max-w-[360px] truncate text-[11.5px] font-medium text-destructive"
-          :title="localImportError"
-        >
-          {{ localImportError }}
-        </span>
-        <button
-          v-else-if="activeAgentTask && !isTaskFinished(activeAgentTask) && !copilotOpen"
-          type="button"
-          class="hidden min-h-7 cursor-pointer items-center gap-1.5 rounded-md px-2 text-[11.5px] font-medium text-blue-800 hover:bg-white/70 lg:inline-flex dark:text-blue-200 dark:hover:bg-white/[0.06]"
-          @click="openConversationTab()"
-        >
-          <RefreshCw
-            v-if="activeAgentTask.state === 'running' || activeAgentTask.state === 'queued'"
-            class="size-3 motion-safe:animate-spin"
-            aria-hidden="true"
-          />
-          {{
-            activeAgentTask.waitReason === 'user_decision'
-              ? isEn
-                ? 'Review plan · Open chat'
-                : '等你确认方案 · 查看对话'
-              : !generating
-                ? isEn
-                  ? 'Open chat'
-                  : '查看对话进度'
-                : activeAgentTask.state === 'paused'
-                  ? isEn
-                    ? 'PPT paused · View progress'
-                    : 'PPT 已暂停 · 查看进度'
-                  : activeAgentTask.state === 'pausing'
-                    ? isEn
-                      ? 'Pausing PPT · View progress'
-                      : 'PPT 正在暂停 · 查看进度'
-                    : activeAgentTask.state === 'cancelling'
-                      ? isEn
-                        ? 'Stopping PPT · View progress'
-                        : 'PPT 正在停止 · 查看进度'
-                      : activeAgentTask.state === 'queued'
-                        ? isEn
-                          ? 'PPT queued · View progress'
-                          : 'PPT 排队中 · 查看进度'
-                        : isEn
-                          ? 'PPT generating · View progress'
-                          : 'PPT 正在生成 · 查看进度'
-          }}
-        </button>
-        <span
-          v-else-if="statusBanner"
-          class="hidden text-[11.5px] text-blue-700 lg:inline dark:text-blue-300"
-        >
-          {{ statusBanner }}
-        </span>
-      </div>
-
-      <div class="flex items-center gap-1.5">
-        <button
-          type="button"
-          :aria-label="toggleLabel"
-          :title="toggleLabel"
-          class="inline-flex size-8 cursor-pointer items-center justify-center rounded-lg border border-border bg-card/85 text-muted-foreground transition-all hover:border-blue-600/40 hover:text-foreground active:scale-95"
-          @click="toggleTheme($event)"
-        >
-          <Sun v-if="isDark" class="size-3.5 text-amber-400" />
-          <Moon v-else class="size-3.5 text-blue-700" />
-        </button>
-
-        <Button
-          ref="presentButton"
-          variant="outline"
-          size="sm"
-          class="h-8 text-[12px]"
-          :disabled="!pptistDoc || !hasSlides || importingCloud || replacingCanvas"
-          @click="startSlideshow()"
-        >
-          <Play class="size-3.5 text-blue-600 dark:text-blue-400" />
-          {{ isEn ? 'Present' : '全屏放映' }}
-        </Button>
-
-        <Button
-          v-if="store.state.localDeck"
-          variant="outline"
-          size="sm"
-          class="h-8 text-[12px]"
-          :disabled="importingCloud || !pptistDoc"
-          @click="saveImportedPptxToCloud()"
-        >
-          <CloudUpload class="size-3.5 text-blue-600 dark:text-blue-400" />
-          {{
-            importingCloud
-              ? isEn
-                ? 'Syncing…'
-                : '同步云端中…'
-              : isEn
-                ? 'Sync to Cloud'
-                : '同步为云端文稿'
-          }}
-        </Button>
-
-        <Button
-          variant="outline"
-          size="sm"
-          class="h-8 text-[12px]"
-          :disabled="
-            exporting || importingCloud || !pptistDoc || replacingCanvas || !!exportPermission
-          "
-          :title="exportPermission || undefined"
-          :aria-description="exportPermission || undefined"
-          :class="{ 'disabled:pointer-events-auto disabled:cursor-not-allowed': exportPermission }"
-          @click="triggerPptxExport()"
-        >
-          <Download class="size-3.5 text-emerald-600 dark:text-emerald-400" />
-          {{ exporting ? (isEn ? 'Exporting…' : '导出中…') : isEn ? 'Export PPTX' : '导出 PPTX' }}
-        </Button>
-
-        <button
-          type="button"
-          :class="[
-            'inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-lg px-2.5 text-[12px] font-medium transition-all active:scale-96',
-            copilotOpen && rightMode === 'design'
-              ? 'border border-blue-600/45 bg-blue-500/12 text-blue-800 font-semibold dark:text-blue-200'
-              : 'border border-border bg-card text-foreground hover:border-blue-600/40',
-          ]"
-          @click="toggleRightMode('design')"
-        >
-          <Palette class="size-3.5 text-sky-600 dark:text-sky-400" />
-          <span>{{ isEn ? 'Design' : '版式属性' }}</span>
-        </button>
-
-        <button
-          type="button"
-          :class="[
-            'inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-lg px-3 text-[12px] font-semibold transition-all active:scale-96',
-            copilotOpen && rightMode === 'ai'
-              ? 'btn-aurora'
-              : 'border border-border bg-card text-foreground hover:border-blue-600/40',
-          ]"
-          @click="toggleRightMode('ai')"
-        >
-          <Sparkles class="size-3.5" />
-          <span>{{ isEn ? 'AI Studio' : 'AI 协作台' }}</span>
-        </button>
-      </div>
-    </header>
+    <EditorHeader
+      v-show="!expandedChat"
+      :key="store.state.deckId ?? 'local'"
+      :is-en="isEn"
+      :active-title="activeTitle"
+      :content-revision="contentRevision"
+      :ready="!!pptistDoc"
+      :syncing-canvas="syncingCanvas"
+      :importing-cloud="importingCloud"
+      :replacing-canvas="replacingCanvas"
+      :exporting="exporting"
+      :export-permission="exportPermission"
+      :local-import-error="localImportError"
+      :status-banner="statusBanner"
+      :active-agent-task="activeAgentTask"
+      :generating="generating"
+      :copilot-open="copilotOpen"
+      :right-mode="rightMode"
+      @back="handleBackHome"
+      @rename="commitTitle"
+      @open-conversation="openConversationTab"
+      @save-imported="saveImportedPptxToCloud"
+      @export-pptx="triggerPptxExport"
+      @toggle-mode="toggleRightMode"
+    />
 
     <div
       v-if="actionError"
@@ -218,8 +37,13 @@
       }}</Button>
     </div>
 
-    <div class="flex min-h-0 flex-1 overflow-hidden">
-      <div class="relative min-w-0 flex-1 overflow-hidden">
+    <div class="relative flex min-h-0 flex-1 overflow-hidden">
+      <!-- 保持画布挂载和可测量，收起时仍能在原文稿中完成候选页转换。 -->
+      <div
+        class="min-w-0 flex-1 overflow-hidden"
+        :class="expandedChat ? 'invisible absolute inset-0' : 'relative'"
+        :inert="expandedChat || undefined"
+      >
         <div
           v-if="loadingWorkspace"
           class="stage-dot-grid flex h-full flex-col items-center justify-center gap-2.5 text-[13px] text-muted-foreground"
@@ -245,7 +69,7 @@
           :key="canvasEpoch"
           :document="pptistDoc"
           :initial-slide-id="initialSlideId"
-          :disabled="importingCloud || replacingCanvas || isCanvasReadOnly"
+          :disabled="expandedChat || importingCloud || replacingCanvas || isCanvasReadOnly"
           :local="!!store.state.localDeck"
           toolbar-target="#studio-pptist-inspector"
           @save="
@@ -259,13 +83,14 @@
 
       <aside
         v-show="copilotOpen && !!pptistDoc"
-        class="flex w-[clamp(388px,30vw,510px)] shrink-0 flex-col border-l border-border bg-card"
+        class="flex min-w-0 shrink-0 flex-col bg-card"
+        :class="expandedChat ? 'w-full' : 'w-[clamp(400px,32vw,560px)] border-l border-border'"
         :aria-label="isEn ? 'Editing side panel' : '编辑侧栏'"
         :inert="screening || undefined"
       >
-        <div class="border-b border-border px-3 pt-3 pb-2 space-y-2">
+        <div v-if="!expandedChat" class="border-b border-border px-3 pt-3 pb-2 space-y-2">
           <div class="flex items-center justify-between gap-2">
-            <div class="px-1 text-[12.5px] font-semibold text-foreground">
+            <div class="mr-auto px-1 text-[12.5px] font-semibold text-foreground">
               {{
                 rightMode === 'ai'
                   ? isEn
@@ -276,6 +101,25 @@
                     : '版式与元素'
               }}
             </div>
+            <button
+              v-if="canFind"
+              type="button"
+              class="inline-flex size-7 cursor-pointer items-center justify-center rounded-md text-muted-foreground hover:bg-secondary hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring"
+              aria-keyshortcuts="Control+Shift+F"
+              :aria-label="isEn ? 'Find in chat' : '在对话中查找'"
+              :title="isEn ? 'Find in chat (Ctrl+Shift+F)' : '在对话中查找（Ctrl+Shift+F）'"
+              @click="conversation?.find()"
+            >
+              <Search class="size-4" aria-hidden="true" />
+            </button>
+            <button
+              v-if="store.state.deckId && rightMode === 'ai' && drawerTab === 'copilot'"
+              type="button"
+              class="inline-flex h-7 cursor-pointer items-center gap-1 rounded-md px-2 text-xs text-muted-foreground hover:bg-secondary hover:text-foreground"
+              @click="expandConversation"
+            >
+              <Maximize2 class="size-3.5" />{{ isEn ? 'Expand chat' : '展开对话' }}
+            </button>
             <button
               type="button"
               :aria-label="isEn ? 'Close AI Studio' : '收起协作面板'"
@@ -409,7 +253,12 @@
         />
 
         <div v-show="rightMode === 'ai'" class="flex min-h-0 flex-1 flex-col">
-          <Alert v-if="drawerError" tone="error" class="mx-3 mt-2.5 mb-0">{{ drawerError }}</Alert>
+          <Alert
+            v-if="drawerError && drawerTab !== 'copilot'"
+            tone="error"
+            class="mx-3 mt-2.5 mb-0"
+            >{{ drawerError }}</Alert
+          >
           <Alert v-else-if="conversationError" tone="error" class="mx-3 mt-2.5 mb-0">{{
             conversationError
           }}</Alert>
@@ -429,86 +278,110 @@
             }}
           </div>
 
-          <AgentConversation
+          <ChatFrame
+            ref="chatFrame"
             v-show="drawerTab === 'copilot'"
-            v-model:draft="chatDraft"
-            v-model:scope="targetScope"
-            v-model:full-access="fullAccess"
-            :visible="conversationVisible"
-            :messages="displayedMessages"
-            :decisions="pendingDecisions"
-            :task="activeAgentTask"
-            :replies="replyTasks"
-            :awaiting-snapshot="awaitingReply"
-            :interrupted="interruptedTasks"
-            :stopped-reply="lastStoppedReply"
-            :sending="sending"
-            :outgoing="outgoing || pendingMessage?.body.text || ''"
-            :pending="!!pendingMessage"
-            :failed-draft="failedDrafts[0]"
-            :controlling="controllingTasks"
-            :disabled="importingCloud || replacingCanvas"
-            :page="slidesStore.slideIndex + 1"
-            @send="sendCopilotMessage"
-            @retry="retryMessage"
-            @restore-draft="restoreFailedDraft"
-            @control="controlTrackedTask"
+            :embedded="!expandedChat"
+            :deck-title="activeTitle"
+            :can-find="canFind"
+            @find="conversation?.find()"
+            :project="store.state.chatId ? store.state.projectId : null"
+            @memory="conversation?.memory()"
+            @new-chat="store.openChat(null, $event)"
+            @changed="store.state.projectId = $event.projectId"
           >
-            <div id="conversation-draft-preview" />
-            <div
-              v-for="prop in actionableProposals"
-              :key="prop.id"
-              class="rounded-2xl border border-blue-600/30 bg-card p-3 space-y-2 shadow-2xs text-[12px]"
+            <template #actions>
+              <Button size="sm" variant="outline" class="shrink-0 rounded-full" @click="showCanvas">
+                <Presentation class="size-4" />{{ isEn ? 'Open canvas' : '打开画布' }}
+              </Button>
+            </template>
+            <AgentConversation
+              ref="conversation"
+              :expanded="expandedChat"
+              v-show="drawerTab === 'copilot'"
+              v-model:draft="chatDraft"
+              v-model:options="agentOptions"
+              v-model:files="chatFiles"
+              :target="store.state.deckId ? { deckId: store.state.deckId } : {}"
+              v-model:scope="targetScope"
+              v-model:full-access="fullAccess"
+              :visible="conversationVisible"
+              :messages="displayedMessages"
+              :location="canFind && !loadingWorkspace ? store.searchLocation.value : undefined"
+              @located="store.state.chatSearch = null"
+              :earlier="earlier"
+              :decisions="pendingDecisions"
+              :task="activeAgentTask"
+              :replies="replyTasks"
+              :awaiting-snapshot="awaitingReply"
+              :interrupted="interruptedTasks"
+              :offline="chatOffline"
+              :stopped-reply="lastStoppedReply"
+              :follow-up="followUp"
+              :sending="sending"
+              :outgoing="outgoing || pendingMessage?.body.text || ''"
+              :pending="!!pendingMessage"
+              :failed-draft="failedDrafts[0]"
+              :controlling="controllingTasks"
+              :disabled="loadingWorkspace || importingCloud || replacingCanvas"
+              :page="slidesStore.slideIndex + 1"
+              :slide-id="slidesStore.slides[slidesStore.slideIndex]?.id"
+              @send="sendCopilotMessage"
+              @branch="
+                (question, text) => sendCopilotMessage(undefined, { retry: { ...question, text } })
+              "
+              @send-next="sendCopilotMessage(undefined, { afterMessageId: $event })"
+              @resume="sendCopilotMessage(undefined, { continuation: $event })"
+              @retry="retryMessage"
+              @restore-draft="restoreFailedDraft"
+              @control="controlTrackedTask"
             >
-              <div class="flex items-center justify-between gap-2">
-                <span class="font-semibold text-foreground">
-                  {{ prop.summary || (isEn ? 'AI Slide Edit Proposal' : 'AI 修改提案待确认') }}
-                </span>
-                <CapabilityBadge tone="amber">
-                  {{
-                    workspaceSnap?.writeControl.mode === 'generating'
-                      ? isEn
-                        ? 'Apply after generation'
-                        : '生成结束后可应用'
-                      : isEn
-                        ? 'Confirm'
-                        : '待应用'
-                  }}
-                </CapabilityBadge>
-              </div>
-              <div class="flex items-center justify-end gap-1.5 pt-0.5">
+              <div id="conversation-draft-preview" />
+              <template #artifact="{ message }">
+                <PresentationPreview
+                  v-if="expandedChat && message.id === presentationReplyId"
+                  :key="message.id"
+                  :slides="slidesStore.slides"
+                  :title="activeTitle"
+                  :is-en="isEn"
+                  @open="openPreviewSlide"
+                />
+              </template>
+              <EditProposals
+                :items="actionableProposals"
+                :is-en="isEn"
+                :generating="workspaceSnap?.writeControl.mode === 'generating'"
+                :locked="replacingCanvas || sending || publishing"
+                :readonly="isCanvasReadOnly"
+                :pending-id="pendingProposal?.messageId"
+                :busy-id="proposalBusyId"
+                @dismiss="dismissProposalItem"
+                @apply="applyProposalItem"
+              />
+              <div
+                v-if="drawerError && drawerTab === 'copilot'"
+                role="alert"
+                class="my-2 flex items-center gap-3 rounded-xl bg-secondary/70 px-3 py-2.5 text-sm leading-6"
+              >
+                <span class="min-w-0 flex-1 [overflow-wrap:anywhere]">{{ drawerError }}</span>
+                <Button
+                  v-if="failedQuestion && !sending && !pendingMessage"
+                  size="xs"
+                  variant="outline"
+                  class="shrink-0"
+                  @click="resumeFailedTurn"
+                  >{{ isEn ? 'Try again' : '重试' }}</Button
+                >
                 <Button
                   size="xs"
                   variant="ghost"
-                  :disabled="replacingCanvas || sending || publishing || !!pendingProposal"
-                  @click="dismissProposalItem(prop)"
-                >
-                  {{ isEn ? 'Dismiss' : '放弃' }}
-                </Button>
-                <Button
-                  size="xs"
-                  :disabled="
-                    replacingCanvas ||
-                    sending ||
-                    publishing ||
-                    isCanvasReadOnly ||
-                    (!!pendingProposal && pendingProposal.messageId !== prop.messageId)
-                  "
-                  @click="applyProposalItem(prop)"
-                >
-                  {{
-                    proposalBusyId === prop.id
-                      ? isEn
-                        ? 'Applying…'
-                        : '应用中…'
-                      : isEn
-                        ? 'Apply to Slides'
-                        : '应用修改到画布'
-                  }}
-                </Button>
+                  :aria-label="isEn ? 'Dismiss' : '关闭提示'"
+                  @click="drawerError = ''"
+                  ><X class="size-4"
+                /></Button>
               </div>
-            </div>
-          </AgentConversation>
+            </AgentConversation>
+          </ChatFrame>
           <SlideEditorSideTabs
             v-if="drawerTab !== 'copilot'"
             :key="drawerTab"
@@ -566,24 +439,17 @@
 </template>
 
 <script setup lang="ts">
-import type { AgentAnswer } from '@/modules/authoring/agent-decision-run'
-import { computed, onBeforeUnmount, onMounted, ref, shallowRef, watch } from 'vue'
-import {
-  ArrowLeft,
-  CloudUpload,
-  Download,
-  Moon,
-  Palette,
-  Pencil,
-  Play,
-  RefreshCw,
-  Sparkles,
-  Sun,
-  X,
-} from '@lucide/vue'
-import type { Deck, Task, WorkspaceSnapshot } from '@aippt/protocol/types'
+import type { AgentAnswer } from '@/modules/authoring/decision-input'
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, shallowRef, watch } from 'vue'
+import { Maximize2, Presentation, RefreshCw, Search, X } from '@lucide/vue'
+import type { Deck, Message, Task, WorkspaceSnapshot } from '@aippt/protocol/types'
+import { originalFiles } from '@/modules/conversations/options'
 import { createMessage, useMessageSending } from '@/modules/authoring/use-message-sending'
-import { conversationRecovery } from '@/modules/authoring/conversation-recovery'
+import { useConversationNotices } from '@/modules/conversations/use-conversation-notices'
+import {
+  conversationRecovery,
+  type ConversationRecovery,
+} from '@/modules/authoring/conversation-recovery'
 import Alert from '@/components/ui/Alert.vue'
 import Button from '@/components/ui/Button.vue'
 import useExport from '@/hooks/useExport'
@@ -609,18 +475,21 @@ import { useLocale } from '@/modules/i18n'
 import { useSession } from '@/modules/identity/session'
 import { api, isAccessDenied } from '@/modules/shared/api'
 import { pollWhile } from '@/modules/shared/wait-until'
-import { useTheme } from '@/modules/shell/use-theme'
 import { useWorkspaceScope } from '@/modules/shell/workspace-scope'
 import PptistWorkbench from '@/PptistWorkbench.vue'
-import { useSlidesStore } from '@/store'
-import AgentConversation from './AgentConversation.vue'
-import CapabilityBadge from '../components/CapabilityBadge.vue'
+import { useSlidesStore, useScreenStore } from '@/store'
+import EditProposals from './EditProposals.vue'
+import AgentConversation from '../conversations/AgentConversation.vue'
+import ChatFrame from '../conversations/ChatFrame.vue'
+import { usePresentationPreview } from './use-presentation-preview'
+import PresentationPreview from './PresentationPreview.vue'
+import { useEditorComposer } from './use-editor-composer'
+import EditorHeader from './EditorHeader.vue'
 import { useStudioStore } from '../state/studio-store'
 import { extractLocalOutlinePages, promoteLocalDeckToCloud } from './cloud-deck-promotion'
 import PageDraftHandoff from './PageDraftHandoff.vue'
 import SlideEditorSideTabs from './SlideEditorSideTabs.vue'
 import { useSlideEditorTabs } from './use-slide-editor-tabs'
-import { usePresentation } from './use-presentation'
 
 type DrawerTab = 'copilot' | 'outline' | 'review' | 'versions'
 
@@ -629,9 +498,9 @@ const session = useSession()
 const { activeScope } = useWorkspaceScope()
 const { locale } = useLocale()
 const isEn = computed(() => locale.value === 'en-US')
-const { isDark, toggleLabel, toggleTheme } = useTheme()
 const slidesStore = useSlidesStore()
-const { screening, hasSlides, presentButton, startSlideshow } = usePresentation()
+const screenStore = useScreenStore()
+const screening = computed(() => screenStore.screening)
 const { exporting: localExporting, exportPPTX } = useExport()
 const publishing = ref(false)
 const exporting = computed(() => publishing.value || localExporting.value)
@@ -667,8 +536,6 @@ const cloudTitle = ref('')
 const contentRevision = ref(1)
 const currentVersionId = ref<string | null>(null)
 
-const editingTitle = ref(false)
-const titleDraft = ref('')
 const statusBanner = ref('')
 const drawerError = ref('')
 const workspaceSyncError = ref('')
@@ -677,6 +544,9 @@ const pptistDoc = shallowRef<PptistDocument | null>(null)
 const copilotOpen = ref(true)
 const rightMode = ref<'ai' | 'design'>('ai')
 const drawerTab = ref<DrawerTab>('copilot')
+const conversation = ref<InstanceType<typeof AgentConversation>>()
+const chatFrame = ref<InstanceType<typeof ChatFrame>>()
+const preferChat = ref(!!store.state.chatId && !!store.state.deckId)
 
 let canvasSession: CloudCanvasSession | undefined
 let editorEpoch = 0
@@ -685,12 +555,16 @@ let releaseCloudResources: (() => void) | undefined
 
 const {
   displayedMessages,
+  earlier,
   proposals,
   error: historyError,
+  stream: applyConversationStream,
   accept: acceptMessage,
   refresh: refreshConversation,
   reset: resetHistory,
 } = useConversationHistory(editorContext)
+const { presentationTaskId, presentationReplyId, restorePreview, hasPresentation } =
+  usePresentationPreview(displayedMessages, scopeParam)
 const conversationError = computed(() => historyError.value || workspaceSyncError.value)
 
 const {
@@ -699,13 +573,16 @@ const {
   replies: replyTasks,
   awaitingSnapshot: awaitingReply,
   interrupted: interruptedTasks,
+  offline: chatOffline,
   lastStoppedReply,
+  followUp,
   controlling: controllingTasks,
   control: controlTrackedTask,
   reset: resetTasks,
   accept: acceptTask,
   discover: discoverTasks,
 } = useConversationTask({
+  stream: applyConversationStream,
   deckId: () => (unmounted ? null : store.state.deckId),
   ownerId: () => session.me?.user.id,
   workspaceId: () => activeWorkspaceId.value ?? undefined,
@@ -724,12 +601,12 @@ const {
     drawerError.value = message
   },
   completed: (task) => {
-    if (
-      task.state === 'succeeded' &&
-      isGenerationTask(task) &&
-      (task.progress.pageProgress?.adoptedPages ?? 0) > 0
-    )
+    void chatFrame.value?.refresh()
+    if (task.error) assistantFailure.value = task
+    if (hasPresentation(task)) {
+      presentationTaskId.value = task.id
       flashBanner(isEn.value ? 'Presentation ready' : 'PPT 已生成，已写入画布')
+    }
     if (task.state === 'cancelled' && isGenerationTask(task))
       flashBanner(isEn.value ? 'Stopped' : '已停止，已写入的页面会保留')
   },
@@ -744,14 +621,26 @@ const controlTask = (action: Parameters<typeof controlTrackedTask>[0]) => contro
 const handoffReady = computed(() => {
   const task = activeAgentTask.value
   return (
-    !!task && !isTaskFinished(task) && (generating.value || task.progress.phase === 'slide_edit')
+    !!task &&
+    !isTaskFinished(task) &&
+    (generating.value || task.progress.phase === 'slide_edit') &&
+    (task.waitReason === 'frontend_conversion' ||
+      !!task.progress.pageProgress?.awaitingConversionPages)
   )
 })
-const chatDraft = ref('')
+const { chatDraft, agentOptions, chatFiles, restoreComposer, resetComposer, bindComposer } =
+  useEditorComposer(
+    () => session.me?.user.id,
+    () => activeWorkspaceId.value ?? undefined,
+    () => store.state.deckId,
+    drawerError
+  )
 const targetScope = ref<'deck' | 'page'>('deck')
 const fullAccess = ref(false)
 const {
   pending: pendingMessage,
+  assistantFailure,
+  restoreFailure,
   outgoing,
   sending,
   failedDrafts,
@@ -766,9 +655,16 @@ const {
   draft: chatDraft,
   decisions: pendingDecisions,
   error: drawerError,
-  accepted(deckId, receipt, text) {
-    acceptMessage(deckId, receipt.messageId, text)
+  accepted(deckId, receipt, command) {
+    // 核对回执可能跨刷新，必须用原命令判断附件属于哪一问。
+    if (!command.answer && !command.retryQuestion && !command.continueFrom) chatFiles.value = []
+    acceptMessage(deckId, receipt.messageId, command.body.text)
+    notices.publish()
     acceptTask(receipt.taskId)
+    if (command.afterMessageId) return
+    void nextTick(() => {
+      if (deckId === store.state.deckId) conversation.value?.readFrom(receipt.messageId)
+    })
   },
   staleDecision(message) {
     if (!activeAgentTask.value) return false
@@ -776,7 +672,25 @@ const {
     acceptTask(activeAgentTask.value.id)
     return true
   },
+  conversationChanged: () => notices.reconcile(),
+  lastTurn: () => displayedMessages.value.findLast((m) => m.role !== 'system' && m.text.trim()),
 })
+const notices = useConversationNotices(
+  () =>
+    session.me && store.state.deckId
+      ? [session.me.user.id, activeWorkspaceId.value, 'deck', store.state.deckId].join('/')
+      : undefined,
+  () => loadingWorkspace.value || sending.value || !!pendingMessage.value || !!earlier.value?.busy,
+  async () => {
+    const deckId = store.state.deckId
+    if (!deckId) return
+    const { valid } = editorContext(deckId)
+    // 初次同步只读取消息。任务状态决定是否需要重新读画布，不打断本窗口尚未保存的编辑。
+    if (!(await refreshConversation(deckId, 'messages')) || !valid()) return
+    const question = displayedMessages.value.findLast((row) => row.role === 'user')
+    if (question?.taskId) discoverTasks([question.taskId])
+  }
+)
 const conversationVisible = computed(
   () =>
     copilotOpen.value &&
@@ -785,6 +699,66 @@ const conversationVisible = computed(
     !!pptistDoc.value
 )
 let unmounted = false
+const canFind = computed(
+  () => conversationVisible.value && !screening.value && !!displayedMessages.value.length
+)
+const expandedChat = computed(
+  () => preferChat.value && conversationVisible.value && !screening.value
+)
+function openPreviewSlide(index: number) {
+  slidesStore.updateSlideIndex(index)
+  showCanvas()
+}
+watch(
+  expandedChat,
+  (show) => {
+    if (show) conversation.value?.focus()
+  },
+  { flush: 'post' }
+)
+
+async function expandConversation() {
+  // 全宽模式可直接从历史切换对话，切换前先将画布上的手改保存到云端。
+  if (!store.state.deckId || replacingCanvas.value || importingCloud.value) return
+  try {
+    if (canvasSession?.unsaved) await flushCloudCanvasEdits()
+    preferChat.value = true
+  } catch {
+    // 保存失败由画布显示错误，保留当前视图供用户处理。
+  }
+}
+function showCanvas() {
+  preferChat.value = false
+  conversation.value?.focus()
+}
+const failedQuestion = computed(() => {
+  const task = assistantFailure.value
+  if (!task || task.error?.message !== drawerError.value || pendingDecisions.value.length) return
+  const request = displayedMessages.value.find(
+    (message) => message.taskId === task.id && message.role === 'user' && !message.decision
+  )
+  if (!request) return
+  if (
+    request.attachments?.length &&
+    (!originalFiles(request).length ||
+      (agentOptions.value.toolIds && !agentOptions.value.toolIds.includes('attachments')))
+  )
+    return
+  if (!/^(?:继续|确认[，, ]*(?:(?:继续|开始)生成)?)[。！!]?$/u.test(request.text.trim()))
+    return request
+  return {
+    ...request,
+    text: isEn.value
+      ? 'Please resume the unfinished request above.'
+      : '请根据前面的需求，重新处理尚未完成的任务。',
+  }
+})
+
+function resumeFailedTurn() {
+  if (!failedQuestion.value) return
+  void sendCopilotMessage(undefined, { retry: failedQuestion.value })
+  conversation.value?.focus()
+}
 
 const {
   savingBrief,
@@ -912,7 +886,7 @@ async function waitTaskSettled(taskId: string, timeoutMs = 25000): Promise<Task>
   return pollWhile(initial, readTask, (t) => !isTaskFinished(t), timeoutMs)
 }
 
-async function handleBackHome() {
+async function handleBackHome(destination: 'home' | 'chat' = 'home') {
   if (replacingCanvas.value || importingCloud.value) return
   if (!store.state.localDeck && store.state.deckId && canvasSession?.unsaved) {
     try {
@@ -921,7 +895,7 @@ async function handleBackHome() {
       return
     }
   }
-  store.navigate('home')
+  store.navigate(destination)
 }
 
 async function triggerPptxExport() {
@@ -975,17 +949,7 @@ async function triggerPptxExport() {
   }
 }
 
-function startEditTitle() {
-  titleDraft.value = activeTitle.value
-  editingTitle.value = true
-}
-
-async function commitTitle() {
-  if (!editingTitle.value) return
-  editingTitle.value = false
-  const next = titleDraft.value.trim()
-  if (!next || next === activeTitle.value) return
-
+async function commitTitle(next: string) {
   if (store.state.localDeck) {
     store.state.localDeck.title = next
     slidesStore.setTitle(next)
@@ -1279,12 +1243,14 @@ async function hydrateEditor() {
   cloudTitle.value = ''
   pendingProposal.value = null
   resetHistory()
+  presentationTaskId.value = undefined
+  preferChat.value = !!store.state.chatId && !!store.state.deckId
   drawerError.value = ''
   workspaceSyncError.value = ''
   localImportError.value = ''
   resetSending()
+  resetComposer()
   fullAccess.value = false
-  chatDraft.value = ''
   targetScope.value = 'deck'
 
   if (store.state.localDeck) {
@@ -1321,6 +1287,19 @@ async function hydrateEditor() {
   const { ownerId, valid } = editorContext(deckId)
   try {
     if (!ownerId) throw new Error('请登录后打开云端文稿。')
+    // 画布可能比历史消息先到。显示输入框前就绑定本地草稿，后到的网络结果不再重写输入。
+    const recStore = conversationRecovery(ownerId, deckId)
+    let rec: ConversationRecovery | undefined
+    try {
+      const record = recStore.read()
+      restoreComposer(ownerId, deckId, record)
+      rec = record
+      pendingMessage.value = record.pending
+      pendingProposal.value = record.pendingProposal
+      failedDrafts.value = record.failedDrafts ?? []
+    } catch {
+      drawerError.value = '无法读取本地草稿，请核对历史消息后再发送。'
+    }
     const [snap] = await Promise.all([
       hydrateCloudWorkspace(deckId),
       refreshConversation(deckId, 'messages'),
@@ -1328,33 +1307,30 @@ async function hydrateEditor() {
     ])
     if (!valid() || !snap || !pptistDoc.value) return
     discoverTasks(snap.activeTaskIds)
+    if (!snap.activeTaskIds.length) {
+      void restoreFailure(deckId)
+      if (snap.documentModel.pages.some((page) => page.elements.length))
+        void restorePreview(deckId, valid)
+    }
 
-    if (ownerId) {
+    if (rec?.pendingProposal) await reconcileProposal()
+    if (!valid() || !rec) return
+    if (rec.pending) {
+      await retryMessage()
+    } else if (rec.draft.trim()) {
+      // 只自动发送首页交接的原文。加载过程中修改过的内容留给本人确认。
       try {
-        const recStore = conversationRecovery(ownerId, deckId)
-        const rec = recStore.read()
-        pendingMessage.value = rec.pending
-        pendingProposal.value = rec.pendingProposal
-        failedDrafts.value = rec.failedDrafts ?? []
-        if (rec.pendingProposal) await reconcileProposal()
-        if (!valid()) return
-        if (rec.pending) {
-          // 待核对消息由发送状态回显，输入框只保留回答问题前暂存的草稿。
-          chatDraft.value = rec.draft
-          await retryMessage()
-        } else if (rec.draft.trim()) {
-          chatDraft.value = rec.draft
-          // 首页选项只交接给这次打开的文稿，重开或切换账号不恢复自动授权。
-          fullAccess.value = rec.initialFullAccess === true
-          recStore.save({ ...recStore.read(), draft: '', initialFullAccess: false })
-          rightMode.value = 'ai'
-          drawerTab.value = 'copilot'
-          copilotOpen.value = true
-          void sendCopilotMessage()
-        }
+        recStore.save({ ...recStore.read(), draft: '', initialFullAccess: false })
       } catch {
-        // 忽略损坏的本地草稿记录
+        drawerError.value = '无法暂存首条指令，请核对输入后再发送。'
+        return
       }
+      if (chatDraft.value !== rec.draft) return
+      fullAccess.value = rec.initialFullAccess === true
+      rightMode.value = 'ai'
+      drawerTab.value = 'copilot'
+      copilotOpen.value = true
+      void sendCopilotMessage()
     }
   } catch (failure) {
     if (!valid()) return
@@ -1372,10 +1348,18 @@ async function switchDrawerTab(next: DrawerTab) {
   else if (next === 'versions') await loadVersions()
 }
 
-async function sendCopilotMessage(answer?: AgentAnswer) {
+async function sendCopilotMessage(
+  answer?: AgentAnswer,
+  action: {
+    retry?: Message
+    afterMessageId?: string
+    continuation?: { id: string; text: string }
+  } = {}
+) {
+  const { retry, afterMessageId, continuation } = action
   const text = answer
     ? answer.map(({ text }, i) => (answer.length === 1 ? text : `${i + 1}. ${text}`)).join('\n')
-    : chatDraft.value.trim()
+    : (retry?.text ?? continuation?.text ?? chatDraft.value.trim())
   if (
     !text ||
     sending.value ||
@@ -1395,15 +1379,24 @@ async function sendCopilotMessage(answer?: AgentAnswer) {
   if (!session.me || (!local && !initial)) return
   const context = editorContext(initial ?? '', local ?? undefined)
   const selectedIndex = slidesStore.slideIndex
-  const mode = fullAccess.value
-  const selected = !answer && targetScope.value === 'page'
+  const keepDraft = !!(answer || retry || continuation)
+  // 重发和续写以当前画布为准，不继承原有写入授权或下一问的权限选择。
+  const mode = !keepDraft && fullAccess.value
+  const options = agentOptions.value
+  const files = retry ? originalFiles(retry) : keepDraft ? [] : chatFiles.value
+  const attachments = files.map((item) => item.assetId)
+  const selected =
+    !answer &&
+    targetScope.value === 'page' &&
+    (!options.toolIds || options.toolIds.includes('presentation'))
   // 点击发送时固定画布身份，保存和回读过程中用户仍可切页。
   const selectedId = selected ? slidesStore.slides[selectedIndex]?.id : undefined
   const originalSession = canvasSession
   // 先回显已提交的输入，保存画布期间也允许准备下一个问题。
   sending.value = true
   outgoing.value = text
-  if (!answer) chatDraft.value = ''
+  if (!keepDraft) chatDraft.value = ''
+  assistantFailure.value = undefined
   drawerError.value = ''
   let valid = context.valid
   try {
@@ -1425,11 +1418,7 @@ async function sendCopilotMessage(answer?: AgentAnswer) {
           : workspace.documentModel.slideOrder[selectedIndex]
         : undefined
     if (selected && !selectedPage) throw new Error('当前页已不存在，请重新选择。')
-    const attachments = answer
-      ? []
-      : conversationRecovery(ownerId, deckId)
-          .read()
-          .attachments.map((item) => item.assetId)
+    bindComposer(ownerId, deckId)
     const command = createMessage(
       workspace.documentModel,
       text,
@@ -1437,13 +1426,17 @@ async function sendCopilotMessage(answer?: AgentAnswer) {
       scope ?? undefined,
       answer,
       attachments,
-      mode
+      mode,
+      options
     )
+    if (afterMessageId) command.afterMessageId = afterMessageId
+    if (continuation) command.continueFrom = continuation.id
+    if (retry) command.retryQuestion = true
     await deliverMessage(deckId, command, ownerId, valid)
   } catch (failure) {
     if (valid()) {
       drawerError.value = failure instanceof Error ? failure.message : '发送失败，请重试。'
-      if (!answer) storeFailedDraft(text)
+      if (!keepDraft) storeFailedDraft(text)
     }
   } finally {
     if (valid()) {

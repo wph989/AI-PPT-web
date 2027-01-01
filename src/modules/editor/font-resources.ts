@@ -7,7 +7,7 @@ import {
   readVerifiedBytes,
   resourceConcurrency,
   type DownloadMessages,
-} from './verified-download'
+} from '../shared/verified-download'
 
 type FontEntry = DocumentModel['fontManifest'][number]
 

@@ -36,7 +36,12 @@ export function briefOrOutlineFixture(path: string) {
       }
 }
 
-export async function installWorkspace(page: Page, omitActions: string[] = []) {
+export async function installWorkspace(
+  page: Page,
+  omitActions: string[] = [],
+  extraActions: string[] = [],
+  platformActions: string[] = []
+) {
   const { workspace, envelope } = draftFixture()
   workspace.deck.title = '季度经营汇报 · 布局核验'
   workspace.activeTaskIds = []
@@ -63,6 +68,24 @@ export async function installWorkspace(page: Page, omitActions: string[] = []) {
   }))
   await page.route('**/api/v1/**', async (route) => {
     const path = new URL(route.request().url()).pathname.replace('/api/v1', '')
+    if (path === '/agent/capabilities') {
+      const tools = omitActions.includes('deck.edit')
+        ? []
+        : [
+            {
+              id: 'presentation',
+              label: '演示文稿',
+              description: '制作和编辑幻灯片',
+              defaultEnabled: true,
+              skill: 'ppt-master',
+            },
+          ]
+      return route.fulfill(
+        protocolResponse({
+          json: { tools, models: [{ id: draftIds.slide, provider: '本地测试', name: '对话模型' }] },
+        })
+      )
+    }
     if (path.endsWith('/events'))
       return route.fulfill(protocolResponse({ contentType: 'text/event-stream', body: '' }))
     if (path.endsWith('/cover'))
@@ -72,6 +95,7 @@ export async function installWorkspace(page: Page, omitActions: string[] = []) {
         ? {
             user: { id: draftIds.deck, displayName: '布局核验员' },
             csrfToken: 'layout-fixture',
+            menuIds: ['home', 'templates', 'knowledge', 'tasks', 'downloads'],
             personalActions: [
               'deck.read',
               'deck.create',
@@ -85,8 +109,9 @@ export async function installWorkspace(page: Page, omitActions: string[] = []) {
               'knowledge.read',
               'asset.read',
               'export.read',
+              ...extraActions,
             ].filter((action) => !omitActions.includes(action)),
-            platformActions: [],
+            platformActions,
             session: {
               createdAt: draftNow,
               idleExpiresAt: draftNow,

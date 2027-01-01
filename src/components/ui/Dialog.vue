@@ -23,6 +23,7 @@
           )
         "
         @escape-key-down="onEscapeKeyDown"
+        @keydown="emit('keydown', $event)"
         @pointer-down-outside.prevent="closeOnOutside ? requestDismiss() : undefined"
         @open-auto-focus="onOpenAutoFocus"
         @close-auto-focus="onCloseAutoFocus"
@@ -113,6 +114,7 @@ const props = withDefaults(
 const emit = defineEmits<{
   'update:open': [value: boolean]
   escapeKeyDown: [event: KeyboardEvent]
+  keydown: [event: KeyboardEvent]
   dismiss: []
 }>()
 const { translate } = useLocale()
