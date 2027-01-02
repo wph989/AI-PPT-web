@@ -7,6 +7,7 @@
     :height="view.height"
     :aria-label="label"
     fit-height
+    @ready="emit('ready')"
     @failed="error = translate('页面预览准备失败。')"
   />
   <div v-else-if="error" class="space-y-3 text-center">
@@ -25,14 +26,20 @@ import { toPptistDocument, type PptistDocument } from '../editor/pptist-adapter'
 import ProposalPreviewSlide from './ProposalPreviewSlide.vue'
 import { translate } from './messages'
 
-const props = defineProps<{ model: DocumentModel; slideId: string; label: string }>()
+const props = defineProps<{
+  model: DocumentModel
+  slideId: string
+  label: string
+  workspaceId?: string
+}>()
+const emit = defineEmits<{ ready: [] }>()
 const view = shallowRef<PptistDocument>()
 const error = ref('')
 const retry = ref(0)
 
 // 只读取当前页的图片，不初始化可写画布。翻页、撤权或离开时释放已授权的资源。
 watch(
-  [() => props.model, () => props.slideId, retry],
+  [() => props.model, () => props.slideId, () => props.workspaceId, retry],
   async ([model, slideId], _, onCleanup) => {
     let active = true
     let resources: DocumentResources | undefined
@@ -46,7 +53,9 @@ watch(
       const page = model.pages.find((item) => item.slideId === slideId)
       if (!page) throw new Error(translate('未找到该页，请刷新文稿后重试。'))
       const current = { ...model, pages: [page], slideOrder: [slideId] }
-      resources = await loadDocumentResources(current, () => active)
+      resources = await loadDocumentResources(current, () => active, {
+        workspaceId: props.workspaceId,
+      })
       if (!active) return resources.release()
       view.value = toPptistDocument(current, resources.images)
     } catch (failure) {

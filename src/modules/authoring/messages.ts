@@ -408,6 +408,7 @@ export const translate = createTranslator({
     '提案目标已经变化，请重新生成修改提案。': '提案目标已经变化，请重新生成修改提案。',
     '提案缺少版本标识，请重新读取后再确认。': '提案缺少版本标识，请重新读取后再确认。',
     '页面预览准备失败。': '页面预览准备失败。',
+    '修改内容已变化，请重新预览后再应用。': '修改内容已变化，请重新预览后再应用。',
     整组页面修改预览: '整组页面修改预览',
     '正在准备预览…': '正在准备预览…',
     重新核对页面预览: '重新核对页面预览',
@@ -914,6 +915,8 @@ export const translate = createTranslator({
     '提案缺少版本标识，请重新读取后再确认。':
       'The proposal revision is missing. Reload it before confirming.',
     '页面预览准备失败。': 'Could not prepare the slide preview.',
+    '修改内容已变化，请重新预览后再应用。':
+      'The changes have been updated. Preview them again before applying.',
     整组页面修改预览: 'Preview all proposed slide changes',
     '正在准备预览…': 'Preparing preview…',
     重新核对页面预览: 'Verify slide previews again',

@@ -55,11 +55,36 @@ interface ProposalApplicationOptions {
   loadProposals(): Promise<unknown>
 }
 
+export interface ReviewedProposal {
+  etag: string
+  candidateSha256: string
+}
+
+// 列表只含摘要。读取和确认使用同一个消息身份，切换文稿或提案变更后不能沿用旧画面。
+export async function readProposal(proposal: Proposal, workspaceId?: string) {
+  const { data, etag } = await api.request<Proposal>(
+    '/messages/' + proposal.messageId + '/proposal',
+    {
+      schema: 'Proposal',
+      workspaceId,
+    }
+  )
+  if (
+    data.id !== proposal.id ||
+    data.messageId !== proposal.messageId ||
+    data.deckId !== proposal.deckId ||
+    data.revision !== proposal.revision ||
+    data.status !== 'awaiting_confirmation'
+  )
+    throw new Error(translate('提案目标已经变化，请重新生成修改提案。'))
+  if (!etag) throw new Error(translate('提案缺少版本标识，请重新读取后再确认。'))
+  return { data, etag }
+}
+
 /** 提案的确认应用与放弃：操作身份、持久回执核对和手工操作序号都在这里维护。 */
 export function useProposalApplication(options: ProposalApplicationOptions) {
   const session = useSession()
   const pendingProposal = ref<PendingProposal | null>(null),
-    proposalPreviews = ref<Record<string, { candidateSha256: string; etag: string } | null>>({}),
     proposalBusy = ref<string | null>(null)
   const sequenceKey = () => `aippt:authoring-operation:${session.me?.user.id}:${options.deckId()}`
   function nextOperationContext() {
@@ -108,7 +133,7 @@ export function useProposalApplication(options: ProposalApplicationOptions) {
     }
   }
 
-  async function applyProposal(proposal: Proposal) {
+  async function applyProposal(proposal: Proposal, preview?: ReviewedProposal) {
     if (
       proposalBusy.value ||
       !options.canApply() ||
@@ -123,18 +148,13 @@ export function useProposalApplication(options: ProposalApplicationOptions) {
       await options.beforeApply()
       if (!options.canApply() || deckId !== options.deckId()) return
       if (!pendingProposal.value) {
-        const preview = proposalPreviews.value[proposal.id]
-        let etag = preview?.etag
-        if (!etag) {
-          etag =
-            (
-              await api.request<Proposal>(`/messages/${proposal.messageId}/proposal`, {
-                schema: 'Proposal',
-                ...options.scopeParam(),
-              })
-            ).etag ?? undefined
-        }
-        if (!etag) throw new Error(translate('提案缺少版本标识，请重新读取后再确认。'))
+        // 确认前会先保存手改，重读候选以核对用户刚才看到的版本。
+        const { data, etag } = await readProposal(proposal, options.scopeParam().workspaceId)
+        if (
+          preview &&
+          (preview.etag !== etag || data.preview?.candidateSha256 !== preview.candidateSha256)
+        )
+          throw new Error(translate('修改内容已变化，请重新预览后再应用。'))
         if (options.deckId() !== deckId || !options.canApply()) return
         const body: ProposalApplicationInput = {
           operationId: crypto.randomUUID(),
@@ -247,7 +267,6 @@ export function useProposalApplication(options: ProposalApplicationOptions) {
   return {
     pendingProposal,
     reconcileProposal,
-    proposalPreviews,
     proposalBusy,
     applyProposal,
     dismissProposal,

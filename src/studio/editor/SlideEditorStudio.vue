@@ -338,6 +338,11 @@
             >
               <div id="conversation-draft-preview" />
               <template #artifact="{ message }">
+                <EditProposals
+                  v-if="message.proposal"
+                  :prop="message.proposal"
+                  v-bind="proposalActions"
+                />
                 <PresentationPreview
                   v-if="expandedChat && message.id === presentationReplyId"
                   :key="message.id"
@@ -348,15 +353,10 @@
                 />
               </template>
               <EditProposals
-                :items="actionableProposals"
-                :is-en="isEn"
-                :generating="workspaceSnap?.writeControl.mode === 'generating'"
-                :locked="replacingCanvas || sending || publishing"
-                :readonly="isCanvasReadOnly"
-                :pending-id="pendingProposal?.messageId"
-                :busy-id="proposalBusyId"
-                @dismiss="dismissProposalItem"
-                @apply="applyProposalItem"
+                v-for="item in earlierProposals"
+                :key="item.id"
+                :prop="item"
+                v-bind="proposalActions"
               />
               <div
                 v-if="drawerError && drawerTab === 'copilot'"
@@ -556,7 +556,7 @@ let releaseCloudResources: (() => void) | undefined
 const {
   displayedMessages,
   earlier,
-  proposals,
+  earlierProposals,
   error: historyError,
   stream: applyConversationStream,
   accept: acceptMessage,
@@ -802,8 +802,8 @@ const {
   pendingProposal,
   reconcileProposal,
   proposalBusy: proposalBusyId,
-  applyProposal: applyProposalItem,
-  dismissProposal: dismissProposalItem,
+  applyProposal: onApply,
+  dismissProposal: onDismiss,
 } = useProposalApplication({
   deckId: () => (unmounted ? '' : (store.state.deckId ?? '')),
   canApply: () =>
@@ -828,9 +828,8 @@ const {
   },
   refresh: () => reloadAfterWrite(store.state.deckId!, 'proposal'),
   loadProposals: async () => {
-    if (!unmounted && store.state.deckId && !loadError.value) {
-      await refreshConversation(store.state.deckId, 'proposals')
-    }
+    if (unmounted || !store.state.deckId || loadError.value) return
+    await refreshConversation(store.state.deckId, 'proposals')
   },
 })
 
@@ -853,9 +852,17 @@ const isCanvasReadOnly = computed(
   () => !!workspaceSnap.value && workspaceSnap.value?.writeControl.mode !== 'editable'
 )
 
-const actionableProposals = computed(() =>
-  proposals.value.filter((p) => p.status === 'awaiting_confirmation')
-)
+const proposalActions = computed(() => ({
+  isEn: isEn.value,
+  workspaceId: activeWorkspaceId.value ?? undefined,
+  generating: workspaceSnap.value?.writeControl.mode === 'generating',
+  locked: replacingCanvas.value || sending.value || publishing.value,
+  readonly: isCanvasReadOnly.value,
+  pendingId: pendingProposal.value?.messageId,
+  busyId: proposalBusyId.value,
+  onDismiss,
+  onApply,
+}))
 
 function toggleRightMode(mode: 'ai' | 'design') {
   if (copilotOpen.value && rightMode.value === mode) {

@@ -1115,6 +1115,42 @@ async function installWorkflowFixtures(
   let importedModel: DocumentModel | null = null
   const importedMessages: Message[] = []
   const importedProposals: Proposal[] = []
+  function refinedSlideModel(source: DocumentModel) {
+    const model = structuredClone(source)
+    const firstEl = model.pages[0].elements.find(
+      (e) => e.kind === 'text' || (e.kind === 'shape' && e.content.text)
+    )
+    if (firstEl) {
+      const targetText =
+        firstEl.kind === 'text'
+          ? firstEl.content
+          : firstEl.kind === 'shape'
+            ? firstEl.content.text
+            : null
+      const existingPara = targetText?.paragraphs[0]
+      const existingRun = existingPara?.runs.find((r) => r.kind === 'text')
+      if (targetText) {
+        targetText.paragraphs = [
+          {
+            paragraphId: existingPara?.paragraphId ?? '00000000-0000-4000-8000-000000000551',
+            paragraphStyle: existingPara?.paragraphStyle ?? {},
+            runs: [
+              {
+                kind: 'text',
+                runId: existingRun?.runId ?? '00000000-0000-4000-8000-000000000552',
+                text: '2026 人工智能原生产品战略全景（AI 精修版）',
+                runStyle: existingRun?.runStyle ?? {},
+              },
+            ],
+          },
+        ]
+        firstEl.elementRevision += 1
+      }
+    }
+
+    model.contentRevision++
+    return model
+  }
 
   const uploadSessions = new Map<
     string,
@@ -2387,7 +2423,7 @@ async function installWorkflowFixtures(
           {
             id: aiMsgId,
             role: 'assistant',
-            text: '已按要求对导入 PPTX 第 1 页主标题生成精修提案，确认后将直接写入画布。',
+            text: '待确认：' + prop.summary + '。请预览后应用，当前正文保持不变。',
             createdAt: draftNow,
             deckId: importedDeckId,
             proposal: prop,
@@ -2435,7 +2471,23 @@ async function installWorkflowFixtures(
     if (/^\/messages\/[^/]+\/proposal$/.test(path) && method === 'GET') {
       return route.fulfill(
         protocolResponse({
-          json: importedProposals[0],
+          json: {
+            ...importedProposals[0],
+            preview: {
+              candidateSha256: (route.request().headers()['x-test-new-preview'] ? 'f' : 'd').repeat(
+                64
+              ),
+              environment: {
+                ...baseEnvelope.draft.environment,
+                pageSize: importedModel!.pageSize,
+                theme: importedModel!.theme,
+              },
+              pages: refinedSlideModel(importedModel!).pages.map((page) => ({
+                page,
+                baselineSha256: 'e'.repeat(64),
+              })),
+            },
+          },
           headers: { ETag: '"prop-1"' },
         })
       )
@@ -2446,42 +2498,7 @@ async function installWorkflowFixtures(
         operationId: string
         manualContext: { clientInstanceId: string; clientSequence: number; undoGroupId: string }
       }
-      if (importedModel && importedModel.pages[0]) {
-        const firstEl = importedModel.pages[0].elements.find(
-          (e) => e.kind === 'text' || (e.kind === 'shape' && e.content.text)
-        )
-        if (firstEl) {
-          const targetText =
-            firstEl.kind === 'text'
-              ? firstEl.content
-              : firstEl.kind === 'shape'
-                ? firstEl.content.text
-                : null
-          const existingPara = targetText?.paragraphs[0]
-          const existingRun = existingPara?.runs.find((r) => r.kind === 'text')
-          if (targetText) {
-            targetText.paragraphs = [
-              {
-                paragraphId: existingPara?.paragraphId ?? '00000000-0000-4000-8000-000000000551',
-                paragraphStyle: existingPara?.paragraphStyle ?? {},
-                runs: [
-                  {
-                    kind: 'text',
-                    runId: existingRun?.runId ?? '00000000-0000-4000-8000-000000000552',
-                    text: '2026 人工智能原生产品战略全景（AI 精修版）',
-                    runStyle: existingRun?.runStyle ?? {},
-                  },
-                ],
-              },
-            ]
-            firstEl.elementRevision += 1
-          }
-        }
-        importedModel = {
-          ...importedModel,
-          contentRevision: importedModel.contentRevision + 1,
-        }
-      }
+      if (importedModel) importedModel = refinedSlideModel(importedModel)
       if (importedProposals[0]) {
         importedProposals[0] = { ...importedProposals[0], status: 'applied', revision: 2 }
       }
@@ -4547,7 +4564,9 @@ test('导入本地 PPTX 自动升级为云端文稿并支持 AI 提案精修画�
   await page.getByRole('button', { name: '发送消息' }).click()
 
   // 验证 AI 回复与提案卡片出现，点击「应用修改到画布」前必须确认手动修改
-  await expect(page.getByText('AI 已将第 1 页标题精修为战略发布口径')).toBeVisible()
+  await expect(
+    page.getByText('AI 已将第 1 页标题精修为战略发布口径', { exact: true })
+  ).toBeVisible()
   const edits: ManualDocumentOperationInput[] = []
   let applied = 0
   await page.route('**/decks/*/operations', (route) => {
@@ -4568,6 +4587,42 @@ test('导入本地 PPTX 自动升级为云端文稿并支持 AI 提案精修画�
     applied++
     return route.fallback()
   })
+  const preview = page.getByRole('button', { name: '预览修改', exact: true })
+  const dialog = page.getByRole('dialog', { name: '预览修改' })
+  const revised = '2026 人工智能原生产品战略全景（AI 精修版）'
+  const confirm = dialog.getByRole('button', { name: /应用全部修改/ })
+  mkdirSync(screenDir, { recursive: true })
+  await page.screenshot({ path: resolve(screenDir, 'proposal-entry.png') })
+  for (const [width, height] of [
+    [1440, 1000],
+    [1920, 1000],
+    [2560, 1000],
+    [1440, 800],
+  ]) {
+    await page.setViewportSize({ width, height })
+    await preview.focus()
+    await page.keyboard.press('Enter')
+    await expect(dialog).toBeVisible()
+    await expect(dialog.locator('.proposal-slide')).toContainText(revised)
+    await expect(confirm).toBeEnabled()
+    await expect(confirm).toBeInViewport()
+    await dialog.evaluate((el) =>
+      Promise.all(el.getAnimations().map((animation) => animation.finished))
+    )
+    await page.screenshot({ path: resolve(screenDir, 'proposal-' + width + 'x' + height + '.png') })
+    await dialog.getByRole('button', { name: '修改前' }).click()
+    await expect(dialog.locator('.proposal-slide')).toContainText('人工智能原生产品战略全景')
+    await expect(dialog.locator('.proposal-slide')).not.toContainText(revised)
+    await dialog.getByRole('button', { name: '下一页' }).click()
+    await expect(dialog.getByRole('combobox')).toHaveValue('1')
+    await expect(confirm).toBeEnabled()
+    await page.keyboard.press('Escape')
+    await expect(dialog).toHaveCount(0)
+    await expect(preview).toBeFocused()
+    expect(applied).toBe(0)
+    await expect(page.locator('.pptist-editor')).not.toContainText(revised)
+  }
+  await page.setViewportSize({ width: 1440, height: 920 })
   const remark = page.locator('.center-bottom .ProseMirror[contenteditable="true"]')
   await remark.fill('手动修改的备注')
   const apply = page.getByRole('button', { name: '应用修改到画布' })
@@ -4577,8 +4632,37 @@ test('导入本地 PPTX 自动升级为云端文稿并支持 AI 提案精修画�
   await expect(remark).toContainText('手动修改的备注')
   await page.reload()
   await expect(remark).toContainText('手动修改的备注')
-  await apply.click()
+  await preview.click()
+  await expect(confirm).toBeEnabled()
+  // 预览后画面变动，须先核对新的候选，不能直接应用旧预览。
+  await page.route(
+    '**/messages/*/proposal',
+    (route) =>
+      route.fallback({ headers: { ...route.request().headers(), 'x-test-new-preview': 'yes' } }),
+    { times: 1 }
+  )
+  await confirm.click()
+  await expect(page.getByText('修改内容已变化，请重新预览后再应用。')).toBeVisible()
+  expect(applied).toBe(0)
+  await preview.click()
+  await expect(confirm).toBeEnabled()
+  await expect(dialog.getByText('演讲者备注')).toBeVisible()
+  const application = page.waitForRequest((req) => req.url().endsWith('/proposal/applications'))
+  await confirm.click()
+  expect((await application).postDataJSON().candidateSha256).toEqual('d'.repeat(64))
   await expect(page.getByText('云端同步 · v2')).toBeVisible()
+  await expect(preview).toHaveCount(0)
+  await expect(page.getByText(/请预览后应用/)).toHaveCount(0)
+  await expect(page.getByText(/已应用 · AI 已将/)).toBeVisible()
+  await page.getByRole('button', { name: '预览当前文稿' }).click()
+  const saved = page.getByRole('dialog', { name: '当前文稿预览' })
+  await expect(saved.locator('.proposal-slide')).toContainText(revised)
+  await expect(saved.getByRole('button', { name: /应用全部修改/ })).toHaveCount(0)
+  await saved.evaluate((el) =>
+    Promise.all(el.getAnimations().map((animation) => animation.finished))
+  )
+  await page.screenshot({ path: resolve(screenDir, 'proposal-applied.png') })
+  await saved.getByRole('button', { name: '关闭预览' }).click()
   expect(edits).toHaveLength(2)
   expect(edits[0]).toEqual(edits[1])
   expect(applied).toBe(1)

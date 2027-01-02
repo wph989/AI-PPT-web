@@ -12,6 +12,7 @@ import {
 } from '../conversations/stream'
 import type { Message, Proposal, ProposalList, WorkspaceSnapshot } from '@aippt/protocol/types'
 import { computed, reactive, ref, shallowRef, type ComputedRef, type Ref } from 'vue'
+import { proposalStatusNames } from './use-proposal-application'
 import { api, isAccessDenied, ApiError } from '../shared/api'
 
 export async function readWorkspaceSnapshot(deckId: string, scope: string | null) {
@@ -27,7 +28,7 @@ interface ConversationHistory {
   versions: Ref<Map<string, QuestionVersions>>
   origin: Ref<BranchOrigin | undefined>
   earlier: ComputedRef<EarlierMessages | undefined>
-  proposals: Ref<Proposal[]>
+  earlierProposals: ComputedRef<Proposal[]>
   error: ComputedRef<string>
   stream(update: ConversationUpdate): boolean
   accept(deckId: string, id: string, text: string, retryOf?: string): void
@@ -98,7 +99,34 @@ export function useConversationHistory(
   }
   const accepted = ref<Message[]>([])
   const proposals = ref<Proposal[]>([])
-  const displayedMessages = computed(() => [...messages.value, ...accepted.value])
+  const byMessage = computed(() => new Map(proposals.value.map((p) => [p.messageId, p])))
+  const displayedMessages = computed(() => {
+    // 消息与提案分别刷新，已应用或放弃后用新修订替换历史快照，保留助手撰写的补充说明。
+    const rows = messages.value.map((message) => {
+      if (message.role !== 'assistant') return message
+      const listed = byMessage.value.get(message.id)
+      const original = message.proposal
+      const proposal =
+        listed && (!original || listed.revision >= original.revision) ? listed : original
+      if (!proposal) return message
+      const prompt = '待确认：' + proposal.summary + '。请预览后应用，当前正文保持不变。'
+      const text =
+        message.text === prompt && proposal.status !== 'awaiting_confirmation'
+          ? proposalStatusNames[proposal.status] + ' · ' + proposal.summary
+          : message.text
+      return proposal === original && text === message.text
+        ? message
+        : { ...message, proposal, text }
+    })
+    return [...rows, ...accepted.value]
+  })
+  // 只加载最近一页消息时，较早的待办仍需能从当前对话访问。
+  const earlierProposals = computed(() => {
+    const visible = new Set(messages.value.filter((m) => m.role === 'assistant').map((m) => m.id))
+    return proposals.value.filter(
+      (p) => p.status === 'awaiting_confirmation' && !visible.has(p.messageId)
+    )
+  })
   const error = computed(() => failures.messages || failures.proposals)
 
   function accept(deckId: string, id: string, text: string, retryOf?: string) {
@@ -224,7 +252,7 @@ export function useConversationHistory(
     versions,
     origin,
     earlier,
-    proposals,
+    earlierProposals,
     error,
     accept,
     refresh,
